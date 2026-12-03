@@ -424,6 +424,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'Reaching in 30 mins',
       'I have reached the site',
       'Sir coming for site visit tomorrow',
+      'coming in 2 days for visit',
+      'I will visit the site in 1 hr',
     ]) {
       expect(isVisitAnnouncement(text), text).toBe(true);
       expect(isLeadScheduleQuery(text), text).toBe(false);
@@ -436,6 +438,9 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'The owner will come tomorrow at 4pm',
       'I will come to your office tomorrow at 11am',
       "I'll come for the meeting in 1 hr",
+      'I will visit your office tomorrow at 11am',
+      "I'll visit the bank in 1 hr",
+      "I'll visit my parents in 1 hr",
       'Prices are coming down in that location',
       'I am coming from Chennai, looking for 2bhk',
       'I visited yesterday, liked it',
@@ -615,6 +620,19 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
     );
+  });
+
+  it('still alerts the agent when the acknowledgement to the lead cannot be sent', async () => {
+    plotWasShared();
+    sendTextMessage.mockRejectedValueOnce(new Error('Meta 500'));
+    expect(await send("I'm on my way")).toBe(true);
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
+    );
+    expect(
+      updates.find((u) => u.table === 'conversations' && u.patch.status)?.patch
+        .status
+    ).toBe('pending');
   });
 
   it('asks for the day and time when an announcement names neither and nothing is booked', async () => {

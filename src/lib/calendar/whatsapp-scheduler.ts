@@ -176,7 +176,8 @@ const ARRIVAL_CUE =
 const ON_SITE_CUE =
   /\b(?:i|we)\s+(?:(?:have|just|already)\s+)*reached\b|\b(?:i\s+am|i['’]?m|we\s+are|we['’]?re)\s+(?:waiting\s+)?(?:at|outside|near|in\s+front\s+of)\s+(?:the\s+|your\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project)\b/i;
 const VISIT_TARGET =
-  /\b(?:visit\w*|site|property|plot|flat|apartment|villa|house|location|there)\b|\bsee\s+(?:it|the|this|that)\b/i;
+  /\b(?:site|property|plot|flat|apartment|villa|house|location|there)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
+const VISIT_VERB_CUE = /(?:\b(?:will|shall)|['’]ll)\s+visit\b/i;
 const NEGATED_ARRIVAL =
   /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
 const THIRD_PARTY_ARRIVAL =
@@ -207,6 +208,7 @@ export function isVisitAnnouncement(text: string): boolean {
   if (!ARRIVAL_CUE.test(value)) return false;
   if (VISIT_TARGET.test(value)) return true;
   return (
+    !VISIT_VERB_CUE.test(value) &&
     !OTHER_DESTINATION.test(value) &&
     (RELATIVE_ARRIVAL.test(value) || IMMINENT_ARRIVAL.test(value))
   );
@@ -2654,13 +2656,17 @@ async function acknowledgeArrival(params: {
   const reply = standing
     ? `${thanks} Your visit${propertyLabel ? ` to *${propertyLabel}*` : ''} is on our calendar for ${whenLabel(standing.startIso)}, and I've told our team you're coming.`
     : `${thanks} I've told our team about your visit${propertyLabel ? ` to *${propertyLabel}*` : ''} now, and they will get in touch with you right away.`;
-  await replyAndLog({
-    phoneNumberId: params.phoneNumberId,
-    accessToken: params.accessToken,
-    toPhone: contactRecord.phone,
-    conversationId: params.conversationId,
-    text: reply,
-  });
+  try {
+    await replyAndLog({
+      phoneNumberId: params.phoneNumberId,
+      accessToken: params.accessToken,
+      toPhone: contactRecord.phone,
+      conversationId: params.conversationId,
+      text: reply,
+    });
+  } catch (err) {
+    console.error('[wa-scheduler] arrival acknowledgement failed:', err);
+  }
 
   const quoted = params.text.replace(/\s+/g, ' ').slice(0, 300);
   const whenLine = standing
