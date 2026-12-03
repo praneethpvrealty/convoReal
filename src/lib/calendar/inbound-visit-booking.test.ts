@@ -463,6 +463,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'Prices are coming down in that location',
       'I am coming from Chennai, looking for 2bhk',
       'I visited yesterday, liked it',
+      'We reached the site yesterday, plot looks good',
+      'I reached the property last week',
     ]) {
       expect(isVisitAnnouncement(text), text).toBe(false);
     }
@@ -501,6 +503,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       relativeArrivalTime('reaching in half an hour', now)?.toISOString()
     ).toBe('2026-12-03T08:46:00.000Z');
     expect(relativeArrivalTime('coming in 2 days', now)).toBeNull();
+    expect(relativeArrivalTime("I'll reach in 1 hr 30 mins", now)).toBeNull();
+    expect(relativeArrivalTime('in an hour and a half', now)).toBeNull();
     expect(relativeArrivalTime('coming in a few hours', now)).toBeNull();
     expect(relativeArrivalTime("I'm on my way", now)).toBeNull();
   });

@@ -194,6 +194,8 @@ const IMMINENT_ARRIVAL =
   /\bon\s+(?:my|our|the)\s+way\b|\b(?:coming|reaching|leaving|starting|started|heading)\s+(?:right\s+)?now\b|\bnow\s+(?:coming|reaching|leaving|starting)\b|\balmost\s+there\b/i;
 const SELF_ARRIVAL =
   /(?:^|[.,;!\n]\s*|\b(?:i|we)\s+|\b(?:i|we)['’](?:m|re|ll)\s+|\bim\s+)(?:(?:am|are|will|shall|be|just|now|also|already|almost|sir|madam|ok|okay|yes|sure|hi|hello)\s+)*(?:coming|reaching|arriving|heading|leaving|starting|started|come|reach|there|drop)\b|\bon\s+(?:my|our)\s+way\b/i;
+const PAST_TIME_MARKER =
+  /\b(?:yesterday|day\s+before|last\s+(?:time|week|month|night|evening|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|earlier|previously|ago)\b/i;
 const ARRIVAL_WORD_COUNTS: Record<string, number> = {
   a: 1,
   an: 1,
@@ -209,7 +211,8 @@ export function isVisitAnnouncement(text: string): boolean {
   if (
     NEGATED_ARRIVAL.test(value) ||
     THIRD_PARTY_ARRIVAL.test(value) ||
-    FIGURE_SUBJECT.test(value)
+    FIGURE_SUBJECT.test(value) ||
+    PAST_TIME_MARKER.test(value)
   )
     return false;
   if (ON_SITE_CUE.test(value)) return true;
@@ -233,6 +236,13 @@ export function relativeArrivalTime(
 ): Date | null {
   const match = text.match(RELATIVE_ARRIVAL);
   if (!match) return null;
+  const rest = text.slice((match.index ?? 0) + match[0].length);
+  if (
+    /^\s*(?:and\s+|,\s*)?(?:\d+\s*(?:hours?|hrs?|minutes?|mins?)\b|a\s+half\b)/i.test(
+      rest
+    )
+  )
+    return null;
   const word = (match[2] || '').toLowerCase().replace(/\s+/g, ' ');
   const count = match[1]
     ? Number(match[1])
