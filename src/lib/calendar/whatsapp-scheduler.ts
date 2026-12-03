@@ -2719,6 +2719,7 @@ async function acknowledgeArrival(params: {
   property: SchedulerProperty | null;
   standing: StandingVisit | null;
   arrival: Date | null;
+  lookupFailed?: boolean;
 }): Promise<void> {
   const { standing, property, contactRecord } = params;
   const leadName = contactRecord.name || contactRecord.phone;
@@ -2744,9 +2745,15 @@ async function acknowledgeArrival(params: {
   const quoted = params.text.replace(/\s+/g, ' ').slice(0, 300);
   const whenLine = standing
     ? `🕐 ${whenLabel(standing.startIso)}`
-    : params.arrival
-      ? `🕐 Expected ${whenLabel(params.arrival.toISOString())}, no visit on the calendar`
-      : '🕐 Arriving now, no visit on the calendar';
+    : `🕐 ${
+        params.arrival
+          ? `Expected ${whenLabel(params.arrival.toISOString())}`
+          : 'Arriving now'
+      }, ${
+        params.lookupFailed
+          ? 'the calendar could not be checked'
+          : 'no visit on the calendar'
+      }`;
   await createNotification({
     accountId: params.accountId,
     userId: params.agentUserId,
@@ -2997,6 +3004,7 @@ export async function tryHandleInboundScheduling(
         property: selectedProperty,
         standing,
         arrival,
+        lookupFailed: found === 'failed',
       });
       await clearBotTarget({
         accountId,
