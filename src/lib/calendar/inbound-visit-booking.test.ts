@@ -3,6 +3,9 @@ import type { ParsedEventDraft } from './event-parse';
 import {
   formatInboundConfirmation,
   isAvailabilityConditionedRequest,
+  isLeadScheduleQuery,
+  isVisitAnnouncement,
+  relativeArrivalTime,
   tryHandleInboundScheduling,
 } from './whatsapp-scheduler';
 
@@ -17,6 +20,7 @@ const latestBotTargetForPrompt = vi.fn();
 const inserts: { table: string; row: Record<string, unknown> }[] = [];
 const updates: { table: string; patch: Record<string, unknown> }[] = [];
 let appointmentRow: Record<string, unknown> | null = null;
+let listRows: Record<string, unknown[]> = {};
 
 vi.mock('@/lib/calendar/event-parse', async () => {
   const actual =
@@ -81,7 +85,7 @@ vi.mock('@/lib/supabase/admin', () => ({
           return builder;
         },
         then: (resolve: (v: { data: unknown[]; error: null }) => unknown) =>
-          resolve({ data: [], error: null }),
+          resolve({ data: listRows[table] ?? [], error: null }),
       };
       return builder;
     },
@@ -136,6 +140,7 @@ beforeEach(() => {
   inserts.length = 0;
   updates.length = 0;
   appointmentRow = null;
+  listRows = {};
   burnCredits.mockResolvedValue({ success: true });
   sendTextMessage.mockResolvedValue({ messageId: 'wamid.reply' });
   latestBotTargetForPrompt.mockResolvedValue(null);
@@ -387,5 +392,174 @@ describe('[CAL-022] a lead booking is made only on what the lead actually said',
     });
     expect(msg).not.toContain('📌');
     expect(msg).toContain('10:00 am');
+  });
+});
+
+describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, never read back an empty schedule', () => {
+  const RECORDED_ANNOUNCEMENT = 'I am coming to site visit in another 1hr';
+  const RECORDED_FOLLOW_UP = 'I am coming to visit for this property';
+  const PLOT = {
+    id: 'prop-1',
+    title: 'Prime Corner Commercial Plot for Sale',
+    property_code: 'PROP-1001',
+    location: 'Banashankari 6th Stage',
+    sublocality: null,
+  };
+
+  function plotWasShared() {
+    listRows.properties = [PLOT];
+    listRows.messages = [
+      {
+        content_text: `I've flagged your interest in ${PLOT.title} (${PLOT.property_code})`,
+        created_at: new Date().toISOString(),
+      },
+    ];
+  }
+
+  it('reads an arrival statement as an announcement and a schedule question as a query', () => {
+    for (const text of [
+      RECORDED_ANNOUNCEMENT,
+      RECORDED_FOLLOW_UP,
+      "I'm on my way",
+      'Reaching in 30 mins',
+      'I have reached the site',
+      'Sir coming for site visit tomorrow',
+    ]) {
+      expect(isVisitAnnouncement(text), text).toBe(true);
+      expect(isLeadScheduleQuery(text), text).toBe(false);
+    }
+    for (const text of [
+      'I am not coming today',
+      'I will come back to you tomorrow',
+      'Is your agent coming to the site?',
+      'Prices are coming down in that location',
+      'I am coming from Chennai, looking for 2bhk',
+      'I visited yesterday, liked it',
+    ]) {
+      expect(isVisitAnnouncement(text), text).toBe(false);
+    }
+    for (const text of [
+      'When is my visit?',
+      'my visits',
+      'Do I have any appointments?',
+      'Is my site visit confirmed',
+      'show my upcoming visits please',
+    ]) {
+      expect(isLeadScheduleQuery(text), text).toBe(true);
+    }
+    for (const text of [
+      'What is the payment schedule?',
+      'Any visit charges?',
+      'Can we see inside when we visit tomorrow?',
+      'Can I visit tomorrow at 5?',
+      'At above location',
+    ]) {
+      expect(isLeadScheduleQuery(text), text).toBe(false);
+    }
+  });
+
+  it('resolves a stated arrival offset and never a vague one', () => {
+    const now = new Date('2026-12-03T08:16:00Z');
+    expect(relativeArrivalTime(RECORDED_ANNOUNCEMENT, now)?.toISOString()).toBe(
+      '2026-12-03T09:16:00.000Z'
+    );
+    expect(
+      relativeArrivalTime('reaching in half an hour', now)?.toISOString()
+    ).toBe('2026-12-03T08:46:00.000Z');
+    expect(relativeArrivalTime('coming in 2 days', now)).toBeNull();
+    expect(relativeArrivalTime('coming in a few hours', now)).toBeNull();
+    expect(relativeArrivalTime("I'm on my way", now)).toBeNull();
+  });
+
+  it('books the recorded "in another 1hr" visit without a model call and tells the agent', async () => {
+    plotWasShared();
+    const before = Date.now();
+    expect(await send(RECORDED_ANNOUNCEMENT)).toBe(true);
+    expect(parseEventFromInput).not.toHaveBeenCalled();
+    expect(burnCredits).not.toHaveBeenCalled();
+    const booked = inserts.find((i) => i.table === 'appointments');
+    expect(booked?.row).toMatchObject({
+      event_type: 'site_visit',
+      property_id: 'prop-1',
+      contact_id: 'contact-1',
+      assigned_to: 'agent-1',
+      title: `Site visit — ${PLOT.title}`,
+    });
+    const start = new Date(booked?.row.start_time as string).getTime();
+    expect(start - before).toBeGreaterThan(58 * 60_000);
+    expect(start - before).toBeLessThan(62 * 60_000);
+    expect(sentTexts()[0]).toContain("I've noted your request");
+    expect(sentTexts()[0]).not.toContain('no upcoming');
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'agent-1',
+        title: 'Gaurav is coming for a visit',
+        entityId: 'appt-new',
+      })
+    );
+  });
+
+  it('confirms the visit already on the calendar instead of asking for a time again', async () => {
+    plotWasShared();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: new Date(Date.now() + 55 * 60_000).toISOString(),
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send(RECORDED_FOLLOW_UP)).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(burnCredits).not.toHaveBeenCalled();
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+    expect(sentTexts()[0]).toContain(PLOT.title);
+    expect(sentTexts()[0]).not.toContain('What date and time');
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'agent-1',
+        type: 'new_message',
+        entityType: 'conversation',
+        entityId: 'conv-1',
+      })
+    );
+  });
+
+  it('does not book a second visit when the lead repeats an arrival near the standing one', async () => {
+    plotWasShared();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: new Date(Date.now() + 20 * 60_000).toISOString(),
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send('Reaching in 10 mins')).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
+  it('hands a lead who is on the way with nothing booked to the agent and guesses no time', async () => {
+    plotWasShared();
+    expect(await send("I'm on my way")).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(parseEventFromInput).not.toHaveBeenCalled();
+    expect(sentTexts()[0]).toContain("you're on your way");
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
+    );
+    expect(
+      updates.find((u) => u.table === 'conversations' && u.patch.status)?.patch
+        .status
+    ).toBe('pending');
+  });
+
+  it('asks for the day and time when an announcement names neither and nothing is booked', async () => {
+    plotWasShared();
+    expect(await send(RECORDED_FOLLOW_UP)).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain('What date and time would suit you');
+    expect(sentTexts()[0]).toContain(PLOT.title);
   });
 });

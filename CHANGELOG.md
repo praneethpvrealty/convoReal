@@ -17,6 +17,22 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 3 December 2026
+
+- **The bot no longer answers "I'm coming for a visit" with an empty
+  schedule.** Any lead message containing "visit", "schedule" or "booking"
+  used to be read as a question about their appointments, so a lead who wrote
+  "I am coming to site visit in another 1hr" was told they had no upcoming
+  visits. A lead announcing a visit is now handled as one: an arrival stated
+  as "in 1 hr" or "in 30 mins" books the site visit for the property they
+  quoted or were last sent and tells the assigned agent they are coming; a
+  lead who is on the way or already at the site with nothing booked is
+  acknowledged and the agent is alerted in the app and on WhatsApp; and a
+  repeat announcement confirms the visit already on the calendar instead of
+  booking a second one. The schedule read-back now answers only a real
+  question about the lead's own visits ("when is my visit", "my
+  appointments").
+
 #### 28 November 2026
 
 - **Inventory opens faster.** The listing list no longer waits for the

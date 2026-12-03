@@ -26,6 +26,7 @@ import {
   parseEventUpdate,
   resolveByName,
   istLocalToUtcIso,
+  coerceEventDraft,
   type ParsedEventDraft,
   type CandidateScheduleItem,
   type ParsedSchedulingResult,
@@ -159,7 +160,8 @@ export function isAvailabilityConditionedRequest(text: string): boolean {
 }
 
 export function isInboundVisitRequest(text: string): boolean {
-  return INBOUND_VISIT_REQUEST.test(text.trim());
+  const value = text.trim();
+  return INBOUND_VISIT_REQUEST.test(value) || isVisitAnnouncement(value);
 }
 
 export function missingVisitDetails(text: string): Array<'date' | 'time'> {
@@ -167,6 +169,89 @@ export function missingVisitDetails(text: string): Array<'date' | 'time'> {
   if (!VISIT_DATE_CUE.test(text)) missing.push('date');
   if (!VISIT_TIME_CUE.test(text)) missing.push('time');
   return missing;
+}
+
+const ARRIVAL_CUE =
+  /\b(?:coming|reaching|arriving|heading)\s+(?:(?:over|there|here|now|today|tomorrow|tonight|soon|shortly)\b|(?:to|for|in|at|by|with|around|within|on)\b)|\bon\s+(?:my|our|the)\s+way\b|(?:\b(?:will|shall)|['’]ll)\s+(?:come|reach|visit|be\s+there|drop\s+(?:by|in))\b(?!\s+back)/i;
+const ON_SITE_CUE =
+  /\b(?:i|we)\s+(?:(?:have|just|already)\s+)*reached\b|\b(?:i\s+am|i['’]?m|we\s+are|we['’]?re)\s+(?:waiting\s+)?(?:at|outside|near|in\s+front\s+of)\s+(?:the\s+|your\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project)\b/i;
+const VISIT_TARGET =
+  /\b(?:visit\w*|site|property|plot|flat|apartment|villa|house|location|there)\b|\bsee\s+(?:it|the|this|that)\b/i;
+const NEGATED_ARRIVAL =
+  /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
+const INTERROGATIVE_OPENER =
+  /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
+const RELATIVE_ARRIVAL =
+  /\b(?:in|within)\s+(?:(?:another|the\s+next|next|about|around|approx(?:imately)?|just)\s+)*(?:(\d{1,3}(?:\.\d)?)\s*(?:(?:-|to)\s*\d{1,3}\s*)?|(an?|one|two|three|half\s+an?)\s+)(hours?|hrs?|minutes?|mins?)\b/i;
+const IMMINENT_ARRIVAL =
+  /\bon\s+(?:my|our|the)\s+way\b|\b(?:coming|reaching|leaving|starting|started|heading)\s+(?:right\s+)?now\b|\bnow\s+(?:coming|reaching|leaving|starting)\b|\balmost\s+there\b/i;
+const ARRIVAL_WORD_COUNTS: Record<string, number> = {
+  a: 1,
+  an: 1,
+  one: 1,
+  two: 2,
+  three: 3,
+};
+
+export function isVisitAnnouncement(text: string): boolean {
+  const value = text.trim();
+  if (!value || value.includes('?') || INTERROGATIVE_OPENER.test(value))
+    return false;
+  if (NEGATED_ARRIVAL.test(value)) return false;
+  if (ON_SITE_CUE.test(value)) return true;
+  if (!ARRIVAL_CUE.test(value)) return false;
+  return (
+    VISIT_TARGET.test(value) ||
+    RELATIVE_ARRIVAL.test(value) ||
+    IMMINENT_ARRIVAL.test(value) ||
+    VISIT_DATE_CUE.test(value) ||
+    VISIT_TIME_CUE.test(value)
+  );
+}
+
+export function isImminentArrival(text: string): boolean {
+  return ON_SITE_CUE.test(text) || IMMINENT_ARRIVAL.test(text);
+}
+
+export function relativeArrivalTime(
+  text: string,
+  now: Date = new Date()
+): Date | null {
+  const match = text.match(RELATIVE_ARRIVAL);
+  if (!match) return null;
+  const word = (match[2] || '').toLowerCase().replace(/\s+/g, ' ');
+  const count = match[1]
+    ? Number(match[1])
+    : word.startsWith('half')
+      ? 0.5
+      : ARRIVAL_WORD_COUNTS[word];
+  if (!count || !Number.isFinite(count)) return null;
+  const minutes = Math.round(count * (/^h/i.test(match[3]) ? 60 : 1));
+  if (minutes < 1 || minutes > 24 * 60) return null;
+  return new Date(now.getTime() + minutes * 60_000);
+}
+
+const SCHEDULE_NOUNS =
+  '(?:site\\s+|property\\s+)?(?:visits?|appointments?|bookings?|meetings?)';
+const BARE_SCHEDULE_QUERY = new RegExp(
+  `^(?:(?:show|list|check|see|view|tell)\\s+(?:me\\s+)?)?(?:(?:my|our|the|all|any)\\s+)*(?:(?:upcoming|scheduled|booked|next)\\s+)*(?:${SCHEDULE_NOUNS}|schedule)(?:\\s+(?:please|pls|plz|today|tomorrow|this\\s+week|details|status))*[\\s?.!]*$`,
+  'i'
+);
+const SCHEDULE_INQUIRY = new RegExp(
+  [
+    `\\b(?:when|what\\s+time|which\\s+(?:day|date|time))\\b[^.!?\\n]{0,20}(?:\\b(?:is|are|was)\\b|['’]s\\b)[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
+    `\\b(?:do|did|have)\\s+(?:i|we)\\s+(?:have|got|booked?)\\b[^.!?\\n]{0,30}\\b${SCHEDULE_NOUNS}\\b`,
+    `\\b(?:is|are|was)\\s+(?:my|our)\\b[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
+    `\\b(?:my|our)\\s+(?:(?:upcoming|scheduled|booked|next)\\s+)?${SCHEDULE_NOUNS}\\b[^.!?\\n]{0,40}\\?`,
+    `\\b(?:upcoming|scheduled)\\s+${SCHEDULE_NOUNS}\\b`,
+  ].join('|'),
+  'i'
+);
+
+export function isLeadScheduleQuery(text: string): boolean {
+  const value = text.trim();
+  if (!value || isInboundVisitRequest(value)) return false;
+  return BARE_SCHEDULE_QUERY.test(value) || SCHEDULE_INQUIRY.test(value);
 }
 
 /** Forwarded listings and portal leads — intake material, not events. */
@@ -2383,7 +2468,7 @@ async function sendContactUpdate(
 }
 
 export interface InboundSchedulingParams {
-  message: { type: string };
+  message: { type: string; context?: { id?: string | null } | null };
   contentText: string | null;
   contactRecord: { id: string; phone: string; name?: string | null };
   conversation: { id: string };
@@ -2450,7 +2535,33 @@ async function propertyFromRecentConversation(params: {
   admin: ReturnType<typeof supabaseAdmin>;
   conversationId: string;
   properties: SchedulerProperty[];
+  quotedMessageId?: string | null;
 }): Promise<SchedulerProperty | null> {
+  const scannable = params.properties
+    .filter((p): p is SchedulerProperty & { title: string } => Boolean(p.title))
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      property_code: p.property_code,
+    }));
+  if (params.quotedMessageId) {
+    const { data: quoted } = await params.admin
+      .from('messages')
+      .select('content_text, created_at')
+      .eq('conversation_id', params.conversationId)
+      .eq('message_id', params.quotedMessageId)
+      .maybeSingle();
+    const quotedId = quoted
+      ? (scanMessagesForProperties(
+          [quoted as { content_text: string | null; created_at: string }],
+          scannable
+        )
+          .keys()
+          .next().value as string | undefined)
+      : undefined;
+    const quotedProperty = params.properties.find((p) => p.id === quotedId);
+    if (quotedProperty) return quotedProperty;
+  }
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data } = await params.admin
     .from('messages')
@@ -2462,18 +2573,138 @@ async function propertyFromRecentConversation(params: {
     .limit(12);
   const found = scanMessagesForProperties(
     (data || []) as Array<{ content_text: string | null; created_at: string }>,
-    params.properties
-      .filter((p): p is SchedulerProperty & { title: string } =>
-        Boolean(p.title)
-      )
-      .map((p) => ({
-        id: p.id,
-        title: p.title,
-        property_code: p.property_code,
-      }))
+    scannable
   );
   const propertyId = found.keys().next().value as string | undefined;
   return params.properties.find((p) => p.id === propertyId) || null;
+}
+
+const ARRIVAL_MATCH_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+interface StandingVisit {
+  id: string;
+  title: string;
+  startIso: string;
+  propertyId: string | null;
+}
+
+async function standingLeadVisit(params: {
+  admin: ReturnType<typeof supabaseAdmin>;
+  accountId: string;
+  contactId: string;
+  propertyId: string | null;
+  around: Date | null;
+}): Promise<StandingVisit | null> {
+  const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { data, error } = await params.admin
+    .from('appointments')
+    .select('id, title, start_time, property_id')
+    .eq('account_id', params.accountId)
+    .eq('contact_id', params.contactId)
+    .eq('status', 'scheduled')
+    .gte('start_time', from)
+    .order('start_time', { ascending: true })
+    .limit(10);
+  if (error) {
+    console.error('[wa-scheduler] standing visit lookup failed:', error);
+    return null;
+  }
+  const row = ((data || []) as Array<Record<string, unknown>>).find((r) => {
+    const rowProperty = (r.property_id as string | null) ?? null;
+    if (params.propertyId && rowProperty && rowProperty !== params.propertyId)
+      return false;
+    if (!params.around) return true;
+    return (
+      Math.abs(
+        new Date(r.start_time as string).getTime() - params.around.getTime()
+      ) <= ARRIVAL_MATCH_WINDOW_MS
+    );
+  });
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    title: (row.title as string) || 'Site visit',
+    startIso: row.start_time as string,
+    propertyId: (row.property_id as string | null) ?? null,
+  };
+}
+
+async function acknowledgeArrival(params: {
+  admin: ReturnType<typeof supabaseAdmin>;
+  accountId: string;
+  agentUserId: string;
+  contactRecord: { id: string; phone: string; name?: string | null };
+  conversationId: string;
+  accessToken: string;
+  phoneNumberId: string;
+  text: string;
+  property: SchedulerProperty | null;
+  standing: StandingVisit | null;
+}): Promise<void> {
+  const { standing, property, contactRecord } = params;
+  const leadName = contactRecord.name || contactRecord.phone;
+  const propertyLabel = property?.title || property?.property_code || null;
+  const thanks = contactRecord.name
+    ? `Thanks ${contactRecord.name}, noted.`
+    : 'Thanks, noted.';
+  const reply = standing
+    ? `${thanks} Your visit${propertyLabel ? ` to *${propertyLabel}*` : ''} is on our calendar for ${whenLabel(standing.startIso)}, and I've told our team you're coming.`
+    : `${thanks} I've told our team you're on your way${propertyLabel ? ` to *${propertyLabel}*` : ''}, and they will get in touch with you right away.`;
+  await replyAndLog({
+    phoneNumberId: params.phoneNumberId,
+    accessToken: params.accessToken,
+    toPhone: contactRecord.phone,
+    conversationId: params.conversationId,
+    text: reply,
+  });
+
+  const quoted = params.text.replace(/\s+/g, ' ').slice(0, 300);
+  const whenLine = standing
+    ? `🕐 ${whenLabel(standing.startIso)}`
+    : '🕐 Arriving now, no visit on the calendar';
+  await createNotification({
+    accountId: params.accountId,
+    userId: params.agentUserId,
+    type: 'new_message',
+    title: `${leadName} is coming for a visit`,
+    body: [standing ? standing.title : propertyLabel, whenLine, `"${quoted}"`]
+      .filter((l): l is string => Boolean(l))
+      .join('\n'),
+    entityType: 'conversation',
+    entityId: params.conversationId,
+    link: `/inbox?conversation=${params.conversationId}`,
+    whatsappText: [
+      '🚶 *A lead is coming for a visit*',
+      `👤 ${leadName}`,
+      propertyLabel ? `🏠 ${propertyLabel}` : null,
+      whenLine,
+      `💬 "${quoted}"`,
+    ]
+      .filter((l): l is string => l !== null)
+      .join('\n'),
+  });
+
+  if (!standing) {
+    await params.admin
+      .from('conversations')
+      .update({ status: 'pending', updated_at: new Date().toISOString() })
+      .eq('id', params.conversationId)
+      .eq('account_id', params.accountId);
+  }
+  if (property) {
+    try {
+      await recordVisitRequestOnJourney({
+        db: params.admin,
+        accountId: params.accountId,
+        userId: params.agentUserId,
+        contactId: contactRecord.id,
+        propertyId: property.id,
+        text: params.text,
+      });
+    } catch (err) {
+      console.error('[wa-scheduler] journey visit capture failed:', err);
+    }
+  }
 }
 
 function visitDetailsPrompt(params: {
@@ -2565,6 +2796,8 @@ export async function tryHandleInboundScheduling(
   }
 
   const visitRequest = isInboundVisitRequest(text);
+  const announcement = isVisitAnnouncement(text);
+  const arrival = announcement ? relativeArrivalTime(text) : null;
   const schedulingRequest = looksLikeSchedulingText(text);
   const possibleVisitReply = missingVisitDetails(text).length < 2;
   const changeRequest =
@@ -2617,12 +2850,42 @@ export async function tryHandleInboundScheduling(
           admin,
           conversationId: conversation.id,
           properties,
+          quotedMessageId: message.context?.id ?? null,
         })
       : null);
   const schedulingText = pending
     ? `Schedule a site visit${pending.property ? ` to ${pending.property.title || pending.property.property_code || 'the selected property'}` : ''}. ${pending.promptText}\nLead reply: ${text}`
     : text;
-  const missing = missingVisitDetails(schedulingText);
+  const missing = arrival ? [] : missingVisitDetails(schedulingText);
+
+  if (announcement && !pending) {
+    const imminent = missing.length > 0 && isImminentArrival(text);
+    const standing =
+      arrival || imminent || missing.length > 0
+        ? await standingLeadVisit({
+            admin,
+            accountId,
+            contactId: contactRecord.id,
+            propertyId: selectedProperty?.id ?? null,
+            around: arrival || (imminent ? new Date() : null),
+          })
+        : null;
+    if (standing || imminent) {
+      await acknowledgeArrival({
+        admin,
+        accountId,
+        agentUserId,
+        contactRecord,
+        conversationId: conversation.id,
+        accessToken,
+        phoneNumberId,
+        text,
+        property: selectedProperty,
+        standing,
+      });
+      return true;
+    }
+  }
 
   if ((pending || visitRequest) && selectedProperty && missing.length > 0) {
     await askForVisitDetails({
@@ -2686,16 +2949,25 @@ export async function tryHandleInboundScheduling(
     return true;
   }
 
-  if (!(await hardBurn(accountId, 'event_parse'))) {
-    return false;
-  }
-
   let draft: ParsedEventDraft;
-  try {
-    draft = await parseEventFromInput({ text: schedulingText });
-  } catch (err) {
-    console.error('[wa-scheduler] inbound parse failed:', err);
-    return false;
+  if (arrival) {
+    draft = {
+      ...coerceEventDraft({}),
+      intent: 'schedule',
+      title: 'Site visit',
+      event_type: 'site_visit',
+      start_time: utcIsoToIstLocal(arrival.toISOString()),
+    };
+  } else {
+    if (!(await hardBurn(accountId, 'event_parse'))) {
+      return false;
+    }
+    try {
+      draft = await parseEventFromInput({ text: schedulingText });
+    } catch (err) {
+      console.error('[wa-scheduler] inbound parse failed:', err);
+      return false;
+    }
   }
 
   const startIso = istLocalToUtcIso(draft.start_time);
@@ -2784,7 +3056,9 @@ export async function tryHandleInboundScheduling(
     userId: agentUserId,
     type: 'appointment_booked',
     eventKey: 'appointment_booked',
-    title: `New booking from ${leadName}`,
+    title: arrival
+      ? `${leadName} is coming for a visit`
+      : `New booking from ${leadName}`,
     body: [
       title,
       `🕐 ${whenLabel}`,
@@ -2797,7 +3071,9 @@ export async function tryHandleInboundScheduling(
     entityId: inserted.id as string,
     link: '/calendar',
     whatsappText: [
-      '📅 *New booking from a lead*',
+      arrival
+        ? '🚶 *A lead is coming for a visit*'
+        : '📅 *New booking from a lead*',
       `👤 ${leadName}`,
       `${EVENT_TYPE_EMOJI[eventType] || '🗓'} ${title}`,
       `🕐 ${whenLabel}`,
