@@ -179,7 +179,7 @@ const VISIT_TARGET =
   /\b(?:site|property|plot|flat|apartment|villa|house|location)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
 const VISIT_VERB_CUE = /(?:\b(?:will|shall)|['’]ll)\s+visit\b/i;
 const NEGATED_ARRIVAL =
-  /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.,;!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
+  /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b(?!\s+(?:worry|bother|hesitate|forget|go|leave|wait|mind)\b)[^.,;!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
 const THIRD_PARTY_ARRIVAL =
   /\b(?:(?:your|ur|the)\s+(?:agent|team|people|person|guy|executive|staff|manager|representative|broker|owner|seller|landlord)|agent|owner|seller|landlord|broker|someone|somebody|anyone|nobody)\s+(?:(?:is|are|was|will|shall|has|have|should|can)\s+)?(?:be\s+)?(?:coming|reaching|arriving|heading|come|reach|visit|on\s+(?:the|his|her|their)\s+way)\b/i;
 const OTHER_DESTINATION =
