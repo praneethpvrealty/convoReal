@@ -456,6 +456,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'Do I have any appointments?',
       'Is my site visit confirmed',
       'show my upcoming visits please',
+      'what is my schedule',
+      "what's my schedule today",
     ]) {
       expect(isLeadScheduleQuery(text), text).toBe(true);
     }

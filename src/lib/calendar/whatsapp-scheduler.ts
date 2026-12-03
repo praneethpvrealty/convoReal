@@ -249,6 +249,7 @@ const SCHEDULE_INQUIRY = new RegExp(
     `\\b(?:is|are|was)\\s+(?:my|our)\\b[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
     `\\b(?:my|our)\\s+(?:(?:upcoming|scheduled|booked|next)\\s+)?${SCHEDULE_NOUNS}\\b[^.!?\\n]{0,40}\\?`,
     `\\b(?:upcoming|scheduled)\\s+${SCHEDULE_NOUNS}\\b`,
+    `\\b(?:what|when|show|check)\\b[^.!?\\n]{0,20}\\b(?:my|our)\\s+schedule\\b`,
   ].join('|'),
   'i'
 );
@@ -2600,7 +2601,9 @@ async function standingLeadVisit(params: {
   propertyId: string | null;
   around: Date | null;
 }): Promise<StandingVisit | 'failed' | null> {
-  const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const from = new Date(
+    Date.now() - (params.around ? 15 : 60) * 60 * 1000
+  ).toISOString();
   const { data, error } = await params.admin
     .from('appointments')
     .select('id, title, start_time, property_id')
