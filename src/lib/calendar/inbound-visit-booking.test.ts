@@ -447,6 +447,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       "I'll come for the meeting in 1 hr",
       "I'll be there for the meeting in 1 hr",
       'my payment is coming in 1 hr',
+      'The price will come down for this plot',
+      'EMI will come to around 30k for this flat',
       'documents coming in 2 hours',
       'my wife is coming in 30 mins',
       'it will be there in 1 hr',
@@ -720,6 +722,19 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     );
     expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
     expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
+  it('books a dashed arrival range at its first figure without asking for a time', async () => {
+    plotWasShared();
+    expect(await send('I am coming to site visit in 1-2 hrs')).toBe(true);
+    expect(parseEventFromInput).not.toHaveBeenCalled();
+    const booked = inserts.find((i) => i.table === 'appointments');
+    expect(booked?.row.event_type).toBe('site_visit');
+    const minutesOut =
+      (new Date(booked?.row.start_time as string).getTime() - Date.now()) /
+      60_000;
+    expect(minutesOut).toBeGreaterThan(55);
+    expect(minutesOut).toBeLessThan(65);
   });
 
   it('asks for the time of the day the lead named instead of confirming a visit on another day', async () => {

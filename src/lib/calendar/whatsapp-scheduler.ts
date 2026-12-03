@@ -185,7 +185,7 @@ const THIRD_PARTY_ARRIVAL =
 const OTHER_DESTINATION =
   /\b(?:office|meeting|meet|discussion|registration|agreement|bank|home|work|airport|station|hospital|school)\b/i;
 const FIGURE_SUBJECT =
-  /\b(?:price|pricing|rent|rental|rate|amount|cost|total|value|emi|budget|deal|offer|quote|figure|loan)\b[^.!?\n]{0,25}\b(?:coming|comes|reaching)\b|\b(?:coming|comes)\s+(?:in\s+at|to|at|around)\s+(?:rs\.?\s*|₹\s*)?\d/i;
+  /\b(?:price|pricing|rent|rental|rate|amount|cost|total|value|emi|budget|deal|offer|quote|figure|loan|discount)\b[^.,!?\n]{0,25}\b(?:coming|comes?|reaching)\b|\b(?:coming|comes)\s+(?:in\s+at|to|at|around)\s+(?:rs\.?\s*|₹\s*)?\d/i;
 const INTERROGATIVE_OPENER =
   /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
 const RELATIVE_ARRIVAL =
@@ -2874,7 +2874,8 @@ export async function tryHandleInboundScheduling(
   const visitRequest = isInboundVisitRequest(text);
   const announcement = isVisitAnnouncement(text);
   const arrival =
-    announcement && missingVisitDetails(text).length === 2
+    announcement &&
+    missingVisitDetails(text.replace(RELATIVE_ARRIVAL, ' ')).length === 2
       ? relativeArrivalTime(text)
       : null;
   const schedulingRequest = looksLikeSchedulingText(text);
