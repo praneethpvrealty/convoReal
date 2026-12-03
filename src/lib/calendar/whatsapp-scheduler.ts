@@ -257,7 +257,6 @@ const SCHEDULE_INQUIRY = new RegExp(
     `\\b(?:do|did|have)\\s+(?:i|we)\\s+(?:have|got|booked?)\\b[^.!?\\n]{0,30}\\b${SCHEDULE_NOUNS}\\b`,
     `\\b(?:is|are|was)\\s+(?:my|our)\\b[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
     `\\b(?:my|our)\\s+(?:(?:upcoming|scheduled|booked|next)\\s+)?${SCHEDULE_NOUNS}\\b[^.!?\\n]{0,40}\\?`,
-    `\\b(?:upcoming|scheduled)\\s+${SCHEDULE_NOUNS}\\b`,
     `\\b(?:what|when|show|check)\\b[^.!?\\n]{0,20}\\b(?:my|our)\\s+schedule\\b`,
   ].join('|'),
   'i'
