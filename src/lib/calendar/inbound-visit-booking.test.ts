@@ -424,6 +424,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       RECORDED_FOLLOW_UP,
       "I'm on my way",
       'Reaching in 30 mins',
+      "Don't worry, I am coming in 1 hr",
+      "Can't wait, coming in 1 hr",
       'Ok sir, will reach in 20 mins',
       'Hi, I am coming in 1 hr',
       "I'll be there in 15 minutes",
@@ -722,6 +724,13 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     );
     expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
     expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
+  it('books "today in 1 hr" at the stated offset', async () => {
+    plotWasShared();
+    expect(await send('I am coming to the site today in 1 hr')).toBe(true);
+    expect(parseEventFromInput).not.toHaveBeenCalled();
+    expect(inserts.filter((i) => i.table === 'appointments')).toHaveLength(1);
   });
 
   it('books a dashed arrival range at its first figure without asking for a time', async () => {

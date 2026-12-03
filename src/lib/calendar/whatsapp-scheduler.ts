@@ -179,7 +179,7 @@ const VISIT_TARGET =
   /\b(?:site|property|plot|flat|apartment|villa|house|location)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
 const VISIT_VERB_CUE = /(?:\b(?:will|shall)|['’]ll)\s+visit\b/i;
 const NEGATED_ARRIVAL =
-  /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
+  /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.,;!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
 const THIRD_PARTY_ARRIVAL =
   /\b(?:(?:your|ur|the)\s+(?:agent|team|people|person|guy|executive|staff|manager|representative|broker|owner|seller|landlord)|agent|owner|seller|landlord|broker|someone|somebody|anyone|nobody)\s+(?:(?:is|are|was|will|shall|has|have|should|can)\s+)?(?:be\s+)?(?:coming|reaching|arriving|heading|come|reach|visit|on\s+(?:the|his|her|their)\s+way)\b/i;
 const OTHER_DESTINATION =
@@ -187,7 +187,7 @@ const OTHER_DESTINATION =
 const FIGURE_SUBJECT =
   /\b(?:price|pricing|rent|rental|rate|amount|cost|total|value|emi|budget|deal|offer|quote|figure|loan|discount)\b[^.,!?\n]{0,25}\b(?:coming|comes?|reaching)\b|\b(?:coming|comes)\s+(?:in\s+at|to|at|around)\s+(?:rs\.?\s*|₹\s*)?\d/i;
 const INTERROGATIVE_OPENER =
-  /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
+  /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b(?!['’]t)/i;
 const RELATIVE_ARRIVAL =
   /\b(?:in|within)\s+(?:(?:another|the\s+next|next|about|around|approx(?:imately)?|just)\s+)*(?:(\d{1,3}(?:\.\d)?)\s*(?:(?:-|to)\s*\d{1,3}\s*)?|(an?|one|two|three|half\s+an?)\s+)(hours?|hrs?|minutes?|mins?)\b/i;
 const IMMINENT_ARRIVAL =
@@ -2875,7 +2875,11 @@ export async function tryHandleInboundScheduling(
   const announcement = isVisitAnnouncement(text);
   const arrival =
     announcement &&
-    missingVisitDetails(text.replace(RELATIVE_ARRIVAL, ' ')).length === 2
+    missingVisitDetails(
+      text
+        .replace(RELATIVE_ARRIVAL, ' ')
+        .replace(/\b(?:today|tonight)\b/gi, ' ')
+    ).length === 2
       ? relativeArrivalTime(text)
       : null;
   const schedulingRequest = looksLikeSchedulingText(text);
