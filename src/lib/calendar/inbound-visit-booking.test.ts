@@ -643,6 +643,21 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     ).toBe('pending');
   });
 
+  it('matches a lead running late to the visit that already started instead of booking another', async () => {
+    plotWasShared();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: new Date(Date.now() - 20 * 60_000).toISOString(),
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send('Reaching in 30 mins')).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
   it('asks for the day and time when an announcement names neither and nothing is booked', async () => {
     plotWasShared();
     expect(await send(RECORDED_FOLLOW_UP)).toBe(true);

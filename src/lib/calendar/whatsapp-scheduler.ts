@@ -2601,9 +2601,7 @@ async function standingLeadVisit(params: {
   propertyId: string | null;
   around: Date | null;
 }): Promise<StandingVisit | 'failed' | null> {
-  const from = new Date(
-    Date.now() - (params.around ? 15 : 60) * 60 * 1000
-  ).toISOString();
+  const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { data, error } = await params.admin
     .from('appointments')
     .select('id, title, start_time, property_id')
