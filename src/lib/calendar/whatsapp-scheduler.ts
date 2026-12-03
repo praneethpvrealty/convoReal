@@ -2849,7 +2849,8 @@ export async function tryHandleInboundScheduling(
   });
   if (
     !pending &&
-    !visitRequest &&
+    (!visitRequest ||
+      (!INBOUND_VISIT_REQUEST.test(text) && LEAD_CHANGE_CUE.test(text))) &&
     (!schedulingRequest || LEAD_CHANGE_CUE.test(text)) &&
     (await applyLeadVisitCorrection({
       admin,
@@ -2888,7 +2889,7 @@ export async function tryHandleInboundScheduling(
     isImminentArrival(text);
   if (announcement && (!pending || imminent || arrival)) {
     const found =
-      arrival || imminent || missing.length > 0
+      arrival || imminent || missingVisitDetails(text).length === 2
         ? await standingLeadVisit({
             admin,
             accountId,

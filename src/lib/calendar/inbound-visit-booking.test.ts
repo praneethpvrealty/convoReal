@@ -673,6 +673,55 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(booked?.row.start_time).toBe('2099-11-25T04:30:00.000Z');
   });
 
+  it('asks for the time of the day the lead named instead of confirming a visit on another day', async () => {
+    plotWasShared();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send('I am coming to the site tomorrow')).toBe(true);
+    expect(sentTexts()[0]).not.toContain('is on our calendar for');
+    expect(sentTexts()[0]).toContain('What time would suit you');
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+  });
+
+  it('moves the standing visit when an announcement changes its time', async () => {
+    latestBotTargetForPrompt.mockImplementation(
+      async (p: { entityType: string }) =>
+        p.entityType === 'appointment'
+          ? {
+              entityType: 'appointment',
+              entityId: 'appt-1',
+              waMessageId: 'wamid.confirmation',
+            }
+          : null
+    );
+    appointmentRow = {
+      id: 'appt-1',
+      title: `Site visit — ${PLOT.title}`,
+      event_type: 'site_visit',
+      start_time: '2099-11-25T04:30:00+00:00',
+      end_time: '2099-11-25T05:30:00+00:00',
+      location: null,
+      description: null,
+      transcript: null,
+      status: 'scheduled',
+      assigned_to: 'agent-1',
+    };
+    parseEventUpdate.mockResolvedValue(
+      draft({ start_time: '2099-11-25T17:00', end_time: null })
+    );
+    expect(await send("I'll come to the site at 5pm instead")).toBe(true);
+    const patch = updates.find((u) => u.table === 'appointments')?.patch;
+    expect(patch?.start_time).toBe('2099-11-25T11:30:00.000Z');
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(parseEventFromInput).not.toHaveBeenCalled();
+  });
+
   it('asks for the day and time when an announcement names neither and nothing is booked', async () => {
     plotWasShared();
     expect(await send(RECORDED_FOLLOW_UP)).toBe(true);
