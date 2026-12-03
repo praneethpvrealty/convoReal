@@ -299,13 +299,17 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
   });
 
   it.each(['property_draft_sessions', 'update_sessions'])(
-    'leaves a sender with a collecting %s row to that session',
+    'leaves a sender with an open %s row to that session',
     async (table) => {
       sessionTable = table;
       expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
       expect(rescueStuckThread).not.toHaveBeenCalled();
       expect(updates).toEqual([]);
       expect(filters[table]).toContainEqual(['account_id', 'acc-1']);
+      expect(filters.property_draft_sessions).not.toContainEqual([
+        'status',
+        'collecting',
+      ]);
     }
   );
 

@@ -104,10 +104,7 @@ export async function stuckThreadRescue(
     return 'continue';
   }
 
-  const collecting = (
-    table: 'flow_runs' | 'property_draft_sessions' | 'update_sessions',
-    status: string
-  ) =>
+  const openFor = (table: 'flow_runs' | 'update_sessions', status: string) =>
     admin
       .from(table)
       .select('id')
@@ -128,9 +125,14 @@ export async function stuckThreadRescue(
         new Date(now.getTime() - AGENT_TAKEOVER_WINDOW_MS).toISOString()
       )
       .limit(1),
-    collecting('flow_runs', 'active'),
-    collecting('property_draft_sessions', 'collecting'),
-    collecting('update_sessions', 'collecting'),
+    openFor('flow_runs', 'active'),
+    openFor('update_sessions', 'collecting'),
+    admin
+      .from('property_draft_sessions')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactRecord.id)
+      .limit(1),
   ]);
   if (lookups.some((l) => l.error || (l.data?.length ?? 0) > 0)) {
     return 'continue';
