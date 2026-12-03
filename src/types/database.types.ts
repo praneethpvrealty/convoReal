@@ -3470,6 +3470,7 @@ export type Database = {
           last_message_text: string | null;
           routing_rule_used: string | null;
           status: string;
+          stuck_rescue_at: string | null;
           unread_count: number | null;
           updated_at: string | null;
           user_id: string;
@@ -3494,6 +3495,7 @@ export type Database = {
           last_message_text?: string | null;
           routing_rule_used?: string | null;
           status?: string;
+          stuck_rescue_at?: string | null;
           unread_count?: number | null;
           updated_at?: string | null;
           user_id: string;
@@ -3518,6 +3520,7 @@ export type Database = {
           last_message_text?: string | null;
           routing_rule_used?: string | null;
           status?: string;
+          stuck_rescue_at?: string | null;
           unread_count?: number | null;
           updated_at?: string | null;
           user_id?: string;
@@ -12691,6 +12694,7 @@ export type Database = {
           access_token: string | null;
           account_id: string;
           auto_qualify_leads: boolean;
+          rescue_stuck_threads: boolean;
           auto_sync_catalog: boolean;
           catalog_id: string | null;
           connected_at: string | null;
@@ -12725,6 +12729,7 @@ export type Database = {
           access_token?: string | null;
           account_id: string;
           auto_qualify_leads?: boolean;
+          rescue_stuck_threads?: boolean;
           auto_sync_catalog?: boolean;
           catalog_id?: string | null;
           connected_at?: string | null;
@@ -12759,6 +12764,7 @@ export type Database = {
           access_token?: string | null;
           account_id?: string;
           auto_qualify_leads?: boolean;
+          rescue_stuck_threads?: boolean;
           auto_sync_catalog?: boolean;
           catalog_id?: string | null;
           connected_at?: string | null;

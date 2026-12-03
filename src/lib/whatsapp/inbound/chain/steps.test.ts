@@ -36,6 +36,7 @@ const EXPECTED_ORDER = [
   'listingVerification',
   'requirementReply',
   'ownerChatbot',
+  'stuckThreadRescue',
   'leadConversation',
   'sharedContacts',
   'calendarQuery',

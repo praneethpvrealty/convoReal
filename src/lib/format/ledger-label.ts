@@ -27,6 +27,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   audio_announcement: 'Voice announcement',
   reminder_audio: 'Voice reminder',
   conversation_sweep_thread: 'Daily conversation review',
+  stuck_thread_rescue: 'Stuck conversation rescue',
   deal_document_extract: 'Deal document read',
   guidance_value_lookup: 'Guidance value lookup',
   match_unlock: 'Match unlock',

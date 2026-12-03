@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/card';
 import { MessageTemplate } from '@/types';
 import { readStored, writeStored } from '@/lib/safe-storage';
+import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 
 const COUNTRIES = [
   { name: 'India', code: '91', currency: 'INR' },
@@ -103,6 +104,8 @@ export function OtherSettingsPanel() {
   // brokerage's to quote, not the bot's to volunteer.
   const [shareFinalPrice, setShareFinalPrice] = useState(false);
   const [shareFinalPriceSaving, setShareFinalPriceSaving] = useState(false);
+  const [rescueStuck, setRescueStuck] = useState(false);
+  const [rescueStuckSaving, setRescueStuckSaving] = useState(false);
   const [hasSyncConfig, setHasSyncConfig] = useState(false);
   const [syncConfigLoading, setSyncConfigLoading] = useState(true);
   const [syncConfigSaving, setSyncConfigSaving] = useState(false);
@@ -226,12 +229,15 @@ export function OtherSettingsPanel() {
     if (!accountId) return;
     const { data } = await supabase
       .from('whatsapp_config')
-      .select('auto_qualify_leads, share_seller_final_price')
+      .select(
+        'auto_qualify_leads, share_seller_final_price, rescue_stuck_threads'
+      )
       .eq('account_id', accountId)
       .maybeSingle();
     if (data) {
       setAutoQualify(data.auto_qualify_leads !== false);
       setShareFinalPrice(data.share_seller_final_price === true);
+      setRescueStuck(data.rescue_stuck_threads === true);
     }
   }, [accountId, supabase]);
 
@@ -254,6 +260,28 @@ export function OtherSettingsPanel() {
       next
         ? "Buyers asking about negotiation will hear the seller's final price"
         : "The seller's final price stays internal"
+    );
+  };
+
+  const handleToggleRescueStuck = async () => {
+    if (!accountId || rescueStuckSaving) return;
+    const next = !rescueStuck;
+    setRescueStuckSaving(true);
+    const { data: saved, error } = await supabase
+      .from('whatsapp_config')
+      .update({ rescue_stuck_threads: next })
+      .eq('account_id', accountId)
+      .select('id');
+    setRescueStuckSaving(false);
+    if (error || !saved?.length) {
+      toast.error('Failed to update stuck conversation rescue');
+      return;
+    }
+    setRescueStuck(next);
+    toast.success(
+      next
+        ? 'Stuck conversations will get a closer read'
+        : 'Stuck conversation rescue turned off'
     );
   };
 
@@ -974,6 +1002,36 @@ export function OtherSettingsPanel() {
                 >
                   <div
                     className={`h-3 w-3 rounded-full bg-white transition-transform duration-200 ${shareFinalPrice ? 'translate-x-4' : 'translate-x-0'}`}
+                  />
+                </div>
+              </div>
+
+              <div
+                onClick={handleToggleRescueStuck}
+                className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition-all duration-300 select-none ${
+                  rescueStuck
+                    ? 'border-primary bg-primary/5 text-white shadow-[0_0_15px_rgba(99,102,241,0.05)]'
+                    : 'border-slate-800 bg-slate-950/20 text-slate-400 hover:border-slate-700 hover:bg-slate-950/40'
+                } ${rescueStuckSaving ? 'pointer-events-none opacity-60' : ''}`}
+              >
+                <div className="space-y-0.5 pr-2">
+                  <h4 className="text-xs font-bold text-slate-100">
+                    Rescue Stuck Conversations
+                  </h4>
+                  <p className="text-[10px] leading-normal text-slate-400">
+                    When a lead repeats themselves, says nobody is answering or
+                    is still waiting on a promised callback, AI reads the whole
+                    thread, judges how urgent it is, and either answers from the
+                    listing or alerts the agent at once. Uses{' '}
+                    {AI_FEATURE_COSTS.stuck_thread_rescue} credits each time, at
+                    most once per conversation every 30 minutes.
+                  </p>
+                </div>
+                <div
+                  className={`h-4 w-8 shrink-0 rounded-full p-0.5 transition-colors duration-200 ${rescueStuck ? 'bg-primary' : 'bg-slate-700'}`}
+                >
+                  <div
+                    className={`h-3 w-3 rounded-full bg-white transition-transform duration-200 ${rescueStuck ? 'translate-x-4' : 'translate-x-0'}`}
                   />
                 </div>
               </div>

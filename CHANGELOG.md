@@ -19,6 +19,19 @@ than a written entry. Newest first.
 
 #### 3 December 2026
 
+- **Rescue Stuck Conversations (optional).** A new switch under Settings →
+  WhatsApp bot, off by default. When a lead repeats a message the bot already
+  replied to, gets the same bot reply twice, says nobody is answering, or is
+  still writing ten minutes after being promised a person, AI reads the recent
+  thread with the listing facts and the lead's booked visits, judges how urgent
+  it is, and either answers from those facts or tells the lead the agent has
+  been alerted. An urgent thread (lead on the way or waiting, a visit today, an
+  upset lead, money or paperwork) alerts the assigned agent in the app and on
+  their WhatsApp and marks the conversation pending. It stays out of threads a
+  person is already answering, runs at most once per conversation every 30
+  minutes, and costs 5 credits per rescue, refunded when it produces nothing.
+  Web setting only for now; the mobile app has no bot settings screen yet.
+  **Migration required:** `20261203120000_stuck_thread_rescue.sql`.
 - **The bot no longer answers "I'm coming for a visit" with an empty
   schedule.** Any lead message containing "visit", "schedule" or "booking"
   used to be read as a question about their appointments, so a lead who wrote
