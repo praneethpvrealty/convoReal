@@ -2604,6 +2604,7 @@ async function propertyFromRecentConversation(params: {
 }
 
 const ARRIVAL_MATCH_WINDOW_MS = 3 * 60 * 60 * 1000;
+const SAME_SLOT_WINDOW_MS = 60 * 60 * 1000;
 
 interface StandingVisit {
   id: string;
@@ -2648,6 +2649,7 @@ async function standingLeadVisit(params: {
   propertyId: string | null;
   around: Date | null;
   day?: { startIso: string; endIso: string } | null;
+  windowMs?: number;
 }): Promise<StandingVisit | 'failed' | null> {
   const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { data, error } = await params.admin
@@ -2679,7 +2681,7 @@ async function standingLeadVisit(params: {
     return (
       Math.abs(
         new Date(r.start_time as string).getTime() - params.around.getTime()
-      ) <= ARRIVAL_MATCH_WINDOW_MS
+      ) <= (params.windowMs ?? ARRIVAL_MATCH_WINDOW_MS)
     );
   });
   if (!row) return null;
@@ -3092,6 +3094,38 @@ export async function tryHandleInboundScheduling(
     property && eventType === 'site_visit'
       ? `Site visit — ${property.title || property.property_code || 'Property'}`
       : draft.title;
+
+  if (eventType === 'site_visit' && !arrival) {
+    const sameSlot = await standingLeadVisit({
+      admin,
+      accountId,
+      contactId: contactRecord.id,
+      propertyId: property?.id ?? null,
+      around: new Date(startIso),
+      windowMs: SAME_SLOT_WINDOW_MS,
+    });
+    if (sameSlot && sameSlot !== 'failed') {
+      await acknowledgeArrival({
+        admin,
+        accountId,
+        agentUserId,
+        contactRecord,
+        conversationId: conversation.id,
+        accessToken,
+        phoneNumberId,
+        text,
+        property,
+        standing: sameSlot,
+        arrival: null,
+      });
+      await clearBotTarget({
+        accountId,
+        waMessageId: pending?.waMessageId,
+        client: admin,
+      });
+      return true;
+    }
+  }
 
   const { data: inserted, error } = await admin
     .from('appointments')

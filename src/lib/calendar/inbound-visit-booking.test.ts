@@ -694,6 +694,26 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(booked?.row.start_time).toBe('2099-11-25T04:30:00.000Z');
   });
 
+  it('does not book a second visit when the parsed time lands on one already standing', async () => {
+    plotWasShared();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: '2099-11-25T04:30:00.000Z',
+        property_id: 'prop-1',
+      },
+    ];
+    parseEventFromInput.mockResolvedValue(
+      draft({ start_time: '2099-11-25T10:00' })
+    );
+    expect(await send('I will come to the site on 25th Nov at 10am')).toBe(
+      true
+    );
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
   it('asks for the time of the day the lead named instead of confirming a visit on another day', async () => {
     plotWasShared();
     listRows.appointments = [
