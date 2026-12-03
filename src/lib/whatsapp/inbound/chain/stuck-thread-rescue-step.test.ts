@@ -28,6 +28,7 @@ import { createNotification } from '@/lib/notifications/create';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { hasRecentAgentReply } from '@/lib/whatsapp/agent-takeover';
 import { rescueStuckThread } from '@/lib/ai/stuck-thread';
+import { questionSubjectProperties } from '@/lib/ai/lead-question';
 import type { InboundChainContext } from './context';
 import { stuckThreadRescue } from './steps/stuck-thread-rescue';
 
@@ -206,6 +207,28 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     ]) {
       expect(filters[table], table).toContainEqual(['account_id', 'acc-1']);
     }
+  });
+
+  it('gives the model a guarded listing by locality, never its street address', async () => {
+    vi.mocked(questionSubjectProperties).mockResolvedValueOnce([
+      {
+        id: 'p-1',
+        title: 'Lake View Villa',
+        status: 'Available',
+        is_published: true,
+        location: '14 Temple Street, Whitefield',
+        sublocality: 'Whitefield',
+        city: 'Bengaluru',
+        type: 'Villa',
+        location_privacy: null,
+      },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+    await stuckThreadRescue(ctx(REPEAT));
+    const contexts =
+      vi.mocked(rescueStuckThread).mock.calls[0][1].propertyContexts;
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toContain('Whitefield');
+    expect(contexts[0]).not.toContain('Temple Street');
   });
 
   it('answers a low-gravity repeat without disturbing the agent', async () => {

@@ -95,7 +95,6 @@ describe('[INB-056] a stuck conversation is recognised before a model is asked',
     const history = [
       msg('customer', 'is the khata A or B', 40),
       msg('bot', HANDOVER_TEXT, 39),
-      msg('customer', 'please confirm today', 15),
     ];
     expect(
       detectStuckThread(history, 'I need this before evening', NOW)

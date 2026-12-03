@@ -115,7 +115,6 @@ export function detectStuckThread(
     const promisedAt = new Date(history[handoverIdx].at).getTime();
     if (
       !after.some((m) => m.sender === 'agent') &&
-      after.some((m) => m.sender === 'customer') &&
       Number.isFinite(promisedAt) &&
       now.getTime() - promisedAt >= HANDOVER_GRACE_MS
     ) {
@@ -149,7 +148,7 @@ Action:
 
 The reply is sent to the lead as the brokerage, in first person:
 - At most three short sentences. Acknowledge what they said in their own terms; if they repeated themselves, show that it has now been understood. Never send a reply we already sent.
-- Use only the facts provided. Never invent a price, discount, availability, address, timing, loan, legal or tax detail, and never state that a visit is booked unless it is in the appointments list.
+- Use only the facts provided. A listing's location is given only as far as it may be shared; when the lead wants the exact address, hand over. Never invent a price, discount, availability, address, timing, loan, legal or tax detail, and never state that a visit is booked unless it is in the appointments list.
 - On a handover say plainly that the agent has been alerted and will respond; do not promise a specific time or a call within any number of minutes.
 - No greetings by name, no emojis, no sign-off.
 - ${REPLY_LANGUAGE_RULE}

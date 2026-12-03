@@ -10,6 +10,10 @@ import {
 import { questionSubjectProperties } from '@/lib/ai/lead-question';
 import { buildPropertyContext } from '@/lib/showcase/property-qa';
 import { isListingLive } from '@/lib/inventory/listing-status';
+import {
+  isLocationGuarded,
+  localityLabel,
+} from '@/lib/inventory/location-guard';
 import { createNotification } from '@/lib/notifications/create';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -150,7 +154,13 @@ export async function stuckThreadRescue(
     propertyContexts: subjects
       .filter(isListingLive)
       .slice(0, 2)
-      .map(buildPropertyContext),
+      .map((subject) =>
+        buildPropertyContext(
+          isLocationGuarded(subject)
+            ? { ...subject, location: localityLabel(subject) }
+            : subject
+        )
+      ),
     appointments,
     now,
   });
