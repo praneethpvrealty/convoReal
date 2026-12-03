@@ -179,6 +179,8 @@ const VISIT_TARGET =
   /\b(?:visit\w*|site|property|plot|flat|apartment|villa|house|location|there)\b|\bsee\s+(?:it|the|this|that)\b/i;
 const NEGATED_ARRIVAL =
   /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
+const THIRD_PARTY_ARRIVAL =
+  /\b(?:(?:your|ur|the)\s+(?:agent|team|people|person|guy|executive|staff|manager|representative|broker|owner|seller|landlord)|agent|owner|seller|landlord|broker|someone|somebody|anyone|nobody)\s+(?:(?:is|are|was|will|shall|has|have|should|can)\s+)?(?:be\s+)?(?:coming|reaching|arriving|heading|come|reach|visit|on\s+(?:the|his|her|their)\s+way)\b/i;
 const INTERROGATIVE_OPENER =
   /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
 const RELATIVE_ARRIVAL =
@@ -197,7 +199,8 @@ export function isVisitAnnouncement(text: string): boolean {
   const value = text.trim();
   if (!value || value.includes('?') || INTERROGATIVE_OPENER.test(value))
     return false;
-  if (NEGATED_ARRIVAL.test(value)) return false;
+  if (NEGATED_ARRIVAL.test(value) || THIRD_PARTY_ARRIVAL.test(value))
+    return false;
   if (ON_SITE_CUE.test(value)) return true;
   if (!ARRIVAL_CUE.test(value)) return false;
   return (
@@ -2602,6 +2605,7 @@ async function standingLeadVisit(params: {
     .eq('account_id', params.accountId)
     .eq('contact_id', params.contactId)
     .eq('status', 'scheduled')
+    .eq('event_type', 'site_visit')
     .gte('start_time', from)
     .order('start_time', { ascending: true })
     .limit(10);
@@ -2649,7 +2653,7 @@ async function acknowledgeArrival(params: {
     : 'Thanks, noted.';
   const reply = standing
     ? `${thanks} Your visit${propertyLabel ? ` to *${propertyLabel}*` : ''} is on our calendar for ${whenLabel(standing.startIso)}, and I've told our team you're coming.`
-    : `${thanks} I've told our team you're on your way${propertyLabel ? ` to *${propertyLabel}*` : ''}, and they will get in touch with you right away.`;
+    : `${thanks} I've told our team about your visit${propertyLabel ? ` to *${propertyLabel}*` : ''} now, and they will get in touch with you right away.`;
   await replyAndLog({
     phoneNumberId: params.phoneNumberId,
     accessToken: params.accessToken,
@@ -2858,8 +2862,12 @@ export async function tryHandleInboundScheduling(
     : text;
   const missing = arrival ? [] : missingVisitDetails(schedulingText);
 
-  if (announcement && !pending) {
-    const imminent = missing.length > 0 && isImminentArrival(text);
+  const imminent =
+    announcement &&
+    !arrival &&
+    missingVisitDetails(text).length > 0 &&
+    isImminentArrival(text);
+  if (announcement && (!pending || imminent)) {
     const standing =
       arrival || imminent || missing.length > 0
         ? await standingLeadVisit({
@@ -2882,6 +2890,11 @@ export async function tryHandleInboundScheduling(
         text,
         property: selectedProperty,
         standing,
+      });
+      await clearBotTarget({
+        accountId,
+        waMessageId: pending?.waMessageId,
+        client: admin,
       });
       return true;
     }

@@ -432,6 +432,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'I am not coming today',
       'I will come back to you tomorrow',
       'Is your agent coming to the site?',
+      'Your agent is coming to the site in 1 hr',
+      'The owner will come tomorrow at 4pm',
       'Prices are coming down in that location',
       'I am coming from Chennai, looking for 2bhk',
       'I visited yesterday, liked it',
@@ -545,7 +547,7 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(await send("I'm on my way")).toBe(true);
     expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
     expect(parseEventFromInput).not.toHaveBeenCalled();
-    expect(sentTexts()[0]).toContain("you're on your way");
+    expect(sentTexts()[0]).toContain("I've told our team about your visit");
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
     );
@@ -553,6 +555,30 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       updates.find((u) => u.table === 'conversations' && u.patch.status)?.patch
         .status
     ).toBe('pending');
+  });
+
+  it('hands over a lead who is on the way even while a visit-time question is open', async () => {
+    plotWasShared();
+    latestBotTargetForPrompt.mockImplementation(
+      async (p: { entityType: string }) =>
+        p.entityType === 'property'
+          ? {
+              entityType: 'property',
+              entityId: 'prop-1',
+              waMessageId: 'wamid.prompt',
+            }
+          : null
+    );
+    expect(await send('I have reached the site')).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain("I've told our team about your visit");
+    expect(sentTexts()[0]).not.toContain('would suit you');
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
+    );
+    expect(clearBotTarget).toHaveBeenCalledWith(
+      expect.objectContaining({ waMessageId: 'wamid.prompt' })
+    );
   });
 
   it('asks for the day and time when an announcement names neither and nothing is booked', async () => {
