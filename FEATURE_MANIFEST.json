@@ -1949,6 +1949,20 @@
               "case": "[CAL-025]"
             }
           ]
+        },
+        {
+          "id": "CAL-026",
+          "rule": "A lead who announces a visit on WhatsApp (\"I am coming to site visit in another 1hr\", \"I'm on my way\", \"I have reached the site\") is never answered with their schedule. An announcement that states how soon they arrive (\"in 1 hr\", \"in 30 mins\", \"in half an hour\") books a site visit at that time for the property the lead quoted or was last sent, without a model call or an AI credit, sends the lead the usual request confirmation and tells the assigned agent the lead is coming. When the lead already has a scheduled visit within three hours of that arrival, or announces a visit with no time while one is on the calendar, no second appointment is created: the lead is told when the standing visit is and the agent is told they are coming. The same holds when a visit request resolves to within an hour of a site visit the lead already has for that property. A stated arrival with no property on the thread, or one whose standing-visit lookup failed, books nothing and is handed to the agent the same way. A lead who is on the way or at the site with nothing booked is acknowledged, the agent is alerted in the app and on WhatsApp, the thread is marked pending, and no time is guessed. An announcement naming neither day nor time with nothing booked is asked for them. A question, a refusal (\"not coming\"), \"I will come back to you\", a third-party remark (\"your agent is coming\") and an arrival at an office or meeting that names no property or site are not announcements. The schedule read-back answers only a question or bare command about the lead's own visits, appointments, bookings or meetings (\"when is my visit\", \"my appointments\", \"do I have any visits\"); a message that merely contains visit, schedule or booking falls through to the handlers after it, and an empty schedule tells the lead how to book.",
+          "tests": [
+            {
+              "file": "src/lib/calendar/inbound-visit-booking.test.ts",
+              "case": "[CAL-026]"
+            }
+          ],
+          "guards": [
+            "src/lib/calendar/whatsapp-scheduler.ts",
+            "src/lib/whatsapp/inbound/chain/steps/calendar-query.ts"
+          ]
         }
       ]
     },

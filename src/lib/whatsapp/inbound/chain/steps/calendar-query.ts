@@ -1,6 +1,7 @@
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
+import { isLeadScheduleQuery } from '@/lib/calendar/whatsapp-scheduler';
 import type { InboundChainContext, StepResult } from '../context';
 
 export async function calendarQuery(
@@ -15,13 +16,7 @@ export async function calendarQuery(
     conversation,
   } = ctx;
 
-  const cleanedText = contentText?.trim()?.toLowerCase() || '';
-  const isCalendarQuery =
-    /\b(schedule|visit|appointment|appointments|booking|bookings|my visits|my appointments)\b/i.test(
-      cleanedText
-    );
-
-  if (isCalendarQuery) {
+  if (isLeadScheduleQuery(contentText || '')) {
     console.log(
       `[webhook] Calendar schedule query detected from contact: ${contactRecord.id} (${logText(senderPhone)})`
     );
@@ -43,7 +38,7 @@ export async function calendarQuery(
       );
       replyText = `Sorry, I encountered an error checking your schedule. Please try again later or contact your agent.`;
     } else if (!appointments || appointments.length === 0) {
-      replyText = `Hi ${contactRecord.name || 'there'},\n\nYou have no upcoming property visits or appointments scheduled at the moment.`;
+      replyText = `Hi ${contactRecord.name || 'there'},\n\nYou have no upcoming property visits or appointments scheduled at the moment. To book a visit, tell me which property and a day and time that suit you.`;
     } else {
       replyText = `Hi ${contactRecord.name || 'there'},\n\nHere are your upcoming scheduled visits:\n\n`;
 
