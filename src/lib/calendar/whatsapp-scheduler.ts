@@ -192,6 +192,8 @@ const RELATIVE_ARRIVAL =
   /\b(?:in|within)\s+(?:(?:another|the\s+next|next|about|around|approx(?:imately)?|just)\s+)*(?:(\d{1,3}(?:\.\d)?)\s*(?:(?:-|to)\s*\d{1,3}\s*)?|(an?|one|two|three|half\s+an?)\s+)(hours?|hrs?|minutes?|mins?)\b/i;
 const IMMINENT_ARRIVAL =
   /\bon\s+(?:my|our|the)\s+way\b|\b(?:coming|reaching|leaving|starting|started|heading)\s+(?:right\s+)?now\b|\bnow\s+(?:coming|reaching|leaving|starting)\b|\balmost\s+there\b/i;
+const SELF_ARRIVAL =
+  /(?:^|[.,;!\n]\s*|\b(?:i|we)\s+|\b(?:i|we)['’](?:m|re|ll)\s+|\bim\s+)(?:(?:am|are|will|shall|be|just|now|also|already|almost|sir|madam|ok|okay|yes|sure|hi|hello)\s+)*(?:coming|reaching|arriving|heading|leaving|starting|started|come|reach|there|drop)\b|\bon\s+(?:my|our)\s+way\b/i;
 const ARRIVAL_WORD_COUNTS: Record<string, number> = {
   a: 1,
   an: 1,
@@ -213,7 +215,7 @@ export function isVisitAnnouncement(text: string): boolean {
   if (ON_SITE_CUE.test(value)) return true;
   if (!ARRIVAL_CUE.test(value)) return false;
   if (VISIT_TARGET.test(value)) return true;
-  if (OTHER_DESTINATION.test(value)) return false;
+  if (OTHER_DESTINATION.test(value) || !SELF_ARRIVAL.test(value)) return false;
   if (/\bthere\b/i.test(value)) return true;
   return (
     !VISIT_VERB_CUE.test(value) &&
@@ -2949,8 +2951,7 @@ export async function tryHandleInboundScheduling(
     if (
       standing ||
       imminent ||
-      found === 'failed' ||
-      (arrival && !selectedProperty)
+      (arrival && (found === 'failed' || !selectedProperty))
     ) {
       await acknowledgeArrival({
         admin,
