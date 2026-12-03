@@ -2580,14 +2580,16 @@ async function propertyFromRecentConversation(params: {
       .eq('conversation_id', params.conversationId)
       .eq('message_id', params.quotedMessageId)
       .maybeSingle();
-    const quotedId = quoted
-      ? (scanMessagesForProperties(
+    const quotedHits = quoted
+      ? scanMessagesForProperties(
           [quoted as { content_text: string | null; created_at: string }],
           scannable
         )
-          .keys()
-          .next().value as string | undefined)
-      : undefined;
+      : null;
+    const quotedId =
+      quotedHits?.size === 1
+        ? (quotedHits.keys().next().value as string | undefined)
+        : undefined;
     const quotedProperty = params.properties.find((p) => p.id === quotedId);
     if (quotedProperty) return quotedProperty;
   }
