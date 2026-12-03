@@ -33,6 +33,7 @@ let agentReplied = false;
 let flowActive = false;
 let sessionTable: string | null = null;
 let agentLookupFails = false;
+let appointmentsFail = false;
 let contactState: Record<string, boolean> | null = {};
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
@@ -71,7 +72,8 @@ function fakeAdmin() {
       });
       chain.limit = vi.fn(async () => ({
         error:
-          table === 'messages' && agentQuery && agentLookupFails
+          (table === 'messages' && agentQuery && agentLookupFails) ||
+          (table === 'appointments' && appointmentsFail)
             ? { message: 'timeout' }
             : null,
         data:
@@ -138,6 +140,7 @@ beforeEach(() => {
   flowActive = false;
   sessionTable = null;
   agentLookupFails = false;
+  appointmentsFail = false;
   contactState = {};
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
@@ -346,6 +349,24 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     expect(updates.map((u) => u.row)).toContainEqual(
       expect.objectContaining({ status: 'pending' })
     );
+  });
+
+  it('reports the stuck thread when its listing facts cannot be read after the claim', async () => {
+    vi.mocked(questionSubjectProperties).mockRejectedValueOnce(
+      new Error('timeout')
+    );
+    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(rescueStuckThread).not.toHaveBeenCalled();
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Conversation stuck: Ravi' })
+    );
+  });
+
+  it('does not tell the model there are no visits when the visits cannot be read', async () => {
+    appointmentsFail = true;
+    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(rescueStuckThread).not.toHaveBeenCalled();
+    expect(createNotification).toHaveBeenCalledTimes(1);
   });
 
   it('reads visits that name the lead as any attendee', async () => {

@@ -4,6 +4,7 @@ import {
   STUCK_RESCUE_COOLDOWN_MS,
   detectStuckThread,
   rescueStuckThread,
+  type StuckRescueResult,
   type ThreadMessage,
   type ThreadSender,
 } from '@/lib/ai/stuck-thread';
@@ -167,64 +168,76 @@ export async function stuckThreadRescue(
     .select('id');
   if (claimError || !claimed?.length) return 'continue';
 
-  const [subjects, { data: appointmentRows }] = await Promise.all([
-    questionSubjectProperties(
-      admin,
-      accountId,
-      contactRecord.id,
-      conversation.id,
-      text,
-      { messageId: message.id, quotedMessageId: message.context?.id ?? null }
-    ),
-    admin
-      .from('appointments')
-      .select('title, event_type, start_time, property:properties(title)')
-      .eq('account_id', accountId)
-      .or(
-        `contact_id.eq.${contactRecord.id},contact_ids.cs.{${contactRecord.id}}`
-      )
-      .eq('status', 'scheduled')
-      .gte(
-        'start_time',
-        new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString()
-      )
-      .order('start_time', { ascending: true })
-      .limit(5),
-  ]);
-
-  const appointments = (appointmentRows ?? []).map((row) => {
-    const property = (
-      Array.isArray(row.property) ? row.property[0] : row.property
-    ) as { title?: string | null } | null;
-    const when = new Date(row.start_time).toLocaleString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-    return `${row.title || row.event_type} on ${when} IST${property?.title ? ` at ${property.title}` : ''}`;
-  });
-
   const leadName = contactRecord.name || senderPhone;
   const link = `/inbox?conversation=${conversation.id}`;
-  const result = await rescueStuckThread(accountId, {
-    history,
-    currentText: text,
-    reasons,
-    propertyContexts: subjects
-      .filter(isListingLive)
-      .slice(0, 2)
-      .map((subject) =>
-        buildPropertyContext(
-          isLocationGuarded(subject)
-            ? { ...subject, location: localityLabel(subject) }
-            : subject
-        )
-      ),
-    appointments,
-    now,
+  const attempt = async (): Promise<StuckRescueResult> => {
+    const [subjects, { data: appointmentRows, error: appointmentsError }] =
+      await Promise.all([
+        questionSubjectProperties(
+          admin,
+          accountId,
+          contactRecord.id,
+          conversation.id,
+          text,
+          {
+            messageId: message.id,
+            quotedMessageId: message.context?.id ?? null,
+          }
+        ),
+        admin
+          .from('appointments')
+          .select('title, event_type, start_time, property:properties(title)')
+          .eq('account_id', accountId)
+          .or(
+            `contact_id.eq.${contactRecord.id},contact_ids.cs.{${contactRecord.id}}`
+          )
+          .eq('status', 'scheduled')
+          .gte(
+            'start_time',
+            new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString()
+          )
+          .order('start_time', { ascending: true })
+          .limit(5),
+      ]);
+
+    if (appointmentsError) throw new Error(appointmentsError.message);
+
+    const appointments = (appointmentRows ?? []).map((row) => {
+      const property = (
+        Array.isArray(row.property) ? row.property[0] : row.property
+      ) as { title?: string | null } | null;
+      const when = new Date(row.start_time).toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      return `${row.title || row.event_type} on ${when} IST${property?.title ? ` at ${property.title}` : ''}`;
+    });
+
+    return rescueStuckThread(accountId, {
+      history,
+      currentText: text,
+      reasons,
+      propertyContexts: subjects
+        .filter(isListingLive)
+        .slice(0, 2)
+        .map((subject) =>
+          buildPropertyContext(
+            isLocationGuarded(subject)
+              ? { ...subject, location: localityLabel(subject) }
+              : subject
+          )
+        ),
+      appointments,
+      now,
+    });
+  };
+  const result = await attempt().catch((err: unknown): StuckRescueResult => {
+    console.error('[stuck-thread] rescue could not be prepared:', err);
+    return { status: 'failed' };
   });
 
   if (result.status !== 'ok') {
