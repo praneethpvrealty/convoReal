@@ -2600,12 +2600,42 @@ interface StandingVisit {
   propertyId: string | null;
 }
 
+const WEEKDAY_PREFIXES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+export function statedVisitDay(
+  text: string,
+  now: Date = new Date()
+): { startIso: string; endIso: string } | null {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const ahead = (days: number) =>
+    istDayWindow(new Date(now.getTime() + days * dayMs));
+  if (/\bday\s+after\s+tomorrow\b/i.test(text)) return ahead(2);
+  if (/\btomorrow\b/i.test(text)) return ahead(1);
+  if (/\b(?:today|tonight)\b/i.test(text)) return ahead(0);
+  const weekday = text.match(
+    /\b(next\s+)?(mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?\b/i
+  );
+  if (!weekday || weekday[1]) return null;
+  const target = WEEKDAY_PREFIXES.indexOf(weekday[2].slice(0, 3).toLowerCase());
+  const today = WEEKDAY_PREFIXES.indexOf(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'short',
+    })
+      .format(now)
+      .toLowerCase()
+  );
+  if (target < 0 || today < 0) return null;
+  return ahead((target - today + 7) % 7);
+}
+
 async function standingLeadVisit(params: {
   admin: ReturnType<typeof supabaseAdmin>;
   accountId: string;
   contactId: string;
   propertyId: string | null;
   around: Date | null;
+  day?: { startIso: string; endIso: string } | null;
 }): Promise<StandingVisit | 'failed' | null> {
   const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { data, error } = await params.admin
@@ -2626,6 +2656,13 @@ async function standingLeadVisit(params: {
     const rowProperty = (r.property_id as string | null) ?? null;
     if (params.propertyId && rowProperty && rowProperty !== params.propertyId)
       return false;
+    if (params.day) {
+      const start = new Date(r.start_time as string).getTime();
+      return (
+        start >= new Date(params.day.startIso).getTime() &&
+        start < new Date(params.day.endIso).getTime()
+      );
+    }
     if (!params.around) return true;
     return (
       Math.abs(
@@ -2888,14 +2925,23 @@ export async function tryHandleInboundScheduling(
     missingVisitDetails(text).length > 0 &&
     isImminentArrival(text);
   if (announcement && (!pending || imminent || arrival)) {
+    const ownMissing = missingVisitDetails(text);
+    const statedDay =
+      !arrival &&
+      !imminent &&
+      ownMissing.length === 1 &&
+      ownMissing[0] === 'time'
+        ? statedVisitDay(text)
+        : null;
     const found =
-      arrival || imminent || missingVisitDetails(text).length === 2
+      arrival || imminent || statedDay || ownMissing.length === 2
         ? await standingLeadVisit({
             admin,
             accountId,
             contactId: contactRecord.id,
             propertyId: selectedProperty?.id ?? null,
             around: arrival || (imminent ? new Date() : null),
+            day: statedDay,
           })
         : null;
     const standing = found === 'failed' ? null : found;

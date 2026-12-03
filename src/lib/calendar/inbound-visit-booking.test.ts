@@ -5,7 +5,9 @@ import {
   isAvailabilityConditionedRequest,
   isLeadScheduleQuery,
   isVisitAnnouncement,
+  istDayWindow,
   relativeArrivalTime,
+  statedVisitDay,
   tryHandleInboundScheduling,
 } from './whatsapp-scheduler';
 
@@ -687,6 +689,47 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(sentTexts()[0]).not.toContain('is on our calendar for');
     expect(sentTexts()[0]).toContain('What time would suit you');
     expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+  });
+
+  it('confirms the visit standing on the day the lead named instead of asking for a time', async () => {
+    plotWasShared();
+    const tomorrowIst = new Date(
+      new Date(
+        istDayWindow(new Date(Date.now() + 86_400_000)).startIso
+      ).getTime() +
+        11 * 3_600_000
+    ).toISOString();
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: tomorrowIst,
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send('I am coming to the site tomorrow')).toBe(true);
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+    expect(sentTexts()[0]).not.toContain('What time would suit you');
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(burnCredits).not.toHaveBeenCalled();
+  });
+
+  it('resolves a stated day in IST and leaves explicit dates unresolved', () => {
+    const wed = new Date('2026-12-02T06:00:00Z');
+    expect(statedVisitDay('coming today', wed)?.startIso).toBe(
+      '2026-12-01T18:30:00.000Z'
+    );
+    expect(statedVisitDay('coming tomorrow', wed)?.startIso).toBe(
+      '2026-12-02T18:30:00.000Z'
+    );
+    expect(statedVisitDay('day after tomorrow', wed)?.startIso).toBe(
+      '2026-12-03T18:30:00.000Z'
+    );
+    expect(statedVisitDay('will come on Saturday', wed)?.startIso).toBe(
+      '2026-12-04T18:30:00.000Z'
+    );
+    expect(statedVisitDay('will come next Saturday', wed)).toBeNull();
+    expect(statedVisitDay('will come on 12th Dec', wed)).toBeNull();
   });
 
   it('moves the standing visit when an announcement changes its time', async () => {
