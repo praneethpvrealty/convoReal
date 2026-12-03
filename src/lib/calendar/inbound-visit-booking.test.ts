@@ -441,6 +441,9 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'I will visit your office tomorrow at 11am',
       "I'll visit the bank in 1 hr",
       "I'll visit my parents in 1 hr",
+      'I reached out to the owner',
+      'I have reached the office',
+      'We reached home',
       'Prices are coming down in that location',
       'I am coming from Chennai, looking for 2bhk',
       'I visited yesterday, liked it',
@@ -616,6 +619,9 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
   it('hands a timed arrival with no property on the thread to the agent instead of booking a blank visit', async () => {
     expect(await send('Reaching in 30 mins')).toBe(true);
     expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(
+      (createNotification.mock.calls[0][0] as { body: string }).body
+    ).toContain('Expected');
     expect(sentTexts()[0]).toContain("I've told our team about your visit");
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'agent-1', type: 'new_message' })

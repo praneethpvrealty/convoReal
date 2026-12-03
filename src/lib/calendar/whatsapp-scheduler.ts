@@ -174,7 +174,7 @@ export function missingVisitDetails(text: string): Array<'date' | 'time'> {
 const ARRIVAL_CUE =
   /\b(?:coming|reaching|arriving|heading)\s+(?:(?:over|there|here|now|today|tomorrow|tonight|soon|shortly)\b|(?:to|for|in|at|by|with|around|within|on)\b)|\bon\s+(?:my|our|the)\s+way\b|(?:\b(?:will|shall)|['’]ll)\s+(?:come|reach|visit|be\s+there|drop\s+(?:by|in))\b(?!\s+back)/i;
 const ON_SITE_CUE =
-  /\b(?:i|we)\s+(?:(?:have|just|already)\s+)*reached\b|\b(?:i\s+am|i['’]?m|we\s+are|we['’]?re)\s+(?:waiting\s+)?(?:at|outside|near|in\s+front\s+of)\s+(?:the\s+|your\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project)\b/i;
+  /\b(?:i|we)\s+(?:(?:have|just|already)\s+)*reached\s+(?:at\s+)?(?:the\s+|your\s+|this\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project|there|here)\b|\b(?:i\s+am|i['’]?m|we\s+are|we['’]?re)\s+(?:waiting\s+)?(?:at|outside|near|in\s+front\s+of)\s+(?:the\s+|your\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project)\b/i;
 const VISIT_TARGET =
   /\b(?:site|property|plot|flat|apartment|villa|house|location|there)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
 const VISIT_VERB_CUE = /(?:\b(?:will|shall)|['’]ll)\s+visit\b/i;
@@ -2646,6 +2646,7 @@ async function acknowledgeArrival(params: {
   text: string;
   property: SchedulerProperty | null;
   standing: StandingVisit | null;
+  arrival: Date | null;
 }): Promise<void> {
   const { standing, property, contactRecord } = params;
   const leadName = contactRecord.name || contactRecord.phone;
@@ -2671,7 +2672,9 @@ async function acknowledgeArrival(params: {
   const quoted = params.text.replace(/\s+/g, ' ').slice(0, 300);
   const whenLine = standing
     ? `🕐 ${whenLabel(standing.startIso)}`
-    : '🕐 Arriving now, no visit on the calendar';
+    : params.arrival
+      ? `🕐 Expected ${whenLabel(params.arrival.toISOString())}, no visit on the calendar`
+      : '🕐 Arriving now, no visit on the calendar';
   await createNotification({
     accountId: params.accountId,
     userId: params.agentUserId,
@@ -2902,6 +2905,7 @@ export async function tryHandleInboundScheduling(
         text,
         property: selectedProperty,
         standing,
+        arrival,
       });
       await clearBotTarget({
         accountId,
