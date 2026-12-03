@@ -137,6 +137,23 @@ export async function stuckThreadRescue(
     return 'continue';
   }
 
+  const { data: reach, error: reachError } = await admin
+    .from('contacts')
+    .select('is_dead, is_archived, chain_only, do_not_contact')
+    .eq('account_id', accountId)
+    .eq('id', contactRecord.id)
+    .maybeSingle();
+  if (
+    reachError ||
+    !reach ||
+    reach.is_dead ||
+    reach.is_archived ||
+    reach.chain_only ||
+    reach.do_not_contact
+  ) {
+    return 'continue';
+  }
+
   const { data: claimed, error: claimError } = await admin
     .from('conversations')
     .update({ stuck_rescue_at: now.toISOString() })
@@ -234,6 +251,9 @@ export async function stuckThreadRescue(
     kind: 'text',
     senderType: 'bot',
     text: verdict.reply,
+  }).catch((err: unknown) => {
+    console.error('[stuck-thread] rescue reply was not sent:', err);
+    return { success: false };
   });
 
   if (escalate || verdict.gravity === 'medium' || !sent.success) {

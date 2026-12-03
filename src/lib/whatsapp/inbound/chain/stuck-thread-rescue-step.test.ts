@@ -33,6 +33,7 @@ let agentReplied = false;
 let flowActive = false;
 let sessionTable: string | null = null;
 let agentLookupFails = false;
+let contactState: Record<string, boolean> | null = {};
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
 const orFilters: Record<string, string[]> = {};
@@ -56,7 +57,10 @@ function fakeAdmin() {
         return chain;
       });
       chain.maybeSingle = vi.fn(async () => ({
-        data: { rescue_stuck_threads: enabled },
+        data:
+          table === 'contacts'
+            ? contactState
+            : { rescue_stuck_threads: enabled },
         error: null,
       }));
       let agentQuery = false;
@@ -134,6 +138,7 @@ beforeEach(() => {
   flowActive = false;
   sessionTable = null;
   agentLookupFails = false;
+  contactState = {};
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
   for (const key of Object.keys(orFilters)) delete orFilters[key];
@@ -317,6 +322,30 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
     expect(rescueStuckThread).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
+  });
+
+  it.each(['is_dead', 'is_archived', 'chain_only', 'do_not_contact'])(
+    'spends nothing on a contact marked %s, whom the bot may not message',
+    async (flag) => {
+      contactState = { [flag]: true };
+      expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+      expect(rescueStuckThread).not.toHaveBeenCalled();
+      expect(updates).toEqual([]);
+      expect(filters.contacts).toContainEqual(['account_id', 'acc-1']);
+    }
+  );
+
+  it('still alerts the agent when the reply is refused at send time', async () => {
+    vi.mocked(sendWhatsAppMessageAndPersist).mockRejectedValueOnce(
+      new Error('refused')
+    );
+    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Urgent: Ravi needs you now' })
+    );
+    expect(updates.map((u) => u.row)).toContainEqual(
+      expect.objectContaining({ status: 'pending' })
+    );
   });
 
   it('reads visits that name the lead as any attendee', async () => {
