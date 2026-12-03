@@ -163,7 +163,9 @@ export async function stuckThreadRescue(
       .from('appointments')
       .select('title, event_type, start_time, property:properties(title)')
       .eq('account_id', accountId)
-      .eq('contact_id', contactRecord.id)
+      .or(
+        `contact_id.eq.${contactRecord.id},contact_ids.cs.{${contactRecord.id}}`
+      )
       .eq('status', 'scheduled')
       .gte(
         'start_time',

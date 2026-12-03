@@ -35,6 +35,7 @@ let sessionTable: string | null = null;
 let agentLookupFails = false;
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
+const orFilters: Record<string, string[]> = {};
 const updates: { table: string; row: Record<string, unknown> }[] = [];
 
 function fakeAdmin() {
@@ -42,9 +43,13 @@ function fakeAdmin() {
     from: vi.fn((table: string) => {
       let updating: Record<string, unknown> | null = null;
       const chain: Record<string, unknown> = {};
-      for (const method of ['select', 'is', 'neq', 'gte', 'order', 'or']) {
+      for (const method of ['select', 'is', 'neq', 'gte', 'order']) {
         chain[method] = vi.fn(() => chain);
       }
+      chain.or = vi.fn((filter: string) => {
+        (orFilters[table] ??= []).push(filter);
+        return chain;
+      });
       chain.update = vi.fn((row: Record<string, unknown>) => {
         updating = row;
         updates.push({ table, row });
@@ -131,6 +136,7 @@ beforeEach(() => {
   agentLookupFails = false;
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
+  for (const key of Object.keys(orFilters)) delete orFilters[key];
   messageRows = [
     row('customer', REPEAT, 0, 'wamid.current'),
     row('bot', NO_VISITS, 4, 'wamid.b1'),
@@ -313,14 +319,24 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     expect(updates).toEqual([]);
   });
 
-  it('tells the agent and lets the normal chain answer when the model gives nothing', async () => {
-    vi.mocked(rescueStuckThread).mockResolvedValue({ status: 'failed' });
-    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
-    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
-    expect(createNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Conversation stuck: Ravi' })
-    );
+  it('reads visits that name the lead as any attendee', async () => {
+    await stuckThreadRescue(ctx(REPEAT));
+    expect(orFilters.appointments).toEqual([
+      'contact_id.eq.c-1,contact_ids.cs.{c-1}',
+    ]);
   });
+
+  it.each(['failed', 'no_credits'] as const)(
+    'tells the agent and lets the normal chain answer when the rescue ends %s',
+    async (status) => {
+      vi.mocked(rescueStuckThread).mockResolvedValue({ status });
+      expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+      expect(createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Conversation stuck: Ravi' })
+      );
+    }
+  );
 
   it.each([
     ['the account owner', { ownerCheck: { isOwner: true } }],
