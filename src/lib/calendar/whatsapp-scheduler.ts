@@ -183,7 +183,9 @@ const NEGATED_ARRIVAL =
 const THIRD_PARTY_ARRIVAL =
   /\b(?:(?:your|ur|the)\s+(?:agent|team|people|person|guy|executive|staff|manager|representative|broker|owner|seller|landlord)|agent|owner|seller|landlord|broker|someone|somebody|anyone|nobody)\s+(?:(?:is|are|was|will|shall|has|have|should|can)\s+)?(?:be\s+)?(?:coming|reaching|arriving|heading|come|reach|visit|on\s+(?:the|his|her|their)\s+way)\b/i;
 const OTHER_DESTINATION =
-  /\b(?:office|meeting|meet|discussion|registration|agreement|bank)\b/i;
+  /\b(?:office|meeting|meet|discussion|registration|agreement|bank|home|work|airport|station|hospital|school)\b/i;
+const FIGURE_SUBJECT =
+  /\b(?:price|pricing|rent|rental|rate|amount|cost|total|value|emi|budget|deal|offer|quote|figure|loan)\b[^.!?\n]{0,25}\b(?:coming|comes|reaching)\b|\b(?:coming|comes)\s+(?:in\s+at|to|at|around)\s+(?:rs\.?\s*|₹\s*)?\d/i;
 const INTERROGATIVE_OPENER =
   /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
 const RELATIVE_ARRIVAL =
@@ -202,7 +204,11 @@ export function isVisitAnnouncement(text: string): boolean {
   const value = text.trim();
   if (!value || value.includes('?') || INTERROGATIVE_OPENER.test(value))
     return false;
-  if (NEGATED_ARRIVAL.test(value) || THIRD_PARTY_ARRIVAL.test(value))
+  if (
+    NEGATED_ARRIVAL.test(value) ||
+    THIRD_PARTY_ARRIVAL.test(value) ||
+    FIGURE_SUBJECT.test(value)
+  )
     return false;
   if (ON_SITE_CUE.test(value)) return true;
   if (!ARRIVAL_CUE.test(value)) return false;
