@@ -2565,6 +2565,7 @@ async function propertyFromRecentConversation(params: {
   conversationId: string;
   properties: SchedulerProperty[];
   quotedMessageId?: string | null;
+  singleListingOnly?: boolean;
 }): Promise<SchedulerProperty | null> {
   const scannable = params.properties
     .filter((p): p is SchedulerProperty & { title: string } => Boolean(p.title))
@@ -2606,8 +2607,14 @@ async function propertyFromRecentConversation(params: {
     (data || []) as Array<{ content_text: string | null; created_at: string }>,
     scannable
   );
-  const propertyId = found.keys().next().value as string | undefined;
-  return params.properties.find((p) => p.id === propertyId) || null;
+  const [newest, ...others] = [...found.entries()];
+  if (!newest) return null;
+  if (
+    params.singleListingOnly &&
+    others.some(([, createdAt]) => createdAt === newest[1])
+  )
+    return null;
+  return params.properties.find((p) => p.id === newest[0]) || null;
 }
 
 const ARRIVAL_MATCH_WINDOW_MS = 3 * 60 * 60 * 1000;
@@ -2877,6 +2884,7 @@ export async function tryHandleInboundScheduling(
   const announcement = isVisitAnnouncement(text);
   const arrival =
     announcement &&
+    !ON_SITE_CUE.test(text) &&
     missingVisitDetails(
       text
         .replace(RELATIVE_ARRIVAL, ' ')
@@ -2938,6 +2946,7 @@ export async function tryHandleInboundScheduling(
           conversationId: conversation.id,
           properties,
           quotedMessageId: message.context?.id ?? null,
+          singleListingOnly: Boolean(arrival),
         })
       : null);
   const schedulingText = pending

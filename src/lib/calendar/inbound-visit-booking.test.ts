@@ -666,6 +666,41 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     );
   });
 
+  it('hands a timed arrival to the agent when the last message listed several properties', async () => {
+    const other = {
+      ...PLOT,
+      id: 'prop-2',
+      title: 'Garden Villa Whitefield Road',
+      property_code: 'PVR-9002',
+    };
+    const sentAt = new Date().toISOString();
+    listRows.properties = [PLOT, other];
+    listRows.messages = [
+      {
+        content_text: `Options for you: ${PLOT.title} (${PLOT.property_code}) and ${other.title} (${other.property_code})`,
+        created_at: sentAt,
+      },
+    ];
+    expect(await send('Reaching in 30 mins')).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
+    );
+  });
+
+  it('acknowledges a lead already on site without booking a later arrival', async () => {
+    plotWasShared();
+    expect(
+      await send(
+        'I have reached the site, your agent said he will be here in 10 minutes'
+      )
+    ).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(
+      (createNotification.mock.calls[0][0] as { body: string }).body
+    ).toContain('Arriving now');
+  });
+
   it('still alerts the agent when the acknowledgement to the lead cannot be sent', async () => {
     plotWasShared();
     sendTextMessage.mockRejectedValueOnce(new Error('Meta 500'));
