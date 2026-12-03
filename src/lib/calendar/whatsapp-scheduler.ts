@@ -236,13 +236,6 @@ export function relativeArrivalTime(
 ): Date | null {
   const match = text.match(RELATIVE_ARRIVAL);
   if (!match) return null;
-  const rest = text.slice((match.index ?? 0) + match[0].length);
-  if (
-    /^\s*(?:and\s+|,\s*)?(?:\d+\s*(?:hours?|hrs?|minutes?|mins?)\b|a\s+half\b)/i.test(
-      rest
-    )
-  )
-    return null;
   const word = (match[2] || '').toLowerCase().replace(/\s+/g, ' ');
   const count = match[1]
     ? Number(match[1])
@@ -250,7 +243,18 @@ export function relativeArrivalTime(
       ? 0.5
       : ARRIVAL_WORD_COUNTS[word];
   if (!count || !Number.isFinite(count)) return null;
-  const minutes = Math.round(count * (/^h/i.test(match[3]) ? 60 : 1));
+  const hours = /^h/i.test(match[3]);
+  const rest = text.slice((match.index ?? 0) + match[0].length);
+  const tail = rest.match(
+    /^\s*(?:and\s+|,\s*)?(?:(\d{1,2})\s*(hours?|hrs?|minutes?|mins?)\b|(a\s+half)\b)/i
+  );
+  let extra = 0;
+  if (tail) {
+    if (tail[3]) extra = hours ? 30 : 0.5;
+    else if (hours && /^m/i.test(tail[2])) extra = Number(tail[1]);
+    else return null;
+  }
+  const minutes = Math.round(count * (hours ? 60 : 1) + extra);
   if (minutes < 1 || minutes > 24 * 60) return null;
   return new Date(now.getTime() + minutes * 60_000);
 }
