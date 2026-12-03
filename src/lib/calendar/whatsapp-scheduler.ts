@@ -2817,7 +2817,10 @@ export async function tryHandleInboundScheduling(
 
   const visitRequest = isInboundVisitRequest(text);
   const announcement = isVisitAnnouncement(text);
-  const arrival = announcement ? relativeArrivalTime(text) : null;
+  const arrival =
+    announcement && missingVisitDetails(text).length === 2
+      ? relativeArrivalTime(text)
+      : null;
   const schedulingRequest = looksLikeSchedulingText(text);
   const possibleVisitReply = missingVisitDetails(text).length < 2;
   const changeRequest =

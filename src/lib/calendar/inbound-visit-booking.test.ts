@@ -661,6 +661,18 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     expect(sentTexts()[0]).toContain('is on our calendar for');
   });
 
+  it('books the day and time the lead stated, not an unrelated duration in the same message', async () => {
+    plotWasShared();
+    expect(
+      await send(
+        'I will come to the site on Saturday at 4pm, will confirm within 2 hrs'
+      )
+    ).toBe(true);
+    expect(parseEventFromInput).toHaveBeenCalled();
+    const booked = inserts.find((i) => i.table === 'appointments');
+    expect(booked?.row.start_time).toBe('2099-11-25T04:30:00.000Z');
+  });
+
   it('asks for the day and time when an announcement names neither and nothing is booked', async () => {
     plotWasShared();
     expect(await send(RECORDED_FOLLOW_UP)).toBe(true);
