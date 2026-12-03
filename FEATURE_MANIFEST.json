@@ -1052,6 +1052,24 @@
             "src/lib/showcase/file-inquiry.ts",
             "src/app/api/public/requirements/route.ts"
           ]
+        },
+        {
+          "id": "INB-056",
+          "rule": "Stuck-conversation rescue is opt-in per account (whatsapp_config.rescue_stuck_threads, off by default) and never asks a model until a rule-based check finds the thread stuck: the lead repeated a message the bot already replied to, the bot sent the same reply twice, the lead says nobody is listening, or a promised handover is ten minutes old with no agent reply while the lead keeps writing. It stands down when a person on the team is the latest or a recent replier or the contact has an active flow run or a listing draft in any open state or a collecting update session (the flow or session must receive its answer), and whenever one of those lookups fails, gives the model a guarded listing by locality only, always leaves a listing rejection to the handler that records it, and leaves a visit request or requirement brief to the lead-conversation handlers unless the lead or the bot is already repeating, ignores the account owner, property owners, control replies, non-text messages and any contact the bot may not message (dead, archived, chain-only, do-not-contact), still alerts the agent when the reply cannot be sent, and runs at most once per conversation per 30 minutes through an atomic claim on conversations.stuck_rescue_at. One model call then grades gravity (high, medium, low) and chooses answer or handover; the verdict is validated and a reply that repeats an earlier bot message is rejected. A handover or any high-gravity verdict notifies the assigned agent through createNotification (in the app, by push and on their own WhatsApp, where a reply reaches the lead) and marks the thread pending; a medium answer notifies only; a low answer just replies. The call costs AI_FEATURE_COSTS.stuck_thread_rescue, is skipped and returned when the wallet is short, and is refunded when the model fails or returns nothing usable; in all three cases, and when the visits read fails or the context lookup throws after the claim (the model is never told there are no visits on a failed read; a listing lookup that comes back empty reaches the model as no listing pinned, which the prompt answers only with a handover), the stuck thread is still reported to the agent once, the cooldown stays claimed so that report is not repeated on every message, and the normal chain handles the message. The lead's booked visits are read from appointments that name them as contact_id or in contact_ids. Every query carries the account id.",
+          "tests": [
+            {
+              "file": "src/lib/ai/stuck-thread.test.ts",
+              "case": "[INB-056]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/chain/stuck-thread-rescue-step.test.ts",
+              "case": "[INB-056]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/stuck-thread.ts",
+            "src/lib/whatsapp/inbound/chain/steps/stuck-thread-rescue.ts"
+          ]
         }
       ]
     },

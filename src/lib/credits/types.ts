@@ -169,6 +169,12 @@ export const AI_FEATURE_COSTS = {
    *  read as `deal_document_extract`; matching it against the rate
    *  table afterwards is free. Refunded when the read fails. */
   guidance_value_lookup: 5,
+  /** One stuck WhatsApp thread read end to end and either answered or
+   *  handed over (src/lib/ai/stuck-thread.ts). Opt-in, at most once per
+   *  thread per half hour, and refunded when the model returns nothing
+   *  usable. Priced above `chatbot_auto_reply` because the input is the
+   *  recent transcript plus listing facts rather than one message. */
+  stuck_thread_rescue: 5,
 } as const;
 
 export type AiFeatureKey = keyof typeof AI_FEATURE_COSTS;
