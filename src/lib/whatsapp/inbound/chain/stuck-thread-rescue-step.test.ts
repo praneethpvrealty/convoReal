@@ -10,9 +10,6 @@ vi.mock('@/lib/notifications/create', () => ({
 vi.mock('@/lib/whatsapp/reply-bridge', () => ({
   relayLeadMessageToBridgedAgent: vi.fn(async () => undefined),
 }));
-vi.mock('@/lib/whatsapp/agent-takeover', () => ({
-  hasRecentAgentReply: vi.fn(async () => false),
-}));
 vi.mock('@/lib/ai/lead-question', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai/lead-question')>()),
   questionSubjectProperties: vi.fn(async () => []),
@@ -26,7 +23,6 @@ import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatche
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createNotification } from '@/lib/notifications/create';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
-import { hasRecentAgentReply } from '@/lib/whatsapp/agent-takeover';
 import { rescueStuckThread } from '@/lib/ai/stuck-thread';
 import { questionSubjectProperties } from '@/lib/ai/lead-question';
 import type { InboundChainContext } from './context';
@@ -37,6 +33,8 @@ const NO_VISITS =
 
 let enabled = true;
 let claimWins = true;
+let agentReplied = false;
+let flowActive = false;
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
 const updates: { table: string; row: Record<string, unknown> }[] = [];
@@ -49,10 +47,6 @@ function fakeAdmin() {
       for (const method of ['select', 'is', 'neq', 'gte', 'order', 'or']) {
         chain[method] = vi.fn(() => chain);
       }
-      chain.eq = vi.fn((column: string, value: unknown) => {
-        (filters[table] ??= []).push([column, value]);
-        return chain;
-      });
       chain.update = vi.fn((row: Record<string, unknown>) => {
         updating = row;
         updates.push({ table, row });
@@ -62,8 +56,23 @@ function fakeAdmin() {
         data: { rescue_stuck_threads: enabled },
         error: null,
       }));
+      let agentQuery = false;
+      chain.eq = vi.fn((column: string, value: unknown) => {
+        (filters[table] ??= []).push([column, value]);
+        if (column === 'sender_type' && value === 'agent') agentQuery = true;
+        return chain;
+      });
       chain.limit = vi.fn(async () => ({
-        data: table === 'messages' ? messageRows : [],
+        data:
+          table === 'messages'
+            ? agentQuery
+              ? agentReplied
+                ? [{ id: 'm-agent' }]
+                : []
+              : messageRows
+            : table === 'flow_runs' && flowActive
+              ? [{ id: 'run-1' }]
+              : [],
         error: null,
       }));
       (chain as { then: unknown }).then = (
@@ -115,6 +124,8 @@ const REPEAT = 'I am coming to site visit in another 1hr';
 beforeEach(() => {
   enabled = true;
   claimWins = true;
+  agentReplied = false;
+  flowActive = false;
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
   messageRows = [
@@ -131,7 +142,6 @@ beforeEach(() => {
   } as Awaited<ReturnType<typeof sendWhatsAppMessageAndPersist>>);
   vi.mocked(createNotification).mockClear();
   vi.mocked(relayLeadMessageToBridgedAgent).mockClear();
-  vi.mocked(hasRecentAgentReply).mockResolvedValue(false);
   vi.mocked(rescueStuckThread).mockReset();
   vi.mocked(rescueStuckThread).mockResolvedValue({
     status: 'ok',
@@ -204,6 +214,7 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
       'messages',
       'conversations',
       'appointments',
+      'flow_runs',
     ]) {
       expect(filters[table], table).toContainEqual(['account_id', 'acc-1']);
     }
@@ -255,7 +266,14 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
   });
 
   it('stands down when a person replied recently', async () => {
-    vi.mocked(hasRecentAgentReply).mockResolvedValue(true);
+    agentReplied = true;
+    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(rescueStuckThread).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
+  it('leaves a lead who is mid-flow to the flow', async () => {
+    flowActive = true;
     expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
     expect(rescueStuckThread).not.toHaveBeenCalled();
     expect(updates).toEqual([]);

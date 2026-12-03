@@ -255,6 +255,19 @@ describe('[INB-056] the rescue is charged once and refunded when it produces not
     );
   });
 
+  it('reverses a burn whose outcome is unknown', async () => {
+    vi.mocked(burnCredits).mockRejectedValue(new Error('fetch timeout'));
+    expect(await rescueStuckThread('acc-1', input)).toEqual({
+      status: 'no_credits',
+    });
+    expect(generateJson).not.toHaveBeenCalled();
+    expect(refundBurn).toHaveBeenCalledWith(
+      'acc-1',
+      'stuck_thread_rescue',
+      'stuck_thread_rescue:key-1'
+    );
+  });
+
   it('refunds when the model fails', async () => {
     vi.mocked(generateJson).mockRejectedValue(new Error('503'));
     expect(await rescueStuckThread('acc-1', input)).toEqual({

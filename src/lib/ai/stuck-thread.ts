@@ -252,6 +252,7 @@ export async function rescueStuckThread(
     }
   } catch (err) {
     console.error('[stuck-thread] credit burn failed:', err);
+    await refundBurn(accountId, STUCK_THREAD_FEATURE, burnKey);
     return { status: 'no_credits' };
   }
 

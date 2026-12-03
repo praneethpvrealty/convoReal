@@ -17,7 +17,7 @@ import {
 import { createNotification } from '@/lib/notifications/create';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
-import { hasRecentAgentReply } from '@/lib/whatsapp/agent-takeover';
+import { AGENT_TAKEOVER_WINDOW_MS } from '@/lib/whatsapp/agent-takeover';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { InboundChainContext, StepResult } from '../context';
 
@@ -92,7 +92,31 @@ export async function stuckThreadRescue(
 
   const reasons = detectStuckThread(history, text, now);
   if (reasons.length === 0) return 'continue';
-  if (await hasRecentAgentReply(admin, conversation.id, now)) return 'continue';
+
+  const [{ data: agentReplies }, { data: activeRuns, error: runsError }] =
+    await Promise.all([
+      admin
+        .from('messages')
+        .select('id')
+        .eq('account_id', accountId)
+        .eq('conversation_id', conversation.id)
+        .eq('sender_type', 'agent')
+        .neq('status', 'failed')
+        .gte(
+          'created_at',
+          new Date(now.getTime() - AGENT_TAKEOVER_WINDOW_MS).toISOString()
+        )
+        .limit(1),
+      admin
+        .from('flow_runs')
+        .select('id')
+        .eq('account_id', accountId)
+        .eq('contact_id', contactRecord.id)
+        .eq('status', 'active')
+        .limit(1),
+    ]);
+  if ((agentReplies?.length ?? 0) > 0) return 'continue';
+  if (runsError || (activeRuns?.length ?? 0) > 0) return 'continue';
 
   const { data: claimed, error: claimError } = await admin
     .from('conversations')
