@@ -3124,12 +3124,12 @@ export async function tryHandleInboundScheduling(
       ? `Site visit — ${property.title || property.property_code || 'Property'}`
       : draft.title;
 
-  if (eventType === 'site_visit' && !arrival) {
+  if (eventType === 'site_visit' && !arrival && property) {
     const sameSlot = await standingLeadVisit({
       admin,
       accountId,
       contactId: contactRecord.id,
-      propertyId: property?.id ?? null,
+      propertyId: property.id,
       around: new Date(startIso),
       windowMs: SAME_SLOT_WINDOW_MS,
     });
