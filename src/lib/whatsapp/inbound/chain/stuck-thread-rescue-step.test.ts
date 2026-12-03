@@ -7,9 +7,6 @@ vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: vi.fn() }));
 vi.mock('@/lib/notifications/create', () => ({
   createNotification: vi.fn(async () => undefined),
 }));
-vi.mock('@/lib/whatsapp/reply-bridge', () => ({
-  relayLeadMessageToBridgedAgent: vi.fn(async () => undefined),
-}));
 vi.mock('@/lib/ai/lead-question', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/ai/lead-question')>()),
   questionSubjectProperties: vi.fn(async () => []),
@@ -22,7 +19,6 @@ vi.mock('@/lib/ai/stuck-thread', async (importOriginal) => ({
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { createNotification } from '@/lib/notifications/create';
-import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { rescueStuckThread } from '@/lib/ai/stuck-thread';
 import { questionSubjectProperties } from '@/lib/ai/lead-question';
 import type { InboundChainContext } from './context';
@@ -148,7 +144,6 @@ beforeEach(() => {
     success: true,
   } as Awaited<ReturnType<typeof sendWhatsAppMessageAndPersist>>);
   vi.mocked(createNotification).mockClear();
-  vi.mocked(relayLeadMessageToBridgedAgent).mockClear();
   vi.mocked(rescueStuckThread).mockReset();
   vi.mocked(rescueStuckThread).mockResolvedValue({
     status: 'ok',
@@ -207,7 +202,6 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
         body: expect.stringContaining('arrives at the site'),
       })
     );
-    expect(relayLeadMessageToBridgedAgent).toHaveBeenCalledTimes(1);
     expect(updates.map((u) => u.row)).toEqual([
       expect.objectContaining({ stuck_rescue_at: expect.any(String) }),
       expect.objectContaining({ status: 'pending' }),
@@ -261,7 +255,6 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     });
     expect(await stuckThreadRescue(ctx(REPEAT))).toBe('handled');
     expect(createNotification).not.toHaveBeenCalled();
-    expect(relayLeadMessageToBridgedAgent).not.toHaveBeenCalled();
     expect(updates).toHaveLength(1);
   });
 

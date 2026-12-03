@@ -18,7 +18,6 @@ import {
   localityLabel,
 } from '@/lib/inventory/location-guard';
 import { createNotification } from '@/lib/notifications/create';
-import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { AGENT_TAKEOVER_WINDOW_MS } from '@/lib/whatsapp/agent-takeover';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -245,18 +244,15 @@ export async function stuckThreadRescue(
           ? `Urgent: ${leadName} needs you now`
           : `Conversation stuck: ${leadName}`,
       body: (verdict.agentNote || text).slice(0, 140),
+      whatsappText: `${
+        verdict.gravity === 'high' ? 'Urgent' : 'Conversation stuck'
+      }: ${leadName}\n${verdict.agentNote}\n\nThey wrote: "${text.slice(0, 300)}"`,
       entityType: 'conversation',
       entityId: conversation.id,
       link,
     });
   }
   if (escalate || !sent.success) {
-    await relayLeadMessageToBridgedAgent({
-      accountId,
-      conversationId: conversation.id,
-      leadName,
-      body: verdict.agentNote ? `${text}\n\n(${verdict.agentNote})` : text,
-    });
     await admin
       .from('conversations')
       .update({ status: 'pending', updated_at: now.toISOString() })
