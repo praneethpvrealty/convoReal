@@ -8,6 +8,9 @@ import {
   type ThreadSender,
 } from '@/lib/ai/stuck-thread';
 import { questionSubjectProperties } from '@/lib/ai/lead-question';
+import { carriesRequirementBrief } from '@/lib/ai/lead-routing';
+import { isPropertyDisinterest } from '@/lib/whatsapp/property-disinterest';
+import { isInboundVisitRequest } from '@/lib/calendar/whatsapp-scheduler';
 import { buildPropertyContext } from '@/lib/showcase/property-qa';
 import { isListingLive } from '@/lib/inventory/listing-status';
 import {
@@ -92,30 +95,40 @@ export async function stuckThreadRescue(
 
   const reasons = detectStuckThread(history, text, now);
   if (reasons.length === 0) return 'continue';
+  if (isPropertyDisinterest(text)) return 'continue';
+  if (
+    (isInboundVisitRequest(text) || carriesRequirementBrief(text)) &&
+    !reasons.includes('lead_repeated') &&
+    !reasons.includes('bot_repeated')
+  ) {
+    return 'continue';
+  }
 
-  const [{ data: agentReplies }, { data: activeRuns, error: runsError }] =
-    await Promise.all([
-      admin
-        .from('messages')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('conversation_id', conversation.id)
-        .eq('sender_type', 'agent')
-        .neq('status', 'failed')
-        .gte(
-          'created_at',
-          new Date(now.getTime() - AGENT_TAKEOVER_WINDOW_MS).toISOString()
-        )
-        .limit(1),
-      admin
-        .from('flow_runs')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('contact_id', contactRecord.id)
-        .eq('status', 'active')
-        .limit(1),
-    ]);
-  if ((agentReplies?.length ?? 0) > 0) return 'continue';
+  const [
+    { data: agentReplies, error: agentError },
+    { data: activeRuns, error: runsError },
+  ] = await Promise.all([
+    admin
+      .from('messages')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('conversation_id', conversation.id)
+      .eq('sender_type', 'agent')
+      .neq('status', 'failed')
+      .gte(
+        'created_at',
+        new Date(now.getTime() - AGENT_TAKEOVER_WINDOW_MS).toISOString()
+      )
+      .limit(1),
+    admin
+      .from('flow_runs')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactRecord.id)
+      .eq('status', 'active')
+      .limit(1),
+  ]);
+  if (agentError || (agentReplies?.length ?? 0) > 0) return 'continue';
   if (runsError || (activeRuns?.length ?? 0) > 0) return 'continue';
 
   const { data: claimed, error: claimError } = await admin

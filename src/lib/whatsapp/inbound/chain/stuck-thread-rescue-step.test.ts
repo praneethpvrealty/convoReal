@@ -35,6 +35,7 @@ let enabled = true;
 let claimWins = true;
 let agentReplied = false;
 let flowActive = false;
+let agentLookupFails = false;
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
 const updates: { table: string; row: Record<string, unknown> }[] = [];
@@ -63,6 +64,10 @@ function fakeAdmin() {
         return chain;
       });
       chain.limit = vi.fn(async () => ({
+        error:
+          table === 'messages' && agentQuery && agentLookupFails
+            ? { message: 'timeout' }
+            : null,
         data:
           table === 'messages'
             ? agentQuery
@@ -73,7 +78,6 @@ function fakeAdmin() {
             : table === 'flow_runs' && flowActive
               ? [{ id: 'run-1' }]
               : [],
-        error: null,
       }));
       (chain as { then: unknown }).then = (
         resolve: (v: { data: unknown; error: null }) => void
@@ -126,6 +130,7 @@ beforeEach(() => {
   claimWins = true;
   agentReplied = false;
   flowActive = false;
+  agentLookupFails = false;
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
   messageRows = [
@@ -268,6 +273,25 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
   it('stands down when a person replied recently', async () => {
     agentReplied = true;
     expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(rescueStuckThread).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
+  it('stands down when it cannot tell whether a person replied', async () => {
+    agentLookupFails = true;
+    expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+    expect(rescueStuckThread).not.toHaveBeenCalled();
+    expect(updates).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a rejection of the listing',
+      'I already told you, not interested in this one',
+    ],
+    ['a first visit request', 'Is anyone there? Can I visit tomorrow at 11am'],
+  ])('leaves %s to the handler that records it', async (_label, text) => {
+    expect(await stuckThreadRescue(ctx(text))).toBe('continue');
     expect(rescueStuckThread).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
   });
