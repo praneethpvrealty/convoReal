@@ -269,6 +269,7 @@ const SCHEDULE_INQUIRY = new RegExp(
   [
     `\\b(?:when|what\\s+time|which\\s+(?:day|date|time))\\b[^.!?\\n]{0,20}(?:\\b(?:is|are|was)\\b|['’]s\\b)[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
     `\\b(?:do|did|have)\\s+(?:i|we)\\s+(?:have|got|booked?)\\b[^.!?\\n]{0,30}\\b${SCHEDULE_NOUNS}\\b`,
+    `\\b(?:what|which|how\\s+many)\\s+(?:\\w+\\s+){0,2}${SCHEDULE_NOUNS}\\b[^.!?\\n]{0,25}\\b(?:(?:do|did|have)\\s+(?:i|we)|for\\s+(?:me|us))\\b`,
     `\\b(?:is|are|was)\\s+(?:my|our)\\b[^.!?\\n]{0,25}\\b${SCHEDULE_NOUNS}\\b`,
     `\\b(?:my|our)\\s+(?:(?:upcoming|scheduled|booked|next)\\s+)?${SCHEDULE_NOUNS}\\b[^.!?\\n]{0,40}\\?`,
     `\\b(?:what|when|show|check)\\b[^.!?\\n]{0,20}\\b(?:my|our)\\s+schedule\\b`,
