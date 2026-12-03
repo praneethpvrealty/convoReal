@@ -434,6 +434,8 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
       'Is your agent coming to the site?',
       'Your agent is coming to the site in 1 hr',
       'The owner will come tomorrow at 4pm',
+      'I will come to your office tomorrow at 11am',
+      "I'll come for the meeting in 1 hr",
       'Prices are coming down in that location',
       'I am coming from Chennai, looking for 2bhk',
       'I visited yesterday, liked it',
@@ -578,6 +580,40 @@ describe('[CAL-026] a lead announcing a visit is booked or handed to the agent, 
     );
     expect(clearBotTarget).toHaveBeenCalledWith(
       expect.objectContaining({ waMessageId: 'wamid.prompt' })
+    );
+  });
+
+  it('confirms the standing visit rather than booking again when a time question is still open', async () => {
+    plotWasShared();
+    latestBotTargetForPrompt.mockImplementation(
+      async (p: { entityType: string }) =>
+        p.entityType === 'property'
+          ? {
+              entityType: 'property',
+              entityId: 'prop-1',
+              waMessageId: 'wamid.prompt',
+            }
+          : null
+    );
+    listRows.appointments = [
+      {
+        id: 'appt-1',
+        title: `Site visit — ${PLOT.title}`,
+        start_time: new Date(Date.now() + 70 * 60_000).toISOString(),
+        property_id: 'prop-1',
+      },
+    ];
+    expect(await send(RECORDED_ANNOUNCEMENT)).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain('is on our calendar for');
+  });
+
+  it('hands a timed arrival with no property on the thread to the agent instead of booking a blank visit', async () => {
+    expect(await send('Reaching in 30 mins')).toBe(true);
+    expect(inserts.filter((i) => i.table === 'appointments')).toEqual([]);
+    expect(sentTexts()[0]).toContain("I've told our team about your visit");
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
     );
   });
 

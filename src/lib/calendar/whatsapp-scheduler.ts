@@ -181,6 +181,8 @@ const NEGATED_ARRIVAL =
   /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
 const THIRD_PARTY_ARRIVAL =
   /\b(?:(?:your|ur|the)\s+(?:agent|team|people|person|guy|executive|staff|manager|representative|broker|owner|seller|landlord)|agent|owner|seller|landlord|broker|someone|somebody|anyone|nobody)\s+(?:(?:is|are|was|will|shall|has|have|should|can)\s+)?(?:be\s+)?(?:coming|reaching|arriving|heading|come|reach|visit|on\s+(?:the|his|her|their)\s+way)\b/i;
+const OTHER_DESTINATION =
+  /\b(?:office|meeting|meet|discussion|registration|agreement|bank)\b/i;
 const INTERROGATIVE_OPENER =
   /^(?:is|are|when|who|what|where|how|can|could|do|does|did|should)\b/i;
 const RELATIVE_ARRIVAL =
@@ -203,12 +205,10 @@ export function isVisitAnnouncement(text: string): boolean {
     return false;
   if (ON_SITE_CUE.test(value)) return true;
   if (!ARRIVAL_CUE.test(value)) return false;
+  if (VISIT_TARGET.test(value)) return true;
   return (
-    VISIT_TARGET.test(value) ||
-    RELATIVE_ARRIVAL.test(value) ||
-    IMMINENT_ARRIVAL.test(value) ||
-    VISIT_DATE_CUE.test(value) ||
-    VISIT_TIME_CUE.test(value)
+    !OTHER_DESTINATION.test(value) &&
+    (RELATIVE_ARRIVAL.test(value) || IMMINENT_ARRIVAL.test(value))
   );
 }
 
@@ -2597,7 +2597,7 @@ async function standingLeadVisit(params: {
   contactId: string;
   propertyId: string | null;
   around: Date | null;
-}): Promise<StandingVisit | null> {
+}): Promise<StandingVisit | 'failed' | null> {
   const from = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { data, error } = await params.admin
     .from('appointments')
@@ -2611,7 +2611,7 @@ async function standingLeadVisit(params: {
     .limit(10);
   if (error) {
     console.error('[wa-scheduler] standing visit lookup failed:', error);
-    return null;
+    return 'failed';
   }
   const row = ((data || []) as Array<Record<string, unknown>>).find((r) => {
     const rowProperty = (r.property_id as string | null) ?? null;
@@ -2867,8 +2867,8 @@ export async function tryHandleInboundScheduling(
     !arrival &&
     missingVisitDetails(text).length > 0 &&
     isImminentArrival(text);
-  if (announcement && (!pending || imminent)) {
-    const standing =
+  if (announcement && (!pending || imminent || arrival)) {
+    const found =
       arrival || imminent || missing.length > 0
         ? await standingLeadVisit({
             admin,
@@ -2878,7 +2878,13 @@ export async function tryHandleInboundScheduling(
             around: arrival || (imminent ? new Date() : null),
           })
         : null;
-    if (standing || imminent) {
+    const standing = found === 'failed' ? null : found;
+    if (
+      standing ||
+      imminent ||
+      found === 'failed' ||
+      (arrival && !selectedProperty)
+    ) {
       await acknowledgeArrival({
         admin,
         accountId,
