@@ -104,10 +104,18 @@ export async function stuckThreadRescue(
     return 'continue';
   }
 
-  const [
-    { data: agentReplies, error: agentError },
-    { data: activeRuns, error: runsError },
-  ] = await Promise.all([
+  const collecting = (
+    table: 'flow_runs' | 'property_draft_sessions' | 'update_sessions',
+    status: string
+  ) =>
+    admin
+      .from(table)
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactRecord.id)
+      .eq('status', status)
+      .limit(1);
+  const lookups = await Promise.all([
     admin
       .from('messages')
       .select('id')
@@ -120,16 +128,13 @@ export async function stuckThreadRescue(
         new Date(now.getTime() - AGENT_TAKEOVER_WINDOW_MS).toISOString()
       )
       .limit(1),
-    admin
-      .from('flow_runs')
-      .select('id')
-      .eq('account_id', accountId)
-      .eq('contact_id', contactRecord.id)
-      .eq('status', 'active')
-      .limit(1),
+    collecting('flow_runs', 'active'),
+    collecting('property_draft_sessions', 'collecting'),
+    collecting('update_sessions', 'collecting'),
   ]);
-  if (agentError || (agentReplies?.length ?? 0) > 0) return 'continue';
-  if (runsError || (activeRuns?.length ?? 0) > 0) return 'continue';
+  if (lookups.some((l) => l.error || (l.data?.length ?? 0) > 0)) {
+    return 'continue';
+  }
 
   const { data: claimed, error: claimError } = await admin
     .from('conversations')

@@ -35,6 +35,7 @@ let enabled = true;
 let claimWins = true;
 let agentReplied = false;
 let flowActive = false;
+let sessionTable: string | null = null;
 let agentLookupFails = false;
 let messageRows: Record<string, unknown>[] = [];
 const filters: Record<string, [string, unknown][]> = {};
@@ -75,7 +76,7 @@ function fakeAdmin() {
                 ? [{ id: 'm-agent' }]
                 : []
               : messageRows
-            : table === 'flow_runs' && flowActive
+            : (table === 'flow_runs' && flowActive) || table === sessionTable
               ? [{ id: 'run-1' }]
               : [],
       }));
@@ -130,6 +131,7 @@ beforeEach(() => {
   claimWins = true;
   agentReplied = false;
   flowActive = false;
+  sessionTable = null;
   agentLookupFails = false;
   updates.length = 0;
   for (const key of Object.keys(filters)) delete filters[key];
@@ -295,6 +297,17 @@ describe('[INB-056] the stuck-conversation rescue step', () => {
     expect(rescueStuckThread).not.toHaveBeenCalled();
     expect(updates).toEqual([]);
   });
+
+  it.each(['property_draft_sessions', 'update_sessions'])(
+    'leaves a sender with a collecting %s row to that session',
+    async (table) => {
+      sessionTable = table;
+      expect(await stuckThreadRescue(ctx(REPEAT))).toBe('continue');
+      expect(rescueStuckThread).not.toHaveBeenCalled();
+      expect(updates).toEqual([]);
+      expect(filters[table]).toContainEqual(['account_id', 'acc-1']);
+    }
+  );
 
   it('leaves a lead who is mid-flow to the flow', async () => {
     flowActive = true;
