@@ -176,7 +176,7 @@ const ARRIVAL_CUE =
 const ON_SITE_CUE =
   /\b(?:i|we)\s+(?:(?:have|just|already)\s+)*reached\s+(?:at\s+)?(?:the\s+|your\s+|this\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project|there|here)\b|\b(?:i\s+am|i['’]?m|we\s+are|we['’]?re)\s+(?:waiting\s+)?(?:at|outside|near|in\s+front\s+of)\s+(?:the\s+|your\s+)?(?:site|property|plot|location|gate|flat|apartment|villa|building|project)\b/i;
 const VISIT_TARGET =
-  /\b(?:site|property|plot|flat|apartment|villa|house|location|there)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
+  /\b(?:site|property|plot|flat|apartment|villa|house|location)\b|\b(?:a|the|for)\s+visit\b|\b(?:see|visit)\s+(?:it|this|that)\b/i;
 const VISIT_VERB_CUE = /(?:\b(?:will|shall)|['’]ll)\s+visit\b/i;
 const NEGATED_ARRIVAL =
   /\b(?:not|never|no\s+longer|cannot|unable\s+to|(?:ca|wo|did|could|is|are|was|do|does)n['’]?t|cant|wont)\b[^.!?\n]{0,25}\b(?:com(?:e|ing)|reach\w*|arriv\w*|visit\w*|head\w*|mak(?:e|ing)\s+it)\b/i;
@@ -213,9 +213,10 @@ export function isVisitAnnouncement(text: string): boolean {
   if (ON_SITE_CUE.test(value)) return true;
   if (!ARRIVAL_CUE.test(value)) return false;
   if (VISIT_TARGET.test(value)) return true;
+  if (OTHER_DESTINATION.test(value)) return false;
+  if (/\bthere\b/i.test(value)) return true;
   return (
     !VISIT_VERB_CUE.test(value) &&
-    !OTHER_DESTINATION.test(value) &&
     (RELATIVE_ARRIVAL.test(value) || IMMINENT_ARRIVAL.test(value))
   );
 }
