@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   Loader2,
@@ -1234,6 +1236,23 @@ export function PropertyShareDialog({
       // Add missing displayed matches to selected ids
       setSelectedContactIds((prev) => [...new Set([...prev, ...allIds])]);
     }
+  }
+
+  async function addQuickContact(created: QuickAddedContact) {
+    const { data } = await supabase
+      .from('contacts')
+      .select('*')
+      .eq('id', created.id)
+      .maybeSingle();
+    if (!data) {
+      toast.error(
+        'The contact was saved, but this list could not refresh. Search for them to share.'
+      );
+      setPersonalSearch(created.name || created.phone || '');
+      return;
+    }
+    setContacts((prev) => [data, ...prev.filter((c) => c.id !== data.id)]);
+    setPersonalSearch(data.name || data.phone || '');
   }
 
   // Save fresh contact inline
@@ -2704,6 +2723,13 @@ export function PropertyShareDialog({
                       </button>
                     )}
                   </div>
+
+                  {audienceTab !== 'agent' && (
+                    <QuickAddContact
+                      query={personalSearch}
+                      onCreated={(created) => void addQuickContact(created)}
+                    />
+                  )}
 
                   {loadingContacts && contacts.length === 0 ? (
                     <div className="space-y-2">

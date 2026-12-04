@@ -1756,6 +1756,7 @@ export default function RequirementsPage() {
                   value={editorContactId}
                   onChange={handleEditorContactChange}
                   placeholder="Select the client..."
+                  quickAdd={false}
                 />
               </div>
             )}

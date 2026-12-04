@@ -140,6 +140,7 @@ export function ShareWorkflowDialog({
               value={contactId}
               onChange={setContactId}
               placeholder="Select the client..."
+              onContactCreated={() => void fetchContacts()}
             />
           </div>
 

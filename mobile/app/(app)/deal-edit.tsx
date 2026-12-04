@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { QuickAddContact } from '@/components/quick-add-contact';
 import {
   AppDialog,
   showAppDialog,
@@ -686,6 +687,23 @@ function DealForm({
                 onChangeText={setContactSearch}
               />
             )}
+            <QuickAddContact
+              query={contactSearch}
+              onCreated={(c) => {
+                setPeople((prev) =>
+                  prev.some((p) => p.contact.id === c.id)
+                    ? prev
+                    : [
+                        ...prev,
+                        {
+                          contact: c,
+                          role: participantRoleForContact(c.classification),
+                        },
+                      ]
+                );
+                setContactSearch('');
+              }}
+            />
             {(contactOptions ?? [])
               .filter((c) => !people.some((p) => p.contact.id === c.id))
               .map((c) => (

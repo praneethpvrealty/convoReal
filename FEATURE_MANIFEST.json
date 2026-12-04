@@ -1550,6 +1550,24 @@
               "case": "[CTM-022]"
             }
           ]
+        },
+        {
+          "id": "CTM-023",
+          "rule": "Every place that searches contacts to pick one offers a quick add under the search box on web and mobile: the shared web contact dropdowns (single and multi), the web forward, property share, showcase share, email share, greetings, journey and property-owner searches, and on mobile the shared contact picker sheet plus the appointment, calendar participant and deal searches. The form asks for a name and a number (and an email in the email share), prefilled from what was typed (digits become the number, anything else the name), builds its payload with the shared quickAddContactPayload rule, and creates the contact only through POST /api/contacts, so the plan limit, rate limit, phone normalisation and duplicate-phone check apply; it never inserts into contacts itself. The created contact is selected in the picker it was added from. A quick-added contact is saved as a Buyer, except from the property owner search, where both surfaces save an Owner. A number that is already saved selects the existing contact when the caller can see it instead of creating a second one. Pickers with a caller-owned eligibility search (Match Radar, contact merge, share to agent inventory) do not offer it, and neither does the requirements client picker on either surface, whose editor must load a contact's saved brief before it can be edited.",
+          "tests": [
+            {
+              "file": "src/lib/contacts/quick-add.test.ts",
+              "case": "[CTM-023]"
+            },
+            {
+              "file": "src/components/contacts/quick-add-contact.test.tsx",
+              "case": "[CTM-023]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CTM-023]"
+            }
+          ]
         }
       ]
     },

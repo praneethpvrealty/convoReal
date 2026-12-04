@@ -1,53 +1,15 @@
-import { contactPhone } from '@shared/lib/format/phone';
+import {
+  quickAddContactPayload as sharedQuickAddContactPayload,
+  type QuickAddInput as SharedQuickAddInput,
+  type QuickAddPayload as SharedQuickAddPayload,
+} from '@shared/lib/contacts/quick-add';
 import type { Classification } from './types';
 
-export interface QuickAddInput {
-  name: string;
-  nameTag: string;
-  phone: string;
-  email: string;
-  classification: Classification;
-}
+export type QuickAddInput = SharedQuickAddInput<Classification>;
+export type QuickAddPayload = SharedQuickAddPayload<Classification>;
 
-export interface QuickAddPayload {
-  name: string;
-  name_tag: string | null;
-  phone: string | null;
-  email: string | null;
-  classification: Classification;
-}
-
-export function quickAddContactPayload(
-  input: QuickAddInput,
-  countryCode = '91'
-): { error: string } | { payload: QuickAddPayload } {
-  const name = input.name.trim();
-  if (!name) return { error: 'Enter the contact’s name' };
-  const cleanPhone = input.phone.trim()
-    ? contactPhone(input.phone, countryCode)
-    : null;
-  const cleanEmail = input.email.trim().toLowerCase();
-  if (input.phone.trim() && !cleanPhone) {
-    return {
-      error: 'Enter a valid phone number (e.g. 9900277111 or +919900277111)',
-    };
-  }
-  if (!cleanPhone && !cleanEmail) {
-    return { error: 'Add a phone number or an email' };
-  }
-  if (cleanEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
-    return { error: 'Enter a valid email address' };
-  }
-  return {
-    payload: {
-      name,
-      name_tag: input.nameTag.trim() || null,
-      phone: cleanPhone,
-      email: cleanEmail || null,
-      classification: input.classification,
-    },
-  };
-}
+export const quickAddContactPayload =
+  sharedQuickAddContactPayload<Classification>;
 
 export type NoteWrite =
   | { kind: 'none' }

@@ -2843,6 +2843,13 @@ export function PropertyForm({
                     ownerSearchInput={ownerSearchInput}
                     setOwnerSearchInput={setOwnerSearchInput}
                     handleGoToChat={handleGoToChat}
+                    onContactCreated={(contact) =>
+                      setContacts((prev) =>
+                        prev.some((c) => c.id === contact.id)
+                          ? prev
+                          : [...prev, contact as Contact]
+                      )
+                    }
                   />
 
                   <div

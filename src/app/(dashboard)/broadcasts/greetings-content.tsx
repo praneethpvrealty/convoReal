@@ -1,5 +1,6 @@
 'use client';
 
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -1252,6 +1253,22 @@ function SendGreetingDialog({
                 onChange={(event) => setContactSearch(event.target.value)}
                 placeholder="Search by name or phone"
                 autoComplete="off"
+              />
+              <QuickAddContact
+                query={contactSearch}
+                onCreated={(contact) => {
+                  const phone = contact.phone;
+                  if (!phone) return;
+                  const row = { id: contact.id, name: contact.name, phone };
+                  setSelectedContacts((previous) =>
+                    previous.some((item) => item.id === row.id)
+                      ? previous
+                      : sendChannel === 'personal'
+                        ? [row]
+                        : [...previous, row]
+                  );
+                  setContactSearch('');
+                }}
               />
               {deferredContactSearch.length < 2 ? (
                 <p className="text-xs text-slate-500">

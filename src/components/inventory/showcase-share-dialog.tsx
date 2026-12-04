@@ -49,6 +49,7 @@ import {
   withheldShareNotice,
 } from '@/lib/inventory/showcase-audience';
 import { previewSegments } from '@/lib/showcase/message-preview';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   buildInventoryUpdateTemplatePayload,
@@ -1340,6 +1341,22 @@ Best regards`;
                   </button>
                 )}
               </div>
+
+              <QuickAddContact
+                query={contactSearch}
+                onCreated={(contact) => {
+                  setContacts((prev) => [
+                    contact,
+                    ...prev.filter((c) => c.id !== contact.id),
+                  ]);
+                  setSelectedContactIds((current) =>
+                    current.includes(contact.id)
+                      ? current
+                      : [...current, contact.id]
+                  );
+                  setContactSearch('');
+                }}
+              />
 
               {loadingContacts ? (
                 <div className="space-y-2">
