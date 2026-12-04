@@ -46,7 +46,9 @@ export function QuickAddContact({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [secondName, setSecondName] = useState('');
   const [nameTag, setNameTag] = useState('');
+  const [imported, setImported] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -56,14 +58,18 @@ export function QuickAddContact({
     const prefill = quickAddPrefill(query);
     setName(prefill.name);
     setPhone(prefill.phone);
+    setSecondName('');
     setNameTag('');
+    setImported(false);
     setError(null);
     setOpen(true);
   }
 
   function fillFromDevice(row: DeviceContactRow) {
     const split = splitImportedName(row.name);
-    setName([split.name, split.secondName].filter(Boolean).join(' '));
+    setName(split.name);
+    setSecondName(split.secondName ?? '');
+    setImported(true);
     setNameTag(split.nameTag ?? '');
     setPhone(row.phone);
     setError(null);
@@ -81,7 +87,9 @@ export function QuickAddContact({
 
   async function save() {
     const result = quickAddContactPayload(
-      { name, nameTag, phone, classification },
+      imported
+        ? { name, secondName, nameTag, phone, classification }
+        : { name, phone, classification },
       countryCode
     );
     if ('error' in result) {
@@ -104,6 +112,7 @@ export function QuickAddContact({
       onCreated({
         id,
         name: result.payload.name,
+        second_name: result.payload.second_name ?? null,
         name_tag: result.payload.name_tag,
         phone: result.payload.phone,
         classification,
@@ -197,6 +206,21 @@ export function QuickAddContact({
         value={name}
         onChangeText={setName}
       />
+      {imported ? (
+        <>
+          <TextField
+            placeholder="Second name (optional)"
+            autoCapitalize="words"
+            value={secondName}
+            onChangeText={setSecondName}
+          />
+          <TextField
+            placeholder="Name tag (optional)"
+            value={nameTag}
+            onChangeText={setNameTag}
+          />
+        </>
+      ) : null}
       <TextField
         placeholder={phoneHints(countryCode).quickAdd}
         keyboardType="phone-pad"
@@ -205,11 +229,6 @@ export function QuickAddContact({
         value={phone}
         onChangeText={setPhone}
       />
-      {nameTag ? (
-        <Text style={{ fontSize: 12, color: colors.textMuted }}>
-          Tag: {nameTag}
-        </Text>
-      ) : null}
       <PrimaryButton
         label="Add contact"
         busy={saving}

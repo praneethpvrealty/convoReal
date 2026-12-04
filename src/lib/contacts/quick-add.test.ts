@@ -78,4 +78,33 @@ describe('[CTM-023] quick add from a contact search', () => {
       });
     }
   });
+
+  it('[CTM-024] carries a second name only when the caller supplies one', () => {
+    expect(
+      quickAddContactPayload({
+        name: 'Dr Murali',
+        secondName: ' Makam ',
+        nameTag: 'Owner Hsr',
+        phone: '9900277111',
+        classification: 'Buyer',
+      })
+    ).toEqual({
+      payload: {
+        name: 'Dr Murali',
+        second_name: 'Makam',
+        name_tag: 'Owner Hsr',
+        phone: '+919900277111',
+        email: null,
+        classification: 'Buyer',
+      },
+    });
+    expect(
+      quickAddContactPayload({
+        name: 'Murali',
+        secondName: ' ',
+        phone: '9900277111',
+        classification: 'Buyer',
+      })
+    ).toHaveProperty('payload.second_name', null);
+  });
 });

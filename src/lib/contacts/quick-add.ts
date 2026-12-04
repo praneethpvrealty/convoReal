@@ -2,6 +2,7 @@ import { contactPhone } from '../format/phone';
 
 export interface QuickAddInput<C extends string = string> {
   name: string;
+  secondName?: string;
   nameTag?: string;
   phone: string;
   email?: string;
@@ -10,6 +11,7 @@ export interface QuickAddInput<C extends string = string> {
 
 export interface QuickAddPayload<C extends string = string> {
   name: string;
+  second_name?: string | null;
   name_tag: string | null;
   phone: string | null;
   email: string | null;
@@ -49,6 +51,9 @@ export function quickAddContactPayload<C extends string>(
   return {
     payload: {
       name,
+      ...(input.secondName === undefined
+        ? {}
+        : { second_name: input.secondName.trim() || null }),
       name_tag: (input.nameTag ?? '').trim() || null,
       phone: cleanPhone,
       email: cleanEmail || null,

@@ -7088,7 +7088,10 @@ describe('[CTM-024] the mobile quick add can be filled from the phone book', () 
     expect(quickAdd).toContain('accessibilityLabel="Import from phone"');
     expect(quickAdd).toContain('<DeviceContactPickerSheet');
     expect(quickAdd).toContain('splitImportedName(row.name)');
-    expect(quickAdd).toContain('{ name, nameTag, phone, classification }');
+    expect(quickAdd).toContain(
+      '{ name, secondName, nameTag, phone, classification }'
+    );
+    expect(quickAdd).toContain('setSecondName(split.secondName ??');
     expect(picker).not.toContain('apiFetch');
     expect(picker).not.toContain("'/api/contacts'");
   });
