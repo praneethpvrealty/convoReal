@@ -7078,3 +7078,26 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     );
   });
 });
+
+describe('[CTM-024] the mobile quick add can be filled from the phone book', () => {
+  const quickAdd = mobileSource('components/quick-add-contact.tsx');
+  const picker = mobileSource('components/device-contact-picker-sheet.tsx');
+  const contactsTab = mobileSource('app/(app)/(tabs)/contacts.tsx');
+
+  it('offers the import inside the form and fills it without saving', () => {
+    expect(quickAdd).toContain('accessibilityLabel="Import from phone"');
+    expect(quickAdd).toContain('<DeviceContactPickerSheet');
+    expect(quickAdd).toContain('splitImportedName(row.name)');
+    expect(quickAdd).toContain('{ name, nameTag, phone, classification }');
+    expect(picker).not.toContain('apiFetch');
+    expect(picker).not.toContain("'/api/contacts'");
+  });
+
+  it('the picker and the Contacts tab import read the phone book through one loader', () => {
+    for (const source of [picker, contactsTab]) {
+      expect(source).toContain('loadDeviceContacts()');
+      expect(source).toContain('filterDeviceContacts(');
+      expect(source).not.toContain("import('expo-contacts/legacy')");
+    }
+  });
+});
