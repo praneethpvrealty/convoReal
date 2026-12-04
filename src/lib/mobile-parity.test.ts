@@ -7060,6 +7060,15 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     );
   });
 
+  it('the requirements client picker offers no quick add on either surface', () => {
+    expect(
+      webSource('app/(dashboard)/requirements/requirements-content.tsx')
+    ).toMatch(/placeholder="Select the client\.\.\."\s*quickAdd=\{false\}/);
+    expect(mobileSource('app/(app)/requirements.tsx')).toContain(
+      'searchContacts={searchRequirementContacts}'
+    );
+  });
+
   it('a caller-owned mobile search keeps its own eligibility rule', () => {
     const sheet = mobileSource('components/contact-picker-sheet.tsx');
     expect(sheet).toContain('(quickAdd ?? !searchContacts) &&');

@@ -1244,7 +1244,13 @@ export function PropertyShareDialog({
       .select('*')
       .eq('id', created.id)
       .maybeSingle();
-    if (!data) return;
+    if (!data) {
+      toast.error(
+        'The contact was saved, but this list could not refresh. Search for them to share.'
+      );
+      setPersonalSearch(created.name || created.phone || '');
+      return;
+    }
     setContacts((prev) => [data, ...prev.filter((c) => c.id !== data.id)]);
     setPersonalSearch(data.name || data.phone || '');
   }

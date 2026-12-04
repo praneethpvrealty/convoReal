@@ -158,4 +158,18 @@ describe('[CTM-023] QuickAddContact', () => {
     await addContact();
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('c-new'));
   });
+
+  it('requires an email when the picker is choosing email recipients', async () => {
+    const fetchMock = stubFetch(201, { id: 'c-new' });
+    render(<QuickAddContact withEmail query="Vikram" onCreated={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /as a new contact/ }));
+    fireEvent.change(screen.getByLabelText('New contact phone'), {
+      target: { value: '9900277111' },
+    });
+    await addContact();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Enter an email address'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

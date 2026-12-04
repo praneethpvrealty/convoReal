@@ -113,6 +113,10 @@ function QuickAddForm({
 
   async function save() {
     if (saving || !countryCode) return;
+    if (withEmail && !email.trim()) {
+      setError('Enter an email address');
+      return;
+    }
     const result = quickAddContactPayload(
       { name, phone, email, classification },
       countryCode
