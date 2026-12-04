@@ -5,10 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
   fireEvent,
-  render,
+  render as baseRender,
   screen,
   waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement } from 'react';
 
 const existingRow = {
   id: 'c-old',
@@ -45,6 +47,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function render(ui: ReactElement) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return baseRender(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+  );
+}
+
 function stubFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => ({
     ok: status >= 200 && status < 300,
@@ -53,6 +64,14 @@ function stubFetch(status: number, body: unknown) {
   }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
+}
+
+async function addContact() {
+  const button = screen.getByRole('button', { name: 'Add contact' });
+  await waitFor(() =>
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+  );
+  fireEvent.click(button);
 }
 
 describe('[CTM-023] QuickAddContact', () => {
@@ -70,7 +89,7 @@ describe('[CTM-023] QuickAddContact', () => {
     fireEvent.change(screen.getByLabelText('New contact phone'), {
       target: { value: '99002 77111' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    await addContact();
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [
@@ -88,11 +107,11 @@ describe('[CTM-023] QuickAddContact', () => {
     );
   });
 
-  it('refuses a missing number without calling the server', () => {
+  it('refuses a missing number without calling the server', async () => {
     const fetchMock = stubFetch(201, { id: 'c-new' });
     render(<QuickAddContact query="Vikram" onCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /as a new contact/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    await addContact();
     expect(screen.getByRole('alert').textContent).toBe(
       'Add a phone number or an email'
     );
@@ -111,7 +130,7 @@ describe('[CTM-023] QuickAddContact', () => {
     fireEvent.change(screen.getByLabelText('New contact name'), {
       target: { value: 'Vijay again' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    await addContact();
     await waitFor(() =>
       expect(onCreated).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'c-old', name: 'Vijay' })
@@ -136,7 +155,7 @@ describe('[CTM-023] QuickAddContact', () => {
     fireEvent.change(screen.getByLabelText('New contact phone'), {
       target: { value: '9900277111' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    await addContact();
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('c-new'));
   });
 });

@@ -18,7 +18,7 @@ import { haptic } from '@/lib/haptics';
 import { scoreTone } from '@/lib/match-chips';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
-import type { Contact } from '@/lib/types';
+import type { Classification, Contact } from '@/lib/types';
 import { useDebounced } from '@/lib/use-debounced';
 import { contactHandle } from '@/lib/reachability';
 import { rankContactSearchResults } from '@/lib/contact-search-rank';
@@ -69,6 +69,7 @@ export function ContactPickerSheet({
   recentWhenEmpty = false,
   suggested,
   quickAdd,
+  quickAddClassification,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -107,6 +108,8 @@ export function ContactPickerSheet({
    *  the general Engine picker and off for a caller-owned search, whose
    *  eligibility rule a brand-new contact may not meet. */
   quickAdd?: boolean;
+  /** What a quick-added contact is saved as; Buyer when unset. */
+  quickAddClassification?: Classification;
 }) {
   const { colors, fonts: f } = useTheme();
   const [search, setSearch] = useState('');
@@ -473,7 +476,11 @@ export function ContactPickerSheet({
             />
 
             {offerQuickAdd ? (
-              <QuickAddContact query={search} onCreated={addCreated} />
+              <QuickAddContact
+                query={search}
+                onCreated={addCreated}
+                classification={quickAddClassification}
+              />
             ) : null}
 
             <View style={{ minHeight: 96, maxHeight: 300, flexShrink: 1 }}>

@@ -1516,6 +1516,7 @@ function EditForm({ property }: { property: Property }) {
         visible={sheet === 'owner'}
         onClose={() => setSheet(null)}
         title="Owner / Agent"
+        quickAddClassification="Owner"
         hint="Search your contacts — the assigned person shows on the property and gets owner digests, unless they are marked Do not contact."
         onSelect={(contact) => {
           setOwnerContactId(contact.id);

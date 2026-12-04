@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
@@ -33,38 +34,68 @@ export function QuickAddContact({
   className,
 }: QuickAddContactProps) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [countryCode, setCountryCode] = useState('91');
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+        className={cn(
+          'text-primary hover:bg-primary/10 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition-colors',
+          className
+        )}
+      >
+        <UserPlus className="size-3.5 shrink-0" />
+        <span className="truncate">{quickAddLabel(query)}</span>
+      </button>
+    );
+  }
+
+  return (
+    <QuickAddForm
+      query={query}
+      onCreated={onCreated}
+      withEmail={withEmail}
+      classification={classification}
+      className={className}
+      onClose={() => setOpen(false)}
+    />
+  );
+}
+
+function QuickAddForm({
+  query,
+  onCreated,
+  withEmail,
+  classification,
+  className,
+  onClose,
+}: Required<Omit<QuickAddContactProps, 'className'>> & {
+  className?: string;
+  onClose: () => void;
+}) {
+  const [prefill] = useState(() => quickAddPrefill(query));
+  const [name, setName] = useState(prefill.name);
+  const [phone, setPhone] = useState(prefill.phone);
+  const [email, setEmail] = useState(withEmail ? prefill.email : '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    createClient()
-      .from('showcase_settings')
-      .select('default_country_code')
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled && data?.default_country_code) {
-          setCountryCode(data.default_country_code);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open]);
-
-  function start() {
-    const prefill = quickAddPrefill(query);
-    setName(prefill.name);
-    setPhone(prefill.phone);
-    setEmail(withEmail ? prefill.email : '');
-    setError(null);
-    setOpen(true);
-  }
+  const countryCodeQuery = useQuery({
+    queryKey: ['account-country-code'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error: queryError } = await createClient()
+        .from('showcase_settings')
+        .select('default_country_code')
+        .maybeSingle();
+      if (queryError) throw queryError;
+      return data?.default_country_code || '91';
+    },
+  });
+  const countryCode = countryCodeQuery.data;
 
   async function existingContact(id: string) {
     const { data } = await createClient()
@@ -80,7 +111,7 @@ export function QuickAddContact({
   }
 
   async function save() {
-    if (saving) return;
+    if (saving || !countryCode) return;
     const result = quickAddContactPayload(
       { name, phone, email, classification },
       countryCode
@@ -100,7 +131,7 @@ export function QuickAddContact({
       const body = await res.json().catch(() => null);
       if (res.ok && typeof body?.id === 'string') {
         toast.success(`${result.payload.name} added to contacts`);
-        setOpen(false);
+        onClose();
         onCreated(quickAddedContact(body.id, result.payload));
         return;
       }
@@ -113,7 +144,7 @@ export function QuickAddContact({
         toast.info(
           `${existing.name || 'This number'} is already in your contacts — selected`
         );
-        setOpen(false);
+        onClose();
         onCreated(existing);
         return;
       }
@@ -130,25 +161,6 @@ export function QuickAddContact({
     e.preventDefault();
     e.stopPropagation();
     void save();
-  }
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          start();
-        }}
-        className={cn(
-          'text-primary hover:bg-primary/10 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition-colors',
-          className
-        )}
-      >
-        <UserPlus className="size-3.5 shrink-0" />
-        <span className="truncate">{quickAddLabel(query)}</span>
-      </button>
-    );
   }
 
   return (
@@ -195,18 +207,30 @@ export function QuickAddContact({
           {error}
         </p>
       )}
+      {countryCodeQuery.isError && (
+        <p role="alert" className="text-[11px] text-rose-400">
+          Could not load your account settings.{' '}
+          <button
+            type="button"
+            onClick={() => void countryCodeQuery.refetch()}
+            className="font-semibold underline"
+          >
+            Try again
+          </button>
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           disabled={saving}
-          onClick={() => setOpen(false)}
+          onClick={onClose}
           className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-white"
         >
           Cancel
         </button>
         <button
           type="button"
-          disabled={saving}
+          disabled={saving || !countryCode}
           onClick={() => void save()}
           className="bg-primary text-primary-foreground flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-60"
         >

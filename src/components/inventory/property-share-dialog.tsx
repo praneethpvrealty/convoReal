@@ -2718,11 +2718,12 @@ export function PropertyShareDialog({
                     )}
                   </div>
 
-                  <QuickAddContact
-                    query={personalSearch}
-                    classification={audienceTab === 'agent' ? 'Agent' : 'Buyer'}
-                    onCreated={(created) => void addQuickContact(created)}
-                  />
+                  {audienceTab !== 'agent' && (
+                    <QuickAddContact
+                      query={personalSearch}
+                      onCreated={(created) => void addQuickContact(created)}
+                    />
+                  )}
 
                   {loadingContacts && contacts.length === 0 ? (
                     <div className="space-y-2">

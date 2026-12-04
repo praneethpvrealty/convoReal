@@ -7045,6 +7045,21 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     }
   });
 
+  it('a quick-added property owner is saved as an Owner on both', () => {
+    expect(
+      webSource('components/inventory/property-form/owner-section.tsx')
+    ).toContain('classification="Owner"');
+    expect(mobileSource('app/(app)/property-edit.tsx')).toContain(
+      'quickAddClassification="Owner"'
+    );
+  });
+
+  it('share to agent inventory offers no quick add on web either', () => {
+    expect(webSource('components/inventory/property-share-dialog.tsx')).toMatch(
+      /\{audienceTab !== 'agent' && \(\s*<QuickAddContact/
+    );
+  });
+
   it('a caller-owned mobile search keeps its own eligibility rule', () => {
     expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
       'const offerQuickAdd = quickAdd ?? !searchContacts;'
