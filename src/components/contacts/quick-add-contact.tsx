@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { createClient } from '@/lib/supabase/client';
@@ -83,6 +83,7 @@ function QuickAddForm({
   const [email, setEmail] = useState(withEmail ? prefill.email : '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const queryClient = useQueryClient();
   const countryCodeQuery = useQuery({
     queryKey: ['account-country-code'],
     staleTime: 5 * 60_000,
@@ -131,6 +132,7 @@ function QuickAddForm({
       const body = await res.json().catch(() => null);
       if (res.ok && typeof body?.id === 'string') {
         toast.success(`${result.payload.name} added to contacts`);
+        void queryClient.invalidateQueries({ queryKey: ['contacts'] });
         onClose();
         onCreated(quickAddedContact(body.id, result.payload));
         return;
@@ -141,11 +143,16 @@ function QuickAddForm({
           ? await existingContact(existingId)
           : null;
       if (existing) {
+        const typedEmail = result.payload.email;
+        const label = existing.name || 'This number';
         toast.info(
-          `${existing.name || 'This number'} is already in your contacts — selected`
+          typedEmail && typedEmail !== existing.email
+            ? `${label} is already in your contacts — selected with the email you typed, which is not saved on the contact`
+            : `${label} is already in your contacts — selected`
         );
+        void queryClient.invalidateQueries({ queryKey: ['contacts'] });
         onClose();
-        onCreated(existing);
+        onCreated(typedEmail ? { ...existing, email: typedEmail } : existing);
         return;
       }
       setError(body?.error || 'Could not add the contact');

@@ -7061,8 +7061,11 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
   });
 
   it('a caller-owned mobile search keeps its own eligibility rule', () => {
-    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
-      'const offerQuickAdd = quickAdd ?? !searchContacts;'
+    const sheet = mobileSource('components/contact-picker-sheet.tsx');
+    expect(sheet).toContain('(quickAdd ?? !searchContacts) &&');
+    expect(sheet).toContain('!(multiSelect && picked.length >= maxSelections)');
+    expect(webSource('components/inbox/forward-message-dialog.tsx')).toMatch(
+      /picked\.length < MAX_RECIPIENTS && \(\s*<QuickAddContact/
     );
   });
 });

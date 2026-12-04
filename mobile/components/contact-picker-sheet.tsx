@@ -218,7 +218,9 @@ export function ContactPickerSheet({
   const suggestedIds = new Set(suggestions.map((s) => s.contact.id));
   const recent = (recentData ?? []).filter((c) => !suggestedIds.has(c.id));
   const results = data?.contacts ?? [];
-  const offerQuickAdd = quickAdd ?? !searchContacts;
+  const offerQuickAdd =
+    (quickAdd ?? !searchContacts) &&
+    !(multiSelect && picked.length >= maxSelections);
 
   function addCreated(contact: Contact) {
     setSearch('');

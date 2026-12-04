@@ -228,21 +228,23 @@ export function ForwardMessageDialog({
           </div>
         )}
 
-        <QuickAddContact
-          query={search}
-          onCreated={(contact) => {
-            const phone = contact.phone;
-            if (phone) {
-              setPicked((prev) =>
-                prev.some((p) => p.id === contact.id) ||
-                prev.length >= MAX_RECIPIENTS
-                  ? prev
-                  : [...prev, { ...contact, phone }]
-              );
-            }
-            setSearch('');
-          }}
-        />
+        {picked.length < MAX_RECIPIENTS && (
+          <QuickAddContact
+            query={search}
+            onCreated={(contact) => {
+              const phone = contact.phone;
+              if (phone) {
+                setPicked((prev) =>
+                  prev.some((p) => p.id === contact.id) ||
+                  prev.length >= MAX_RECIPIENTS
+                    ? prev
+                    : [...prev, { ...contact, phone }]
+                );
+              }
+              setSearch('');
+            }}
+          />
+        )}
 
         <div className="min-h-24 space-y-0.5">
           {searching ? (
