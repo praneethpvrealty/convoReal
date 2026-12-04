@@ -77,6 +77,12 @@ import { interestChipLabel, type InterestFilter } from '@/lib/contact-interest';
 import { quickAddContactPayload } from '@/lib/contact-form';
 import { useAccountCountryCode } from '@/lib/use-account-currency';
 import { friendlyError } from '@/lib/errors';
+import {
+  DEVICE_CONTACTS_DENIED,
+  DEVICE_CONTACTS_UNAVAILABLE,
+  filterDeviceContacts,
+  loadDeviceContacts,
+} from '@/lib/device-contacts';
 import { splitImportedName } from '@/lib/name-tag-split';
 import {
   existingContactIdFrom,
@@ -1648,48 +1654,20 @@ function DeviceImportSheet({
     if (!visible) return;
     setResult(null);
     (async () => {
-      // SDK 57 moved the function API behind /legacy (the default export
-      // is the new class-based API and throws on these methods). Loaded
-      // lazily so an older installed build that predates this native
-      // module degrades gracefully instead of crashing the tab at import.
-      let DeviceContacts: typeof import('expo-contacts/legacy');
-      try {
-        DeviceContacts = await import('expo-contacts/legacy');
-      } catch {
-        setResult(
-          'Importing from your phone needs the latest ConvoReal build. Install the newest version to use it.'
-        );
+      const loaded = await loadDeviceContacts();
+      if (loaded.status === 'unavailable') {
+        setResult(DEVICE_CONTACTS_UNAVAILABLE);
         return;
       }
-      const { status } = await DeviceContacts.requestPermissionsAsync();
-      if (status !== 'granted') {
+      if (loaded.status === 'denied') {
         setDenied(true);
         return;
       }
-      const { data } = await DeviceContacts.getContactsAsync({
-        fields: [DeviceContacts.Fields.PhoneNumbers],
-        pageSize: 0,
-      });
-      const seen = new Set<string>();
-      const list: { key: string; name: string; phone: string }[] = [];
-      for (const c of data) {
-        const phone = c.phoneNumbers?.[0]?.number?.replace(/[^\d+]/g, '');
-        if (!phone || phone.replace(/\D/g, '').length < 10) continue;
-        if (seen.has(phone)) continue;
-        seen.add(phone);
-        list.push({ key: c.id ?? phone, name: c.name ?? '', phone });
-      }
-      list.sort((a, b) => a.name.localeCompare(b.name));
-      setRows(list);
+      setRows(loaded.rows);
     })();
   }, [visible]);
 
-  const shown = (rows ?? []).filter(
-    (r) =>
-      !filter.trim() ||
-      r.name.toLowerCase().includes(filter.trim().toLowerCase()) ||
-      r.phone.includes(filter.trim())
-  );
+  const shown = filterDeviceContacts(rows ?? [], filter);
 
   // Leaving the sheet mid-import abandons the calls rather than letting
   // them run on against a screen nobody is watching.
@@ -1806,12 +1784,7 @@ function DeviceImportSheet({
       contentStyle={{ paddingHorizontal: 0 }}
     >
       <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-        {denied ? (
-          <Banner
-            kind="error"
-            text="Contacts permission denied — allow it in system settings to import."
-          />
-        ) : null}
+        {denied ? <Banner kind="error" text={DEVICE_CONTACTS_DENIED} /> : null}
         {result ? <Banner kind="success" text={result} /> : null}
         <TextField
           placeholder="Filter your phone contacts…"

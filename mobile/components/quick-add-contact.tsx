@@ -3,11 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { DeviceContactPickerSheet } from '@/components/device-contact-picker-sheet';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { existingContactIdFrom } from '@/lib/duplicate-phone';
 import { friendlyError } from '@/lib/errors';
+import type { DeviceContactRow } from '@/lib/device-contacts';
 import { haptic } from '@/lib/haptics';
+import { splitImportedName } from '@/lib/name-tag-split';
 import { phoneHints } from '@/lib/phone-hints';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -24,7 +27,9 @@ import {
  * row under the search box; opened it asks for a name and a number,
  * posts to the same POST /api/contacts the Contacts tab uses, and hands
  * the new contact back so the caller can select it. A number that is
- * already saved hands back the existing contact instead.
+ * already saved hands back the existing contact instead. The form can
+ * also be filled from one entry of the phone book, which is still
+ * saved only when the user confirms it.
  */
 export function QuickAddContact({
   query = '',
@@ -41,6 +46,10 @@ export function QuickAddContact({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [secondName, setSecondName] = useState('');
+  const [nameTag, setNameTag] = useState('');
+  const [imported, setImported] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -49,8 +58,22 @@ export function QuickAddContact({
     const prefill = quickAddPrefill(query);
     setName(prefill.name);
     setPhone(prefill.phone);
+    setSecondName('');
+    setNameTag('');
+    setImported(false);
     setError(null);
     setOpen(true);
+  }
+
+  function fillFromDevice(row: DeviceContactRow) {
+    const split = splitImportedName(row.name);
+    setName(split.name);
+    setSecondName(split.secondName ?? '');
+    setImported(true);
+    setNameTag(split.nameTag ?? '');
+    setPhone(row.phone);
+    setError(null);
+    setImporting(false);
   }
 
   async function existingContact(id: string): Promise<Contact | null> {
@@ -64,7 +87,9 @@ export function QuickAddContact({
 
   async function save() {
     const result = quickAddContactPayload(
-      { name, phone, classification },
+      imported
+        ? { name, secondName, nameTag, phone, classification }
+        : { name, phone, classification },
       countryCode
     );
     if ('error' in result) {
@@ -87,6 +112,7 @@ export function QuickAddContact({
       onCreated({
         id,
         name: result.payload.name,
+        second_name: result.payload.second_name ?? null,
         name_tag: result.payload.name_tag,
         phone: result.payload.phone,
         classification,
@@ -147,6 +173,32 @@ export function QuickAddContact({
         New contact
       </Text>
       {error ? <Banner kind="error" text={error} /> : null}
+      <Pressable
+        disabled={saving}
+        onPress={() => {
+          haptic.tap();
+          setImporting(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Import from phone"
+        style={[styles.row, { backgroundColor: colors.primarySoft }]}
+      >
+        <Ionicons
+          name="phone-portrait-outline"
+          size={16}
+          color={colors.primary}
+        />
+        <Text
+          style={{
+            flex: 1,
+            fontSize: 13.5,
+            fontFamily: f.semibold,
+            color: colors.primary,
+          }}
+        >
+          Import from phone
+        </Text>
+      </Pressable>
       <TextField
         placeholder="Name"
         autoCapitalize="words"
@@ -154,6 +206,21 @@ export function QuickAddContact({
         value={name}
         onChangeText={setName}
       />
+      {imported ? (
+        <>
+          <TextField
+            placeholder="Second name (optional)"
+            autoCapitalize="words"
+            value={secondName}
+            onChangeText={setSecondName}
+          />
+          <TextField
+            placeholder="Name tag (optional)"
+            value={nameTag}
+            onChangeText={setNameTag}
+          />
+        </>
+      ) : null}
       <TextField
         placeholder={phoneHints(countryCode).quickAdd}
         keyboardType="phone-pad"
@@ -178,6 +245,11 @@ export function QuickAddContact({
       >
         <Text style={{ fontSize: 13, color: colors.textMuted }}>Cancel</Text>
       </Pressable>
+      <DeviceContactPickerSheet
+        visible={importing}
+        onClose={() => setImporting(false)}
+        onPick={fillFromDevice}
+      />
     </View>
   );
 }
