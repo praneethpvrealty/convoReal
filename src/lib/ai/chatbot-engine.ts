@@ -195,6 +195,8 @@ import {
   type ContactDraftSessionRow,
   type DraftSessionStatus,
 } from '@/lib/ai/draft-sessions';
+import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
+import { isConversationLeaseLive } from '@/lib/ai/qualification-lease';
 import {
   findContactByName,
   findContactByPhoneVariants,
@@ -509,13 +511,6 @@ async function sendPropertyDraftPreview(
   await saveBotMessage(conversationId, reply, sendRes.messageId);
 }
 
-// How long the draft must sit quiet before the confirmation card goes
-// out. Media arrivals "touch" the session immediately (see
-// reactToInboundMessage / touchDraftSession below), so while an album
-// is still streaming in, every earlier preview thread sees a newer
-// write and yields — the user gets ONE final card, not one per photo.
-const DRAFT_PREVIEW_DEBOUNCE_MS = 8000;
-
 export { DRAFT_SESSION_TIMEOUT_MS };
 
 /** Lightweight per-media ack: a reaction on the user's own message
@@ -603,30 +598,23 @@ async function sendPropertyDraftPreviewDebounced(
   conversationId: string
 ): Promise<void> {
   try {
-    // Wait for concurrent uploads/messages to settle
-    await new Promise((resolve) =>
-      setTimeout(resolve, DRAFT_PREVIEW_DEBOUNCE_MS)
-    );
-
-    // Query database to see if a newer update was made
-    const { data: currentSession } = await findPropertyDraftSessionById(
-      supabaseAdmin(),
-      sessionId
-    );
-
-    // If session was deleted (confirmed/cancelled) or has a newer timestamp, exit silently
+    let leaseAccountId: string | null = null;
+    const currentSession = await waitForDraftToSettle({
+      savedAt: updatedAtString,
+      readSession: async () => {
+        const { data } = await findPropertyDraftSessionById(
+          supabaseAdmin(),
+          sessionId
+        );
+        if (data) leaseAccountId = data.account_id;
+        return data;
+      },
+      isConversationBusy: async () =>
+        leaseAccountId
+          ? isConversationLeaseLive(leaseAccountId, conversationId)
+          : false,
+    });
     if (!currentSession) return;
-
-    const dbTime = new Date(currentSession.updated_at).getTime();
-    const ourTime = new Date(updatedAtString).getTime();
-
-    // Allow a tiny tolerance (e.g. 50ms) for clock drift, but generally dbTime > ourTime means newer update exists
-    if (dbTime > ourTime + 50) {
-      console.log(
-        `[chatbot-engine] Newer update detected (DB: ${currentSession.updated_at}, Ours: ${updatedAtString}). Skipping preview in this thread.`
-      );
-      return;
-    }
 
     // We are the latest thread! Send the preview with the latest data from the DB
     const latestDraft = currentSession.draft_data as ParsedPropertyDraft;

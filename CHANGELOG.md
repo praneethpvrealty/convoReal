@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 4 December 2026
+
+- **One draft card, after everything you sent is in.** Sending the Engine a
+  batch of photos followed by the price or a video used to produce a "Photos
+  added" card that still showed the price as missing, then a second card a few
+  seconds later. The draft card now waits until every message already sent for
+  the listing has been processed, so one card arrives at the end with the final
+  photo count and all the details.
+
 #### 3 December 2026
 
 - **Rescue Stuck Conversations (optional).** A new switch under Settings →

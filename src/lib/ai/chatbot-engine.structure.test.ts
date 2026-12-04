@@ -358,6 +358,25 @@ describe('[INB-028] chatbot refunds', () => {
   });
 });
 
+describe('[INB-057] the draft card waits for the conversation to go quiet', () => {
+  const debounced = source.slice(
+    source.indexOf('async function sendPropertyDraftPreviewDebounced('),
+    source.indexOf('async function computeContactDuplicateWarnings(')
+  );
+
+  it('sends through the settle wait, keyed on the conversation lease', () => {
+    const wait = debounced.indexOf('await waitForDraftToSettle({');
+    const send = debounced.indexOf('await sendPropertyDraftPreview(');
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(send);
+    expect(debounced).toContain(
+      'isConversationLeaseLive(leaseAccountId, conversationId)'
+    );
+    expect(debounced).toContain('if (!currentSession) return;');
+    expect(debounced).not.toContain('setTimeout(');
+  });
+});
+
 describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
   const activeSession = source.slice(
     source.indexOf('if (isVideoMsg) {'),

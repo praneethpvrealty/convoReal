@@ -103,6 +103,21 @@ export async function takeDeferredMessage(
   }
 }
 
+export async function isConversationLeaseLive(
+  accountId: string,
+  conversationId: string
+): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from(LEASE_TABLE)
+    .select('expires_at')
+    .eq('conversation_id', conversationId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  const expiresAt = (data as { expires_at?: string } | null)?.expires_at;
+  return !!expiresAt && new Date(expiresAt).getTime() > Date.now();
+}
+
 export async function withConversationLease(
   accountId: string,
   conversationId: string,
