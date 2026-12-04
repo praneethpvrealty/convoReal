@@ -4,9 +4,11 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, X, Check, Eye, EyeOff } from 'lucide-react';
 import { ContactPeekLine } from '@/components/contacts/contact-peek-line';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { useAnchoredDropdown } from '@/hooks/useAnchoredDropdown';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 
 interface Contact {
   id: string;
@@ -24,22 +26,39 @@ interface SearchableContactMultiSelectProps {
   className?: string;
   disabled?: boolean;
   previewable?: boolean;
+  quickAdd?: boolean;
+  onContactCreated?: (contact: QuickAddedContact) => void;
 }
 
 /** Multi-pick variant of SearchableContactSelect — attach every party
  *  to a deal (buyer, partner agent, owner…) to one event. Selection
  *  toggles and the dropdown stays open for picking several in a row. */
 export function SearchableContactMultiSelect({
-  contacts,
+  contacts: listedContacts,
   value,
   onChange,
   placeholder = 'Select contacts...',
   className = '',
   disabled = false,
   previewable = false,
+  quickAdd = true,
+  onContactCreated,
 }: SearchableContactMultiSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [created, setCreated] = useState<Contact[]>([]);
+  const contacts = useMemo(() => {
+    const known = new Set(listedContacts.map((c) => c.id));
+    const extra = created.filter((c) => !known.has(c.id));
+    return extra.length > 0 ? [...extra, ...listedContacts] : listedContacts;
+  }, [listedContacts, created]);
+
+  const handleCreated = (contact: QuickAddedContact) => {
+    setCreated((prev) => [contact, ...prev.filter((c) => c.id !== contact.id)]);
+    onContactCreated?.(contact);
+    if (!value.includes(contact.id)) onChange([...value, contact.id]);
+    setSearch('');
+  };
   const [peekId, setPeekId] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -225,6 +244,13 @@ export function SearchableContactMultiSelect({
             })
           )}
         </div>
+        {quickAdd && (
+          <QuickAddContact
+            query={search}
+            onCreated={handleCreated}
+            className="mt-1.5 shrink-0"
+          />
+        )}
       </div>
     ) : null;
 

@@ -31,6 +31,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
+import { QuickAddContact } from '@/components/quick-add-contact';
 import {
   AppDialog,
   showAppDialog,
@@ -2956,6 +2957,15 @@ function AppointmentDetail({
                   color: colors.text,
                 },
               ]}
+            />
+            <QuickAddContact
+              query={contactSearch}
+              onCreated={(contact) => {
+                setEditContactIds((ids) =>
+                  ids.includes(contact.id) ? ids : [...ids, contact.id]
+                );
+                setContactSearch('');
+              }}
             />
             {(contactOptionsQuery.data?.contacts ?? [])
               .filter((contact) => !editContactIds.includes(contact.id))

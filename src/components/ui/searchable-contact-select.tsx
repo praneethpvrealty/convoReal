@@ -3,9 +3,11 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, X, Check } from 'lucide-react';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { useAnchoredDropdown } from '@/hooks/useAnchoredDropdown';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 
 interface Contact {
   id: string;
@@ -23,10 +25,12 @@ interface SearchableContactSelectProps {
   disabled?: boolean;
   onSearchChange?: (search: string) => void;
   notice?: string | null;
+  quickAdd?: boolean;
+  onContactCreated?: (contact: QuickAddedContact) => void;
 }
 
 export function SearchableContactSelect({
-  contacts,
+  contacts: listedContacts,
   value,
   onChange,
   placeholder = 'Select contact...',
@@ -34,9 +38,24 @@ export function SearchableContactSelect({
   disabled = false,
   onSearchChange,
   notice,
+  quickAdd = true,
+  onContactCreated,
 }: SearchableContactSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [created, setCreated] = useState<Contact[]>([]);
+  const contacts = useMemo(() => {
+    const known = new Set(listedContacts.map((c) => c.id));
+    const extra = created.filter((c) => !known.has(c.id));
+    return extra.length > 0 ? [...extra, ...listedContacts] : listedContacts;
+  }, [listedContacts, created]);
+
+  const handleCreated = (contact: QuickAddedContact) => {
+    setCreated((prev) => [contact, ...prev.filter((c) => c.id !== contact.id)]);
+    onContactCreated?.(contact);
+    onChange(contact.id);
+    setIsOpen(false);
+  };
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -195,6 +214,13 @@ export function SearchableContactSelect({
             })
           )}
         </div>
+        {quickAdd && (
+          <QuickAddContact
+            query={search}
+            onCreated={handleCreated}
+            className="mt-1.5 shrink-0"
+          />
+        )}
         {notice && (
           <p
             role="status"

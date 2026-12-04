@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 
+import { QuickAddContact } from '@/components/quick-add-contact';
 import { BottomSheet, HiddenWhileTyping } from '@/components/sheet';
 import { Avatar, SearchBar, Tag, nameTagCap } from '@/components/ui';
 import { chatListTime } from '@/lib/format';
@@ -67,6 +68,7 @@ export function ContactPickerSheet({
   maxSelections = Number.POSITIVE_INFINITY,
   recentWhenEmpty = false,
   suggested,
+  quickAdd,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -101,6 +103,10 @@ export function ContactPickerSheet({
    *  ones with their match score — a listing's matches when it is being
    *  broadcast. */
   suggested?: SuggestedRecipient[];
+  /** Offer "add a new contact" under the search box. On by default for
+   *  the general Engine picker and off for a caller-owned search, whose
+   *  eligibility rule a brand-new contact may not meet. */
+  quickAdd?: boolean;
 }) {
   const { colors, fonts: f } = useTheme();
   const [search, setSearch] = useState('');
@@ -209,6 +215,20 @@ export function ContactPickerSheet({
   const suggestedIds = new Set(suggestions.map((s) => s.contact.id));
   const recent = (recentData ?? []).filter((c) => !suggestedIds.has(c.id));
   const results = data?.contacts ?? [];
+  const offerQuickAdd = quickAdd ?? !searchContacts;
+
+  function addCreated(contact: Contact) {
+    setSearch('');
+    if (!multiSelect) {
+      onSelect?.(contact);
+      return;
+    }
+    setPicked((prev) =>
+      prev.some((p) => p.id === contact.id) || prev.length >= maxSelections
+        ? prev
+        : [...prev, contact]
+    );
+  }
   const tagsById = data?.tags ?? {};
   const showDefaultRows =
     suggestions.length > 0 || (showRecent && recent.length > 0);
@@ -451,6 +471,10 @@ export function ContactPickerSheet({
               placeholder="Search name or phone"
               autoFocus
             />
+
+            {offerQuickAdd ? (
+              <QuickAddContact query={search} onCreated={addCreated} />
+            ) : null}
 
             <View style={{ minHeight: 96, maxHeight: 300, flexShrink: 1 }}>
               {showDefaultRows ? (

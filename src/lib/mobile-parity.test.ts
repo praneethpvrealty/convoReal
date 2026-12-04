@@ -7003,3 +7003,51 @@ describe('[TXW-034] milestones stay in step with the stage and Money on both sur
     );
   });
 });
+
+describe('[CTM-023] every contact search offers a quick add on both surfaces', () => {
+  const webQuickAdd = webSource('components/contacts/quick-add-contact.tsx');
+  const mobileQuickAdd = mobileSource('components/quick-add-contact.tsx');
+
+  it('both forms build the payload from the shared rule and post to the contact route', () => {
+    expect(webQuickAdd).toContain("from '@/lib/contacts/quick-add'");
+    expect(mobileQuickAdd).toContain("from '@shared/lib/contacts/quick-add'");
+    for (const source of [webQuickAdd, mobileQuickAdd]) {
+      expect(source).toContain('quickAddContactPayload(');
+      expect(source).toContain('quickAddPrefill(query)');
+      expect(source).toContain("'/api/contacts'");
+      expect(source).not.toContain(".from('contacts')\n      .insert");
+    }
+    expect(webQuickAdd).toContain('DUPLICATE_PHONE');
+    expect(mobileQuickAdd).toContain('existingContactIdFrom(');
+  });
+
+  it('the shared pickers and the inline searches render it', () => {
+    for (const path of [
+      'components/ui/searchable-contact-select.tsx',
+      'components/ui/searchable-contact-multi-select.tsx',
+      'components/inbox/forward-message-dialog.tsx',
+      'components/inventory/property-share-dialog.tsx',
+      'components/inventory/showcase-share-dialog.tsx',
+      'components/inventory/property-email-share-dialog.tsx',
+      'components/inventory/property-form/owner-section.tsx',
+      'components/journey/add-items-dialog.tsx',
+      'app/(dashboard)/broadcasts/greetings-content.tsx',
+    ]) {
+      expect(webSource(path), path).toContain('<QuickAddContact');
+    }
+    for (const path of [
+      'components/contact-picker-sheet.tsx',
+      'app/(app)/appointment-new.tsx',
+      'app/(app)/deal-edit.tsx',
+      'app/(app)/(tabs)/calendar.tsx',
+    ]) {
+      expect(mobileSource(path), path).toContain('<QuickAddContact');
+    }
+  });
+
+  it('a caller-owned mobile search keeps its own eligibility rule', () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'const offerQuickAdd = quickAdd ?? !searchContacts;'
+    );
+  });
+});

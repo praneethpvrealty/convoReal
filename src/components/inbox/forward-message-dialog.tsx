@@ -13,6 +13,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { createClient } from '@/lib/supabase/client';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { stripDeliveryFailure } from '@/lib/whatsapp/delivery-failure';
 import { cn } from '@/lib/utils';
@@ -226,6 +227,22 @@ export function ForwardMessageDialog({
             ))}
           </div>
         )}
+
+        <QuickAddContact
+          query={search}
+          onCreated={(contact) => {
+            const phone = contact.phone;
+            if (phone) {
+              setPicked((prev) =>
+                prev.some((p) => p.id === contact.id) ||
+                prev.length >= MAX_RECIPIENTS
+                  ? prev
+                  : [...prev, { ...contact, phone }]
+              );
+            }
+            setSearch('');
+          }}
+        />
 
         <div className="min-h-24 space-y-0.5">
           {searching ? (

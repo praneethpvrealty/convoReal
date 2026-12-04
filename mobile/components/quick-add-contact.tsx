@@ -1,0 +1,200 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { Banner, PrimaryButton, TextField } from '@/components/ui';
+import { ApiError, apiFetch } from '@/lib/api';
+import { existingContactIdFrom } from '@/lib/duplicate-phone';
+import { friendlyError } from '@/lib/errors';
+import { haptic } from '@/lib/haptics';
+import { phoneHints } from '@/lib/phone-hints';
+import { supabase } from '@/lib/supabase';
+import { radius, spacing, useTheme } from '@/lib/theme';
+import type { Classification, Contact } from '@/lib/types';
+import { useAccountCountryCode } from '@/lib/use-account-currency';
+import {
+  quickAddContactPayload,
+  quickAddLabel,
+  quickAddPrefill,
+} from '@shared/lib/contacts/quick-add';
+
+/**
+ * Add a contact without leaving a contact search. Collapsed it is one
+ * row under the search box; opened it asks for a name and a number,
+ * posts to the same POST /api/contacts the Contacts tab uses, and hands
+ * the new contact back so the caller can select it. A number that is
+ * already saved hands back the existing contact instead.
+ */
+export function QuickAddContact({
+  query = '',
+  onCreated,
+  classification = 'Buyer',
+}: {
+  query?: string;
+  onCreated: (contact: Contact) => void;
+  classification?: Classification;
+}) {
+  const { colors, fonts: f } = useTheme();
+  const queryClient = useQueryClient();
+  const countryCode = useAccountCountryCode();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  function start() {
+    haptic.tap();
+    const prefill = quickAddPrefill(query);
+    setName(prefill.name);
+    setPhone(prefill.phone);
+    setError(null);
+    setOpen(true);
+  }
+
+  async function existingContact(id: string): Promise<Contact | null> {
+    const { data } = await supabase
+      .from('contacts')
+      .select('id, name, name_tag, phone, classification, do_not_contact')
+      .eq('id', id)
+      .maybeSingle();
+    return (data as Contact | null) ?? null;
+  }
+
+  async function save() {
+    const result = quickAddContactPayload(
+      { name, phone, classification },
+      countryCode
+    );
+    if ('error' in result) {
+      haptic.warn();
+      setError(result.error);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const { id } = await apiFetch<{ id: string }>('/api/contacts', {
+        method: 'POST',
+        body: JSON.stringify(result.payload),
+      });
+      haptic.success();
+      queryClient.invalidateQueries({ queryKey: ['contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
+      queryClient.invalidateQueries({ queryKey: ['contact-picker'] });
+      setOpen(false);
+      onCreated({
+        id,
+        name: result.payload.name,
+        name_tag: result.payload.name_tag,
+        phone: result.payload.phone,
+        classification,
+        do_not_contact: false,
+      } as Contact);
+    } catch (e) {
+      const existingId = existingContactIdFrom(e);
+      const existing = existingId ? await existingContact(existingId) : null;
+      if (existing) {
+        haptic.success();
+        setOpen(false);
+        onCreated(existing);
+        return;
+      }
+      haptic.warn();
+      setError(
+        friendlyError(
+          e instanceof ApiError ? e.message : 'Could not add the contact'
+        )
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Pressable
+        onPress={start}
+        accessibilityRole="button"
+        accessibilityLabel={quickAddLabel(query)}
+        style={[styles.row, { backgroundColor: colors.primarySoft }]}
+      >
+        <Ionicons name="person-add-outline" size={16} color={colors.primary} />
+        <Text
+          numberOfLines={1}
+          style={{
+            flex: 1,
+            fontSize: 13.5,
+            fontFamily: f.semibold,
+            color: colors.primary,
+          }}
+        >
+          {quickAddLabel(query)}
+        </Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.form,
+        { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+      ]}
+    >
+      <Text style={{ fontSize: 13, fontFamily: f.bold, color: colors.text }}>
+        New contact
+      </Text>
+      {error ? <Banner kind="error" text={error} /> : null}
+      <TextField
+        placeholder="Name"
+        autoCapitalize="words"
+        autoFocus={!name}
+        value={name}
+        onChangeText={setName}
+      />
+      <TextField
+        placeholder={phoneHints(countryCode).quickAdd}
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        autoFocus={!!name}
+        value={phone}
+        onChangeText={setPhone}
+      />
+      <PrimaryButton
+        label="Add contact"
+        busy={saving}
+        disabled={!name.trim() || !phone.trim()}
+        onPress={save}
+      />
+      <Pressable
+        disabled={saving}
+        onPress={() => setOpen(false)}
+        accessibilityRole="button"
+        accessibilityLabel="Cancel adding a contact"
+        hitSlop={8}
+        style={{ alignSelf: 'center' }}
+      >
+        <Text style={{ fontSize: 13, color: colors.textMuted }}>Cancel</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 11,
+  },
+  form: {
+    gap: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
+});

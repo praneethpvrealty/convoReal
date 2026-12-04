@@ -20,6 +20,7 @@ import {
   type TextInput,
 } from 'react-native';
 
+import { QuickAddContact } from '@/components/quick-add-contact';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import {
   PropertyRow,
@@ -704,6 +705,7 @@ export default function NewAppointmentScreen() {
             value={contactSearch}
             onChangeText={setContactSearch}
           />
+          <QuickAddContact query={contactSearch} onCreated={attachContact} />
           {(contactOptions ?? [])
             .filter((c) => !contacts.some((attached) => attached.id === c.id))
             .map((c) => (

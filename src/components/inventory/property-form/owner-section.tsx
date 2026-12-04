@@ -5,6 +5,8 @@ import { MessageSquare, Plus, Search, X } from 'lucide-react';
 import type { Contact } from '@/types';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   DO_NOT_CONTACT_LABEL,
@@ -22,6 +24,7 @@ interface OwnerSectionProps {
   ownerSearchInput: string;
   setOwnerSearchInput: (value: string) => void;
   handleGoToChat: (contactId: string) => Promise<void>;
+  onContactCreated: (contact: QuickAddedContact) => void;
 }
 
 export function OwnerSection({
@@ -32,6 +35,7 @@ export function OwnerSection({
   ownerSearchInput,
   setOwnerSearchInput,
   handleGoToChat,
+  onContactCreated,
 }: OwnerSectionProps) {
   const { ownerContactId, listingSource, interestedContactIds } = values;
   const [contactSearchInput, setContactSearchInput] = useState('');
@@ -232,6 +236,24 @@ export function OwnerSection({
               </div>
             )}
           </div>
+          {!ownerContactId && (
+            <QuickAddContact
+              classification="Owner"
+              query={ownerSearchInput}
+              onCreated={(contact) => {
+                onContactCreated(contact);
+                set('ownerContactId', contact.id);
+                set(
+                  'listingSource',
+                  contact.classification.toLowerCase() === 'agent'
+                    ? 'agent'
+                    : 'owner'
+                );
+                setOwnerSearchInput(contact.name || contact.phone || '');
+                setIsOwnerDropdownOpen(false);
+              }}
+            />
+          )}
           {ownerIsDoNotContact && (
             <p className="text-xs text-rose-300">
               {DO_NOT_CONTACT_LABEL} — this person gets no owner digests or

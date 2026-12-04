@@ -11,6 +11,7 @@
  * opening the property elsewhere.
  */
 
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { useEffect, useState } from 'react';
 import { Check, ChevronDown, Home, Search, UserRound } from 'lucide-react';
 
@@ -311,6 +312,27 @@ export function AddItemsDialog({
             className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pr-3 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
         </div>
+
+        {mode !== 'buyer' && (
+          <QuickAddContact
+            query={search}
+            onCreated={(contact) => {
+              setRows((prev) => [
+                {
+                  id: contact.id,
+                  title: contact.name,
+                  subtitle: [contact.phone, contact.classification]
+                    .filter(Boolean)
+                    .join(' · '),
+                },
+                ...prev.filter((r) => r.id !== contact.id),
+              ]);
+              if (!existingIds.has(contact.id)) {
+                setSelected((prev) => new Set(prev).add(contact.id));
+              }
+            }}
+          />
+        )}
 
         <div className="max-h-[320px] space-y-0.5 overflow-y-auto pr-1">
           {loading ? (

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   Loader2,
@@ -409,6 +410,33 @@ export function PropertyEmailShareDialog({
                   )}
                 </div>
               )}
+
+              <QuickAddContact
+                withEmail
+                query={contactSearch}
+                onCreated={(contact) => {
+                  const email = contact.email;
+                  if (!email) {
+                    toast.info(
+                      `${contact.name} has no email on file — add one to email them`
+                    );
+                    return;
+                  }
+                  setRecipients((prev) =>
+                    prev.some((r) => r.id === contact.id)
+                      ? prev
+                      : [
+                          ...prev,
+                          {
+                            id: contact.id,
+                            name: contact.name || email,
+                            email,
+                          },
+                        ]
+                  );
+                  setContactSearch('');
+                }}
+              />
 
               <div className="flex gap-2">
                 <Input
