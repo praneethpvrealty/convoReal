@@ -2844,10 +2844,11 @@ export function PropertyForm({
                     setOwnerSearchInput={setOwnerSearchInput}
                     handleGoToChat={handleGoToChat}
                     onContactCreated={(contact) =>
-                      setContacts((prev) => [
-                        ...prev.filter((c) => c.id !== contact.id),
-                        contact as Contact,
-                      ])
+                      setContacts((prev) =>
+                        prev.some((c) => c.id === contact.id)
+                          ? prev
+                          : [...prev, contact as Contact]
+                      )
                     }
                   />
 
