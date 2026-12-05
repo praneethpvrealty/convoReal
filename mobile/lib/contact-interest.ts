@@ -15,8 +15,6 @@
  * that predate the projects table (migration 227), so matching on the
  * name catches linked and unlinked units alike.
  */
-import { ilikeAcross, ilikeTerm } from '@shared/lib/postgrest-search';
-
 export type InterestFilter = {
   kind: 'property' | 'project';
   value: string;
@@ -52,12 +50,16 @@ const LISTING_SEARCH_COLUMNS = [
  * PostgREST `or` filter for the picker's listing search. A flat is often
  * titled after its builder while the tower the agent knows it by sits in
  * the address ("Meridian Park, Tower 3"), so the address columns are
- * searched alongside code, title and project. Null when the search has
- * nothing left to match on.
+ * searched alongside code, title and project. The term travels quoted
+ * with its punctuation intact: PostgREST splits an or() on commas, and
+ * "Meridian Park, Tower 3" has to match the stored address comma and
+ * all. Null when the search has nothing left to match on.
  */
 export function interestListingSearchFilter(search: string): string | null {
-  const term = ilikeTerm(search);
-  return term ? ilikeAcross(LISTING_SEARCH_COLUMNS, term) : null;
+  const term = search.replace(/[*%]/g, '').replace(/\s+/g, ' ').trim();
+  if (!term) return null;
+  const like = `"%${term.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}%"`;
+  return LISTING_SEARCH_COLUMNS.map((col) => `${col}.ilike.${like}`).join(',');
 }
 
 /** Second line of a listing row: title (when the code is the headline),

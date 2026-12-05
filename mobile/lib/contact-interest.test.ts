@@ -117,14 +117,20 @@ describe('interestListingSearchFilter', () => {
     expect(filter).toContain('project.ilike."%Merid%"');
   });
 
-  it('keeps a comma or bracket in the search from splitting the filter', () => {
-    expect(interestListingSearchFilter('Meridian Park, (Tower 3)')).toContain(
-      'location.ilike."%Meridian Park Tower 3%"'
+  it('keeps address punctuation, quoted so a comma cannot split the filter', () => {
+    const filter = interestListingSearchFilter('Meridian Park, (Tower 3)');
+    expect(filter).toContain('location.ilike."%Meridian Park, (Tower 3)%"');
+    expect(filter?.split('",')).toHaveLength(6);
+  });
+
+  it('escapes a quote or backslash so it cannot end the value early', () => {
+    expect(interestListingSearchFilter('a"b\\c')).toContain(
+      'title.ilike."%a\\"b\\\\c%"'
     );
   });
 
   it('returns null when nothing searchable is left', () => {
-    expect(interestListingSearchFilter(' (%) ')).toBeNull();
+    expect(interestListingSearchFilter(' %* ')).toBeNull();
   });
 });
 
