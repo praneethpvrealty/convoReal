@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 
 import {
   interestChipLabel,
+  interestListingSearchFilter,
+  interestListingSubtitle,
   projectOptions,
   withoutInterestedProperty,
   withoutLastInquiredProperty,
@@ -101,5 +103,51 @@ describe('projectOptions', () => {
       { name: 'Aspen', count: 1 },
       { name: 'Zenith', count: 1 },
     ]);
+  });
+});
+
+describe('interestListingSearchFilter', () => {
+  it('searches the address columns, so a tower named only in the location is found', () => {
+    const filter = interestListingSearchFilter('Merid');
+    expect(filter).toContain('location.ilike."%Merid%"');
+    expect(filter).toContain('sublocality.ilike."%Merid%"');
+    expect(filter).toContain('city.ilike."%Merid%"');
+    expect(filter).toContain('property_code.ilike."%Merid%"');
+    expect(filter).toContain('title.ilike."%Merid%"');
+    expect(filter).toContain('project.ilike."%Merid%"');
+  });
+
+  it('keeps address punctuation, quoted so a comma cannot split the filter', () => {
+    const filter = interestListingSearchFilter('Meridian Park, (Tower 3)');
+    expect(filter).toContain('location.ilike."%Meridian Park, (Tower 3)%"');
+    expect(filter?.split('",')).toHaveLength(6);
+  });
+
+  it('escapes a quote or backslash so it cannot end the value early', () => {
+    expect(interestListingSearchFilter('a"b\\c')).toContain(
+      'title.ilike."%a\\"b\\\\c%"'
+    );
+  });
+
+  it('returns null when nothing searchable is left', () => {
+    expect(interestListingSearchFilter(' %* ')).toBeNull();
+  });
+});
+
+describe('interestListingSubtitle', () => {
+  it('shows the address a search may have matched on', () => {
+    expect(
+      interestListingSubtitle({
+        property_code: 'PROP-2607',
+        title: '3 BHK Flat in Prestige Smart City',
+        project: null,
+        location: 'Meridian Park, Tower 3',
+        sublocality: null,
+      })
+    ).toBe('3 BHK Flat in Prestige Smart City · Meridian Park, Tower 3');
+  });
+
+  it('is undefined for a listing with only a title headline', () => {
+    expect(interestListingSubtitle({ title: 'Corner plot' })).toBeUndefined();
   });
 });

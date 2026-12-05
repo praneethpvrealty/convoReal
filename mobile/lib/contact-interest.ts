@@ -37,6 +37,50 @@ export function withoutLastInquiredProperty<
   return { ...contact, last_inquired_property_id: null };
 }
 
+const LISTING_SEARCH_COLUMNS = [
+  'property_code',
+  'title',
+  'project',
+  'location',
+  'sublocality',
+  'city',
+];
+
+/**
+ * PostgREST `or` filter for the picker's listing search. A flat is often
+ * titled after its builder while the tower the agent knows it by sits in
+ * the address ("Meridian Park, Tower 3"), so the address columns are
+ * searched alongside code, title and project. The term travels quoted
+ * with its punctuation intact: PostgREST splits an or() on commas, and
+ * "Meridian Park, Tower 3" has to match the stored address comma and
+ * all. Null when the search has nothing left to match on.
+ */
+export function interestListingSearchFilter(search: string): string | null {
+  const term = search.replace(/[*%]/g, '').replace(/\s+/g, ' ').trim();
+  if (!term) return null;
+  const like = `"%${term.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}%"`;
+  return LISTING_SEARCH_COLUMNS.map((col) => `${col}.ilike.${like}`).join(',');
+}
+
+/** Second line of a listing row: title (when the code is the headline),
+ *  project, then the address a search may have matched on. */
+export function interestListingSubtitle(listing: {
+  property_code?: string | null;
+  title?: string | null;
+  project?: string | null;
+  location?: string | null;
+  sublocality?: string | null;
+}): string | undefined {
+  const parts = [
+    listing.property_code ? listing.title : null,
+    listing.project,
+    listing.location || listing.sublocality,
+  ]
+    .map((part) => part?.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
 /** Chip text for the active filter. Property codes are short; project
  *  names are not, and the chip sits in a scrolling row beside five
  *  segment pills. */
