@@ -12,7 +12,12 @@ import {
 
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SearchBar, SectionLabel } from '@/components/ui';
-import { projectOptions, type InterestFilter } from '@/lib/contact-interest';
+import {
+  interestListingSearchFilter,
+  interestListingSubtitle,
+  projectOptions,
+  type InterestFilter,
+} from '@/lib/contact-interest';
 import { haptic } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -81,14 +86,13 @@ export function InterestFilterSheet({
     queryFn: async () => {
       let query = supabase
         .from('properties')
-        .select('id, property_code, title, project, is_starred');
+        .select(
+          'id, property_code, title, project, location, sublocality, is_starred'
+        );
       if (debounced) {
-        const term = `%${debounced}%`;
-        query = query
-          .or(
-            `property_code.ilike.${term},title.ilike.${term},project.ilike.${term}`
-          )
-          .limit(20);
+        const filter = interestListingSearchFilter(debounced);
+        if (!filter) return [];
+        query = query.or(filter).limit(20);
       } else {
         query = query
           .eq('is_starred', true)
@@ -101,6 +105,8 @@ export function InterestFilterSheet({
         property_code: string | null;
         title: string | null;
         project: string | null;
+        location: string | null;
+        sublocality: string | null;
         is_starred: boolean | null;
       }[];
     },
@@ -136,7 +142,7 @@ export function InterestFilterSheet({
         <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Search code, title or project…"
+          placeholder="Search code, title, project or area…"
         />
         {active ? (
           <Pressable
@@ -221,11 +227,7 @@ export function InterestFilterSheet({
               icon={p.is_starred ? 'star' : 'home-outline'}
               iconColor={p.is_starred ? colors.rating : undefined}
               title={label}
-              subtitle={
-                [p.property_code ? p.title : null, p.project]
-                  .filter(Boolean)
-                  .join(' · ') || undefined
-              }
+              subtitle={interestListingSubtitle(p)}
               selected={active?.kind === 'property' && active.value === p.id}
               onPress={() => apply({ kind: 'property', value: p.id, label })}
             />

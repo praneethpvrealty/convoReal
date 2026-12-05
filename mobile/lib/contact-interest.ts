@@ -15,6 +15,8 @@
  * that predate the projects table (migration 227), so matching on the
  * name catches linked and unlinked units alike.
  */
+import { ilikeAcross, ilikeTerm } from '@shared/lib/postgrest-search';
+
 export type InterestFilter = {
   kind: 'property' | 'project';
   value: string;
@@ -35,6 +37,46 @@ export function withoutLastInquiredProperty<
     return contact;
   }
   return { ...contact, last_inquired_property_id: null };
+}
+
+const LISTING_SEARCH_COLUMNS = [
+  'property_code',
+  'title',
+  'project',
+  'location',
+  'sublocality',
+  'city',
+];
+
+/**
+ * PostgREST `or` filter for the picker's listing search. A flat is often
+ * titled after its builder while the tower the agent knows it by sits in
+ * the address ("Meridian Park, Tower 3"), so the address columns are
+ * searched alongside code, title and project. Null when the search has
+ * nothing left to match on.
+ */
+export function interestListingSearchFilter(search: string): string | null {
+  const term = ilikeTerm(search);
+  return term ? ilikeAcross(LISTING_SEARCH_COLUMNS, term) : null;
+}
+
+/** Second line of a listing row: title (when the code is the headline),
+ *  project, then the address a search may have matched on. */
+export function interestListingSubtitle(listing: {
+  property_code?: string | null;
+  title?: string | null;
+  project?: string | null;
+  location?: string | null;
+  sublocality?: string | null;
+}): string | undefined {
+  const parts = [
+    listing.property_code ? listing.title : null,
+    listing.project,
+    listing.location || listing.sublocality,
+  ]
+    .map((part) => part?.trim())
+    .filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
 /** Chip text for the active filter. Property codes are short; project
