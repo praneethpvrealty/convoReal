@@ -70,6 +70,8 @@ import {
   activeFilterCount,
   EMPTY_FILTERS,
   filtersKey,
+  isNarrowed,
+  segmentChipCount,
   sortColumn,
   type ContactFilters,
 } from '@/lib/contact-filters';
@@ -146,6 +148,10 @@ export interface ContactsPage {
    *  filter. Only interesting under a project filter, where each row
    *  matched a different unit of the tower. */
   interestMatches: Record<string, string>;
+  /** How many contacts the narrowed list holds in all, counted by the
+   *  first page's own request. Null on an unnarrowed list, whose
+   *  numbers are the account-wide segment counts, and on later pages. */
+  total: number | null;
 }
 
 type ContactListRow = Contact & {
@@ -160,6 +166,7 @@ const EMPTY_PAGE: ContactsPage = {
   propertyCodes: {},
   propertyTitles: {},
   interestMatches: {},
+  total: 0,
 };
 
 /** Ceiling on the contact ids an interest filter feeds into `.in()` —
@@ -306,6 +313,14 @@ async function fetchContacts(
 ): Promise<ContactsPage> {
   const q = search.trim();
   const order = sortColumn(filters.sort);
+  const counted =
+    offset === 0 &&
+    isNarrowed({
+      search: q,
+      interest: Boolean(interest),
+      filterCount: activeFilterCount(filters),
+    });
+  const rpcOptions = counted ? ({ count: 'exact' } as const) : undefined;
   // Web parity, in one request: contacts_listable returns the account's
   // contacts less chain-only attributions, merge losers and the team's
   // own numbers — the rule the segment counts use — and each row's tag
@@ -316,11 +331,16 @@ async function fetchContacts(
   // has to be in CONTACT_LIST_COLUMNS.
   let query = (
     filters.tagId
-      ? supabase.rpc('contacts_listable_tagged', {
-          p_account_id: accountId,
-          p_tag_id: filters.tagId,
-        })
-      : supabase.rpc('contacts_listable', { p_account_id: accountId })
+      ? supabase.rpc(
+          'contacts_listable_tagged',
+          { p_account_id: accountId, p_tag_id: filters.tagId },
+          rpcOptions
+        )
+      : supabase.rpc(
+          'contacts_listable',
+          { p_account_id: accountId },
+          rpcOptions
+        )
   )
     .select(CONTACT_LIST_COLUMNS + ', contact_tags(tag:tags(name))')
     .eq('is_archived', segment === 'archived')
@@ -424,7 +444,7 @@ async function fetchContacts(
     query = query.or(orParts.join(','));
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) throw error;
   const tags: Record<string, string[]> = {};
   const contacts = ((data ?? []) as unknown as ContactListRow[]).map(
@@ -470,7 +490,14 @@ async function fetchContacts(
     if (row.title) propertyTitles[row.id] = row.title;
   }
 
-  return { contacts, tags, propertyCodes, propertyTitles, interestMatches };
+  return {
+    contacts,
+    tags,
+    propertyCodes,
+    propertyTitles,
+    interestMatches,
+    total: counted ? (count ?? null) : null,
+  };
 }
 
 /** Segment counts from the same SQL aggregate the web tabs read
@@ -574,6 +601,7 @@ export default function ContactsScreen() {
     hasNextPage,
     isFetchingNextPage,
     isFetchNextPageError,
+    isPlaceholderData,
   } = useInfiniteQuery({
     queryKey: [
       'contacts',
@@ -680,13 +708,24 @@ export default function ContactsScreen() {
     }
   }
 
+  // Segment counts are account-wide. Under a search or any narrowing
+  // filter they would contradict the list right below them, so the
+  // open segment shows how many contacts the narrowed list holds and
+  // the others show none. The search term is the debounced one, and
+  // the total is dropped while a changed query is still loading, so
+  // the number always belongs to the list on screen.
+  const narrowed = isNarrowed({
+    search: debounced,
+    interest: Boolean(interest),
+    filterCount: activeFilterCount(filters),
+  });
   const segmentChips = SEGMENTS.map((seg) => {
-    // Counts are account-wide. Under any narrowing filter they would
-    // contradict the list right below them, so they go.
-    const n =
-      interest || activeFilterCount(filters) > 0
-        ? undefined
-        : counts.data?.[seg.key];
+    const n = segmentChipCount({
+      narrowed,
+      open: segment === seg.key,
+      accountCount: counts.data?.[seg.key],
+      resultCount: isPlaceholderData ? null : data?.total,
+    });
     return (
       <FilterChip
         key={seg.key}
@@ -1046,6 +1085,7 @@ function mergeContactPages(pages: readonly ContactsPage[]): ContactsPage {
       {},
       ...pages.map((page) => page.interestMatches)
     ),
+    total: pages[0]?.total ?? null,
   };
 }
 
