@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Trash2, Upload, X } from 'lucide-react';
+import { Loader2, Search, Trash2, Upload, X } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { availableProjectSlug } from '@/lib/inventory/projects';
+import {
+  applyProjectResearch,
+  splitList,
+  type ProjectResearch,
+} from '@/lib/projects/project-draft';
 import { storagePublicUrl } from '@/lib/storage/url';
 import type { Project } from '@/types';
 
@@ -79,6 +84,11 @@ interface ProjectForm {
   possession_date: string;
   total_units: string;
   total_floors: string;
+  towers: string;
+  total_land_acres: string;
+  rera_number: string;
+  clubhouse: string;
+  highlights: string;
   description: string;
 }
 
@@ -90,6 +100,11 @@ const BLANK: ProjectForm = {
   possession_date: '',
   total_units: '',
   total_floors: '',
+  towers: '',
+  total_land_acres: '',
+  rera_number: '',
+  clubhouse: '',
+  highlights: '',
   description: '',
 };
 
@@ -104,6 +119,12 @@ function toForm(project: Project | null): ProjectForm {
     total_units: project.total_units != null ? String(project.total_units) : '',
     total_floors:
       project.total_floors != null ? String(project.total_floors) : '',
+    towers: project.towers != null ? String(project.towers) : '',
+    total_land_acres:
+      project.total_land_acres != null ? String(project.total_land_acres) : '',
+    rera_number: project.rera_number ?? '',
+    clubhouse: project.clubhouse ?? '',
+    highlights: (project.highlights ?? []).join('\n'),
     description: project.description ?? '',
   };
 }
@@ -137,6 +158,9 @@ export function ProjectFormDialog({
   const [images, setImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [detailSources, setDetailSources] = useState<string[]>([]);
+  const [researching, setResearching] = useState(false);
+  const [reraFound, setReraFound] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Reseed on open so a create never inherits the last edit's values.
@@ -146,11 +170,88 @@ export function ProjectFormDialog({
       setAmenities(project?.amenities ?? []);
       setImages(project?.images ?? []);
       setAmenityInput('');
+      setDetailSources(project?.detail_sources ?? []);
+      setReraFound('');
     }
   }, [open, project]);
 
   const set = <K extends keyof ProjectForm>(key: K, value: ProjectForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+
+  async function findOnline() {
+    const name = form.name.trim();
+    if (name.length < 3) {
+      toast.error('Enter the project name first.');
+      return;
+    }
+    setResearching(true);
+    try {
+      const res = await fetch('/api/inventory/projects/research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          sublocality: form.sublocality,
+          city: form.city,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        data?: ProjectResearch | null;
+        error?: string;
+      } | null;
+      if (!res.ok) {
+        toast.error(json?.error ?? 'Could not look this project up.');
+        return;
+      }
+      const research = json?.data;
+      if (!research) {
+        toast.info('Nothing new was found online for this project.');
+        return;
+      }
+      const { draft, filled } = applyProjectResearch(
+        {
+          ...form,
+          amenities,
+          highlights: splitList(form.highlights, 10),
+          detail_sources: detailSources,
+        },
+        research
+      );
+      setForm({
+        name: draft.name,
+        builder: draft.builder,
+        sublocality: draft.sublocality,
+        city: draft.city,
+        possession_date: draft.possession_date,
+        total_units: draft.total_units,
+        total_floors: draft.total_floors,
+        towers: draft.towers,
+        total_land_acres: draft.total_land_acres,
+        rera_number: draft.rera_number,
+        clubhouse: draft.clubhouse,
+        highlights: draft.highlights.join('\n'),
+        description: draft.description,
+      });
+      setAmenities(draft.amenities);
+      setDetailSources(draft.detail_sources);
+      setReraFound(
+        research.rera_number && research.rera_number !== form.rera_number.trim()
+          ? research.rera_number
+          : ''
+      );
+      if (filled.length > 0) {
+        toast.success(
+          `Filled from the web: ${filled.join(', ')}. Check each before saving.`
+        );
+      } else {
+        toast.info('Nothing new was found online for this project.');
+      }
+    } catch {
+      toast.error('Could not look this project up.');
+    } finally {
+      setResearching(false);
+    }
+  }
 
   function addAmenity() {
     const value = amenityInput.trim();
@@ -252,6 +353,15 @@ export function ProjectFormDialog({
         possession_date: form.possession_date || null,
         total_units: toNumberOrNull(form.total_units),
         total_floors: toNumberOrNull(form.total_floors),
+        towers: toNumberOrNull(form.towers),
+        total_land_acres:
+          Number(form.total_land_acres) > 0
+            ? Number(form.total_land_acres)
+            : null,
+        rera_number: form.rera_number.trim() || null,
+        clubhouse: form.clubhouse.trim() || null,
+        highlights: splitList(form.highlights, 10),
+        detail_sources: detailSources,
         description: form.description.trim() || null,
         amenities,
         images,
@@ -326,6 +436,31 @@ export function ProjectFormDialog({
               required
               className="border-slate-800 bg-slate-950 text-white"
             />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={findOnline}
+                disabled={researching}
+                className="h-8 cursor-pointer border-slate-700 text-xs text-slate-200 hover:bg-slate-800"
+              >
+                {researching ? (
+                  <Loader2 className="mr-1 size-3.5 animate-spin" />
+                ) : (
+                  <Search className="mr-1 size-3.5" />
+                )}
+                {researching ? 'Searching the web…' : 'Find details online'}
+              </Button>
+              <p className="text-[11px] text-slate-500">
+                Fills empty fields from a web search. Check each before saving.
+              </p>
+            </div>
+            {detailSources.length > 0 && (
+              <p className="text-[11px] text-slate-500">
+                Sources: {detailSources.join(', ')}
+              </p>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -433,6 +568,109 @@ export function ProjectFormDialog({
                 className="border-slate-800 bg-slate-950 text-white"
               />
             </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label
+                htmlFor="project-towers"
+                className="text-slate-350 font-medium"
+              >
+                Towers
+              </Label>
+              <Input
+                id="project-towers"
+                type="number"
+                min={1}
+                value={form.towers}
+                onChange={(e) => set('towers', e.target.value)}
+                placeholder="Optional"
+                className="border-slate-800 bg-slate-950 text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label
+                htmlFor="project-land"
+                className="text-slate-350 font-medium"
+              >
+                Land area (acres)
+              </Label>
+              <Input
+                id="project-land"
+                type="number"
+                min={0}
+                step="any"
+                value={form.total_land_acres}
+                onChange={(e) => set('total_land_acres', e.target.value)}
+                placeholder="Optional"
+                className="border-slate-800 bg-slate-950 text-white"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label
+              htmlFor="project-rera"
+              className="text-slate-350 font-medium"
+            >
+              RERA number
+            </Label>
+            <Input
+              id="project-rera"
+              value={form.rera_number}
+              onChange={(e) => set('rera_number', e.target.value)}
+              placeholder="As printed on the RERA certificate"
+              className="border-slate-800 bg-slate-950 text-white"
+            />
+            {reraFound && (
+              <p className="flex flex-wrap items-center gap-2 text-[11px] text-amber-400">
+                Found online: {reraFound}. Not verified; check it on the RERA
+                portal.
+                <button
+                  type="button"
+                  onClick={() => {
+                    set('rera_number', reraFound);
+                    setReraFound('');
+                  }}
+                  className="text-primary cursor-pointer font-semibold hover:underline"
+                >
+                  Use
+                </button>
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label
+              htmlFor="project-highlights"
+              className="text-slate-350 font-medium"
+            >
+              Highlights
+            </Label>
+            <Textarea
+              id="project-highlights"
+              value={form.highlights}
+              onChange={(e) => set('highlights', e.target.value)}
+              rows={3}
+              placeholder="One per line"
+              className="border-slate-800 bg-slate-950 text-white"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label
+              htmlFor="project-clubhouse"
+              className="text-slate-350 font-medium"
+            >
+              Clubhouse
+            </Label>
+            <Input
+              id="project-clubhouse"
+              value={form.clubhouse}
+              onChange={(e) => set('clubhouse', e.target.value)}
+              placeholder="Size and what it holds"
+              className="border-slate-800 bg-slate-950 text-white"
+            />
           </div>
 
           <div className="space-y-2">

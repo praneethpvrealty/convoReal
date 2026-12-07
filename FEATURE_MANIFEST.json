@@ -3694,6 +3694,37 @@
             "mobile/components/project-picker-sheet.tsx",
             "mobile/lib/project-feed.ts"
           ]
+        },
+        {
+          "id": "PRP-077",
+          "rule": "A project can be created from a listing on mobile: the Add to project picker offers New project from this listing, which opens a form started with the listing's project name, locality and city, and POST /api/inventory/projects creates the project in the caller's account, copies the listing's map pin and attaches the listing, refusing a listing outside the account before anything is written and refusing viewers and read-only members. Find details online, on the mobile form and the web project form alike, calls POST /api/inventory/projects/research, a rate-limited web-search lookup that returns the builder, possession date, total units, towers, floors, land area in acres, clubhouse, amenities, highlights, a description and the names of the sites it drew on; it fills only fields the agent left empty, says which it filled, and saves nothing until the agent saves the form. A RERA number found online is never written into the form by the lookup: it is shown as unverified beside the field and is used only when the agent taps Use, and a stored RERA number is shown as not verified. A failed lookup is reported as a failure, never as nothing found. Project photos are not fetched from the web.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-draft.test.ts",
+              "case": "[PRP-077]"
+            },
+            {
+              "file": "src/lib/projects/research.test.ts",
+              "case": "[PRP-077]"
+            },
+            {
+              "file": "src/app/api/inventory/projects/route.test.ts",
+              "case": "[PRP-077]"
+            },
+            {
+              "file": "src/app/api/inventory/projects/research/route.test.ts",
+              "case": "[PRP-077]"
+            },
+            {
+              "file": "mobile/lib/project-list.test.ts",
+              "case": "[PRP-077]"
+            }
+          ],
+          "guards": [
+            "mobile/app/(app)/project-new.tsx",
+            "src/lib/projects/project-draft.ts",
+            "supabase/migrations/20261207100500_project_detail_fields.sql"
+          ]
         }
       ]
     },

@@ -18,6 +18,10 @@ import {
   type GeminiKey,
   type GeminiKeyScope,
 } from '@/lib/ai/gemini-keys';
+import {
+  webSourcesFromCandidate,
+  type GeminiWebSource,
+} from '@/lib/ai/gemini-web-sources';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
   applyModelLifecycle,
@@ -74,6 +78,11 @@ export interface GeminiCallOpts {
   signal?: AbortSignal;
   /** Output cap; a response that hits it fails with OUTPUT_CUT_OFF. */
   maxOutputTokens?: number;
+  /** Let the model run Google Search and answer from the results. Not
+   *  combined with JSON mode: ask for JSON in the prompt and parse it. */
+  webSearch?: boolean;
+  /** Receives the pages a web-search answer drew on. */
+  onSources?: (sources: GeminiWebSource[]) => void;
 }
 
 export const OUTPUT_CUT_OFF = 'Output cut off at the token cap';
@@ -113,6 +122,7 @@ interface GeneratePayload {
     temperature?: number;
     maxOutputTokens?: number;
   };
+  tools?: [{ google_search: Record<string, never> }];
 }
 
 /**
@@ -195,6 +205,9 @@ async function generateContentWithKey(
           temperature: 0,
         };
       }
+      if (opts.webSearch) {
+        payload.tools = [{ google_search: {} }];
+      }
       if (opts.maxOutputTokens) {
         payload.generationConfig = {
           ...payload.generationConfig,
@@ -220,7 +233,11 @@ async function generateContentWithKey(
       }
 
       const data = await response.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const text = opts.webSearch
+        ? (data.candidates?.[0]?.content?.parts ?? [])
+            .map((part: GeminiPart) => part.text || '')
+            .join('')
+        : data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) {
         throw new Error('No text returned in Gemini response candidates.');
       }
@@ -228,6 +245,9 @@ async function generateContentWithKey(
         throw new Error(OUTPUT_CUT_OFF);
       }
 
+      if (opts.webSearch) {
+        opts.onSources?.(webSourcesFromCandidate(data.candidates?.[0]));
+      }
       console.log(`[Gemini AI] Generation succeeded with model: ${model}`);
       logAiCall({
         keyLabel: entry.label,

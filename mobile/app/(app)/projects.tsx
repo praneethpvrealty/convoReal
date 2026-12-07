@@ -88,7 +88,7 @@ export default function ProjectsScreen() {
               subtitle={
                 search
                   ? 'Try a different name, builder or area.'
-                  : 'Create a project in the web app under Inventory → Projects and attach its units. It will appear here.'
+                  : 'Open a listing, tap More → Add to project, and create a project from it. It will appear here.'
               }
             />
           }

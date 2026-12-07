@@ -58,3 +58,17 @@ export async function setPropertyProject(
   if (error) throw error;
   return (data?.length ?? 0) > 0;
 }
+
+export async function fetchProject(
+  accountId: string,
+  projectId: string
+): Promise<Project | null> {
+  const { data, error } = await supabase
+    .from('projects')
+    .select('*')
+    .eq('account_id', accountId)
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as Project | null) ?? null;
+}

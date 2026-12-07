@@ -28,6 +28,15 @@ than a written entry. Newest first.
 - **Add a listing to a project from the phone.** A listing's More menu now has
   Add to project (Change project once it has one). Pick the project and the
   listing joins it; Remove from project takes it back out.
+- **Create a project from a listing, with details found online.** Add to
+  project now offers New project from this listing: the form starts with the
+  listing's project name and location, and Find details online searches the web
+  for the builder, total units, towers, floors, land area, possession date,
+  clubhouse, amenities and highlights and fills the empty fields for you to
+  check. A RERA number found online is shown as unverified and only used when
+  you tap Use. The web project form has the same button and fields. Project
+  photos are still uploaded, not fetched. **Migration required:**
+  `20261207100500_project_detail_fields.sql`.
 
 #### 4 December 2026
 

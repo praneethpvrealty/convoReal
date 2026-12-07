@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -48,6 +49,20 @@ export function ProjectPickerSheet({
     onClose();
   }
 
+  function createFromListing() {
+    haptic.tap();
+    closeSheet();
+    router.push({
+      pathname: '/(app)/project-new',
+      params: {
+        propertyId: property.id,
+        name: property.project ?? '',
+        sublocality: property.sublocality ?? '',
+        city: property.city ?? '',
+      },
+    });
+  }
+
   async function choose(projectId: string | null, projectName: string | null) {
     if (!accountId || savingId !== null) return;
     if (projectId === currentId) {
@@ -84,6 +99,40 @@ export function ProjectPickerSheet({
         contentContainerStyle={styles.content}
       >
         {error ? <Banner kind="error" text={error} /> : null}
+        <Pressable
+          testID="project-new-from-listing"
+          onPress={createFromListing}
+          disabled={savingId !== null}
+          accessibilityRole="button"
+          accessibilityLabel="New project from this listing"
+          style={[
+            styles.row,
+            {
+              borderColor: colors.primary,
+              backgroundColor: colors.primarySoft,
+            },
+          ]}
+        >
+          <Ionicons
+            name="add-circle-outline"
+            size={20}
+            color={colors.primary}
+          />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={{
+                fontSize: 14.5,
+                fontFamily: f.bold,
+                color: colors.primary,
+              }}
+            >
+              New project from this listing
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textMuted }}>
+              Starts with its name and location; details can be found online.
+            </Text>
+          </View>
+        </Pressable>
         {projects.isPending ? (
           <View style={styles.loading}>
             <ActivityIndicator color={colors.primary} />
@@ -97,8 +146,7 @@ export function ProjectPickerSheet({
           <Text
             style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19 }}
           >
-            No projects yet. Create one in the web app under Inventory →
-            Projects, then add this listing to it here.
+            No projects yet. Create the first one from this listing.
           </Text>
         ) : (
           projects.data.map((project) => {

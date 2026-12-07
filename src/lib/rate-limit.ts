@@ -275,6 +275,9 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** Online project lookup, per user. Each call is a web-search model
+   *  request the operator pays for; a form needs one, perhaps two. */
+  projectResearch: { limit: 6, windowMs: 60_000 },
   /** Copilot helper chat, per user. Free feature — the operator pays
    *  for Gemini, so cap bursts hard while leaving a human typing
    *  questions comfortable. */
