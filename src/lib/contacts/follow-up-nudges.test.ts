@@ -397,6 +397,7 @@ describe('gatherFollowUpLeads', () => {
     closed_listing?: Record<string, unknown>[];
     unanswered?: Record<string, unknown>[];
     rpcError?: string;
+    rpcArgs?: Record<string, Record<string, unknown>>;
   };
 
   /** Filters are pass-through except the fields exercised by these
@@ -404,7 +405,7 @@ describe('gatherFollowUpLeads', () => {
    *  the reminder audience. */
   function db(tables: Tables) {
     return {
-      from: (table: Exclude<keyof Tables, 'rpcError'>) => {
+      from: (table: Exclude<keyof Tables, 'rpcError' | 'rpcArgs'>) => {
         let rows = tables[table] ?? [];
         const chain: Record<string, unknown> = {
           select: () => chain,
@@ -431,8 +432,8 @@ describe('gatherFollowUpLeads', () => {
         ) => resolve({ data: rows });
         return chain;
       },
-      rpc: async (name: string) =>
-        tables.rpcError === name
+      rpc: async (name: string, args: Record<string, unknown>) =>
+        ((tables.rpcArgs ??= {})[name] = args) && tables.rpcError === name
           ? { data: null, error: { message: 'statement timeout' } }
           : name === 'followup_unanswered_checkins'
             ? { data: tables.unanswered ?? [], error: null }
@@ -664,6 +665,37 @@ describe('gatherFollowUpLeads', () => {
         contact_id: id,
         is_primary: i === 0,
       })),
+    });
+
+    it('[JRN-028] holds the deal when the member we would not address closed their enquiry', async () => {
+      const tables: Tables = {
+        contacts: [
+          contact('1', { last_inquired_property_id: 'p-9' }),
+          contact('2', { last_inquired_property_id: 'p-9' }),
+        ],
+        follow_up_nudges: [],
+        properties: [{ id: 'p-9', title: 'Adarsh Palm Meadows Villa' }],
+        closed_listing: [{ contact_id: '2' }],
+        ...asParty('1', '2'),
+      };
+      const leads = await gatherFollowUpLeads(db(tables), 'acct-1', NOW);
+      expect(leads).toEqual([]);
+      expect(
+        tables.rpcArgs?.followup_closed_listing_contacts?.p_contact_ids
+      ).toEqual(['1', '2']);
+    });
+
+    it('[JRN-028] asks about every member, not only the quiet ones', async () => {
+      const tables: Tables = {
+        contacts: [contact('1', { last_contacted_at: daysAgo(6) })],
+        follow_up_nudges: [],
+        properties: [],
+        ...asParty('1', '2'),
+      };
+      await gatherFollowUpLeads(db(tables), 'acct-1', NOW);
+      expect(
+        tables.rpcArgs?.followup_closed_listing_contacts?.p_contact_ids
+      ).toEqual(['1', '2']);
     });
 
     it('cards the deal once and names both people', async () => {

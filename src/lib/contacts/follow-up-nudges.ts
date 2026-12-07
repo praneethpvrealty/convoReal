@@ -383,10 +383,13 @@ export async function gatherFollowUpLeads(
   }
 
   const quietIds = quiet.map((c) => c.id);
+  const closeCheckIds = [
+    ...new Set(quiet.flatMap((c) => parties.get(c.id)?.memberIds ?? [c.id])),
+  ];
   const [closedRes, unansweredRes] = await Promise.all([
     db.rpc('followup_closed_listing_contacts', {
       p_account_id: accountId,
-      p_contact_ids: quietIds,
+      p_contact_ids: closeCheckIds,
     }),
     db.rpc('followup_unanswered_checkins', {
       p_account_id: accountId,
@@ -408,15 +411,18 @@ export async function gatherFollowUpLeads(
       .filter((r) => r.unanswered >= FOLLOWUP_MAX_UNANSWERED_CHECKINS)
       .map((r) => r.contact_id)
   );
-  const settled = (c: Row) => exhausted.has(c.id) || closedListing.has(c.id);
+  const settled = (c: Row) => exhausted.has(c.id);
 
-  // A hold or a closing deal on ANY member covers the whole party: one
-  // agent snoozing the husband must not leave the wife's card to fire
-  // tomorrow, which is the duplicate this feature exists to stop.
+  // A hold, a closing deal or an enquiry a buyer closed themselves on
+  // ANY member covers the whole party: one agent snoozing the husband
+  // must not leave the wife's card to fire tomorrow, which is the
+  // duplicate this feature exists to stop.
   const heldParty = (c: Row) => {
     const party = parties.get(c.id);
     const ids = party ? party.memberIds : [c.id];
-    return ids.some((id) => held.has(id) || pastEnquiry.has(id));
+    return ids.some(
+      (id) => held.has(id) || pastEnquiry.has(id) || closedListing.has(id)
+    );
   };
 
   const due = collapseToParties(
