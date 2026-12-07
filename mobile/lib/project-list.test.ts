@@ -9,7 +9,13 @@ import {
   unitLabel,
 } from '@shared/lib/inventory/project-pricing';
 
-import { filterProjects, projectWhere, withProjectStats } from './project-list';
+import {
+  filterProjects,
+  projectLinkMessage,
+  projectMenuLabel,
+  projectWhere,
+  withProjectStats,
+} from './project-list';
 
 function project(over: Partial<Project> = {}): Project {
   return {
@@ -97,5 +103,23 @@ describe('[PRP-075] the mobile Projects list', () => {
     expect(
       unitDetailParts({ price: null, area_sqft: null, status: 'Sold' })
     ).toEqual(['Sold']);
+  });
+});
+
+describe('[PRP-076] adding a listing to a project from mobile', () => {
+  it('offers Add for an unlinked listing and Change for a linked one', () => {
+    expect(projectMenuLabel(null)).toBe('Add to project');
+    expect(projectMenuLabel(undefined)).toBe('Add to project');
+    expect(projectMenuLabel('proj-1')).toBe('Change project');
+  });
+
+  it('says which project the listing joined or left', () => {
+    expect(projectLinkMessage('Sattva Exotic', null)).toBe(
+      'Added to Sattva Exotic'
+    );
+    expect(projectLinkMessage(null, 'Sattva Exotic')).toBe(
+      'Removed from Sattva Exotic'
+    );
+    expect(projectLinkMessage(null, null)).toBe('Removed from project');
   });
 });

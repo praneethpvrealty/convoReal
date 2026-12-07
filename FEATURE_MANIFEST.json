@@ -3680,6 +3680,20 @@
             "mobile/app/(app)/project/[id].tsx",
             "mobile/lib/project-feed.ts"
           ]
+        },
+        {
+          "id": "PRP-076",
+          "rule": "A member who can edit listings can add a listing to a project from the mobile property screen: the More menu offers Add to project, or Change project when the listing already has one, and opens a picker of the account's projects with the current one ticked and a Remove from project row. Picking writes properties.project_id, the same link the web Projects tab's unit dialog writes, so the project name on the listing follows from the sync_project_name trigger and the project's unit counts and price headline update on both surfaces. A write that changes no row is reported as refused, never as added. Viewers and read-only members are not offered the option.",
+          "tests": [
+            {
+              "file": "mobile/lib/project-list.test.ts",
+              "case": "[PRP-076]"
+            }
+          ],
+          "guards": [
+            "mobile/components/project-picker-sheet.tsx",
+            "mobile/lib/project-feed.ts"
+          ]
         }
       ]
     },

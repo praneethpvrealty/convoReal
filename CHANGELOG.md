@@ -23,8 +23,11 @@ than a written entry. Newest first.
   button (also under More → Projects & units). It lists every project with its
   location, builder, starting price and rate, BHK range and how many units are
   sold, and a project opens its units in tower and floor order; tap a unit to
-  open the listing. Creating a project and attaching units is still done in the
-  web app under Inventory → Projects.
+  open the listing. Creating a project is still done in the web app under
+  Inventory → Projects.
+- **Add a listing to a project from the phone.** A listing's More menu now has
+  Add to project (Change project once it has one). Pick the project and the
+  listing joins it; Remove from project takes it back out.
 
 #### 4 December 2026
 
