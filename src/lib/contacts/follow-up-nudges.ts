@@ -661,6 +661,21 @@ export async function handleFollowUpReply(
     return true;
   }
 
+  if (action.action !== 'cold') {
+    const closedBy = await readLeadClosedListing(admin, {
+      accountId,
+      partyIds,
+      propertyId:
+        action.propertyId === undefined
+          ? lead.last_inquired_property_id
+          : action.propertyId,
+    });
+    if (closedBy) {
+      await confirmToAgent(buildLeadClosedMessage(who, closedBy));
+      return true;
+    }
+  }
+
   if (action.action === 'cold') {
     if (action.propertyId === undefined) {
       await confirmToAgent(buildColdConfirmation(who, { scope: 'unresolved' }));
@@ -855,6 +870,64 @@ export type CheckinHold =
   | { reason: 'listing_unavailable'; title: string; status: string }
   | { reason: 'agent_spoke'; hoursAgo: number }
   | { reason: 'unverified' };
+
+export type LeadClosedListing =
+  { reason: 'closed'; title: string } | { reason: 'unverified' };
+
+/**
+ * Whether the lead (or anyone buying with them) closed their enquiry on
+ * the carded listing themselves. A card is a button that outlives the
+ * close: the lead was told they would get no further updates, so a
+ * later Check in or Still considering tap must not undo that.
+ */
+export async function readLeadClosedListing(
+  db: SupabaseClient,
+  args: {
+    accountId: string;
+    partyIds: string[];
+    propertyId: string | null | undefined;
+  }
+): Promise<LeadClosedListing | null> {
+  if (!args.propertyId || !args.partyIds.length) return null;
+  const { data, error } = await db
+    .from('listing_feedback')
+    .select('contact_id')
+    .eq('account_id', args.accountId)
+    .eq('property_id', args.propertyId)
+    .eq('verdict', 'rejected')
+    .eq('source', 'contact')
+    .in('contact_id', args.partyIds)
+    .limit(1);
+  if (error) return { reason: 'unverified' };
+  if (!data?.length) return null;
+  const { data: property } = await db
+    .from('properties')
+    .select('title, property_code')
+    .eq('id', args.propertyId)
+    .eq('account_id', args.accountId)
+    .maybeSingle();
+  const row = property as {
+    title?: string | null;
+    property_code?: string | null;
+  } | null;
+  return {
+    reason: 'closed',
+    title:
+      (row?.title || '').trim() ||
+      (row?.property_code || '').trim() ||
+      'this listing',
+  };
+}
+
+export function buildLeadClosedMessage(
+  who: string,
+  closed: LeadClosedListing
+): string {
+  if (closed.reason === 'unverified') {
+    return `🛑 Nothing was sent — could not confirm whether ${who} has closed their enquiry. Try again shortly, or open their thread.`;
+  }
+  return `🚪 Nothing was sent — ${who} closed their enquiry on *${closed.title}* and was told they would get no further updates on it. No more follow-up reminders will come for it.`;
+}
 
 export async function readCheckinHold(
   db: SupabaseClient,
