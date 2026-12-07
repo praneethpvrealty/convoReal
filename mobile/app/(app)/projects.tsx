@@ -36,7 +36,7 @@ export default function ProjectsScreen() {
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const [search, setSearch] = useState('');
   const query = useQuery({
-    queryKey: ['projects', accountId],
+    queryKey: ['properties', 'projects', accountId],
     queryFn: () => fetchProjects(accountId as string),
     enabled: Boolean(accountId),
   });

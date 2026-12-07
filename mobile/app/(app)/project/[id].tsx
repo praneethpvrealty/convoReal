@@ -28,7 +28,7 @@ export default function ProjectUnitsScreen() {
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const query = useQuery({
-    queryKey: ['project-units', accountId, id],
+    queryKey: ['properties', 'project-units', accountId, id],
     queryFn: () => fetchProjectUnits(accountId as string, id),
     enabled: Boolean(accountId && id),
   });
