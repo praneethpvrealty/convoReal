@@ -276,4 +276,26 @@ describe('[PRP-078] a saved project opened for editing', () => {
     expect(draft.amenities.slice(0, 60)).toEqual(many);
     expect(draft.amenities).toHaveLength(62);
   });
+
+  it('reads a number typed with separators and refuses one that is not a number', () => {
+    const base = { ...BLANK_PROJECT_DRAFT, name: 'Lakeshore Greens' };
+    const ok = projectDraftPayload({ ...base, total_units: '1,200' });
+    expect('payload' in ok && ok.payload.total_units).toBe(1200);
+    expect(projectDraftPayload({ ...base, towers: 'six' })).toEqual({
+      error: 'Towers must be a number.',
+    });
+  });
+
+  it('keeps a long saved description whole', () => {
+    const long = 'x'.repeat(9000);
+    const draft = toProjectDraft({
+      name: 'Lakeshore Greens',
+      description: long,
+    });
+    expect(draft.description).toHaveLength(9000);
+    const result = projectDraftPayload(draft);
+    expect('payload' in result && result.payload.description).toHaveLength(
+      9000
+    );
+  });
 });

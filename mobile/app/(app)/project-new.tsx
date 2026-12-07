@@ -98,6 +98,7 @@ function ProjectForm({
   propertyId?: string;
 }) {
   const { colors, fonts: f } = useTheme();
+  const [baseline] = useState(initial);
   const [draft, setDraft] = useState<ProjectDraft>(initial);
   const [amenitiesText, setAmenitiesText] = useState(
     initial.amenities.join('\n')
@@ -190,7 +191,7 @@ function ProjectForm({
     setSaving(true);
     try {
       if (projectId) {
-        const changes = changedProjectFields(initial, ready);
+        const changes = changedProjectFields(baseline, ready);
         if (Object.keys(changes).length === 0) {
           router.back();
           return;

@@ -27,8 +27,10 @@ import {
 import { availableProjectSlug } from '@/lib/inventory/projects';
 import {
   applyProjectResearch,
+  MAX_PROJECT_DESCRIPTION,
   MAX_PROJECT_LIST,
   MAX_PROJECT_LIST_ENTRY,
+  MAX_PROJECT_NAME,
   splitLines,
   type ProjectResearch,
 } from '@/lib/projects/project-draft';
@@ -443,6 +445,7 @@ export function ProjectFormDialog({
             </Label>
             <Input
               id="project-name"
+              maxLength={MAX_PROJECT_NAME}
               value={form.name}
               onChange={(e) => set('name', e.target.value)}
               placeholder="e.g. Sattva Exotic"
@@ -695,6 +698,7 @@ export function ProjectFormDialog({
             </Label>
             <Textarea
               id="project-description"
+              maxLength={MAX_PROJECT_DESCRIPTION}
               value={form.description}
               onChange={(e) => set('description', e.target.value)}
               rows={3}

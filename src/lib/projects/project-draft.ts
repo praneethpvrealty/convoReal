@@ -71,6 +71,8 @@ export interface ProjectDraftPayload {
 
 export const MAX_PROJECT_LIST = 200;
 export const MAX_PROJECT_LIST_ENTRY = 200;
+export const MAX_PROJECT_NAME = 200;
+export const MAX_PROJECT_DESCRIPTION = 20000;
 const MAX_SOURCES = 8;
 
 function text(value: unknown, max = 200): string {
@@ -78,7 +80,8 @@ function text(value: unknown, max = 200): string {
 }
 
 function positive(value: unknown): number | null {
-  const n = typeof value === 'string' ? Number(value.trim()) : value;
+  const n =
+    typeof value === 'string' ? Number(value.replace(/[,\s]/g, '')) : value;
   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
 }
 
@@ -235,8 +238,14 @@ export function applyProjectResearch(
 export function projectDraftPayload(
   draft: ProjectDraft
 ): { payload: ProjectDraftPayload } | { error: string } {
-  const name = text(draft.name, 120);
+  const name = text(draft.name, MAX_PROJECT_NAME);
   if (!name) return { error: 'A project needs a name.' };
+  for (const [key, label] of RESEARCH_NUMBER_FIELDS) {
+    const typed = Number(draft[key].replace(/[,\s]/g, ''));
+    if (!Number.isFinite(typed) || typed < 0) {
+      return { error: `${label} must be a number.` };
+    }
+  }
   const possession = draft.possession_date.trim();
   if (possession && !isoDate(possession)) {
     return { error: 'Possession date must be a valid date.' };
@@ -254,7 +263,7 @@ export function projectDraftPayload(
       total_land_acres: positive(draft.total_land_acres),
       rera_number: text(draft.rera_number, 80) || null,
       clubhouse: text(draft.clubhouse, 400) || null,
-      description: text(draft.description, 4000) || null,
+      description: text(draft.description, MAX_PROJECT_DESCRIPTION) || null,
       amenities: cleanList(draft.amenities),
       highlights: cleanList(draft.highlights, 10),
       detail_sources: sourceNames(draft.detail_sources),
@@ -272,7 +281,7 @@ export function toProjectDraft(value: unknown): ProjectDraft {
     return typeof v === 'number' ? String(v) : text(v, max);
   };
   return {
-    name: field('name'),
+    name: field('name', MAX_PROJECT_NAME),
     builder: field('builder'),
     sublocality: field('sublocality'),
     city: field('city'),
@@ -283,7 +292,7 @@ export function toProjectDraft(value: unknown): ProjectDraft {
     total_land_acres: field('total_land_acres', 20),
     rera_number: field('rera_number', 80),
     clubhouse: field('clubhouse', 400),
-    description: field('description', 4000),
+    description: field('description', MAX_PROJECT_DESCRIPTION),
     amenities: cleanList(r.amenities),
     highlights: cleanList(r.highlights, 10),
     detail_sources: sourceNames(r.detail_sources),
