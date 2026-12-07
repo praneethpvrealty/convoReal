@@ -29,6 +29,11 @@ export const MENU_LINKS = {
     icon: 'clipboard-outline',
     label: 'Buyer requirements',
   },
+  projects: {
+    href: '/(app)/projects',
+    icon: 'business-outline',
+    label: 'Projects & units',
+  },
   journey: {
     href: '/(app)/journey',
     icon: 'map-outline',
@@ -125,6 +130,7 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
       'focus',
       'gaps',
       'requirements',
+      'projects',
       'deals',
       'radar',
       'journey',

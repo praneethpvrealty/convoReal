@@ -444,6 +444,24 @@ export default function PropertiesScreen() {
                 color={colors.primary}
               />
             </Pressable>
+            <Link href="/(app)/projects" asChild>
+              <Pressable
+                testID="properties-projects"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Projects"
+                style={StyleSheet.flatten([
+                  styles.mapButton,
+                  { backgroundColor: colors.primarySoft },
+                ])}
+              >
+                <Ionicons
+                  name="business-outline"
+                  size={17}
+                  color={colors.primary}
+                />
+              </Pressable>
+            </Link>
             <Link href="/(app)/properties-map" asChild>
               <Pressable
                 hitSlop={8}

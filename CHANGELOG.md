@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 7 December 2026
+
+- **Projects on the mobile app.** The Properties screen has a new Projects
+  button (also under More → Projects & units). It lists every project with its
+  location, builder, starting price and rate, BHK range and how many units are
+  sold, and a project opens its units in tower and floor order; tap a unit to
+  open the listing. Creating a project and attaching units is still done in the
+  web app under Inventory → Projects.
+
 #### 4 December 2026
 
 - **One draft card, after everything you sent is in.** Sending the Engine a
