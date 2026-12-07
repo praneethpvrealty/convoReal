@@ -21,7 +21,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: {} },
 }));
 
-import { PUT } from './route';
+import { PATCH } from './route';
 
 const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 
@@ -48,17 +48,17 @@ function fakeDb(found = true) {
   return { db: { from }, update, from };
 }
 
-function put(body: unknown, id = PROJECT_ID) {
-  return PUT(
+function patch(body: unknown, id = PROJECT_ID) {
+  return PATCH(
     new Request(`https://app.test/api/inventory/projects/${id}`, {
-      method: 'PUT',
+      method: 'PATCH',
       body: JSON.stringify(body),
     }),
     { params: Promise.resolve({ id }) }
   );
 }
 
-describe('[PRP-078] PUT /api/inventory/projects/[id]', () => {
+describe('[PRP-078] PATCH /api/inventory/projects/[id]', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     checkRateLimit.mockResolvedValue({ success: true });
@@ -72,7 +72,7 @@ describe('[PRP-078] PUT /api/inventory/projects/[id]', () => {
       userId: 'user-1',
     });
 
-    const res = await put({
+    const res = await patch({
       name: ' Lakeshore Greens ',
       towers: '6',
       builder: '',
@@ -86,7 +86,7 @@ describe('[PRP-078] PUT /api/inventory/projects/[id]', () => {
     expect(requireWriteRole).toHaveBeenCalledWith('agent');
     expect(from).toHaveBeenCalledWith('projects');
     expect(update.filters).toEqual({ account_id: 'acc-1', id: PROJECT_ID });
-    expect(update.values).toMatchObject({
+    expect(update.values).toEqual({
       name: 'Lakeshore Greens',
       towers: 6,
       builder: null,
@@ -106,10 +106,25 @@ describe('[PRP-078] PUT /api/inventory/projects/[id]', () => {
       userId: 'user-1',
     });
 
-    expect((await put({ name: 'Lakeshore Greens' })).status).toBe(404);
+    expect((await patch({ name: 'Lakeshore Greens' })).status).toBe(404);
     from.mockClear();
-    expect((await put({ name: 'Lakeshore Greens' }, 'nope')).status).toBe(404);
+    expect((await patch({ name: 'Lakeshore Greens' }, 'nope')).status).toBe(
+      404
+    );
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it('writes only the fields that were sent, leaving the rest as stored', async () => {
+    const { db, update } = fakeDb();
+    requireWriteRole.mockResolvedValue({
+      supabase: db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+
+    expect((await patch({ builder: 'Lakeshore Homes' })).status).toBe(200);
+    expect(update.values).toEqual({ builder: 'Lakeshore Homes' });
+    expect((await patch({ images: [] })).status).toBe(400);
   });
 
   it('refuses a blank name and a bad possession date without writing', async () => {
@@ -120,15 +135,13 @@ describe('[PRP-078] PUT /api/inventory/projects/[id]', () => {
       userId: 'user-1',
     });
 
-    expect((await put({ name: ' ' })).status).toBe(400);
-    expect(
-      (await put({ name: 'Lakeshore Greens', possession_date: 'soon' })).status
-    ).toBe(400);
+    expect((await patch({ name: ' ' })).status).toBe(400);
+    expect((await patch({ possession_date: '2027-02-30' })).status).toBe(400);
     expect(from).not.toHaveBeenCalled();
   });
 
   it('refuses a read-only member', async () => {
     requireWriteRole.mockRejectedValue(new Error('forbidden'));
-    expect((await put({ name: 'Lakeshore Greens' })).status).toBe(403);
+    expect((await patch({ name: 'Lakeshore Greens' })).status).toBe(403);
   });
 });

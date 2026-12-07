@@ -14,7 +14,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type RouteParams = { params: Promise<{ id: string }> };
 
-export async function PUT(request: Request, { params }: RouteParams) {
+export async function PATCH(request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
     const ctx = await requireWriteRole('agent');
@@ -43,14 +43,26 @@ export async function PUT(request: Request, { params }: RouteParams) {
       );
     }
 
-    const result = projectDraftPayload(toProjectDraft(body));
+    const draft = toProjectDraft(body);
+    const result = projectDraftPayload(
+      'name' in body ? draft : { ...draft, name: 'unchanged' }
+    );
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    const changes = Object.fromEntries(
+      Object.entries(result.payload).filter(([key]) => key in body)
+    );
+    if (Object.keys(changes).length === 0) {
+      return NextResponse.json(
+        { error: 'Nothing to change.' },
+        { status: 400 }
+      );
     }
 
     const { data, error } = await ctx.supabase
       .from('projects')
-      .update(result.payload)
+      .update(changes)
       .eq('account_id', ctx.accountId)
       .eq('id', id)
       .select('*');

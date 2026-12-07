@@ -5,7 +5,8 @@ import {
   parseProjectResearch,
   projectDraftFromListing,
   projectDraftPayload,
-  splitList,
+  changedProjectFields,
+  splitLines,
   toProjectDraft,
   toProjectResearch,
   type ProjectResearch,
@@ -116,10 +117,10 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
     });
   });
 
-  it('treats an empty or unreadable reply as nothing found', () => {
+  it('treats an empty reply as nothing found and an unreadable one as a failure', () => {
     expect(parseProjectResearch('{}')).toBeNull();
-    expect(parseProjectResearch('I could not find it.')).toBeNull();
-    expect(parseProjectResearch('{not json}')).toBeNull();
+    expect(() => parseProjectResearch('I could not find it.')).toThrow();
+    expect(() => parseProjectResearch('{not json}')).toThrow();
     expect(toProjectResearch(null)).toBeNull();
     expect(toProjectResearch({ builder: '', amenities: [] })).toBeNull();
   });
@@ -187,12 +188,24 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
     expect(toProjectDraft(null)).toEqual(BLANK_PROJECT_DRAFT);
   });
 
-  it('splits typed lists on commas and new lines', () => {
-    expect(splitList('Pool, Gym\nTennis Court,,pool')).toEqual([
-      'Pool',
-      'Gym',
-      'Tennis Court',
-    ]);
+  it('splits typed lists on new lines only, so a comma stays inside an entry', () => {
+    expect(
+      splitLines('Close to ORR, Whitefield and the airport\nPool\n\npool')
+    ).toEqual(['Close to ORR, Whitefield and the airport', 'Pool']);
+  });
+
+  it('refuses a calendar date that does not exist', () => {
+    expect(
+      projectDraftPayload({
+        ...BLANK_PROJECT_DRAFT,
+        name: 'Lakeshore Greens',
+        possession_date: '2026-02-30',
+      })
+    ).toEqual({ error: 'Possession date must be a valid date.' });
+    expect(
+      toProjectResearch({ builder: 'B', possession_date: '2026-04-31' })
+        ?.possession_date
+    ).toBe('');
   });
 });
 
@@ -232,5 +245,26 @@ describe('[PRP-078] a saved project opened for editing', () => {
       rera_number: 'PRM/KA/1',
       highlights: [],
     });
+  });
+
+  it('sends only what the agent changed, so untouched fields are never rewritten', () => {
+    const saved = toProjectDraft({
+      name: 'Lakeshore Greens',
+      builder: 'Old Builder',
+      amenities: ['Gym, spa', 'Pool'],
+    });
+    const lists = {
+      amenities: splitLines(saved.amenities.join('\n')),
+      highlights: splitLines(saved.highlights.join('\n'), 10),
+    };
+    expect(changedProjectFields(saved, { ...saved, ...lists })).toEqual({});
+    expect(
+      changedProjectFields(saved, {
+        ...saved,
+        ...lists,
+        builder: 'Lakeshore Homes',
+        name: 'Lakeshore Greens ',
+      })
+    ).toEqual({ builder: 'Lakeshore Homes' });
   });
 });

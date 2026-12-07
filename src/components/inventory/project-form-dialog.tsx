@@ -27,7 +27,7 @@ import {
 import { availableProjectSlug } from '@/lib/inventory/projects';
 import {
   applyProjectResearch,
-  splitList,
+  splitLines,
   type ProjectResearch,
 } from '@/lib/projects/project-draft';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -212,7 +212,7 @@ export function ProjectFormDialog({
         {
           ...form,
           amenities,
-          highlights: splitList(form.highlights, 10),
+          highlights: splitLines(form.highlights, 10),
           detail_sources: detailSources,
         },
         research
@@ -360,7 +360,7 @@ export function ProjectFormDialog({
             : null,
         rera_number: form.rera_number.trim() || null,
         clubhouse: form.clubhouse.trim() || null,
-        highlights: splitList(form.highlights, 10),
+        highlights: splitLines(form.highlights, 10),
         detail_sources: detailSources,
         description: form.description.trim() || null,
         amenities,

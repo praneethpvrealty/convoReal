@@ -27,7 +27,8 @@ import {
   applyProjectResearch,
   projectDraftFromListing,
   projectDraftPayload,
-  splitList,
+  changedProjectFields,
+  splitLines,
   toProjectDraft,
   type ProjectDraft,
   type ProjectResearch,
@@ -99,7 +100,7 @@ function ProjectForm({
   const { colors, fonts: f } = useTheme();
   const [draft, setDraft] = useState<ProjectDraft>(initial);
   const [amenitiesText, setAmenitiesText] = useState(
-    initial.amenities.join(', ')
+    initial.amenities.join('\n')
   );
   const [highlightsText, setHighlightsText] = useState(
     initial.highlights.join('\n')
@@ -117,8 +118,8 @@ function ProjectForm({
   function withLists(current: ProjectDraft): ProjectDraft {
     return {
       ...current,
-      amenities: splitList(amenitiesText),
-      highlights: splitList(highlightsText, 10),
+      amenities: splitLines(amenitiesText),
+      highlights: splitLines(highlightsText, 10),
     };
   }
 
@@ -150,7 +151,7 @@ function ProjectForm({
       }
       const result = applyProjectResearch(withLists(draft), data);
       setDraft(result.draft);
-      setAmenitiesText(result.draft.amenities.join(', '));
+      setAmenitiesText(result.draft.amenities.join('\n'));
       setHighlightsText(result.draft.highlights.join('\n'));
       setFilled(result.filled);
       setReraFound(
@@ -179,9 +180,14 @@ function ProjectForm({
     setSaving(true);
     try {
       if (projectId) {
+        const changes = changedProjectFields(initial, ready);
+        if (Object.keys(changes).length === 0) {
+          router.back();
+          return;
+        }
         await apiFetch<{ data: { project: Project } }>(
           `/api/inventory/projects/${projectId}`,
-          { method: 'PUT', body: JSON.stringify(ready) }
+          { method: 'PATCH', body: JSON.stringify(changes) }
         );
         haptic.success();
         queryClient.invalidateQueries({ queryKey: ['properties'] });
@@ -423,7 +429,7 @@ function ProjectForm({
         />
         <TextField
           label="Amenities"
-          placeholder="Separate with commas"
+          placeholder="One per line"
           multiline
           value={amenitiesText}
           onChangeText={setAmenitiesText}

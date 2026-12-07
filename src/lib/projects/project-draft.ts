@@ -101,14 +101,18 @@ export function cleanList(value: unknown, max = MAX_LIST): string[] {
   return out;
 }
 
-export function splitList(value: string, max = MAX_LIST): string[] {
-  return cleanList(value.split(/[,\n]/), max);
+export function splitLines(value: string, max = MAX_LIST): string[] {
+  return cleanList(value.split('\n'), max);
 }
 
 function isoDate(value: unknown): string {
   const raw = text(value, 20);
   if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    return Number.isNaN(Date.parse(raw)) ? '' : raw;
+    const parsed = new Date(`${raw}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === raw
+      ? raw
+      : '';
   }
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) return `${raw}-01`;
   return '';
@@ -170,12 +174,10 @@ export function parseProjectResearch(
 ): ProjectResearch | null {
   const start = reply.indexOf('{');
   const end = reply.lastIndexOf('}');
-  if (start < 0 || end <= start) return null;
-  try {
-    return toProjectResearch(JSON.parse(reply.slice(start, end + 1)), sources);
-  } catch {
-    return null;
+  if (start < 0 || end <= start) {
+    throw new Error('The project lookup reply held no JSON object.');
   }
+  return toProjectResearch(JSON.parse(reply.slice(start, end + 1)), sources);
 }
 
 const RESEARCH_TEXT_FIELDS = [
@@ -285,4 +287,23 @@ export function toProjectDraft(value: unknown): ProjectDraft {
     highlights: cleanList(r.highlights, 10),
     detail_sources: sourceNames(r.detail_sources),
   };
+}
+
+export function changedProjectFields(
+  before: ProjectDraft,
+  after: ProjectDraft
+): Partial<ProjectDraft> {
+  const changed: Partial<ProjectDraft> = {};
+  for (const key of Object.keys(
+    BLANK_PROJECT_DRAFT
+  ) as (keyof ProjectDraft)[]) {
+    const was = before[key];
+    const now = after[key];
+    const same =
+      typeof was === 'string' && typeof now === 'string'
+        ? was.trim() === now.trim()
+        : JSON.stringify(was) === JSON.stringify(now);
+    if (!same) Object.assign(changed, { [key]: now });
+  }
+  return changed;
 }
