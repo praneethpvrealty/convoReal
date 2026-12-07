@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -12,10 +13,13 @@ import {
   View,
 } from 'react-native';
 
+import { LoadErrorState } from '@/components/load-error';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
+import { fetchProject } from '@/lib/project-feed';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import type { Project } from '@shared/types';
@@ -24,27 +28,82 @@ import {
   projectDraftFromListing,
   projectDraftPayload,
   splitList,
+  toProjectDraft,
   type ProjectDraft,
   type ProjectResearch,
 } from '@shared/lib/projects/project-draft';
 
 export default function ProjectNewScreen() {
-  const { colors, fonts: f } = useTheme();
+  const { colors } = useTheme();
   const params = useLocalSearchParams<{
+    id?: string;
     propertyId?: string;
     name?: string;
     sublocality?: string;
     city?: string;
   }>();
-  const [draft, setDraft] = useState<ProjectDraft>(() =>
-    projectDraftFromListing({
-      project: params.name,
-      sublocality: params.sublocality,
-      city: params.city,
-    })
+  const accountId = useAuthStore((s) => s.profile?.account_id);
+  const editing = Boolean(params.id);
+  const saved = useQuery({
+    queryKey: ['properties', 'project', accountId, params.id],
+    queryFn: () => fetchProject(accountId as string, params.id as string),
+    enabled: Boolean(accountId && params.id),
+  });
+
+  if (!editing) {
+    return (
+      <ProjectForm
+        propertyId={params.propertyId}
+        initial={projectDraftFromListing({
+          project: params.name,
+          sublocality: params.sublocality,
+          city: params.city,
+        })}
+      />
+    );
+  }
+  if (saved.data) {
+    return (
+      <ProjectForm
+        projectId={saved.data.id}
+        initial={toProjectDraft(saved.data)}
+      />
+    );
+  }
+  return (
+    <View style={{ flex: 1 }}>
+      <Stack.Screen options={{ headerShown: true, title: 'Edit project' }} />
+      {saved.isPending ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : (
+        <LoadErrorState
+          title="Couldn’t load this project"
+          onRetry={() => void saved.refetch()}
+        />
+      )}
+    </View>
   );
-  const [amenitiesText, setAmenitiesText] = useState('');
-  const [highlightsText, setHighlightsText] = useState('');
+}
+
+function ProjectForm({
+  initial,
+  projectId,
+  propertyId,
+}: {
+  initial: ProjectDraft;
+  projectId?: string;
+  propertyId?: string;
+}) {
+  const { colors, fonts: f } = useTheme();
+  const [draft, setDraft] = useState<ProjectDraft>(initial);
+  const [amenitiesText, setAmenitiesText] = useState(
+    initial.amenities.join(', ')
+  );
+  const [highlightsText, setHighlightsText] = useState(
+    initial.highlights.join('\n')
+  );
   const [researching, setResearching] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,20 +178,30 @@ export default function ProjectNewScreen() {
     setError(null);
     setSaving(true);
     try {
+      if (projectId) {
+        await apiFetch<{ data: { project: Project } }>(
+          `/api/inventory/projects/${projectId}`,
+          { method: 'PUT', body: JSON.stringify(ready) }
+        );
+        haptic.success();
+        queryClient.invalidateQueries({ queryKey: ['properties'] });
+        router.back();
+        return;
+      }
       const { data } = await apiFetch<{
         data: { project: Project; attached: boolean };
       }>('/api/inventory/projects', {
         method: 'POST',
         body: JSON.stringify({
           ...ready,
-          property_id: params.propertyId || undefined,
+          property_id: propertyId || undefined,
         }),
       });
       haptic.success();
       queryClient.invalidateQueries({ queryKey: ['properties'] });
-      if (params.propertyId) {
+      if (propertyId) {
         queryClient.invalidateQueries({
-          queryKey: ['property', params.propertyId],
+          queryKey: ['property', propertyId],
         });
       }
       router.replace({
@@ -152,13 +221,18 @@ export default function ProjectNewScreen() {
       style={{ flex: 1 }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Stack.Screen options={{ headerShown: true, title: 'New project' }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: projectId ? 'Edit project' : 'New project',
+        }}
+      />
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        {params.propertyId ? (
+        {propertyId ? (
           <Banner
             kind="info"
             text="Started from your listing. It joins this project when you create it."
@@ -226,7 +300,7 @@ export default function ProjectNewScreen() {
             kind={filled.length > 0 ? 'success' : 'info'}
             text={
               filled.length > 0
-                ? `Filled from the web: ${filled.join(', ')}. Check each one before you create the project.`
+                ? `Filled from the web: ${filled.join(', ')}. Check each one before you save.`
                 : 'Nothing new was found online for this project. Fill in what you know.'
             }
           />
@@ -375,7 +449,7 @@ export default function ProjectNewScreen() {
 
         <PrimaryButton
           testID="project-create"
-          label="Create project"
+          label={projectId ? 'Save changes' : 'Create project'}
           onPress={() => void save()}
           busy={saving}
         />
@@ -386,6 +460,7 @@ export default function ProjectNewScreen() {
 
 const styles = StyleSheet.create({
   container: { padding: spacing.lg, gap: spacing.md },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: spacing.md },
   lookup: {
     flexDirection: 'row',

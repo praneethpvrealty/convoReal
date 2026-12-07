@@ -3725,6 +3725,25 @@
             "src/lib/projects/project-draft.ts",
             "supabase/migrations/20261207100500_project_detail_fields.sql"
           ]
+        },
+        {
+          "id": "PRP-078",
+          "rule": "A saved project's details can be edited on mobile: the project screen shows an Edit button to members who can write, which opens the project form filled with the saved name, location, builder, RERA number, units, towers, floors, land area, possession date, clubhouse, amenities, highlights and description, with the same Find details online lookup. Saving goes through PUT /api/inventory/projects/[id], which updates only the project with that id in the caller's account, answers 404 for any other, refuses viewers and read-only members, and never changes the project's slug, account, photos, brochure or map pin.",
+          "tests": [
+            {
+              "file": "src/app/api/inventory/projects/[id]/route.test.ts",
+              "case": "[PRP-078]"
+            },
+            {
+              "file": "src/lib/projects/project-draft.test.ts",
+              "case": "[PRP-078]"
+            }
+          ],
+          "guards": [
+            "mobile/app/(app)/project-new.tsx",
+            "mobile/app/(app)/project/[id].tsx",
+            "src/app/api/inventory/projects/[id]/route.ts"
+          ]
         }
       ]
     },

@@ -28,6 +28,9 @@ export default function ProjectUnitsScreen() {
   const { colors } = useTheme();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const accountId = useAuthStore((s) => s.profile?.account_id);
+  const canWrite = useAuthStore(
+    (s) => s.profile?.account_role !== 'viewer' && !s.profile?.is_read_only
+  );
   const query = useQuery({
     queryKey: ['properties', 'project-units', accountId, id],
     queryFn: () => fetchProjectUnits(accountId as string, id),
@@ -44,7 +47,33 @@ export default function ProjectUnitsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ headerShown: true, title: name || 'Project' }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: project.data?.name || name || 'Project',
+          headerRight: () =>
+            canWrite ? (
+              <Pressable
+                testID="project-edit"
+                onPress={() =>
+                  router.push({
+                    pathname: '/(app)/project-new',
+                    params: { id },
+                  })
+                }
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit project"
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </Pressable>
+            ) : null,
+        }}
+      />
       {query.isPending ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} />
@@ -73,7 +102,7 @@ export default function ProjectUnitsScreen() {
             <EmptyState
               icon="layers-outline"
               title="No units added yet"
-              subtitle="Attach listings to this project in the web app under Inventory → Projects."
+              subtitle="Open a listing and choose More → Add to project to put it here."
             />
           }
           renderItem={({ item }) => (

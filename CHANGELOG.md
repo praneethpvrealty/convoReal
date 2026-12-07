@@ -28,6 +28,10 @@ than a written entry. Newest first.
 - **Add a listing to a project from the phone.** A listing's More menu now has
   Add to project (Change project once it has one). Pick the project and the
   listing joins it; Remove from project takes it back out.
+- **Edit a project from the phone.** A project's screen has an Edit button:
+  change its name, builder, RERA number, units, towers, land area, possession
+  date, clubhouse, amenities and highlights, or run Find details online again
+  to fill what is still empty. Photos and the brochure are still added on web.
 - **Create a project from a listing, with details found online.** Add to
   project now offers New project from this listing: the form starts with the
   listing's project name and location, and Find details online searches the web

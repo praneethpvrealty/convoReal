@@ -195,3 +195,42 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
     ]);
   });
 });
+
+describe('[PRP-078] a saved project opened for editing', () => {
+  it('fills the form from the stored row and saves back the same values', () => {
+    const draft = toProjectDraft({
+      id: 'proj-1',
+      name: 'Lakeshore Greens',
+      builder: null,
+      possession_date: '2027-06-01',
+      total_units: 480,
+      towers: 6,
+      total_land_acres: 9.5,
+      rera_number: 'PRM/KA/1',
+      amenities: ['Swimming Pool'],
+      highlights: null,
+      detail_sources: ['portal.example'],
+    });
+    expect(draft).toEqual({
+      ...BLANK_PROJECT_DRAFT,
+      name: 'Lakeshore Greens',
+      possession_date: '2027-06-01',
+      total_units: '480',
+      towers: '6',
+      total_land_acres: '9.5',
+      rera_number: 'PRM/KA/1',
+      amenities: ['Swimming Pool'],
+      detail_sources: ['portal.example'],
+    });
+    const result = projectDraftPayload(draft);
+    expect('payload' in result && result.payload).toMatchObject({
+      name: 'Lakeshore Greens',
+      builder: null,
+      total_units: 480,
+      towers: 6,
+      total_land_acres: 9.5,
+      rera_number: 'PRM/KA/1',
+      highlights: [],
+    });
+  });
+});
