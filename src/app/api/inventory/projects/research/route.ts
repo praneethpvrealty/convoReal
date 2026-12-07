@@ -8,6 +8,8 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   let userId: string;
   try {

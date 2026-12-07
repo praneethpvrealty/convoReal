@@ -148,6 +148,7 @@ function ProjectForm({
         '/api/inventory/projects/research',
         {
           method: 'POST',
+          timeoutMs: 60_000,
           body: JSON.stringify({
             name: draft.name,
             sublocality: draft.sublocality,

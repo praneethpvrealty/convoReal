@@ -36,7 +36,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
       string,
       unknown
     > | null;
-    if (!body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return NextResponse.json(
         { error: 'Invalid request body' },
         { status: 400 }

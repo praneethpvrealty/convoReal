@@ -136,6 +136,8 @@ describe('[PRP-078] PATCH /api/inventory/projects/[id]', () => {
     });
 
     expect((await patch({ name: ' ' })).status).toBe(400);
+    expect((await patch('x')).status).toBe(400);
+    expect((await patch([1])).status).toBe(400);
     expect((await patch({ possession_date: '2027-02-30' })).status).toBe(400);
     expect(from).not.toHaveBeenCalled();
   });

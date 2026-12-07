@@ -207,13 +207,13 @@ export function ProjectFormDialog({
         data?: ProjectResearch | null;
         error?: string;
       } | null;
-      if (!res.ok) {
+      if (!res.ok || !json || !('data' in json)) {
         toast.error(json?.error ?? 'Could not look this project up.');
         return;
       }
       const now = latest.current;
       if (now.form.name.trim() !== name) return;
-      const research = json?.data;
+      const research = json.data;
       if (!research) {
         toast.info('Nothing new was found online for this project.');
         return;
