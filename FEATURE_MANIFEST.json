@@ -4324,6 +4324,17 @@
             { "file": "src/lib/ai/gemini.test.ts", "case": "[JRN-027]" }
           ],
           "guards": ["src/lib/ai/gemini.ts", "src/lib/ai/chatbot-engine.ts"]
+        },
+        {
+          "id": "JRN-028",
+          "rule": "A lead who closed their enquiry on a listing themselves (\"Close my enquiry\", a typed close or a sold report) is never chased about it again: the follow-up radar sends no \"Follow-up due\" card for a lead whose latest enquiry they closed, and a Check in, Still considering or Snooze tap on a card sent before the close sends nothing to the lead, changes no follow-up state and tells the agent the lead closed that enquiry. The check covers everyone buying together, so a close by either member of a couple holds the card. Mark cold still works, and an agent's own \"Not a fit\" mark is not a close by the lead.",
+          "tests": [
+            {
+              "file": "src/lib/contacts/follow-up-nudges.test.ts",
+              "case": "[JRN-028]"
+            }
+          ],
+          "guards": ["src/lib/contacts/follow-up-nudges.ts"]
         }
       ]
     },

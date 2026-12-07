@@ -81,11 +81,12 @@ describe('[UIX-053] Today shows a retry when a section fails to load', () => {
   });
 
   it('shows a retry for activity insights instead of zeros', async () => {
-    loaders.insights.mockRejectedValueOnce(new Error('network'));
+    loaders.insights.mockRejectedValue(new Error('network'));
     render(<TodayPage />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('activity insights');
 
+    loaders.insights.mockResolvedValue(INSIGHTS);
     fireEvent.click(screen.getByRole('button', { name: /Retry/ }));
     await waitFor(() => expect(screen.getByText('10')).toBeTruthy());
   });

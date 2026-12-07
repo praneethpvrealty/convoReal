@@ -92,10 +92,10 @@ const DAY_MS = 24 * HOUR_MS;
 export interface FollowUpAction {
   action: 'checkin' | 'considering' | 'snooze' | 'cold';
   contactId: string;
-  /** The listing the card named. Only Mark cold carries it, so the cold
-   *  lands on that listing even if the lead enquires elsewhere before
-   *  the tap. Null when the card named no listing; absent on a card
-   *  sent before cards carried it. */
+  /** The listing the card named, so the tap acts on that listing even
+   *  if the lead's latest enquiry moves elsewhere before the tap. Null
+   *  when the card named no listing; absent on a card sent before cards
+   *  carried it. */
   propertyId?: string | null;
 }
 
@@ -169,7 +169,7 @@ export function buildFollowUpActionButtons(
       title: '💬 Check in',
     },
     {
-      id: `${FOLLOWUP_CONSIDERING_PREFIX}${lead.contactId}`,
+      id: `${FOLLOWUP_CONSIDERING_PREFIX}${lead.contactId}:${lead.propertyId || FOLLOWUP_NO_LISTING}`,
       title: '🤔 Still considering',
     },
     ...(lead.propertyId && !lead.propertyTitle
@@ -383,10 +383,13 @@ export async function gatherFollowUpLeads(
   }
 
   const quietIds = quiet.map((c) => c.id);
+  const closeCheckIds = [
+    ...new Set(quiet.flatMap((c) => parties.get(c.id)?.memberIds ?? [c.id])),
+  ];
   const [closedRes, unansweredRes] = await Promise.all([
     db.rpc('followup_closed_listing_contacts', {
       p_account_id: accountId,
-      p_contact_ids: quietIds,
+      p_contact_ids: closeCheckIds,
     }),
     db.rpc('followup_unanswered_checkins', {
       p_account_id: accountId,
@@ -408,7 +411,7 @@ export async function gatherFollowUpLeads(
       .filter((r) => r.unanswered >= FOLLOWUP_MAX_UNANSWERED_CHECKINS)
       .map((r) => r.contact_id)
   );
-  const settled = (c: Row) => exhausted.has(c.id) || closedListing.has(c.id);
+  const settled = (c: Row) => exhausted.has(c.id);
 
   // A hold or a closing deal on ANY member covers the whole party: one
   // agent snoozing the husband must not leave the wife's card to fire
@@ -416,7 +419,9 @@ export async function gatherFollowUpLeads(
   const heldParty = (c: Row) => {
     const party = parties.get(c.id);
     const ids = party ? party.memberIds : [c.id];
-    return ids.some((id) => held.has(id) || pastEnquiry.has(id));
+    return ids.some(
+      (id) => held.has(id) || pastEnquiry.has(id) || closedListing.has(id)
+    );
   };
 
   const due = collapseToParties(
@@ -661,6 +666,21 @@ export async function handleFollowUpReply(
     return true;
   }
 
+  if (action.action !== 'cold') {
+    const closedBy = await readLeadClosedListing(admin, {
+      accountId,
+      partyIds,
+      propertyId:
+        action.propertyId === undefined
+          ? lead.last_inquired_property_id
+          : action.propertyId,
+    });
+    if (closedBy) {
+      await confirmToAgent(buildLeadClosedMessage(who, closedBy));
+      return true;
+    }
+  }
+
   if (action.action === 'cold') {
     if (action.propertyId === undefined) {
       await confirmToAgent(buildColdConfirmation(who, { scope: 'unresolved' }));
@@ -855,6 +875,58 @@ export type CheckinHold =
   | { reason: 'listing_unavailable'; title: string; status: string }
   | { reason: 'agent_spoke'; hoursAgo: number }
   | { reason: 'unverified' };
+
+export type LeadClosedListing =
+  { reason: 'closed'; title: string } | { reason: 'unverified' };
+
+export async function readLeadClosedListing(
+  db: SupabaseClient,
+  args: {
+    accountId: string;
+    partyIds: string[];
+    propertyId: string | null | undefined;
+  }
+): Promise<LeadClosedListing | null> {
+  if (!args.propertyId || !args.partyIds.length) return null;
+  const { data, error } = await db
+    .from('listing_feedback')
+    .select('contact_id')
+    .eq('account_id', args.accountId)
+    .eq('property_id', args.propertyId)
+    .eq('verdict', 'rejected')
+    .eq('source', 'contact')
+    .in('contact_id', args.partyIds)
+    .limit(1);
+  if (error) return { reason: 'unverified' };
+  if (!data?.length) return null;
+  const { data: property } = await db
+    .from('properties')
+    .select('title, property_code')
+    .eq('id', args.propertyId)
+    .eq('account_id', args.accountId)
+    .maybeSingle();
+  const row = property as {
+    title?: string | null;
+    property_code?: string | null;
+  } | null;
+  return {
+    reason: 'closed',
+    title:
+      (row?.title || '').trim() ||
+      (row?.property_code || '').trim() ||
+      'this listing',
+  };
+}
+
+export function buildLeadClosedMessage(
+  who: string,
+  closed: LeadClosedListing
+): string {
+  if (closed.reason === 'unverified') {
+    return `🛑 Nothing was sent — could not confirm whether ${who} has closed their enquiry. Try again shortly, or open their thread.`;
+  }
+  return `🚪 Nothing was sent — ${who} closed their enquiry on *${closed.title}* and was told they would get no further updates on it. No more follow-up reminders will come for it.`;
+}
 
 export async function readCheckinHold(
   db: SupabaseClient,
