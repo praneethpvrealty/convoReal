@@ -267,4 +267,13 @@ describe('[PRP-078] a saved project opened for editing', () => {
       })
     ).toEqual({ builder: 'Lakeshore Homes' });
   });
+
+  it('keeps every amenity the web form can store through an edit and a lookup', () => {
+    const many = Array.from({ length: 60 }, (_, i) => `Amenity ${i + 1}`);
+    const saved = toProjectDraft({ name: 'Lakeshore Greens', amenities: many });
+    expect(saved.amenities).toEqual(many);
+    const { draft } = applyProjectResearch(saved, RESEARCH);
+    expect(draft.amenities.slice(0, 60)).toEqual(many);
+    expect(draft.amenities).toHaveLength(62);
+  });
 });

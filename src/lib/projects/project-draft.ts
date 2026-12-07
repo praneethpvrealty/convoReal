@@ -69,7 +69,8 @@ export interface ProjectDraftPayload {
   detail_sources: string[];
 }
 
-const MAX_LIST = 30;
+export const MAX_PROJECT_LIST = 200;
+export const MAX_PROJECT_LIST_ENTRY = 200;
 const MAX_SOURCES = 8;
 
 function text(value: unknown, max = 200): string {
@@ -86,12 +87,12 @@ function whole(value: unknown): number | null {
   return n === null ? null : Math.round(n);
 }
 
-export function cleanList(value: unknown, max = MAX_LIST): string[] {
+export function cleanList(value: unknown, max = MAX_PROJECT_LIST): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
   for (const item of value) {
-    const entry = text(item, 120);
+    const entry = text(item, MAX_PROJECT_LIST_ENTRY);
     const key = entry.toLowerCase();
     if (!entry || seen.has(key)) continue;
     seen.add(key);
@@ -101,7 +102,7 @@ export function cleanList(value: unknown, max = MAX_LIST): string[] {
   return out;
 }
 
-export function splitLines(value: string, max = MAX_LIST): string[] {
+export function splitLines(value: string, max = MAX_PROJECT_LIST): string[] {
   return cleanList(value.split('\n'), max);
 }
 

@@ -27,6 +27,8 @@ import {
 import { availableProjectSlug } from '@/lib/inventory/projects';
 import {
   applyProjectResearch,
+  MAX_PROJECT_LIST,
+  MAX_PROJECT_LIST_ENTRY,
   splitLines,
   type ProjectResearch,
 } from '@/lib/projects/project-draft';
@@ -261,8 +263,12 @@ export function ProjectFormDialog({
   }
 
   function addAmenity() {
-    const value = amenityInput.trim();
+    const value = amenityInput.trim().slice(0, MAX_PROJECT_LIST_ENTRY);
     if (!value) return;
+    if (amenities.length >= MAX_PROJECT_LIST) {
+      toast.error(`A project can list up to ${MAX_PROJECT_LIST} amenities.`);
+      return;
+    }
     setAmenities((prev) => (prev.includes(value) ? prev : [...prev, value]));
     setAmenityInput('');
   }
