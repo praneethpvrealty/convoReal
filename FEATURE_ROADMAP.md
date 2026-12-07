@@ -187,7 +187,7 @@ _§2.8 gaps, stated rather than silent. They share one root cause: the mobile ap
 
 _A §2.8 gap, stated rather than silent._
 
-- [ ] **The Projects tab** (`src/app/(dashboard)/inventory/projects-content.tsx`, `src/components/inventory/project-form-dialog.tsx`, `project-units-dialog.tsx`): grouping flats under one development, with the shared pin, brochure and amenities stored once and the "from" price recomputed from `project_unit_stats`, exists on web only. Mobile shows each unit as its own listing and has no project screen. Closing it means a read-only project card on the mobile property screen (name, where, "N of M units sold") before any editing.
+- [ ] **Creating and editing projects** (`src/components/inventory/project-form-dialog.tsx`, `project-units-dialog.tsx`): mobile lists projects and their units read-only (`mobile/app/(app)/projects.tsx`, `mobile/app/(app)/project/[id].tsx`, PRP-075), with the same headline, rate and "N of M units sold" as web. Creating a project, editing its shared pin, brochure and amenities, and attaching or detaching units are still web only. Closing it means a mobile project form and a unit picker writing through the same `projects` table and `properties.project_id` link the web dialogs use.
 
 ---
 

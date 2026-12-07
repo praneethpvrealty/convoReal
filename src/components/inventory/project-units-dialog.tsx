@@ -28,11 +28,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { setUnitsProject } from '@/lib/inventory/projects';
-import {
-  formatRatePerSqft,
-  unitRatePerSqft,
-} from '@/lib/inventory/project-pricing';
-import { formatShareAmount } from '@/lib/share-message-builder';
+import { unitDetailParts, unitLabel } from '@/lib/inventory/project-pricing';
 import type { Project, Property } from '@/types';
 
 /** Enough of a listing to decide whether it is this project's unit. */
@@ -254,10 +250,7 @@ export function ProjectUnitsDialog({
             visibleRows.map((row) => {
               const takenByAnother =
                 !!row.project_id && row.project_id !== project?.id;
-              const rate = formatRatePerSqft(
-                unitRatePerSqft(row.price, row.area_sqft)
-              );
-              const label = [row.tower, row.unit_no].filter(Boolean).join(' ');
+              const label = unitLabel(row);
               return (
                 <label
                   key={row.id}
@@ -285,10 +278,7 @@ export function ProjectUnitsDialog({
                     </p>
                     <p className="truncate text-[11px] text-slate-500">
                       {[
-                        formatShareAmount(row.price),
-                        rate,
-                        row.bedrooms ? `${row.bedrooms} BHK` : '',
-                        row.status,
+                        ...unitDetailParts(row),
                         takenByAnother ? `In ${row.project}` : '',
                       ]
                         .filter(Boolean)

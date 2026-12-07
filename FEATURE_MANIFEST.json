@@ -3661,6 +3661,25 @@
           "guards": [
             "supabase/migrations/20261128043149_inventory_overview.sql"
           ]
+        },
+        {
+          "id": "PRP-075",
+          "rule": "The mobile app lists the account's projects on a Projects screen, opened from the Properties header and the More menu: each card shows the name, where it is, the builder, the price and rate headline, the BHK range and \"N of M units sold\" with a bar at the sold share, all through the same src/lib/inventory/project-pricing.ts rules as the web Projects tab, and can be searched by name, builder, locality or city. A card opens the project's units in tower, floor and unit order, sold ones included, each labelled by tower and unit number with its price, rate, BHK and status, and a unit opens its listing. Creating and editing a project and attaching units stay on web.",
+          "tests": [
+            {
+              "file": "mobile/lib/project-list.test.ts",
+              "case": "[PRP-075]"
+            },
+            {
+              "file": "src/lib/inventory/project-pricing.test.ts",
+              "case": "[PRP-075]"
+            }
+          ],
+          "guards": [
+            "mobile/app/(app)/projects.tsx",
+            "mobile/app/(app)/project/[id].tsx",
+            "mobile/lib/project-feed.ts"
+          ]
         }
       ]
     },
