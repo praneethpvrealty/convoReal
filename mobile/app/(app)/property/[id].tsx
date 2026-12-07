@@ -31,6 +31,8 @@ import {
   TypeSuggestion,
 } from '@/components/match-not-a-fit';
 import { PortalExpirySheet } from '@/components/portal-expiry-sheet';
+import { ProjectPickerSheet } from '@/components/project-picker-sheet';
+import { projectMenuLabel } from '@/lib/project-list';
 import { PropertyInterestFollowUpSheet } from '@/components/property-interest-follow-up-sheet';
 import { LoadErrorState, NotFoundState } from '@/components/load-error';
 import { ConvoRealLoader } from '@/components/loader';
@@ -1537,6 +1539,10 @@ function ActionRail({ property }: { property: Property }) {
   const [sharing, setSharing] = useState(false);
   const [flyerOpen, setFlyerOpen] = useState(false);
   const [portalExpiryOpen, setPortalExpiryOpen] = useState(false);
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const canWrite = useAuthStore(
+    (s) => s.profile?.account_role !== 'viewer' && !s.profile?.is_read_only
+  );
   const [moreAnchor, setMoreAnchor] = useState<{ x: number; y: number } | null>(
     null
   );
@@ -1764,6 +1770,18 @@ function ActionRail({ property }: { property: Property }) {
       label: 'Duplicate',
       onPress: confirmDuplicate,
     },
+    ...(canWrite
+      ? [
+          {
+            icon: 'business-outline' as const,
+            label: projectMenuLabel(property.project_id),
+            onPress: () => {
+              haptic.tap();
+              setProjectPickerOpen(true);
+            },
+          },
+        ]
+      : []),
     {
       icon: 'scale-outline' as const,
       label: 'Guidance value',
@@ -1804,6 +1822,12 @@ function ActionRail({ property }: { property: Property }) {
         property={property}
         visible={flyerOpen}
         onClose={() => setFlyerOpen(false)}
+      />
+      <ProjectPickerSheet
+        property={property}
+        visible={projectPickerOpen}
+        onClose={() => setProjectPickerOpen(false)}
+        onSaved={(message) => show({ title: message })}
       />
       <PortalExpirySheet
         propertyId={property.id}

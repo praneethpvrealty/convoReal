@@ -43,3 +43,18 @@ export async function fetchProjectUnits(
   if (error) throw error;
   return (data ?? []) as ProjectUnit[];
 }
+
+export async function setPropertyProject(
+  accountId: string,
+  propertyId: string,
+  projectId: string | null
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('properties')
+    .update({ project_id: projectId })
+    .eq('account_id', accountId)
+    .eq('id', propertyId)
+    .select('id');
+  if (error) throw error;
+  return (data?.length ?? 0) > 0;
+}

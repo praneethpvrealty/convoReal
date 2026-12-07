@@ -57,3 +57,15 @@ export function filterProjects<T extends Project>(
       .some((field) => String(field).toLowerCase().includes(term))
   );
 }
+
+export function projectMenuLabel(projectId: string | null | undefined): string {
+  return projectId ? 'Change project' : 'Add to project';
+}
+
+export function projectLinkMessage(
+  projectName: string | null,
+  previousName: string | null | undefined
+): string {
+  if (projectName) return `Added to ${projectName}`;
+  return previousName ? `Removed from ${previousName}` : 'Removed from project';
+}
