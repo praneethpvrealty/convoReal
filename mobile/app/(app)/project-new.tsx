@@ -4,7 +4,6 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { showAppDialog } from '@/components/app-dialog';
 import { LoadErrorState } from '@/components/load-error';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -223,10 +223,11 @@ function ProjectForm({
         });
       }
       if (propertyId && !data.attached) {
-        Alert.alert(
-          'Listing not added',
-          'The project was created, but your listing could not be added to it. Open the listing and choose More → Add to project.'
-        );
+        showAppDialog({
+          title: 'Listing not added',
+          message:
+            'The project was created, but your listing could not be added to it. Open the listing and choose More → Add to project.',
+        });
       }
       router.replace({
         pathname: '/(app)/project/[id]',
