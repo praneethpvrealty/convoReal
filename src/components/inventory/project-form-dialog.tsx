@@ -162,6 +162,10 @@ export function ProjectFormDialog({
   const [researching, setResearching] = useState(false);
   const [reraFound, setReraFound] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const latest = useRef({ form, amenities, detailSources });
+  useEffect(() => {
+    latest.current = { form, amenities, detailSources };
+  }, [form, amenities, detailSources]);
 
   // Reseed on open so a create never inherits the last edit's values.
   useEffect(() => {
@@ -203,6 +207,8 @@ export function ProjectFormDialog({
         toast.error(json?.error ?? 'Could not look this project up.');
         return;
       }
+      const now = latest.current;
+      if (now.form.name.trim() !== name) return;
       const research = json?.data;
       if (!research) {
         toast.info('Nothing new was found online for this project.');
@@ -210,10 +216,10 @@ export function ProjectFormDialog({
       }
       const { draft, filled } = applyProjectResearch(
         {
-          ...form,
-          amenities,
-          highlights: splitLines(form.highlights, 10),
-          detail_sources: detailSources,
+          ...now.form,
+          amenities: now.amenities,
+          highlights: splitLines(now.form.highlights, 10),
+          detail_sources: now.detailSources,
         },
         research
       );
@@ -235,7 +241,8 @@ export function ProjectFormDialog({
       setAmenities(draft.amenities);
       setDetailSources(draft.detail_sources);
       setReraFound(
-        research.rera_number && research.rera_number !== form.rera_number.trim()
+        research.rera_number &&
+          research.rera_number !== now.form.rera_number.trim()
           ? research.rera_number
           : ''
       );

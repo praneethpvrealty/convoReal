@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -110,16 +110,23 @@ function ProjectForm({
   const [error, setError] = useState<string | null>(null);
   const [filled, setFilled] = useState<string[] | null>(null);
   const [reraFound, setReraFound] = useState('');
+  const latest = useRef({ draft, amenitiesText, highlightsText });
+  useEffect(() => {
+    latest.current = { draft, amenitiesText, highlightsText };
+  }, [draft, amenitiesText, highlightsText]);
 
   function set<K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  function withLists(current: ProjectDraft): ProjectDraft {
+  function withLists(
+    current: ProjectDraft,
+    lists = { amenitiesText, highlightsText }
+  ): ProjectDraft {
     return {
       ...current,
-      amenities: splitLines(amenitiesText),
-      highlights: splitLines(highlightsText, 10),
+      amenities: splitLines(lists.amenitiesText),
+      highlights: splitLines(lists.highlightsText, 10),
     };
   }
 
@@ -133,6 +140,7 @@ function ProjectForm({
     setError(null);
     setFilled(null);
     setResearching(true);
+    const asked = draft.name.trim();
     try {
       const { data } = await apiFetch<{ data: ProjectResearch | null }>(
         '/api/inventory/projects/research',
@@ -145,17 +153,19 @@ function ProjectForm({
           }),
         }
       );
+      const now = latest.current;
+      if (now.draft.name.trim() !== asked) return;
       if (!data) {
         setFilled([]);
         return;
       }
-      const result = applyProjectResearch(withLists(draft), data);
+      const result = applyProjectResearch(withLists(now.draft, now), data);
       setDraft(result.draft);
       setAmenitiesText(result.draft.amenities.join('\n'));
       setHighlightsText(result.draft.highlights.join('\n'));
       setFilled(result.filled);
       setReraFound(
-        data.rera_number && data.rera_number !== draft.rera_number.trim()
+        data.rera_number && data.rera_number !== now.draft.rera_number.trim()
           ? data.rera_number
           : ''
       );
