@@ -141,7 +141,9 @@ describe('buildFollowUpActionButtons', () => {
       '🤔 Still considering',
       '❄️ Mark cold',
     ]);
-    expect(buttons[1].id).toBe(`${FOLLOWUP_CONSIDERING_PREFIX}${CONTACT_ID}`);
+    expect(buttons[1].id).toBe(
+      `${FOLLOWUP_CONSIDERING_PREFIX}${CONTACT_ID}:${FOLLOWUP_NO_LISTING}`
+    );
     expect(buttons.some((b) => b.id.startsWith(FOLLOWUP_SNOOZE_PREFIX))).toBe(
       false
     );
@@ -1054,6 +1056,37 @@ describe('[JRN-028] a lead who closed their enquiry is not chased', () => {
     expect(closed).toEqual({ reason: 'unverified' });
     expect(buildLeadClosedMessage('manigandan', closed!)).toContain(
       'Nothing was sent'
+    );
+  });
+
+  it('Still considering carries the carded listing, so a close that repoints the lead elsewhere still holds it', () => {
+    const [, considering] = buildFollowUpActionButtons({
+      contactId: CONTACT_ID,
+      name: 'manigandan',
+      phone: '+918867503373',
+      assignedAgentUserId: null,
+      daysSilent: 2,
+      propertyId: PROPERTY_ID,
+      propertyTitle: 'Adarsh Palm Meadows Villa in Whitefield',
+    });
+    expect(parseFollowUpReply(considering.id)).toEqual({
+      action: 'considering',
+      contactId: CONTACT_ID,
+      propertyId: PROPERTY_ID,
+    });
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    const handler = source.slice(
+      source.indexOf('export async function handleFollowUpReply')
+    );
+    const guard = handler.slice(
+      handler.indexOf("if (action.action !== 'cold')"),
+      handler.indexOf("if (action.action === 'cold')")
+    );
+    expect(guard).toContain(
+      'action.propertyId === undefined\n          ? lead.last_inquired_property_id\n          : action.propertyId'
     );
   });
 

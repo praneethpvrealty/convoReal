@@ -92,9 +92,9 @@ const DAY_MS = 24 * HOUR_MS;
 export interface FollowUpAction {
   action: 'checkin' | 'considering' | 'snooze' | 'cold';
   contactId: string;
-  /** The listing the card named. Only Mark cold carries it, so the cold
-   *  lands on that listing even if the lead enquires elsewhere before
-   *  the tap. Null when the card named no listing; absent on a card
+  /** The listing the card named. Check in, Still considering and Mark
+   *  cold carry it, so the tap acts on that listing even if the lead's
+   *  latest enquiry moves elsewhere before the tap. Null when the card named no listing; absent on a card
    *  sent before cards carried it. */
   propertyId?: string | null;
 }
@@ -169,7 +169,7 @@ export function buildFollowUpActionButtons(
       title: '💬 Check in',
     },
     {
-      id: `${FOLLOWUP_CONSIDERING_PREFIX}${lead.contactId}`,
+      id: `${FOLLOWUP_CONSIDERING_PREFIX}${lead.contactId}:${lead.propertyId || FOLLOWUP_NO_LISTING}`,
       title: '🤔 Still considering',
     },
     ...(lead.propertyId && !lead.propertyTitle
