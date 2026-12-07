@@ -72,6 +72,7 @@ export interface ProjectDraftPayload {
 export const MAX_PROJECT_LIST = 200;
 export const MAX_PROJECT_LIST_ENTRY = 200;
 export const MAX_PROJECT_NAME = 200;
+const MAX_INTEGER = 2147483647;
 export const MAX_PROJECT_DESCRIPTION = 20000;
 const MAX_SOURCES = 8;
 
@@ -244,6 +245,9 @@ export function projectDraftPayload(
     const typed = Number(draft[key].replace(/[,\s]/g, ''));
     if (!Number.isFinite(typed) || typed < 0) {
       return { error: `${label} must be a number.` };
+    }
+    if (key !== 'total_land_acres' && typed > MAX_INTEGER) {
+      return { error: `${label} is too large.` };
     }
   }
   const possession = draft.possession_date.trim();

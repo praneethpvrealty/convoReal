@@ -4,6 +4,7 @@ import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -220,6 +221,12 @@ function ProjectForm({
         queryClient.invalidateQueries({
           queryKey: ['property', propertyId],
         });
+      }
+      if (propertyId && !data.attached) {
+        Alert.alert(
+          'Listing not added',
+          'The project was created, but your listing could not be added to it. Open the listing and choose More → Add to project.'
+        );
       }
       router.replace({
         pathname: '/(app)/project/[id]',

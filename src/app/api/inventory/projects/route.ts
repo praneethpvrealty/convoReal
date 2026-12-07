@@ -98,8 +98,13 @@ export async function POST(request: Request) {
         .eq('account_id', ctx.accountId)
         .eq('id', propertyId)
         .select('id');
-      if (attachError) throw attachError;
-      attached = (moved?.length ?? 0) > 0;
+      if (attachError) {
+        console.error(
+          '[POST /api/inventory/projects] attach failed:',
+          attachError.message
+        );
+      }
+      attached = !attachError && (moved?.length ?? 0) > 0;
     }
 
     return NextResponse.json({ data: { project, attached } }, { status: 201 });

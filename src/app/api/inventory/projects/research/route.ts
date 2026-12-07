@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
+import { MAX_PROJECT_NAME } from '@/lib/projects/project-draft';
 import { researchProject } from '@/lib/projects/research';
 import {
   checkRateLimit,
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     unknown
   > | null;
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (name.length < 3 || name.length > 120) {
+  if (name.length < 3 || name.length > MAX_PROJECT_NAME) {
     return NextResponse.json(
       { error: 'Enter the project name to look it up.' },
       { status: 400 }

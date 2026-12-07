@@ -32,7 +32,9 @@ interface Call {
   filters: Record<string, unknown>;
 }
 
-function fakeDb(opts: { listing?: Record<string, unknown> | null } = {}) {
+function fakeDb(
+  opts: { listing?: Record<string, unknown> | null; attachFails?: boolean } = {}
+) {
   const calls: Call[] = [];
   const from = (table: string) => {
     const call: Call = { table, op: 'select', filters: {} };
@@ -63,11 +65,17 @@ function fakeDb(opts: { listing?: Record<string, unknown> | null } = {}) {
         error: null,
       }),
       then: (resolve: (value: unknown) => void) =>
-        resolve({
-          data:
-            call.op === 'update' ? [{ id: PROPERTY_ID }] : ([] as unknown[]),
-          error: null,
-        }),
+        resolve(
+          call.op === 'update' && opts.attachFails
+            ? { data: null, error: { message: 'boom' } }
+            : {
+                data:
+                  call.op === 'update'
+                    ? [{ id: PROPERTY_ID }]
+                    : ([] as unknown[]),
+                error: null,
+              }
+        ),
     };
     return builder;
   };
@@ -126,6 +134,29 @@ describe('[PRP-077] POST /api/inventory/projects', () => {
     expect(attach?.values).toEqual({ project_id: 'proj-new' });
     expect(attach?.filters).toEqual({ account_id: 'acc-1', id: PROPERTY_ID });
     expect((await res.json()).data.attached).toBe(true);
+  });
+
+  it('keeps the project and says the listing was not attached when the attach fails', async () => {
+    const { db } = fakeDb({
+      listing: { id: PROPERTY_ID, latitude: null, longitude: null },
+      attachFails: true,
+    });
+    requireWriteRole.mockResolvedValue({
+      supabase: db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await post({
+      name: 'Lakeshore Greens',
+      property_id: PROPERTY_ID,
+    });
+
+    expect(res.status).toBe(201);
+    const { data } = await res.json();
+    expect(data.project.id).toBe('proj-new');
+    expect(data.attached).toBe(false);
   });
 
   it('refuses a listing outside the account before creating anything', async () => {

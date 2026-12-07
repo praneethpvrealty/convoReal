@@ -281,6 +281,9 @@ describe('[PRP-078] a saved project opened for editing', () => {
     const base = { ...BLANK_PROJECT_DRAFT, name: 'Lakeshore Greens' };
     const ok = projectDraftPayload({ ...base, total_units: '1,200' });
     expect('payload' in ok && ok.payload.total_units).toBe(1200);
+    expect(
+      projectDraftPayload({ ...base, total_units: '30000000000' })
+    ).toEqual({ error: 'Total units is too large.' });
     expect(projectDraftPayload({ ...base, towers: 'six' })).toEqual({
       error: 'Towers must be a number.',
     });
