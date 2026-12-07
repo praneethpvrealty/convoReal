@@ -92,10 +92,10 @@ const DAY_MS = 24 * HOUR_MS;
 export interface FollowUpAction {
   action: 'checkin' | 'considering' | 'snooze' | 'cold';
   contactId: string;
-  /** The listing the card named. Check in, Still considering and Mark
-   *  cold carry it, so the tap acts on that listing even if the lead's
-   *  latest enquiry moves elsewhere before the tap. Null when the card named no listing; absent on a card
-   *  sent before cards carried it. */
+  /** The listing the card named, so the tap acts on that listing even
+   *  if the lead's latest enquiry moves elsewhere before the tap. Null
+   *  when the card named no listing; absent on a card sent before cards
+   *  carried it. */
   propertyId?: string | null;
 }
 
@@ -413,10 +413,9 @@ export async function gatherFollowUpLeads(
   );
   const settled = (c: Row) => exhausted.has(c.id);
 
-  // A hold, a closing deal or an enquiry a buyer closed themselves on
-  // ANY member covers the whole party: one agent snoozing the husband
-  // must not leave the wife's card to fire tomorrow, which is the
-  // duplicate this feature exists to stop.
+  // A hold or a closing deal on ANY member covers the whole party: one
+  // agent snoozing the husband must not leave the wife's card to fire
+  // tomorrow, which is the duplicate this feature exists to stop.
   const heldParty = (c: Row) => {
     const party = parties.get(c.id);
     const ids = party ? party.memberIds : [c.id];
@@ -880,12 +879,6 @@ export type CheckinHold =
 export type LeadClosedListing =
   { reason: 'closed'; title: string } | { reason: 'unverified' };
 
-/**
- * Whether the lead (or anyone buying with them) closed their enquiry on
- * the carded listing themselves. A card is a button that outlives the
- * close: the lead was told they would get no further updates, so a
- * later Check in or Still considering tap must not undo that.
- */
 export async function readLeadClosedListing(
   db: SupabaseClient,
   args: {
