@@ -114,6 +114,7 @@ on:
       - 'src/lib/inventory/recent-share.ts'
       - 'src/lib/inventory/edit-version.ts'
       - 'src/lib/inventory/project-pricing.ts'
+      - 'src/lib/projects/project-draft.ts'
       - 'src/lib/inventory/location-privacy.ts'
       - 'src/lib/inventory/property-options.ts'
       - 'src/lib/inventory/listing-core-validation.ts'

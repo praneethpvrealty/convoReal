@@ -11,6 +11,7 @@ import {
 
 import {
   filterProjects,
+  projectFacts,
   projectLinkMessage,
   projectMenuLabel,
   projectWhere,
@@ -121,5 +122,21 @@ describe('[PRP-076] adding a listing to a project from mobile', () => {
       'Removed from Sattva Exotic'
     );
     expect(projectLinkMessage(null, null)).toBe('Removed from project');
+  });
+});
+
+describe('[PRP-077] project details on the mobile units screen', () => {
+  it('lists only the project facts that are recorded', () => {
+    expect(
+      projectFacts(
+        project({
+          total_units: 480,
+          towers: 1,
+          total_floors: 24,
+          total_land_acres: 9.5,
+        })
+      )
+    ).toEqual(['By Sattva', '480 units', '1 tower', '24 floors', '9.5 acres']);
+    expect(projectFacts(project({ builder: null }))).toEqual([]);
   });
 });

@@ -14,10 +14,11 @@ import {
 import { LoadErrorState } from '@/components/load-error';
 import { EmptyState } from '@/components/ui';
 import { useAuthStore } from '@/lib/auth-store';
-import { fetchProjectUnits } from '@/lib/project-feed';
-import type { ProjectUnit } from '@/lib/project-list';
+import { fetchProject, fetchProjectUnits } from '@/lib/project-feed';
+import { projectFacts, type ProjectUnit } from '@/lib/project-list';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
+import type { Project } from '@shared/types';
 import {
   unitDetailParts,
   unitLabel,
@@ -27,16 +28,52 @@ export default function ProjectUnitsScreen() {
   const { colors } = useTheme();
   const { id, name } = useLocalSearchParams<{ id: string; name?: string }>();
   const accountId = useAuthStore((s) => s.profile?.account_id);
+  const canWrite = useAuthStore(
+    (s) => s.profile?.account_role !== 'viewer' && !s.profile?.is_read_only
+  );
   const query = useQuery({
     queryKey: ['properties', 'project-units', accountId, id],
     queryFn: () => fetchProjectUnits(accountId as string, id),
     enabled: Boolean(accountId && id),
   });
-  const pull = usePullRefresh(query.refetch);
+  const project = useQuery({
+    queryKey: ['properties', 'project', accountId, id],
+    queryFn: () => fetchProject(accountId as string, id),
+    enabled: Boolean(accountId && id),
+  });
+  const pull = usePullRefresh(async () => {
+    await Promise.all([query.refetch(), project.refetch()]);
+  });
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ headerShown: true, title: name || 'Project' }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          title: project.data?.name || name || 'Project',
+          headerRight: () =>
+            canWrite ? (
+              <Pressable
+                testID="project-edit"
+                onPress={() =>
+                  router.push({
+                    pathname: '/(app)/project-new',
+                    params: { id },
+                  })
+                }
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit project"
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={24}
+                  color={colors.primary}
+                />
+              </Pressable>
+            ) : null,
+        }}
+      />
       {query.isPending ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} />
@@ -58,11 +95,14 @@ export default function ProjectUnitsScreen() {
               tintColor={colors.primary}
             />
           }
+          ListHeaderComponent={
+            project.data ? <ProjectDetails project={project.data} /> : null
+          }
           ListEmptyComponent={
             <EmptyState
               icon="layers-outline"
               title="No units added yet"
-              subtitle="Attach listings to this project in the web app under Inventory → Projects."
+              subtitle="Open a listing and choose More → Add to project to put it here."
             />
           }
           renderItem={({ item }) => (
@@ -78,6 +118,67 @@ export default function ProjectUnitsScreen() {
           )}
         />
       )}
+    </View>
+  );
+}
+
+function ProjectDetails({ project }: { project: Project }) {
+  const { colors, fonts: f } = useTheme();
+  const facts = projectFacts(project);
+  const amenities = project.amenities ?? [];
+  const highlights = project.highlights ?? [];
+  if (
+    facts.length === 0 &&
+    !project.rera_number &&
+    !project.clubhouse &&
+    amenities.length === 0 &&
+    highlights.length === 0
+  ) {
+    return null;
+  }
+  const label = { color: colors.textFaint, fontFamily: f.bold, fontSize: 11 };
+  const body = { color: colors.textMuted, fontSize: 12.5, lineHeight: 18 };
+
+  return (
+    <View
+      testID="project-details"
+      style={[
+        styles.details,
+        { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+      ]}
+    >
+      {facts.length > 0 ? (
+        <Text
+          style={{ color: colors.text, fontFamily: f.semibold, fontSize: 13 }}
+        >
+          {facts.join(' · ')}
+        </Text>
+      ) : null}
+      {project.rera_number ? (
+        <Text style={body}>RERA {project.rera_number} (not verified)</Text>
+      ) : null}
+      {highlights.length > 0 ? (
+        <View style={{ gap: 2 }}>
+          <Text style={label}>HIGHLIGHTS</Text>
+          {highlights.map((item) => (
+            <Text key={item} style={body}>
+              • {item}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+      {project.clubhouse ? (
+        <View style={{ gap: 2 }}>
+          <Text style={label}>CLUBHOUSE</Text>
+          <Text style={body}>{project.clubhouse}</Text>
+        </View>
+      ) : null}
+      {amenities.length > 0 ? (
+        <View style={{ gap: 2 }}>
+          <Text style={label}>AMENITIES</Text>
+          <Text style={body}>{amenities.join(', ')}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -134,6 +235,13 @@ function UnitRow({
 const styles = StyleSheet.create({
   list: { padding: spacing.lg, gap: spacing.sm, flexGrow: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  details: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

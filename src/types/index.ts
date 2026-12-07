@@ -1627,6 +1627,15 @@ export interface Project {
    *  brokerage holds, which is derived. */
   total_units?: number | null;
   total_floors?: number | null;
+  towers?: number | null;
+  total_land_acres?: number | null;
+  /** As typed by the agent or found online; never checked against the
+   *  RERA portal, so it is shown as unverified. */
+  rera_number?: string | null;
+  highlights?: string[];
+  clubhouse?: string | null;
+  /** Names of the sites an online lookup drew its details from. */
+  detail_sources?: string[];
   is_published: boolean;
   created_by?: string | null;
   created_at: string;

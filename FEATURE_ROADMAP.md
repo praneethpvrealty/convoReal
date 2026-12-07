@@ -187,7 +187,9 @@ _§2.8 gaps, stated rather than silent. They share one root cause: the mobile ap
 
 _A §2.8 gap, stated rather than silent._
 
-- [ ] **Creating and editing projects** (`src/components/inventory/project-form-dialog.tsx`): mobile lists projects and their units (`mobile/app/(app)/projects.tsx`, `mobile/app/(app)/project/[id].tsx`, PRP-075) and adds a listing to a project, or removes it, from the property screen's More menu (`mobile/components/project-picker-sheet.tsx`, PRP-076). Creating a project and editing its shared pin, brochure and amenities are still web only, as is ticking many units at once from the project side. Closing it means a mobile project form writing the same `projects` table the web dialog uses.
+- [ ] **Project photos, brochure and map pin on mobile** (`src/components/inventory/project-form-dialog.tsx`): mobile lists projects with their details and units (PRP-075), adds a listing to a project (PRP-076), creates a project from a listing with an online lookup of its details (PRP-077) and edits a saved project's details (`mobile/app/(app)/project-new.tsx`, PRP-078). A project's photos, brochure and shared map pin are still web only, as is ticking many units at once from the project side.
+- [ ] **New project from a listing on web**: web creates a project from Inventory → Projects and then ticks its units; it has the same online lookup and fields but no "New project from this listing" entry on a listing itself. Closing it means a listing menu item that opens the project form prefilled and posts to `POST /api/inventory/projects` with the listing's id.
+- [ ] **Project photos from the web**: the online lookup returns text only. Fetching a builder's photos means copying images the brokerage has no licence for, so photos stay an upload.
 
 ---
 
