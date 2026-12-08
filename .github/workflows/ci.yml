@@ -89,6 +89,8 @@ jobs:
               - 'src/lib/inventory/edit-version.ts'
               - 'src/lib/inventory/project-pricing.ts'
               - 'src/lib/projects/project-draft.ts'
+              - 'src/lib/inventory/project-slug.ts'
+              - 'src/lib/projects/project-share.ts'
               - 'src/lib/market/city.ts'
               - 'src/lib/market/valuation.ts'
               - 'src/lib/auth/roles.ts'

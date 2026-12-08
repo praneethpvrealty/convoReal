@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toRoomCount } from './room-count';
 
-describe('[PRP-079] room counts fit the integer bedroom and bathroom columns', () => {
+describe('[PRP-081] room counts fit the integer bedroom and bathroom columns', () => {
   it('saves a half BHK as its whole-room count', () => {
     expect(toRoomCount(3.5)).toBe(3);
     expect(toRoomCount(2.5)).toBe(2);

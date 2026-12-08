@@ -1,4 +1,4 @@
-import type { Property } from '@/types';
+import type { ProjectReraRegistration, Property } from '@/types';
 
 export interface ProjectDraft {
   name: string;
@@ -10,7 +10,7 @@ export interface ProjectDraft {
   total_floors: string;
   towers: string;
   total_land_acres: string;
-  rera_number: string;
+  rera_registrations: ProjectReraRegistration[];
   clubhouse: string;
   description: string;
   amenities: string[];
@@ -28,7 +28,7 @@ export const BLANK_PROJECT_DRAFT: ProjectDraft = {
   total_floors: '',
   towers: '',
   total_land_acres: '',
-  rera_number: '',
+  rera_registrations: [],
   clubhouse: '',
   description: '',
   amenities: [],
@@ -44,6 +44,7 @@ export interface ProjectResearch {
   towers: number | null;
   total_land_acres: number | null;
   rera_number: string;
+  rera_registrations: ProjectReraRegistration[];
   clubhouse: string;
   description: string;
   amenities: string[];
@@ -62,6 +63,7 @@ export interface ProjectDraftPayload {
   towers: number | null;
   total_land_acres: number | null;
   rera_number: string | null;
+  rera_registrations: ProjectReraRegistration[];
   clubhouse: string | null;
   description: string | null;
   amenities: string[];
@@ -72,6 +74,7 @@ export interface ProjectDraftPayload {
 export const MAX_PROJECT_LIST = 200;
 export const MAX_PROJECT_LIST_ENTRY = 200;
 export const MAX_PROJECT_NAME = 200;
+export const MAX_PROJECT_RERA = 20;
 const MAX_INTEGER = 2147483647;
 export const MAX_PROJECT_DESCRIPTION = 20000;
 const MAX_SOURCES = 8;
@@ -104,6 +107,85 @@ export function cleanList(value: unknown, max = MAX_PROJECT_LIST): string[] {
     if (out.length === max) break;
   }
   return out;
+}
+
+export function cleanReraRegistrations(
+  value: unknown,
+  fallbackNumber?: unknown
+): ProjectReraRegistration[] {
+  const rows = Array.isArray(value) ? value : [];
+  const seen = new Set<string>();
+  const out: ProjectReraRegistration[] = [];
+  for (const row of rows) {
+    const r =
+      row && typeof row === 'object' ? (row as Record<string, unknown>) : {};
+    const number = text(typeof row === 'string' ? row : r.number, 80);
+    const key = number.toLowerCase();
+    if (!number || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ number, covers: text(r.covers, 80) });
+    if (out.length === MAX_PROJECT_RERA) break;
+  }
+  if (out.length === 0) {
+    const number = text(fallbackNumber, 80);
+    if (number) out.push({ number, covers: '' });
+  }
+  return out;
+}
+
+export function withPrimaryReraNumber(
+  current: unknown,
+  value: unknown
+): ProjectReraRegistration[] {
+  const number = text(value, 80);
+  if (!number) return [];
+  const list = cleanReraRegistrations(current);
+  const at = list.findIndex(
+    (row) => row.number.toLowerCase() === number.toLowerCase()
+  );
+  if (at >= 0) {
+    return [list[at], ...list.filter((_, index) => index !== at)];
+  }
+  if (list.length === 0) return [{ number, covers: '' }];
+  return [{ ...list[0], number }, ...list.slice(1)];
+}
+
+export function withReraSuggestion(
+  list: readonly ProjectReraRegistration[],
+  found: ProjectReraRegistration
+): ProjectReraRegistration[] | null {
+  const blank = list.findIndex(
+    (row) => !row.number.trim() && !row.covers.trim()
+  );
+  if (blank >= 0) {
+    return list.map((row, index) => (index === blank ? { ...found } : row));
+  }
+  if (list.length >= MAX_PROJECT_RERA) return null;
+  return [...list, { ...found }];
+}
+
+export function projectReraRegistrations(project: {
+  rera_number?: string | null;
+  rera_registrations?: ProjectReraRegistration[] | null;
+}): ProjectReraRegistration[] {
+  return cleanReraRegistrations(
+    project.rera_registrations,
+    project.rera_number
+  );
+}
+
+export function newReraSuggestions(
+  draft: ProjectDraft,
+  research: ProjectResearch
+): ProjectReraRegistration[] {
+  const held = new Set(
+    cleanReraRegistrations(draft.rera_registrations).map((r) =>
+      r.number.toLowerCase()
+    )
+  );
+  return research.rera_registrations.filter(
+    (r) => !held.has(r.number.toLowerCase())
+  );
 }
 
 export function splitLines(value: string, max = MAX_PROJECT_LIST): string[] {
@@ -152,12 +234,17 @@ export function toProjectResearch(
     towers: whole(r.towers),
     total_land_acres: positive(r.total_land_acres),
     rera_number: text(r.rera_number, 80),
+    rera_registrations: cleanReraRegistrations(
+      r.rera_registrations,
+      r.rera_number
+    ),
     clubhouse: text(r.clubhouse, 400),
     description: text(r.description, 1200),
     amenities: cleanList(r.amenities),
     highlights: cleanList(r.highlights, 10),
     sources: sourceNames(sources),
   };
+  research.rera_number = research.rera_registrations[0]?.number ?? '';
   const found =
     research.builder ||
     research.possession_date ||
@@ -254,6 +341,7 @@ export function projectDraftPayload(
   if (possession && !isoDate(possession)) {
     return { error: 'Possession date must be a valid date.' };
   }
+  const registrations = cleanReraRegistrations(draft.rera_registrations);
   return {
     payload: {
       name,
@@ -265,7 +353,8 @@ export function projectDraftPayload(
       total_floors: whole(draft.total_floors),
       towers: whole(draft.towers),
       total_land_acres: positive(draft.total_land_acres),
-      rera_number: text(draft.rera_number, 80) || null,
+      rera_number: registrations[0]?.number ?? null,
+      rera_registrations: registrations,
       clubhouse: text(draft.clubhouse, 400) || null,
       description: text(draft.description, MAX_PROJECT_DESCRIPTION) || null,
       amenities: cleanList(draft.amenities),
@@ -294,7 +383,10 @@ export function toProjectDraft(value: unknown): ProjectDraft {
     total_floors: field('total_floors', 20),
     towers: field('towers', 20),
     total_land_acres: field('total_land_acres', 20),
-    rera_number: field('rera_number', 80),
+    rera_registrations: cleanReraRegistrations(
+      r.rera_registrations,
+      r.rera_number
+    ),
     clubhouse: field('clubhouse', 400),
     description: field('description', MAX_PROJECT_DESCRIPTION),
     amenities: cleanList(r.amenities),
@@ -316,7 +408,10 @@ export function changedProjectFields(
     const same =
       typeof was === 'string' && typeof now === 'string'
         ? was.trim() === now.trim()
-        : JSON.stringify(was) === JSON.stringify(now);
+        : key === 'rera_registrations'
+          ? JSON.stringify(cleanReraRegistrations(was)) ===
+            JSON.stringify(cleanReraRegistrations(now))
+          : JSON.stringify(was) === JSON.stringify(now);
     if (!same) Object.assign(changed, { [key]: now });
   }
   return changed;

@@ -25,7 +25,7 @@ import { PATCH } from './route';
 
 const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
 
-function fakeDb(found = true) {
+function fakeDb(found = true, stored: unknown[] = []) {
   const update = {
     values: null as Record<string, unknown> | null,
     filters: {} as Record<string, unknown>,
@@ -39,10 +39,22 @@ function fakeDb(found = true) {
       update.filters[column] = value;
       return builder;
     },
-    select: async () => ({
-      data: found ? [{ id: PROJECT_ID, ...update.values }] : [],
-      error: null,
-    }),
+    select: (columns: string) => {
+      if (columns !== 'rera_registrations') {
+        return Promise.resolve({
+          data: found ? [{ id: PROJECT_ID, ...update.values }] : [],
+          error: null,
+        });
+      }
+      const read = {
+        eq: () => read,
+        maybeSingle: async () => ({
+          data: found ? { rera_registrations: stored } : null,
+          error: null,
+        }),
+      };
+      return read;
+    },
   };
   const from = vi.fn(() => builder);
   return { db: { from }, update, from };
@@ -125,6 +137,87 @@ describe('[PRP-078] PATCH /api/inventory/projects/[id]', () => {
     expect((await patch({ builder: 'Lakeshore Homes' })).status).toBe(200);
     expect(update.values).toEqual({ builder: 'Lakeshore Homes' });
     expect((await patch({ images: [] })).status).toBe(400);
+  });
+
+  it('[PRP-079] keeps rera_number and the registration list in step whichever is sent', async () => {
+    const { db, update } = fakeDb();
+    requireWriteRole.mockResolvedValue({
+      supabase: db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+
+    await patch({
+      rera_registrations: [
+        { number: 'PRM/KA/1', covers: 'Phase 1' },
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+      ],
+    });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/1',
+      rera_registrations: [
+        { number: 'PRM/KA/1', covers: 'Phase 1' },
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+      ],
+    });
+
+    await patch({ rera_number: 'PRM/KA/9' });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/9',
+      rera_registrations: [{ number: 'PRM/KA/9', covers: '' }],
+    });
+
+    await patch({ rera_registrations: [] });
+    expect(update.values).toEqual({
+      rera_number: null,
+      rera_registrations: [],
+    });
+  });
+
+  it('[PRP-079] keeps the other registrations when only rera_number is sent', async () => {
+    const stored = [
+      { number: 'PRM/KA/1', covers: 'Phase 1' },
+      { number: 'PRM/KA/2', covers: 'Phase 2' },
+    ];
+    const { db, update } = fakeDb(true, stored);
+    requireWriteRole.mockResolvedValue({
+      supabase: db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+
+    await patch({ rera_number: 'PRM/KA/9' });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/9',
+      rera_registrations: [
+        { number: 'PRM/KA/9', covers: 'Phase 1' },
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+      ],
+    });
+
+    await patch({ rera_number: 'prm/ka/2' });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/2',
+      rera_registrations: [
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+        { number: 'PRM/KA/1', covers: 'Phase 1' },
+      ],
+    });
+
+    await patch({ rera_number: '' });
+    expect(update.values).toEqual({
+      rera_number: null,
+      rera_registrations: [],
+    });
+
+    const missing = fakeDb(false);
+    requireWriteRole.mockResolvedValue({
+      supabase: missing.db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+    expect((await patch({ rera_number: 'X' })).status).toBe(404);
+    expect(missing.update.values).toBeNull();
   });
 
   it('refuses a blank name and a bad possession date without writing', async () => {
