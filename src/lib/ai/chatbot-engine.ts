@@ -218,6 +218,7 @@ import {
   type PhoneVariants,
 } from '@/lib/ai/owner-contacts';
 import { recordRequirementResponse } from '@/lib/requirements/respond';
+import { toRoomCount } from '@/lib/inventory/room-count';
 
 // Debounces the low-balance WhatsApp ping per account so a Manager
 // isn't paged on every single inbound message once their balance
@@ -2373,8 +2374,8 @@ export async function processOwnerChatbotMessage(
           location: draft.location!.trim(),
           type: draft.type || 'Others',
           status: 'Available',
-          bedrooms: parseNumeric(draft.bedrooms),
-          bathrooms: parseNumeric(draft.bathrooms),
+          bedrooms: toRoomCount(parseNumeric(draft.bedrooms)),
+          bathrooms: toRoomCount(parseNumeric(draft.bathrooms)),
           area_sqft: parseNumeric(draft.area_sqft),
           sublocality: draft.sublocality,
           city: draft.city || 'Bangalore',

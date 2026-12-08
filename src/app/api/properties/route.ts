@@ -31,6 +31,7 @@ import {
   INVENTORY_SYNC_HEADER,
   PROPERTY_CARD_SELECT,
 } from '@/lib/inventory/card-columns';
+import { toRoomCount } from '@/lib/inventory/room-count';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 25;
@@ -767,8 +768,8 @@ export async function POST(request: Request) {
       location: location.trim(),
       type: type.trim(),
       status: validStatus,
-      bedrooms: typeof bedrooms === 'number' ? bedrooms : null,
-      bathrooms: typeof bathrooms === 'number' ? bathrooms : null,
+      bedrooms: toRoomCount(bedrooms),
+      bathrooms: toRoomCount(bathrooms),
       furnishing:
         typeof furnishing === 'string' ? furnishing.trim() || null : null,
       possession_date: isoDateOrNull(possession_date),

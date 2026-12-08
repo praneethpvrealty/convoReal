@@ -3744,6 +3744,21 @@
             "mobile/app/(app)/project/[id].tsx",
             "src/app/api/inventory/projects/[id]/route.ts"
           ]
+        },
+        {
+          "id": "PRP-079",
+          "rule": "A listing whose bedroom or bathroom count is fractional, such as a 3.5 BHK confirmed through WhatsApp intake or sent to the properties API from web or mobile, saves with the whole-room count (3.5 becomes 3) in the integer bedrooms and bathrooms columns instead of failing the save; the agent's title, such as \"3.5 BHK Apartment\", is kept as written.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/room-count.test.ts",
+              "case": "[PRP-079]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/chatbot-engine.ts",
+            "src/app/api/properties/route.ts",
+            "src/app/api/properties/[id]/route.ts"
+          ]
         }
       ]
     },

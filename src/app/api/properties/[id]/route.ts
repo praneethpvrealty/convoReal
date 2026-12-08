@@ -34,6 +34,7 @@ import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { Property } from '@/types';
+import { toRoomCount } from '@/lib/inventory/room-count';
 
 // GET /api/properties/[id]
 // Returns a single property with full relations (owner + interested_contacts)
@@ -342,11 +343,11 @@ export async function PUT(
     }
 
     if (bedrooms !== undefined) {
-      updateData.bedrooms = typeof bedrooms === 'number' ? bedrooms : null;
+      updateData.bedrooms = toRoomCount(bedrooms);
     }
 
     if (bathrooms !== undefined) {
-      updateData.bathrooms = typeof bathrooms === 'number' ? bathrooms : null;
+      updateData.bathrooms = toRoomCount(bathrooms);
     }
 
     if (area_sqft !== undefined) {
