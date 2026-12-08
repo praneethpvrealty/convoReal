@@ -6,6 +6,7 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -14,6 +15,7 @@ import {
 import { LoadErrorState } from '@/components/load-error';
 import { EmptyState } from '@/components/ui';
 import { useAuthStore } from '@/lib/auth-store';
+import { haptic } from '@/lib/haptics';
 import { fetchProject, fetchProjectUnits } from '@/lib/project-feed';
 import {
   listingsHeading,
@@ -21,9 +23,11 @@ import {
   type ProjectUnit,
 } from '@/lib/project-list';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { getShowcaseUrl } from '@/lib/welcome-message';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import type { Project } from '@shared/types';
 import { projectReraRegistrations } from '@shared/lib/projects/project-draft';
+import { buildProjectShareMessage } from '@shared/lib/projects/project-share';
 import {
   unitDetailParts,
   unitLabel,
@@ -50,33 +54,62 @@ export default function ProjectUnitsScreen() {
     await Promise.all([query.refetch(), project.refetch()]);
   });
 
+  async function shareProject() {
+    if (!project.data || !query.data) return;
+    haptic.tap();
+    const base = await getShowcaseUrl().catch(() => null);
+    const message = buildProjectShareMessage({
+      project: project.data,
+      units: query.data,
+      showcaseBaseUrl: base,
+    });
+    await Share.share({ message }).catch(() => undefined);
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen
         options={{
           headerShown: true,
           title: project.data?.name || name || 'Project',
-          headerRight: () =>
-            canWrite ? (
+          headerRight: () => (
+            <View style={styles.headerActions}>
               <Pressable
-                testID="project-edit"
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/project-new',
-                    params: { id },
-                  })
-                }
+                testID="project-share"
+                onPress={() => void shareProject()}
+                disabled={!project.data || !query.data}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Edit project"
+                accessibilityLabel="Share project and its listings"
               >
                 <Ionicons
-                  name="create-outline"
-                  size={24}
+                  name="share-social-outline"
+                  size={23}
                   color={colors.primary}
                 />
               </Pressable>
-            ) : null,
+              {canWrite ? (
+                <Pressable
+                  testID="project-edit"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(app)/project-new',
+                      params: { id },
+                    })
+                  }
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit project"
+                >
+                  <Ionicons
+                    name="create-outline"
+                    size={24}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              ) : null}
+            </View>
+          ),
         }}
       />
       {query.isPending ? (
@@ -291,6 +324,11 @@ function UnitRow({
 
 const styles = StyleSheet.create({
   list: { padding: spacing.lg, gap: spacing.sm, flexGrow: 1 },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
   heading: { gap: 2, marginTop: spacing.sm, marginBottom: spacing.sm },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   details: {

@@ -3769,6 +3769,25 @@
             "src/components/inventory/project-form-dialog.tsx",
             "supabase/migrations/20261208043000_project_rera_registrations.sql"
           ]
+        },
+        {
+          "id": "PRP-080",
+          "rule": "A project can be shared with its listings from the mobile project screen and from the web project card. One shared builder writes the message: the project's name, location and facts, every RERA number, up to six highlights, and the project's listings numbered with tower and unit (or title), price, rate, BHK and area, capped at twelve with a count of the rest. Only listings that are published and Available are named or counted, the same set the public project page shows, so a sold or unpublished listing is never shared; the price headline is drawn from those listings alone. The message ends with the link to the public /projects/[slug] page, built from the project's name and the account's showcase address, and the link is left out when no listing is public, since that page would not exist. Mobile hands the message to the OS share sheet; web uses the browser share sheet where there is one and otherwise copies the message.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-share.test.ts",
+              "case": "[PRP-080]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/projects-content.test.tsx",
+              "case": "[PRP-080]"
+            }
+          ],
+          "guards": [
+            "src/lib/projects/project-share.ts",
+            "mobile/app/(app)/project/[id].tsx",
+            "src/app/(dashboard)/inventory/projects-content.tsx"
+          ]
         }
       ]
     },

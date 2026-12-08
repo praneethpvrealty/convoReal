@@ -24,6 +24,10 @@ than a written entry. Newest first.
   Towers A–D). Find details online offers every number it finds as its own
   unverified suggestion. A project saved with one number keeps it as the first
   entry. Requires migration `20261208043000_project_rera_registrations.sql`.
+- **Share a whole project with its listings.** The project screen on the phone
+  has a Share button, and each project card on web has Share. It sends the
+  project's details, RERA numbers, highlights, its published available
+  listings with prices, and a link to the project's public page.
 - **Headings on the mobile project screen.** Project details sit under About
   this project with Overview and RERA headings, and the listings are headed
   Listings in this project with their count.

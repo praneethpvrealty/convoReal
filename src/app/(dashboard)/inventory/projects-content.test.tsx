@@ -105,4 +105,24 @@ describe('ProjectCard', () => {
     expect(screen.getByText('No units added yet')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
+
+  it('[PRP-080] offers Share on the card without opening the units', () => {
+    const onShare = vi.fn();
+    const onManageUnits = vi.fn();
+    render(
+      <ProjectCard
+        project={project()}
+        onEdit={vi.fn()}
+        onManageUnits={onManageUnits}
+        onShare={onShare}
+      />
+    );
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Share Purva Atmosphere and its listings',
+      })
+    );
+    expect(onShare).toHaveBeenCalledTimes(1);
+    expect(onManageUnits).not.toHaveBeenCalled();
+  });
 });
