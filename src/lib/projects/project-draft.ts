@@ -133,6 +133,23 @@ export function cleanReraRegistrations(
   return out;
 }
 
+export function withPrimaryReraNumber(
+  current: unknown,
+  value: unknown
+): ProjectReraRegistration[] {
+  const number = text(value, 80);
+  if (!number) return [];
+  const list = cleanReraRegistrations(current);
+  const at = list.findIndex(
+    (row) => row.number.toLowerCase() === number.toLowerCase()
+  );
+  if (at >= 0) {
+    return [list[at], ...list.filter((_, index) => index !== at)];
+  }
+  if (list.length === 0) return [{ number, covers: '' }];
+  return [{ ...list[0], number }, ...list.slice(1)];
+}
+
 export function withReraSuggestion(
   list: readonly ProjectReraRegistration[],
   found: ProjectReraRegistration
