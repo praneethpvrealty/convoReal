@@ -62,6 +62,42 @@ const UNITS = [
 ];
 
 describe('[PRP-080] sharing a project with its listings', () => {
+  it('keeps a confidential listing out of the listings, the pricing and the count', () => {
+    const units = [
+      ...UNITS,
+      {
+        title: 'Penthouse 4201',
+        price: 990000000,
+        area_sqft: 9000,
+        bedrooms: 5,
+        status: 'Available',
+        tower: 'Z',
+        unit_no: '4201',
+        is_published: true,
+        showcase_visibility: 'teaser',
+      },
+    ];
+    expect(shareableProjectUnits(units)).toHaveLength(2);
+    const message = buildProjectShareMessage({
+      project: PROJECT,
+      units,
+      showcaseBaseUrl: 'https://www.example.com/?ref=acc-1',
+    });
+    expect(message).toBe(
+      buildProjectShareMessage({
+        project: PROJECT,
+        units: UNITS,
+        showcaseBaseUrl: 'https://www.example.com/?ref=acc-1',
+      }).replace(
+        '\n\nPhotos and full details:',
+        '\n\n1 more listing is available on request.\n\nPhotos and full details:'
+      )
+    );
+    expect(message).not.toContain('4201');
+    expect(message).not.toContain('9,000');
+    expect(message).not.toContain('99');
+  });
+
   it('shares only listings that are published and available', () => {
     expect(shareableProjectUnits(UNITS).map((u) => u.title)).toEqual([
       '3 BHK Flat in Lakeshore Greens',

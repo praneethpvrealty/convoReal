@@ -193,7 +193,7 @@ export default function ProjectsContent() {
         supabase
           .from('properties')
           .select(
-            'title, price, area_sqft, bedrooms, status, unit_no, tower, is_published'
+            'title, price, area_sqft, bedrooms, status, unit_no, tower, is_published, showcase_visibility'
           )
           .eq('account_id', accountId)
           .eq('project_id', project.id)

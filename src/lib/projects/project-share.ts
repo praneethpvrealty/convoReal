@@ -19,6 +19,7 @@ export interface ProjectShareUnit {
   unit_no?: string | null;
   tower?: string | null;
   is_published?: boolean | null;
+  showcase_visibility?: string | null;
 }
 
 const MAX_SHARED_LISTINGS = 12;
@@ -40,8 +41,22 @@ export function shareableProjectUnits<T extends ProjectShareUnit>(
   units: readonly T[]
 ): T[] {
   return units.filter(
-    (unit) => unit.is_published === true && unit.status === 'Available'
+    (unit) =>
+      unit.is_published === true &&
+      unit.status === 'Available' &&
+      unit.showcase_visibility !== 'teaser'
   );
+}
+
+export function confidentialProjectUnitCount(
+  units: readonly ProjectShareUnit[]
+): number {
+  return units.filter(
+    (unit) =>
+      unit.is_published === true &&
+      unit.status === 'Available' &&
+      unit.showcase_visibility === 'teaser'
+  ).length;
 }
 
 export function projectPageUrl(
@@ -124,6 +139,13 @@ export function buildProjectShareMessage(input: {
     if (more > 0) lines.push(`+ ${more} more`);
     blocks.push(
       [`Available listings (${listed.length}):`, ...lines].join('\n')
+    );
+  }
+
+  const confidential = confidentialProjectUnitCount(input.units);
+  if (confidential > 0) {
+    blocks.push(
+      `${confidential} more ${confidential === 1 ? 'listing is' : 'listings are'} available on request.`
     );
   }
 

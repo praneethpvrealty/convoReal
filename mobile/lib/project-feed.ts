@@ -33,7 +33,7 @@ export async function fetchProjectUnits(
   const { data, error } = await supabase
     .from('properties')
     .select(
-      'id, title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published'
+      'id, title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
     )
     .eq('account_id', accountId)
     .eq('project_id', projectId)

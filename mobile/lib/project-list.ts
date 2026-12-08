@@ -15,6 +15,7 @@ export interface ProjectUnit {
   tower: string | null;
   floor_number: number | null;
   is_published: boolean | null;
+  showcase_visibility?: string | null;
 }
 
 export function withProjectStats(
