@@ -3744,6 +3744,50 @@
             "mobile/app/(app)/project/[id].tsx",
             "src/app/api/inventory/projects/[id]/route.ts"
           ]
+        },
+        {
+          "id": "PRP-079",
+          "rule": "A project holds any number of RERA registrations, up to 20, each a number and what it covers (a phase, block or towers), entered as a list on the web project form and the mobile project form alike and stored in projects.rera_registrations; rera_number always mirrors the first entry, and a project saved with only rera_number is read as one registration. Saving through PATCH /api/inventory/projects/[id] writes the list and rera_number together whichever of the two was sent. A request that sends only rera_number changes the first registration's number (or moves a number the list already holds to the front) and keeps every other registration and its covers text; only an empty rera_number clears the list. The online lookup reports every registration it finds; each one the form does not already hold is shown as an unverified suggestion with its own Use, and none is written by the lookup. The mobile project screen lists every registration under a heading marked not verified, and heads the project details and the project's listings with their own section headings, the listings heading giving their count.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-draft.test.ts",
+              "case": "[PRP-079]"
+            },
+            {
+              "file": "src/app/api/inventory/projects/[id]/route.test.ts",
+              "case": "[PRP-079]"
+            },
+            {
+              "file": "mobile/lib/project-list.test.ts",
+              "case": "[PRP-079]"
+            }
+          ],
+          "guards": [
+            "src/lib/projects/project-draft.ts",
+            "mobile/app/(app)/project-new.tsx",
+            "mobile/app/(app)/project/[id].tsx",
+            "src/components/inventory/project-form-dialog.tsx",
+            "supabase/migrations/20261208043000_project_rera_registrations.sql"
+          ]
+        },
+        {
+          "id": "PRP-080",
+          "rule": "A project can be shared with its listings from the mobile project screen and from the web project card. One shared builder writes the message: the project's name, location and facts, every RERA number, up to six highlights, and the project's listings numbered with tower and unit (or title), price, rate, BHK and area, capped at twelve with a count of the rest. Only listings that are published and Available are named or counted, the same set the public project page shows, so a sold or unpublished listing is never shared; the price headline is drawn from those listings alone. A listing marked confidential (showcase_visibility 'teaser') is never named and its price, area, tower and unit never enter the message or the headline; such listings are only counted in one closing line saying that many more are available on request. The message ends with the link to the public /projects/[slug] page, built from the project's name and the account's showcase address, and the link is left out when no listing is public, since that page would not exist. Mobile hands the message to the OS share sheet; web uses the browser share sheet where there is one and otherwise copies the message.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-share.test.ts",
+              "case": "[PRP-080]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/projects-content.test.tsx",
+              "case": "[PRP-080]"
+            }
+          ],
+          "guards": [
+            "src/lib/projects/project-share.ts",
+            "mobile/app/(app)/project/[id].tsx",
+            "src/app/(dashboard)/inventory/projects-content.tsx"
+          ]
         }
       ]
     },

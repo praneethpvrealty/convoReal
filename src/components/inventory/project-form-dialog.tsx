@@ -31,11 +31,16 @@ import {
   MAX_PROJECT_LIST,
   MAX_PROJECT_LIST_ENTRY,
   MAX_PROJECT_NAME,
+  MAX_PROJECT_RERA,
+  cleanReraRegistrations,
+  newReraSuggestions,
+  projectReraRegistrations,
   splitLines,
+  withReraSuggestion,
   type ProjectResearch,
 } from '@/lib/projects/project-draft';
 import { storagePublicUrl } from '@/lib/storage/url';
-import type { Project } from '@/types';
+import type { Project, ProjectReraRegistration } from '@/types';
 
 /** Same client-side downscale property photos get, duplicated rather
  *  than imported — property-form.tsx keeps its own private copy too,
@@ -90,7 +95,6 @@ interface ProjectForm {
   total_floors: string;
   towers: string;
   total_land_acres: string;
-  rera_number: string;
   clubhouse: string;
   highlights: string;
   description: string;
@@ -106,7 +110,6 @@ const BLANK: ProjectForm = {
   total_floors: '',
   towers: '',
   total_land_acres: '',
-  rera_number: '',
   clubhouse: '',
   highlights: '',
   description: '',
@@ -126,7 +129,6 @@ function toForm(project: Project | null): ProjectForm {
     towers: project.towers != null ? String(project.towers) : '',
     total_land_acres:
       project.total_land_acres != null ? String(project.total_land_acres) : '',
-    rera_number: project.rera_number ?? '',
     clubhouse: project.clubhouse ?? '',
     highlights: (project.highlights ?? []).join('\n'),
     description: project.description ?? '',
@@ -164,12 +166,15 @@ export function ProjectFormDialog({
   const [saving, setSaving] = useState(false);
   const [detailSources, setDetailSources] = useState<string[]>([]);
   const [researching, setResearching] = useState(false);
-  const [reraFound, setReraFound] = useState('');
+  const [registrations, setRegistrations] = useState<ProjectReraRegistration[]>(
+    []
+  );
+  const [reraFound, setReraFound] = useState<ProjectReraRegistration[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const latest = useRef({ form, amenities, detailSources });
+  const latest = useRef({ form, amenities, detailSources, registrations });
   useEffect(() => {
-    latest.current = { form, amenities, detailSources };
-  }, [form, amenities, detailSources]);
+    latest.current = { form, amenities, detailSources, registrations };
+  }, [form, amenities, detailSources, registrations]);
 
   // Reseed on open so a create never inherits the last edit's values.
   useEffect(() => {
@@ -179,12 +184,23 @@ export function ProjectFormDialog({
       setImages(project?.images ?? []);
       setAmenityInput('');
       setDetailSources(project?.detail_sources ?? []);
-      setReraFound('');
+      setRegistrations(project ? projectReraRegistrations(project) : []);
+      setReraFound([]);
     }
   }, [open, project]);
 
   const set = <K extends keyof ProjectForm>(key: K, value: ProjectForm[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
+
+  function setRegistration(
+    index: number,
+    key: keyof ProjectReraRegistration,
+    value: string
+  ) {
+    setRegistrations((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, [key]: value } : row))
+    );
+  }
 
   async function findOnline() {
     const name = form.name.trim();
@@ -224,6 +240,7 @@ export function ProjectFormDialog({
           amenities: now.amenities,
           highlights: splitLines(now.form.highlights, 10),
           detail_sources: now.detailSources,
+          rera_registrations: now.registrations,
         },
         research
       );
@@ -237,19 +254,13 @@ export function ProjectFormDialog({
         total_floors: draft.total_floors,
         towers: draft.towers,
         total_land_acres: draft.total_land_acres,
-        rera_number: draft.rera_number,
         clubhouse: draft.clubhouse,
         highlights: draft.highlights.join('\n'),
         description: draft.description,
       });
       setAmenities(draft.amenities);
       setDetailSources(draft.detail_sources);
-      setReraFound(
-        research.rera_number &&
-          research.rera_number !== now.form.rera_number.trim()
-          ? research.rera_number
-          : ''
-      );
+      setReraFound(newReraSuggestions(draft, research));
       if (filled.length > 0) {
         toast.success(
           `Filled from the web: ${filled.join(', ')}. Check each before saving.`
@@ -360,6 +371,7 @@ export function ProjectFormDialog({
 
     setSaving(true);
     try {
+      const savedRegistrations = cleanReraRegistrations(registrations);
       const payload = {
         name,
         builder: form.builder.trim() || null,
@@ -373,7 +385,8 @@ export function ProjectFormDialog({
           Number(form.total_land_acres) > 0
             ? Number(form.total_land_acres)
             : null,
-        rera_number: form.rera_number.trim() || null,
+        rera_number: savedRegistrations[0]?.number ?? null,
+        rera_registrations: savedRegistrations,
         clubhouse: form.clubhouse.trim() || null,
         highlights: splitLines(form.highlights, 10),
         detail_sources: detailSources,
@@ -625,35 +638,92 @@ export function ProjectFormDialog({
           </div>
 
           <div className="space-y-2">
-            <Label
-              htmlFor="project-rera"
-              className="text-slate-350 font-medium"
-            >
-              RERA number
-            </Label>
-            <Input
-              id="project-rera"
-              value={form.rera_number}
-              onChange={(e) => set('rera_number', e.target.value)}
-              placeholder="As printed on the RERA certificate"
-              className="border-slate-800 bg-slate-950 text-white"
-            />
-            {reraFound && (
-              <p className="flex flex-wrap items-center gap-2 text-[11px] text-amber-400">
-                Found online: {reraFound}. Not verified; check it on the RERA
-                portal.
+            <Label className="text-slate-350 font-medium">RERA numbers</Label>
+            <p className="text-[11px] text-slate-500">
+              One per phase or block, as printed on each RERA certificate.
+            </p>
+            {registrations.map((row, index) => (
+              <div key={index} className="flex items-center gap-2">
+                <Input
+                  aria-label={`RERA number ${index + 1}`}
+                  value={row.number}
+                  maxLength={80}
+                  onChange={(e) =>
+                    setRegistration(index, 'number', e.target.value)
+                  }
+                  placeholder="RERA number"
+                  className="border-slate-800 bg-slate-950 text-white"
+                />
+                <Input
+                  aria-label={`What RERA number ${index + 1} covers`}
+                  value={row.covers}
+                  maxLength={80}
+                  onChange={(e) =>
+                    setRegistration(index, 'covers', e.target.value)
+                  }
+                  placeholder="Covers, e.g. Phase 1"
+                  className="max-w-[40%] border-slate-800 bg-slate-950 text-white"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove RERA number ${index + 1}`}
+                  onClick={() =>
+                    setRegistrations((prev) =>
+                      prev.filter((_, i) => i !== index)
+                    )
+                  }
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            ))}
+            {registrations.length < MAX_PROJECT_RERA && (
+              <button
+                type="button"
+                onClick={() =>
+                  setRegistrations((prev) => [
+                    ...prev,
+                    { number: '', covers: '' },
+                  ])
+                }
+                className="text-primary cursor-pointer text-xs font-semibold hover:underline"
+              >
+                {registrations.length === 0
+                  ? 'Add a RERA number'
+                  : 'Add another RERA number'}
+              </button>
+            )}
+            {reraFound.map((found) => (
+              <p
+                key={found.number}
+                className="flex flex-wrap items-center gap-2 text-[11px] text-amber-400"
+              >
+                Found online: {found.number}
+                {found.covers ? ` (${found.covers})` : ''}. Not verified; check
+                it on the RERA portal.
                 <button
                   type="button"
                   onClick={() => {
-                    set('rera_number', reraFound);
-                    setReraFound('');
+                    const next = withReraSuggestion(registrations, found);
+                    if (!next) {
+                      toast.error(
+                        `A project holds up to ${MAX_PROJECT_RERA} RERA numbers. Remove one first.`
+                      );
+                      return;
+                    }
+                    setRegistrations(next);
+                    setReraFound((prev) =>
+                      prev.filter((r) => r.number !== found.number)
+                    );
                   }}
                   className="text-primary cursor-pointer font-semibold hover:underline"
                 >
                   Use
                 </button>
               </p>
-            )}
+            ))}
           </div>
 
           <div className="space-y-2">

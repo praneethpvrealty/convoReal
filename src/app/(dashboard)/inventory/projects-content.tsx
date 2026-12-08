@@ -11,7 +11,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Building2, Loader2, MapPin, Pencil, Plus, Layers } from 'lucide-react';
+import {
+  Building2,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  Layers,
+  Share2,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -25,16 +33,41 @@ import {
 } from '@/lib/inventory/project-pricing';
 import { ProjectFormDialog } from '@/components/inventory/project-form-dialog';
 import { ProjectUnitsDialog } from '@/components/inventory/project-units-dialog';
+import {
+  buildProjectShareMessage,
+  type ProjectShareUnit,
+} from '@/lib/projects/project-share';
+import { showcaseBaseUrl } from '@/lib/share-message-builder';
 import type { Project } from '@/types';
+
+export async function shareOrCopyText(
+  text: string,
+  nav: Pick<Navigator, 'clipboard'> & { share?: Navigator['share'] }
+): Promise<'shared' | 'cancelled' | 'copied'> {
+  if (nav.share) {
+    const outcome = await nav.share({ text }).then(
+      () => 'shared' as const,
+      (err: unknown) =>
+        err instanceof Error && err.name === 'AbortError'
+          ? ('cancelled' as const)
+          : ('failed' as const)
+    );
+    if (outcome !== 'failed') return outcome;
+  }
+  await nav.clipboard.writeText(text);
+  return 'copied';
+}
 
 export function ProjectCard({
   project,
   onEdit,
   onManageUnits,
+  onShare,
 }: {
   project: ProjectWithStats;
   onEdit: () => void;
   onManageUnits: () => void;
+  onShare?: () => void;
 }) {
   const where = [project.sublocality, project.city].filter(Boolean).join(', ');
   const rate = projectRateHeadline(project.stats);
@@ -127,6 +160,18 @@ export function ProjectCard({
           <Pencil className="mr-1 size-3.5" />
           Edit
         </Button>
+        {onShare && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onShare}
+            aria-label={`Share ${project.name} and its listings`}
+            className="pointer-events-auto h-8 cursor-pointer border-slate-700 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            <Share2 className="mr-1 size-3.5" />
+            Share
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -158,6 +203,45 @@ export default function ProjectsContent() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function shareProject(project: Project) {
+    if (!accountId) return;
+    try {
+      const [units, settings] = await Promise.all([
+        supabase
+          .from('properties')
+          .select(
+            'title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
+          )
+          .eq('account_id', accountId)
+          .eq('project_id', project.id)
+          .order('tower', { ascending: true, nullsFirst: true })
+          .order('floor_number', { ascending: true, nullsFirst: true })
+          .order('unit_no', { ascending: true, nullsFirst: true }),
+        supabase
+          .from('showcase_settings')
+          .select('subdomain')
+          .eq('account_id', accountId)
+          .maybeSingle(),
+      ]);
+      if (units.error) throw units.error;
+      const text = buildProjectShareMessage({
+        project,
+        units: (units.data ?? []) as ProjectShareUnit[],
+        showcaseBaseUrl: showcaseBaseUrl(
+          window.location.origin,
+          settings.data?.subdomain ?? null,
+          accountId
+        ),
+      });
+      if ((await shareOrCopyText(text, navigator)) === 'copied') {
+        toast.success('Project details copied. Paste them into a chat.');
+      }
+    } catch (err) {
+      console.error('Project share failed:', err);
+      toast.error('Could not prepare the project to share');
+    }
+  }
 
   if (loading) {
     return (
@@ -209,6 +293,7 @@ export default function ProjectsContent() {
                 setFormOpen(true);
               }}
               onManageUnits={() => setUnitsFor(p)}
+              onShare={() => void shareProject(p)}
             />
           ))}
         </div>

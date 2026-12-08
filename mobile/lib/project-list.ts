@@ -14,6 +14,8 @@ export interface ProjectUnit {
   unit_no: string | null;
   tower: string | null;
   floor_number: number | null;
+  is_published: boolean | null;
+  showcase_visibility?: string | null;
 }
 
 export function withProjectStats(
@@ -70,14 +72,8 @@ export function projectLinkMessage(
   return previousName ? `Removed from ${previousName}` : 'Removed from project';
 }
 
-export function projectFacts(project: Project): string[] {
-  return [
-    project.builder ? `By ${project.builder}` : '',
-    project.total_units ? `${project.total_units} units` : '',
-    project.towers
-      ? `${project.towers} tower${project.towers === 1 ? '' : 's'}`
-      : '',
-    project.total_floors ? `${project.total_floors} floors` : '',
-    project.total_land_acres ? `${project.total_land_acres} acres` : '',
-  ].filter(Boolean);
+export { projectFacts } from '@shared/lib/projects/project-share';
+
+export function listingsHeading(count: number): string {
+  return `Listings in this project (${count})`;
 }

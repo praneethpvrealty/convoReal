@@ -1,0 +1,159 @@
+import type { Project } from '@/types';
+import {
+  projectBhkRange,
+  projectPriceHeadline,
+  projectRateHeadline,
+  unitDetailParts,
+  unitLabel,
+  unitStatsFromProperties,
+} from '../inventory/project-pricing';
+import { slugifyProject } from '../inventory/project-slug';
+import { projectReraRegistrations } from './project-draft';
+
+export interface ProjectShareUnit {
+  title?: string | null;
+  price?: number | null;
+  area_sqft?: number | null;
+  bedrooms?: number | null;
+  status?: string | null;
+  unit_no?: string | null;
+  tower?: string | null;
+  is_published?: boolean | null;
+  showcase_visibility?: string | null;
+}
+
+const MAX_SHARED_LISTINGS = 12;
+const MAX_SHARED_HIGHLIGHTS = 6;
+
+export function projectFacts(project: Project): string[] {
+  return [
+    project.builder ? `By ${project.builder}` : '',
+    project.total_units ? `${project.total_units} units` : '',
+    project.towers
+      ? `${project.towers} tower${project.towers === 1 ? '' : 's'}`
+      : '',
+    project.total_floors ? `${project.total_floors} floors` : '',
+    project.total_land_acres ? `${project.total_land_acres} acres` : '',
+  ].filter(Boolean);
+}
+
+export function shareableProjectUnits<T extends ProjectShareUnit>(
+  units: readonly T[]
+): T[] {
+  return units.filter(
+    (unit) =>
+      unit.is_published === true &&
+      unit.status === 'Available' &&
+      unit.showcase_visibility !== 'teaser'
+  );
+}
+
+export function confidentialProjectUnitCount(
+  units: readonly ProjectShareUnit[]
+): number {
+  return units.filter(
+    (unit) =>
+      unit.is_published === true &&
+      unit.status === 'Available' &&
+      unit.showcase_visibility === 'teaser'
+  ).length;
+}
+
+export function projectPageUrl(
+  showcaseBaseUrl: string,
+  projectName: string
+): string {
+  const slug = slugifyProject(projectName);
+  if (!slug) return '';
+  const url = new URL(showcaseBaseUrl);
+  url.pathname = `/projects/${slug}`;
+  return url.toString();
+}
+
+function sqft(area: number | null | undefined): string {
+  const n = Number(area);
+  return n > 0 && isFinite(n)
+    ? `${Math.round(n).toLocaleString('en-IN')} sq ft`
+    : '';
+}
+
+export function buildProjectShareMessage(input: {
+  project: Project;
+  units: readonly ProjectShareUnit[];
+  showcaseBaseUrl?: string | null;
+}): string {
+  const { project } = input;
+  const listed = shareableProjectUnits(input.units);
+  const stats = unitStatsFromProperties(project.id, listed);
+  const where = [project.sublocality, project.city].filter(Boolean).join(', ');
+  const blocks: string[] = [];
+
+  const head = [`*${project.name}*`];
+  if (where) head.push(where);
+  const facts = projectFacts(project).join(' · ');
+  if (facts) head.push(facts);
+  if (listed.length > 0) {
+    const pricing = [
+      projectPriceHeadline(stats),
+      projectRateHeadline(stats),
+      projectBhkRange(stats),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (pricing) head.push(pricing);
+  }
+  blocks.push(head.join('\n'));
+
+  const registrations = projectReraRegistrations(project);
+  if (registrations.length > 0) {
+    blocks.push(
+      [
+        registrations.length > 1 ? 'RERA numbers:' : 'RERA number:',
+        ...registrations.map((r) =>
+          r.covers ? `• ${r.covers}: ${r.number}` : `• ${r.number}`
+        ),
+      ].join('\n')
+    );
+  }
+
+  const highlights = (project.highlights ?? []).slice(0, MAX_SHARED_HIGHLIGHTS);
+  if (highlights.length > 0) {
+    blocks.push(
+      ['Highlights:', ...highlights.map((item) => `• ${item}`)].join('\n')
+    );
+  }
+
+  if (listed.length > 0) {
+    const shown = listed.slice(0, MAX_SHARED_LISTINGS);
+    const lines = shown.map((unit, index) => {
+      const name = unitLabel(unit) || unit.title || 'Listing';
+      const details = [
+        ...unitDetailParts({ ...unit, status: null }),
+        sqft(unit.area_sqft),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return `${index + 1}. ${name}${details ? ` — ${details}` : ''}`;
+    });
+    const more = listed.length - shown.length;
+    if (more > 0) lines.push(`+ ${more} more`);
+    blocks.push(
+      [`Available listings (${listed.length}):`, ...lines].join('\n')
+    );
+  }
+
+  const confidential = confidentialProjectUnitCount(input.units);
+  if (confidential > 0) {
+    blocks.push(
+      `${confidential} more ${confidential === 1 ? 'listing is' : 'listings are'} available on request.`
+    );
+  }
+
+  const link =
+    listed.length > 0 && input.showcaseBaseUrl
+      ? projectPageUrl(input.showcaseBaseUrl, project.name)
+      : '';
+  if (link) blocks.push(`Photos and full details:\n${link}`);
+
+  return blocks.join('\n\n');
+}
