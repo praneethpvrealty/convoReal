@@ -31,6 +31,7 @@ import { burnCredits } from '@/lib/credits/burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { recordRequirementResponse } from '@/lib/requirements/respond';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import { toRoomCount } from '@/lib/inventory/room-count';
 
 /** Download a submitted brochure from our own storage. Bounded and
  *  non-fatal: a missing or oversized object degrades to the text-only
@@ -249,8 +250,8 @@ export async function processListingVerification(
         location,
         type: draft.type || 'Others',
         status: 'Pending Review',
-        bedrooms: draft.bedrooms,
-        bathrooms: draft.bathrooms,
+        bedrooms: toRoomCount(draft.bedrooms),
+        bathrooms: toRoomCount(draft.bathrooms),
         area_sqft: draft.area_sqft,
         sublocality: draft.sublocality,
         city: draft.city || 'Bangalore',

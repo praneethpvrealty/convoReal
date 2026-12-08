@@ -11,6 +11,7 @@ import {
 
 import {
   filterProjects,
+  listingsHeading,
   projectFacts,
   projectLinkMessage,
   projectMenuLabel,
@@ -138,5 +139,11 @@ describe('[PRP-077] project details on the mobile units screen', () => {
       )
     ).toEqual(['By Sattva', '480 units', '1 tower', '24 floors', '9.5 acres']);
     expect(projectFacts(project({ builder: null }))).toEqual([]);
+  });
+});
+
+describe('[PRP-079] headings on the mobile project screen', () => {
+  it('heads the listings with how many the project holds', () => {
+    expect(listingsHeading(3)).toBe('Listings in this project (3)');
   });
 });

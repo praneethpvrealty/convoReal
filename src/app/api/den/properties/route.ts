@@ -16,6 +16,7 @@ import { NextResponse } from 'next/server';
 import { UserFacingError } from '@/lib/auth/account';
 import { withDenAuth, denAdmin } from '@/lib/den/auth';
 import { DEN_PROPERTY_SELECT } from '@/lib/den/properties';
+import { toRoomCount } from '@/lib/inventory/room-count';
 import {
   PROPERTY_TYPE_VALUES,
   normalizePropertyType,
@@ -142,8 +143,8 @@ export const POST = withDenAuth(async (ctx, req) => {
       maintenance: numbers.maintenance,
       advance: numbers.advance,
       gst: numbers.gst,
-      bedrooms: numbers.bedrooms,
-      bathrooms: numbers.bathrooms,
+      bedrooms: toRoomCount(numbers.bedrooms),
+      bathrooms: toRoomCount(numbers.bathrooms),
       area_sqft: numbers.area_sqft,
       land_area: numbers.land_area,
       sublocality:

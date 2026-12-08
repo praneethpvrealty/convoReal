@@ -23,14 +23,17 @@ import { haptic } from '@/lib/haptics';
 import { fetchProject } from '@/lib/project-feed';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
-import type { Project } from '@shared/types';
+import type { Project, ProjectReraRegistration } from '@shared/types';
 import {
   applyProjectResearch,
   projectDraftFromListing,
   projectDraftPayload,
+  MAX_PROJECT_RERA,
   changedProjectFields,
+  newReraSuggestions,
   splitLines,
   toProjectDraft,
+  withReraSuggestion,
   type ProjectDraft,
   type ProjectResearch,
 } from '@shared/lib/projects/project-draft';
@@ -111,7 +114,7 @@ function ProjectForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filled, setFilled] = useState<string[] | null>(null);
-  const [reraFound, setReraFound] = useState('');
+  const [reraFound, setReraFound] = useState<ProjectReraRegistration[]>([]);
   const latest = useRef({ draft, amenitiesText, highlightsText });
   useEffect(() => {
     latest.current = { draft, amenitiesText, highlightsText };
@@ -119,6 +122,19 @@ function ProjectForm({
 
   function set<K extends keyof ProjectDraft>(key: K, value: ProjectDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  function setRegistration(
+    index: number,
+    key: keyof ProjectReraRegistration,
+    value: string
+  ) {
+    set(
+      'rera_registrations',
+      draft.rera_registrations.map((row, i) =>
+        i === index ? { ...row, [key]: value } : row
+      )
+    );
   }
 
   function withLists(
@@ -167,11 +183,7 @@ function ProjectForm({
       setAmenitiesText(result.draft.amenities.join('\n'));
       setHighlightsText(result.draft.highlights.join('\n'));
       setFilled(result.filled);
-      setReraFound(
-        data.rera_number && data.rera_number !== now.draft.rera_number.trim()
-          ? data.rera_number
-          : ''
-      );
+      setReraFound(newReraSuggestions(result.draft, data));
       haptic.success();
     } catch (e) {
       haptic.warn();
@@ -344,45 +356,67 @@ function ProjectForm({
           onChangeText={(v) => set('builder', v)}
         />
 
-        <TextField
-          label="RERA number"
-          autoCapitalize="characters"
-          value={draft.rera_number}
-          onChangeText={(v) => set('rera_number', v)}
-        />
-        {reraFound ? (
-          <View
-            style={[
-              styles.suggestion,
-              {
-                borderColor: colors.warning,
-                backgroundColor: colors.warningSoft,
-              },
-            ]}
+        <View style={{ gap: spacing.sm }}>
+          <Text
+            style={{ color: colors.text, fontFamily: f.semibold, fontSize: 13 }}
           >
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text
-                style={{
-                  color: colors.text,
-                  fontFamily: f.semibold,
-                  fontSize: 13,
-                }}
+            RERA numbers
+          </Text>
+          <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+            One per phase or block, as printed on each RERA certificate.
+          </Text>
+          {draft.rera_registrations.map((row, index) => (
+            <View
+              key={index}
+              style={[styles.registration, { borderColor: colors.glassBorder }]}
+            >
+              <View style={{ flex: 1, gap: spacing.sm }}>
+                <TextField
+                  testID={`project-rera-${index}`}
+                  label={`RERA number ${index + 1}`}
+                  autoCapitalize="characters"
+                  maxLength={80}
+                  value={row.number}
+                  onChangeText={(v) => setRegistration(index, 'number', v)}
+                />
+                <TextField
+                  label="Covers"
+                  placeholder="e.g. Phase 1 or Towers A–D"
+                  maxLength={80}
+                  value={row.covers}
+                  onChangeText={(v) => setRegistration(index, 'covers', v)}
+                />
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove RERA number ${index + 1}`}
+                hitSlop={8}
+                onPress={() =>
+                  set(
+                    'rera_registrations',
+                    draft.rera_registrations.filter((_, i) => i !== index)
+                  )
+                }
               >
-                Found online: {reraFound}
-              </Text>
-              <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                Not verified. Check it on the RERA portal before using it.
-              </Text>
+                <Ionicons
+                  name="close-circle"
+                  size={22}
+                  color={colors.textFaint}
+                />
+              </Pressable>
             </View>
+          ))}
+          {draft.rera_registrations.length < MAX_PROJECT_RERA ? (
             <Pressable
-              testID="project-use-rera"
+              testID="project-add-rera"
               accessibilityRole="button"
-              accessibilityLabel="Use this RERA number"
               hitSlop={8}
               onPress={() => {
                 haptic.tap();
-                set('rera_number', reraFound);
-                setReraFound('');
+                set('rera_registrations', [
+                  ...draft.rera_registrations,
+                  { number: '', covers: '' },
+                ]);
               }}
             >
               <Text
@@ -392,11 +426,74 @@ function ProjectForm({
                   fontSize: 13,
                 }}
               >
-                Use
+                {draft.rera_registrations.length === 0
+                  ? '+ Add a RERA number'
+                  : '+ Add another RERA number'}
               </Text>
             </Pressable>
-          </View>
-        ) : null}
+          ) : null}
+          {reraFound.map((found) => (
+            <View
+              key={found.number}
+              style={[
+                styles.suggestion,
+                {
+                  borderColor: colors.warning,
+                  backgroundColor: colors.warningSoft,
+                },
+              ]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: f.semibold,
+                    fontSize: 13,
+                  }}
+                >
+                  Found online: {found.number}
+                  {found.covers ? ` (${found.covers})` : ''}
+                </Text>
+                <Text style={{ color: colors.textMuted, fontSize: 12 }}>
+                  Not verified. Check it on the RERA portal before using it.
+                </Text>
+              </View>
+              <Pressable
+                testID="project-use-rera"
+                accessibilityRole="button"
+                accessibilityLabel={`Use RERA number ${found.number}`}
+                hitSlop={8}
+                onPress={() => {
+                  haptic.tap();
+                  const next = withReraSuggestion(
+                    draft.rera_registrations,
+                    found
+                  );
+                  if (!next) {
+                    setError(
+                      `A project holds up to ${MAX_PROJECT_RERA} RERA numbers. Remove one first.`
+                    );
+                    return;
+                  }
+                  set('rera_registrations', next);
+                  setReraFound((prev) =>
+                    prev.filter((r) => r.number !== found.number)
+                  );
+                }}
+              >
+                <Text
+                  style={{
+                    color: colors.primary,
+                    fontFamily: f.bold,
+                    fontSize: 13,
+                  }}
+                >
+                  Use
+                </Text>
+              </Pressable>
+            </View>
+          ))}
+        </View>
 
         <View style={styles.pair}>
           <View style={{ flex: 1 }}>
@@ -496,6 +593,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
+  },
+  registration: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+    padding: spacing.md,
   },
   suggestion: {
     flexDirection: 'row',

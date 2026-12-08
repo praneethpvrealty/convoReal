@@ -17,6 +17,21 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 8 December 2026
+
+- **Several RERA numbers on one project.** A project's form, on web and on the
+  phone, now takes a list of RERA numbers, each with what it covers (Phase 1,
+  Towers A–D). Find details online offers every number it finds as its own
+  unverified suggestion. A project saved with one number keeps it as the first
+  entry. Requires migration `20261208043000_project_rera_registrations.sql`.
+- **Share a whole project with its listings.** The project screen on the phone
+  has a Share button, and each project card on web has Share. It sends the
+  project's details, RERA numbers, highlights, its published available
+  listings with prices, and a link to the project's public page.
+- **Headings on the mobile project screen.** Project details sit under About
+  this project with Overview and RERA headings, and the listings are headed
+  Listings in this project with their count.
+
 #### 7 December 2026
 
 - **Projects on the mobile app.** The Properties screen has a new Projects

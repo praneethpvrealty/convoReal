@@ -23,7 +23,7 @@ Return a JSON object with exactly these keys:
 - total_floors: floors in the tallest tower
 - towers: number of towers or blocks
 - total_land_acres: total land area of the project in acres
-- rera_number: the RERA registration number exactly as published
+- rera_registrations: every RERA registration the project holds, one per phase or block, as a list of {"number": the registration number exactly as published, "covers": the phase, block or towers it covers, or ""}
 - clubhouse: one sentence on the clubhouse (size and what it holds)
 - amenities: list of amenities, each a short phrase
 - highlights: up to 8 short selling points (location, open space, connectivity)
