@@ -40,6 +40,24 @@ import {
 import { showcaseBaseUrl } from '@/lib/share-message-builder';
 import type { Project } from '@/types';
 
+export async function shareOrCopyText(
+  text: string,
+  nav: Pick<Navigator, 'clipboard'> & { share?: Navigator['share'] }
+): Promise<'shared' | 'cancelled' | 'copied'> {
+  if (nav.share) {
+    const outcome = await nav.share({ text }).then(
+      () => 'shared' as const,
+      (err: unknown) =>
+        err instanceof Error && err.name === 'AbortError'
+          ? ('cancelled' as const)
+          : ('failed' as const)
+    );
+    if (outcome !== 'failed') return outcome;
+  }
+  await nav.clipboard.writeText(text);
+  return 'copied';
+}
+
 export function ProjectCard({
   project,
   onEdit,
@@ -193,11 +211,12 @@ export default function ProjectsContent() {
         supabase
           .from('properties')
           .select(
-            'title, price, area_sqft, bedrooms, status, unit_no, tower, is_published, showcase_visibility'
+            'title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
           )
           .eq('account_id', accountId)
           .eq('project_id', project.id)
           .order('tower', { ascending: true, nullsFirst: true })
+          .order('floor_number', { ascending: true, nullsFirst: true })
           .order('unit_no', { ascending: true, nullsFirst: true }),
         supabase
           .from('showcase_settings')
@@ -215,12 +234,9 @@ export default function ProjectsContent() {
           accountId
         ),
       });
-      if (navigator.share) {
-        await navigator.share({ text }).catch(() => undefined);
-        return;
+      if ((await shareOrCopyText(text, navigator)) === 'copied') {
+        toast.success('Project details copied. Paste them into a chat.');
       }
-      await navigator.clipboard.writeText(text);
-      toast.success('Project details copied. Paste them into a chat.');
     } catch (err) {
       console.error('Project share failed:', err);
       toast.error('Could not prepare the project to share');

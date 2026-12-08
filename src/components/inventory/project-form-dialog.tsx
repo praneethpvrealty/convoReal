@@ -36,6 +36,7 @@ import {
   newReraSuggestions,
   projectReraRegistrations,
   splitLines,
+  withReraSuggestion,
   type ProjectResearch,
 } from '@/lib/projects/project-draft';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -705,9 +706,14 @@ export function ProjectFormDialog({
                 <button
                   type="button"
                   onClick={() => {
-                    setRegistrations((prev) =>
-                      cleanReraRegistrations([...prev, found])
-                    );
+                    const next = withReraSuggestion(registrations, found);
+                    if (!next) {
+                      toast.error(
+                        `A project holds up to ${MAX_PROJECT_RERA} RERA numbers. Remove one first.`
+                      );
+                      return;
+                    }
+                    setRegistrations(next);
                     setReraFound((prev) =>
                       prev.filter((r) => r.number !== found.number)
                     );

@@ -30,10 +30,10 @@ import {
   projectDraftPayload,
   MAX_PROJECT_RERA,
   changedProjectFields,
-  cleanReraRegistrations,
   newReraSuggestions,
   splitLines,
   toProjectDraft,
+  withReraSuggestion,
   type ProjectDraft,
   type ProjectResearch,
 } from '@shared/lib/projects/project-draft';
@@ -465,10 +465,17 @@ function ProjectForm({
                 hitSlop={8}
                 onPress={() => {
                   haptic.tap();
-                  set(
-                    'rera_registrations',
-                    cleanReraRegistrations([...draft.rera_registrations, found])
+                  const next = withReraSuggestion(
+                    draft.rera_registrations,
+                    found
                   );
+                  if (!next) {
+                    setError(
+                      `A project holds up to ${MAX_PROJECT_RERA} RERA numbers. Remove one first.`
+                    );
+                    return;
+                  }
+                  set('rera_registrations', next);
                   setReraFound((prev) =>
                     prev.filter((r) => r.number !== found.number)
                   );

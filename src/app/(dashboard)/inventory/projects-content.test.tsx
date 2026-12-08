@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ProjectWithStats } from '@/lib/inventory/projects';
-import { ProjectCard } from './projects-content';
+import { ProjectCard, shareOrCopyText } from './projects-content';
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ accountId: 'a' }) }));
@@ -124,5 +124,39 @@ describe('ProjectCard', () => {
     );
     expect(onShare).toHaveBeenCalledTimes(1);
     expect(onManageUnits).not.toHaveBeenCalled();
+  });
+
+  it('[PRP-080] copies the message when the browser share fails, but not when it is cancelled', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const clipboard = { writeText } as unknown as Clipboard;
+    const refused = Object.assign(new Error('no activation'), {
+      name: 'NotAllowedError',
+    });
+    expect(
+      await shareOrCopyText('msg', {
+        clipboard,
+        share: vi.fn().mockRejectedValue(refused),
+      })
+    ).toBe('copied');
+    expect(writeText).toHaveBeenCalledWith('msg');
+
+    writeText.mockClear();
+    const cancelled = Object.assign(new Error('cancelled'), {
+      name: 'AbortError',
+    });
+    expect(
+      await shareOrCopyText('msg', {
+        clipboard,
+        share: vi.fn().mockRejectedValue(cancelled),
+      })
+    ).toBe('cancelled');
+    expect(
+      await shareOrCopyText('msg', {
+        clipboard,
+        share: vi.fn().mockResolvedValue(undefined),
+      })
+    ).toBe('shared');
+    expect(writeText).not.toHaveBeenCalled();
+    expect(await shareOrCopyText('msg', { clipboard })).toBe('copied');
   });
 });

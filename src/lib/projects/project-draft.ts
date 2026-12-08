@@ -133,6 +133,20 @@ export function cleanReraRegistrations(
   return out;
 }
 
+export function withReraSuggestion(
+  list: readonly ProjectReraRegistration[],
+  found: ProjectReraRegistration
+): ProjectReraRegistration[] | null {
+  const blank = list.findIndex(
+    (row) => !row.number.trim() && !row.covers.trim()
+  );
+  if (blank >= 0) {
+    return list.map((row, index) => (index === blank ? { ...found } : row));
+  }
+  if (list.length >= MAX_PROJECT_RERA) return null;
+  return [...list, { ...found }];
+}
+
 export function projectReraRegistrations(project: {
   rera_number?: string | null;
   rera_registrations?: ProjectReraRegistration[] | null;

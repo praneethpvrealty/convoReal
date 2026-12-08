@@ -13,6 +13,8 @@ import {
   toProjectDraft,
   toProjectResearch,
   type ProjectResearch,
+  MAX_PROJECT_RERA,
+  withReraSuggestion,
 } from './project-draft';
 
 const RESEARCH: ProjectResearch = {
@@ -396,5 +398,39 @@ describe('[PRP-079] a project with several RERA registrations', () => {
     expect(
       toProjectResearch({ rera_number: 'PRM/KA/7' })?.rera_registrations
     ).toEqual([{ number: 'PRM/KA/7', covers: '' }]);
+  });
+});
+
+describe('[PRP-079] using a RERA number found online', () => {
+  const found = { number: 'PRM/KA/RERA/9', covers: 'Phase 3' };
+
+  it('keeps a row that so far only says what it covers', () => {
+    expect(
+      withReraSuggestion(
+        [
+          { number: 'A1', covers: '' },
+          { number: '', covers: 'Phase 2' },
+        ],
+        found
+      )
+    ).toEqual([
+      { number: 'A1', covers: '' },
+      { number: '', covers: 'Phase 2' },
+      found,
+    ]);
+  });
+
+  it('fills an empty row before adding one', () => {
+    expect(withReraSuggestion([{ number: '', covers: '' }], found)).toEqual([
+      found,
+    ]);
+  });
+
+  it('refuses when the list is full', () => {
+    const full = Array.from({ length: MAX_PROJECT_RERA }, (_, i) => ({
+      number: `N${i}`,
+      covers: '',
+    }));
+    expect(withReraSuggestion(full, found)).toBeNull();
   });
 });
