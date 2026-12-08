@@ -1,4 +1,7 @@
+import { hasUnitFloor } from './property-options';
+
 export interface FloorFields {
+  type?: string | null;
   floor_number?: number | null;
   total_floors?: number | null;
 }
@@ -20,6 +23,7 @@ function ordinal(n: number): string {
 
 export function floorLabel(p: FloorFields): string | null {
   const floor = p.floor_number;
+  if (!p.type || !hasUnitFloor(p.type)) return null;
   if (floor == null || !Number.isInteger(floor)) return null;
   const level =
     floor === 0
@@ -30,5 +34,7 @@ export function floorLabel(p: FloorFields): string | null {
           : `Basement ${-floor}`
         : `${ordinal(floor)} floor`;
   const total = p.total_floors;
-  return total && total > 0 && floor <= total ? `${level} of ${total}` : level;
+  return total && total > 0 && floor >= 0 && floor <= total
+    ? `${level} of ${total}`
+    : level;
 }

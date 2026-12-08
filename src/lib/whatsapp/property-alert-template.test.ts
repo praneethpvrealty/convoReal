@@ -129,6 +129,7 @@ describe('buildPropertyAlertParams', () => {
     const [, , , specs] = buildPropertyAlertParams(
       null,
       prop({
+        type: 'Flat/ Apartment',
         price: 21500000,
         bedrooms: 3,
         area_sqft: 1641,

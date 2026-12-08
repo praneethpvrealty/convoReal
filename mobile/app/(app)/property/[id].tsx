@@ -303,7 +303,11 @@ export default function PropertyDetailScreen() {
       ? {
           icon: 'business-outline' as const,
           label: 'Floor',
-          value: floorLabel({ floor_number: property.floor_number }) ?? '',
+          value:
+            floorLabel({
+              type: propertyType,
+              floor_number: property.floor_number,
+            }) ?? '',
         }
       : null,
     hasTotalFloors(propertyType) && property.total_floors

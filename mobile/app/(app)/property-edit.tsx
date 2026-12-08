@@ -581,6 +581,14 @@ function EditForm({ property }: { property: Property }) {
       showError(invalid);
       return;
     }
+    if (
+      showFloorNumber &&
+      floorNumber.trim() !== '' &&
+      floorNumberValue(floorNumber) === null
+    ) {
+      showError('Floor must be a whole number (0 = Ground, -1 = Basement)');
+      return;
+    }
     if (photosBusy) return;
     setSaving(true);
     setError(null);
