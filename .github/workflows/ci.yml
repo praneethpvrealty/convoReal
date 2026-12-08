@@ -88,6 +88,7 @@ jobs:
               - 'src/lib/inventory/recent-share.ts'
               - 'src/lib/inventory/edit-version.ts'
               - 'src/lib/inventory/project-pricing.ts'
+              - 'src/lib/inventory/floor-label.ts'
               - 'src/lib/projects/project-draft.ts'
               - 'src/lib/market/city.ts'
               - 'src/lib/market/valuation.ts'

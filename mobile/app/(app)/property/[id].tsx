@@ -84,6 +84,7 @@ import {
   hasBedsBaths,
   hasCommercialBuildingFields,
   hasTotalFloors,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
 } from '@/lib/property-options';
@@ -91,6 +92,7 @@ import { PropertyDocuments } from '@/components/property-documents';
 import { ENV } from '@/lib/env';
 import { propertyShareUrl } from '@/lib/property-share-link';
 import { fetchShowcaseSubdomain } from '@/lib/showcase-settings';
+import { floorLabel } from '@shared/lib/inventory/floor-label';
 import { markInternalView } from '@shared/lib/pulse/internal-view';
 import { isListedOnShowcase } from '@shared/lib/showcase/listed-statuses';
 import { useAuthStore } from '@/lib/auth-store';
@@ -295,6 +297,13 @@ export default function PropertyDetailScreen() {
           icon: 'water-outline' as const,
           label: 'Bathrooms',
           value: String(property.bathrooms),
+        }
+      : null,
+    hasUnitFloor(propertyType) && property.floor_number != null
+      ? {
+          icon: 'business-outline' as const,
+          label: 'Floor',
+          value: floorLabel({ floor_number: property.floor_number }) ?? '',
         }
       : null,
     hasTotalFloors(propertyType) && property.total_floors
