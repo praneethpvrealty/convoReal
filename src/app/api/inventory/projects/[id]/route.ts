@@ -50,8 +50,13 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     if ('error' in result) {
       return NextResponse.json({ error: result.error }, { status: 400 });
     }
+    const reraSent = 'rera_number' in body || 'rera_registrations' in body;
     const changes = Object.fromEntries(
-      Object.entries(result.payload).filter(([key]) => key in body)
+      Object.entries(result.payload).filter(([key]) =>
+        key === 'rera_number' || key === 'rera_registrations'
+          ? reraSent
+          : key in body
+      )
     );
     if (Object.keys(changes).length === 0) {
       return NextResponse.json(

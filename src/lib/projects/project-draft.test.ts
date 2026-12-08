@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyProjectResearch,
+  cleanReraRegistrations,
+  newReraSuggestions,
+  projectReraRegistrations,
   BLANK_PROJECT_DRAFT,
   parseProjectResearch,
   projectDraftFromListing,
@@ -20,6 +23,10 @@ const RESEARCH: ProjectResearch = {
   towers: 6,
   total_land_acres: 9.5,
   rera_number: 'PRM/KA/RERA/1251/308/PR/000000/000001',
+  rera_registrations: [
+    { number: 'PRM/KA/RERA/1251/308/PR/000000/000001', covers: 'Phase 1' },
+    { number: 'PRM/KA/RERA/1251/308/PR/000000/000002', covers: 'Phase 2' },
+  ],
   clubhouse: 'A 30,000 sq ft clubhouse with a gym and pool.',
   description: 'Six towers beside the lake.',
   amenities: ['Swimming Pool', 'Gymnasium'],
@@ -84,7 +91,7 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
       { ...BLANK_PROJECT_DRAFT, name: 'Lakeshore Greens' },
       RESEARCH
     );
-    expect(draft.rera_number).toBe('');
+    expect(draft.rera_registrations).toEqual([]);
     expect(filled).not.toContain('RERA number');
   });
 
@@ -148,7 +155,7 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
       total_units: '480',
       towers: '0',
       total_land_acres: '9.5',
-      rera_number: ' PRM/KA/1 ',
+      rera_registrations: [{ number: ' PRM/KA/1 ', covers: '' }],
       amenities: ['Pool', 'pool'],
     });
     expect(result).toEqual({
@@ -163,6 +170,7 @@ describe('[PRP-077] a project drafted from a listing and filled from the web', (
         towers: null,
         total_land_acres: 9.5,
         rera_number: 'PRM/KA/1',
+        rera_registrations: [{ number: 'PRM/KA/1', covers: '' }],
         clubhouse: null,
         description: null,
         amenities: ['Pool'],
@@ -231,7 +239,7 @@ describe('[PRP-078] a saved project opened for editing', () => {
       total_units: '480',
       towers: '6',
       total_land_acres: '9.5',
-      rera_number: 'PRM/KA/1',
+      rera_registrations: [{ number: 'PRM/KA/1', covers: '' }],
       amenities: ['Swimming Pool'],
       detail_sources: ['portal.example'],
     });
@@ -300,5 +308,93 @@ describe('[PRP-078] a saved project opened for editing', () => {
     expect('payload' in result && result.payload.description).toHaveLength(
       9000
     );
+  });
+});
+
+describe('[PRP-079] a project with several RERA registrations', () => {
+  const PHASES = [
+    { number: 'PRM/KA/1', covers: 'Phase 1' },
+    { number: 'PRM/KA/2', covers: 'Towers E-H' },
+  ];
+
+  it('saves every registration and mirrors the first into rera_number', () => {
+    const result = projectDraftPayload({
+      ...BLANK_PROJECT_DRAFT,
+      name: 'Lakeshore Greens',
+      rera_registrations: [
+        { number: ' PRM/KA/1 ', covers: ' Phase 1 ' },
+        { number: '', covers: 'left blank' },
+        { number: 'prm/ka/1', covers: 'typed twice' },
+        { number: 'PRM/KA/2', covers: 'Towers E-H' },
+      ],
+    });
+    expect('payload' in result && result.payload).toMatchObject({
+      rera_number: 'PRM/KA/1',
+      rera_registrations: PHASES,
+    });
+    const cleared = projectDraftPayload({
+      ...BLANK_PROJECT_DRAFT,
+      name: 'Lakeshore Greens',
+    });
+    expect('payload' in cleared && cleared.payload).toMatchObject({
+      rera_number: null,
+      rera_registrations: [],
+    });
+  });
+
+  it('reads a project saved with one number as a single registration', () => {
+    expect(
+      projectReraRegistrations({
+        rera_number: 'PRM/KA/1',
+        rera_registrations: [],
+      })
+    ).toEqual([{ number: 'PRM/KA/1', covers: '' }]);
+    expect(
+      projectReraRegistrations({
+        rera_number: 'PRM/KA/1',
+        rera_registrations: PHASES,
+      })
+    ).toEqual(PHASES);
+    expect(projectReraRegistrations({})).toEqual([]);
+    expect(
+      toProjectDraft({ name: 'X', rera_number: 'PRM/KA/1' }).rera_registrations
+    ).toEqual([{ number: 'PRM/KA/1', covers: '' }]);
+  });
+
+  it('never trusts the shape of a stored or submitted list', () => {
+    expect(
+      cleanReraRegistrations([
+        null,
+        7,
+        'PRM/KA/9',
+        { number: 5 },
+        { covers: 'x' },
+      ])
+    ).toEqual([{ number: 'PRM/KA/9', covers: '' }]);
+    expect(
+      cleanReraRegistrations(
+        Array.from({ length: 40 }, (_, i) => ({ number: `R${i}` }))
+      )
+    ).toHaveLength(20);
+  });
+
+  it('offers each number found online that the form does not hold, and writes none', () => {
+    const research = toProjectResearch({ rera_registrations: PHASES });
+    expect(research?.rera_number).toBe('PRM/KA/1');
+    const { draft } = applyProjectResearch(
+      {
+        ...BLANK_PROJECT_DRAFT,
+        name: 'Lakeshore Greens',
+        rera_registrations: [{ number: 'prm/ka/1', covers: '' }],
+      },
+      research!
+    );
+    expect(draft.rera_registrations).toEqual([
+      { number: 'prm/ka/1', covers: '' },
+    ]);
+    expect(newReraSuggestions(draft, research!)).toEqual([PHASES[1]]);
+    expect(
+      toProjectResearch({ rera_number: 'PRM/KA/7' })?.rera_registrations
+    ).toEqual([{ number: 'PRM/KA/7', covers: '' }]);
   });
 });

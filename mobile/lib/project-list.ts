@@ -81,3 +81,7 @@ export function projectFacts(project: Project): string[] {
     project.total_land_acres ? `${project.total_land_acres} acres` : '',
   ].filter(Boolean);
 }
+
+export function listingsHeading(count: number): string {
+  return `Listings in this project (${count})`;
+}

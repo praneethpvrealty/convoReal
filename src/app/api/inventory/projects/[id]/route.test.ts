@@ -127,6 +127,41 @@ describe('[PRP-078] PATCH /api/inventory/projects/[id]', () => {
     expect((await patch({ images: [] })).status).toBe(400);
   });
 
+  it('[PRP-079] keeps rera_number and the registration list in step whichever is sent', async () => {
+    const { db, update } = fakeDb();
+    requireWriteRole.mockResolvedValue({
+      supabase: db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+    });
+
+    await patch({
+      rera_registrations: [
+        { number: 'PRM/KA/1', covers: 'Phase 1' },
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+      ],
+    });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/1',
+      rera_registrations: [
+        { number: 'PRM/KA/1', covers: 'Phase 1' },
+        { number: 'PRM/KA/2', covers: 'Phase 2' },
+      ],
+    });
+
+    await patch({ rera_number: 'PRM/KA/9' });
+    expect(update.values).toEqual({
+      rera_number: 'PRM/KA/9',
+      rera_registrations: [{ number: 'PRM/KA/9', covers: '' }],
+    });
+
+    await patch({ rera_registrations: [] });
+    expect(update.values).toEqual({
+      rera_number: null,
+      rera_registrations: [],
+    });
+  });
+
   it('refuses a blank name and a bad possession date without writing', async () => {
     const { db, from } = fakeDb();
     requireWriteRole.mockResolvedValue({

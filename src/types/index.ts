@@ -1604,6 +1604,12 @@ export interface LiaisonWorkflow {
  * held by one seller and a landowner share split across eight need no
  * different shape.
  */
+export interface ProjectReraRegistration {
+  number: string;
+  /** What this registration covers, e.g. "Phase 1" or "Towers A-D". */
+  covers: string;
+}
+
 export interface Project {
   id: string;
   account_id: string;
@@ -1632,6 +1638,9 @@ export interface Project {
   /** As typed by the agent or found online; never checked against the
    *  RERA portal, so it is shown as unverified. */
   rera_number?: string | null;
+  /** Every registration the project holds, one per phase or block; as
+   *  unverified as `rera_number`, which mirrors the first of them. */
+  rera_registrations?: ProjectReraRegistration[] | null;
   highlights?: string[];
   clubhouse?: string | null;
   /** Names of the sites an online lookup drew its details from. */
