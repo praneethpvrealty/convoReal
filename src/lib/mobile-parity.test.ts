@@ -75,6 +75,7 @@ import {
   LAND_CONVERSION_TYPES,
   LEGACY_RESIDENTIAL_LAND_PLOT,
   hasBedsBaths,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
   isRawLandType,
@@ -1463,6 +1464,21 @@ describe('mobile/lib/property-options.ts mirrors the web option catalog', () => 
     }
   );
 
+  it('asks for a floor number on the same property types as UNIT_FLOOR_TYPES', () => {
+    const body = constBody(source, 'UNIT_FLOOR_TYPES');
+    const members = new Set(stringLiterals(body));
+    if (body.includes('...APARTMENT_TYPES')) {
+      for (const t of stringLiterals(constBody(source, 'APARTMENT_TYPES'))) {
+        members.add(t);
+      }
+    }
+    for (const type of PROPERTY_TYPE_VALUES) {
+      expect(members.has(type), `UNIT_FLOOR_TYPES disagrees on "${type}"`).toBe(
+        hasUnitFloor(type)
+      );
+    }
+  });
+
   it('offers the same amenities under the same categories', () => {
     const categories = Array.from(
       source.matchAll(
@@ -1489,6 +1505,15 @@ describe('mobile property editor field parity', () => {
       "road_width_unit: isApartment ? null : roadWidthUnit || 'Feet'"
     );
     expect(source).toContain('label="Road width"');
+  });
+
+  it('round-trips the floor number for the types the web form asks it on', () => {
+    expect(source).toContain('area_unit, floor_number, total_floors');
+    expect(source).toContain(
+      'floor_number: showFloorNumber ? floorNumberValue(floorNumber) : null'
+    );
+    expect(source).toContain('const showFloorNumber = hasUnitFloor(type);');
+    expect(source).toContain('label="Floor no."');
   });
 
   it('[PRP-046] offers the buyers-only switch and saves it as the web form does', () => {

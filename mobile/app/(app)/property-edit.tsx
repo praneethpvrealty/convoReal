@@ -64,6 +64,7 @@ import {
   hasBedsBaths,
   hasCommercialBuildingFields,
   hasTotalFloors,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
   isRawLandType,
@@ -101,6 +102,11 @@ const STATUSES = [
 ] as const;
 const ROAD_WIDTH_UNITS = ['Feet', 'Meters'];
 const num = parseAmountInput;
+
+function floorNumberValue(value: string): number | null {
+  const n = Number(value.trim());
+  return value.trim() !== '' && Number.isInteger(n) ? n : null;
+}
 
 // String drafts of lib/inventory/floor-tenancies rows (web parity).
 interface TenancyDraft {
@@ -145,7 +151,7 @@ async function fetchProperty(id: string): Promise<Property | null> {
     .from('properties')
     .select(
       'id, title, description, price, rent_per_month, maintenance, status, listing_type, sold_price, ' +
-        'bedrooms, bathrooms, area_sqft, area_unit, total_floors, is_published, type, images, ' +
+        'bedrooms, bathrooms, area_sqft, area_unit, floor_number, total_floors, is_published, type, images, ' +
         'video_url, video_status, video_generated_at, youtube_video_id, youtube_status, youtube_error, ' +
         'location, sublocality, city, state, land_area, land_area_unit, super_built_area, ' +
         'dimensions, road_width, road_width_unit, facing_direction, google_map_link, showcase_visibility, showcase_audience, features, nearby_highlights, tags, ' +
@@ -273,6 +279,9 @@ function EditForm({ property }: { property: Property }) {
   const [superBuilt, setSuperBuilt] = useState(
     property.super_built_area ? String(property.super_built_area) : ''
   );
+  const [floorNumber, setFloorNumber] = useState(
+    property.floor_number != null ? String(property.floor_number) : ''
+  );
   const [totalFloors, setTotalFloors] = useState(
     property.total_floors != null ? String(property.total_floors) : ''
   );
@@ -372,6 +381,7 @@ function EditForm({ property }: { property: Property }) {
   const isRawLand = isRawLandType(type);
   const isApartment = isApartmentType(type);
   const showTotalFloors = hasTotalFloors(type);
+  const showFloorNumber = hasUnitFloor(type);
   const showBedsBaths = hasBedsBaths(type);
 
   const draft = JSON.stringify([
@@ -391,6 +401,7 @@ function EditForm({ property }: { property: Property }) {
     landArea,
     landAreaUnit,
     superBuilt,
+    floorNumber,
     totalFloors,
     ownershipStatus,
     landZone,
@@ -570,6 +581,14 @@ function EditForm({ property }: { property: Property }) {
       showError(invalid);
       return;
     }
+    if (
+      showFloorNumber &&
+      floorNumber.trim() !== '' &&
+      floorNumberValue(floorNumber) === null
+    ) {
+      showError('Floor must be a whole number (0 = Ground, -1 = Basement)');
+      return;
+    }
     if (photosBusy) return;
     setSaving(true);
     setError(null);
@@ -590,6 +609,7 @@ function EditForm({ property }: { property: Property }) {
       land_area: isApartment ? null : num(landArea),
       land_area_unit: isApartment ? null : landAreaUnit,
       super_built_area: isLand ? null : num(superBuilt),
+      floor_number: showFloorNumber ? floorNumberValue(floorNumber) : null,
       total_floors: showTotalFloors ? num(totalFloors) : null,
       ownership_status: isLand ? ownershipStatus || null : null,
       land_zone: isRawLand ? landZone || null : (property.land_zone ?? null),
@@ -654,7 +674,6 @@ function EditForm({ property }: { property: Property }) {
     } else {
       body.floor_tenancies = [];
     }
-    if (isLand) body.floor_number = null;
     // This shared JSON field stores floor plans for built assets and
     // sketches for land, so it is always sent. Server-side
     // sanitizeFloorPlans() drops rows carrying
@@ -963,6 +982,16 @@ function EditForm({ property }: { property: Property }) {
               />
             </View>
           </View>
+        ) : null}
+
+        {showFloorNumber ? (
+          <TextField
+            label="Floor no."
+            value={floorNumber}
+            onChangeText={setFloorNumber}
+            keyboardType="numbers-and-punctuation"
+            placeholder="e.g. 4 (0 = Ground)"
+          />
         ) : null}
 
         {showTotalFloors ? (

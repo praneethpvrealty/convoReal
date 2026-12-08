@@ -3805,6 +3805,38 @@
             "src/lib/showcase/listing-verification.ts",
             "src/app/api/den/properties/route.ts"
           ]
+        },
+        {
+          "id": "PRP-082",
+          "rule": "A unit's floor number (properties.floor_number; 0 is ground, a negative number a basement) is asked on the same property types on web and mobile (flats, apartments, offices, shops and showrooms; hasUnitFloor), loaded into the mobile editor and saved through the same update, cleared for any other type, and shown on the mobile listing screen. Every message an agent sends about the listing states it through the one shared floorLabel wording (\"4th floor of 31\", \"Ground floor\"): the complete share and the post-approval details on web and mobile, the location-reveal template facts, the property alert template's specs line and the Match Radar free-form message. A listing with no floor recorded, or of a type that has no unit floor (a stray value left on a re-typed house), says nothing about it, and a basement is never given the building height. The mobile editor refuses a floor that is not a whole number rather than clearing the stored one. The public showcase and the buyer portal still never carry it (CNV-016).",
+          "tests": [
+            {
+              "file": "src/lib/inventory/floor-label.test.ts",
+              "case": "floorLabel"
+            },
+            {
+              "file": "src/lib/share-message-builder.test.ts",
+              "case": "floor number"
+            },
+            {
+              "file": "src/lib/whatsapp/property-alert-template.test.ts",
+              "case": "states the floor after the BHK"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "round-trips the floor number"
+            },
+            {
+              "file": "mobile/lib/share-message.test.ts",
+              "case": "floor number"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/floor-label.ts",
+            "mobile/app/(app)/property-edit.tsx",
+            "src/lib/share-message-builder.ts",
+            "mobile/lib/share-message.ts"
+          ]
         }
       ]
     },

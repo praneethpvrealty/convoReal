@@ -3,6 +3,7 @@ import type { Property } from '@/types';
 import {
   buildInquiryDetailsMessage,
   buildPropertyShareMessage,
+  buildRevealTemplateFacts,
   buildShareTargets,
   formatShareAmount,
   greetingName,
@@ -451,5 +452,49 @@ describe('land area', () => {
     });
     expect(msg).toContain('📐 Commercial Office Space · 5371 Sq.Ft.\n');
     expect(msg).not.toContain('sqft land');
+  });
+});
+
+describe('floor number', () => {
+  const flat = {
+    ...baseProperty,
+    title: '3 BHK in Koramangala',
+    type: 'Flat/ Apartment',
+    land_area: null,
+    area_sqft: 1641,
+    bedrooms: 3,
+    floor_number: 4,
+    total_floors: 31,
+  } as unknown as Property;
+
+  it('states the floor and building height on a complete share', () => {
+    const msg = buildPropertyShareMessage({
+      property: flat,
+      url: URL,
+      audience: 'client',
+      detail: 'complete',
+      tone: 'professional',
+    });
+    expect(msg).toContain('4th floor of 31 · East facing');
+  });
+
+  it('states the floor on the post-approval details and the reveal template', () => {
+    expect(buildInquiryDetailsMessage({ property: flat, url: URL })).toContain(
+      '4th floor of 31'
+    );
+    expect(buildRevealTemplateFacts({ property: flat }).specs).toContain(
+      '4th floor of 31'
+    );
+  });
+
+  it('leaves the floor out when none is recorded', () => {
+    const msg = buildPropertyShareMessage({
+      property: { ...flat, floor_number: null } as unknown as Property,
+      url: URL,
+      audience: 'client',
+      detail: 'complete',
+      tone: 'professional',
+    });
+    expect(msg).not.toContain('floor');
   });
 });

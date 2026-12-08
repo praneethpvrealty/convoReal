@@ -18,6 +18,7 @@ import {
   templateButtonLabel,
 } from '@/lib/whatsapp/template-copy';
 import { formatShareAmount } from '@/lib/share-message-builder';
+import { floorLabel } from '@/lib/inventory/floor-label';
 import { sanitizeTemplateParam } from '@/lib/whatsapp/inventory-update-template';
 import { isPlaceholderLeadName } from '@/lib/contacts/lead-placeholder';
 import { BRANDING } from '@/config/branding';
@@ -145,6 +146,8 @@ function specsSegment(p: Property): string {
     );
   }
   if (p.bedrooms && p.bedrooms > 0) bits.push(`${p.bedrooms} BHK`);
+  const floor = floorLabel(p);
+  if (floor) bits.push(floor);
   return bits.join(' · ');
 }
 

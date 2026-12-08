@@ -36,6 +36,7 @@ import {
 } from '@/lib/radar/send-claim';
 import { RADAR_SEND_REFUSAL_MESSAGES } from '@/lib/radar/send-refusal';
 import { isListingLive } from '@/lib/inventory/listing-status';
+import { floorLabel } from '@/lib/inventory/floor-label';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import type { MatchEvent, MessageTemplate, Property } from '@/types';
@@ -87,6 +88,8 @@ function propertyMessage(
   const loc = [p.sublocality, p.city].filter(Boolean).join(', ') || p.location;
   if (loc) lines.push(`📍 *Location:* ${loc}`);
   if (p.bedrooms) lines.push(`🛏️ *BHK:* ${p.bedrooms} BHK`);
+  const floor = floorLabel(p);
+  if (floor) lines.push(`🏢 *Floor:* ${floor}`);
   if (p.area_sqft)
     lines.push(`📐 *Area:* ${p.area_sqft} ${p.area_unit || 'Sq.Ft.'}`);
   // v= attributes Showcase Pulse engagement to this contact (never filters)

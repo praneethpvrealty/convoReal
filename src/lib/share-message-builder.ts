@@ -20,6 +20,7 @@ import {
   teaserTitle,
 } from '@/lib/inventory/showcase-visibility';
 import { formatCurrency } from '@/lib/format/currency';
+import { floorLabel } from '@/lib/inventory/floor-label';
 import { appendListingStatusNote } from '@/lib/inventory/listing-status';
 
 export type ShareAudience = 'client' | 'agent';
@@ -205,6 +206,7 @@ function completeBody(
       ? `${property.super_built_area} super built-up`
       : '',
     property.dimensions || '',
+    floorLabel(property) || '',
     property.facing_direction ? `${property.facing_direction} facing` : '',
     property.road_width
       ? `${property.road_width} ${property.road_width_unit || 'ft'} road`
@@ -497,6 +499,7 @@ export function buildRevealTemplateFacts(input: {
     property.bedrooms ? `${property.bedrooms} BHK` : '',
     ...areaParts(property),
     property.dimensions || '',
+    floorLabel(property) || '',
     property.facing_direction ? `${property.facing_direction} facing` : '',
     priceLine(property, currency),
   ]
