@@ -70,7 +70,12 @@ export async function shareProjectWithContacts(
       contactId,
       'business'
     );
-    outcomes.push({ contactId, sent: result.sent, error: result.error });
+    outcomes.push({
+      contactId,
+      sent: result.sent,
+      recorded: result.recorded,
+      error: result.error,
+    });
     onProgress?.(outcomes.length);
   }
   return outcomes;

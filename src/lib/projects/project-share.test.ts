@@ -266,6 +266,14 @@ describe('[PRP-083] sharing a project with saved contacts', () => {
         { contactId: 'b', sent: false, error: 'No phone number.' },
       ])
     ).toBe('Sent to 1 of 2. 1 not sent: No phone number.');
+    expect(
+      projectShareSummary([
+        { contactId: 'a', sent: true, recorded: true },
+        { contactId: 'b', sent: true, recorded: false },
+      ])
+    ).toBe(
+      'Sent to 2 contacts. 1 sent but not recorded here, so that contact will not show under Shared with.'
+    );
   });
 });
 

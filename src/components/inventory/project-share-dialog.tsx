@@ -141,12 +141,18 @@ export function ProjectShareDialog({
     for (const contactId of selected) {
       setBusy(`Sending ${outcomes.length + 1} of ${selected.length}`);
       const result = await postProjectShare(projectId, contactId, 'business');
-      outcomes.push({ contactId, sent: result.sent, error: result.error });
+      outcomes.push({
+        contactId,
+        sent: result.sent,
+        recorded: result.recorded,
+        error: result.error,
+      });
     }
     setBusy(null);
     const summary = projectShareSummary(outcomes);
-    if (outcomes.every((outcome) => outcome.sent)) toast.success(summary);
-    else toast.error(summary);
+    if (!outcomes.every((outcome) => outcome.sent)) toast.error(summary);
+    else if (outcomes.every(projectShareWasRecorded)) toast.success(summary);
+    else toast.warning(summary);
     setSelected(
       outcomes.filter((outcome) => !outcome.sent).map((o) => o.contactId)
     );

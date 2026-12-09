@@ -181,6 +181,7 @@ export function projectShareResultTitle(
 export interface ProjectShareOutcome {
   contactId: string;
   sent: boolean;
+  recorded?: boolean;
   error?: string;
 }
 
@@ -189,11 +190,18 @@ export function projectShareSummary(
 ): string {
   const sent = outcomes.filter((outcome) => outcome.sent).length;
   const failed = outcomes.length - sent;
+  const unrecorded = outcomes.filter(
+    (outcome) => outcome.sent && outcome.recorded === false
+  ).length;
+  const untracked =
+    unrecorded > 0
+      ? ` ${unrecorded} sent but not recorded here, so ${unrecorded === 1 ? 'that contact' : 'those contacts'} will not show under Shared with.`
+      : '';
   if (failed === 0) {
-    return `Sent to ${sent} contact${sent === 1 ? '' : 's'}.`;
+    return `Sent to ${sent} contact${sent === 1 ? '' : 's'}.${untracked}`;
   }
   const reason = outcomes.find((outcome) => !outcome.sent)?.error;
-  return `Sent to ${sent} of ${outcomes.length}. ${failed} not sent${reason ? `: ${reason}` : '.'}`;
+  return `Sent to ${sent} of ${outcomes.length}. ${failed} not sent${reason ? `: ${reason}` : '.'}${untracked}`;
 }
 
 function sqft(area: number | null | undefined): string {
