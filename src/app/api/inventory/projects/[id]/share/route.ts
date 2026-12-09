@@ -36,7 +36,7 @@ const notFound = (what: string) =>
 export async function GET(_request: Request, { params }: RouteParams) {
   try {
     const { id } = await params;
-    const ctx = await requireRole('agent');
+    const ctx = await requireRole('viewer');
     if (!UUID.test(id)) return notFound('project');
 
     const { data: project, error: projectError } = await ctx.supabase

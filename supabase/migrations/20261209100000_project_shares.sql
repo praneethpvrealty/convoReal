@@ -124,6 +124,33 @@ AS $$
   JOIN contacts c
     ON c.id = s.contact_id
    AND c.account_id = p_account_id
+   AND (
+     EXISTS (
+       SELECT 1 FROM profiles profile
+       WHERE profile.user_id = (SELECT auth.uid())
+         AND profile.account_id = c.account_id
+         AND profile.org_role IN ('org_manager', 'org_coordinator')
+     )
+     OR c.assigned_agent_id = (SELECT auth.uid())
+     OR (
+       c.assigned_team_id IS NOT NULL
+       AND c.assigned_team_id = (
+         SELECT profile.team_id FROM profiles profile
+         WHERE profile.user_id = (SELECT auth.uid())
+           AND profile.account_id = c.account_id
+       )
+     )
+     OR (
+       c.assigned_agent_id IS NULL
+       AND c.assigned_team_id IS NULL
+       AND EXISTS (
+         SELECT 1 FROM profiles profile
+         WHERE profile.user_id = (SELECT auth.uid())
+           AND profile.account_id = c.account_id
+           AND profile.org_role IN ('org_manager', 'org_leader')
+       )
+     )
+   )
   LEFT JOIN showcase_events e
     ON e.account_id = p_account_id
    AND e.contact_id = s.contact_id

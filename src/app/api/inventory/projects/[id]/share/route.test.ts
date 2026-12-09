@@ -214,6 +214,7 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
       params: Promise.resolve({ id: PROJECT_ID }),
     });
     const { data } = await res.json();
+    expect(mocks.requireRole).toHaveBeenCalledWith('viewer');
     expect(rpc).toHaveBeenCalledWith('project_share_status', {
       p_account_id: 'acc-1',
       p_project_id: PROJECT_ID,

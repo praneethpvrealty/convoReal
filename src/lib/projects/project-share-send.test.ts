@@ -154,3 +154,20 @@ describe('[PRP-083] sending a project from the business number', () => {
     expect(mocks.resolveConversation).not.toHaveBeenCalled();
   });
 });
+
+describe('[PRP-083] project_share_status contact visibility', () => {
+  it('lists only contacts the caller may read under contacts_select', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sql = readFileSync(
+      'supabase/migrations/20261209100000_project_shares.sql',
+      'utf8'
+    );
+    const fn = sql.slice(
+      sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_status')
+    );
+    expect(fn).toContain('c.assigned_agent_id = (SELECT auth.uid())');
+    expect(fn).toContain("IN ('org_manager', 'org_coordinator')");
+    expect(fn).toContain("IN ('org_manager', 'org_leader')");
+    expect(fn).toContain('c.assigned_team_id = (');
+  });
+});

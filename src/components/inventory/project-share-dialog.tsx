@@ -85,7 +85,7 @@ export function ProjectShareDialog({
   onOpenChange,
 }: ProjectShareDialogProps) {
   const { accountId } = useAuth();
-  const canSend = useCan('send-messages');
+  const canSend = useCan('make-changes');
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const projectId = project?.id ?? null;
