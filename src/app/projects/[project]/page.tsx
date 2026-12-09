@@ -35,7 +35,12 @@ import type { Property } from '@/types';
 
 interface PageProps {
   params: Promise<{ project: string }>;
-  searchParams: Promise<{ account_id?: string; ref?: string }>;
+  searchParams: Promise<{
+    account_id?: string;
+    ref?: string;
+    v?: string;
+    s?: string;
+  }>;
 }
 
 const UUID_RE =
@@ -164,6 +169,7 @@ export async function generateMetadata({
 export default async function ProjectPage({ params, searchParams }: PageProps) {
   const resolved = await resolveProject(params, searchParams);
   if (!resolved) notFound();
+  const { v: visitorRef, s: shareId } = await searchParams;
 
   const { accountId, data, projectName, projectProperties, projectInfo } =
     resolved;
@@ -225,6 +231,11 @@ export default async function ProjectPage({ params, searchParams }: PageProps) {
         siteName={data.accountName}
         engineWhatsAppPhone={data.engineWhatsAppPhone}
         projectInfo={projectInfo}
+        projectId={
+          projectProperties.find((p) => p.project_id)?.project_id ?? undefined
+        }
+        visitorRef={visitorRef}
+        shareId={shareId}
         hero={{
           title: 'Properties in',
           highlight: projectName,

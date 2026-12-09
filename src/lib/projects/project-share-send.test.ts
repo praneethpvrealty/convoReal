@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  resolveConversation: vi.fn(),
+  send: vi.fn(),
+  resolveSendLanguage: vi.fn(),
+}));
+
+vi.mock('@/lib/conversations/resolve', () => ({
+  resolveConversation: mocks.resolveConversation,
+}));
+vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
+  sendWhatsAppMessageAndPersist: mocks.send,
+}));
+vi.mock('@/lib/showcase/account-showcase-url', () => ({
+  accountShowcaseBase: vi.fn(),
+}));
+vi.mock('@/lib/whatsapp/template-language', () => ({
+  resolveSendLanguage: mocks.resolveSendLanguage,
+  narrowToLanguage: <T>(rows: T[]) => rows,
+}));
+
+import type { Project } from '@/types';
+import {
+  PROJECT_SHARE_NO_PUBLIC_LISTING_ERROR,
+  PROJECT_SHARE_WINDOW_CLOSED_ERROR,
+  sendProjectToContact,
+} from './project-share-send';
+
+const PROJECT = {
+  id: 'proj-1',
+  account_id: 'acc-1',
+  name: 'Lakeshore Greens',
+  city: 'Bengaluru',
+} as Project;
+const CONTACT = { id: 'contact-9', name: 'Asha Rao', phone: '+91 99000 00001' };
+const UNITS = [
+  { title: '3 BHK', price: 21500000, status: 'Available', is_published: true },
+];
+const TEMPLATE = {
+  name: 'property_selection_update',
+  language: 'en_US',
+  status: 'APPROVED',
+  body_text: 'Hi {{1}}! {{2}}',
+  buttons: [
+    { type: 'QUICK_REPLY' },
+    { type: 'QUICK_REPLY' },
+    { type: 'URL', url: 'https://www.example.com/{{1}}' },
+  ],
+};
+
+function fakeDb(lastCustomerAt: string | null, templates: unknown[]) {
+  return {
+    from: (table: string) => {
+      const builder = {
+        select: () => builder,
+        eq: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: async () => ({
+          data: lastCustomerAt ? { created_at: lastCustomerAt } : null,
+          error: null,
+        }),
+        then: (resolve: (value: unknown) => unknown) =>
+          resolve({
+            data: table === 'message_templates' ? templates : [],
+            error: null,
+          }),
+      };
+      return builder;
+    },
+  } as never;
+}
+
+function send(
+  db: never,
+  over: { units?: typeof UNITS; contact?: typeof CONTACT } = {}
+) {
+  return sendProjectToContact({
+    db,
+    accountId: 'acc-1',
+    userId: 'user-1',
+    contact: over.contact ?? CONTACT,
+    project: PROJECT,
+    pack: {
+      units: over.units ?? UNITS,
+      showcaseBase: 'https://acme.example.com/',
+    },
+  });
+}
+
+describe('[PRP-083] sending a project from the business number', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveConversation.mockResolvedValue({
+      conversation: { id: 'conv-1' },
+      error: null,
+    });
+    mocks.resolveSendLanguage.mockResolvedValue('en');
+    mocks.send.mockResolvedValue({ success: true });
+  });
+
+  it('sends the full message with the tracked link inside the 24-hour window', async () => {
+    const result = await send(fakeDb(new Date().toISOString(), [TEMPLATE]));
+    expect(result).toMatchObject({ sent: true, delivery: 'free_text' });
+    const args = mocks.send.mock.calls[0][0];
+    expect(args.kind).toBe('text');
+    expect(args.text).toContain('Hi Asha,');
+    expect(args.text).toContain(
+      'https://acme.example.com/projects/lakeshore-greens?v=contact-9'
+    );
+  });
+
+  it('sends the approved template with the project page on its button outside the window', async () => {
+    const result = await send(fakeDb('2026-01-01T00:00:00Z', [TEMPLATE]));
+    expect(result).toMatchObject({ sent: true, delivery: 'template' });
+    const args = mocks.send.mock.calls[0][0];
+    expect(args.kind).toBe('template');
+    expect(args.templateName).toBe('property_selection_update');
+    expect(args.templateParams[0]).toBe('Asha');
+    expect(args.templateParams[1]).toContain('Lakeshore Greens');
+    expect(args.messageParams.buttonParams).toEqual({
+      2: 'projects/lakeshore-greens?v=contact-9&ref=acc-1',
+    });
+  });
+
+  it('sends nothing outside the window without an approved template', async () => {
+    const pending = { ...TEMPLATE, status: 'PENDING' };
+    const result = await send(fakeDb(null, [pending]));
+    expect(result).toMatchObject({
+      sent: false,
+      error: PROJECT_SHARE_WINDOW_CLOSED_ERROR,
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('sends no template when the project has no public listing to link to', async () => {
+    const result = await send(fakeDb(null, [TEMPLATE]), {
+      units: [{ ...UNITS[0], is_published: false }],
+    });
+    expect(result).toMatchObject({
+      sent: false,
+      error: PROJECT_SHARE_NO_PUBLIC_LISTING_ERROR,
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a contact without a phone number', async () => {
+    const result = await send(fakeDb(null, [TEMPLATE]), {
+      contact: { ...CONTACT, phone: '' },
+    });
+    expect(result.sent).toBe(false);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.resolveConversation).not.toHaveBeenCalled();
+  });
+});

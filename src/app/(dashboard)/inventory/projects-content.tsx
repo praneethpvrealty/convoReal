@@ -32,31 +32,9 @@ import {
   projectSoldPercent,
 } from '@/lib/inventory/project-pricing';
 import { ProjectFormDialog } from '@/components/inventory/project-form-dialog';
+import { ProjectShareDialog } from '@/components/inventory/project-share-dialog';
 import { ProjectUnitsDialog } from '@/components/inventory/project-units-dialog';
-import {
-  buildProjectShareMessage,
-  type ProjectShareUnit,
-} from '@/lib/projects/project-share';
-import { showcaseBaseUrl } from '@/lib/share-message-builder';
 import type { Project } from '@/types';
-
-export async function shareOrCopyText(
-  text: string,
-  nav: Pick<Navigator, 'clipboard'> & { share?: Navigator['share'] }
-): Promise<'shared' | 'cancelled' | 'copied'> {
-  if (nav.share) {
-    const outcome = await nav.share({ text }).then(
-      () => 'shared' as const,
-      (err: unknown) =>
-        err instanceof Error && err.name === 'AbortError'
-          ? ('cancelled' as const)
-          : ('failed' as const)
-    );
-    if (outcome !== 'failed') return outcome;
-  }
-  await nav.clipboard.writeText(text);
-  return 'copied';
-}
 
 export function ProjectCard({
   project,
@@ -186,6 +164,7 @@ export default function ProjectsContent() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [unitsFor, setUnitsFor] = useState<Project | null>(null);
+  const [sharing, setSharing] = useState<Project | null>(null);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -203,45 +182,6 @@ export default function ProjectsContent() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  async function shareProject(project: Project) {
-    if (!accountId) return;
-    try {
-      const [units, settings] = await Promise.all([
-        supabase
-          .from('properties')
-          .select(
-            'title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
-          )
-          .eq('account_id', accountId)
-          .eq('project_id', project.id)
-          .order('tower', { ascending: true, nullsFirst: true })
-          .order('floor_number', { ascending: true, nullsFirst: true })
-          .order('unit_no', { ascending: true, nullsFirst: true }),
-        supabase
-          .from('showcase_settings')
-          .select('subdomain')
-          .eq('account_id', accountId)
-          .maybeSingle(),
-      ]);
-      if (units.error) throw units.error;
-      const text = buildProjectShareMessage({
-        project,
-        units: (units.data ?? []) as ProjectShareUnit[],
-        showcaseBaseUrl: showcaseBaseUrl(
-          window.location.origin,
-          settings.data?.subdomain ?? null,
-          accountId
-        ),
-      });
-      if ((await shareOrCopyText(text, navigator)) === 'copied') {
-        toast.success('Project details copied. Paste them into a chat.');
-      }
-    } catch (err) {
-      console.error('Project share failed:', err);
-      toast.error('Could not prepare the project to share');
-    }
-  }
 
   if (loading) {
     return (
@@ -293,7 +233,7 @@ export default function ProjectsContent() {
                 setFormOpen(true);
               }}
               onManageUnits={() => setUnitsFor(p)}
-              onShare={() => void shareProject(p)}
+              onShare={() => setSharing(p)}
             />
           ))}
         </div>
@@ -304,6 +244,13 @@ export default function ProjectsContent() {
         onOpenChange={setFormOpen}
         project={editing}
         onSaved={load}
+      />
+
+      <ProjectShareDialog
+        project={sharing}
+        onOpenChange={(open) => {
+          if (!open) setSharing(null);
+        }}
       />
 
       <ProjectUnitsDialog

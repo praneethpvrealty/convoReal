@@ -17,6 +17,16 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 9 December 2026
+
+- **Share a project with saved contacts, and see who opened it.** Share on a
+  project now lets you pick saved contacts and send from the business number
+  or from your own WhatsApp, on the phone and on web. Each contact gets their
+  own link, and the share screen lists who it went to, who opened the project
+  page and how many listings they viewed. From the business number, a contact
+  who has not messaged in the last 24 hours gets the approved listings update
+  template. **Migration required:** `20261209100000_project_shares.sql`.
+
 #### 8 December 2026
 
 - **Several RERA numbers on one project.** A project's form, on web and on the

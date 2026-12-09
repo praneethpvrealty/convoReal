@@ -203,6 +203,7 @@ interface ShowcaseViewProps {
     amenities?: string[];
     images?: string[];
   } | null;
+  projectId?: string;
   /** Accent theme applied when the URL has no ?theme= override. */
   initialTheme?: string;
   /** Destination pages pre-filter the catalog server-side — filters saved
@@ -255,6 +256,7 @@ export function ShowcaseView({
   sellerPageSlug,
   hero,
   projectInfo,
+  projectId,
   initialTheme,
   disableSavedState = false,
   services = [],
@@ -321,7 +323,11 @@ export function ShowcaseView({
       shareId,
       sellerPageSlug
     );
-    trackerRef.current.track('open');
+    trackerRef.current.track(
+      'open',
+      undefined,
+      projectId ? { project_id: projectId } : undefined
+    );
     const tracker = trackerRef.current;
 
     // Share links open with the detail modal already up, so the most

@@ -1,18 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
-  Share,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 
 import { LoadErrorState } from '@/components/load-error';
+import { ProjectShareSheet } from '@/components/project-share-sheet';
 import { EmptyState } from '@/components/ui';
 import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
@@ -54,16 +55,21 @@ export default function ProjectUnitsScreen() {
     await Promise.all([query.refetch(), project.refetch()]);
   });
 
+  const [sharing, setSharing] = useState(false);
+  const [fallbackMessage, setFallbackMessage] = useState('');
+
   async function shareProject() {
     if (!project.data || !query.data) return;
     haptic.tap();
     const base = await getShowcaseUrl().catch(() => null);
-    const message = buildProjectShareMessage({
-      project: project.data,
-      units: query.data,
-      showcaseBaseUrl: base,
-    });
-    await Share.share({ message }).catch(() => undefined);
+    setFallbackMessage(
+      buildProjectShareMessage({
+        project: project.data,
+        units: query.data,
+        showcaseBaseUrl: base,
+      })
+    );
+    setSharing(true);
   }
 
   return (
@@ -164,6 +170,14 @@ export default function ProjectUnitsScreen() {
           )}
         />
       )}
+      <ProjectShareSheet
+        projectId={id}
+        projectName={project.data?.name || name || 'Project'}
+        visible={sharing}
+        onClose={() => setSharing(false)}
+        canSend={canWrite}
+        fallbackMessage={fallbackMessage}
+      />
     </View>
   );
 }
