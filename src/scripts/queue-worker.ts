@@ -22,6 +22,7 @@ import {
   type ReminderClaimConfirmJob,
 } from '../lib/appointments/claim-confirm';
 import { createShutdownGate } from '../lib/queue/graceful-shutdown';
+import { sendOverdueDraftPreviews } from '../lib/ai/draft-preview-recovery';
 import {
   sanitizeSentryEvent,
   sentryDataCollection,
@@ -244,6 +245,32 @@ async function startWorker() {
     }
   }
 }
+
+const DRAFT_PREVIEW_SWEEP_MS = 30_000;
+let draftPreviewSweepRunning = false;
+
+async function sweepOverdueDraftPreviews() {
+  if (draftPreviewSweepRunning || !shutdownGate.shouldContinue()) return;
+  draftPreviewSweepRunning = true;
+  try {
+    const summary = await sendOverdueDraftPreviews();
+    if (summary.due > 0) {
+      console.log('[Worker] Overdue draft cards:', JSON.stringify(summary));
+    }
+  } catch (err) {
+    console.error('[Worker] Overdue draft card sweep failed:', err);
+    Sentry.captureException(err, {
+      tags: { runtime: 'queue-worker', operation: 'draft_preview_sweep' },
+    });
+  } finally {
+    draftPreviewSweepRunning = false;
+  }
+}
+
+setInterval(() => {
+  void sweepOverdueDraftPreviews();
+}, DRAFT_PREVIEW_SWEEP_MS).unref();
+void sweepOverdueDraftPreviews();
 
 // Handle termination gracefully
 process.on('SIGTERM', () => {

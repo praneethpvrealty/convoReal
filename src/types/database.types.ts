@@ -10002,6 +10002,74 @@ export type Database = {
           },
         ];
       };
+      property_draft_preview_dues: {
+        Row: {
+          account_id: string;
+          conversation_id: string;
+          created_at: string | null;
+          header: string;
+          heartbeat_at: string;
+          id: string;
+          phone_number_id: string;
+          saved_at: string;
+          session_id: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          account_id: string;
+          conversation_id: string;
+          created_at?: string | null;
+          header: string;
+          heartbeat_at?: string;
+          id?: string;
+          phone_number_id: string;
+          saved_at: string;
+          session_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          account_id?: string;
+          conversation_id?: string;
+          created_at?: string | null;
+          header?: string;
+          heartbeat_at?: string;
+          id?: string;
+          phone_number_id?: string;
+          saved_at?: string;
+          session_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'property_draft_preview_dues_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: true;
+            referencedRelation: 'property_draft_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       property_draft_sessions: {
         Row: {
           account_id: string;
