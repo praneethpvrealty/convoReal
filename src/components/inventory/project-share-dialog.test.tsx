@@ -61,3 +61,23 @@ describe('[PRP-083] posting a project share from web', () => {
     ]);
   });
 });
+
+describe('[PRP-083] loadAllPickerContacts', () => {
+  it('pages past the 1,000-row default until a short page', async () => {
+    const { loadAllPickerContacts } = await import('./project-share-dialog');
+    const total = 2300;
+    const fetchPage = vi.fn(async (from: number, to: number) =>
+      Array.from(
+        { length: Math.max(0, Math.min(to, total - 1) - from + 1) },
+        (_, i) => from + i
+      )
+    );
+    const rows = await loadAllPickerContacts(fetchPage);
+    expect(rows).toHaveLength(total);
+    expect(fetchPage.mock.calls).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ]);
+  });
+});

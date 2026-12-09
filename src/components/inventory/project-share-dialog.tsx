@@ -60,6 +60,22 @@ interface ShareResponse {
   recorded?: boolean;
 }
 
+const PICKER_PAGE_SIZE = 1000;
+const PICKER_MAX_PAGES = 50;
+
+export async function loadAllPickerContacts<T>(
+  fetchPage: (from: number, to: number) => Promise<T[]>
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let page = 0; page < PICKER_MAX_PAGES; page += 1) {
+    const from = page * PICKER_PAGE_SIZE;
+    const batch = await fetchPage(from, from + PICKER_PAGE_SIZE - 1);
+    rows.push(...batch);
+    if (batch.length < PICKER_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 export async function postProjectShare(
   projectId: string,
   contactId: string,
@@ -119,16 +135,19 @@ export function ProjectShareDialog({
   const contacts = useQuery({
     queryKey: ['project-share-contacts', accountId],
     enabled: Boolean(projectId && accountId && canSend),
-    queryFn: async (): Promise<PickerContact[]> => {
-      const { data, error } = await createClient()
-        .from('contacts')
-        .select('id, name, phone, name_tag, classification')
-        .eq('account_id', accountId as string)
-        .eq('status', 'active')
-        .order('name');
-      if (error) throw error;
-      return (data ?? []) as PickerContact[];
-    },
+    queryFn: () =>
+      loadAllPickerContacts(async (from, to) => {
+        const { data, error } = await createClient()
+          .from('contacts')
+          .select('id, name, phone, name_tag, classification')
+          .eq('account_id', accountId as string)
+          .eq('status', 'active')
+          .order('name')
+          .order('id')
+          .range(from, to);
+        if (error) throw error;
+        return (data ?? []) as PickerContact[];
+      }),
   });
 
   const shares = status.data?.shares ?? [];
