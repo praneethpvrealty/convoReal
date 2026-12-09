@@ -38,7 +38,11 @@ async function resolveAccessToken(
   if (config?.access_token) return decrypt(config.access_token);
 
   const sandbox = await getSandboxSystemConfig();
-  if (sandbox.phone_number_id === phoneNumberId && sandbox.access_token) {
+  if (
+    sandbox.enabled &&
+    sandbox.phone_number_id === phoneNumberId &&
+    sandbox.access_token
+  ) {
     return decrypt(sandbox.access_token);
   }
   return null;

@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
   configRow: { access_token: 'enc-token' } as { access_token: string } | null,
   contactRow: { phone: '919900000000' } as { phone: string } | null,
   lookupError: null as { message: string } | null,
-  sandbox: { phone_number_id: null, access_token: null } as {
+  sandbox: { enabled: false, phone_number_id: null, access_token: null } as {
+    enabled: boolean;
     phone_number_id: string | null;
     access_token: string | null;
   },
@@ -99,7 +100,7 @@ beforeEach(() => {
   mocks.configRow = { access_token: 'enc-token' };
   mocks.contactRow = { phone: '919900000000' };
   mocks.lookupError = null;
-  mocks.sandbox = { phone_number_id: null, access_token: null };
+  mocks.sandbox = { enabled: false, phone_number_id: null, access_token: null };
   mocks.listStale.mockResolvedValue([due]);
   mocks.claim.mockResolvedValue(true);
   mocks.leaseLive.mockResolvedValue(false);
@@ -231,7 +232,11 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
 
   it('uses the sandbox credentials for a sandbox number', async () => {
     mocks.configRow = null;
-    mocks.sandbox = { phone_number_id: 'pn-1', access_token: 'enc-sandbox' };
+    mocks.sandbox = {
+      enabled: true,
+      phone_number_id: 'pn-1',
+      access_token: 'enc-sandbox',
+    };
     mocks.findSession.mockResolvedValue({
       data: session('2026-12-09T12:49:50.000Z'),
       error: null,
@@ -247,6 +252,24 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
       '919900000000',
       'conv-1'
     );
+  });
+
+  it('drops the card rather than send from a disabled sandbox', async () => {
+    mocks.configRow = null;
+    mocks.sandbox = {
+      enabled: false,
+      phone_number_id: 'pn-1',
+      access_token: 'enc-sandbox',
+    };
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary.dropped).toBe(1);
+    expect(mocks.deliver).not.toHaveBeenCalled();
   });
 
   it('counts a failed send without stopping the sweep', async () => {
