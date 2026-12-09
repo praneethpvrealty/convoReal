@@ -109,10 +109,11 @@ CREATE OR REPLACE FUNCTION public.record_project_share(
   p_channel TEXT
 )
 RETURNS VOID
-LANGUAGE sql
+LANGUAGE plpgsql
 SECURITY INVOKER
 SET search_path = public
 AS $$
+BEGIN
   INSERT INTO project_shares (
     account_id, project_id, contact_id, channel, created_by
   )
@@ -129,6 +130,11 @@ AS $$
     SET channel = EXCLUDED.channel,
         share_count = project_shares.share_count + 1,
         last_shared_at = NOW();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'project share not recorded'
+      USING ERRCODE = 'no_data_found';
+  END IF;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.project_share_status(

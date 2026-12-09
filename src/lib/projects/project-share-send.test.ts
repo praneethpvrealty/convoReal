@@ -238,6 +238,8 @@ describe('[PRP-083] project_share_status contact visibility', () => {
       sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_status')
     );
     expect(record).toContain('SECURITY INVOKER');
+    expect(record).toContain('IF NOT FOUND THEN');
+    expect(record).toContain("RAISE EXCEPTION 'project share not recorded'");
     expect(record).toContain(
       'WHERE pr.id = p_project_id AND pr.account_id = p_account_id'
     );
