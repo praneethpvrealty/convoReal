@@ -83,13 +83,16 @@ async function recoverOne(
     return 'dropped';
   }
 
-  if (!(await claimDraftPreviewDue(db, due))) return 'waiting';
-
   const [accessToken, to] = await Promise.all([
     resolveAccessToken(due.account_id, due.phone_number_id),
     resolveContactPhone(due.account_id, session.contact_id),
   ]);
-  if (!accessToken || !to) return 'dropped';
+  if (!accessToken || !to) {
+    await dropDraftPreviewDue(db, due);
+    return 'dropped';
+  }
+
+  if (!(await claimDraftPreviewDue(db, due))) return 'waiting';
 
   await deliverPropertyDraftPreview(
     session,

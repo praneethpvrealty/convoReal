@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   deliver: vi.fn(),
   configRow: { access_token: 'enc-token' } as { access_token: string } | null,
   contactRow: { phone: '919900000000' } as { phone: string } | null,
+  lookupError: null as { message: string } | null,
   sandbox: { phone_number_id: null, access_token: null } as {
     phone_number_id: string | null;
     access_token: string | null;
@@ -34,7 +35,7 @@ vi.mock('@/lib/supabase/admin', () => ({
               : table === 'contacts'
                 ? mocks.contactRow
                 : null,
-          error: null,
+          error: table === 'contacts' ? mocks.lookupError : null,
           filters,
         }),
       };
@@ -95,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.configRow = { access_token: 'enc-token' };
   mocks.contactRow = { phone: '919900000000' };
+  mocks.lookupError = null;
   mocks.sandbox = { phone_number_id: null, access_token: null };
   mocks.listStale.mockResolvedValue([due]);
   mocks.claim.mockResolvedValue(true);
@@ -206,6 +208,35 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
     const summary = await sendOverdueDraftPreviews(NOW);
 
     expect(summary).toMatchObject({ failed: 1, sent: 1 });
+  });
+
+  it('keeps the card due when a delivery lookup fails', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.lookupError = { message: 'lookup timed out' };
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary.failed).toBe(1);
+    expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.drop).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+
+  it('drops the card when the contact or sender no longer exists', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.contactRow = null;
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary.dropped).toBe(1);
+    expect(mocks.drop).toHaveBeenCalledTimes(1);
+    expect(mocks.claim).not.toHaveBeenCalled();
   });
 
   it('never sends for a draft of another account', () => {
