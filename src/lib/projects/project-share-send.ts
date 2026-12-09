@@ -13,7 +13,7 @@ import {
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
-  narrowToLanguage,
+  pickTemplateForLanguage,
   resolveSendLanguage,
 } from '@/lib/whatsapp/template-language';
 import type { Project } from '@/types';
@@ -253,14 +253,17 @@ export async function sendProjectToContact(args: {
       error: 'Could not check the templates. Try again.',
     };
   }
-  const template = narrowToLanguage((rows ?? []) as TemplateRow[], language)
-    .filter((row) => (row.status ?? '').toUpperCase() === 'APPROVED')
-    .find((row) =>
-      (row.buttons ?? []).some(
-        (button) =>
-          button.type === 'URL' && (button.url ?? '').includes('{{1}}')
-      )
-    );
+  const template = pickTemplateForLanguage(
+    ((rows ?? []) as TemplateRow[]).filter(
+      (row) =>
+        (row.status ?? '').toUpperCase() === 'APPROVED' &&
+        (row.buttons ?? []).some(
+          (button) =>
+            button.type === 'URL' && (button.url ?? '').includes('{{1}}')
+        )
+    ),
+    language
+  );
   if (!template) {
     return {
       sent: false,

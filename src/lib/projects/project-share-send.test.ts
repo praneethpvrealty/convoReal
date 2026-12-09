@@ -15,9 +15,9 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
 vi.mock('@/lib/showcase/account-showcase-url', () => ({
   accountShowcaseBase: vi.fn(),
 }));
-vi.mock('@/lib/whatsapp/template-language', () => ({
+vi.mock('@/lib/whatsapp/template-language', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/template-language')>()),
   resolveSendLanguage: mocks.resolveSendLanguage,
-  narrowToLanguage: <T>(rows: T[]) => rows,
 }));
 
 import type { Project } from '@/types';
@@ -138,6 +138,18 @@ describe('[PRP-083] sending a project from the business number', () => {
       'text',
       'template',
     ]);
+  });
+
+  it('prefers the English template when the contact language has none', async () => {
+    mocks.resolveSendLanguage.mockResolvedValue('te');
+    const result = await send(
+      fakeDb('2026-01-01T00:00:00Z', [
+        { ...TEMPLATE, language: 'hi' },
+        { ...TEMPLATE, language: 'en_US' },
+      ])
+    );
+    expect(result).toMatchObject({ sent: true, delivery: 'template' });
+    expect(mocks.send.mock.calls[0][0].templateLanguage).toBe('en_US');
   });
 
   it('reports a failed template lookup as a retry, not as an unapproved template', async () => {
