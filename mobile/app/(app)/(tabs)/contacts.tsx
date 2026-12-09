@@ -1755,7 +1755,7 @@ function DeviceImportSheet({
           body: JSON.stringify({
             phone: cleanPhoneInput(r.phone) ?? r.phone,
             name: split.name || null,
-            second_name: split.secondName,
+            second_name: null,
             name_tag: split.nameTag,
             classification: 'Buyer',
             source: 'phone_import',

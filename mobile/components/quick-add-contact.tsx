@@ -68,7 +68,7 @@ export function QuickAddContact({
   function fillFromDevice(row: DeviceContactRow) {
     const split = splitImportedName(row.name);
     setName(split.name);
-    setSecondName(split.secondName ?? '');
+    setSecondName('');
     setImported(true);
     setNameTag(split.nameTag ?? '');
     setPhone(row.phone);

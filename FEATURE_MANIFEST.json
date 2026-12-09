@@ -1206,7 +1206,7 @@
         },
         {
           "id": "CTM-005",
-          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name, second name and Name Tag from the one device name with the same deterministic split: the Name Tag is the trailing role, trade, acronym or locality qualifier, the first name is the first given-name token plus any title or initial before it, and every remaining token is the second name. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
+          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name and Name Tag from the one device name with the same deterministic split: the first name is the first given-name token plus any title or initial before it, and every remaining token goes to the Name Tag. Import never fills the second name. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
           "tests": [
             {
               "file": "src/lib/contacts/name-tag-split.test.ts",
@@ -1575,7 +1575,7 @@
         },
         {
           "id": "CTM-024",
-          "rule": "The mobile quick add form offers Import from phone: it opens the phone book (asking for the contacts permission only then), lets the user search and pick one entry, and fills the form's number and its first name, second name and name tag from it with the same splitImportedName rule the Contacts tab import uses (CTM-005), showing the second name and name tag as editable fields and saving them as second_name and name_tag. Picking an entry saves nothing; the contact is created only when the user confirms with Add contact, through the same POST /api/contacts path as a typed quick add, so the duplicate-phone check still selects an existing contact. The Contacts tab bulk import and this picker read the phone book through one loader, which keeps one row per number of ten or more digits. A denied permission or a build without the contacts module shows a message and leaves the typed form usable. Web has no phone book, so this option is mobile only.",
+          "rule": "The mobile quick add form offers Import from phone: it opens the phone book (asking for the contacts permission only then), lets the user search and pick one entry, and fills the form's number, first name and name tag from it with the same splitImportedName rule the Contacts tab import uses (CTM-005), leaving the second name empty, showing the second name and name tag as editable fields and saving them as second_name and name_tag. Picking an entry saves nothing; the contact is created only when the user confirms with Add contact, through the same POST /api/contacts path as a typed quick add, so the duplicate-phone check still selects an existing contact. The Contacts tab bulk import and this picker read the phone book through one loader, which keeps one row per number of ten or more digits. A denied permission or a build without the contacts module shows a message and leaves the typed form usable. Web has no phone book, so this option is mobile only.",
           "tests": [
             {
               "file": "mobile/lib/device-contacts.test.ts",
