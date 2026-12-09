@@ -260,7 +260,7 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
     const { data } = await res.json();
     expect(data.message).toContain('*Lakeshore Greens*');
     expect(data.shares).toEqual([]);
-    expect(data.totals).toEqual({ shared: 0, opened: 0, listingViews: 0 });
+    expect(data.totals).toBeUndefined();
     errors.mockRestore();
   });
 

@@ -76,11 +76,15 @@ export async function GET(_request: Request, { params }: RouteParams) {
           units: pack.units,
           showcaseBaseUrl: pack.showcaseBase,
         }),
-        totals: {
-          shared: Number(total?.shared) || 0,
-          opened: Number(total?.opened) || 0,
-          listingViews: Number(total?.listing_views) || 0,
-        },
+        ...(totals.error
+          ? {}
+          : {
+              totals: {
+                shared: Number(total?.shared) || 0,
+                opened: Number(total?.opened) || 0,
+                listingViews: Number(total?.listing_views) || 0,
+              },
+            }),
         shares: (
           (status.error ? [] : (status.data ?? [])) as ProjectShareStatusRow[]
         ).map((row) => ({
