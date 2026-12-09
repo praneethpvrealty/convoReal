@@ -49,14 +49,21 @@ export async function GET(_request: Request, { params }: RouteParams) {
     if (projectError) throw projectError;
     if (!project) return notFound('project');
 
-    const [pack, status] = await Promise.all([
+    const [pack, status, totals] = await Promise.all([
       loadProjectSharePackage(ctx.supabase, ctx.accountId, id),
       ctx.supabase.rpc('project_share_status', {
         p_account_id: ctx.accountId,
         p_project_id: id,
       }),
+      ctx.supabase.rpc('project_share_totals', {
+        p_account_id: ctx.accountId,
+        p_project_id: id,
+      }),
     ]);
     if (status.error) throw status.error;
+    if (totals.error) throw totals.error;
+    const total = (totals.data ?? [])[0] as
+      { shared: number; opened: number; listing_views: number } | undefined;
 
     return NextResponse.json({
       data: {
@@ -65,6 +72,11 @@ export async function GET(_request: Request, { params }: RouteParams) {
           units: pack.units,
           showcaseBaseUrl: pack.showcaseBase,
         }),
+        totals: {
+          shared: Number(total?.shared) || 0,
+          opened: Number(total?.opened) || 0,
+          listingViews: Number(total?.listing_views) || 0,
+        },
         shares: ((status.data ?? []) as ProjectShareStatusRow[]).map((row) => ({
           ...row,
           opens: Number(row.opens) || 0,

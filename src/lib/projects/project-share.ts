@@ -160,6 +160,14 @@ export function projectShareEngagement(row: ProjectShareStatusRow): string {
 
 export const MAX_PROJECT_SHARE_RECIPIENTS = 25;
 
+export function projectShareResultTitle(
+  outcomes: readonly { sent: boolean }[]
+): string {
+  const sent = outcomes.filter((outcome) => outcome.sent).length;
+  if (sent === 0) return 'Could not share';
+  return sent === outcomes.length ? 'Project shared' : 'Not all sent';
+}
+
 export interface ProjectShareOutcome {
   contactId: string;
   sent: boolean;

@@ -3,11 +3,13 @@ import type {
   ProjectShareChannel,
   ProjectShareOutcome,
   ProjectShareStatusRow,
+  ProjectShareTotals,
 } from '@shared/lib/projects/project-share';
 
 export interface ProjectShareStatus {
   message: string;
   shares: ProjectShareStatusRow[];
+  totals?: ProjectShareTotals;
 }
 
 export async function fetchProjectShareStatus(

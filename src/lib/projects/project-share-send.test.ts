@@ -169,5 +169,11 @@ describe('[PRP-083] project_share_status contact visibility', () => {
     expect(fn).toContain("IN ('org_manager', 'org_coordinator')");
     expect(fn).toContain("IN ('org_manager', 'org_leader')");
     expect(fn).toContain('c.assigned_team_id = (');
+    const totals = sql.slice(
+      sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_totals')
+    );
+    expect(totals).toContain('c.assigned_agent_id = (SELECT auth.uid())');
+    expect(totals).toContain('is_account_member(p_account_id)');
+    expect(totals.slice(0, totals.indexOf('$$;'))).not.toContain('LIMIT');
   });
 });

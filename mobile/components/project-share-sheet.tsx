@@ -29,6 +29,7 @@ import {
   MAX_PROJECT_SHARE_RECIPIENTS,
   projectShareEngagement,
   projectShareSummary,
+  projectShareResultTitle,
   projectShareTotals,
 } from '@shared/lib/projects/project-share';
 
@@ -58,7 +59,7 @@ export function ProjectShareSheet({
     queryFn: () => fetchProjectShareStatus(projectId),
   });
   const shares = status.data?.shares ?? [];
-  const totals = projectShareTotals(shares);
+  const totals = status.data?.totals ?? projectShareTotals(shares);
 
   async function sendFromBusiness(contacts: Contact[]) {
     setPicker(null);
@@ -73,7 +74,7 @@ export function ProjectShareSheet({
     if (outcomes.some((outcome) => outcome.sent)) haptic.success();
     else haptic.warn();
     show({
-      title: 'Project shared',
+      title: projectShareResultTitle(outcomes),
       message: projectShareSummary(outcomes),
     });
     void status.refetch();

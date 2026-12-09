@@ -290,3 +290,16 @@ describe('[JRN-009] sharedProjectListingIds', () => {
     ).toEqual(['open']);
   });
 });
+
+describe('[PRP-083] projectShareResultTitle', () => {
+  it('names the result by how many sends went out', async () => {
+    const { projectShareResultTitle } = await import('./project-share');
+    expect(projectShareResultTitle([{ sent: true }, { sent: true }])).toBe(
+      'Project shared'
+    );
+    expect(projectShareResultTitle([{ sent: true }, { sent: false }])).toBe(
+      'Not all sent'
+    );
+    expect(projectShareResultTitle([{ sent: false }])).toBe('Could not share');
+  });
+});

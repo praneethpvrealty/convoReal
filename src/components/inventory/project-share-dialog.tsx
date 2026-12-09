@@ -26,6 +26,7 @@ import {
   type ProjectShareChannel,
   type ProjectShareOutcome,
   type ProjectShareStatusRow,
+  type ProjectShareTotals,
 } from '@/lib/projects/project-share';
 import { createClient } from '@/lib/supabase/client';
 import type { Project } from '@/types';
@@ -46,6 +47,7 @@ interface PickerContact {
 interface ShareStatus {
   message: string;
   shares: ProjectShareStatusRow[];
+  totals?: ProjectShareTotals;
 }
 
 interface ShareResponse {
@@ -122,7 +124,7 @@ export function ProjectShareDialog({
   });
 
   const shares = status.data?.shares ?? [];
-  const totals = projectShareTotals(shares);
+  const totals = status.data?.totals ?? projectShareTotals(shares);
   const overLimit = selected.length > MAX_PROJECT_SHARE_RECIPIENTS;
 
   async function sendFromBusiness() {

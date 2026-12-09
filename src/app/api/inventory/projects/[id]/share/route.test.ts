@@ -76,7 +76,13 @@ function fakeDb(rows: {
     };
     return builder;
   });
-  const rpc = vi.fn(async () => ({ data: rows.status ?? [], error: null }));
+  const rpc = vi.fn(async (name: string) => ({
+    data:
+      name === 'project_share_totals'
+        ? [{ shared: '240', opened: '31', listing_views: '77' }]
+        : (rows.status ?? []),
+    error: null,
+  }));
   return { db: { from, rpc }, filters, rpc };
 }
 
@@ -254,6 +260,11 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
       p_project_id: PROJECT_ID,
     });
     expect(data.shares[0]).toMatchObject({ opens: 2, listing_views: 3 });
+    expect(rpc).toHaveBeenCalledWith('project_share_totals', {
+      p_account_id: 'acc-1',
+      p_project_id: PROJECT_ID,
+    });
+    expect(data.totals).toEqual({ shared: 240, opened: 31, listingViews: 77 });
     expect(data.message).toContain('*Lakeshore Greens*');
     expect(data.message).not.toContain('v=');
   });

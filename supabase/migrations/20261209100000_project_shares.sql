@@ -175,6 +175,83 @@ AS $$
   LIMIT 200;
 $$;
 
+CREATE OR REPLACE FUNCTION public.project_share_totals(
+  p_account_id UUID,
+  p_project_id UUID
+)
+RETURNS TABLE (
+  shared BIGINT,
+  opened BIGINT,
+  listing_views BIGINT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT
+    count(*),
+    count(*) FILTER (WHERE t.opens + t.listing_views > 0),
+    COALESCE(sum(t.listing_views), 0)::BIGINT
+  FROM (
+    SELECT
+      count(e.id) FILTER (WHERE e.event_type = 'open') AS opens,
+      count(e.id) FILTER (WHERE e.event_type = 'view_property')
+        AS listing_views
+  FROM project_shares s
+  JOIN contacts c
+    ON c.id = s.contact_id
+   AND c.account_id = p_account_id
+   AND (
+     EXISTS (
+       SELECT 1 FROM profiles profile
+       WHERE profile.user_id = (SELECT auth.uid())
+         AND profile.account_id = c.account_id
+         AND profile.org_role IN ('org_manager', 'org_coordinator')
+     )
+     OR c.assigned_agent_id = (SELECT auth.uid())
+     OR (
+       c.assigned_team_id IS NOT NULL
+       AND c.assigned_team_id = (
+         SELECT profile.team_id FROM profiles profile
+         WHERE profile.user_id = (SELECT auth.uid())
+           AND profile.account_id = c.account_id
+       )
+     )
+     OR (
+       c.assigned_agent_id IS NULL
+       AND c.assigned_team_id IS NULL
+       AND EXISTS (
+         SELECT 1 FROM profiles profile
+         WHERE profile.user_id = (SELECT auth.uid())
+           AND profile.account_id = c.account_id
+           AND profile.org_role IN ('org_manager', 'org_leader')
+       )
+     )
+   )
+  LEFT JOIN showcase_events e
+    ON e.account_id = p_account_id
+   AND e.contact_id = s.contact_id
+   AND e.created_at >= s.created_at
+   AND (
+     (e.event_type = 'open'
+       AND e.metadata ->> 'project_id' = p_project_id::text)
+     OR (e.event_type = 'view_property'
+       AND EXISTS (
+         SELECT 1 FROM properties p
+         WHERE p.id = e.property_id
+           AND p.account_id = p_account_id
+           AND p.project_id = p_project_id
+       ))
+   )
+  WHERE s.account_id = p_account_id
+    AND s.project_id = p_project_id
+    AND is_account_member(p_account_id)
+  GROUP BY s.id
+  ) t;
+$$;
+
+
 REVOKE ALL ON FUNCTION public.record_project_share(UUID, UUID, UUID, TEXT)
   FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.project_share_status(UUID, UUID)
@@ -182,4 +259,8 @@ REVOKE ALL ON FUNCTION public.project_share_status(UUID, UUID)
 GRANT EXECUTE ON FUNCTION public.record_project_share(UUID, UUID, UUID, TEXT)
   TO authenticated;
 GRANT EXECUTE ON FUNCTION public.project_share_status(UUID, UUID)
+  TO authenticated;
+REVOKE ALL ON FUNCTION public.project_share_totals(UUID, UUID)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.project_share_totals(UUID, UUID)
   TO authenticated;
