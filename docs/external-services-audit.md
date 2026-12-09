@@ -126,7 +126,7 @@ Stay on **Free** through the beta. 15 builds per platform per month covers pre-r
 
 Verified against `auth.users` on 2026-08-12. **Supabase's built-in email provider is not on any live auth path**, so its 2-per-hour project-wide cap and team-addresses-only restriction do not apply here.
 
-**Email signup is auto-confirmed.** `src/app/(auth)/signup/page.tsx:117` calls `supabase.auth.signUp()` with `emailRedirectTo`, but every self-serve email user in the database has `email_confirmed_at` set 0.07–0.3s after `created_at`. That is auto-confirm enabled in the project's Auth settings: no confirmation email is sent, and the `emailRedirectTo` argument is inert while that setting holds.
+**Email signup is auto-confirmed.** `src/components/auth/signup-form.tsx` calls `supabase.auth.signUp()` with `emailRedirectTo`, but every self-serve email user in the database has `email_confirmed_at` set 0.07–0.3s after `created_at`. That is auto-confirm enabled in the project's Auth settings: no confirmation email is sent, and the `emailRedirectTo` argument is inert while that setting holds.
 
 **WhatsApp signup and login work.** `src/app/(auth)/login/page.tsx:169` calls `signInWithOtp({ phone })`; Supabase's SMS hook posts to `/api/auth/sms-hook`, which HMAC-verifies the payload (`SUPABASE_SMS_HOOK_SECRET`, Svix and `t=`/`v1=` header formats both handled) and delivers the code via `sendTextMessage` / `sendTemplateMessage` on the WhatsApp Cloud API. Confirmed in production data: the most recent user has no email address at all, phone only, `phone_confirmed_at` 8 seconds after `created_at`. The Den and Buyer portals use the same `signInWithOtp` path.
 

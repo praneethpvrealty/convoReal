@@ -6923,6 +6923,26 @@
               "case": "[ACC-013]"
             }
           ]
+        },
+        {
+          "id": "ACC-014",
+          "rule": "Whether a new brokerage can sign up without an invitation is one switch, beta_program.gate_enabled, and the sign-up page follows it rather than deciding for itself: /signup reads the switch on every request (signupInviteRequired) and shows the invite-only waitlist card to a visitor with no invitation only while it is on; with it off every visitor gets the sign-up form, and beta and team invitation links keep working. A failed read of the switch shows the form, because handle_new_user() and bootstrap_staff_account() still refuse an uninvited sign-up while the gate is on. With the gate off, the refusal-reason lookup never blames an invitation for a failed sign-up. Sign-up is open: migration 20261209101800 turns the gate off.",
+          "tests": [
+            {
+              "file": "src/lib/auth/signup-invite-required.test.ts",
+              "case": "[ACC-014]"
+            },
+            {
+              "file": "src/app/api/public/signup-eligibility/route.test.ts",
+              "case": "[ACC-014]"
+            }
+          ],
+          "guards": [
+            "src/app/(auth)/signup/page.tsx",
+            "src/components/auth/signup-form.tsx",
+            "src/lib/auth/signup-invite-required.ts",
+            "src/app/api/public/signup-eligibility/route.ts"
+          ]
         }
       ]
     },
