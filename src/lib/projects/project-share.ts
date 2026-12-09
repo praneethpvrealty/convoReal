@@ -11,6 +11,7 @@ import { slugifyProject } from '../inventory/project-slug';
 import { projectReraRegistrations } from './project-draft';
 
 export interface ProjectShareUnit {
+  id?: string | null;
   title?: string | null;
   price?: number | null;
   area_sqft?: number | null;
@@ -48,6 +49,14 @@ export function shareableProjectUnits<T extends ProjectShareUnit>(
   );
 }
 
+export function sharedProjectListingIds(
+  units: readonly ProjectShareUnit[]
+): string[] {
+  return shareableProjectUnits(units)
+    .slice(0, MAX_SHARED_LISTINGS)
+    .flatMap((unit) => (unit.id ? [unit.id] : []));
+}
+
 export function confidentialProjectUnitCount(
   units: readonly ProjectShareUnit[]
 ): number {
@@ -70,6 +79,131 @@ export function projectPageUrl(
   return url.toString();
 }
 
+export function withProjectVisitor(url: string, contactId: string): string {
+  if (!url) return '';
+  const tracked = new URL(url);
+  tracked.searchParams.set('v', contactId);
+  return tracked.toString();
+}
+
+export function projectTemplateButtonSuffix(
+  url: string,
+  accountId: string
+): string {
+  const target = new URL(url);
+  if (!target.searchParams.has('ref')) {
+    target.searchParams.set('ref', accountId);
+  }
+  return `${target.pathname.replace(/^\/+/, '')}${target.search}`;
+}
+
+export function projectShareTemplateLine(input: {
+  project: Project;
+  units: readonly ProjectShareUnit[];
+}): string {
+  const { project } = input;
+  const listed = shareableProjectUnits(input.units);
+  const stats = unitStatsFromProperties(project.id, listed);
+  const where = [project.sublocality, project.city].filter(Boolean).join(', ');
+  const count = `${listed.length} available listing${listed.length === 1 ? '' : 's'}`;
+  return [
+    [project.name, where].filter(Boolean).join(', '),
+    [count, projectPriceHeadline(stats), projectBhkRange(stats)]
+      .filter(Boolean)
+      .join(' · '),
+  ].join(' — ');
+}
+
+export type ProjectShareChannel = 'business' | 'personal';
+
+export interface ProjectShareStatusRow {
+  contact_id: string;
+  name: string | null;
+  phone: string | null;
+  channel: ProjectShareChannel;
+  share_count: number;
+  first_shared_at: string;
+  last_shared_at: string;
+  opens: number;
+  listing_views: number;
+  last_opened_at: string | null;
+}
+
+export interface ProjectShareTotals {
+  shared: number;
+  opened: number;
+  listingViews: number;
+}
+
+export function projectShareTotals(
+  rows: readonly ProjectShareStatusRow[]
+): ProjectShareTotals {
+  return {
+    shared: rows.length,
+    opened: rows.filter((row) => row.opens + row.listing_views > 0).length,
+    listingViews: rows.reduce((sum, row) => sum + row.listing_views, 0),
+  };
+}
+
+export function projectShareEngagement(row: ProjectShareStatusRow): string {
+  if (row.opens + row.listing_views === 0) return 'Not opened yet';
+  const parts = [
+    row.opens > 0
+      ? `Opened ${row.opens} time${row.opens === 1 ? '' : 's'}`
+      : 'Opened',
+    row.listing_views > 0
+      ? `${row.listing_views} listing view${row.listing_views === 1 ? '' : 's'}`
+      : '',
+  ];
+  return parts.filter(Boolean).join(' · ');
+}
+
+export const MAX_PROJECT_SHARE_RECIPIENTS = 25;
+
+export const PROJECT_SHARE_NOT_RECORDED_MESSAGE =
+  'WhatsApp opened with the message, but the share could not be recorded here.';
+
+export function projectShareWasRecorded(result: {
+  sent: boolean;
+  recorded?: boolean;
+}): boolean {
+  return result.sent === true && result.recorded !== false;
+}
+
+export function projectShareResultTitle(
+  outcomes: readonly { sent: boolean }[]
+): string {
+  const sent = outcomes.filter((outcome) => outcome.sent).length;
+  if (sent === 0) return 'Could not share';
+  return sent === outcomes.length ? 'Project shared' : 'Not all sent';
+}
+
+export interface ProjectShareOutcome {
+  contactId: string;
+  sent: boolean;
+  recorded?: boolean;
+  error?: string;
+}
+
+export function projectShareSummary(
+  outcomes: readonly ProjectShareOutcome[]
+): string {
+  const sent = outcomes.filter((outcome) => outcome.sent).length;
+  const failed = outcomes.length - sent;
+  const unrecorded = outcomes.filter(
+    (outcome) => outcome.sent && outcome.recorded === false
+  ).length;
+  const untracked =
+    unrecorded > 0
+      ? ` ${unrecorded} sent but not recorded here, so ${unrecorded === 1 ? 'that contact' : 'those contacts'} will not show under Shared with.`
+      : '';
+  if (failed === 0) {
+    return `Sent to ${sent} contact${sent === 1 ? '' : 's'}.${untracked}`;
+  }
+  const reason = outcomes.find((outcome) => !outcome.sent)?.error;
+  return `Sent to ${sent} of ${outcomes.length}. ${failed} not sent${reason ? `: ${reason}` : '.'}${untracked}`;
+}
+
 function sqft(area: number | null | undefined): string {
   const n = Number(area);
   return n > 0 && isFinite(n)
@@ -81,12 +215,18 @@ export function buildProjectShareMessage(input: {
   project: Project;
   units: readonly ProjectShareUnit[];
   showcaseBaseUrl?: string | null;
+  recipient?: { id: string; name?: string | null } | null;
 }): string {
   const { project } = input;
   const listed = shareableProjectUnits(input.units);
   const stats = unitStatsFromProperties(project.id, listed);
   const where = [project.sublocality, project.city].filter(Boolean).join(', ');
   const blocks: string[] = [];
+
+  if (input.recipient) {
+    const first = (input.recipient.name ?? '').trim().split(/\s+/)[0];
+    blocks.push(first ? `Hi ${first},` : 'Hi,');
+  }
 
   const head = [`*${project.name}*`];
   if (where) head.push(where);
@@ -153,7 +293,13 @@ export function buildProjectShareMessage(input: {
     listed.length > 0 && input.showcaseBaseUrl
       ? projectPageUrl(input.showcaseBaseUrl, project.name)
       : '';
-  if (link) blocks.push(`Photos and full details:\n${link}`);
+  if (link) {
+    blocks.push(
+      `Photos and full details:\n${
+        input.recipient ? withProjectVisitor(link, input.recipient.id) : link
+      }`
+    );
+  }
 
   return blocks.join('\n\n');
 }

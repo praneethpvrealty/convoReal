@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ProjectWithStats } from '@/lib/inventory/projects';
-import { ProjectCard, shareOrCopyText } from './projects-content';
+import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
+import { ProjectCard } from './projects-content';
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ accountId: 'a' }) }));

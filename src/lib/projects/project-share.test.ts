@@ -3,6 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { Project } from '@/types';
 import {
   buildProjectShareMessage,
+  projectShareEngagement,
+  projectShareSummary,
+  projectShareTemplateLine,
+  projectShareTotals,
+  projectTemplateButtonSuffix,
+  withProjectVisitor,
+  type ProjectShareStatusRow,
   projectPageUrl,
   shareableProjectUnits,
 } from './project-share';
@@ -160,5 +167,159 @@ describe('[PRP-080] sharing a project with its listings', () => {
       'https://brand.example.com/projects/prestige-city'
     );
     expect(projectPageUrl('https://brand.example.com/', '  ')).toBe('');
+  });
+});
+
+describe('[PRP-083] sharing a project with saved contacts', () => {
+  const row = (
+    over: Partial<ProjectShareStatusRow>
+  ): ProjectShareStatusRow => ({
+    contact_id: 'c1',
+    name: 'Asha Rao',
+    phone: '919900000001',
+    channel: 'business',
+    share_count: 1,
+    first_shared_at: '2026-12-09T09:00:00Z',
+    last_shared_at: '2026-12-09T09:00:00Z',
+    opens: 0,
+    listing_views: 0,
+    last_opened_at: null,
+    ...over,
+  });
+
+  it('greets the contact and gives them their own tracked link', () => {
+    const message = buildProjectShareMessage({
+      project: PROJECT,
+      units: UNITS,
+      showcaseBaseUrl: 'https://www.example.com/?ref=acc-1',
+      recipient: { id: 'contact-9', name: 'Asha Rao' },
+    });
+    expect(message.startsWith('Hi Asha,\n\n*Lakeshore Greens*')).toBe(true);
+    expect(message).toContain(
+      'https://www.example.com/projects/lakeshore-greens?ref=acc-1&v=contact-9'
+    );
+    expect(
+      buildProjectShareMessage({
+        project: PROJECT,
+        units: UNITS,
+        showcaseBaseUrl: 'https://www.example.com/?ref=acc-1',
+      })
+    ).not.toContain('v=');
+  });
+
+  it('builds the template button suffix with the account and the contact', () => {
+    expect(
+      projectTemplateButtonSuffix(
+        withProjectVisitor(
+          'https://acme.example.com/projects/lakeshore-greens',
+          'contact-9'
+        ),
+        'acc-1'
+      )
+    ).toBe('projects/lakeshore-greens?v=contact-9&ref=acc-1');
+    expect(
+      projectTemplateButtonSuffix(
+        'https://www.example.com/projects/lakeshore-greens?ref=acc-1&v=contact-9',
+        'acc-1'
+      )
+    ).toBe('projects/lakeshore-greens?ref=acc-1&v=contact-9');
+  });
+
+  it('describes the project in one line for the template, from public listings only', () => {
+    const line = projectShareTemplateLine({ project: PROJECT, units: UNITS });
+    expect(
+      line.startsWith(
+        'Lakeshore Greens, Hoodi, Bengaluru — 2 available listings'
+      )
+    ).toBe(true);
+    expect(line).not.toContain('\n');
+  });
+
+  it('counts who opened and words each contact engagement', () => {
+    const rows = [
+      row({}),
+      row({ contact_id: 'c2', opens: 2, listing_views: 3 }),
+      row({ contact_id: 'c3', opens: 0, listing_views: 1 }),
+    ];
+    expect(projectShareTotals(rows)).toEqual({
+      shared: 3,
+      opened: 2,
+      listingViews: 4,
+    });
+    expect(projectShareEngagement(rows[0])).toBe('Not opened yet');
+    expect(projectShareEngagement(rows[1])).toBe(
+      'Opened 2 times · 3 listing views'
+    );
+    expect(projectShareEngagement(rows[2])).toBe('Opened · 1 listing view');
+  });
+
+  it('summarises a send to several contacts', () => {
+    expect(
+      projectShareSummary([
+        { contactId: 'a', sent: true },
+        { contactId: 'b', sent: true },
+      ])
+    ).toBe('Sent to 2 contacts.');
+    expect(
+      projectShareSummary([
+        { contactId: 'a', sent: true },
+        { contactId: 'b', sent: false, error: 'No phone number.' },
+      ])
+    ).toBe('Sent to 1 of 2. 1 not sent: No phone number.');
+    expect(
+      projectShareSummary([
+        { contactId: 'a', sent: true, recorded: true },
+        { contactId: 'b', sent: true, recorded: false },
+      ])
+    ).toBe(
+      'Sent to 2 contacts. 1 sent but not recorded here, so that contact will not show under Shared with.'
+    );
+  });
+});
+
+describe('[JRN-009] sharedProjectListingIds', () => {
+  it('returns the ids of the listings the message names and no others', async () => {
+    const { sharedProjectListingIds } = await import('./project-share');
+    const unit = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      status: 'Available',
+      is_published: true,
+      ...extra,
+    });
+    const many = Array.from({ length: 14 }, (_, i) => unit(`p-${i}`));
+    expect(sharedProjectListingIds(many)).toHaveLength(12);
+    expect(
+      sharedProjectListingIds([
+        unit('open'),
+        unit('sold', { status: 'Sold' }),
+        unit('draft', { is_published: false }),
+        unit('teaser', { showcase_visibility: 'teaser' }),
+      ])
+    ).toEqual(['open']);
+  });
+});
+
+describe('[PRP-083] projectShareResultTitle', () => {
+  it('names the result by how many sends went out', async () => {
+    const { projectShareResultTitle } = await import('./project-share');
+    expect(projectShareResultTitle([{ sent: true }, { sent: true }])).toBe(
+      'Project shared'
+    );
+    expect(projectShareResultTitle([{ sent: true }, { sent: false }])).toBe(
+      'Not all sent'
+    );
+    expect(projectShareResultTitle([{ sent: false }])).toBe('Could not share');
+  });
+});
+
+describe('[PRP-083] projectShareWasRecorded', () => {
+  it('is false when the confirm call failed or the ledger write did not land', async () => {
+    const { projectShareWasRecorded } = await import('./project-share');
+    expect(projectShareWasRecorded({ sent: true, recorded: true })).toBe(true);
+    expect(projectShareWasRecorded({ sent: true })).toBe(true);
+    expect(projectShareWasRecorded({ sent: true, recorded: false })).toBe(
+      false
+    );
+    expect(projectShareWasRecorded({ sent: false })).toBe(false);
   });
 });
