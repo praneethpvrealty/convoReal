@@ -81,7 +81,15 @@ AS $$
   INSERT INTO project_shares (
     account_id, project_id, contact_id, channel, created_by
   )
-  VALUES (p_account_id, p_project_id, p_contact_id, p_channel, auth.uid())
+  SELECT p_account_id, p_project_id, p_contact_id, p_channel, auth.uid()
+  WHERE EXISTS (
+      SELECT 1 FROM projects pr
+      WHERE pr.id = p_project_id AND pr.account_id = p_account_id
+    )
+    AND EXISTS (
+      SELECT 1 FROM contacts c
+      WHERE c.id = p_contact_id AND c.account_id = p_account_id
+    )
   ON CONFLICT (account_id, project_id, contact_id) DO UPDATE
     SET channel = EXCLUDED.channel,
         share_count = project_shares.share_count + 1,

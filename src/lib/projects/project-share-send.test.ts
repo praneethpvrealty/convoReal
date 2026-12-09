@@ -209,6 +209,17 @@ describe('[PRP-083] project_share_status contact visibility', () => {
     expect(fn).toContain("IN ('org_manager', 'org_coordinator')");
     expect(fn).toContain("IN ('org_manager', 'org_leader')");
     expect(fn).toContain('c.assigned_team_id = (');
+    const record = sql.slice(
+      sql.indexOf('CREATE OR REPLACE FUNCTION public.record_project_share'),
+      sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_status')
+    );
+    expect(record).toContain('SECURITY INVOKER');
+    expect(record).toContain(
+      'WHERE pr.id = p_project_id AND pr.account_id = p_account_id'
+    );
+    expect(record).toContain(
+      'WHERE c.id = p_contact_id AND c.account_id = p_account_id'
+    );
     const totals = sql.slice(
       sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_totals')
     );

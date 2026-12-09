@@ -188,24 +188,38 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
     });
 
     await post({ contact_id: CONTACT_ID, channel: 'personal' });
+    expect(mocks.logProjectListingsShared).toHaveBeenCalledTimes(1);
+    await post({ contact_id: CONTACT_ID, channel: 'personal', confirm: true });
     expect(mocks.logProjectListingsShared).toHaveBeenCalledTimes(2);
   });
 
-  it('records a personal share and returns the message with the contact link', async () => {
+  it('hands over the personal message without recording, then records on confirm', async () => {
     const { db } = fakeDb({ project: PROJECT, contact: CONTACT });
     mocks.requireWriteRole.mockResolvedValue(ctxWith(db));
 
     const res = await post({ contact_id: CONTACT_ID, channel: 'personal' });
     const { data } = await res.json();
-    expect(data.delivery).toBe('personal');
+    expect(data).toMatchObject({ delivery: 'personal', recorded: false });
     expect(data.phone).toBe(CONTACT.phone);
     expect(data.message).toContain('Hi Asha,');
     expect(data.message).toContain(`v=${CONTACT_ID}`);
     expect(mocks.sendProjectToContact).not.toHaveBeenCalled();
+    expect(mocks.recordProjectShare).not.toHaveBeenCalled();
+    expect(mocks.logPersonalProjectShare).not.toHaveBeenCalled();
+
+    const confirmed = await post({
+      contact_id: CONTACT_ID,
+      channel: 'personal',
+      confirm: true,
+    });
+    expect(await confirmed.json()).toEqual({
+      data: { sent: true, delivery: 'personal', recorded: true },
+    });
     expect(mocks.recordProjectShare).toHaveBeenCalledWith(
       db,
       expect.objectContaining({ channel: 'personal' })
     );
+    expect(mocks.logPersonalProjectShare).toHaveBeenCalledTimes(1);
   });
 
   it('answers 404 for a project or contact outside the account and 400 for a bad body', async () => {

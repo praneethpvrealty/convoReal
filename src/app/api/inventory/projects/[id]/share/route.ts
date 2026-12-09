@@ -109,6 +109,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     const body = (await request.json().catch(() => null)) as {
       contact_id?: unknown;
       channel?: unknown;
+      confirm?: unknown;
     } | null;
     const contactId =
       typeof body?.contact_id === 'string' ? body.contact_id : '';
@@ -158,6 +159,22 @@ export async function POST(request: Request, { params }: RouteParams) {
           { status: 400 }
         );
       }
+      if (body?.confirm !== true) {
+        return NextResponse.json({
+          data: {
+            sent: true,
+            delivery: 'personal',
+            recorded: false,
+            phone: contact.phone,
+            message: buildProjectShareMessage({
+              project,
+              units: pack.units,
+              showcaseBaseUrl: pack.showcaseBase,
+              recipient: contact,
+            }),
+          },
+        });
+      }
       const recorded = await recordProjectShare(ctx.supabase, {
         accountId: ctx.accountId,
         projectId: id,
@@ -181,18 +198,7 @@ export async function POST(request: Request, { params }: RouteParams) {
         console.error('[project-share] personal note failed:', err)
       );
       return NextResponse.json({
-        data: {
-          sent: true,
-          delivery: 'personal',
-          recorded,
-          phone: contact.phone,
-          message: buildProjectShareMessage({
-            project,
-            units: pack.units,
-            showcaseBaseUrl: pack.showcaseBase,
-            recipient: contact,
-          }),
-        },
+        data: { sent: true, delivery: 'personal', recorded },
       });
     }
 

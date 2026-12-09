@@ -97,14 +97,20 @@ export function ProjectShareSheet({
       });
       return;
     }
-    await Linking.openURL(
+    const opened = await Linking.openURL(
       `https://wa.me/${(result.phone ?? contact.phone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(result.message)}`
-    ).catch(() =>
+    ).then(
+      () => true,
+      () => false
+    );
+    if (!opened) {
       show({
         title: 'Could not open WhatsApp',
         message: 'Check that WhatsApp is installed on this phone.',
-      })
-    );
+      });
+      return;
+    }
+    await shareProjectWithContact(projectId, contact.id, 'personal', true);
     void status.refetch();
   }
 

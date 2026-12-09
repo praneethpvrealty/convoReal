@@ -32,7 +32,8 @@ export interface ProjectShareResponse {
 export async function shareProjectWithContact(
   projectId: string,
   contactId: string,
-  channel: ProjectShareChannel
+  channel: ProjectShareChannel,
+  confirm = false
 ): Promise<ProjectShareResponse> {
   try {
     const { data } = await apiFetch<{ data: ProjectShareResponse }>(
@@ -40,7 +41,11 @@ export async function shareProjectWithContact(
       {
         method: 'POST',
         timeoutMs: 60_000,
-        body: JSON.stringify({ contact_id: contactId, channel }),
+        body: JSON.stringify({
+          contact_id: contactId,
+          channel,
+          ...(confirm ? { confirm: true } : {}),
+        }),
       }
     );
     return data;

@@ -45,4 +45,19 @@ describe('[PRP-083] posting a project share from web', () => {
       )
     ).toEqual({ sent: false, error: 'Could not reach the server.' });
   });
+
+  it('sends confirm only on the second personal call', async () => {
+    const fetcher = vi.fn(async () =>
+      Response.json({ data: { sent: true, delivery: 'personal' } })
+    );
+    await postProjectShare('proj-1', 'contact-9', 'personal', fetcher);
+    await postProjectShare('proj-1', 'contact-9', 'personal', fetcher, true);
+    const bodies = fetcher.mock.calls.map((call) =>
+      JSON.parse(String((call as unknown as [string, RequestInit])[1].body))
+    );
+    expect(bodies).toEqual([
+      { contact_id: 'contact-9', channel: 'personal' },
+      { contact_id: 'contact-9', channel: 'personal', confirm: true },
+    ]);
+  });
 });

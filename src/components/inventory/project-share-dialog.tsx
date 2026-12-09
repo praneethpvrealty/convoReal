@@ -61,13 +61,18 @@ export async function postProjectShare(
   projectId: string,
   contactId: string,
   channel: ProjectShareChannel,
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  confirm = false
 ): Promise<ShareResponse> {
   try {
     const res = await fetcher(`/api/inventory/projects/${projectId}/share`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId, channel }),
+      body: JSON.stringify({
+        contact_id: contactId,
+        channel,
+        ...(confirm ? { confirm: true } : {}),
+      }),
     });
     const json = (await res.json().catch(() => null)) as {
       data?: ShareResponse;
@@ -157,9 +162,17 @@ export function ProjectShareDialog({
       return;
     }
     const url = `https://wa.me/${(result.phone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(result.message)}`;
+    const confirmed = postProjectShare(
+      projectId,
+      selected[0],
+      'personal',
+      fetch,
+      true
+    );
     if (tab) tab.location.href = url;
     else window.location.href = url;
     setSelected([]);
+    await confirmed;
     void status.refetch();
   }
 
