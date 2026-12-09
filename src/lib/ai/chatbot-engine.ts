@@ -659,6 +659,11 @@ export async function deliverPropertyDraftPreview(
   );
 }
 
+const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS = 3;
+
+const pauseBeforeRetry = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function sendPropertyDraftPreviewDebounced(
   accountId: string,
   sessionId: string,
@@ -728,14 +733,29 @@ async function sendPropertyDraftPreviewDebounced(
     );
   } finally {
     if (sendAttempted) {
-      await clearDraftPreviewDue(
-        supabaseAdmin(),
-        sessionId,
-        clearAccountId,
-        updatedAtString
-      ).catch((err: unknown) =>
-        console.error('[chatbot-engine] draft card due clear failed:', err)
-      );
+      for (
+        let attempt = 1;
+        attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS;
+        attempt++
+      ) {
+        try {
+          await clearDraftPreviewDue(
+            supabaseAdmin(),
+            sessionId,
+            clearAccountId,
+            updatedAtString
+          );
+          break;
+        } catch (err) {
+          console.error(
+            `[chatbot-engine] draft card due clear failed (attempt ${attempt}):`,
+            err
+          );
+          if (attempt < DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS) {
+            await pauseBeforeRetry(attempt * 1000);
+          }
+        }
+      }
     }
   }
 }

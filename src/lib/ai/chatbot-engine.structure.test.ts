@@ -395,6 +395,7 @@ describe('[INB-058] a draft card survives a worker restart', () => {
   it('clears the due card only once it has tried to send it', () => {
     expect(debounced).toContain('if (sendAttempted) {');
     expect(debounced).toContain('const clearAccountId = accountId;');
+    expect(debounced).toContain('attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS');
     const attempted = debounced.indexOf('sendAttempted = true;');
     const send = debounced.indexOf('await deliverPropertyDraftPreview(');
     expect(attempted).toBeGreaterThan(-1);
