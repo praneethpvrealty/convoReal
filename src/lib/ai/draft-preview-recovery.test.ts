@@ -137,6 +137,19 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
     expect(mocks.deliver).not.toHaveBeenCalled();
   });
 
+  it('treats a failed busy check as quiet and still sends the card', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.leaseLive.mockRejectedValue(new Error('lease read failed'));
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary.sent).toBe(1);
+    expect(mocks.deliver).toHaveBeenCalledTimes(1);
+  });
+
   it('waits while the draft was written in the last minute', async () => {
     mocks.findSession.mockResolvedValue({
       data: session('2026-12-09T12:59:30.000Z'),

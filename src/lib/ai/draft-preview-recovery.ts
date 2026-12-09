@@ -68,12 +68,18 @@ async function recoverOne(
   );
   if (error) throw error;
 
+  const leaseLive =
+    session !== null &&
+    (await isConversationLeaseLive(due.account_id, due.conversation_id).catch(
+      (err: unknown) => {
+        console.error('[draft-preview-recovery] busy check failed:', err);
+        return false;
+      }
+    ));
   const decision = decideOverdueDraftPreview({
     session,
     dueAccountId: due.account_id,
-    leaseLive:
-      session !== null &&
-      (await isConversationLeaseLive(due.account_id, due.conversation_id)),
+    leaseLive,
     expired: session !== null && isDraftSessionExpired(session, now),
     now,
   });

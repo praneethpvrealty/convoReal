@@ -669,6 +669,7 @@ async function sendPropertyDraftPreviewDebounced(
   conversationId: string
 ): Promise<void> {
   let dueAccountId: string | null = null;
+  let clearAccountId: string | null = null;
   let sendAttempted = false;
   try {
     const { data: initial } = await findPropertyDraftSessionById(
@@ -677,6 +678,7 @@ async function sendPropertyDraftPreviewDebounced(
     );
     if (!initial) return;
     const leaseAccountId = initial.account_id;
+    clearAccountId = leaseAccountId;
     try {
       await recordDraftPreviewDue(supabaseAdmin(), {
         sessionId,
@@ -729,11 +731,11 @@ async function sendPropertyDraftPreviewDebounced(
       err
     );
   } finally {
-    if (dueAccountId && sendAttempted) {
+    if (clearAccountId && sendAttempted) {
       await clearDraftPreviewDue(
         supabaseAdmin(),
         sessionId,
-        dueAccountId,
+        clearAccountId,
         updatedAtString
       ).catch((err: unknown) =>
         console.error('[chatbot-engine] draft card due clear failed:', err)
