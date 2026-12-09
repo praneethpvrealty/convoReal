@@ -29,6 +29,13 @@ BEGIN
     CREATE POLICY project_shares_select ON project_shares FOR SELECT
       USING (is_account_member(account_id));
   END IF;
+  ALTER POLICY project_shares_select ON project_shares
+    USING (
+      is_account_member(account_id)
+      AND EXISTS (
+        SELECT 1 FROM contacts c WHERE c.id = project_shares.contact_id
+      )
+    );
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname = 'public'
