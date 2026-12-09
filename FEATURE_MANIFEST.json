@@ -3840,7 +3840,7 @@
         },
         {
           "id": "PRP-083",
-          "rule": "A project is shared with saved contacts from the mobile project screen (ProjectShareSheet) and the web project card (ProjectShareDialog), through POST /api/inventory/projects/[id]/share, one contact per call, which only a member who may write can use. From the business number a contact inside the 24-hour window gets the full project message; outside it they get the approved property_selection_update template with the project named in its body and the public project page on its button, and nothing is sent when that template is not approved or the project has no public listing to link to. On the member's own WhatsApp the route records the share and returns the message for that contact. Every contact's link carries their own v= id, the public /projects/[slug] page passes it to the showcase tracker and tags its open event with the project id, and a share is written to project_shares only when it went out (or, for personal WhatsApp, when the message was handed over). GET on the same route, open to every member so a viewer can still share or copy the message, returns the untracked message and, per contact, the channel, when it was last shared, how many times they opened the project page and how many listing views followed, from project_share_status, which lists only the contacts the caller may read under contacts_select (a manager or coordinator all of them, an agent their own, a team its team's, a manager or leader also the unassigned); both surfaces show that list with totals, and the web dialog offers the send actions only to a member who may make changes, as mobile does. The message, the tracked link, the template line and the status wording come from src/lib/projects/project-share.ts on both surfaces.",
+          "rule": "A project is shared with saved contacts from the mobile project screen (ProjectShareSheet) and the web project card (ProjectShareDialog), through POST /api/inventory/projects/[id]/share, one contact per call, which only a member who may write can use. From the business number a contact inside the 24-hour window gets the full project message; outside it they get the approved property_selection_update template with the project named in its body and the public project page on its button, and nothing is sent when that template is not approved or the project has no public listing to link to. On the member's own WhatsApp the route records the share and returns the message for that contact. Every contact's link carries their own v= id, the public /projects/[slug] page passes it to the showcase tracker and tags its open event with the project id, and a share is written to project_shares only when it went out (or, for personal WhatsApp, when the message was handed over). When the message itself names listings (the full message inside the 24-hour window, or the personal one), those contact×property pairs go through logListingsSent so they wait hidden in the journey's Captured tray; a template send names no listing and captures none. GET on the same route, open to every member so a viewer can still share or copy the message, returns the untracked message and, per contact, the channel, when it was last shared, how many times they opened the project page and how many listing views followed, from project_share_status, which lists only the contacts the caller may read under contacts_select (a manager or coordinator all of them, an agent their own, a team its team's, a manager or leader also the unassigned); both surfaces show that list with totals, and the web dialog offers the send actions only to a member who may make changes, as mobile does. The message, the tracked link, the template line and the status wording come from src/lib/projects/project-share.ts on both surfaces.",
           "tests": [
             {
               "file": "src/lib/projects/project-share.test.ts",
@@ -4085,7 +4085,7 @@
         },
         {
           "id": "JRN-009",
-          "rule": "Every confirmed property share captures the contact×property pair on the journey through one server-side ledger writer, whichever surface sent it: the share sheet on web and mobile (both channels), a personal-WhatsApp or email share the agent logs, a contact's hand-picked listings, Radar sends and the bot's own listing sends; the ledger's insert trigger makes the same capture for a row written any other way, reading the visibility the writer recorded on it. A share the agent composed for one contact is visible at once; a broadcast or bot batch waits hidden in the Captured tray; re-sharing never duplicates, resurrects or un-hides a pair. The share-log endpoint counts as recorded only the shares whose ledger row and journey capture both landed and names every other requested recipient as failed, so the web share dialog, the web email share and the mobile product-card send report a share that was sent but not recorded instead of claiming it was logged.",
+          "rule": "Every confirmed property share captures the contact×property pair on the journey through one server-side ledger writer, whichever surface sent it: the share sheet on web and mobile (both channels), a personal-WhatsApp or email share the agent logs, a contact's hand-picked listings, Radar sends, the listings a project share names and the bot's own listing sends; the ledger's insert trigger makes the same capture for a row written any other way, reading the visibility the writer recorded on it. A share the agent composed for one contact is visible at once; a broadcast or bot batch waits hidden in the Captured tray; re-sharing never duplicates, resurrects or un-hides a pair. The share-log endpoint counts as recorded only the shares whose ledger row and journey capture both landed and names every other requested recipient as failed, so the web share dialog, the web email share and the mobile product-card send report a share that was sent but not recorded instead of claiming it was logged.",
           "tests": [
             {
               "file": "src/lib/journey/capture-server.test.ts",
@@ -4109,6 +4109,14 @@
             },
             {
               "file": "src/lib/mobile-parity.test.ts",
+              "case": "[JRN-009]"
+            },
+            {
+              "file": "src/app/api/inventory/projects/[id]/share/route.test.ts",
+              "case": "[JRN-009]"
+            },
+            {
+              "file": "src/lib/projects/project-share.test.ts",
               "case": "[JRN-009]"
             },
             {

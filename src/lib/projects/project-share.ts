@@ -11,6 +11,7 @@ import { slugifyProject } from '../inventory/project-slug';
 import { projectReraRegistrations } from './project-draft';
 
 export interface ProjectShareUnit {
+  id?: string | null;
   title?: string | null;
   price?: number | null;
   area_sqft?: number | null;
@@ -46,6 +47,14 @@ export function shareableProjectUnits<T extends ProjectShareUnit>(
       unit.status === 'Available' &&
       unit.showcase_visibility !== 'teaser'
   );
+}
+
+export function sharedProjectListingIds(
+  units: readonly ProjectShareUnit[]
+): string[] {
+  return shareableProjectUnits(units)
+    .slice(0, MAX_SHARED_LISTINGS)
+    .flatMap((unit) => (unit.id ? [unit.id] : []));
 }
 
 export function confidentialProjectUnitCount(

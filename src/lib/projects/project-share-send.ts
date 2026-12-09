@@ -8,6 +8,7 @@ import {
   sanitizeTemplateParam,
 } from '@/lib/whatsapp/inventory-update-template';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
   narrowToLanguage,
   resolveSendLanguage,
@@ -19,6 +20,7 @@ import {
   projectShareTemplateLine,
   projectTemplateButtonSuffix,
   shareableProjectUnits,
+  sharedProjectListingIds,
   withProjectVisitor,
   type ProjectShareChannel,
   type ProjectShareUnit,
@@ -65,7 +67,7 @@ export async function loadProjectSharePackage(
     db
       .from('properties')
       .select(
-        'title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
+        'id, title, price, area_sqft, bedrooms, status, unit_no, tower, floor_number, is_published, showcase_visibility'
       )
       .eq('account_id', accountId)
       .eq('project_id', projectId)
@@ -101,6 +103,22 @@ export async function recordProjectShare(
     return false;
   }
   return true;
+}
+
+export async function logProjectListingsShared(args: {
+  db: SupabaseClient;
+  accountId: string;
+  userId: string;
+  contactId: string;
+  units: readonly ProjectShareUnit[];
+}): Promise<void> {
+  await logListingsSent(
+    args.db,
+    args.accountId,
+    args.userId,
+    args.contactId,
+    sharedProjectListingIds(args.units)
+  );
 }
 
 export async function logPersonalProjectShare(args: {

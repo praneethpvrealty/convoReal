@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   checkRateLimit: vi.fn(),
   loadProjectSharePackage: vi.fn(),
   logPersonalProjectShare: vi.fn(),
+  logProjectListingsShared: vi.fn(),
   recordProjectShare: vi.fn(),
   sendProjectToContact: vi.fn(),
 }));
@@ -27,6 +28,7 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/projects/project-share-send', () => ({
   loadProjectSharePackage: mocks.loadProjectSharePackage,
   logPersonalProjectShare: mocks.logPersonalProjectShare,
+  logProjectListingsShared: mocks.logProjectListingsShared,
   recordProjectShare: mocks.recordProjectShare,
   sendProjectToContact: mocks.sendProjectToContact,
 }));
@@ -149,6 +151,38 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
       data: { sent: false, error: 'Template not approved.' },
     });
     expect(mocks.recordProjectShare).not.toHaveBeenCalled();
+    expect(mocks.logProjectListingsShared).not.toHaveBeenCalled();
+  });
+
+  it('[JRN-009] captures the listings a project message named, and none for a template send', async () => {
+    const { db } = fakeDb({ project: PROJECT, contact: CONTACT });
+    mocks.requireWriteRole.mockResolvedValue(ctxWith(db));
+
+    mocks.sendProjectToContact.mockResolvedValue({
+      sent: true,
+      delivery: 'template',
+      message: 'm',
+    });
+    await post({ contact_id: CONTACT_ID, channel: 'business' });
+    expect(mocks.logProjectListingsShared).not.toHaveBeenCalled();
+
+    mocks.sendProjectToContact.mockResolvedValue({
+      sent: true,
+      delivery: 'free_text',
+      message: 'm',
+    });
+    await post({ contact_id: CONTACT_ID, channel: 'business' });
+    expect(mocks.logProjectListingsShared).toHaveBeenCalledTimes(1);
+    expect(mocks.logProjectListingsShared).toHaveBeenCalledWith({
+      db,
+      accountId: 'acc-1',
+      userId: 'user-1',
+      contactId: CONTACT_ID,
+      units: UNITS,
+    });
+
+    await post({ contact_id: CONTACT_ID, channel: 'personal' });
+    expect(mocks.logProjectListingsShared).toHaveBeenCalledTimes(2);
   });
 
   it('records a personal share and returns the message with the contact link', async () => {

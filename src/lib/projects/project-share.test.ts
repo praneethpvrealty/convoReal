@@ -268,3 +268,25 @@ describe('[PRP-083] sharing a project with saved contacts', () => {
     ).toBe('Sent to 1 of 2. 1 not sent: No phone number.');
   });
 });
+
+describe('[JRN-009] sharedProjectListingIds', () => {
+  it('returns the ids of the listings the message names and no others', async () => {
+    const { sharedProjectListingIds } = await import('./project-share');
+    const unit = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      status: 'Available',
+      is_published: true,
+      ...extra,
+    });
+    const many = Array.from({ length: 14 }, (_, i) => unit(`p-${i}`));
+    expect(sharedProjectListingIds(many)).toHaveLength(12);
+    expect(
+      sharedProjectListingIds([
+        unit('open'),
+        unit('sold', { status: 'Sold' }),
+        unit('draft', { is_published: false }),
+        unit('teaser', { showcase_visibility: 'teaser' }),
+      ])
+    ).toEqual(['open']);
+  });
+});

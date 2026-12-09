@@ -11,6 +11,7 @@ import {
 import {
   loadProjectSharePackage,
   logPersonalProjectShare,
+  logProjectListingsShared,
   recordProjectShare,
   sendProjectToContact,
 } from '@/lib/projects/project-share-send';
@@ -151,6 +152,13 @@ export async function POST(request: Request, { params }: RouteParams) {
         contactId,
         channel,
       });
+      await logProjectListingsShared({
+        db: ctx.supabase,
+        accountId: ctx.accountId,
+        userId: ctx.userId,
+        contactId,
+        units: pack.units,
+      });
       await logPersonalProjectShare({
         db: ctx.supabase,
         accountId: ctx.accountId,
@@ -195,6 +203,15 @@ export async function POST(request: Request, { params }: RouteParams) {
       contactId,
       channel,
     });
+    if (result.delivery === 'free_text') {
+      await logProjectListingsShared({
+        db: ctx.supabase,
+        accountId: ctx.accountId,
+        userId: ctx.userId,
+        contactId,
+        units: pack.units,
+      });
+    }
     return NextResponse.json({
       data: { sent: true, delivery: result.delivery, recorded },
     });
