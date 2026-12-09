@@ -1636,7 +1636,7 @@ describe('mobile/lib/phone-numbers.ts mirrors phone-numbers', () => {
 
 describe('mobile/lib/name-tag-split.ts mirrors name-tag-split', () => {
   // Both phonebook imports split "Dr Murali Makam Owner Hsr" into the same
-  // first name, second name and Name Tag. If the lexicon or either splitter
+  // first name and Name Tag. If the lexicon or either splitter
   // drifts, the same phone contact lands as two different records
   // depending on which surface imported it.
   it('[CTM-005] keeps the lexicon and both splitters identical to the web source', () => {
@@ -7116,7 +7116,7 @@ describe('[CTM-024] the mobile quick add can be filled from the phone book', () 
     expect(quickAdd).toContain(
       '{ name, secondName, nameTag, phone, classification }'
     );
-    expect(quickAdd).toContain('setSecondName(split.secondName ??');
+    expect(quickAdd).toContain("setSecondName('');");
     expect(picker).not.toContain('apiFetch');
     expect(picker).not.toContain("'/api/contacts'");
   });

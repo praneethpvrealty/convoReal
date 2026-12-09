@@ -1098,7 +1098,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           phone:
             normalizePhoneWithCountryCode(phone, defaultCountryCode) || phone,
           name: split.name,
-          second_name: split.secondName,
+          second_name: null,
           name_tag: split.nameTag,
           email,
           company: '',
@@ -1116,7 +1116,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             const split = splitImportedName(c.name?.[0] || '');
             return {
               name: split.name,
-              second_name: split.secondName ?? '',
+              second_name: '',
               name_tag: split.nameTag ?? '',
               phone: c.tel?.[0]
                 ? normalizePhoneWithCountryCode(c.tel[0], defaultCountryCode) ||
