@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   listStale: vi.fn(),
   claim: vi.fn(),
   drop: vi.fn(),
+  defer: vi.fn(),
   findSession: vi.fn(),
   leaseLive: vi.fn(),
   deliver: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock('@/lib/ai/draft-preview-dues', async (orig) => ({
   listStaleDraftPreviewDues: mocks.listStale,
   claimDraftPreviewDue: mocks.claim,
   dropDraftPreviewDue: mocks.drop,
+  deferDraftPreviewDue: mocks.defer,
 }));
 
 import { sendOverdueDraftPreviews } from './draft-preview-recovery';
@@ -102,6 +104,7 @@ beforeEach(() => {
   mocks.claim.mockResolvedValue(true);
   mocks.leaseLive.mockResolvedValue(false);
   mocks.deliver.mockResolvedValue(undefined);
+  mocks.defer.mockResolvedValue(undefined);
 });
 
 describe('[INB-058] overdue draft cards are sent after a worker restart', () => {
@@ -250,6 +253,47 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
     expect(summary.dropped).toBe(1);
     expect(mocks.drop).toHaveBeenCalledTimes(1);
     expect(mocks.claim).not.toHaveBeenCalled();
+  });
+
+  it('reads the draft scoped to the record account', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+
+    await sendOverdueDraftPreviews(NOW);
+
+    expect(mocks.findSession).toHaveBeenCalledWith(
+      expect.anything(),
+      'sess-1',
+      'acc-1'
+    );
+  });
+
+  it('moves a waiting or failed card to the back of the queue', async () => {
+    mocks.findSession
+      .mockResolvedValueOnce({
+        data: session('2026-12-09T12:59:30.000Z'),
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: 'timeout' } });
+    mocks.listStale.mockResolvedValue([due, { ...due, id: 'due-2' }]);
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary).toMatchObject({ waiting: 1, failed: 1 });
+    expect(mocks.defer).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not defer a card it sent or dropped', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+
+    await sendOverdueDraftPreviews(NOW);
+
+    expect(mocks.defer).not.toHaveBeenCalled();
   });
 
   it('never sends for a draft of another account', () => {

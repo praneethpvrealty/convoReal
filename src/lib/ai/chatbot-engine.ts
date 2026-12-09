@@ -660,6 +660,7 @@ export async function deliverPropertyDraftPreview(
 }
 
 async function sendPropertyDraftPreviewDebounced(
+  accountId: string,
   sessionId: string,
   updatedAtString: string,
   phoneNumberId: string,
@@ -669,16 +670,10 @@ async function sendPropertyDraftPreviewDebounced(
   conversationId: string
 ): Promise<void> {
   let dueAccountId: string | null = null;
-  let clearAccountId: string | null = null;
   let sendAttempted = false;
+  const leaseAccountId = accountId;
+  const clearAccountId = accountId;
   try {
-    const { data: initial } = await findPropertyDraftSessionById(
-      supabaseAdmin(),
-      sessionId
-    );
-    if (!initial) return;
-    const leaseAccountId = initial.account_id;
-    clearAccountId = leaseAccountId;
     try {
       await recordDraftPreviewDue(supabaseAdmin(), {
         sessionId,
@@ -707,7 +702,8 @@ async function sendPropertyDraftPreviewDebounced(
         }
         const { data } = await findPropertyDraftSessionById(
           supabaseAdmin(),
-          sessionId
+          sessionId,
+          accountId
         );
         return data;
       },
@@ -731,7 +727,7 @@ async function sendPropertyDraftPreviewDebounced(
       err
     );
   } finally {
-    if (clearAccountId && sendAttempted) {
+    if (sendAttempted) {
       await clearDraftPreviewDue(
         supabaseAdmin(),
         sessionId,
@@ -2699,6 +2695,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2722,6 +2719,7 @@ export async function processOwnerChatbotMessage(
         // Our arrival touch may have silenced an earlier thread's card —
         // fire a recovery preview so the album still ends with one card.
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2777,6 +2775,7 @@ export async function processOwnerChatbotMessage(
           });
           await saveBotMessage(conversation.id, reply, sendRes.messageId);
           sendPropertyDraftPreviewDebounced(
+            accountId,
             propSession.id,
             new Date().toISOString(),
             phoneNumberId,
@@ -2837,6 +2836,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2861,6 +2861,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2987,6 +2988,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -3018,6 +3020,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -3122,6 +3125,7 @@ export async function processOwnerChatbotMessage(
           : null;
 
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         actualSavedTime,
         phoneNumberId,
@@ -4439,6 +4443,7 @@ export async function processOwnerChatbotMessage(
               if (mutation.status === 'ok') {
                 const savedTime = mutation.row.updated_at;
                 sendPropertyDraftPreviewDebounced(
+                  accountId,
                   existingSession.id,
                   savedTime,
                   phoneNumberId,
@@ -4480,6 +4485,7 @@ export async function processOwnerChatbotMessage(
 
           const savedTime = insertedData[0].updated_at;
           sendPropertyDraftPreviewDebounced(
+            accountId,
             insertedData[0].id,
             savedTime,
             phoneNumberId,
@@ -5166,6 +5172,7 @@ export async function processExternalListingMessage(
       );
 
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         savedTime,
         phoneNumberId,
@@ -5190,6 +5197,7 @@ export async function processExternalListingMessage(
       });
       await saveBotMessage(conversation.id, reply, sendRes.messageId);
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         new Date().toISOString(),
         phoneNumberId,
@@ -5260,6 +5268,7 @@ export async function processExternalListingMessage(
     const actualSavedTime = mutation.row.updated_at;
 
     sendPropertyDraftPreviewDebounced(
+      accountId,
       propSession.id,
       actualSavedTime,
       phoneNumberId,

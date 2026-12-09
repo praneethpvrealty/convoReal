@@ -117,13 +117,12 @@ export async function findPropertyDraftSession(
 
 export async function findPropertyDraftSessionById(
   db: DB,
-  id: string
+  id: string,
+  accountId?: string
 ): Promise<SingleResult<PropertyDraftSessionRow>> {
-  const { data, error } = await db
-    .from('property_draft_sessions')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
+  let query = db.from('property_draft_sessions').select('*').eq('id', id);
+  if (accountId) query = query.eq('account_id', accountId);
+  const { data, error } = await query.maybeSingle();
   return { data: data as PropertyDraftSessionRow | null, error };
 }
 

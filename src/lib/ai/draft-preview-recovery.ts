@@ -9,6 +9,7 @@ import {
 import {
   claimDraftPreviewDue,
   decideOverdueDraftPreview,
+  deferDraftPreviewDue,
   dropDraftPreviewDue,
   listStaleDraftPreviewDues,
   type DraftPreviewDue,
@@ -64,7 +65,8 @@ async function recoverOne(
   const db = supabaseAdmin();
   const { data: session, error } = await findPropertyDraftSessionById(
     db,
-    due.session_id
+    due.session_id,
+    due.account_id
   );
   if (error) throw error;
 
@@ -124,14 +126,21 @@ export async function sendOverdueDraftPreviews(
   const dues = await listStaleDraftPreviewDues(supabaseAdmin(), now);
   summary.due = dues.length;
   for (const due of dues) {
+    let outcome: 'sent' | 'waiting' | 'dropped' | 'failed';
     try {
-      summary[await recoverOne(due, now)]++;
+      outcome = await recoverOne(due, now);
     } catch (err) {
-      summary.failed++;
+      outcome = 'failed';
       console.error(
         '[draft-preview-recovery] overdue draft card failed:',
         due.session_id,
         err
+      );
+    }
+    summary[outcome]++;
+    if (outcome === 'waiting' || outcome === 'failed') {
+      await deferDraftPreviewDue(supabaseAdmin(), due).catch((err: unknown) =>
+        console.error('[draft-preview-recovery] defer failed:', err)
       );
     }
   }

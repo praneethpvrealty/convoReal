@@ -96,6 +96,19 @@ export async function claimDraftPreviewDue(
   return (data?.length ?? 0) > 0;
 }
 
+export async function deferDraftPreviewDue(
+  db: DB,
+  due: Pick<DraftPreviewDue, 'id' | 'account_id' | 'heartbeat_at'>
+): Promise<void> {
+  const { error } = await db
+    .from('property_draft_preview_dues')
+    .update({ heartbeat_at: new Date().toISOString() })
+    .eq('id', due.id)
+    .eq('account_id', due.account_id)
+    .eq('heartbeat_at', due.heartbeat_at);
+  if (error) throw error;
+}
+
 export async function dropDraftPreviewDue(
   db: DB,
   due: Pick<DraftPreviewDue, 'id' | 'account_id'>
