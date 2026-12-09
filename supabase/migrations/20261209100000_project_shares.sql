@@ -45,6 +45,20 @@ BEGIN
     CREATE POLICY project_shares_insert ON project_shares FOR INSERT
       WITH CHECK (is_account_writer(account_id, 'agent'));
   END IF;
+  ALTER POLICY project_shares_insert ON project_shares
+    WITH CHECK (
+      is_account_writer(account_id, 'agent')
+      AND EXISTS (
+        SELECT 1 FROM projects pr
+        WHERE pr.id = project_shares.project_id
+          AND pr.account_id = project_shares.account_id
+      )
+      AND EXISTS (
+        SELECT 1 FROM contacts c
+        WHERE c.id = project_shares.contact_id
+          AND c.account_id = project_shares.account_id
+      )
+    );
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname = 'public'
@@ -55,6 +69,20 @@ BEGIN
       USING (is_account_writer(account_id, 'agent'))
       WITH CHECK (is_account_writer(account_id, 'agent'));
   END IF;
+  ALTER POLICY project_shares_update ON project_shares
+    WITH CHECK (
+      is_account_writer(account_id, 'agent')
+      AND EXISTS (
+        SELECT 1 FROM projects pr
+        WHERE pr.id = project_shares.project_id
+          AND pr.account_id = project_shares.account_id
+      )
+      AND EXISTS (
+        SELECT 1 FROM contacts c
+        WHERE c.id = project_shares.contact_id
+          AND c.account_id = project_shares.account_id
+      )
+    );
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
     WHERE schemaname = 'public'

@@ -224,6 +224,15 @@ describe('[PRP-083] project_share_status contact visibility', () => {
     expect(sql).toContain(
       'SELECT 1 FROM contacts c WHERE c.id = project_shares.contact_id'
     );
+    for (const policy of ['project_shares_insert', 'project_shares_update']) {
+      const altered = sql.slice(
+        sql.indexOf(`ALTER POLICY ${policy} ON project_shares`)
+      );
+      const check = altered.slice(0, altered.indexOf(';'));
+      expect(check).toContain("is_account_writer(account_id, 'agent')");
+      expect(check).toContain('pr.account_id = project_shares.account_id');
+      expect(check).toContain('c.account_id = project_shares.account_id');
+    }
     const record = sql.slice(
       sql.indexOf('CREATE OR REPLACE FUNCTION public.record_project_share'),
       sql.indexOf('CREATE OR REPLACE FUNCTION public.project_share_status')
