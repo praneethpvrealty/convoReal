@@ -1,4 +1,5 @@
 import type { Tables, TypedSupabaseClient } from '@/lib/supabase/database';
+import { DRAFT_PREVIEW_MAX_WAIT_MS } from '@/lib/ai/draft-preview-settle';
 
 type DB = TypedSupabaseClient;
 
@@ -113,11 +114,12 @@ export async function dropDraftPreviewDue(
   db: DB,
   due: Pick<DraftPreviewDue, 'id' | 'account_id'>
 ): Promise<void> {
-  await db
+  const { error } = await db
     .from('property_draft_preview_dues')
     .delete()
     .eq('id', due.id)
     .eq('account_id', due.account_id);
+  if (error) throw error;
 }
 
 export type OverdueDecision = 'drop' | 'wait' | 'send';
@@ -125,6 +127,7 @@ export type OverdueDecision = 'drop' | 'wait' | 'send';
 export function decideOverdueDraftPreview(args: {
   session: { updated_at: string; account_id: string } | null;
   dueAccountId: string;
+  savedAt: string;
   leaseLive: boolean;
   expired: boolean;
   now: number;
@@ -132,7 +135,11 @@ export function decideOverdueDraftPreview(args: {
   const { session } = args;
   if (!session || session.account_id !== args.dueAccountId) return 'drop';
   if (args.expired) return 'drop';
-  if (args.leaseLive) return 'wait';
+  if (
+    args.leaseLive &&
+    args.now - new Date(args.savedAt).getTime() < DRAFT_PREVIEW_MAX_WAIT_MS
+  )
+    return 'wait';
   if (
     args.now - new Date(session.updated_at).getTime() <
     DRAFT_PREVIEW_DUE_QUIET_MS

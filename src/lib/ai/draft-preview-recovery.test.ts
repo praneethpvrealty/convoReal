@@ -132,6 +132,9 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
       error: null,
     });
     mocks.leaseLive.mockResolvedValue(true);
+    mocks.listStale.mockResolvedValue([
+      { ...due, saved_at: '2026-12-09T12:58:00.000Z' },
+    ]);
 
     const summary = await sendOverdueDraftPreviews(NOW);
 
@@ -151,6 +154,39 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
 
     expect(summary.sent).toBe(1);
     expect(mocks.deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting on a live lease after the ten-minute cap', () => {
+    const row = session('2026-12-09T12:49:50.000Z');
+    const args = {
+      session: row,
+      dueAccountId: 'acc-1',
+      leaseLive: true,
+      expired: false,
+      now: NOW,
+    };
+    expect(
+      decideOverdueDraftPreview({
+        ...args,
+        savedAt: '2026-12-09T12:55:00.000Z',
+      })
+    ).toBe('wait');
+    expect(
+      decideOverdueDraftPreview({
+        ...args,
+        savedAt: '2026-12-09T12:49:50.000Z',
+      })
+    ).toBe('send');
+  });
+
+  it('counts a drop that failed as failed and defers it', async () => {
+    mocks.findSession.mockResolvedValue({ data: null, error: null });
+    mocks.drop.mockRejectedValueOnce(new Error('delete failed'));
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary).toMatchObject({ dropped: 0, failed: 1 });
+    expect(mocks.defer).toHaveBeenCalledTimes(1);
   });
 
   it('waits while the draft was written in the last minute', async () => {
@@ -301,6 +337,7 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
       decideOverdueDraftPreview({
         session: session('2026-12-09T12:49:50.000Z', 'acc-2'),
         dueAccountId: 'acc-1',
+        savedAt: '2026-12-09T12:49:50.000Z',
         leaseLive: false,
         expired: false,
         now: NOW,

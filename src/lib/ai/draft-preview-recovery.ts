@@ -81,6 +81,7 @@ async function recoverOne(
   const decision = decideOverdueDraftPreview({
     session,
     dueAccountId: due.account_id,
+    savedAt: due.saved_at,
     leaseLive,
     expired: session !== null && isDraftSessionExpired(session, now),
     now,
