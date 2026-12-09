@@ -194,8 +194,14 @@ import {
   touchPropertyDraftSession,
   type ContactDraftSessionRow,
   type DraftSessionStatus,
+  type PropertyDraftSessionRow,
 } from '@/lib/ai/draft-sessions';
 import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
+import {
+  clearDraftPreviewDue,
+  heartbeatDraftPreviewDue,
+  recordDraftPreviewDue,
+} from '@/lib/ai/draft-preview-dues';
 import { isConversationLeaseLive } from '@/lib/ai/qualification-lease';
 import {
   findContactByName,
@@ -589,7 +595,77 @@ function brochureDroppedNote(bytes: number | null): string {
   );
 }
 
+export async function deliverPropertyDraftPreview(
+  session: Pick<PropertyDraftSessionRow, 'draft_data'>,
+  header: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const latestDraft = session.draft_data;
+  const validation = validateDraft(latestDraft);
+  const nextStatus = validation.isValid
+    ? 'awaiting_confirmation'
+    : 'collecting';
+  const missingFields = validation.missingFields;
+
+  // Customize header counts — this thread may be summarizing several
+  // attachments that landed after the header string was built. The
+  // rewrites below replace the whole header, so any note appended by
+  // the caller is lifted off first and put back after; losing it would
+  // leave a dropped brochure unexplained.
+  const noteAt = header.indexOf(BROCHURE_NOTE_MARKER);
+  const note = noteAt === -1 ? '' : header.slice(noteAt);
+  const base = noteAt === -1 ? header : header.slice(0, noteAt);
+  let finalHeader = header;
+  if (
+    base.includes('Photo added successfully') ||
+    base.includes('Photos added successfully')
+  ) {
+    finalHeader =
+      `📸 *Photos added successfully!* Total photos attached: *${latestDraft.images.length}*.` +
+      note;
+  } else if (
+    base.includes('Document added successfully') ||
+    base.includes('Documents added successfully')
+  ) {
+    // A brochure usually arrives carrying pictures too. Saying so is
+    // what tells the sender the PDF was read, not merely filed.
+    const plans = plansWithImages(latestDraft.floor_plans).length;
+    const extras = [
+      latestDraft.images.length
+        ? `*${latestDraft.images.length}* photo(s)`
+        : '',
+      plans ? `*${plans}* floor plan(s)` : '',
+    ].filter(Boolean);
+    finalHeader =
+      `📄 *Documents added successfully!* Total documents attached: *${(latestDraft.documents || []).length}*.` +
+      (extras.length
+        ? `\nRead from the brochure: ${extras.join(' and ')}.`
+        : '') +
+      note;
+  }
+
+  await sendPropertyDraftPreview(
+    phoneNumberId,
+    accessToken,
+    to,
+    finalHeader,
+    latestDraft,
+    nextStatus,
+    missingFields,
+    conversationId
+  );
+}
+
+const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS = 3;
+
+const pauseBeforeRetry = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function sendPropertyDraftPreviewDebounced(
+  accountId: string,
   sessionId: string,
   updatedAtString: string,
   phoneNumberId: string,
@@ -598,78 +674,56 @@ async function sendPropertyDraftPreviewDebounced(
   header: string,
   conversationId: string
 ): Promise<void> {
+  let dueAccountId: string | null = null;
+  let sendAttempted = false;
+  const leaseAccountId = accountId;
+  const clearAccountId = accountId;
   try {
-    let leaseAccountId: string | null = null;
+    try {
+      await recordDraftPreviewDue(supabaseAdmin(), {
+        sessionId,
+        accountId: leaseAccountId,
+        conversationId,
+        phoneNumberId,
+        header,
+        savedAt: updatedAtString,
+      });
+      dueAccountId = leaseAccountId;
+    } catch (err) {
+      console.error('[chatbot-engine] draft card due record failed:', err);
+    }
+
     const currentSession = await waitForDraftToSettle({
       savedAt: updatedAtString,
       readSession: async () => {
+        if (dueAccountId) {
+          await heartbeatDraftPreviewDue(
+            supabaseAdmin(),
+            sessionId,
+            dueAccountId
+          ).catch((err: unknown) =>
+            console.error('[chatbot-engine] draft card heartbeat failed:', err)
+          );
+        }
         const { data } = await findPropertyDraftSessionById(
           supabaseAdmin(),
-          sessionId
+          sessionId,
+          accountId
         );
-        if (data) leaseAccountId = data.account_id;
         return data;
       },
       isConversationBusy: async () =>
-        leaseAccountId
-          ? isConversationLeaseLive(leaseAccountId, conversationId)
-          : false,
+        isConversationLeaseLive(leaseAccountId, conversationId),
     });
     if (!currentSession) return;
 
-    // We are the latest thread! Send the preview with the latest data from the DB
-    const latestDraft = currentSession.draft_data as ParsedPropertyDraft;
-    const validation = validateDraft(latestDraft);
-    const nextStatus = validation.isValid
-      ? 'awaiting_confirmation'
-      : 'collecting';
-    const missingFields = validation.missingFields;
-
-    // Customize header counts — this thread may be summarizing several
-    // attachments that landed after the header string was built. The
-    // rewrites below replace the whole header, so any note appended by
-    // the caller is lifted off first and put back after; losing it would
-    // leave a dropped brochure unexplained.
-    const noteAt = header.indexOf(BROCHURE_NOTE_MARKER);
-    const note = noteAt === -1 ? '' : header.slice(noteAt);
-    const base = noteAt === -1 ? header : header.slice(0, noteAt);
-    let finalHeader = header;
-    if (
-      base.includes('Photo added successfully') ||
-      base.includes('Photos added successfully')
-    ) {
-      finalHeader =
-        `📸 *Photos added successfully!* Total photos attached: *${latestDraft.images.length}*.` +
-        note;
-    } else if (
-      base.includes('Document added successfully') ||
-      base.includes('Documents added successfully')
-    ) {
-      // A brochure usually arrives carrying pictures too. Saying so is
-      // what tells the sender the PDF was read, not merely filed.
-      const plans = plansWithImages(latestDraft.floor_plans).length;
-      const extras = [
-        latestDraft.images.length
-          ? `*${latestDraft.images.length}* photo(s)`
-          : '',
-        plans ? `*${plans}* floor plan(s)` : '',
-      ].filter(Boolean);
-      finalHeader =
-        `📄 *Documents added successfully!* Total documents attached: *${(latestDraft.documents || []).length}*.` +
-        (extras.length
-          ? `\nRead from the brochure: ${extras.join(' and ')}.`
-          : '') +
-        note;
-    }
-
-    await sendPropertyDraftPreview(
+    sendAttempted = true;
+    await deliverPropertyDraftPreview(
+      currentSession,
+      header,
       phoneNumberId,
       accessToken,
       to,
-      finalHeader,
-      latestDraft,
-      nextStatus,
-      missingFields,
       conversationId
     );
   } catch (err) {
@@ -677,6 +731,32 @@ async function sendPropertyDraftPreviewDebounced(
       '[chatbot-engine] Error in sendPropertyDraftPreviewDebounced:',
       err
     );
+  } finally {
+    if (sendAttempted) {
+      for (
+        let attempt = 1;
+        attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS;
+        attempt++
+      ) {
+        try {
+          await clearDraftPreviewDue(
+            supabaseAdmin(),
+            sessionId,
+            clearAccountId,
+            updatedAtString
+          );
+          break;
+        } catch (err) {
+          console.error(
+            `[chatbot-engine] draft card due clear failed (attempt ${attempt}):`,
+            err
+          );
+          if (attempt < DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS) {
+            await pauseBeforeRetry(attempt * 1000);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -2635,6 +2715,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2658,6 +2739,7 @@ export async function processOwnerChatbotMessage(
         // Our arrival touch may have silenced an earlier thread's card —
         // fire a recovery preview so the album still ends with one card.
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2713,6 +2795,7 @@ export async function processOwnerChatbotMessage(
           });
           await saveBotMessage(conversation.id, reply, sendRes.messageId);
           sendPropertyDraftPreviewDebounced(
+            accountId,
             propSession.id,
             new Date().toISOString(),
             phoneNumberId,
@@ -2773,6 +2856,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2797,6 +2881,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2923,6 +3008,7 @@ export async function processOwnerChatbotMessage(
         );
 
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2954,6 +3040,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -3058,6 +3145,7 @@ export async function processOwnerChatbotMessage(
           : null;
 
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         actualSavedTime,
         phoneNumberId,
@@ -4375,6 +4463,7 @@ export async function processOwnerChatbotMessage(
               if (mutation.status === 'ok') {
                 const savedTime = mutation.row.updated_at;
                 sendPropertyDraftPreviewDebounced(
+                  accountId,
                   existingSession.id,
                   savedTime,
                   phoneNumberId,
@@ -4416,6 +4505,7 @@ export async function processOwnerChatbotMessage(
 
           const savedTime = insertedData[0].updated_at;
           sendPropertyDraftPreviewDebounced(
+            accountId,
             insertedData[0].id,
             savedTime,
             phoneNumberId,
@@ -5102,6 +5192,7 @@ export async function processExternalListingMessage(
       );
 
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         savedTime,
         phoneNumberId,
@@ -5126,6 +5217,7 @@ export async function processExternalListingMessage(
       });
       await saveBotMessage(conversation.id, reply, sendRes.messageId);
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         new Date().toISOString(),
         phoneNumberId,
@@ -5196,6 +5288,7 @@ export async function processExternalListingMessage(
     const actualSavedTime = mutation.row.updated_at;
 
     sendPropertyDraftPreviewDebounced(
+      accountId,
       propSession.id,
       actualSavedTime,
       phoneNumberId,

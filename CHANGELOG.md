@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 9 December 2026
 
+- **A forwarded listing always ends with its draft card.** If the WhatsApp
+  worker restarted in the seconds between the last photo being saved and the
+  draft card going out, the card was lost and the chat stayed on "Analyzing
+  listing details… Please wait." The card is now recorded as due before the
+  bot waits, and the worker sends any card left behind within about a minute
+  and a half. **Migration required:**
+  `20261209140000_property_draft_preview_dues.sql`.
+
 - **Share a project with saved contacts, and see who opened it.** Share on a
   project now lets you pick saved contacts and send from the business number
   or from your own WhatsApp, on the phone and on web. Each contact gets their

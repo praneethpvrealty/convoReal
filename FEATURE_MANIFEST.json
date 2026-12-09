@@ -1085,6 +1085,24 @@
             }
           ],
           "guards": ["src/lib/ai/draft-preview-settle.ts"]
+        },
+        {
+          "id": "INB-058",
+          "rule": "A property draft card that is due is never lost to a worker restart. Before the card waits for the conversation to go quiet (INB-057) it is recorded as due in property_draft_preview_dues with the header and the number it goes out from, and the waiting thread refreshes that record on every poll; a thread that yields to a newer write leaves the record for the newer one, and the record is cleared only once a card has been sent or tried. The queue worker sweeps every 30 seconds and at start-up: a record nobody has refreshed for a minute, whose draft has not been written for a minute and whose conversation lease is not live, is claimed by a compare-and-delete so it goes out once, and the saved draft's card is sent to the draft's contact. A record whose draft was confirmed, cancelled, expired or belongs to another account, or whose sender or contact no longer exists, is dropped without a card; one that must wait, or whose lookup fails before the claim, is moved to the back of the queue so it cannot hold newer cards back; a failed busy check never holds a card, and a live lease holds it for at most the INB-057 ten minutes from the record's last save. Every lookup carries the record's account id.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-preview-recovery.test.ts",
+              "case": "[INB-058]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-058]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/draft-preview-dues.ts",
+            "src/lib/ai/draft-preview-recovery.ts"
+          ]
         }
       ]
     },

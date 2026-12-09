@@ -366,7 +366,7 @@ describe('[INB-057] the draft card waits for the conversation to go quiet', () =
 
   it('sends through the settle wait, keyed on the conversation lease', () => {
     const wait = debounced.indexOf('await waitForDraftToSettle({');
-    const send = debounced.indexOf('await sendPropertyDraftPreview(');
+    const send = debounced.indexOf('await deliverPropertyDraftPreview(');
     expect(wait).toBeGreaterThan(-1);
     expect(wait).toBeLessThan(send);
     expect(debounced).toContain(
@@ -374,6 +374,32 @@ describe('[INB-057] the draft card waits for the conversation to go quiet', () =
     );
     expect(debounced).toContain('if (!currentSession) return;');
     expect(debounced).not.toContain('setTimeout(');
+  });
+});
+
+describe('[INB-058] a draft card survives a worker restart', () => {
+  const debounced = source.slice(
+    source.indexOf('async function sendPropertyDraftPreviewDebounced('),
+    source.indexOf('async function computeContactDuplicateWarnings(')
+  );
+
+  it('records the card as due before waiting and keeps it alive while it waits', () => {
+    const record = debounced.indexOf('await recordDraftPreviewDue(');
+    const wait = debounced.indexOf('await waitForDraftToSettle({');
+    const beat = debounced.indexOf('await heartbeatDraftPreviewDue(');
+    expect(record).toBeGreaterThan(-1);
+    expect(record).toBeLessThan(wait);
+    expect(beat).toBeGreaterThan(wait);
+  });
+
+  it('clears the due card only once it has tried to send it', () => {
+    expect(debounced).toContain('if (sendAttempted) {');
+    expect(debounced).toContain('const clearAccountId = accountId;');
+    expect(debounced).toContain('attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS');
+    const attempted = debounced.indexOf('sendAttempted = true;');
+    const send = debounced.indexOf('await deliverPropertyDraftPreview(');
+    expect(attempted).toBeGreaterThan(-1);
+    expect(attempted).toBeLessThan(send);
   });
 });
 
