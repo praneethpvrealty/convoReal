@@ -188,7 +188,7 @@ export async function sendProjectToContact(args: {
     };
   }
 
-  const { data: lastCustomer } = await db
+  const { data: lastCustomer, error: windowError } = await db
     .from('messages')
     .select('created_at')
     .eq('conversation_id', conversation.id)
@@ -196,6 +196,13 @@ export async function sendProjectToContact(args: {
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (windowError) {
+    return {
+      sent: false,
+      message,
+      error: 'Could not check the conversation. Try again.',
+    };
+  }
 
   if (isWithinCustomerWindow(lastCustomer?.created_at)) {
     const result = await sendWhatsAppMessageAndPersist({

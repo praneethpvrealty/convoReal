@@ -49,7 +49,11 @@ const TEMPLATE = {
   ],
 };
 
-function fakeDb(lastCustomerAt: string | null, templates: unknown[]) {
+function fakeDb(
+  lastCustomerAt: string | null,
+  templates: unknown[],
+  windowError: { message: string } | null = null
+) {
   return {
     from: (table: string) => {
       const builder = {
@@ -59,7 +63,7 @@ function fakeDb(lastCustomerAt: string | null, templates: unknown[]) {
         limit: () => builder,
         maybeSingle: async () => ({
           data: lastCustomerAt ? { created_at: lastCustomerAt } : null,
-          error: null,
+          error: windowError,
         }),
         then: (resolve: (value: unknown) => unknown) =>
           resolve({
@@ -109,6 +113,15 @@ describe('[PRP-083] sending a project from the business number', () => {
     expect(args.text).toContain(
       'https://acme.example.com/projects/lakeshore-greens?v=contact-9'
     );
+  });
+
+  it('sends nothing when the 24-hour window could not be read', async () => {
+    const result = await send(fakeDb(null, [TEMPLATE], { message: 'timeout' }));
+    expect(result).toMatchObject({
+      sent: false,
+      error: 'Could not check the conversation. Try again.',
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it('sends the approved template with the project page on its button outside the window', async () => {
