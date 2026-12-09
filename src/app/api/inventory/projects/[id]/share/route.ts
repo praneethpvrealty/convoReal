@@ -60,9 +60,13 @@ export async function GET(_request: Request, { params }: RouteParams) {
         p_project_id: id,
       }),
     ]);
-    if (status.error) throw status.error;
-    if (totals.error) throw totals.error;
-    const total = (totals.data ?? [])[0] as
+    if (status.error || totals.error) {
+      console.error(
+        '[project-share] status read failed:',
+        (status.error ?? totals.error)?.message
+      );
+    }
+    const total = (totals.error ? [] : (totals.data ?? []))[0] as
       { shared: number; opened: number; listing_views: number } | undefined;
 
     return NextResponse.json({
@@ -77,7 +81,9 @@ export async function GET(_request: Request, { params }: RouteParams) {
           opened: Number(total?.opened) || 0,
           listingViews: Number(total?.listing_views) || 0,
         },
-        shares: ((status.data ?? []) as ProjectShareStatusRow[]).map((row) => ({
+        shares: (
+          (status.error ? [] : (status.data ?? [])) as ProjectShareStatusRow[]
+        ).map((row) => ({
           ...row,
           opens: Number(row.opens) || 0,
           listing_views: Number(row.listing_views) || 0,

@@ -244,6 +244,26 @@ describe('[PRP-083] /api/inventory/projects/[id]/share', () => {
     expect(mocks.sendProjectToContact).not.toHaveBeenCalled();
   });
 
+  it('still returns the message when the share status cannot be read', async () => {
+    const { db } = fakeDb({ project: PROJECT });
+    db.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'boom' },
+    } as never);
+    mocks.requireRole.mockResolvedValue(ctxWith(db));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await GET(new Request('https://app.test/x'), {
+      params: Promise.resolve({ id: PROJECT_ID }),
+    });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.message).toContain('*Lakeshore Greens*');
+    expect(data.shares).toEqual([]);
+    expect(data.totals).toEqual({ shared: 0, opened: 0, listingViews: 0 });
+    errors.mockRestore();
+  });
+
   it('lists who the project was shared with and what they opened', async () => {
     const { db, rpc } = fakeDb({
       project: PROJECT,
