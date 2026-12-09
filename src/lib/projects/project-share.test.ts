@@ -303,3 +303,15 @@ describe('[PRP-083] projectShareResultTitle', () => {
     expect(projectShareResultTitle([{ sent: false }])).toBe('Could not share');
   });
 });
+
+describe('[PRP-083] projectShareWasRecorded', () => {
+  it('is false when the confirm call failed or the ledger write did not land', async () => {
+    const { projectShareWasRecorded } = await import('./project-share');
+    expect(projectShareWasRecorded({ sent: true, recorded: true })).toBe(true);
+    expect(projectShareWasRecorded({ sent: true })).toBe(true);
+    expect(projectShareWasRecorded({ sent: true, recorded: false })).toBe(
+      false
+    );
+    expect(projectShareWasRecorded({ sent: false })).toBe(false);
+  });
+});

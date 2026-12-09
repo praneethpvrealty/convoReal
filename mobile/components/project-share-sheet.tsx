@@ -31,6 +31,8 @@ import {
   projectShareSummary,
   projectShareResultTitle,
   projectShareTotals,
+  projectShareWasRecorded,
+  PROJECT_SHARE_NOT_RECORDED_MESSAGE,
 } from '@shared/lib/projects/project-share';
 
 export function ProjectShareSheet({
@@ -110,7 +112,18 @@ export function ProjectShareSheet({
       });
       return;
     }
-    await shareProjectWithContact(projectId, contact.id, 'personal', true);
+    const confirmed = await shareProjectWithContact(
+      projectId,
+      contact.id,
+      'personal',
+      true
+    );
+    if (!projectShareWasRecorded(confirmed)) {
+      show({
+        title: 'Not recorded',
+        message: PROJECT_SHARE_NOT_RECORDED_MESSAGE,
+      });
+    }
     void status.refetch();
   }
 

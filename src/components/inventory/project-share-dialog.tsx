@@ -23,6 +23,8 @@ import {
   projectShareEngagement,
   projectShareSummary,
   projectShareTotals,
+  projectShareWasRecorded,
+  PROJECT_SHARE_NOT_RECORDED_MESSAGE,
   type ProjectShareChannel,
   type ProjectShareOutcome,
   type ProjectShareStatusRow,
@@ -55,6 +57,7 @@ interface ShareResponse {
   error?: string;
   message?: string;
   phone?: string | null;
+  recorded?: boolean;
 }
 
 export async function postProjectShare(
@@ -162,18 +165,20 @@ export function ProjectShareDialog({
       return;
     }
     const url = `https://wa.me/${(result.phone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(result.message)}`;
-    const confirmed = postProjectShare(
+    if (tab) tab.location.href = url;
+    const confirmed = await postProjectShare(
       projectId,
       selected[0],
       'personal',
       fetch,
       true
     );
-    if (tab) tab.location.href = url;
-    else window.location.href = url;
+    if (!projectShareWasRecorded(confirmed)) {
+      toast.warning(PROJECT_SHARE_NOT_RECORDED_MESSAGE);
+    }
     setSelected([]);
-    await confirmed;
     void status.refetch();
+    if (!tab) window.location.href = url;
   }
 
   async function copyMessage() {

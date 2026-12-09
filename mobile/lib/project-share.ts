@@ -27,6 +27,7 @@ export interface ProjectShareResponse {
   error?: string;
   message?: string;
   phone?: string | null;
+  recorded?: boolean;
 }
 
 export async function shareProjectWithContact(

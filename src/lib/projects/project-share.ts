@@ -160,6 +160,16 @@ export function projectShareEngagement(row: ProjectShareStatusRow): string {
 
 export const MAX_PROJECT_SHARE_RECIPIENTS = 25;
 
+export const PROJECT_SHARE_NOT_RECORDED_MESSAGE =
+  'WhatsApp opened with the message, but the share could not be recorded here.';
+
+export function projectShareWasRecorded(result: {
+  sent: boolean;
+  recorded?: boolean;
+}): boolean {
+  return result.sent === true && result.recorded !== false;
+}
+
 export function projectShareResultTitle(
   outcomes: readonly { sent: boolean }[]
 ): string {
