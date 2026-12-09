@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { resolveConversation } from '@/lib/conversations/resolve';
 import { accountShowcaseBase } from '@/lib/showcase/account-showcase-url';
-import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
+import {
+  isReengagementError,
+  isWithinCustomerWindow,
+} from '@/lib/whatsapp/customer-window';
 import {
   PROPERTY_SELECTION_UPDATE_TEMPLATE_NAME,
   sanitizeTemplateParam,
@@ -215,12 +218,14 @@ export async function sendProjectToContact(args: {
       text: message,
       customDbClient: db,
     });
-    return {
-      sent: result.success,
-      delivery: result.success ? 'free_text' : undefined,
-      message,
-      error: result.error,
-    };
+    if (result.success || !isReengagementError(result.error)) {
+      return {
+        sent: result.success,
+        delivery: result.success ? 'free_text' : undefined,
+        message,
+        error: result.error,
+      };
+    }
   }
 
   const pageUrl =
@@ -236,11 +241,18 @@ export async function sendProjectToContact(args: {
   }
 
   const language = await resolveSendLanguage(db, accountId, contact.id);
-  const { data: rows } = await db
+  const { data: rows, error: templateError } = await db
     .from('message_templates')
     .select('*')
     .eq('account_id', accountId)
     .eq('name', PROPERTY_SELECTION_UPDATE_TEMPLATE_NAME);
+  if (templateError) {
+    return {
+      sent: false,
+      message,
+      error: 'Could not check the templates. Try again.',
+    };
+  }
   const template = narrowToLanguage((rows ?? []) as TemplateRow[], language)
     .filter((row) => (row.status ?? '').toUpperCase() === 'APPROVED')
     .find((row) =>

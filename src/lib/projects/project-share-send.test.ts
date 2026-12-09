@@ -52,7 +52,8 @@ const TEMPLATE = {
 function fakeDb(
   lastCustomerAt: string | null,
   templates: unknown[],
-  windowError: { message: string } | null = null
+  windowError: { message: string } | null = null,
+  templateError: { message: string } | null = null
 ) {
   return {
     from: (table: string) => {
@@ -68,7 +69,7 @@ function fakeDb(
         then: (resolve: (value: unknown) => unknown) =>
           resolve({
             data: table === 'message_templates' ? templates : [],
-            error: null,
+            error: table === 'message_templates' ? templateError : null,
           }),
       };
       return builder;
@@ -120,6 +121,32 @@ describe('[PRP-083] sending a project from the business number', () => {
     expect(result).toMatchObject({
       sent: false,
       error: 'Could not check the conversation. Try again.',
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the template when the free-form send finds the window closed', async () => {
+    mocks.send
+      .mockResolvedValueOnce({
+        success: false,
+        error: '(#131047) Re-engagement message',
+      })
+      .mockResolvedValueOnce({ success: true });
+    const result = await send(fakeDb(new Date().toISOString(), [TEMPLATE]));
+    expect(result).toMatchObject({ sent: true, delivery: 'template' });
+    expect(mocks.send.mock.calls.map((call) => call[0].kind)).toEqual([
+      'text',
+      'template',
+    ]);
+  });
+
+  it('reports a failed template lookup as a retry, not as an unapproved template', async () => {
+    const result = await send(
+      fakeDb('2026-01-01T00:00:00Z', [TEMPLATE], null, { message: 'timeout' })
+    );
+    expect(result).toMatchObject({
+      sent: false,
+      error: 'Could not check the templates. Try again.',
     });
     expect(mocks.send).not.toHaveBeenCalled();
   });
