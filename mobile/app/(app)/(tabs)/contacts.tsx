@@ -176,7 +176,7 @@ const EMPTY_PAGE: ContactsPage = {
   propertyTitles: {},
   interestMatches: {},
   total: 0,
-  segmentTotals: null,
+  segmentTotals: narrowedSegmentCounts([], new Set()),
 };
 
 /** Ceiling on the contact ids an interest filter feeds into `.in()` —
