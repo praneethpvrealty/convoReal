@@ -11,6 +11,7 @@ import {
   sanitizeTemplateParam,
 } from '@/lib/whatsapp/inventory-update-template';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import { PROJECT_SHARE_TEMPLATE_NAME } from '@/lib/whatsapp/project-share-template';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
   pickTemplateForLanguage,
@@ -30,7 +31,7 @@ import {
 } from './project-share';
 
 export const PROJECT_SHARE_WINDOW_CLOSED_ERROR =
-  'This contact has not messaged in the last 24 hours and the listings update template is not approved yet. Submit it from Settings → Templates, or send on your own WhatsApp.';
+  'This contact has not messaged in the last 24 hours and the project share template is not approved yet. Submit it from Settings → Templates, or send on your own WhatsApp.';
 
 export const PROJECT_SHARE_NO_PUBLIC_LISTING_ERROR =
   'This project has no published, available listing to send from the business number yet.';
@@ -245,7 +246,10 @@ export async function sendProjectToContact(args: {
     .from('message_templates')
     .select('*')
     .eq('account_id', accountId)
-    .eq('name', PROPERTY_SELECTION_UPDATE_TEMPLATE_NAME);
+    .in('name', [
+      PROJECT_SHARE_TEMPLATE_NAME,
+      PROPERTY_SELECTION_UPDATE_TEMPLATE_NAME,
+    ]);
   if (templateError) {
     return {
       sent: false,
@@ -253,17 +257,22 @@ export async function sendProjectToContact(args: {
       error: 'Could not check the templates. Try again.',
     };
   }
-  const template = pickTemplateForLanguage(
-    ((rows ?? []) as TemplateRow[]).filter(
-      (row) =>
-        (row.status ?? '').toUpperCase() === 'APPROVED' &&
-        (row.buttons ?? []).some(
-          (button) =>
-            button.type === 'URL' && (button.url ?? '').includes('{{1}}')
-        )
-    ),
-    language
+  const sendable = ((rows ?? []) as TemplateRow[]).filter(
+    (row) =>
+      (row.status ?? '').toUpperCase() === 'APPROVED' &&
+      (row.buttons ?? []).some(
+        (button) =>
+          button.type === 'URL' && (button.url ?? '').includes('{{1}}')
+      )
   );
+  const named = (name: string) =>
+    sendable.filter((row) => row.name.trim().toLowerCase() === name);
+  const template =
+    pickTemplateForLanguage(named(PROJECT_SHARE_TEMPLATE_NAME), language) ??
+    pickTemplateForLanguage(
+      named(PROPERTY_SELECTION_UPDATE_TEMPLATE_NAME),
+      language
+    );
   if (!template) {
     return {
       sent: false,

@@ -17,6 +17,17 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 10 December 2026
+
+- **A project share has its own WhatsApp template.** Sharing a project from the
+  business number with a contact who has not messaged in the last 24 hours used
+  to borrow the listings update template, whose wording is about a selection of
+  properties. There is now a `property_project_share` template (Marketing, in
+  every supported language): it names the project with its location, available
+  listings, price range and configurations, and its button opens the contact's
+  own tracked project page. Submit it once from Settings → Templates; until
+  Meta approves it the share keeps using the listings update template.
+
 #### 9 December 2026
 
 - **A forwarded listing always ends with its draft card.** If the WhatsApp

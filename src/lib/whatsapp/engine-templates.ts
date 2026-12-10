@@ -94,6 +94,10 @@ import {
   PORTAL_AGENT_INVITE_TEMPLATE_NAME,
   PORTAL_INVITE_TEMPLATE_NAME,
 } from './portal-invite-template';
+import {
+  buildProjectShareTemplatePayload,
+  PROJECT_SHARE_TEMPLATE_NAME,
+} from './project-share-template';
 
 export interface EngineTemplateDef {
   name: string;
@@ -289,6 +293,14 @@ export const ENGINE_TEMPLATES: EngineTemplateDef[] = [
     whyItMatters:
       'The co-broker version of the portal invite: opens the full inventory in agent view and explains forwarding listings with their own share link. Without it an Agent contact gets the buyer wording or the inventory digest.',
     build: buildPortalAgentInviteTemplatePayload,
+  },
+  {
+    name: PROJECT_SHARE_TEMPLATE_NAME,
+    copyKey: 'project_share',
+    label: 'Project share',
+    whyItMatters:
+      'Sends a contact a project from the business number when their 24-hour window has closed: the project named with its available listings, price range and configurations, and the public project page on the button. Without it the closed-window project share borrows the listings update template, whose wording is about a selection of properties.',
+    build: buildProjectShareTemplatePayload,
   },
 ];
 

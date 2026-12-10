@@ -275,7 +275,8 @@ export function ProjectShareDialog({
             </div>
             <p className="text-xs text-slate-400">
               From the business number, a contact who has not messaged in the
-              last 24 hours gets the approved listings update template. Your own
+              last 24 hours gets the approved project share template, or the
+              listings update template until that one is approved. Your own
               WhatsApp sends to one contact at a time.
             </p>
           </div>
