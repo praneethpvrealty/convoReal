@@ -195,11 +195,13 @@ async function startWorker() {
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           try {
-            const { photos } = await collectDraftPhotos(() =>
-              processWebhook(body)
+            await collectDraftPhotos(
+              () => processWebhook(body),
+              (photos) => {
+                shutdownGate.beginWork();
+                void photos.finally(() => shutdownGate.finishWork());
+              }
             );
-            shutdownGate.beginWork();
-            void photos.finally(() => shutdownGate.finishWork());
             success = true;
             break;
           } catch (processErr) {

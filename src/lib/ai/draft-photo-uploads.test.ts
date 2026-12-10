@@ -179,13 +179,19 @@ describe('[INB-059] album photos upload in parallel and attach in order', () => 
       'collect-other',
       job(() => other.promise)
     );
-    const { result, photos } = await collectDraftPhotos(async () => {
-      queueDraftPhoto(
-        'collect-mine',
-        job(() => mine.promise)
-      );
-      return 'done';
-    });
+    let photos = Promise.resolve();
+    const result = await collectDraftPhotos(
+      async () => {
+        queueDraftPhoto(
+          'collect-mine',
+          job(() => mine.promise)
+        );
+        return 'done';
+      },
+      (queued) => {
+        photos = queued;
+      }
+    );
     expect(result).toBe('done');
 
     mine.resolve('mine');
@@ -195,6 +201,30 @@ describe('[INB-059] album photos upload in parallel and attach in order', () => 
 
     other.resolve('other');
     await draftPhotosSettled('collect-other');
+  });
+
+  it('hands over the photos queued by work that then throws', async () => {
+    const appended: string[] = [];
+    let photos: Promise<void> | undefined;
+    await expect(
+      collectDraftPhotos(
+        async () => {
+          queueDraftPhoto('collect-throws', {
+            upload: async () => 'kept',
+            append: async (url) => {
+              appended.push(url);
+            },
+            onError: async () => undefined,
+          });
+          throw new Error('later message failed');
+        },
+        (queued) => {
+          photos = queued;
+        }
+      )
+    ).rejects.toThrow('later message failed');
+    await photos;
+    expect(appended).toEqual(['kept']);
   });
 
   it('runs the settle hook before the photo stops counting as pending', async () => {

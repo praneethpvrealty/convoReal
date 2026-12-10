@@ -12,10 +12,15 @@ export interface DraftPhotoMarkerArgs {
   mediaId: string;
 }
 
+export interface DraftPhotoMarker {
+  id: string;
+  createdAt: string;
+}
+
 export async function markDraftPhotoUploading(
   db: DB,
   args: DraftPhotoMarkerArgs
-): Promise<string> {
+): Promise<DraftPhotoMarker> {
   const { data, error } = await db
     .from('property_draft_photo_uploads')
     .insert({
@@ -23,10 +28,10 @@ export async function markDraftPhotoUploading(
       account_id: args.accountId,
       media_id: args.mediaId,
     })
-    .select('id')
+    .select('id, created_at')
     .single();
   if (error) throw error;
-  return data.id;
+  return { id: data.id, createdAt: data.created_at };
 }
 
 export async function clearDraftPhotoUploading(
@@ -53,6 +58,27 @@ export async function countDraftPhotosUploading(
     .select('id', { count: 'exact', head: true })
     .eq('session_id', sessionId)
     .eq('account_id', accountId)
+    .gt(
+      'created_at',
+      new Date(now - DRAFT_PHOTO_MARKER_STALE_MS).toISOString()
+    );
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function countEarlierDraftPhotosUploading(
+  db: DB,
+  sessionId: string,
+  accountId: string,
+  before: string,
+  now: number
+): Promise<number> {
+  const { count, error } = await db
+    .from('property_draft_photo_uploads')
+    .select('id', { count: 'exact', head: true })
+    .eq('session_id', sessionId)
+    .eq('account_id', accountId)
+    .lt('created_at', before)
     .gt(
       'created_at',
       new Date(now - DRAFT_PHOTO_MARKER_STALE_MS).toISOString()

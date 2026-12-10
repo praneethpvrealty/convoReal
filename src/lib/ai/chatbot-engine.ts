@@ -201,9 +201,11 @@ import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
 import {
   clearDraftPhotoUploading,
   countDraftPhotosUploading,
+  countEarlierDraftPhotosUploading,
   DRAFT_PHOTO_MARKER_MAX_WAIT_MS,
   markDraftPhotoUploading,
   waitForDraftPhotoMarkers,
+  type DraftPhotoMarker,
 } from '@/lib/ai/draft-photo-markers';
 import {
   draftPhotosSettled,
@@ -649,7 +651,7 @@ async function markDraftPhotoInFlight(
   sessionId: string,
   accountId: string,
   mediaId: string
-): Promise<string | null> {
+): Promise<DraftPhotoMarker | null> {
   try {
     return await markDraftPhotoUploading(supabaseAdmin(), {
       sessionId,
@@ -663,11 +665,35 @@ async function markDraftPhotoInFlight(
 }
 
 async function clearDraftPhotoInFlight(
-  markerId: string | null,
+  marker: DraftPhotoMarker | null,
   accountId: string
 ): Promise<void> {
-  if (!markerId) return;
-  await clearDraftPhotoUploading(supabaseAdmin(), markerId, accountId);
+  if (!marker) return;
+  await clearDraftPhotoUploading(supabaseAdmin(), marker.id, accountId);
+}
+
+async function waitForEarlierDraftPhotos(
+  marker: DraftPhotoMarker | null,
+  sessionId: string,
+  accountId: string
+): Promise<void> {
+  if (!marker) return;
+  try {
+    await waitForDraftPhotoMarkers({
+      countUploading: () =>
+        countEarlierDraftPhotosUploading(
+          supabaseAdmin(),
+          sessionId,
+          accountId,
+          marker.createdAt,
+          Date.now()
+        ),
+      sleep: pauseBeforeRetry,
+      now: Date.now,
+    });
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read earlier photos:', err);
+  }
 }
 
 async function draftPhotosInFlightElsewhere(
@@ -721,6 +747,7 @@ async function findSettledPropertyDraftSession(
     });
   } catch (err) {
     console.error('[chatbot-engine] Failed to read photos in flight:', err);
+    waitedElsewhere = true;
   }
 
   if (!waitedHere && !waitedElsewhere) return found;
@@ -2712,14 +2739,14 @@ export async function processOwnerChatbotMessage(
 
       const photoSessionId = propSession.id;
       const mediaId = message.image.id;
-      const photoMarkerId = await markDraftPhotoInFlight(
+      const photoMarker = await markDraftPhotoInFlight(
         photoSessionId,
         propSession.account_id,
         mediaId
       );
       queueDraftPhoto(photoSessionId, {
         onSettled: () =>
-          clearDraftPhotoInFlight(photoMarkerId, propSession.account_id),
+          clearDraftPhotoInFlight(photoMarker, propSession.account_id),
         upload: async () => {
           const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
           const { buffer } = await downloadMedia({
@@ -2729,6 +2756,11 @@ export async function processOwnerChatbotMessage(
           return uploadPropertyImage(accountId, buffer, mimeType);
         },
         append: async (publicUrl) => {
+          await waitForEarlierDraftPhotos(
+            photoMarker,
+            photoSessionId,
+            propSession.account_id
+          );
           const mutation = await mutatePropertyDraft(
             supabaseAdmin(),
             photoSessionId,
@@ -5153,14 +5185,14 @@ export async function processExternalListingMessage(
 
     const photoSessionId = propSession.id;
     const mediaId = message.image.id;
-    const photoMarkerId = await markDraftPhotoInFlight(
+    const photoMarker = await markDraftPhotoInFlight(
       photoSessionId,
       propSession.account_id,
       mediaId
     );
     queueDraftPhoto(photoSessionId, {
       onSettled: () =>
-        clearDraftPhotoInFlight(photoMarkerId, propSession.account_id),
+        clearDraftPhotoInFlight(photoMarker, propSession.account_id),
       upload: async () => {
         const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
         const { buffer } = await downloadMedia({
@@ -5170,6 +5202,11 @@ export async function processExternalListingMessage(
         return uploadPropertyImage(accountId, buffer, mimeType);
       },
       append: async (publicUrl) => {
+        await waitForEarlierDraftPhotos(
+          photoMarker,
+          photoSessionId,
+          propSession.account_id
+        );
         const mutation = await mutatePropertyDraft(
           supabaseAdmin(),
           photoSessionId,

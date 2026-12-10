@@ -434,7 +434,12 @@ describe('[INB-059] album photos upload in parallel', () => {
       expect(touch).toBeGreaterThan(-1);
       expect(touch).toBeLessThan(mark);
       expect(mark).toBeLessThan(queue);
-      expect(branch).toContain('clearDraftPhotoInFlight(photoMarkerId,');
+      expect(branch).toContain('clearDraftPhotoInFlight(photoMarker,');
+      const earlier = branch.indexOf('await waitForEarlierDraftPhotos(');
+      expect(earlier).toBeGreaterThan(queue);
+      expect(earlier).toBeLessThan(
+        branch.indexOf('await mutatePropertyDraft(')
+      );
       expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
       expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
       expect(branch).not.toContain('await uploadPropertyImage(');
@@ -453,6 +458,7 @@ describe('[INB-059] album photos upload in parallel', () => {
     );
     expect(helper).toContain('await waitForDraftPhotoMarkers({');
     expect(helper).toContain('countDraftPhotosUploading(');
+    expect(helper).toContain('waitedElsewhere = true;');
     expect(
       source.match(/await findSettledPropertyDraftSession\(/g)
     ).toHaveLength(2);
@@ -471,14 +477,12 @@ describe('[INB-059] album photos upload in parallel', () => {
       join(process.cwd(), 'src/app/api/whatsapp/webhook/route.ts'),
       'utf8'
     );
-    expect(worker).toContain('await collectDraftPhotos(() =>');
+    expect(worker).toContain('await collectDraftPhotos(');
     expect(worker).toContain(
       'void photos.finally(() => shutdownGate.finishWork());'
     );
-    expect(route).toContain(
-      'await collectDraftPhotos(() => processWebhook(body));'
-    );
-    expect(route).toContain('await photos;');
+    expect(route).toContain('await collectDraftPhotos(');
+    expect(route).toMatch(/finally \{\s+await photos;/);
   });
 });
 

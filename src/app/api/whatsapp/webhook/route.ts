@@ -123,8 +123,17 @@ export async function POST(request: Request) {
     console.log(
       '[webhook] Redis queue offline. Processing webhook synchronously.'
     );
-    const { photos } = await collectDraftPhotos(() => processWebhook(body));
-    await photos;
+    let photos = Promise.resolve();
+    try {
+      await collectDraftPhotos(
+        () => processWebhook(body),
+        (queued) => {
+          photos = queued;
+        }
+      );
+    } finally {
+      await photos;
+    }
     return NextResponse.json({ status: 'received' }, { status: 200 });
   } catch (error) {
     console.error('Error handling webhook in route:', error);

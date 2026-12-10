@@ -79,11 +79,15 @@ export function queueDraftPhoto<T>(
 }
 
 export async function collectDraftPhotos<T>(
-  work: () => Promise<T>
-): Promise<{ result: T; photos: Promise<void> }> {
+  work: () => Promise<T>,
+  onPhotos: (photos: Promise<void>) => void
+): Promise<T> {
   const jobs: Promise<void>[] = [];
-  const result = await collectors.run(jobs, work);
-  return { result, photos: Promise.all(jobs).then(() => undefined) };
+  try {
+    return await collectors.run(jobs, work);
+  } finally {
+    onPhotos(Promise.all(jobs).then(() => undefined));
+  }
 }
 
 export function pendingDraftPhotos(sessionId: string): number {
