@@ -686,6 +686,23 @@ async function clearDraftPhotoInFlight(
   }
 }
 
+async function reportDraftPhotoNotAttached(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const reply =
+    '📷 A photo finished uploading after this listing draft was closed, so it was not attached. Send it again if you still need it.';
+  const sendRes = await sendTextMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    text: reply,
+  });
+  await saveBotMessage(conversationId, reply, sendRes.messageId);
+}
+
 async function waitForEarlierDraftPhotos(
   marker: DraftPhotoMarker | null,
   sessionId: string,
@@ -2800,6 +2817,12 @@ export async function processOwnerChatbotMessage(
           if (mutation.status === 'gone') {
             console.log(
               '[chatbot-engine] Active session was deleted concurrently. Exiting photo upload flow.'
+            );
+            await reportDraftPhotoNotAttached(
+              phoneNumberId,
+              accessToken,
+              contactRecord.phone,
+              conversation.id
             );
             return;
           }
@@ -5247,6 +5270,12 @@ export async function processExternalListingMessage(
         if (mutation.status === 'gone') {
           console.log(
             '[chatbot-engine] Active external session was deleted concurrently. Exiting photo upload flow.'
+          );
+          await reportDraftPhotoNotAttached(
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            conversation.id
           );
           return;
         }

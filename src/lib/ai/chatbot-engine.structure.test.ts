@@ -447,6 +447,10 @@ describe('[INB-059] album photos upload in parallel', () => {
       expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
       expect(branch).not.toContain('await uploadPropertyImage(');
       expect(branch).toContain('await mutatePropertyDraft(');
+      const gone = branch.indexOf("mutation.status === 'gone'");
+      expect(
+        branch.indexOf('await reportDraftPhotoNotAttached(', gone)
+      ).toBeGreaterThan(gone);
     }
   );
 
