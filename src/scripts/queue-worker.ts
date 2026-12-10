@@ -22,6 +22,7 @@ import {
   type ReminderClaimConfirmJob,
 } from '../lib/appointments/claim-confirm';
 import { createShutdownGate } from '../lib/queue/graceful-shutdown';
+import { collectDraftPhotos } from '../lib/ai/draft-photo-uploads';
 import { sendOverdueDraftPreviews } from '../lib/ai/draft-preview-recovery';
 import {
   sanitizeSentryEvent,
@@ -194,7 +195,13 @@ async function startWorker() {
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           try {
-            await processWebhook(body);
+            await collectDraftPhotos(
+              () => processWebhook(body),
+              (photos) => {
+                shutdownGate.beginWork();
+                void photos.finally(() => shutdownGate.finishWork());
+              }
+            );
             success = true;
             break;
           } catch (processErr) {

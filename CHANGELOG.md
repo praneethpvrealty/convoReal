@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 10 December 2026
 
+- **Faster photo batches on WhatsApp.** Photos forwarded into a listing draft
+  used to be saved one after another, so a batch of 47 took about six minutes.
+  They now upload six at a time and keep the order you sent them in. A
+  correction, video or Confirm sent after the photos still waits for them, so
+  nothing is left out of the listing. That wait holds across server instances, and
+  a worker restarting mid-batch finishes the photos it has already picked up.
+
 - **Share a project from a contact's record.** The share sheet on a contact
   (mobile) and the share dialog on a contact (web) now offer "A project" next to
   Whole showcase and Hand-picked. Pick one of your projects, read the message,

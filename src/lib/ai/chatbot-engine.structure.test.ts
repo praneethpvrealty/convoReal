@@ -408,6 +408,116 @@ describe('[INB-058] a draft card survives a worker restart', () => {
   });
 });
 
+describe('[INB-059] album photos upload in parallel', () => {
+  const marker = '// Handle image upload inside active session';
+  const ownerBranch = source.slice(
+    source.indexOf(marker),
+    source.indexOf('// Handle walkthrough video inside active session')
+  );
+  const externalBranch = source.slice(
+    source.lastIndexOf(marker),
+    source.indexOf(
+      '// Handle conversational update/correction text.',
+      source.lastIndexOf(marker)
+    )
+  );
+
+  it.each([
+    ['owner', ownerBranch],
+    ['external', externalBranch],
+  ])(
+    'hands a photo sent into an open %s draft to the upload queue',
+    (_name, branch) => {
+      const touch = branch.indexOf('await touchDraftSession(propSession.id);');
+      const mark = branch.indexOf(
+        'const photoMarker = markDraftPhotoInFlight('
+      );
+      const queue = branch.indexOf('queueDraftPhoto(photoSessionId, {');
+      expect(touch).toBeGreaterThan(-1);
+      expect(touch).toBeLessThan(mark);
+      expect(mark).toBeLessThan(queue);
+      expect(branch).toContain('clearDraftPhotoInFlight(await photoMarker,');
+      expect(branch.indexOf('await photoMarker;\n')).toBeGreaterThan(queue);
+      const earlier = branch.indexOf('await waitForEarlierDraftPhotos(');
+      expect(earlier).toBeGreaterThan(queue);
+      expect(earlier).toBeLessThan(
+        branch.indexOf('await mutatePropertyDraft(')
+      );
+      expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
+      expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
+      expect(branch).not.toContain('await uploadPropertyImage(');
+      expect(branch).toContain('await mutatePropertyDraft(');
+      const gone = branch.indexOf("mutation.status === 'gone'");
+      expect(
+        branch.indexOf('await reportDraftPhotoNotAttached(', gone)
+      ).toBeGreaterThan(gone);
+    }
+  );
+
+  it('makes every other message wait for photos still uploading, and the card too', () => {
+    const helper = source.slice(
+      source.indexOf('async function findSettledPropertyDraftSession('),
+      source.indexOf('const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS')
+    );
+    expect(helper).toContain("messageType === 'image'");
+    expect(helper).toContain(
+      'await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);'
+    );
+    expect(helper).toContain('await waitForDraftPhotoMarkers({');
+    expect(helper).toContain('countDraftPhotosUploading(');
+    expect(helper).toContain("let elsewhere: DraftPhotoMarkerWait = 'waited';");
+    expect(helper).toContain("if (elsewhere === 'timedOut') return giveUp();");
+    expect(helper).toContain('deadline,');
+    expect(helper).toContain('draftPhotoWaitGaveUp.set(');
+    expect(helper).toContain(
+      'if (pendingDraftPhotos(sessionId) > 0) return giveUp();'
+    );
+    expect(helper).toContain('if (gaveUpUntil > Date.now()) return found;');
+    expect(
+      source.match(/await findSettledPropertyDraftSession\(/g)
+    ).toHaveLength(2);
+    expect(source).toContain('pendingDraftPhotos(sessionId) > 0 ||');
+    expect(source).toContain(
+      '(await draftPhotosInFlightElsewhere(sessionId, accountId)) ||'
+    );
+  });
+
+  it('leaves the order of photos in this process to its own queue and waits only for other instances', () => {
+    const wait = source.slice(
+      source.indexOf('async function waitForEarlierDraftPhotos('),
+      source.indexOf('async function draftPhotosInFlightElsewhere(')
+    );
+    expect(wait).toContain('await listEarlierDraftPhotosUploading(');
+    expect(wait).toContain('!ownDraftPhotoMarkers.has(id)');
+    expect(source).toContain('ownDraftPhotoMarkers.add(marker.id);');
+    const clear = source.slice(
+      source.indexOf('async function clearDraftPhotoInFlight('),
+      source.indexOf('async function waitForEarlierDraftPhotos(')
+    );
+    expect(clear.indexOf('await clearDraftPhotoUploading(')).toBeLessThan(
+      clear.indexOf('ownDraftPhotoMarkers.delete(marker.id);')
+    );
+    expect(clear).toContain('DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS');
+  });
+
+  it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {
+    const worker = readFileSync(
+      join(process.cwd(), 'src/scripts/queue-worker.ts'),
+      'utf8'
+    );
+    const route = readFileSync(
+      join(process.cwd(), 'src/app/api/whatsapp/webhook/route.ts'),
+      'utf8'
+    );
+    expect(worker).toContain('await collectDraftPhotos(');
+    expect(worker).toContain(
+      'void photos.finally(() => shutdownGate.finishWork());'
+    );
+    expect(route).toContain('await collectDraftPhotos(');
+    expect(route).toMatch(/finally \{\s+await photos;/);
+  });
+});
+
 describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
   const activeSession = source.slice(
     source.indexOf('if (isVideoMsg) {'),

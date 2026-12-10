@@ -14,6 +14,7 @@ import {
   listStaleDraftPreviewDues,
   type DraftPreviewDue,
 } from '@/lib/ai/draft-preview-dues';
+import { countDraftPhotosUploading } from '@/lib/ai/draft-photo-markers';
 import { deliverPropertyDraftPreview } from '@/lib/ai/chatbot-engine';
 
 export interface DraftPreviewSweepSummary {
@@ -82,11 +83,26 @@ async function recoverOne(
         return false;
       }
     ));
+  const photosInFlight =
+    session !== null &&
+    !leaseLive &&
+    (await countDraftPhotosUploading(
+      db,
+      due.session_id,
+      due.account_id,
+      now
+    ).then(
+      (uploading) => uploading > 0,
+      (err: unknown) => {
+        console.error('[draft-preview-recovery] photo check failed:', err);
+        return false;
+      }
+    ));
   const decision = decideOverdueDraftPreview({
     session,
     dueAccountId: due.account_id,
     savedAt: due.saved_at,
-    leaseLive,
+    leaseLive: leaseLive || photosInFlight,
     expired: session !== null && isDraftSessionExpired(session, now),
     now,
   });

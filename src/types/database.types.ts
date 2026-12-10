@@ -10002,6 +10002,55 @@ export type Database = {
           },
         ];
       };
+      property_draft_photo_uploads: {
+        Row: {
+          account_id: string;
+          created_at: string;
+          id: string;
+          media_id: string;
+          session_id: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          account_id: string;
+          created_at?: string;
+          id?: string;
+          media_id: string;
+          session_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          account_id?: string;
+          created_at?: string;
+          id?: string;
+          media_id?: string;
+          session_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'property_draft_photo_uploads_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'property_draft_photo_uploads_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_photo_uploads_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'property_draft_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       property_draft_preview_dues: {
         Row: {
           account_id: string;

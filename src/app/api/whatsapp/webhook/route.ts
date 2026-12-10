@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature';
 import { processWebhook } from '@/lib/whatsapp/webhook-handler';
+import { collectDraftPhotos } from '@/lib/ai/draft-photo-uploads';
 import Redis from 'ioredis';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -122,7 +123,17 @@ export async function POST(request: Request) {
     console.log(
       '[webhook] Redis queue offline. Processing webhook synchronously.'
     );
-    await processWebhook(body);
+    let photos = Promise.resolve();
+    try {
+      await collectDraftPhotos(
+        () => processWebhook(body),
+        (queued) => {
+          photos = queued;
+        }
+      );
+    } finally {
+      await photos;
+    }
     return NextResponse.json({ status: 'received' }, { status: 200 });
   } catch (error) {
     console.error('Error handling webhook in route:', error);
