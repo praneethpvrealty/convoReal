@@ -150,6 +150,11 @@ export function projectPickerRows<T extends ProjectPickerRow>(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+export function projectSharePreviewCaption(name?: string | null): string {
+  const first = (name ?? '').trim().split(/\s+/)[0] || 'This contact';
+  return `${first} gets this with a greeting and their own tracked link, so their opens show under the project's Shared with list. A contact who has not messaged in the last 24 hours gets the approved project share template from the business number.`;
+}
+
 export function projectShareContactResult(outcome: {
   sent: boolean;
   recorded?: boolean;

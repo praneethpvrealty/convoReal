@@ -6,6 +6,7 @@ import {
   projectPickerRows,
   projectPickerWhere,
   projectShareContactResult,
+  projectSharePreviewCaption,
   projectShareOfferedToContact,
   projectShareEngagement,
   projectShareSummary,
@@ -363,6 +364,16 @@ describe('[PRP-085] sharing a project from a contact record', () => {
     ]);
     expect(projectPickerWhere(projects[0])).toBe('Hebbal, Bengaluru');
     expect(projectPickerWhere(projects[1])).toBe('Mysuru');
+  });
+
+  it('captions the preview by first name, or as this contact when unnamed', () => {
+    expect(projectSharePreviewCaption('Asha Rao')).toMatch(
+      /^Asha gets this with a greeting/
+    );
+    expect(projectSharePreviewCaption(null)).toMatch(
+      /^This contact gets this with a greeting/
+    );
+    expect(projectSharePreviewCaption('  ')).toMatch(/^This contact gets/);
   });
 
   it('words the result of a business send to one contact', () => {

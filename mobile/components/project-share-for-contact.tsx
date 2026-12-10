@@ -26,6 +26,7 @@ import {
   projectPickerRows,
   projectPickerWhere,
   projectShareContactResult,
+  projectSharePreviewCaption,
   projectShareWasRecorded,
   PROJECT_SHARE_NOT_RECORDED_MESSAGE,
 } from '@shared/lib/projects/project-share';
@@ -54,7 +55,6 @@ export function ProjectShareForContact({ contact }: { contact: Contact }) {
   });
 
   const rows = projectPickerRows(projects.data ?? [], search);
-  const firstName = contact.name?.trim().split(/\s+/)[0] || 'They';
   const blocked = !projectId || busy !== null || !contact.phone;
 
   async function sendFromBusiness() {
@@ -259,10 +259,7 @@ export function ProjectShareForContact({ contact }: { contact: Contact }) {
             <Text
               style={{ fontSize: 11, lineHeight: 16, color: colors.textFaint }}
             >
-              {firstName} gets this with a greeting and their own tracked link,
-              so their opens show under the project&apos;s Shared with list. A
-              contact who has not messaged in the last 24 hours gets the
-              approved project share template from the business number.
+              {projectSharePreviewCaption(contact.name)}
             </Text>
           </View>
         )

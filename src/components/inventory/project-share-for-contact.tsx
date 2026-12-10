@@ -13,6 +13,7 @@ import {
   projectPickerRows,
   projectPickerWhere,
   projectShareContactResult,
+  projectSharePreviewCaption,
   projectShareWasRecorded,
   PROJECT_SHARE_NOT_RECORDED_MESSAGE,
   type ProjectPickerRow,
@@ -64,7 +65,6 @@ export function ProjectShareForContact({
   });
 
   const rows = projectPickerRows(projects.data ?? [], search);
-  const firstName = (contact.name ?? '').trim().split(/\s+/)[0] || 'them';
 
   async function sendFromBusiness() {
     if (!projectId || busy) return;
@@ -187,10 +187,7 @@ export function ProjectShareForContact({
               {preview.data.message}
             </pre>
             <p className="text-[11px] text-slate-500">
-              {firstName} gets this with a greeting and their own tracked link,
-              so their opens show under the project&apos;s Shared with list. A
-              contact who has not messaged in the last 24 hours gets the
-              approved project share template from the business number.
+              {projectSharePreviewCaption(contact.name)}
             </p>
           </div>
         ))}
