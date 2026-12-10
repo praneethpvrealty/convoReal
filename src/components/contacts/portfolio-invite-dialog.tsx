@@ -24,6 +24,7 @@ interface PortfolioInviteDialogProps {
   contactId: string;
   contactName: string;
   contactPhone: string | null;
+  contactClassification?: string | null;
   initialSide?: PortfolioSide | null;
   onSent: () => void;
 }
@@ -51,6 +52,7 @@ export function PortfolioInviteDialog({
   contactId,
   contactName,
   contactPhone,
+  contactClassification = null,
   initialSide = null,
   onSent,
 }: PortfolioInviteDialogProps) {
@@ -253,7 +255,9 @@ export function PortfolioInviteDialog({
           ) : agentSide ? (
             <p className="text-sm leading-6 text-slate-300">
               {agentRegistered
-                ? `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
+                ? contactClassification === 'Agent'
+                  ? `${name} already uses ConvoReal. Use Share Inventory to send listings straight to their Pending Review queue.`
+                  : `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
                 : `Personal WhatsApp creates a ConvoReal invite link for ${name}, using one of your invite seats, and opens it ready to send from your own WhatsApp.`}
             </p>
           ) : message ? (

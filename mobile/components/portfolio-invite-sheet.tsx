@@ -48,7 +48,7 @@ export function PortfolioInviteSheet({
 }: {
   visible: boolean;
   onClose: () => void;
-  contact: Pick<Contact, 'id' | 'name' | 'phone'>;
+  contact: Pick<Contact, 'id' | 'name' | 'phone' | 'classification'>;
   initialSide?: PortfolioSide | null;
   onSent: () => void;
 }) {
@@ -306,7 +306,9 @@ export function PortfolioInviteSheet({
               style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}
             >
               {agentRegistered
-                ? `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
+                ? contact.classification === 'Agent'
+                  ? `${name} already uses ConvoReal. Use Share Inventory to send listings straight to their Pending Review queue.`
+                  : `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
                 : `Personal WhatsApp creates a ConvoReal invite link for ${name}, using one of your invite seats, and opens it ready to send from your own WhatsApp.`}
             </Text>
           ) : message ? (
