@@ -24,6 +24,7 @@ interface PortfolioInviteDialogProps {
   contactId: string;
   contactName: string;
   contactPhone: string | null;
+  initialSide?: PortfolioSide | null;
   onSent: () => void;
 }
 
@@ -41,7 +42,7 @@ interface PreviewResponse {
 const SIDE_LABELS: Record<PortfolioSide, string> = {
   buyer: 'Buyer Portfolio',
   owner: 'Owner Portfolio',
-  agent: 'Agent Invite',
+  agent: 'ConvoReal Invite',
 };
 
 export function PortfolioInviteDialog({
@@ -50,11 +51,14 @@ export function PortfolioInviteDialog({
   contactId,
   contactName,
   contactPhone,
+  initialSide = null,
   onSent,
 }: PortfolioInviteDialogProps) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [chosenSide, setChosenSide] = useState<PortfolioSide | null>(null);
+  const [chosenSide, setChosenSide] = useState<PortfolioSide | null>(
+    initialSide
+  );
   const name = contactName.trim() || contactPhone || 'this contact';
   const path = `/api/contacts/${contactId}/portfolio-invite`;
   const preview = useQuery({
@@ -191,11 +195,11 @@ export function PortfolioInviteDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <KeyRound className="text-primary size-5" />
-            Portfolio invite
+            {agentSide ? 'ConvoReal invite' : 'Portfolio invite'}
           </DialogTitle>
           <DialogDescription className="text-sm text-slate-400">
             {agentSide
-              ? `Invite ${name} to ConvoReal to run their own inventory, so you can share listings and requirements with them directly.`
+              ? `Invite ${name} to their own ConvoReal login to run their own inventory, so you can share listings and requirements with them directly.`
               : side === 'owner'
                 ? `Invite ${name} to their Owner Portfolio to track enquiries, visits and offers on their property and add new listings themselves.`
                 : side === 'buyer'
@@ -241,7 +245,7 @@ export function PortfolioInviteDialog({
           ) : agentSide ? (
             <p className="text-sm leading-6 text-slate-300">
               {agentRegistered
-                ? `${name} already uses ConvoReal. Use Share Inventory to send listings straight to their Pending Review queue.`
+                ? `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
                 : `Personal WhatsApp creates a ConvoReal invite link for ${name}, using one of your invite seats, and opens it ready to send from your own WhatsApp.`}
             </p>
           ) : message ? (
@@ -252,15 +256,14 @@ export function PortfolioInviteDialog({
             <p className="text-sm leading-6 text-slate-400">
               Portfolio is for buyers and owners. Classify {name} as a Buyer,
               Owner or Seller, or link them to a listing or enquiry, and the
-              invite will be ready here. Classify an agent as Agent to invite
-              them to ConvoReal.
+              invite will be ready here.
             </p>
           )}
         </div>
 
         <p className="text-xs leading-5 text-slate-500">
           {agentSide
-            ? 'A ConvoReal invite is a personal note from you to another agent, so it goes from your own WhatsApp, never the business number. The invite is noted on the timeline.'
+            ? 'A ConvoReal invite is a personal note from you to a fellow consultant, so it goes from your own WhatsApp, never the business number. The invite is noted on the timeline.'
             : 'Business WhatsApp is sent and tracked in ConvoReal; outside the 24-hour window it goes out as the approved Portfolio access template with a sign-in button. Personal WhatsApp opens this message in your own app and notes the invite on the timeline.'}
         </p>
 

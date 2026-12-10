@@ -43,7 +43,7 @@ function makeDb() {
 }
 
 const sendPortfolioInvite = vi.fn();
-const lookupAgentShareTarget = vi.fn();
+const phoneHasConvoRealAccount = vi.fn();
 
 let readOnly = false;
 
@@ -74,8 +74,8 @@ vi.mock('@/lib/contacts/portfolio-invite', async (importOriginal) => {
 });
 
 vi.mock('@/lib/inventory/agent-account-share', () => ({
-  lookupAgentShareTarget: (...args: unknown[]) =>
-    lookupAgentShareTarget(...args),
+  phoneHasConvoRealAccount: (...args: unknown[]) =>
+    phoneHasConvoRealAccount(...args),
 }));
 
 import { GET, POST } from './route';
@@ -108,11 +108,8 @@ beforeEach(() => {
   inserts = [];
   updates = [];
   sendPortfolioInvite.mockReset();
-  lookupAgentShareTarget.mockReset();
-  lookupAgentShareTarget.mockResolvedValue({
-    recipient: null,
-    hasConvoRealAccount: false,
-  });
+  phoneHasConvoRealAccount.mockReset();
+  phoneHasConvoRealAccount.mockResolvedValue(false);
   readOnly = false;
 });
 
@@ -125,7 +122,7 @@ describe('GET /api/contacts/[id]/portfolio-invite', () => {
     const res = await GET(get(), { params });
     expect(res.status).toBe(200);
     const { data } = await res.json();
-    expect(data.sides).toEqual(['owner', 'buyer']);
+    expect(data.sides).toEqual(['owner', 'buyer', 'agent']);
     expect(data.side).toBe('owner');
     expect(data.url).toMatch(/\/den\/login$/);
     expect(data.phone).toBe('+919845012345');
@@ -144,7 +141,7 @@ describe('GET /api/contacts/[id]/portfolio-invite', () => {
     expect(data.message).toContain('properties matched to your requirements');
   });
 
-  it('[CTM-011] drafts nothing for a contact Portfolio would not link', async () => {
+  it('[CTM-011] offers a consultant contact Portfolio would not link the ConvoReal invite, without the Agent classification', async () => {
     queues['contacts'] = [
       { data: { ...ownerBuyer, classification: 'Others' } },
     ];
@@ -152,11 +149,22 @@ describe('GET /api/contacts/[id]/portfolio-invite', () => {
     const res = await GET(get(), { params });
     const { data } = await res.json();
     expect(data).toMatchObject({
-      sides: [],
-      side: null,
+      sides: ['agent'],
+      side: 'agent',
       message: '',
       url: null,
+      agentRegistered: false,
     });
+    expect(phoneHasConvoRealAccount).toHaveBeenCalledWith('+919845012345');
+  });
+
+  it('[CTM-011] opens the ConvoReal invite for a buyer or owner when that side is picked', async () => {
+    queues['contacts'] = [{ data: ownerBuyer }];
+    phoneHasConvoRealAccount.mockResolvedValue(true);
+
+    const res = await GET(get('?side=agent'), { params });
+    const { data } = await res.json();
+    expect(data).toMatchObject({ side: 'agent', agentRegistered: true });
   });
 
   it('[CTM-011] offers an Agent contact the ConvoReal invite first, with no drafted link', async () => {
@@ -171,40 +179,31 @@ describe('GET /api/contacts/[id]/portfolio-invite', () => {
       url: null,
       agentRegistered: false,
     });
-    expect(lookupAgentShareTarget).toHaveBeenCalledWith(
-      expect.objectContaining({ accountId: 'acc-1' }),
-      'c-1'
-    );
+    expect(phoneHasConvoRealAccount).toHaveBeenCalledWith('+919845012345');
   });
 
   it('[CTM-011] reports an Agent contact who already uses ConvoReal', async () => {
     queues['contacts'] = [{ data: { ...ownerBuyer, classification: 'Agent' } }];
-    lookupAgentShareTarget.mockResolvedValue({
-      recipient: { account_id: 'acc-2' },
-      hasConvoRealAccount: true,
-    });
+    phoneHasConvoRealAccount.mockResolvedValue(true);
 
     const res = await GET(get(), { params });
     expect((await res.json()).data.agentRegistered).toBe(true);
   });
 
-  it('[CTM-011] counts an Agent contact whose ConvoReal account is in this brokerage as registered', async () => {
+  it('[CTM-011] treats a failed ConvoReal account lookup as not registered', async () => {
     queues['contacts'] = [{ data: { ...ownerBuyer, classification: 'Agent' } }];
-    lookupAgentShareTarget.mockResolvedValue({
-      recipient: null,
-      hasConvoRealAccount: true,
-    });
+    phoneHasConvoRealAccount.mockRejectedValue(new Error('rpc down'));
 
     const res = await GET(get(), { params });
-    expect((await res.json()).data.agentRegistered).toBe(true);
+    expect((await res.json()).data.agentRegistered).toBe(false);
   });
 
-  it('[CTM-011] never looks up ConvoReal accounts for a buyer or owner', async () => {
+  it('[CTM-011] never looks up ConvoReal accounts while a buyer or owner side is open', async () => {
     queues['contacts'] = [{ data: ownerBuyer }];
 
     const res = await GET(get(), { params });
     expect((await res.json()).data.agentRegistered).toBe(false);
-    expect(lookupAgentShareTarget).not.toHaveBeenCalled();
+    expect(phoneHasConvoRealAccount).not.toHaveBeenCalled();
   });
 
   it('refuses a contact from another account', async () => {
@@ -296,14 +295,21 @@ describe('POST /api/contacts/[id]/portfolio-invite', () => {
     });
   });
 
-  it('[CTM-011] notes nothing for a contact Portfolio would not link', async () => {
+  it('[CTM-011] notes a personal ConvoReal invite to a consultant who is not classified Agent', async () => {
     queues['contacts'] = [
       { data: { ...ownerBuyer, classification: 'Others' } },
     ];
 
-    const res = await POST(post({ channel: 'personal' }), { params });
-    expect(res.status).toBe(409);
-    expect(inserts).toHaveLength(0);
+    const res = await POST(post({ channel: 'personal', side: 'agent' }), {
+      params,
+    });
+    expect(res.status).toBe(200);
+    expect(inserts).toContainEqual({
+      table: 'contact_notes',
+      row: expect.objectContaining({
+        note_text: '🔑 Shared a ConvoReal invite via personal WhatsApp',
+      }),
+    });
   });
 
   it('[CTM-011] refuses a read-only member before sending or noting anything', async () => {
