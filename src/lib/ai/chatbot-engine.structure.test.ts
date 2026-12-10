@@ -408,6 +408,51 @@ describe('[INB-058] a draft card survives a worker restart', () => {
   });
 });
 
+describe('[INB-059] album photos upload in parallel', () => {
+  const marker = '// Handle image upload inside active session';
+  const ownerBranch = source.slice(
+    source.indexOf(marker),
+    source.indexOf('// Handle walkthrough video inside active session')
+  );
+  const externalBranch = source.slice(
+    source.lastIndexOf(marker),
+    source.indexOf(
+      '// Handle conversational update/correction text.',
+      source.lastIndexOf(marker)
+    )
+  );
+
+  it.each([
+    ['owner', ownerBranch],
+    ['external', externalBranch],
+  ])(
+    'hands a photo sent into an open %s draft to the upload queue',
+    (_name, branch) => {
+      const touch = branch.indexOf('await touchDraftSession(propSession.id);');
+      const queue = branch.indexOf('queueDraftPhoto(photoSessionId, {');
+      expect(touch).toBeGreaterThan(-1);
+      expect(touch).toBeLessThan(queue);
+      expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
+      expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
+      expect(branch).not.toContain('await uploadPropertyImage(');
+      expect(branch).toContain('await mutatePropertyDraft(');
+    }
+  );
+
+  it('makes every other message wait for photos still uploading, and the card too', () => {
+    const helper = source.slice(
+      source.indexOf('async function findSettledPropertyDraftSession('),
+      source.indexOf('const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS')
+    );
+    expect(helper).toContain("messageType === 'image'");
+    expect(helper).toContain('await draftPhotosSettled(found.data.id);');
+    expect(
+      source.match(/await findSettledPropertyDraftSession\(/g)
+    ).toHaveLength(2);
+    expect(source).toContain('pendingDraftPhotos(sessionId) > 0 ||');
+  });
+});
+
 describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
   const activeSession = source.slice(
     source.indexOf('if (isVideoMsg) {'),

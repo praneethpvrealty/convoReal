@@ -1,0 +1,86 @@
+export const DRAFT_PHOTO_MAX_PARALLEL = 6;
+
+interface SessionQueue {
+  pending: number;
+  tail: Promise<void>;
+}
+
+export interface DraftPhotoJob<T> {
+  upload: () => Promise<T>;
+  append: (uploaded: T) => Promise<void>;
+  onError: (err: unknown) => Promise<void>;
+}
+
+const queues = new Map<string, SessionQueue>();
+const waiting: (() => void)[] = [];
+let running = 0;
+
+async function withSlot<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= DRAFT_PHOTO_MAX_PARALLEL) {
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  } else {
+    running++;
+  }
+  try {
+    return await task();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
+
+export function queueDraftPhoto<T>(
+  sessionId: string,
+  { upload, append, onError }: DraftPhotoJob<T>
+): void {
+  const queue = queues.get(sessionId) ?? {
+    pending: 0,
+    tail: Promise.resolve(),
+  };
+  queues.set(sessionId, queue);
+  queue.pending++;
+
+  const uploaded = withSlot(upload);
+  uploaded.catch(() => undefined);
+
+  queue.tail = queue.tail.then(async () => {
+    try {
+      await append(await uploaded);
+    } catch (err) {
+      try {
+        await onError(err);
+      } catch (reportErr) {
+        console.error(
+          '[draft-photo-uploads] reporting a failed photo failed:',
+          reportErr
+        );
+      }
+    } finally {
+      queue.pending--;
+      if (queue.pending === 0 && queues.get(sessionId) === queue) {
+        queues.delete(sessionId);
+      }
+    }
+  });
+}
+
+export function pendingDraftPhotos(sessionId: string): number {
+  return queues.get(sessionId)?.pending ?? 0;
+}
+
+export async function draftPhotosSettled(sessionId: string): Promise<void> {
+  for (;;) {
+    const queue = queues.get(sessionId);
+    if (!queue) return;
+    await queue.tail;
+  }
+}
+
+export async function allDraftPhotosSettled(): Promise<void> {
+  for (;;) {
+    const tails = [...queues.values()].map((queue) => queue.tail);
+    if (tails.length === 0) return;
+    await Promise.all(tails);
+  }
+}

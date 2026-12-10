@@ -193,9 +193,16 @@ import {
   touchPropertyDraftSession,
   type ContactDraftSessionRow,
   type DraftSessionStatus,
+  type PropertyDraftSessionMode,
   type PropertyDraftSessionRow,
+  type SingleResult,
 } from '@/lib/ai/draft-sessions';
 import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
+import {
+  draftPhotosSettled,
+  pendingDraftPhotos,
+  queueDraftPhoto,
+} from '@/lib/ai/draft-photo-uploads';
 import {
   clearDraftPreviewDue,
   heartbeatDraftPreviewDue,
@@ -631,6 +638,27 @@ export async function deliverPropertyDraftPreview(
   );
 }
 
+async function findSettledPropertyDraftSession(
+  contactId: string,
+  messageType: string,
+  mode?: PropertyDraftSessionMode
+): Promise<SingleResult<PropertyDraftSessionRow>> {
+  const found = await findPropertyDraftSession(
+    supabaseAdmin(),
+    contactId,
+    mode
+  );
+  if (
+    !found.data ||
+    messageType === 'image' ||
+    pendingDraftPhotos(found.data.id) === 0
+  ) {
+    return found;
+  }
+  await draftPhotosSettled(found.data.id);
+  return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
+}
+
 const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS = 3;
 
 const pauseBeforeRetry = (ms: number) =>
@@ -685,6 +713,7 @@ async function sendPropertyDraftPreviewDebounced(
         return data;
       },
       isConversationBusy: async () =>
+        pendingDraftPhotos(sessionId) > 0 ||
         isConversationLeaseLive(leaseAccountId, conversationId),
     });
     if (!currentSession) return;
@@ -1114,7 +1143,7 @@ export async function processOwnerChatbotMessage(
 ): Promise<boolean> {
   // 1. Fetch active sessions for this contact
   const { data: propSessionData, error: propSessionErr } =
-    await findPropertyDraftSession(supabaseAdmin(), contactRecord.id);
+    await findSettledPropertyDraftSession(contactRecord.id, message.type);
 
   const { data: contactSessionData, error: contactSessionErr } =
     await findContactDraftSession(supabaseAdmin(), contactRecord.id);
@@ -2612,97 +2641,96 @@ export async function processOwnerChatbotMessage(
     if (message.type === 'image' && message.image?.id) {
       await touchDraftSession(propSession.id);
 
-      try {
-        const mediaId = message.image.id;
-        const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
-        const { buffer } = await downloadMedia({
-          downloadUrl: url,
-          accessToken,
-        });
+      const photoSessionId = propSession.id;
+      const mediaId = message.image.id;
+      queueDraftPhoto(photoSessionId, {
+        upload: async () => {
+          const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
+          const { buffer } = await downloadMedia({
+            downloadUrl: url,
+            accessToken,
+          });
+          return uploadPropertyImage(accountId, buffer, mimeType);
+        },
+        append: async (publicUrl) => {
+          const mutation = await mutatePropertyDraft(
+            supabaseAdmin(),
+            photoSessionId,
+            (latestSession) => {
+              const currentDraft = latestSession.draft_data;
+              const currentImages = currentDraft.images || [];
+              const updatedImages = currentImages.includes(publicUrl)
+                ? currentImages
+                : [...currentImages, publicUrl];
 
-        const publicUrl = await uploadPropertyImage(
-          accountId,
-          buffer,
-          mimeType
-        );
+              const updatedDraft = { ...currentDraft, images: updatedImages };
 
-        const mutation = await mutatePropertyDraft(
-          supabaseAdmin(),
-          propSession.id,
-          (latestSession) => {
-            const currentDraft = latestSession.draft_data;
-            const currentImages = currentDraft.images || [];
-            const updatedImages = currentImages.includes(publicUrl)
-              ? currentImages
-              : [...currentImages, publicUrl];
+              const validation = validateDraft(updatedDraft);
+              const nextStatus = validation.isValid
+                ? 'awaiting_confirmation'
+                : 'collecting';
+              return { draft_data: updatedDraft, status: nextStatus };
+            }
+          );
 
-            const updatedDraft = { ...currentDraft, images: updatedImages };
-
-            const validation = validateDraft(updatedDraft);
-            const nextStatus = validation.isValid
-              ? 'awaiting_confirmation'
-              : 'collecting';
-            return { draft_data: updatedDraft, status: nextStatus };
+          if (mutation.status === 'gone') {
+            console.log(
+              '[chatbot-engine] Active session was deleted concurrently. Exiting photo upload flow.'
+            );
+            return;
           }
-        );
+          if (mutation.status === 'error') {
+            throw (
+              mutation.error ||
+              new Error('Session not found during image append retry')
+            );
+          }
+          if (mutation.status !== 'ok') {
+            throw new Error(
+              'Failed to update draft session due to concurrent modifications'
+            );
+          }
 
-        if (mutation.status === 'gone') {
-          console.log(
-            '[chatbot-engine] Active session was deleted concurrently. Exiting photo upload flow.'
-          );
-          return true;
-        }
-        if (mutation.status === 'error') {
-          throw (
-            mutation.error ||
-            new Error('Session not found during image append retry')
-          );
-        }
-        if (mutation.status !== 'ok') {
-          throw new Error(
-            'Failed to update draft session due to concurrent modifications'
-          );
-        }
+          const updatedDraft = mutation.next.draft_data;
+          const savedTime = mutation.row.updated_at;
 
-        const updatedDraft = mutation.next.draft_data;
-        const savedTime = mutation.row.updated_at;
-
-        sendPropertyDraftPreviewDebounced(
-          accountId,
-          propSession.id,
-          savedTime,
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
-          conversation.id
-        );
-        return true;
-      } catch (err) {
-        console.error('[chatbot-engine] Error processing photo upload:', err);
-        const reply =
-          '❌ *Failed to upload image.* Please verify the photo format and try again.';
-        const sendRes = await sendTextMessage({
-          phoneNumberId,
-          accessToken,
-          to: contactRecord.phone,
-          text: reply,
-        });
-        await saveBotMessage(conversation.id, reply, sendRes.messageId);
-        // Our arrival touch may have silenced an earlier thread's card —
-        // fire a recovery preview so the album still ends with one card.
-        sendPropertyDraftPreviewDebounced(
-          accountId,
-          propSession.id,
-          new Date().toISOString(),
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          '📝 *Draft Listing:*',
-          conversation.id
-        );
-        return true;
-      }
+          sendPropertyDraftPreviewDebounced(
+            accountId,
+            photoSessionId,
+            savedTime,
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
+            conversation.id
+          );
+        },
+        onError: async (err) => {
+          console.error('[chatbot-engine] Error processing photo upload:', err);
+          const reply =
+            '❌ *Failed to upload image.* Please verify the photo format and try again.';
+          const sendRes = await sendTextMessage({
+            phoneNumberId,
+            accessToken,
+            to: contactRecord.phone,
+            text: reply,
+          });
+          await saveBotMessage(conversation.id, reply, sendRes.messageId);
+          // Our arrival touch may have silenced an earlier thread's card —
+          // fire a recovery preview so the album still ends with one card.
+          sendPropertyDraftPreviewDebounced(
+            accountId,
+            photoSessionId,
+            new Date().toISOString(),
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            '📝 *Draft Listing:*',
+            conversation.id
+          );
+        },
+      });
+      return true;
     }
 
     // Handle walkthrough video inside active session — same ack
@@ -4787,9 +4815,9 @@ export async function processExternalListingMessage(
   phoneNumberId: string
 ): Promise<boolean> {
   const { data: propSessionData, error: propSessionErr } =
-    await findPropertyDraftSession(
-      supabaseAdmin(),
+    await findSettledPropertyDraftSession(
       contactRecord.id,
+      message.type,
       'external'
     );
 
@@ -5047,91 +5075,97 @@ export async function processExternalListingMessage(
   if (message.type === 'image' && message.image?.id) {
     await touchDraftSession(propSession.id);
 
-    try {
-      const mediaId = message.image.id;
-      const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
-      const { buffer } = await downloadMedia({ downloadUrl: url, accessToken });
+    const photoSessionId = propSession.id;
+    const mediaId = message.image.id;
+    queueDraftPhoto(photoSessionId, {
+      upload: async () => {
+        const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
+        const { buffer } = await downloadMedia({
+          downloadUrl: url,
+          accessToken,
+        });
+        return uploadPropertyImage(accountId, buffer, mimeType);
+      },
+      append: async (publicUrl) => {
+        const mutation = await mutatePropertyDraft(
+          supabaseAdmin(),
+          photoSessionId,
+          (latestSession) => {
+            const currentDraft = latestSession.draft_data;
+            const currentImages = currentDraft.images || [];
+            const updatedImages = currentImages.includes(publicUrl)
+              ? currentImages
+              : [...currentImages, publicUrl];
 
-      const publicUrl = await uploadPropertyImage(accountId, buffer, mimeType);
+            const updatedDraft = { ...currentDraft, images: updatedImages };
 
-      const mutation = await mutatePropertyDraft(
-        supabaseAdmin(),
-        propSession.id,
-        (latestSession) => {
-          const currentDraft = latestSession.draft_data;
-          const currentImages = currentDraft.images || [];
-          const updatedImages = currentImages.includes(publicUrl)
-            ? currentImages
-            : [...currentImages, publicUrl];
+            const validation = validateDraft(updatedDraft);
+            const nextStatus = validation.isValid
+              ? 'awaiting_confirmation'
+              : 'collecting';
+            return { draft_data: updatedDraft, status: nextStatus };
+          }
+        );
 
-          const updatedDraft = { ...currentDraft, images: updatedImages };
-
-          const validation = validateDraft(updatedDraft);
-          const nextStatus = validation.isValid
-            ? 'awaiting_confirmation'
-            : 'collecting';
-          return { draft_data: updatedDraft, status: nextStatus };
+        if (mutation.status === 'gone') {
+          console.log(
+            '[chatbot-engine] Active external session was deleted concurrently. Exiting photo upload flow.'
+          );
+          return;
         }
-      );
+        if (mutation.status === 'error') {
+          throw (
+            mutation.error ||
+            new Error('Session not found during image append retry')
+          );
+        }
+        if (mutation.status !== 'ok') {
+          throw new Error(
+            'Failed to update external draft session due to concurrent modifications'
+          );
+        }
 
-      if (mutation.status === 'gone') {
-        console.log(
-          '[chatbot-engine] Active external session was deleted concurrently. Exiting photo upload flow.'
-        );
-        return true;
-      }
-      if (mutation.status === 'error') {
-        throw (
-          mutation.error ||
-          new Error('Session not found during image append retry')
-        );
-      }
-      if (mutation.status !== 'ok') {
-        throw new Error(
-          'Failed to update external draft session due to concurrent modifications'
-        );
-      }
+        const updatedDraft = mutation.next.draft_data;
+        const savedTime = mutation.row.updated_at;
 
-      const updatedDraft = mutation.next.draft_data;
-      const savedTime = mutation.row.updated_at;
-
-      sendPropertyDraftPreviewDebounced(
-        accountId,
-        propSession.id,
-        savedTime,
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
-        conversation.id
-      );
-      return true;
-    } catch (err) {
-      console.error(
-        '[chatbot-engine] Error processing external listing photo upload:',
-        err
-      );
-      const reply =
-        '❌ *Failed to upload image.* Please verify the photo format and try again.';
-      const sendRes = await sendTextMessage({
-        phoneNumberId,
-        accessToken,
-        to: contactRecord.phone,
-        text: reply,
-      });
-      await saveBotMessage(conversation.id, reply, sendRes.messageId);
-      sendPropertyDraftPreviewDebounced(
-        accountId,
-        propSession.id,
-        new Date().toISOString(),
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        '📝 *Draft Listing:*',
-        conversation.id
-      );
-      return true;
-    }
+        sendPropertyDraftPreviewDebounced(
+          accountId,
+          photoSessionId,
+          savedTime,
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
+          conversation.id
+        );
+      },
+      onError: async (err) => {
+        console.error(
+          '[chatbot-engine] Error processing external listing photo upload:',
+          err
+        );
+        const reply =
+          '❌ *Failed to upload image.* Please verify the photo format and try again.';
+        const sendRes = await sendTextMessage({
+          phoneNumberId,
+          accessToken,
+          to: contactRecord.phone,
+          text: reply,
+        });
+        await saveBotMessage(conversation.id, reply, sendRes.messageId);
+        sendPropertyDraftPreviewDebounced(
+          accountId,
+          photoSessionId,
+          new Date().toISOString(),
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          '📝 *Draft Listing:*',
+          conversation.id
+        );
+      },
+    });
+    return true;
   }
 
   // Handle conversational update/correction text.

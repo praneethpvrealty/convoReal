@@ -17,6 +17,14 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 10 December 2026
+
+- **Faster photo batches on WhatsApp.** Photos forwarded into a listing draft
+  used to be saved one after another, so a batch of 47 took about six minutes.
+  They now upload six at a time and keep the order you sent them in. A
+  correction, video or Confirm sent after the photos still waits for them, so
+  nothing is left out of the listing.
+
 #### 9 December 2026
 
 - **A forwarded listing always ends with its draft card.** If the WhatsApp

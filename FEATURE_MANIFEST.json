@@ -1103,6 +1103,21 @@
             "src/lib/ai/draft-preview-dues.ts",
             "src/lib/ai/draft-preview-recovery.ts"
           ]
+        },
+        {
+          "id": "INB-059",
+          "rule": "Photos sent into an open WhatsApp property draft are downloaded and stored up to six at a time rather than one after another, and are attached to the draft in the order they arrived whatever order their uploads finish in. A photo that fails is reported and never holds back the photos after it. Every other message for that draft (a correction, a video, a document, Confirm, Cancel) waits for the photos still uploading before it reads the draft, so Confirm saves every photo sent before it, and the draft card (INB-057) is held while any photo is still uploading. A webhook processed without the queue worker waits for its uploads before it answers.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-photo-uploads.test.ts",
+              "case": "[INB-059]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-059]"
+            }
+          ],
+          "guards": ["src/lib/ai/draft-photo-uploads.ts"]
         }
       ]
     },
