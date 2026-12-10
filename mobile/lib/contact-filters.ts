@@ -128,58 +128,19 @@ export type SegmentCounts = Record<
   number
 >;
 
-/** The columns the segment rules read, and nothing else. */
-export const SEGMENT_TALLY_COLUMNS =
-  'id, status, is_archived, is_favorite, lead_temp, last_inquired_property_id';
-
-export type SegmentTallyRow = {
-  id: string;
-  status: string | null;
-  is_archived: boolean | null;
-  is_favorite: boolean | null;
-  lead_temp: string | null;
-  last_inquired_property_id: string | null;
+export const ZERO_SEGMENT_COUNTS: SegmentCounts = {
+  active: 0,
+  pending_review: 0,
+  favorites: 0,
+  transacted: 0,
+  market_active: 0,
+  archived: 0,
 };
 
 /** Most contacts a narrowed list is tallied over. Past it the pills
  *  fall back to the open segment's own count, so the read stays bounded
  *  however large the account grows. */
 export const NARROWED_TALLY_CAP = 500;
-
-/**
- * How many of a narrowed list's contacts sit in each segment, by the
- * rules the list query and contacts_tab_counts apply: every segment but
- * Archived is over unarchived contacts, Favourites ignores status,
- * Transacted is an active contact with a won deal, and Active Buyers an
- * active contact that is HOT or has enquired about a listing.
- */
-export function narrowedSegmentCounts(
-  rows: readonly SegmentTallyRow[],
-  wonContactIds: ReadonlySet<string>
-): SegmentCounts {
-  const counts: SegmentCounts = {
-    active: 0,
-    pending_review: 0,
-    favorites: 0,
-    transacted: 0,
-    market_active: 0,
-    archived: 0,
-  };
-  for (const row of rows) {
-    if (row.is_archived) {
-      counts.archived += 1;
-      continue;
-    }
-    if (row.is_favorite) counts.favorites += 1;
-    if (row.status === 'pending_review') counts.pending_review += 1;
-    if (row.status !== 'active') continue;
-    counts.active += 1;
-    if (wonContactIds.has(row.id)) counts.transacted += 1;
-    if (row.lead_temp === 'HOT' || row.last_inquired_property_id)
-      counts.market_active += 1;
-  }
-  return counts;
-}
 
 /**
  * The number a segment pill carries. Unnarrowed, every pill shows its

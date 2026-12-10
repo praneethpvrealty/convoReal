@@ -72,12 +72,10 @@ import {
   filtersKey,
   isNarrowed,
   NARROWED_TALLY_CAP,
-  narrowedSegmentCounts,
-  SEGMENT_TALLY_COLUMNS,
+  ZERO_SEGMENT_COUNTS,
   segmentChipCount,
   sortColumn,
   type SegmentCounts,
-  type SegmentTallyRow,
   type ContactFilters,
 } from '@/lib/contact-filters';
 import { interestChipLabel, type InterestFilter } from '@/lib/contact-interest';
@@ -176,7 +174,7 @@ const EMPTY_PAGE: ContactsPage = {
   propertyTitles: {},
   interestMatches: {},
   total: 0,
-  segmentTotals: narrowedSegmentCounts([], new Set()),
+  segmentTotals: ZERO_SEGMENT_COUNTS,
 };
 
 /** Ceiling on the contact ids an interest filter feeds into `.in()` —
@@ -449,24 +447,36 @@ async function wonContactIds(): Promise<string[]> {
   );
 }
 
-/** The narrowed list's size in every segment, from one bounded read of
- *  the six columns the segment rules look at. Null past the cap, where
- *  only the open segment's own count is shown. */
+/** The narrowed list's size in every segment: one bounded read of the
+ *  narrowed contact ids, tallied by contacts_tab_counts_for under the
+ *  rules the account-wide counters use. The ids travel in the request
+ *  body, not the URL. Null past the cap or on a failed read, where only
+ *  the open segment's own count is shown. */
 async function fetchNarrowedSegmentTotals(
   accountId: string,
   tagId: string | null,
   narrowing: Narrowing
 ): Promise<SegmentCounts | null> {
-  const [rowsResult, won] = await Promise.all([
-    narrowedContacts(accountId, tagId, narrowing, false)
-      .select(SEGMENT_TALLY_COLUMNS)
-      .range(0, NARROWED_TALLY_CAP),
-    wonContactIds(),
-  ]);
-  if (rowsResult.error) return null;
-  const rows = (rowsResult.data ?? []) as unknown as SegmentTallyRow[];
-  if (rows.length > NARROWED_TALLY_CAP) return null;
-  return narrowedSegmentCounts(rows, new Set(won));
+  const { data: rows, error: rowsError } = await narrowedContacts(
+    accountId,
+    tagId,
+    narrowing,
+    false
+  )
+    .select('id')
+    .range(0, NARROWED_TALLY_CAP);
+  if (rowsError) return null;
+  const ids = ((rows ?? []) as unknown as { id: string }[]).map((r) => r.id);
+  if (ids.length > NARROWED_TALLY_CAP) return null;
+  if (ids.length === 0) return ZERO_SEGMENT_COUNTS;
+  const { data, error } = await supabase
+    .rpc('contacts_tab_counts_for', {
+      p_account_id: accountId,
+      p_contact_ids: ids,
+    })
+    .maybeSingle<SegmentCounts>();
+  if (error || !data) return null;
+  return segmentCountsFrom(data);
 }
 
 async function fetchContacts(
@@ -582,13 +592,7 @@ async function fetchContacts(
 
 /** Segment counts from the same SQL aggregate the web tabs read
  *  (contacts_tab_counts): one scan, one staff rule, one Transacted rule. */
-async function fetchSegmentCounts(
-  accountId: string
-): Promise<Record<SegmentKey, number>> {
-  const { data, error } = await supabase
-    .rpc('contacts_tab_counts', { p_account_id: accountId })
-    .maybeSingle<Record<SegmentKey, number>>();
-  if (error) throw error;
+function segmentCountsFrom(data: Partial<SegmentCounts> | null): SegmentCounts {
   return {
     active: data?.active ?? 0,
     pending_review: data?.pending_review ?? 0,
@@ -597,6 +601,14 @@ async function fetchSegmentCounts(
     market_active: data?.market_active ?? 0,
     archived: data?.archived ?? 0,
   };
+}
+
+async function fetchSegmentCounts(accountId: string): Promise<SegmentCounts> {
+  const { data, error } = await supabase
+    .rpc('contacts_tab_counts', { p_account_id: accountId })
+    .maybeSingle<SegmentCounts>();
+  if (error) throw error;
+  return segmentCountsFrom(data);
 }
 
 export default function ContactsScreen() {

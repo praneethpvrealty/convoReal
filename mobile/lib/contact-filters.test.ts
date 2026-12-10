@@ -3,9 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   activeFilterCount,
   isNarrowed,
-  narrowedSegmentCounts,
   segmentChipCount,
-  type SegmentTallyRow,
   EMPTY_FILTERS,
   filtersKey,
   isDirty,
@@ -141,38 +139,5 @@ describe('[CTM-013] segment pill counts under a narrowed list', () => {
     expect(
       segmentChipCount({ narrowed: true, accountCount: 864, resultCount: null })
     ).toBeUndefined();
-  });
-
-  it('tallies a narrowed list into every segment by the list rules', () => {
-    const row = (id: string, over: Partial<SegmentTallyRow> = {}) => ({
-      id,
-      status: 'active',
-      is_archived: false,
-      is_favorite: false,
-      lead_temp: null,
-      last_inquired_property_id: null,
-      ...over,
-    });
-    expect(
-      narrowedSegmentCounts(
-        [
-          row('plain'),
-          row('hot', { lead_temp: 'HOT' }),
-          row('enquired', { last_inquired_property_id: 'p-1' }),
-          row('won', { is_favorite: true }),
-          row('review', { status: 'pending_review', is_favorite: true }),
-          row('review-hot', { status: 'pending_review', lead_temp: 'HOT' }),
-          row('gone', { is_archived: true, is_favorite: true }),
-        ],
-        new Set(['won', 'review', 'gone'])
-      )
-    ).toEqual({
-      active: 4,
-      pending_review: 2,
-      favorites: 2,
-      transacted: 1,
-      market_active: 2,
-      archived: 1,
-    });
   });
 });
