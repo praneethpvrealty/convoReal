@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { Project } from '@/types';
 import {
   buildProjectShareMessage,
+  projectPickerRows,
+  projectPickerWhere,
+  projectShareContactResult,
+  projectSharePreviewCaption,
+  projectShareOfferedToContact,
   projectShareEngagement,
   projectShareSummary,
   projectShareTemplateLine,
@@ -321,5 +326,82 @@ describe('[PRP-083] projectShareWasRecorded', () => {
       false
     );
     expect(projectShareWasRecorded({ sent: false })).toBe(false);
+  });
+});
+
+describe('[PRP-085] sharing a project from a contact record', () => {
+  it('is offered only with a contact and only for clients', () => {
+    expect(
+      projectShareOfferedToContact({ hasContact: true, audience: 'client' })
+    ).toBe(true);
+    expect(
+      projectShareOfferedToContact({ hasContact: true, audience: 'agent' })
+    ).toBe(false);
+    expect(
+      projectShareOfferedToContact({ hasContact: false, audience: 'client' })
+    ).toBe(false);
+  });
+
+  it('lists projects by name and searches name, locality and city', () => {
+    const projects = [
+      {
+        id: '2',
+        name: 'Zenith Park',
+        sublocality: 'Hebbal',
+        city: 'Bengaluru',
+      },
+      { id: '1', name: 'Lakeshore Greens', sublocality: null, city: 'Mysuru' },
+    ];
+    expect(projectPickerRows(projects, '').map((p) => p.id)).toEqual([
+      '1',
+      '2',
+    ]);
+    expect(projectPickerRows(projects, ' hebbal ').map((p) => p.id)).toEqual([
+      '2',
+    ]);
+    expect(projectPickerRows(projects, 'mysuru').map((p) => p.id)).toEqual([
+      '1',
+    ]);
+    expect(projectPickerWhere(projects[0])).toBe('Hebbal, Bengaluru');
+    expect(projectPickerWhere(projects[1])).toBe('Mysuru');
+  });
+
+  it('captions the preview by first name, or as this contact when unnamed', () => {
+    expect(projectSharePreviewCaption('Asha Rao')).toMatch(
+      /^Asha gets this with a greeting/
+    );
+    expect(projectSharePreviewCaption(null)).toMatch(
+      /^This contact gets this with a greeting/
+    );
+    expect(projectSharePreviewCaption('  ')).toMatch(/^This contact gets/);
+  });
+
+  it('words the result of a business send to one contact', () => {
+    expect(
+      projectShareContactResult({ sent: false, error: 'No phone.' })
+    ).toEqual({ tone: 'error', message: 'No phone.' });
+    expect(projectShareContactResult({ sent: true, recorded: false })).toEqual({
+      tone: 'warning',
+      message:
+        'Sent from the business number, but not recorded here, so this contact will not show under Shared with.',
+    });
+    expect(
+      projectShareContactResult({
+        sent: true,
+        recorded: true,
+        delivery: 'template',
+      })
+    ).toEqual({
+      tone: 'success',
+      message:
+        'Project sent from the business number on the approved template.',
+    });
+    expect(
+      projectShareContactResult({
+        sent: true,
+        recorded: true,
+        delivery: 'free_text',
+      }).message
+    ).toBe('Project sent from the business number.');
   });
 });
