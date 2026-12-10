@@ -369,9 +369,11 @@ describe('[PRP-085] sharing a project from a contact record', () => {
     expect(
       projectShareContactResult({ sent: false, error: 'No phone.' })
     ).toEqual({ tone: 'error', message: 'No phone.' });
-    expect(
-      projectShareContactResult({ sent: true, recorded: false }).tone
-    ).toBe('warning');
+    expect(projectShareContactResult({ sent: true, recorded: false })).toEqual({
+      tone: 'warning',
+      message:
+        'Sent from the business number, but not recorded here, so this contact will not show under Shared with.',
+    });
     expect(
       projectShareContactResult({
         sent: true,

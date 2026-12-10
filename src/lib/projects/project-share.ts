@@ -160,7 +160,11 @@ export function projectShareContactResult(outcome: {
     return { tone: 'error', message: outcome.error ?? 'Could not send.' };
   }
   if (!projectShareWasRecorded(outcome)) {
-    return { tone: 'warning', message: PROJECT_SHARE_NOT_RECORDED_MESSAGE };
+    return {
+      tone: 'warning',
+      message:
+        'Sent from the business number, but not recorded here, so this contact will not show under Shared with.',
+    };
   }
   return {
     tone: 'success',
