@@ -657,6 +657,7 @@ describe('the portal link invite is one server draft on both surfaces', () => {
       expect(source).toContain('Buyer Portfolio');
       expect(source).toContain('ConvoReal Invite');
       expect(source).toContain('initialSide');
+      expect(source).toContain('setChosenSide(initialSide)');
       expect(source).toContain("'/api/beta-invites'");
       expect(source).toContain("channel: 'personal', side: 'agent'");
     }

@@ -86,6 +86,14 @@ export function PortfolioInviteDialog({
     sendError ||
     (preview.error instanceof Error ? preview.error.message : null);
 
+  function handleOpenChange(next: boolean) {
+    if (!next) {
+      setChosenSide(initialSide);
+      setSendError(null);
+    }
+    onOpenChange(next);
+  }
+
   async function sendFromBusiness() {
     if (sending || !side) return;
     setSending(true);
@@ -109,7 +117,7 @@ export function PortfolioInviteDialog({
           : `${SIDE_LABELS[side]} invite sent to ${name} from your business WhatsApp`
       );
       onSent();
-      onOpenChange(false);
+      handleOpenChange(false);
     } catch (reason) {
       setSendError(
         reason instanceof Error
@@ -148,7 +156,7 @@ export function PortfolioInviteDialog({
       const whatsappUrl = `https://wa.me/${digits}?text=${encodeURIComponent(invite.shareMessage)}`;
       if (popup) popup.location.href = whatsappUrl;
       else window.location.href = whatsappUrl;
-      onOpenChange(false);
+      handleOpenChange(false);
       const note = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -176,7 +184,7 @@ export function PortfolioInviteDialog({
       '_blank',
       'noopener,noreferrer'
     );
-    onOpenChange(false);
+    handleOpenChange(false);
     try {
       const response = await fetch(path, {
         method: 'POST',
@@ -190,7 +198,7 @@ export function PortfolioInviteDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 text-white shadow-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">

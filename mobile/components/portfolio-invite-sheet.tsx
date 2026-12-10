@@ -83,6 +83,7 @@ export function PortfolioInviteSheet({
     setSending(false);
     setSent(null);
     setSendError(null);
+    setChosenSide(initialSide);
     onClose();
   }
 
