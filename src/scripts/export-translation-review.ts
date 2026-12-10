@@ -80,6 +80,8 @@ const TEMPLATE_LABELS: Record<EngineTemplateKey, string> = {
     'Portal invite — a buyer is sent the property portal link to filter, shortlist and enquire',
   portal_invite_agent:
     'Portal invite (agent view) — a co-broker is sent the full inventory to forward with their own share link',
+  project_share:
+    'Project share — a contact is sent a project with its available listings and the project page link',
 };
 
 /** What each numbered placeholder gets filled with at send time. */
@@ -164,6 +166,10 @@ const PLACEHOLDER_MEANINGS: Record<EngineTemplateKey, string[]> = {
     'sender (agent name and brokerage)',
     'what the portal opens on, or that the full inventory is there',
   ],
+  project_share: [
+    'contact first name',
+    'project name and location, with the count of available listings, price range and configurations',
+  ],
 };
 
 /** The buttons each template actually carries, so a bubble shows the
@@ -199,6 +205,7 @@ const REPLY_BUTTONS: Record<EngineTemplateKey, TemplateButtonAction[]> = {
   portfolio_access: ['portfolio_sign_in'],
   portal_invite: ['open_portal'],
   portal_invite_agent: ['open_portal'],
+  project_share: ['view_project'],
 };
 
 const BUTTON_ORDER = Object.keys(

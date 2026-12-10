@@ -60,6 +60,7 @@ function fakeDb(
       const builder = {
         select: () => builder,
         eq: () => builder,
+        in: () => builder,
         order: () => builder,
         limit: () => builder,
         maybeSingle: async () => ({
@@ -174,6 +175,42 @@ describe('[PRP-083] sending a project from the business number', () => {
     expect(args.messageParams.buttonParams).toEqual({
       2: 'projects/lakeshore-greens?v=contact-9&ref=acc-1',
     });
+  });
+
+  it('[PRP-084] prefers the approved project share template over the listings update one', async () => {
+    const dedicated = {
+      name: 'property_project_share',
+      language: 'en_US',
+      status: 'APPROVED',
+      body_text: 'Hi {{1}} 👋 {{2}}',
+      buttons: [{ type: 'URL', url: 'https://www.example.com/{{1}}' }],
+    };
+    const result = await send(
+      fakeDb('2026-01-01T00:00:00Z', [TEMPLATE, dedicated])
+    );
+    expect(result).toMatchObject({ sent: true, delivery: 'template' });
+    const args = mocks.send.mock.calls[0][0];
+    expect(args.templateName).toBe('property_project_share');
+    expect(args.templateParams[0]).toBe('Asha');
+    expect(args.templateParams[1]).toContain('Lakeshore Greens');
+    expect(args.messageParams.buttonParams).toEqual({
+      0: 'projects/lakeshore-greens?v=contact-9&ref=acc-1',
+    });
+  });
+
+  it('[PRP-084] keeps the listings update template while the project share one awaits approval', async () => {
+    const pending = {
+      ...TEMPLATE,
+      name: 'property_project_share',
+      status: 'PENDING',
+    };
+    const result = await send(
+      fakeDb('2026-01-01T00:00:00Z', [pending, TEMPLATE])
+    );
+    expect(result).toMatchObject({ sent: true, delivery: 'template' });
+    expect(mocks.send.mock.calls[0][0].templateName).toBe(
+      'property_selection_update'
+    );
   });
 
   it('sends nothing outside the window without an approved template', async () => {
