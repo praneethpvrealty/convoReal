@@ -15,6 +15,7 @@ import {
 import { fetchPropertyPage } from '@/app/(app)/(tabs)/properties';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
+import { ProjectShareForContact } from '@/components/project-share-for-contact';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
   ChoiceChip,
@@ -49,6 +50,7 @@ import {
 } from '@shared/lib/inventory/showcase-audience';
 import { previewSegments } from '@shared/lib/showcase/message-preview';
 import { greetingName } from '@shared/lib/contacts/greeting-name';
+import { projectShareOfferedToContact } from '@shared/lib/projects/project-share';
 
 interface EngineTemplate {
   name: string;
@@ -146,6 +148,12 @@ export function ShowcaseShareSheet({
     initialSelection.slice(0, MAX_PICKED)
   );
   const [pickerSearch, setPickerSearch] = useState('');
+  const [projectPicked, setProjectPicked] = useState(false);
+  const projectOffered = projectShareOfferedToContact({
+    hasContact: Boolean(portfolioContact),
+    audience,
+  });
+  const projectMode = projectPicked && projectOffered;
   const [clientMessage, setClientMessage] = useState(CLIENT_MESSAGE);
   const [brokerMessage, setBrokerMessage] = useState(BROKER_MESSAGE);
   const [recipients, setRecipients] = useState(false);
@@ -796,381 +804,441 @@ export function ShowcaseShareSheet({
         >
           <ChoiceChip
             label="Whole showcase"
-            selected={scope === 'all'}
-            onPress={() => setScope('all')}
+            selected={scope === 'all' && !projectMode}
+            onPress={() => {
+              setProjectPicked(false);
+              setScope('all');
+            }}
           />
           {hasActiveSearch ? (
             <ChoiceChip
               label="Search results"
-              selected={scope === 'search'}
-              onPress={() => setScope('search')}
+              selected={scope === 'search' && !projectMode}
+              onPress={() => {
+                setProjectPicked(false);
+                setScope('search');
+              }}
             />
           ) : null}
           <ChoiceChip
             label="Hand-picked"
-            selected={scope === 'pick'}
-            onPress={() => setScope('pick')}
-          />
-        </View>
-
-        {scope === 'all' ? (
-          <View
-            style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}
-          >
-            {CATEGORIES.map((value) => (
-              <ChoiceChip
-                key={value}
-                label={value === 'All' ? 'All properties' : value}
-                selected={category === value}
-                onPress={() => setCategory(value)}
-              />
-            ))}
-          </View>
-        ) : null}
-
-        {scope === 'pick' ? (
-          <View style={{ gap: spacing.sm }}>
-            <SearchBar
-              value={pickerSearch}
-              onChangeText={setPickerSearch}
-              placeholder="Search your published listings"
-            />
-            <View style={{ maxHeight: 260 }}>
-              {properties.isPending ? (
-                <View
-                  style={{ paddingVertical: spacing.xl, alignItems: 'center' }}
-                >
-                  <ActivityIndicator color={colors.primary} />
-                </View>
-              ) : properties.isError ? (
-                <Text style={{ fontSize: 12, color: colors.danger }}>
-                  Could not load inventory — try again.
-                </Text>
-              ) : rows.length === 0 ? (
-                <EmptyState
-                  icon="home-outline"
-                  title="No listings match"
-                  subtitle="Try another search."
-                />
-              ) : (
-                <ScrollView
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}
-                  nestedScrollEnabled
-                >
-                  <View style={{ gap: spacing.sm }}>
-                    {rows.map((property) => {
-                      const checked = picked.some(
-                        (item) => item.id === property.id
-                      );
-                      return (
-                        <Pressable
-                          key={property.id}
-                          onPress={() => togglePicked(property)}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked }}
-                          style={[
-                            styles.row,
-                            {
-                              borderColor: checked
-                                ? colors.primary
-                                : colors.glassBorder,
-                              backgroundColor: checked
-                                ? colors.primarySoft
-                                : colors.glass,
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={checked ? 'checkbox' : 'square-outline'}
-                            size={20}
-                            color={checked ? colors.primary : colors.textFaint}
-                          />
-                          <View style={{ flex: 1 }}>
-                            <Text
-                              numberOfLines={1}
-                              style={{
-                                fontSize: 13.5,
-                                fontFamily: f.bold,
-                                color: colors.text,
-                              }}
-                            >
-                              {property.title}
-                            </Text>
-                            <Text
-                              numberOfLines={1}
-                              style={{
-                                fontSize: 11.5,
-                                color: colors.textMuted,
-                              }}
-                            >
-                              {[
-                                property.location,
-                                property.price
-                                  ? formatInr(property.price)
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </Text>
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
-              )}
-            </View>
-          </View>
-        ) : null}
-
-        <Text style={{ fontSize: 12, color: colors.textMuted, lineHeight: 17 }}>
-          This link opens{' '}
-          <Text style={{ fontFamily: f.bold, color: colors.text }}>
-            {scopeLabel}
-          </Text>
-          .
-        </Text>
-
-        <SectionLabel text="3 · How it goes out" />
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <ChoiceChip
-            label="Short pitch"
-            selected={messageMode === 'pitch'}
-            onPress={() => setMessageMode('pitch')}
-          />
-          <ChoiceChip
-            label="Full list"
-            selected={messageMode === 'list'}
-            onPress={() => setMessageMode('list')}
-          />
-        </View>
-        {messageMode === 'list' && digest.isPending ? (
-          <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : messageMode === 'list' && digest.isError ? (
-          <Text style={{ fontSize: 12, color: colors.danger }}>
-            Could not build the list — try again, or send the short pitch.
-          </Text>
-        ) : messageMode === 'list' && !digestText ? (
-          <Text style={{ fontSize: 12, color: colors.textMuted }}>
-            Nothing to list in this selection yet.
-          </Text>
-        ) : messageMode === 'pitch' && !editingPitch ? (
-          <View
-            style={{
-              borderWidth: 1,
-              borderColor: colors.glassBorder,
-              borderRadius: radius.md,
-              padding: spacing.md,
-              minHeight: 120,
+            selected={scope === 'pick' && !projectMode}
+            onPress={() => {
+              setProjectPicked(false);
+              setScope('pick');
             }}
-          >
-            <Text style={{ fontSize: 14, lineHeight: 21, color: colors.text }}>
-              {previewSegments(
-                portfolioContact?.name
-                  ? pitch.replace(
-                      /^Hi!/,
-                      `Hi ${portfolioContact.name.trim().split(/\s+/)[0]}!`
-                    )
-                  : pitch,
-                {
-                  name: portfolioContact?.name ?? null,
-                  portalUrl: portfolioContact
-                    ? withShowcaseVisitor(link, portfolioContact.id)
-                    : link,
-                }
-              ).map((segment, index) =>
-                segment.kind === 'text' ? (
-                  <Text key={index}>{segment.text}</Text>
-                ) : (
-                  <Text
-                    key={index}
-                    numberOfLines={segment.kind === 'link' ? 1 : undefined}
-                    style={{
-                      color: colors.primary,
-                      backgroundColor: colors.primarySoft,
-                      fontFamily: f.bold,
-                    }}
-                  >
-                    {segment.text}
-                  </Text>
-                )
-              )}
-            </Text>
-          </View>
-        ) : (
-          <TextField
-            value={message}
-            onChangeText={(text) =>
-              messageMode === 'list'
-                ? setDigestDraft({ base: autoDigest, text })
-                : setPitch(text)
-            }
-            multiline
-            style={{ minHeight: messageMode === 'list' ? 180 : 120 }}
           />
-        )}
-        {messageMode === 'pitch' ? (
-          <Pressable
-            onPress={() => setEditingPitch((value) => !value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: editingPitch }}
-            accessibilityLabel={editingPitch ? 'Done editing' : 'Edit message'}
-            style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                fontFamily: f.bold,
-                color: colors.primary,
-              }}
-            >
-              {editingPitch ? 'Done' : 'Edit message'}
-            </Text>
-          </Pressable>
-        ) : null}
-        <Text style={{ fontSize: 11, color: colors.textFaint }}>
-          {messageMode === 'pitch' && !editingPitch
-            ? 'This is what they receive, with their own tracked link so their opens show by name in Pulse.'
-            : messageMode === 'list'
-              ? `A WhatsApp-ready digest of the ${digest.data?.count ?? 0} listings this link opens, grouped by category.`
-              : `{portalUrl} is replaced with the recipient's own tracked link, so their opens show by name in Pulse.`}
-        </Text>
-
-        {withheldPicks.length > 0 ? (
-          <View
-            accessibilityRole="alert"
-            style={[
-              styles.notice,
-              {
-                borderColor: colors.warning,
-                backgroundColor: colors.warningSoft,
-              },
-            ]}
-          >
-            <Ionicons name="eye-off-outline" size={16} color={colors.warning} />
-            <Text style={{ flex: 1, fontSize: 12.5, color: colors.text }}>
-              {withheldShareNotice(withheldPicks.length)}
-            </Text>
-          </View>
-        ) : null}
-
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-          <Pressable
-            onPress={() => void copyMessage()}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityLabel="Copy message"
-            style={[
-              styles.secondary,
-              {
-                borderColor: colors.primary,
-                backgroundColor: colors.primary,
-                opacity: ready ? 1 : 0.5,
-              },
-            ]}
-          >
-            <Ionicons name="copy-outline" size={16} color={colors.onPrimary} />
-            <Text
-              style={{
-                fontSize: 13,
-                fontFamily: f.bold,
-                color: colors.onPrimary,
-              }}
-            >
-              Copy message
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void copyLink()}
-            disabled={!ready}
-            accessibilityRole="button"
-            accessibilityLabel="Copy showcase link"
-            style={[
-              styles.secondary,
-              { borderColor: colors.glassBorder, opacity: ready ? 1 : 0.5 },
-            ]}
-          >
-            <Ionicons name="link-outline" size={16} color={colors.text} />
-            <Text
-              style={{ fontSize: 13, fontFamily: f.bold, color: colors.text }}
-            >
-              Copy link
-            </Text>
-          </Pressable>
+          {projectOffered ? (
+            <ChoiceChip
+              label="A project"
+              testID="share-scope-project"
+              selected={projectMode}
+              onPress={() => setProjectPicked(true)}
+            />
+          ) : null}
         </View>
 
-        {template.data && !templateApproved ? (
-          <View
-            style={[
-              styles.notice,
-              {
-                borderColor: colors.primary,
-                backgroundColor: colors.primarySoft,
-              },
-            ]}
-          >
-            <Ionicons
-              name="sparkles-outline"
-              size={16}
-              color={colors.primary}
-            />
-            <Text
-              style={{
-                flex: 1,
-                fontSize: 11.5,
-                color: colors.text,
-                lineHeight: 16,
-              }}
-            >
-              {template.data.status === 'PENDING'
-                ? 'Inventory update template submitted — Engine sending unlocks once Meta approves it.'
-                : `Meta rejected the inventory update template. Resubmit to send from your business number.`}
-            </Text>
-          </View>
-        ) : null}
-        {!template.isPending &&
-        (!template.data || template.data.status === 'REJECTED') ? (
-          <Pressable
-            onPress={() => void submitTemplate()}
-            disabled={sending}
-            accessibilityRole="button"
-            accessibilityLabel="Create and submit the inventory update template"
-            style={[
-              styles.secondary,
-              { borderColor: colors.primary, opacity: sending ? 0.5 : 1 },
-            ]}
-          >
-            <Ionicons name="send-outline" size={16} color={colors.primary} />
-            <Text
-              style={{
-                fontSize: 13,
-                fontFamily: f.bold,
-                color: colors.primary,
-              }}
-            >
-              {template.data ? 'Resubmit template' : 'Set up Engine sending'}
-            </Text>
-          </Pressable>
+        {projectMode && portfolioContact ? (
+          <ProjectShareForContact contact={portfolioContact} />
         ) : null}
 
-        <PrimaryButton
-          label={
-            portfolioContact
-              ? `Send to ${portfolioContact.name?.trim().split(/\s+/)[0] || portfolioContact.phone || 'contact'}`
-              : 'Send to contacts'
-          }
-          icon={portfolioContact ? 'paper-plane-outline' : 'people-outline'}
-          busy={sending}
-          disabled={!ready}
-          onPress={() => {
-            haptic.tap();
-            if (portfolioContact) chooseChannel([portfolioContact]);
-            else setRecipients(true);
-          }}
-        />
+        {projectMode ? null : (
+          <>
+            {scope === 'all' ? (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  gap: spacing.sm,
+                  flexWrap: 'wrap',
+                }}
+              >
+                {CATEGORIES.map((value) => (
+                  <ChoiceChip
+                    key={value}
+                    label={value === 'All' ? 'All properties' : value}
+                    selected={category === value}
+                    onPress={() => setCategory(value)}
+                  />
+                ))}
+              </View>
+            ) : null}
+
+            {scope === 'pick' ? (
+              <View style={{ gap: spacing.sm }}>
+                <SearchBar
+                  value={pickerSearch}
+                  onChangeText={setPickerSearch}
+                  placeholder="Search your published listings"
+                />
+                <View style={{ maxHeight: 260 }}>
+                  {properties.isPending ? (
+                    <View
+                      style={{
+                        paddingVertical: spacing.xl,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <ActivityIndicator color={colors.primary} />
+                    </View>
+                  ) : properties.isError ? (
+                    <Text style={{ fontSize: 12, color: colors.danger }}>
+                      Could not load inventory — try again.
+                    </Text>
+                  ) : rows.length === 0 ? (
+                    <EmptyState
+                      icon="home-outline"
+                      title="No listings match"
+                      subtitle="Try another search."
+                    />
+                  ) : (
+                    <ScrollView
+                      keyboardShouldPersistTaps="handled"
+                      showsVerticalScrollIndicator={false}
+                      nestedScrollEnabled
+                    >
+                      <View style={{ gap: spacing.sm }}>
+                        {rows.map((property) => {
+                          const checked = picked.some(
+                            (item) => item.id === property.id
+                          );
+                          return (
+                            <Pressable
+                              key={property.id}
+                              onPress={() => togglePicked(property)}
+                              accessibilityRole="checkbox"
+                              accessibilityState={{ checked }}
+                              style={[
+                                styles.row,
+                                {
+                                  borderColor: checked
+                                    ? colors.primary
+                                    : colors.glassBorder,
+                                  backgroundColor: checked
+                                    ? colors.primarySoft
+                                    : colors.glass,
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name={checked ? 'checkbox' : 'square-outline'}
+                                size={20}
+                                color={
+                                  checked ? colors.primary : colors.textFaint
+                                }
+                              />
+                              <View style={{ flex: 1 }}>
+                                <Text
+                                  numberOfLines={1}
+                                  style={{
+                                    fontSize: 13.5,
+                                    fontFamily: f.bold,
+                                    color: colors.text,
+                                  }}
+                                >
+                                  {property.title}
+                                </Text>
+                                <Text
+                                  numberOfLines={1}
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: colors.textMuted,
+                                  }}
+                                >
+                                  {[
+                                    property.location,
+                                    property.price
+                                      ? formatInr(property.price)
+                                      : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </Text>
+                              </View>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
+                  )}
+                </View>
+              </View>
+            ) : null}
+
+            <Text
+              style={{ fontSize: 12, color: colors.textMuted, lineHeight: 17 }}
+            >
+              This link opens{' '}
+              <Text style={{ fontFamily: f.bold, color: colors.text }}>
+                {scopeLabel}
+              </Text>
+              .
+            </Text>
+
+            <SectionLabel text="3 · How it goes out" />
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <ChoiceChip
+                label="Short pitch"
+                selected={messageMode === 'pitch'}
+                onPress={() => setMessageMode('pitch')}
+              />
+              <ChoiceChip
+                label="Full list"
+                selected={messageMode === 'list'}
+                onPress={() => setMessageMode('list')}
+              />
+            </View>
+            {messageMode === 'list' && digest.isPending ? (
+              <View
+                style={{ paddingVertical: spacing.lg, alignItems: 'center' }}
+              >
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : messageMode === 'list' && digest.isError ? (
+              <Text style={{ fontSize: 12, color: colors.danger }}>
+                Could not build the list — try again, or send the short pitch.
+              </Text>
+            ) : messageMode === 'list' && !digestText ? (
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                Nothing to list in this selection yet.
+              </Text>
+            ) : messageMode === 'pitch' && !editingPitch ? (
+              <View
+                style={{
+                  borderWidth: 1,
+                  borderColor: colors.glassBorder,
+                  borderRadius: radius.md,
+                  padding: spacing.md,
+                  minHeight: 120,
+                }}
+              >
+                <Text
+                  style={{ fontSize: 14, lineHeight: 21, color: colors.text }}
+                >
+                  {previewSegments(
+                    portfolioContact?.name
+                      ? pitch.replace(
+                          /^Hi!/,
+                          `Hi ${portfolioContact.name.trim().split(/\s+/)[0]}!`
+                        )
+                      : pitch,
+                    {
+                      name: portfolioContact?.name ?? null,
+                      portalUrl: portfolioContact
+                        ? withShowcaseVisitor(link, portfolioContact.id)
+                        : link,
+                    }
+                  ).map((segment, index) =>
+                    segment.kind === 'text' ? (
+                      <Text key={index}>{segment.text}</Text>
+                    ) : (
+                      <Text
+                        key={index}
+                        numberOfLines={segment.kind === 'link' ? 1 : undefined}
+                        style={{
+                          color: colors.primary,
+                          backgroundColor: colors.primarySoft,
+                          fontFamily: f.bold,
+                        }}
+                      >
+                        {segment.text}
+                      </Text>
+                    )
+                  )}
+                </Text>
+              </View>
+            ) : (
+              <TextField
+                value={message}
+                onChangeText={(text) =>
+                  messageMode === 'list'
+                    ? setDigestDraft({ base: autoDigest, text })
+                    : setPitch(text)
+                }
+                multiline
+                style={{ minHeight: messageMode === 'list' ? 180 : 120 }}
+              />
+            )}
+            {messageMode === 'pitch' ? (
+              <Pressable
+                onPress={() => setEditingPitch((value) => !value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: editingPitch }}
+                accessibilityLabel={
+                  editingPitch ? 'Done editing' : 'Edit message'
+                }
+                style={{ alignSelf: 'flex-start', paddingVertical: spacing.xs }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: f.bold,
+                    color: colors.primary,
+                  }}
+                >
+                  {editingPitch ? 'Done' : 'Edit message'}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Text style={{ fontSize: 11, color: colors.textFaint }}>
+              {messageMode === 'pitch' && !editingPitch
+                ? 'This is what they receive, with their own tracked link so their opens show by name in Pulse.'
+                : messageMode === 'list'
+                  ? `A WhatsApp-ready digest of the ${digest.data?.count ?? 0} listings this link opens, grouped by category.`
+                  : `{portalUrl} is replaced with the recipient's own tracked link, so their opens show by name in Pulse.`}
+            </Text>
+
+            {withheldPicks.length > 0 ? (
+              <View
+                accessibilityRole="alert"
+                style={[
+                  styles.notice,
+                  {
+                    borderColor: colors.warning,
+                    backgroundColor: colors.warningSoft,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="eye-off-outline"
+                  size={16}
+                  color={colors.warning}
+                />
+                <Text style={{ flex: 1, fontSize: 12.5, color: colors.text }}>
+                  {withheldShareNotice(withheldPicks.length)}
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              <Pressable
+                onPress={() => void copyMessage()}
+                disabled={!ready}
+                accessibilityRole="button"
+                accessibilityLabel="Copy message"
+                style={[
+                  styles.secondary,
+                  {
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primary,
+                    opacity: ready ? 1 : 0.5,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="copy-outline"
+                  size={16}
+                  color={colors.onPrimary}
+                />
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: f.bold,
+                    color: colors.onPrimary,
+                  }}
+                >
+                  Copy message
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => void copyLink()}
+                disabled={!ready}
+                accessibilityRole="button"
+                accessibilityLabel="Copy showcase link"
+                style={[
+                  styles.secondary,
+                  { borderColor: colors.glassBorder, opacity: ready ? 1 : 0.5 },
+                ]}
+              >
+                <Ionicons name="link-outline" size={16} color={colors.text} />
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: f.bold,
+                    color: colors.text,
+                  }}
+                >
+                  Copy link
+                </Text>
+              </Pressable>
+            </View>
+
+            {template.data && !templateApproved ? (
+              <View
+                style={[
+                  styles.notice,
+                  {
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primarySoft,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="sparkles-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text
+                  style={{
+                    flex: 1,
+                    fontSize: 11.5,
+                    color: colors.text,
+                    lineHeight: 16,
+                  }}
+                >
+                  {template.data.status === 'PENDING'
+                    ? 'Inventory update template submitted — Engine sending unlocks once Meta approves it.'
+                    : `Meta rejected the inventory update template. Resubmit to send from your business number.`}
+                </Text>
+              </View>
+            ) : null}
+            {!template.isPending &&
+            (!template.data || template.data.status === 'REJECTED') ? (
+              <Pressable
+                onPress={() => void submitTemplate()}
+                disabled={sending}
+                accessibilityRole="button"
+                accessibilityLabel="Create and submit the inventory update template"
+                style={[
+                  styles.secondary,
+                  { borderColor: colors.primary, opacity: sending ? 0.5 : 1 },
+                ]}
+              >
+                <Ionicons
+                  name="send-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontFamily: f.bold,
+                    color: colors.primary,
+                  }}
+                >
+                  {template.data
+                    ? 'Resubmit template'
+                    : 'Set up Engine sending'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            <PrimaryButton
+              label={
+                portfolioContact
+                  ? `Send to ${portfolioContact.name?.trim().split(/\s+/)[0] || portfolioContact.phone || 'contact'}`
+                  : 'Send to contacts'
+              }
+              icon={portfolioContact ? 'paper-plane-outline' : 'people-outline'}
+              busy={sending}
+              disabled={!ready}
+              onPress={() => {
+                haptic.tap();
+                if (portfolioContact) chooseChannel([portfolioContact]);
+                else setRecipients(true);
+              }}
+            />
+          </>
+        )}
       </ScrollView>
 
       <ContactPickerSheet

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const toastMock = vi.hoisted(() => ({
@@ -58,6 +58,8 @@ vi.mock('@/hooks/useAuth', () => ({
   }),
 }));
 
+vi.mock('@/hooks/useCan', () => ({ useCan: () => true }));
+
 import { ShowcaseShareDialog } from './showcase-share-dialog';
 
 afterEach(() => {
@@ -67,7 +69,14 @@ afterEach(() => {
   db.propertiesError = null;
 });
 
-function renderDialog(initialPickedIds?: string[]) {
+function renderDialog(
+  initialPickedIds?: string[],
+  portfolioContact: {
+    id: string;
+    name: string | null;
+    phone: string | null;
+  } | null = null
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -79,6 +88,7 @@ function renderDialog(initialPickedIds?: string[]) {
         accountId="a1"
         showcaseSettings={null}
         initialPickedIds={initialPickedIds}
+        portfolioContact={portfolioContact}
       />
     </QueryClientProvider>
   );
@@ -120,5 +130,45 @@ describe('[UIX-044] ShowcaseShareDialog surfaces failures', () => {
         'Could not save this share on the server — the link still opens the showcase.'
       )
     );
+  });
+});
+
+describe('[PRP-085] sharing a project from a contact record', () => {
+  const contact = { id: 'c1', name: 'Asha Rao', phone: '919900000001' };
+
+  function stubFetch() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
+      )
+    );
+  }
+
+  it('[PRP-085] offers "A project" for a client and swaps the listing steps for the project picker', async () => {
+    stubFetch();
+    const view = renderDialog(undefined, contact);
+    fireEvent.click(view.getByRole('button', { name: /A project/ }));
+
+    expect(view.getByTestId('project-share-for-contact')).toBeTruthy();
+    expect(view.queryByText(/This link will open/)).toBeNull();
+    await waitFor(() =>
+      expect(
+        view.getByRole('button', { name: /Send from business number/ })
+      ).toBeTruthy()
+    );
+  });
+
+  it('[PRP-085] withdraws the project option for co-brokers and without a contact', () => {
+    stubFetch();
+    const withContact = renderDialog(undefined, contact);
+    fireEvent.click(withContact.getByRole('button', { name: /A project/ }));
+    fireEvent.click(withContact.getByRole('button', { name: /To Co-Brokers/ }));
+    expect(withContact.queryByRole('button', { name: /A project/ })).toBeNull();
+    expect(withContact.queryByTestId('project-share-for-contact')).toBeNull();
+    cleanup();
+
+    const plain = renderDialog();
+    expect(plain.queryByRole('button', { name: /A project/ })).toBeNull();
   });
 });

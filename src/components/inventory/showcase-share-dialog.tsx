@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Share2,
+  Building2,
   Copy,
   Check,
   ExternalLink,
@@ -49,6 +50,8 @@ import {
   withheldShareNotice,
 } from '@/lib/inventory/showcase-audience';
 import { previewSegments } from '@/lib/showcase/message-preview';
+import { projectShareOfferedToContact } from '@/lib/projects/project-share';
+import { ProjectShareForContact } from '@/components/inventory/project-share-for-contact';
 import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
@@ -167,6 +170,12 @@ export function ShowcaseShareDialog({
     initialPickedKey ? initialPickedKey.split(',') : []
   );
   const [pickerSearch, setPickerSearch] = useState('');
+  const [projectPicked, setProjectPicked] = useState(false);
+  const projectOffered = projectShareOfferedToContact({
+    hasContact: Boolean(portfolioContact),
+    audience,
+  });
+  const projectMode = projectPicked && projectOffered;
 
   // Step 3 — HOW.
   const [messageMode, setMessageMode] = useState<'pitch' | 'list'>('pitch');
@@ -983,7 +992,9 @@ Best regards`;
           {/* ── Step 2 — WHAT ────────────────────────────────────── */}
           <div className="space-y-2">
             {stepLabel(2, 'What they see')}
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className={`grid gap-2 ${projectOffered ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}
+            >
               {scopeOptions.map((option) => {
                 const disabled = option.key === 'search' && !hasActiveSearch;
                 return (
@@ -991,9 +1002,12 @@ Best regards`;
                     key={option.key}
                     type="button"
                     disabled={disabled}
-                    onClick={() => setScope(option.key)}
+                    onClick={() => {
+                      setProjectPicked(false);
+                      setScope(option.key);
+                    }}
                     className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
-                      scope === option.key
+                      scope === option.key && !projectMode
                         ? 'border-primary bg-primary/15 text-primary'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
                     }`}
@@ -1008,9 +1022,34 @@ Best regards`;
                   </button>
                 );
               })}
+              {projectOffered && (
+                <button
+                  type="button"
+                  aria-pressed={projectMode}
+                  onClick={() => setProjectPicked(true)}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all ${
+                    projectMode
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <Building2 className="size-4" />
+                  <span className="text-[11px] font-bold">A project</span>
+                  <span className="line-clamp-1 text-[9px] text-slate-500">
+                    Its page and listings
+                  </span>
+                </button>
+              )}
             </div>
 
-            {scope === 'all' && (
+            {projectMode && portfolioContact && (
+              <ProjectShareForContact
+                accountId={accountId}
+                contact={portfolioContact}
+              />
+            )}
+
+            {!projectMode && scope === 'all' && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(
                   ['All', 'Residential', 'Commercial', 'Agricultural'] as const
@@ -1031,7 +1070,7 @@ Best regards`;
               </div>
             )}
 
-            {scope === 'pick' && (
+            {!projectMode && scope === 'pick' && (
               <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/40 p-3">
                 <div className="relative">
                   <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-500" />
@@ -1105,19 +1144,21 @@ Best regards`;
               </div>
             )}
 
-            <p className="text-[11px] font-medium text-slate-500">
-              This link will open{' '}
-              <span className="text-primary font-bold">
-                {scopeSummaryLabel}
-              </span>
-              {scope === 'pick' && picked.length === 0
-                ? ' — pick at least one listing.'
-                : '.'}
-            </p>
+            {!projectMode && (
+              <p className="text-[11px] font-medium text-slate-500">
+                This link will open{' '}
+                <span className="text-primary font-bold">
+                  {scopeSummaryLabel}
+                </span>
+                {scope === 'pick' && picked.length === 0
+                  ? ' — pick at least one listing.'
+                  : '.'}
+              </p>
+            )}
           </div>
 
           {/* ── Step 3 — HOW ─────────────────────────────────────── */}
-          <div className="space-y-3">
+          <div className={projectMode ? 'hidden' : 'space-y-3'}>
             {stepLabel(3, 'How it goes out')}
 
             {shareBlocked && (

@@ -5390,6 +5390,27 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(mobile).not.toContain("supabase.from('deals').select('contact_id')");
   });
 
+  it('a narrowed mobile list is tallied by the same rules in SQL, not on the device', () => {
+    const narrowed = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261210061500_contacts_tab_counts_for.sql'
+      ),
+      'utf8'
+    );
+    const rules = (sql: string) =>
+      sql.slice(sql.indexOf('  SELECT\n'), sql.indexOf('  FROM live l'));
+    expect(rules(narrowed)).toBe(rules(migration));
+    expect(narrowed).toContain('SECURITY DEFINER');
+    expect(narrowed).toContain('WHERE c.account_id = p_account_id');
+    expect(narrowed).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(narrowed).toContain('WHERE is_account_member(p_account_id)');
+    expect(narrowed).toContain('AND cardinality(p_contact_ids) <= 1000');
+    expect(mobile).toContain(".rpc('contacts_tab_counts_for', {");
+    expect(mobile).toContain('.range(0, NARROWED_TALLY_CAP)');
+    expect(mobile).not.toContain('narrowedSegmentCounts');
+  });
+
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {
     expect(migration).toContain('SECURITY DEFINER');
     expect(migration).toContain('WHERE is_account_member(p_account_id)');

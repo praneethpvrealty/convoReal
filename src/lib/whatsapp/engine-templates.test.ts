@@ -31,6 +31,7 @@ describe('missingEngineTemplates', () => {
       'portfolio_access_notice',
       'property_portal_invite',
       'property_portal_agent_invite',
+      'property_project_share',
     ]);
   });
 

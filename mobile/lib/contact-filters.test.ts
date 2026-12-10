@@ -123,34 +123,21 @@ describe('[CTM-013] segment pill counts under a narrowed list', () => {
     expect(isNarrowed({ ...none, filterCount: 1 })).toBe(true);
   });
 
-  it('shows the account-wide count on every pill when nothing narrows', () => {
+  it('shows the account-wide count when nothing narrows', () => {
     expect(
-      segmentChipCount({
-        narrowed: false,
-        open: false,
-        accountCount: 8,
-        resultCount: null,
-      })
+      segmentChipCount({ narrowed: false, accountCount: 8, resultCount: 2 })
     ).toBe(8);
   });
 
-  it('shows the result count on the open pill only when narrowed', () => {
-    const narrowed = { narrowed: true, accountCount: 864, resultCount: 5 };
-    expect(segmentChipCount({ ...narrowed, open: true })).toBe(5);
-    expect(segmentChipCount({ ...narrowed, open: false })).toBeUndefined();
-    expect(segmentChipCount({ ...narrowed, open: true, resultCount: 0 })).toBe(
-      0
-    );
+  it('shows the narrowed count, zero included, when narrowed', () => {
+    const narrowed = { narrowed: true, accountCount: 864 };
+    expect(segmentChipCount({ ...narrowed, resultCount: 5 })).toBe(5);
+    expect(segmentChipCount({ ...narrowed, resultCount: 0 })).toBe(0);
   });
 
-  it('shows no number while the narrowed count is still loading', () => {
+  it('shows no number while the narrowed count is unknown', () => {
     expect(
-      segmentChipCount({
-        narrowed: true,
-        open: true,
-        accountCount: 864,
-        resultCount: null,
-      })
+      segmentChipCount({ narrowed: true, accountCount: 864, resultCount: null })
     ).toBeUndefined();
   });
 });

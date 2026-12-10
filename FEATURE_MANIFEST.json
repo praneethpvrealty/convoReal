@@ -1417,7 +1417,7 @@
         },
         {
           "id": "CTM-013",
-          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. A list narrowed by a search, the Enquired for filter or an attribute filter shows how many contacts it holds: the web table's contact total, and on mobile the open segment pill alone, counted by the first page's own list request, while the other pills show no number.",
+          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. A list narrowed by a search, the Enquired for filter or an attribute filter shows how many contacts it holds: the web table's contact total, and on mobile every segment pill, each with the narrowed list's size in its own segment, tallied by the SQL aggregate contacts_tab_counts_for under the same rules and guard over the narrowed contacts' ids, read once and bounded at 500; past that bound only the open pill carries a number, counted by the first page's own list request.",
           "tests": [
             {
               "file": "src/lib/mobile-parity.test.ts",
@@ -1429,7 +1429,8 @@
             }
           ],
           "guards": [
-            "supabase/migrations/20261003174500_contacts_tab_counts.sql"
+            "supabase/migrations/20261003174500_contacts_tab_counts.sql",
+            "supabase/migrations/20261210061500_contacts_tab_counts_for.sql"
           ]
         },
         {
@@ -3884,7 +3885,7 @@
         },
         {
           "id": "PRP-083",
-          "rule": "A project is shared with saved contacts from the mobile project screen (ProjectShareSheet) and the web project card (ProjectShareDialog), through POST /api/inventory/projects/[id]/share, one contact per call, which only a member who may write can use. From the business number a contact inside the 24-hour window gets the full project message; outside it they get the approved property_selection_update template with the project named in its body and the public project page on its button, and nothing is sent when that template is not approved or the project has no public listing to link to. On the member's own WhatsApp the route returns the message for that contact without writing anything, and records the share only on a second call with confirm: true, which each surface makes once WhatsApp has been opened (web before it navigates its own window when no new tab could be opened) and whose failure it reports to the member. A business send that went out but could not be recorded is named in the batch summary on both surfaces. A project_shares row can be read directly only by a member who can read its contact, and both record_project_share and the table's insert and update policies write a row only when the project and the contact belong to the account and the caller can read the contact. record_project_share raises when it wrote nothing, so such a share is reported as not recorded. Every contact's link carries their own v= id, the public /projects/[slug] page passes it to the showcase tracker and tags its open event with the project id, and a share is written to project_shares only when it went out (or, for personal WhatsApp, when the surface confirmed the hand-over). When the message itself names listings (the full message inside the 24-hour window, or the personal one), those contact×property pairs go through logListingsSent so they wait hidden in the journey's Captured tray; a template send names no listing and captures none. GET on the same route, open to every member so a viewer can still share or copy the message, returns the untracked message (also when the share status cannot be read, with an empty list, and without totals when those cannot be read, so each surface counts the rows it has) and, per contact, the channel, when it was last shared, how many times they opened the project page and how many listing views followed, from project_share_status, which lists only the contacts the caller may read under contacts_select (a manager or coordinator all of them, an agent their own, a team its team's, a manager or leader also the unassigned); both surfaces show that list (the 200 most recent) with totals that project_share_totals counts over every share under the same visibility rule, mobile titles a batch result by how many sends went out, and the web dialog offers the send actions only to a member who may make changes, as mobile does. The message, the tracked link, the template line and the status wording come from src/lib/projects/project-share.ts on both surfaces.",
+          "rule": "A project is shared with saved contacts from the mobile project screen (ProjectShareSheet) and the web project card (ProjectShareDialog), through POST /api/inventory/projects/[id]/share, one contact per call, which only a member who may write can use. From the business number a contact inside the 24-hour window gets the full project message; outside it they get an approved template with the project named in its body and the public project page on its button (the dedicated one of PRP-084 first, else property_selection_update), and nothing is sent when neither template is approved or the project has no public listing to link to. On the member's own WhatsApp the route returns the message for that contact without writing anything, and records the share only on a second call with confirm: true, which each surface makes once WhatsApp has been opened (web before it navigates its own window when no new tab could be opened) and whose failure it reports to the member. A business send that went out but could not be recorded is named in the batch summary on both surfaces. A project_shares row can be read directly only by a member who can read its contact, and both record_project_share and the table's insert and update policies write a row only when the project and the contact belong to the account and the caller can read the contact. record_project_share raises when it wrote nothing, so such a share is reported as not recorded. Every contact's link carries their own v= id, the public /projects/[slug] page passes it to the showcase tracker and tags its open event with the project id, and a share is written to project_shares only when it went out (or, for personal WhatsApp, when the surface confirmed the hand-over). When the message itself names listings (the full message inside the 24-hour window, or the personal one), those contact×property pairs go through logListingsSent so they wait hidden in the journey's Captured tray; a template send names no listing and captures none. GET on the same route, open to every member so a viewer can still share or copy the message, returns the untracked message (also when the share status cannot be read, with an empty list, and without totals when those cannot be read, so each surface counts the rows it has) and, per contact, the channel, when it was last shared, how many times they opened the project page and how many listing views followed, from project_share_status, which lists only the contacts the caller may read under contacts_select (a manager or coordinator all of them, an agent their own, a team its team's, a manager or leader also the unassigned); both surfaces show that list (the 200 most recent) with totals that project_share_totals counts over every share under the same visibility rule, mobile titles a batch result by how many sends went out, and the web dialog offers the send actions only to a member who may make changes, as mobile does. The message, the tracked link, the template line and the status wording come from src/lib/projects/project-share.ts on both surfaces.",
           "tests": [
             {
               "file": "src/lib/projects/project-share.test.ts",
@@ -3942,6 +3943,46 @@
             "supabase/migrations/20260915030559_journey_overview_contact_scope.sql",
             "supabase/migrations/20260924063001_journey_overview_all_dropped_lost.sql",
             "supabase/migrations/20260924071006_journey_overview_live_and_lost.sql"
+          ]
+        },
+        {
+          "id": "PRP-084",
+          "rule": "A project shared from the business number outside the 24-hour window goes out on a template made for it, property_project_share: a Marketing template in every supported language whose body greets the contact by first name and names the project with its location, count of available listings, price range and configurations, and whose single URL button opens the contact's own tracked /projects/[slug] link. It is one of the engine templates, so Settings → Templates offers it to an account that has not submitted it. The send picks an approved project share row for the contact's language (English, then any, when theirs is missing) and only when the account has no approved row of it falls back to property_selection_update, filled with the same two parameters.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/project-share-template.test.ts",
+              "case": "[PRP-084]"
+            },
+            {
+              "file": "src/lib/projects/project-share-send.test.ts",
+              "case": "[PRP-084]"
+            }
+          ],
+          "guards": [
+            "src/lib/whatsapp/project-share-template.ts",
+            "src/lib/whatsapp/engine-templates.ts",
+            "src/lib/projects/project-share-send.ts"
+          ]
+        },
+        {
+          "id": "PRP-085",
+          "rule": "A project can also be shared starting from a contact: the share sheet on the mobile contact record and the share dialog on the web contact record offer \"A project\" beside Whole showcase and Hand-picked. It is offered only when the dialog was opened for a contact and the audience is Clients; choosing Co-brokers withdraws it, because the public project page has no agent view. Choosing it replaces the listing picker and the How it goes out step with a list of the account's projects (searchable by name, locality and city once there are more than six), a preview of the project message, and two sends for that one contact, From the business number and on the member's own WhatsApp, which go through POST /api/inventory/projects/[id]/share exactly as PRP-083 describes, so the share lands under the project's Shared with list, uses the project share template outside the 24-hour window, and a personal send is recorded only after WhatsApp opened. A member who cannot make changes sees the preview without the send actions. The offer rule, the project list order and search, and the result wording come from src/lib/projects/project-share.ts on both surfaces.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-share.test.ts",
+              "case": "[PRP-085]"
+            },
+            {
+              "file": "src/components/inventory/showcase-share-dialog.test.tsx",
+              "case": "[PRP-085]"
+            }
+          ],
+          "guards": [
+            "src/lib/projects/project-share.ts",
+            "src/components/inventory/project-share-for-contact.tsx",
+            "src/components/inventory/showcase-share-dialog.tsx",
+            "mobile/components/project-share-for-contact.tsx",
+            "mobile/components/showcase-share-sheet.tsx"
           ]
         },
         {

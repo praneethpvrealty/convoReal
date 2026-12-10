@@ -327,7 +327,7 @@ export function ProjectShareSheet({
         maxSelections={MAX_PROJECT_SHARE_RECIPIENTS}
         confirmLabel="Send"
         title="Send from the business number"
-        hint="Contacts who have not messaged in the last 24 hours get the approved listings update template."
+        hint="Contacts who have not messaged in the last 24 hours get the approved project share template, or the listings update template until that one is approved."
         onSelectMany={(contacts) => void sendFromBusiness(contacts)}
       />
       <ContactPickerSheet

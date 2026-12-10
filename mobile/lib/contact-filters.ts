@@ -118,18 +118,41 @@ export function isNarrowed(state: {
   );
 }
 
+export type SegmentCounts = Record<
+  | 'active'
+  | 'pending_review'
+  | 'favorites'
+  | 'transacted'
+  | 'market_active'
+  | 'archived',
+  number
+>;
+
+export const ZERO_SEGMENT_COUNTS: SegmentCounts = {
+  active: 0,
+  pending_review: 0,
+  favorites: 0,
+  transacted: 0,
+  market_active: 0,
+  archived: 0,
+};
+
+/** Most contacts a narrowed list is tallied over. Past it the pills
+ *  fall back to the open segment's own count, so the read stays bounded
+ *  however large the account grows. */
+export const NARROWED_TALLY_CAP = 500;
+
 /**
  * The number a segment pill carries. Unnarrowed, every pill shows its
- * account-wide count. Narrowed, those would contradict the list, so only
- * the open segment carries a number: how many contacts the narrowed list
- * holds. Undefined means the pill shows its label alone.
+ * account-wide count. Narrowed, those would contradict the list, so each
+ * pill carries how many contacts the narrowed list holds in its segment.
+ * Undefined means the pill shows its label alone.
  */
 export function segmentChipCount(state: {
   narrowed: boolean;
-  open: boolean;
   accountCount: number | undefined;
   resultCount: number | null | undefined;
 }): number | undefined {
   if (!state.narrowed) return state.accountCount;
-  return state.open ? (state.resultCount ?? undefined) : undefined;
+  return state.resultCount ?? undefined;
 }
