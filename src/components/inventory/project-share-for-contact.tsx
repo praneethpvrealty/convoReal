@@ -123,9 +123,13 @@ export function ProjectShareForContact({
           <Loader2 className="text-primary size-4 animate-spin" />
         </div>
       ) : projects.isError ? (
-        <p role="alert" className="text-xs text-rose-400">
-          Could not load your projects. Close and try again.
-        </p>
+        <button
+          type="button"
+          onClick={() => void projects.refetch()}
+          className="cursor-pointer text-left text-xs text-rose-400 underline-offset-2 hover:underline"
+        >
+          Could not load your projects. Click to retry.
+        </button>
       ) : rows.length === 0 ? (
         <p className="text-xs text-slate-500">
           {projects.data.length === 0
@@ -178,9 +182,13 @@ export function ProjectShareForContact({
             <Loader2 className="text-primary size-4 animate-spin" />
           </div>
         ) : preview.isError ? (
-          <p role="alert" className="text-xs text-rose-400">
-            Could not load the project message. Pick the project again.
-          </p>
+          <button
+            type="button"
+            onClick={() => void preview.refetch()}
+            className="cursor-pointer text-left text-xs text-rose-400 underline-offset-2 hover:underline"
+          >
+            Could not load the project message. Click to retry.
+          </button>
         ) : (
           <div className="space-y-1.5">
             <pre className="max-h-48 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap text-slate-300">
