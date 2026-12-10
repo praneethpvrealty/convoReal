@@ -22,7 +22,7 @@ describe('[INB-059] photos uploading on another instance hold the draft', () => 
       countUploading: async () => 0,
       ...time,
     });
-    expect(waited).toBe(false);
+    expect(waited).toBe('clear');
     expect(time.now()).toBe(0);
   });
 
@@ -33,7 +33,7 @@ describe('[INB-059] photos uploading on another instance hold the draft', () => 
       countUploading: async () => counts.shift() ?? 0,
       ...time,
     });
-    expect(waited).toBe(true);
+    expect(waited).toBe('waited');
     expect(time.now()).toBe(2 * DRAFT_PHOTO_MARKER_POLL_MS);
   });
 
@@ -43,7 +43,18 @@ describe('[INB-059] photos uploading on another instance hold the draft', () => 
       countUploading: async () => 1,
       ...time,
     });
-    expect(waited).toBe(true);
+    expect(waited).toBe('timedOut');
     expect(time.now()).toBe(DRAFT_PHOTO_MARKER_MAX_WAIT_MS);
+  });
+
+  it('honours a deadline the caller already spent part of', async () => {
+    const time = clock();
+    const waited = await waitForDraftPhotoMarkers({
+      countUploading: async () => 1,
+      deadline: 3 * DRAFT_PHOTO_MARKER_POLL_MS,
+      ...time,
+    });
+    expect(waited).toBe('timedOut');
+    expect(time.now()).toBe(3 * DRAFT_PHOTO_MARKER_POLL_MS);
   });
 });

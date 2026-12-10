@@ -206,6 +206,7 @@ import {
   markDraftPhotoUploading,
   waitForDraftPhotoMarkers,
   type DraftPhotoMarker,
+  type DraftPhotoMarkerWait,
 } from '@/lib/ai/draft-photo-markers';
 import {
   draftPhotosSettled,
@@ -766,21 +767,24 @@ async function findSettledPropertyDraftSession(
   if (gaveUpUntil > Date.now()) return found;
   draftPhotoWaitGaveUp.delete(sessionId);
 
+  const deadline = Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS;
+  const giveUp = () => {
+    draftPhotoWaitGaveUp.set(
+      sessionId,
+      Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS
+    );
+    return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
+  };
+
   const waitedHere = pendingDraftPhotos(sessionId) > 0;
   if (waitedHere) {
     await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);
-    if (pendingDraftPhotos(sessionId) > 0) {
-      draftPhotoWaitGaveUp.set(
-        sessionId,
-        Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS
-      );
-      return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
-    }
+    if (pendingDraftPhotos(sessionId) > 0) return giveUp();
   }
 
-  let waitedElsewhere = false;
+  let elsewhere: DraftPhotoMarkerWait = 'waited';
   try {
-    waitedElsewhere = await waitForDraftPhotoMarkers({
+    elsewhere = await waitForDraftPhotoMarkers({
       countUploading: () =>
         countDraftPhotosUploading(
           supabaseAdmin(),
@@ -790,13 +794,14 @@ async function findSettledPropertyDraftSession(
         ),
       sleep: pauseBeforeRetry,
       now: Date.now,
+      deadline,
     });
   } catch (err) {
     console.error('[chatbot-engine] Failed to read photos in flight:', err);
-    waitedElsewhere = true;
   }
 
-  if (!waitedHere && !waitedElsewhere) return found;
+  if (elsewhere === 'timedOut') return giveUp();
+  if (!waitedHere && elsewhere === 'clear') return found;
   return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
 }
 

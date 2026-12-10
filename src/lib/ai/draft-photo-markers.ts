@@ -91,17 +91,21 @@ export interface WaitForDraftPhotoMarkersArgs {
   countUploading: () => Promise<number>;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
+  deadline?: number;
 }
+
+export type DraftPhotoMarkerWait = 'clear' | 'waited' | 'timedOut';
 
 export async function waitForDraftPhotoMarkers({
   countUploading,
   sleep,
   now,
-}: WaitForDraftPhotoMarkersArgs): Promise<boolean> {
-  const deadline = now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS;
+  deadline = now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS,
+}: WaitForDraftPhotoMarkersArgs): Promise<DraftPhotoMarkerWait> {
   let waited = false;
   for (;;) {
-    if ((await countUploading()) === 0 || now() >= deadline) return waited;
+    if ((await countUploading()) === 0) return waited ? 'waited' : 'clear';
+    if (now() >= deadline) return 'timedOut';
     waited = true;
     await sleep(DRAFT_PHOTO_MARKER_POLL_MS);
   }

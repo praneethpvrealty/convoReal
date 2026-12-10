@@ -465,8 +465,13 @@ describe('[INB-059] album photos upload in parallel', () => {
     );
     expect(helper).toContain('await waitForDraftPhotoMarkers({');
     expect(helper).toContain('countDraftPhotosUploading(');
-    expect(helper).toContain('waitedElsewhere = true;');
+    expect(helper).toContain("let elsewhere: DraftPhotoMarkerWait = 'waited';");
+    expect(helper).toContain("if (elsewhere === 'timedOut') return giveUp();");
+    expect(helper).toContain('deadline,');
     expect(helper).toContain('draftPhotoWaitGaveUp.set(');
+    expect(helper).toContain(
+      'if (pendingDraftPhotos(sessionId) > 0) return giveUp();'
+    );
     expect(helper).toContain('if (gaveUpUntil > Date.now()) return found;');
     expect(
       source.match(/await findSettledPropertyDraftSession\(/g)
