@@ -90,10 +90,28 @@ export function pendingDraftPhotos(sessionId: string): number {
   return queues.get(sessionId)?.pending ?? 0;
 }
 
-export async function draftPhotosSettled(sessionId: string): Promise<void> {
-  for (;;) {
-    const queue = queues.get(sessionId);
-    if (!queue) return;
-    await queue.tail;
+export async function draftPhotosSettled(
+  sessionId: string,
+  maxWaitMs?: number
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let expired = false;
+  const deadline =
+    maxWaitMs === undefined
+      ? null
+      : new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            expired = true;
+            resolve();
+          }, maxWaitMs);
+        });
+  try {
+    while (!expired) {
+      const queue = queues.get(sessionId);
+      if (!queue) return;
+      await (deadline ? Promise.race([queue.tail, deadline]) : queue.tail);
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }

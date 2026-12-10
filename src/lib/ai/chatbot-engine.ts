@@ -201,6 +201,7 @@ import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
 import {
   clearDraftPhotoUploading,
   countDraftPhotosUploading,
+  DRAFT_PHOTO_MARKER_MAX_WAIT_MS,
   markDraftPhotoUploading,
   waitForDraftPhotoMarkers,
 } from '@/lib/ai/draft-photo-markers';
@@ -669,6 +670,24 @@ async function clearDraftPhotoInFlight(
   await clearDraftPhotoUploading(supabaseAdmin(), markerId, accountId);
 }
 
+async function draftPhotosInFlightElsewhere(
+  sessionId: string,
+  accountId: string
+): Promise<boolean> {
+  try {
+    const uploading = await countDraftPhotosUploading(
+      supabaseAdmin(),
+      sessionId,
+      accountId,
+      Date.now()
+    );
+    return uploading > 0;
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read photos in flight:', err);
+    return false;
+  }
+}
+
 async function findSettledPropertyDraftSession(
   contactId: string,
   messageType: string,
@@ -683,7 +702,9 @@ async function findSettledPropertyDraftSession(
 
   const { id: sessionId, account_id: accountId } = found.data;
   const waitedHere = pendingDraftPhotos(sessionId) > 0;
-  if (waitedHere) await draftPhotosSettled(sessionId);
+  if (waitedHere) {
+    await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);
+  }
 
   let waitedElsewhere = false;
   try {
@@ -761,6 +782,7 @@ async function sendPropertyDraftPreviewDebounced(
       },
       isConversationBusy: async () =>
         pendingDraftPhotos(sessionId) > 0 ||
+        (await draftPhotosInFlightElsewhere(sessionId, accountId)) ||
         isConversationLeaseLive(leaseAccountId, conversationId),
     });
     if (!currentSession) return;

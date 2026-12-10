@@ -448,13 +448,18 @@ describe('[INB-059] album photos upload in parallel', () => {
       source.indexOf('const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS')
     );
     expect(helper).toContain("messageType === 'image'");
-    expect(helper).toContain('await draftPhotosSettled(sessionId);');
+    expect(helper).toContain(
+      'await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);'
+    );
     expect(helper).toContain('await waitForDraftPhotoMarkers({');
     expect(helper).toContain('countDraftPhotosUploading(');
     expect(
       source.match(/await findSettledPropertyDraftSession\(/g)
     ).toHaveLength(2);
     expect(source).toContain('pendingDraftPhotos(sessionId) > 0 ||');
+    expect(source).toContain(
+      '(await draftPhotosInFlightElsewhere(sessionId, accountId)) ||'
+    );
   });
 
   it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {

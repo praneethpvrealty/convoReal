@@ -149,6 +149,20 @@ describe('[INB-059] album photos upload in parallel and attach in order', () => 
     expect(appended).toEqual(['a', 'b']);
   });
 
+  it('stops waiting for a stuck upload at the cap', async () => {
+    const stuck = deferred<string>();
+    queueDraftPhoto('stuck', {
+      upload: () => stuck.promise,
+      append: async () => undefined,
+      onError: async () => undefined,
+    });
+    await draftPhotosSettled('stuck', 5);
+    expect(pendingDraftPhotos('stuck')).toBe(1);
+    stuck.resolve('late');
+    await draftPhotosSettled('stuck');
+    expect(pendingDraftPhotos('stuck')).toBe(0);
+  });
+
   it('collects only the photos queued by the work it wraps', async () => {
     const mine = deferred<string>();
     const other = deferred<string>();
