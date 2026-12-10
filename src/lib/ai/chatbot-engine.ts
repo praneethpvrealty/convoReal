@@ -648,6 +648,7 @@ export async function deliverPropertyDraftPreview(
 }
 
 const ownDraftPhotoMarkers = new Set<string>();
+const DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS = 3;
 
 async function markDraftPhotoInFlight(
   sessionId: string,
@@ -673,8 +674,16 @@ async function clearDraftPhotoInFlight(
   accountId: string
 ): Promise<void> {
   if (!marker) return;
-  ownDraftPhotoMarkers.delete(marker.id);
-  await clearDraftPhotoUploading(supabaseAdmin(), marker.id, accountId);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await clearDraftPhotoUploading(supabaseAdmin(), marker.id, accountId);
+      ownDraftPhotoMarkers.delete(marker.id);
+      return;
+    } catch (err) {
+      if (attempt >= DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS) throw err;
+      await pauseBeforeRetry(attempt * 500);
+    }
+  }
 }
 
 async function waitForEarlierDraftPhotos(

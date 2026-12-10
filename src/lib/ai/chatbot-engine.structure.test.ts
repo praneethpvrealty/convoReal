@@ -479,7 +479,14 @@ describe('[INB-059] album photos upload in parallel', () => {
     expect(wait).toContain('await listEarlierDraftPhotosUploading(');
     expect(wait).toContain('!ownDraftPhotoMarkers.has(id)');
     expect(source).toContain('ownDraftPhotoMarkers.add(marker.id);');
-    expect(source).toContain('ownDraftPhotoMarkers.delete(marker.id);');
+    const clear = source.slice(
+      source.indexOf('async function clearDraftPhotoInFlight('),
+      source.indexOf('async function waitForEarlierDraftPhotos(')
+    );
+    expect(clear.indexOf('await clearDraftPhotoUploading(')).toBeLessThan(
+      clear.indexOf('ownDraftPhotoMarkers.delete(marker.id);')
+    );
+    expect(clear).toContain('DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS');
   });
 
   it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {
