@@ -1224,7 +1224,7 @@
         },
         {
           "id": "CTM-005",
-          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name and Name Tag from the one device name with the same deterministic split: the first name is the first given-name token plus any title or initial before it, and every remaining token goes to the Name Tag. Import never fills the second name. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
+          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name and Name Tag from the one device name with the same deterministic split: the first name is the first given-name token plus any title or initial before it, and every remaining token goes to the Name Tag. Import never fills the second name, and contacts imported before this rule had their second name moved to the front of their Name Tag. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
           "tests": [
             {
               "file": "src/lib/contacts/name-tag-split.test.ts",
@@ -1236,6 +1236,10 @@
             },
             {
               "file": "mobile/lib/name-tag-split.test.ts",
+              "case": "[CTM-005]"
+            },
+            {
+              "file": "src/lib/migrations/imported-contact-name-tag.test.ts",
               "case": "[CTM-005]"
             }
           ],
