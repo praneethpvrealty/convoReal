@@ -201,7 +201,7 @@ import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
 import {
   clearDraftPhotoUploading,
   countDraftPhotosUploading,
-  countEarlierDraftPhotosUploading,
+  listEarlierDraftPhotosUploading,
   DRAFT_PHOTO_MARKER_MAX_WAIT_MS,
   markDraftPhotoUploading,
   waitForDraftPhotoMarkers,
@@ -647,17 +647,21 @@ export async function deliverPropertyDraftPreview(
   );
 }
 
+const ownDraftPhotoMarkers = new Set<string>();
+
 async function markDraftPhotoInFlight(
   sessionId: string,
   accountId: string,
   mediaId: string
 ): Promise<DraftPhotoMarker | null> {
   try {
-    return await markDraftPhotoUploading(supabaseAdmin(), {
+    const marker = await markDraftPhotoUploading(supabaseAdmin(), {
       sessionId,
       accountId,
       mediaId,
     });
+    ownDraftPhotoMarkers.add(marker.id);
+    return marker;
   } catch (err) {
     console.error('[chatbot-engine] Failed to mark a photo in flight:', err);
     return null;
@@ -669,6 +673,7 @@ async function clearDraftPhotoInFlight(
   accountId: string
 ): Promise<void> {
   if (!marker) return;
+  ownDraftPhotoMarkers.delete(marker.id);
   await clearDraftPhotoUploading(supabaseAdmin(), marker.id, accountId);
 }
 
@@ -680,14 +685,16 @@ async function waitForEarlierDraftPhotos(
   if (!marker) return;
   try {
     await waitForDraftPhotoMarkers({
-      countUploading: () =>
-        countEarlierDraftPhotosUploading(
+      countUploading: async () => {
+        const earlier = await listEarlierDraftPhotosUploading(
           supabaseAdmin(),
           sessionId,
           accountId,
           marker.createdAt,
           Date.now()
-        ),
+        );
+        return earlier.filter((id) => !ownDraftPhotoMarkers.has(id)).length;
+      },
       sleep: pauseBeforeRetry,
       now: Date.now,
     });
@@ -2739,14 +2746,14 @@ export async function processOwnerChatbotMessage(
 
       const photoSessionId = propSession.id;
       const mediaId = message.image.id;
-      const photoMarker = await markDraftPhotoInFlight(
+      const photoMarker = markDraftPhotoInFlight(
         photoSessionId,
         propSession.account_id,
         mediaId
       );
       queueDraftPhoto(photoSessionId, {
-        onSettled: () =>
-          clearDraftPhotoInFlight(photoMarker, propSession.account_id),
+        onSettled: async () =>
+          clearDraftPhotoInFlight(await photoMarker, propSession.account_id),
         upload: async () => {
           const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
           const { buffer } = await downloadMedia({
@@ -2757,7 +2764,7 @@ export async function processOwnerChatbotMessage(
         },
         append: async (publicUrl) => {
           await waitForEarlierDraftPhotos(
-            photoMarker,
+            await photoMarker,
             photoSessionId,
             propSession.account_id
           );
@@ -2838,6 +2845,7 @@ export async function processOwnerChatbotMessage(
           );
         },
       });
+      await photoMarker;
       return true;
     }
 
@@ -5185,14 +5193,14 @@ export async function processExternalListingMessage(
 
     const photoSessionId = propSession.id;
     const mediaId = message.image.id;
-    const photoMarker = await markDraftPhotoInFlight(
+    const photoMarker = markDraftPhotoInFlight(
       photoSessionId,
       propSession.account_id,
       mediaId
     );
     queueDraftPhoto(photoSessionId, {
-      onSettled: () =>
-        clearDraftPhotoInFlight(photoMarker, propSession.account_id),
+      onSettled: async () =>
+        clearDraftPhotoInFlight(await photoMarker, propSession.account_id),
       upload: async () => {
         const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
         const { buffer } = await downloadMedia({
@@ -5203,7 +5211,7 @@ export async function processExternalListingMessage(
       },
       append: async (publicUrl) => {
         await waitForEarlierDraftPhotos(
-          photoMarker,
+          await photoMarker,
           photoSessionId,
           propSession.account_id
         );
@@ -5285,6 +5293,7 @@ export async function processExternalListingMessage(
         );
       },
     });
+    await photoMarker;
     return true;
   }
 

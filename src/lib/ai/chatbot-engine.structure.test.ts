@@ -429,12 +429,15 @@ describe('[INB-059] album photos upload in parallel', () => {
     'hands a photo sent into an open %s draft to the upload queue',
     (_name, branch) => {
       const touch = branch.indexOf('await touchDraftSession(propSession.id);');
-      const mark = branch.indexOf('await markDraftPhotoInFlight(');
+      const mark = branch.indexOf(
+        'const photoMarker = markDraftPhotoInFlight('
+      );
       const queue = branch.indexOf('queueDraftPhoto(photoSessionId, {');
       expect(touch).toBeGreaterThan(-1);
       expect(touch).toBeLessThan(mark);
       expect(mark).toBeLessThan(queue);
-      expect(branch).toContain('clearDraftPhotoInFlight(photoMarker,');
+      expect(branch).toContain('clearDraftPhotoInFlight(await photoMarker,');
+      expect(branch.indexOf('await photoMarker;\n')).toBeGreaterThan(queue);
       const earlier = branch.indexOf('await waitForEarlierDraftPhotos(');
       expect(earlier).toBeGreaterThan(queue);
       expect(earlier).toBeLessThan(
@@ -466,6 +469,17 @@ describe('[INB-059] album photos upload in parallel', () => {
     expect(source).toContain(
       '(await draftPhotosInFlightElsewhere(sessionId, accountId)) ||'
     );
+  });
+
+  it('leaves the order of photos in this process to its own queue and waits only for other instances', () => {
+    const wait = source.slice(
+      source.indexOf('async function waitForEarlierDraftPhotos('),
+      source.indexOf('async function draftPhotosInFlightElsewhere(')
+    );
+    expect(wait).toContain('await listEarlierDraftPhotosUploading(');
+    expect(wait).toContain('!ownDraftPhotoMarkers.has(id)');
+    expect(source).toContain('ownDraftPhotoMarkers.add(marker.id);');
+    expect(source).toContain('ownDraftPhotoMarkers.delete(marker.id);');
   });
 
   it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {

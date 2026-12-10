@@ -66,25 +66,25 @@ export async function countDraftPhotosUploading(
   return count ?? 0;
 }
 
-export async function countEarlierDraftPhotosUploading(
+export const DRAFT_PHOTO_MARKER_LIST_LIMIT = 200;
+
+export async function listEarlierDraftPhotosUploading(
   db: DB,
   sessionId: string,
   accountId: string,
   before: string,
   now: number
-): Promise<number> {
-  const { count, error } = await db
+): Promise<string[]> {
+  const { data, error } = await db
     .from('property_draft_photo_uploads')
-    .select('id', { count: 'exact', head: true })
+    .select('id')
     .eq('session_id', sessionId)
     .eq('account_id', accountId)
     .lt('created_at', before)
-    .gt(
-      'created_at',
-      new Date(now - DRAFT_PHOTO_MARKER_STALE_MS).toISOString()
-    );
+    .gt('created_at', new Date(now - DRAFT_PHOTO_MARKER_STALE_MS).toISOString())
+    .limit(DRAFT_PHOTO_MARKER_LIST_LIMIT);
   if (error) throw error;
-  return count ?? 0;
+  return (data ?? []).map((row) => row.id);
 }
 
 export interface WaitForDraftPhotoMarkersArgs {
