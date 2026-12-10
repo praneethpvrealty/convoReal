@@ -375,6 +375,11 @@ describe('[INB-057] the draft card waits for the conversation to go quiet', () =
     expect(debounced).toContain('if (!currentSession) return;');
     expect(debounced).not.toContain('setTimeout(');
   });
+
+  it('acknowledges no photo, video or document on its own, so an album pings once', () => {
+    expect(source).not.toContain('sendReactionMessage');
+    expect(source).not.toContain('reactToInboundMessage');
+  });
 });
 
 describe('[INB-058] a draft card survives a worker restart', () => {

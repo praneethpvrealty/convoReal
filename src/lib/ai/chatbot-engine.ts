@@ -56,7 +56,6 @@ import {
   downloadMedia,
   getMediaUrl,
   sendInteractiveButtons,
-  sendReactionMessage,
 } from '@/lib/whatsapp/meta-api';
 import { autoSyncPropertyCatalogIfNeeded } from '@/lib/whatsapp/catalog-sync-helper';
 import {
@@ -519,33 +518,6 @@ async function sendPropertyDraftPreview(
 }
 
 export { DRAFT_SESSION_TIMEOUT_MS };
-
-/** Lightweight per-media ack: a reaction on the user's own message
- *  (⏳ while uploading, ✅ when attached) instead of a chat bubble.
- *  Best-effort — a failed reaction never blocks the upload. */
-async function reactToInboundMessage(
-  phoneNumberId: string,
-  accessToken: string,
-  to: string,
-  targetMessageId: string | undefined,
-  emoji: string
-): Promise<void> {
-  if (!targetMessageId) return;
-  try {
-    await sendReactionMessage({
-      phoneNumberId,
-      accessToken,
-      to,
-      targetMessageId,
-      emoji,
-    });
-  } catch (err) {
-    console.warn(
-      '[chatbot-engine] media ack reaction failed (non-fatal):',
-      err
-    );
-  }
-}
 
 /** Touch the draft session's updated_at BEFORE the slow media
  *  download/upload, so any older pending preview thread sees a newer
@@ -2638,16 +2610,6 @@ export async function processOwnerChatbotMessage(
 
     // Handle image upload inside active session
     if (message.type === 'image' && message.image?.id) {
-      // Ack with a ⏳ reaction on the photo itself (no chat bubble per
-      // photo) and touch the session so pending preview threads yield —
-      // an album ends as ONE confirmation card, not one per photo.
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
       await touchDraftSession(propSession.id);
 
       try {
@@ -2705,15 +2667,6 @@ export async function processOwnerChatbotMessage(
         const updatedDraft = mutation.next.draft_data;
         const savedTime = mutation.row.updated_at;
 
-        // Flip the ⏳ to ✅ on the user's photo — the only per-photo ack.
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
-
         sendPropertyDraftPreviewDebounced(
           accountId,
           propSession.id,
@@ -2758,13 +2711,6 @@ export async function processOwnerChatbotMessage(
     // draft stamps it onto the property and (when a YouTube channel is
     // connected) queues the unlisted YouTube upload.
     if (isVideoMsg) {
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
       await touchDraftSession(propSession.id);
 
       let videoBytes = 0;
@@ -2847,14 +2793,6 @@ export async function processOwnerChatbotMessage(
 
         const savedTime = mutation.row.updated_at;
 
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
-
         sendPropertyDraftPreviewDebounced(
           accountId,
           propSession.id,
@@ -2896,15 +2834,6 @@ export async function processOwnerChatbotMessage(
 
     // Handle document upload inside active session
     if (message.type === 'document' && message.document?.id) {
-      // Same lightweight ack pattern as photos: react + touch, no
-      // per-document chat bubble.
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
       await touchDraftSession(propSession.id);
 
       try {
@@ -2998,14 +2927,6 @@ export async function processOwnerChatbotMessage(
 
         const updatedDraft = mutation.next.draft_data;
         const savedTime = mutation.row.updated_at;
-
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
 
         sendPropertyDraftPreviewDebounced(
           accountId,
@@ -5124,15 +5045,6 @@ export async function processExternalListingMessage(
 
   // Handle image upload inside active session
   if (message.type === 'image' && message.image?.id) {
-    // React + touch instead of a per-photo chat bubble — see the owner
-    // intake image branch for the full rationale.
-    await reactToInboundMessage(
-      phoneNumberId,
-      accessToken,
-      contactRecord.phone,
-      message.id,
-      '⏳'
-    );
     await touchDraftSession(propSession.id);
 
     try {
@@ -5182,14 +5094,6 @@ export async function processExternalListingMessage(
 
       const updatedDraft = mutation.next.draft_data;
       const savedTime = mutation.row.updated_at;
-
-      void reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '✅'
-      );
 
       sendPropertyDraftPreviewDebounced(
         accountId,
