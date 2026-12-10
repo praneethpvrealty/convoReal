@@ -434,6 +434,9 @@ function ContactCard({ contact }: { contact: Contact }) {
   const [detailsRequestOpen, setDetailsRequestOpen] = useState(false);
   const [portalInviteOpen, setPortalInviteOpen] = useState(false);
   const [portfolioInviteOpen, setPortfolioInviteOpen] = useState(false);
+  const [portfolioInviteSide, setPortfolioInviteSide] = useState<
+    'agent' | null
+  >(null);
   const [sellerPageOpen, setSellerPageOpen] = useState(false);
   const [requirementsOpen, setRequirementsOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -847,7 +850,18 @@ function ContactCard({ contact }: { contact: Contact }) {
               <ActionButton
                 icon="key-outline"
                 label="Portfolio Invite"
-                onPress={() => setPortfolioInviteOpen(true)}
+                onPress={() => {
+                  setPortfolioInviteSide(null);
+                  setPortfolioInviteOpen(true);
+                }}
+              />
+              <ActionButton
+                icon="person-add-outline"
+                label="ConvoReal Invite"
+                onPress={() => {
+                  setPortfolioInviteSide('agent');
+                  setPortfolioInviteOpen(true);
+                }}
               />
               {contact.classification !== 'Agent' ? (
                 <ActionButton
@@ -1211,6 +1225,8 @@ function ContactCard({ contact }: { contact: Contact }) {
       ) : null}
       {hasPhone(contact) ? (
         <PortfolioInviteSheet
+          key={portfolioInviteSide ?? 'portfolio'}
+          initialSide={portfolioInviteSide}
           visible={portfolioInviteOpen}
           onClose={() => setPortfolioInviteOpen(false)}
           contact={contact}

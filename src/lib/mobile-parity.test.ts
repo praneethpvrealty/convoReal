@@ -641,6 +641,10 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     );
 
     expect(mobileContact).toContain('label="Portfolio Invite"');
+    expect(mobileContact).toContain('label="ConvoReal Invite"');
+    expect(mobileContact).toContain("setPortfolioInviteSide('agent')");
+    expect(webContact).toContain('ConvoReal Invite');
+    expect(webContact).toContain("setPortfolioInviteSide('agent')");
     expect(mobileContact).toContain('<PortfolioInviteSheet');
     expect(webContact).toContain('Portfolio Invite');
     expect(webContact).toContain('<PortfolioInviteDialog');
@@ -651,7 +655,10 @@ describe('the portal link invite is one server draft on both surfaces', () => {
       expect(source).toContain('https://wa.me/${digits}?text=');
       expect(source).toContain('Owner Portfolio');
       expect(source).toContain('Buyer Portfolio');
-      expect(source).toContain('Agent Invite');
+      expect(source).toContain('ConvoReal Invite');
+      expect(source).toContain('initialSide');
+      expect(source).toContain('setChosenSide(initialSide)');
+      expect(source).toContain("lassification === 'Agent'");
       expect(source).toContain("'/api/beta-invites'");
       expect(source).toContain("channel: 'personal', side: 'agent'");
     }

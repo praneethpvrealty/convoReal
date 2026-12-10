@@ -158,6 +158,7 @@ import {
   Globe,
   Languages,
   KeyRound,
+  UserPlus,
 } from 'lucide-react';
 import {
   Tooltip,
@@ -281,6 +282,9 @@ export function ContactDetailView({
   const [shareListingsOpen, setShareListingsOpen] = useState(false);
   const [portalInviteOpen, setPortalInviteOpen] = useState(false);
   const [portfolioInviteOpen, setPortfolioInviteOpen] = useState(false);
+  const [portfolioInviteSide, setPortfolioInviteSide] = useState<
+    'agent' | null
+  >(null);
   const [sellerPageOpen, setSellerPageOpen] = useState(false);
   const collectsBuyerRequirements =
     contact?.classification === 'Buyer' ||
@@ -1987,12 +1991,28 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                     {hasPhone(contact) && (
                       <button
-                        onClick={() => setPortfolioInviteOpen(true)}
+                        onClick={() => {
+                          setPortfolioInviteSide(null);
+                          setPortfolioInviteOpen(true);
+                        }}
                         className="hover:text-emerald-350 flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/20 px-2 py-0.5 font-medium text-emerald-400 transition-all hover:bg-emerald-500/10"
-                        title="Invite them to their buyer or owner Portfolio, or an agent to ConvoReal, from WhatsApp"
+                        title="Invite them to their buyer or owner Portfolio from WhatsApp"
                       >
                         <KeyRound className="size-3 text-emerald-400" />
                         Portfolio Invite
+                      </button>
+                    )}
+                    {hasPhone(contact) && (
+                      <button
+                        onClick={() => {
+                          setPortfolioInviteSide('agent');
+                          setPortfolioInviteOpen(true);
+                        }}
+                        className="hover:text-emerald-350 flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/20 px-2 py-0.5 font-medium text-emerald-400 transition-all hover:bg-emerald-500/10"
+                        title="Give this consultant their own ConvoReal login: an invite link sent from your personal WhatsApp"
+                      >
+                        <UserPlus className="size-3 text-emerald-400" />
+                        ConvoReal Invite
                       </button>
                     )}
                     {canEditContacts && contact.classification !== 'Agent' && (
@@ -4119,11 +4139,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             )}
             {contactId && contact && hasPhone(contact) && (
               <PortfolioInviteDialog
+                key={portfolioInviteSide ?? 'portfolio'}
+                initialSide={portfolioInviteSide}
                 open={portfolioInviteOpen}
                 onOpenChange={setPortfolioInviteOpen}
                 contactId={contactId}
                 contactName={contact.name || ''}
                 contactPhone={contact.phone}
+                contactClassification={contact.classification}
                 onSent={() => {
                   invalidateContactQuery('notes');
                   onUpdated();

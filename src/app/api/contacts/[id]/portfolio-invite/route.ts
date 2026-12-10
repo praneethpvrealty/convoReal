@@ -16,12 +16,13 @@ import {
   PORTFOLIO_INVITE_NOT_ELIGIBLE_ERROR,
   sendPortfolioInvite,
 } from '@/lib/contacts/portfolio-invite';
-import { lookupAgentShareTarget } from '@/lib/inventory/agent-account-share';
+import { phoneHasConvoRealAccount } from '@/lib/inventory/agent-account-share';
 import type { Contact } from '@/types';
 
 // GET  /api/contacts/[id]/portfolio-invite?side=buyer|owner|agent → which
 //      invites the contact can get, and the drafted invite for one. The
-//      agent side is a ConvoReal app invite for an Agent contact; its link
+//      agent side is a ConvoReal app invite offered for every contact, first
+//      for an Agent contact, so a consultant gets their own login; its link
 //      is minted by POST /api/beta-invites, so no message is drafted here.
 // POST /api/contacts/[id]/portfolio-invite
 //      { channel: 'business' | 'personal', side?: 'buyer' | 'owner' | 'agent' }
@@ -60,11 +61,10 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       contact,
       side: parsePortfolioSide(new URL(request.url).searchParams.get('side')),
     });
-    const agentRegistered = invite.sides.includes('agent')
-      ? await lookupAgentShareTarget(ctx, contact.id)
-          .then((target) => target.hasConvoRealAccount)
-          .catch(() => false)
-      : false;
+    const agentRegistered =
+      invite.side === 'agent'
+        ? await phoneHasConvoRealAccount(contact.phone).catch(() => false)
+        : false;
     return NextResponse.json({
       data: { ...invite, agentRegistered, phone: contact.phone ?? null },
     });

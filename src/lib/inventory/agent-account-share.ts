@@ -80,6 +80,19 @@ export async function lookupAgentShareTarget(
   };
 }
 
+export async function phoneHasConvoRealAccount(
+  phone: string | null | undefined
+): Promise<boolean> {
+  const phoneLast10 = normalizePhone(phone).slice(-10);
+  if (!phoneLast10) return false;
+  const { data, error } = await supabaseAdmin().rpc(
+    'find_agent_profile_accounts',
+    { p_phone_last10: phoneLast10 }
+  );
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
 export interface RegisteredAgentContact {
   id: string;
   name: string | null;

@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 10 December 2026
 
+- **Invite any consultant contact to ConvoReal.** A contact's record now has a
+  **ConvoReal Invite** action on web and mobile that sends them a link to their
+  own ConvoReal login from your personal WhatsApp, using one of your invite
+  seats. It used to be offered only to contacts classified as Agent, inside
+  Portfolio Invite; a consultant saved as Others, Developer, Buyer or Owner can
+  now be invited too. It is disabled when their number already has a login, and
+  it never adds them to your own workspace.
 - **Faster photo batches on WhatsApp.** Photos forwarded into a listing draft
   used to be saved one after another, so a batch of 47 took about six minutes.
   They now upload six at a time and keep the order you sent them in. A
