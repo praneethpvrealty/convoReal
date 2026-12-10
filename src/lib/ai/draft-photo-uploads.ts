@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 export const DRAFT_PHOTO_MAX_PARALLEL = 6;
 
 interface SessionQueue {
@@ -9,10 +11,12 @@ export interface DraftPhotoJob<T> {
   upload: () => Promise<T>;
   append: (uploaded: T) => Promise<void>;
   onError: (err: unknown) => Promise<void>;
+  onSettled?: () => Promise<void>;
 }
 
 const queues = new Map<string, SessionQueue>();
 const waiting: (() => void)[] = [];
+const collectors = new AsyncLocalStorage<Promise<void>[]>();
 let running = 0;
 
 async function withSlot<T>(task: () => Promise<T>): Promise<T> {
@@ -32,7 +36,7 @@ async function withSlot<T>(task: () => Promise<T>): Promise<T> {
 
 export function queueDraftPhoto<T>(
   sessionId: string,
-  { upload, append, onError }: DraftPhotoJob<T>
+  { upload, append, onError, onSettled }: DraftPhotoJob<T>
 ): void {
   const queue = queues.get(sessionId) ?? {
     pending: 0,
@@ -57,12 +61,29 @@ export function queueDraftPhoto<T>(
         );
       }
     } finally {
+      try {
+        await onSettled?.();
+      } catch (settleErr) {
+        console.error(
+          '[draft-photo-uploads] settling a photo failed:',
+          settleErr
+        );
+      }
       queue.pending--;
       if (queue.pending === 0 && queues.get(sessionId) === queue) {
         queues.delete(sessionId);
       }
     }
   });
+  collectors.getStore()?.push(queue.tail);
+}
+
+export async function collectDraftPhotos<T>(
+  work: () => Promise<T>
+): Promise<{ result: T; photos: Promise<void> }> {
+  const jobs: Promise<void>[] = [];
+  const result = await collectors.run(jobs, work);
+  return { result, photos: Promise.all(jobs).then(() => undefined) };
 }
 
 export function pendingDraftPhotos(sessionId: string): number {
@@ -74,13 +95,5 @@ export async function draftPhotosSettled(sessionId: string): Promise<void> {
     const queue = queues.get(sessionId);
     if (!queue) return;
     await queue.tail;
-  }
-}
-
-export async function allDraftPhotosSettled(): Promise<void> {
-  for (;;) {
-    const tails = [...queues.values()].map((queue) => queue.tail);
-    if (tails.length === 0) return;
-    await Promise.all(tails);
   }
 }

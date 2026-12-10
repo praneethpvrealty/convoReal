@@ -199,6 +199,12 @@ import {
 } from '@/lib/ai/draft-sessions';
 import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
 import {
+  clearDraftPhotoUploading,
+  countDraftPhotosUploading,
+  markDraftPhotoUploading,
+  waitForDraftPhotoMarkers,
+} from '@/lib/ai/draft-photo-markers';
+import {
   draftPhotosSettled,
   pendingDraftPhotos,
   queueDraftPhoto,
@@ -638,6 +644,31 @@ export async function deliverPropertyDraftPreview(
   );
 }
 
+async function markDraftPhotoInFlight(
+  sessionId: string,
+  accountId: string,
+  mediaId: string
+): Promise<string | null> {
+  try {
+    return await markDraftPhotoUploading(supabaseAdmin(), {
+      sessionId,
+      accountId,
+      mediaId,
+    });
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to mark a photo in flight:', err);
+    return null;
+  }
+}
+
+async function clearDraftPhotoInFlight(
+  markerId: string | null,
+  accountId: string
+): Promise<void> {
+  if (!markerId) return;
+  await clearDraftPhotoUploading(supabaseAdmin(), markerId, accountId);
+}
+
 async function findSettledPropertyDraftSession(
   contactId: string,
   messageType: string,
@@ -648,14 +679,30 @@ async function findSettledPropertyDraftSession(
     contactId,
     mode
   );
-  if (
-    !found.data ||
-    messageType === 'image' ||
-    pendingDraftPhotos(found.data.id) === 0
-  ) {
-    return found;
+  if (!found.data || messageType === 'image') return found;
+
+  const { id: sessionId, account_id: accountId } = found.data;
+  const waitedHere = pendingDraftPhotos(sessionId) > 0;
+  if (waitedHere) await draftPhotosSettled(sessionId);
+
+  let waitedElsewhere = false;
+  try {
+    waitedElsewhere = await waitForDraftPhotoMarkers({
+      countUploading: () =>
+        countDraftPhotosUploading(
+          supabaseAdmin(),
+          sessionId,
+          accountId,
+          Date.now()
+        ),
+      sleep: pauseBeforeRetry,
+      now: Date.now,
+    });
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read photos in flight:', err);
   }
-  await draftPhotosSettled(found.data.id);
+
+  if (!waitedHere && !waitedElsewhere) return found;
   return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
 }
 
@@ -2643,7 +2690,14 @@ export async function processOwnerChatbotMessage(
 
       const photoSessionId = propSession.id;
       const mediaId = message.image.id;
+      const photoMarkerId = await markDraftPhotoInFlight(
+        photoSessionId,
+        propSession.account_id,
+        mediaId
+      );
       queueDraftPhoto(photoSessionId, {
+        onSettled: () =>
+          clearDraftPhotoInFlight(photoMarkerId, propSession.account_id),
         upload: async () => {
           const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
           const { buffer } = await downloadMedia({
@@ -5077,7 +5131,14 @@ export async function processExternalListingMessage(
 
     const photoSessionId = propSession.id;
     const mediaId = message.image.id;
+    const photoMarkerId = await markDraftPhotoInFlight(
+      photoSessionId,
+      propSession.account_id,
+      mediaId
+    );
     queueDraftPhoto(photoSessionId, {
+      onSettled: () =>
+        clearDraftPhotoInFlight(photoMarkerId, propSession.account_id),
       upload: async () => {
         const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
         const { buffer } = await downloadMedia({

@@ -23,7 +23,8 @@ than a written entry. Newest first.
   used to be saved one after another, so a batch of 47 took about six minutes.
   They now upload six at a time and keep the order you sent them in. A
   correction, video or Confirm sent after the photos still waits for them, so
-  nothing is left out of the listing.
+  nothing is left out of the listing. That wait holds across server instances, and
+  a worker restarting mid-batch finishes the photos it has already picked up.
 
 #### 9 December 2026
 

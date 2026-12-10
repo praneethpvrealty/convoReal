@@ -429,9 +429,12 @@ describe('[INB-059] album photos upload in parallel', () => {
     'hands a photo sent into an open %s draft to the upload queue',
     (_name, branch) => {
       const touch = branch.indexOf('await touchDraftSession(propSession.id);');
+      const mark = branch.indexOf('await markDraftPhotoInFlight(');
       const queue = branch.indexOf('queueDraftPhoto(photoSessionId, {');
       expect(touch).toBeGreaterThan(-1);
-      expect(touch).toBeLessThan(queue);
+      expect(touch).toBeLessThan(mark);
+      expect(mark).toBeLessThan(queue);
+      expect(branch).toContain('clearDraftPhotoInFlight(photoMarkerId,');
       expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
       expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
       expect(branch).not.toContain('await uploadPropertyImage(');
@@ -445,11 +448,32 @@ describe('[INB-059] album photos upload in parallel', () => {
       source.indexOf('const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS')
     );
     expect(helper).toContain("messageType === 'image'");
-    expect(helper).toContain('await draftPhotosSettled(found.data.id);');
+    expect(helper).toContain('await draftPhotosSettled(sessionId);');
+    expect(helper).toContain('await waitForDraftPhotoMarkers({');
+    expect(helper).toContain('countDraftPhotosUploading(');
     expect(
       source.match(/await findSettledPropertyDraftSession\(/g)
     ).toHaveLength(2);
     expect(source).toContain('pendingDraftPhotos(sessionId) > 0 ||');
+  });
+
+  it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {
+    const worker = readFileSync(
+      join(process.cwd(), 'src/scripts/queue-worker.ts'),
+      'utf8'
+    );
+    const route = readFileSync(
+      join(process.cwd(), 'src/app/api/whatsapp/webhook/route.ts'),
+      'utf8'
+    );
+    expect(worker).toContain('await collectDraftPhotos(() =>');
+    expect(worker).toContain(
+      'void photos.finally(() => shutdownGate.finishWork());'
+    );
+    expect(route).toContain(
+      'await collectDraftPhotos(() => processWebhook(body));'
+    );
+    expect(route).toContain('await photos;');
   });
 });
 

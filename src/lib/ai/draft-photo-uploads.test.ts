@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  allDraftPhotosSettled,
+  collectDraftPhotos,
   DRAFT_PHOTO_MAX_PARALLEL,
   draftPhotosSettled,
   pendingDraftPhotos,
@@ -149,24 +149,53 @@ describe('[INB-059] album photos upload in parallel and attach in order', () => 
     expect(appended).toEqual(['a', 'b']);
   });
 
-  it('waits for every draft at once for a caller with no queue to return to', async () => {
+  it('collects only the photos queued by the work it wraps', async () => {
+    const mine = deferred<string>();
+    const other = deferred<string>();
     const appended: string[] = [];
-    const first = deferred<string>();
-    for (const [session, upload] of [
-      ['all-a', () => first.promise],
-      ['all-b', async () => 'b'],
-    ] as const) {
-      queueDraftPhoto(session, {
-        upload,
-        append: async (url) => {
-          appended.push(url);
-        },
-        onError: async () => undefined,
-      });
-    }
-    const settled = allDraftPhotosSettled();
-    first.resolve('a');
-    await settled;
-    expect(appended.sort()).toEqual(['a', 'b']);
+    const job = (upload: () => Promise<string>) => ({
+      upload,
+      append: async (url: string) => {
+        appended.push(url);
+      },
+      onError: async () => undefined,
+    });
+
+    queueDraftPhoto(
+      'collect-other',
+      job(() => other.promise)
+    );
+    const { result, photos } = await collectDraftPhotos(async () => {
+      queueDraftPhoto(
+        'collect-mine',
+        job(() => mine.promise)
+      );
+      return 'done';
+    });
+    expect(result).toBe('done');
+
+    mine.resolve('mine');
+    await photos;
+    expect(appended).toEqual(['mine']);
+    expect(pendingDraftPhotos('collect-other')).toBe(1);
+
+    other.resolve('other');
+    await draftPhotosSettled('collect-other');
+  });
+
+  it('runs the settle hook before the photo stops counting as pending', async () => {
+    const seen: number[] = [];
+    queueDraftPhoto('settle-hook', {
+      upload: async () => 'a',
+      append: async () => undefined,
+      onError: async () => undefined,
+      onSettled: async () => {
+        seen.push(pendingDraftPhotos('settle-hook'));
+        throw new Error('marker delete failed');
+      },
+    });
+    await draftPhotosSettled('settle-hook');
+    expect(seen).toEqual([1]);
+    expect(pendingDraftPhotos('settle-hook')).toBe(0);
   });
 });

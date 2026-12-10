@@ -1106,10 +1106,14 @@
         },
         {
           "id": "INB-059",
-          "rule": "Photos sent into an open WhatsApp property draft are downloaded and stored up to six at a time rather than one after another, and are attached to the draft in the order they arrived whatever order their uploads finish in. A photo that fails is reported and never holds back the photos after it. Every other message for that draft (a correction, a video, a document, Confirm, Cancel) waits for the photos still uploading before it reads the draft, so Confirm saves every photo sent before it, and the draft card (INB-057) is held while any photo is still uploading. A webhook processed without the queue worker waits for its uploads before it answers.",
+          "rule": "Photos sent into an open WhatsApp property draft are downloaded and stored up to six at a time rather than one after another, and are attached to the draft in the order they arrived whatever order their uploads finish in. A photo that fails is reported and never holds back the photos after it. Every other message for that draft (a correction, a video, a document, Confirm, Cancel) waits for the photos still uploading before it reads the draft, so Confirm saves every photo sent before it, and the draft card (INB-057) is held while any photo is still uploading. Each photo in flight is recorded in property_draft_photo_uploads until it is attached or reported, and that wait reads those records as well as this process's own queue, so it holds when the photos are uploading on another instance; a record older than five minutes is ignored and the wait is capped at two minutes, so a killed process cannot hold a draft for good. A webhook processed without the queue worker waits for the uploads it queued, and no other webhook's, before it answers, and a queue worker told to stop finishes the photos it has already taken before it exits.",
           "tests": [
             {
               "file": "src/lib/ai/draft-photo-uploads.test.ts",
+              "case": "[INB-059]"
+            },
+            {
+              "file": "src/lib/ai/draft-photo-markers.test.ts",
               "case": "[INB-059]"
             },
             {
@@ -1117,7 +1121,10 @@
               "case": "[INB-059]"
             }
           ],
-          "guards": ["src/lib/ai/draft-photo-uploads.ts"]
+          "guards": [
+            "src/lib/ai/draft-photo-uploads.ts",
+            "src/lib/ai/draft-photo-markers.ts"
+          ]
         }
       ]
     },
