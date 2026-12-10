@@ -3939,6 +3939,27 @@
           ]
         },
         {
+          "id": "PRP-085",
+          "rule": "A project can also be shared starting from a contact: the share sheet on the mobile contact record and the share dialog on the web contact record offer \"A project\" beside Whole showcase and Hand-picked. It is offered only when the dialog was opened for a contact and the audience is Clients; choosing Co-brokers withdraws it, because the public project page has no agent view. Choosing it replaces the listing picker and the How it goes out step with a list of the account's projects (searchable by name, locality and city once there are more than six), a preview of the project message, and two sends for that one contact, From the business number and on the member's own WhatsApp, which go through POST /api/inventory/projects/[id]/share exactly as PRP-083 describes, so the share lands under the project's Shared with list, uses the project share template outside the 24-hour window, and a personal send is recorded only after WhatsApp opened. A member who cannot make changes sees the preview without the send actions. The offer rule, the project list order and search, and the result wording come from src/lib/projects/project-share.ts on both surfaces.",
+          "tests": [
+            {
+              "file": "src/lib/projects/project-share.test.ts",
+              "case": "[PRP-085]"
+            },
+            {
+              "file": "src/components/inventory/showcase-share-dialog.test.tsx",
+              "case": "[PRP-085]"
+            }
+          ],
+          "guards": [
+            "src/lib/projects/project-share.ts",
+            "src/components/inventory/project-share-for-contact.tsx",
+            "src/components/inventory/showcase-share-dialog.tsx",
+            "mobile/components/project-share-for-contact.tsx",
+            "mobile/components/showcase-share-sheet.tsx"
+          ]
+        },
+        {
           "id": "PRP-063",
           "rule": "Every listing in the inventory update digest (the Share showcase summary on web and mobile, and the bot's Send full list reply) carries a link to its own showcase page: the share link's origin with ?property_id=<code or id>, keeping the account ref, co-broker mode, share token and visitor attribution and dropping the catalogue scope. The digest stays within a single WhatsApp text: when the links would push it past 4000 characters it lists fewer listings per section and the +N more trailer counts the rest.",
           "tests": [

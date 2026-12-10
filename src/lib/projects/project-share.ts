@@ -116,6 +116,61 @@ export function projectShareTemplateLine(input: {
 
 export type ProjectShareChannel = 'business' | 'personal';
 
+export function projectShareOfferedToContact(input: {
+  hasContact: boolean;
+  audience: 'client' | 'agent';
+}): boolean {
+  return input.hasContact && input.audience === 'client';
+}
+
+export interface ProjectPickerRow {
+  id: string;
+  name: string;
+  sublocality?: string | null;
+  city?: string | null;
+}
+
+export function projectPickerWhere(project: ProjectPickerRow): string {
+  return [project.sublocality, project.city].filter(Boolean).join(', ');
+}
+
+export function projectPickerRows<T extends ProjectPickerRow>(
+  projects: readonly T[],
+  query: string
+): T[] {
+  const needle = query.trim().toLowerCase();
+  return projects
+    .filter(
+      (project) =>
+        !needle ||
+        [project.name, project.sublocality, project.city].some((value) =>
+          (value ?? '').toLowerCase().includes(needle)
+        )
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function projectShareContactResult(outcome: {
+  sent: boolean;
+  recorded?: boolean;
+  delivery?: 'free_text' | 'template' | 'personal';
+  error?: string;
+}): { tone: 'success' | 'warning' | 'error'; message: string } {
+  if (!outcome.sent) {
+    return { tone: 'error', message: outcome.error ?? 'Could not send.' };
+  }
+  if (!projectShareWasRecorded(outcome)) {
+    return { tone: 'warning', message: PROJECT_SHARE_NOT_RECORDED_MESSAGE };
+  }
+  return {
+    tone: 'success',
+    message:
+      outcome.delivery === 'template'
+        ? 'Project sent from the business number on the approved template.'
+        : 'Project sent from the business number.',
+  };
+}
+
 export interface ProjectShareStatusRow {
   contact_id: string;
   name: string | null;

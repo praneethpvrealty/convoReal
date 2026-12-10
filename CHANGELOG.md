@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 10 December 2026
 
+- **Share a project from a contact's record.** The share sheet on a contact
+  (mobile) and the share dialog on a contact (web) now offer "A project" next to
+  Whole showcase and Hand-picked. Pick one of your projects, read the message,
+  and send it from the business number or your own WhatsApp; the share shows
+  under the project's Shared with list with the contact's opens. It is offered
+  for Clients only, since the public project page has no co-broker view.
+
 - **A project share has its own WhatsApp template.** Sharing a project from the
   business number with a contact who has not messaged in the last 24 hours used
   to borrow the listings update template, whose wording is about a selection of
