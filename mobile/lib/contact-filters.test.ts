@@ -3,7 +3,9 @@ import { describe, it, expect } from 'vitest';
 import {
   activeFilterCount,
   isNarrowed,
+  narrowedSegmentCounts,
   segmentChipCount,
+  type SegmentTallyRow,
   EMPTY_FILTERS,
   filtersKey,
   isDirty,
@@ -123,34 +125,54 @@ describe('[CTM-013] segment pill counts under a narrowed list', () => {
     expect(isNarrowed({ ...none, filterCount: 1 })).toBe(true);
   });
 
-  it('shows the account-wide count on every pill when nothing narrows', () => {
+  it('shows the account-wide count when nothing narrows', () => {
     expect(
-      segmentChipCount({
-        narrowed: false,
-        open: false,
-        accountCount: 8,
-        resultCount: null,
-      })
+      segmentChipCount({ narrowed: false, accountCount: 8, resultCount: 2 })
     ).toBe(8);
   });
 
-  it('shows the result count on the open pill only when narrowed', () => {
-    const narrowed = { narrowed: true, accountCount: 864, resultCount: 5 };
-    expect(segmentChipCount({ ...narrowed, open: true })).toBe(5);
-    expect(segmentChipCount({ ...narrowed, open: false })).toBeUndefined();
-    expect(segmentChipCount({ ...narrowed, open: true, resultCount: 0 })).toBe(
-      0
-    );
+  it('shows the narrowed count, zero included, when narrowed', () => {
+    const narrowed = { narrowed: true, accountCount: 864 };
+    expect(segmentChipCount({ ...narrowed, resultCount: 5 })).toBe(5);
+    expect(segmentChipCount({ ...narrowed, resultCount: 0 })).toBe(0);
   });
 
-  it('shows no number while the narrowed count is still loading', () => {
+  it('shows no number while the narrowed count is unknown', () => {
     expect(
-      segmentChipCount({
-        narrowed: true,
-        open: true,
-        accountCount: 864,
-        resultCount: null,
-      })
+      segmentChipCount({ narrowed: true, accountCount: 864, resultCount: null })
     ).toBeUndefined();
+  });
+
+  it('tallies a narrowed list into every segment by the list rules', () => {
+    const row = (id: string, over: Partial<SegmentTallyRow> = {}) => ({
+      id,
+      status: 'active',
+      is_archived: false,
+      is_favorite: false,
+      lead_temp: null,
+      last_inquired_property_id: null,
+      ...over,
+    });
+    expect(
+      narrowedSegmentCounts(
+        [
+          row('plain'),
+          row('hot', { lead_temp: 'HOT' }),
+          row('enquired', { last_inquired_property_id: 'p-1' }),
+          row('won', { is_favorite: true }),
+          row('review', { status: 'pending_review', is_favorite: true }),
+          row('review-hot', { status: 'pending_review', lead_temp: 'HOT' }),
+          row('gone', { is_archived: true, is_favorite: true }),
+        ],
+        new Set(['won', 'review', 'gone'])
+      )
+    ).toEqual({
+      active: 4,
+      pending_review: 2,
+      favorites: 2,
+      transacted: 1,
+      market_active: 2,
+      archived: 1,
+    });
   });
 });

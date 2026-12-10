@@ -71,8 +71,13 @@ import {
   EMPTY_FILTERS,
   filtersKey,
   isNarrowed,
+  NARROWED_TALLY_CAP,
+  narrowedSegmentCounts,
+  SEGMENT_TALLY_COLUMNS,
   segmentChipCount,
   sortColumn,
+  type SegmentCounts,
+  type SegmentTallyRow,
   type ContactFilters,
 } from '@/lib/contact-filters';
 import { interestChipLabel, type InterestFilter } from '@/lib/contact-interest';
@@ -152,6 +157,10 @@ export interface ContactsPage {
    *  first page's own request. Null on an unnarrowed list, whose
    *  numbers are the account-wide segment counts, and on later pages. */
   total: number | null;
+  /** The narrowed list's size in every segment, so each pill can carry
+   *  its own number. Null on an unnarrowed list, on later pages, and
+   *  when the narrowed set is too large to tally (NARROWED_TALLY_CAP). */
+  segmentTotals: SegmentCounts | null;
 }
 
 type ContactListRow = Contact & {
@@ -167,6 +176,7 @@ const EMPTY_PAGE: ContactsPage = {
   propertyTitles: {},
   interestMatches: {},
   total: 0,
+  segmentTotals: null,
 };
 
 /** Ceiling on the contact ids an interest filter feeds into `.in()` —
@@ -303,98 +313,49 @@ function paramNumber(value: string | string[] | undefined): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-async function fetchContacts(
-  accountId: string,
-  search: string,
-  segment: SegmentKey,
-  interest: InterestFilter | null,
-  filters: ContactFilters,
-  offset: number
-): Promise<ContactsPage> {
-  const q = search.trim();
-  const order = sortColumn(filters.sort);
-  const counted =
-    offset === 0 &&
-    isNarrowed({
-      search: q,
-      interest: Boolean(interest),
-      filterCount: activeFilterCount(filters),
-    });
-  const rpcOptions = counted ? ({ count: 'exact' } as const) : undefined;
-  // Web parity, in one request: contacts_listable returns the account's
-  // contacts less chain-only attributions, merge losers and the team's
-  // own numbers — the rule the segment counts use — and each row's tag
-  // names ride along as an embed. The tag filter is a join inside
-  // contacts_listable_tagged: a popular tag holds more contacts than an
-  // id list can travel in a URL. A set-returning function is projected
-  // to the selected columns before it is ordered, so every sort column
-  // has to be in CONTACT_LIST_COLUMNS.
-  let query = (
-    filters.tagId
-      ? supabase.rpc(
-          'contacts_listable_tagged',
-          { p_account_id: accountId, p_tag_id: filters.tagId },
-          rpcOptions
-        )
-      : supabase.rpc(
-          'contacts_listable',
-          { p_account_id: accountId },
-          rpcOptions
-        )
-  )
-    .select(CONTACT_LIST_COLUMNS + ', contact_tags(tag:tags(name))')
-    .eq('is_archived', segment === 'archived')
-    .order(order.column, { ascending: order.ascending, nullsFirst: false })
-    .order('id', { ascending: true })
-    .range(offset, offset + CONTACTS_PAGE_SIZE - 1);
+/** The filters that narrow the list past its segment, resolved to
+ *  plain PostgREST terms so the list and the per-segment tally apply
+ *  exactly the same ones. */
+type Narrowing = {
+  classification: string | null;
+  maxBudget: number | null;
+  anyOf: string[];
+  contactIds: string[] | null;
+  interestMatches: Record<string, string>;
+};
 
-  if (filters.classification)
-    query = query.eq('classification', filters.classification);
+/** Null when the narrowing can match nobody. */
+async function resolveNarrowing(
+  q: string,
+  interest: InterestFilter | null,
+  filters: ContactFilters
+): Promise<Narrowing | null> {
+  const narrowing: Narrowing = {
+    classification: filters.classification,
+    maxBudget: filters.maxBudget,
+    anyOf: [],
+    contactIds: null,
+    interestMatches: {},
+  };
   // A min budget admits the no-budget-set contacts; a max budget cannot,
   // since there is no ceiling to compare. Web does the same.
   if (filters.minBudget !== null)
-    query = query.or(`max_budget.gte.${filters.minBudget},no_budget.eq.true`);
-  if (filters.maxBudget !== null)
-    query = query.lte('max_budget', filters.maxBudget);
+    narrowing.anyOf.push(
+      `max_budget.gte.${filters.minBudget},no_budget.eq.true`
+    );
   if (filters.areas.length > 0) {
     // Every spelling of every selected area group, against both the
     // explicit and the profile-extracted area columns — web parity.
     const variants = areaFilterVariants(filters.areas, await areaOptions());
-    if (variants.length === 0) return EMPTY_PAGE;
-    query = query.or(areaOverlapFilter(AREA_FILTER_COLUMNS, variants));
+    if (variants.length === 0) return null;
+    narrowing.anyOf.push(areaOverlapFilter(AREA_FILTER_COLUMNS, variants));
   }
 
-  if (segment === 'active' || segment === 'pending_review') {
-    query = query.eq('status', segment);
-  } else if (segment === 'favorites') {
-    // Unscoped by status, matching the web tab — a starred contact in
-    // pending_review is the main thing this segment exists to hold.
-    query = query.eq('is_favorite', true);
-  } else if (segment !== 'archived') {
-    query = query.eq('status', 'active');
-    if (segment === 'transacted') {
-      const { data: wonDeals } = await supabase
-        .from('deals')
-        .select('contact_id')
-        .eq('status', 'won');
-      const ids = Array.from(
-        new Set((wonDeals ?? []).map((d) => d.contact_id).filter(Boolean))
-      );
-      if (ids.length === 0) return EMPTY_PAGE;
-      query = query.in('id', ids);
-    } else if (segment === 'market_active') {
-      query = query.or(
-        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
-      );
-    }
-  }
-
-  let interestMatches: Record<string, string> = {};
   if (interest) {
     const scope = await resolveInterest(interest);
-    if (scope.contactIds.length === 0) return EMPTY_PAGE;
-    interestMatches = scope.matches;
-    query = query.in('id', scope.contactIds);
+    if (scope.contactIds.length === 0) return null;
+    narrowing.interestMatches = scope.matches;
+    narrowing.contactIds = scope.contactIds;
   }
 
   if (q) {
@@ -440,8 +401,126 @@ async function fetchContacts(
     if (matchedIds.length > 0) {
       orParts.push(`id.in.(${matchedIds.join(',')})`);
     }
-    if (orParts.length === 0) return EMPTY_PAGE;
-    query = query.or(orParts.join(','));
+    if (orParts.length === 0) return null;
+    narrowing.anyOf.push(orParts.join(','));
+  }
+  return narrowing;
+}
+
+/** Web parity, in one request: contacts_listable returns the account's
+ *  contacts less chain-only attributions, merge losers and the team's
+ *  own numbers — the rule the segment counts use. The tag filter is a
+ *  join inside contacts_listable_tagged: a popular tag holds more
+ *  contacts than an id list can travel in a URL. */
+function narrowedContacts(
+  accountId: string,
+  tagId: string | null,
+  narrowing: Narrowing,
+  counted: boolean
+) {
+  const options = counted ? ({ count: 'exact' } as const) : undefined;
+  let query = tagId
+    ? supabase.rpc(
+        'contacts_listable_tagged',
+        { p_account_id: accountId, p_tag_id: tagId },
+        options
+      )
+    : supabase.rpc('contacts_listable', { p_account_id: accountId }, options);
+  if (narrowing.classification)
+    query = query.eq('classification', narrowing.classification);
+  if (narrowing.maxBudget !== null)
+    query = query.lte('max_budget', narrowing.maxBudget);
+  for (const filter of narrowing.anyOf) query = query.or(filter);
+  if (narrowing.contactIds) query = query.in('id', narrowing.contactIds);
+  return query;
+}
+
+async function wonContactIds(): Promise<string[]> {
+  const { data } = await supabase
+    .from('deals')
+    .select('contact_id')
+    .eq('status', 'won');
+  return Array.from(
+    new Set(
+      (data ?? [])
+        .map((d: { contact_id: string | null }) => d.contact_id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+}
+
+/** The narrowed list's size in every segment, from one bounded read of
+ *  the six columns the segment rules look at. Null past the cap, where
+ *  only the open segment's own count is shown. */
+async function fetchNarrowedSegmentTotals(
+  accountId: string,
+  tagId: string | null,
+  narrowing: Narrowing
+): Promise<SegmentCounts | null> {
+  const [rowsResult, won] = await Promise.all([
+    narrowedContacts(accountId, tagId, narrowing, false)
+      .select(SEGMENT_TALLY_COLUMNS)
+      .range(0, NARROWED_TALLY_CAP),
+    wonContactIds(),
+  ]);
+  if (rowsResult.error) return null;
+  const rows = (rowsResult.data ?? []) as unknown as SegmentTallyRow[];
+  if (rows.length > NARROWED_TALLY_CAP) return null;
+  return narrowedSegmentCounts(rows, new Set(won));
+}
+
+async function fetchContacts(
+  accountId: string,
+  search: string,
+  segment: SegmentKey,
+  interest: InterestFilter | null,
+  filters: ContactFilters,
+  offset: number
+): Promise<ContactsPage> {
+  const q = search.trim();
+  const order = sortColumn(filters.sort);
+  const counted =
+    offset === 0 &&
+    isNarrowed({
+      search: q,
+      interest: Boolean(interest),
+      filterCount: activeFilterCount(filters),
+    });
+  const narrowing = await resolveNarrowing(q, interest, filters);
+  if (!narrowing) return EMPTY_PAGE;
+  const { interestMatches } = narrowing;
+  const segmentTotals = counted
+    ? fetchNarrowedSegmentTotals(accountId, filters.tagId, narrowing)
+    : Promise.resolve(null);
+
+  // Each row's tag names ride along as an embed. A set-returning
+  // function is projected to the selected columns before it is ordered,
+  // so every sort column has to be in CONTACT_LIST_COLUMNS.
+  let query = narrowedContacts(accountId, filters.tagId, narrowing, counted)
+    .select(CONTACT_LIST_COLUMNS + ', contact_tags(tag:tags(name))')
+    .eq('is_archived', segment === 'archived')
+    .order(order.column, { ascending: order.ascending, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(offset, offset + CONTACTS_PAGE_SIZE - 1);
+
+  if (segment === 'active' || segment === 'pending_review') {
+    query = query.eq('status', segment);
+  } else if (segment === 'favorites') {
+    // Unscoped by status, matching the web tab — a starred contact in
+    // pending_review is the main thing this segment exists to hold.
+    query = query.eq('is_favorite', true);
+  } else if (segment !== 'archived') {
+    query = query.eq('status', 'active');
+    if (segment === 'transacted') {
+      const ids = await wonContactIds();
+      if (ids.length === 0)
+        return { ...EMPTY_PAGE, segmentTotals: await segmentTotals };
+      query = query.in('id', ids);
+    } else if (segment === 'market_active') {
+      query = query.or(
+        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
+      );
+    }
   }
 
   const { data, error, count } = await query;
@@ -497,6 +576,7 @@ async function fetchContacts(
     propertyTitles,
     interestMatches,
     total: counted ? (count ?? null) : null,
+    segmentTotals: await segmentTotals,
   };
 }
 
@@ -709,11 +789,11 @@ export default function ContactsScreen() {
   }
 
   // Segment counts are account-wide. Under a search or any narrowing
-  // filter they would contradict the list right below them, so the
-  // open segment shows how many contacts the narrowed list holds and
-  // the others show none. The search term is the debounced one, and
-  // the total is dropped while a changed query is still loading, so
-  // the number always belongs to the list on screen.
+  // filter they would contradict the list right below them, so every
+  // pill shows how many contacts the narrowed list holds in its own
+  // segment. The search term is the debounced one, and the numbers are
+  // dropped while a changed query is still loading, so they always
+  // belong to the list on screen.
   const narrowed = isNarrowed({
     search: debounced,
     interest: Boolean(interest),
@@ -722,9 +802,11 @@ export default function ContactsScreen() {
   const segmentChips = SEGMENTS.map((seg) => {
     const n = segmentChipCount({
       narrowed,
-      open: segment === seg.key,
       accountCount: counts.data?.[seg.key],
-      resultCount: isPlaceholderData ? null : data?.total,
+      resultCount: isPlaceholderData
+        ? null
+        : (data?.segmentTotals?.[seg.key] ??
+          (segment === seg.key ? data?.total : null)),
     });
     return (
       <FilterChip
@@ -1086,6 +1168,7 @@ function mergeContactPages(pages: readonly ContactsPage[]): ContactsPage {
       ...pages.map((page) => page.interestMatches)
     ),
     total: pages[0]?.total ?? null,
+    segmentTotals: pages[0]?.segmentTotals ?? null,
   };
 }
 
