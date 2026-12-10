@@ -747,6 +747,8 @@ async function draftPhotosInFlightElsewhere(
   }
 }
 
+const draftPhotoWaitGaveUp = new Map<string, number>();
+
 async function findSettledPropertyDraftSession(
   contactId: string,
   messageType: string,
@@ -760,9 +762,20 @@ async function findSettledPropertyDraftSession(
   if (!found.data || messageType === 'image') return found;
 
   const { id: sessionId, account_id: accountId } = found.data;
+  const gaveUpUntil = draftPhotoWaitGaveUp.get(sessionId) ?? 0;
+  if (gaveUpUntil > Date.now()) return found;
+  draftPhotoWaitGaveUp.delete(sessionId);
+
   const waitedHere = pendingDraftPhotos(sessionId) > 0;
   if (waitedHere) {
     await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);
+    if (pendingDraftPhotos(sessionId) > 0) {
+      draftPhotoWaitGaveUp.set(
+        sessionId,
+        Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS
+      );
+      return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
+    }
   }
 
   let waitedElsewhere = false;

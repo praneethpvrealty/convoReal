@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   defer: vi.fn(),
   findSession: vi.fn(),
   leaseLive: vi.fn(),
+  photosUploading: vi.fn(),
   deliver: vi.fn(),
   configRow: { access_token: 'enc-token' } as { access_token: string } | null,
   contactRow: { phone: '919900000000' } as { phone: string } | null,
@@ -53,6 +54,9 @@ vi.mock('@/lib/system-settings', () => ({
 }));
 vi.mock('@/lib/ai/qualification-lease', () => ({
   isConversationLeaseLive: mocks.leaseLive,
+}));
+vi.mock('@/lib/ai/draft-photo-markers', () => ({
+  countDraftPhotosUploading: mocks.photosUploading,
 }));
 vi.mock('@/lib/ai/chatbot-engine', () => ({
   deliverPropertyDraftPreview: mocks.deliver,
@@ -104,6 +108,7 @@ beforeEach(() => {
   mocks.listStale.mockResolvedValue([due]);
   mocks.claim.mockResolvedValue(true);
   mocks.leaseLive.mockResolvedValue(false);
+  mocks.photosUploading.mockResolvedValue(0);
   mocks.deliver.mockResolvedValue(undefined);
   mocks.defer.mockResolvedValue(undefined);
 });
@@ -141,6 +146,28 @@ describe('[INB-058] overdue draft cards are sent after a worker restart', () => 
 
     expect(summary.waiting).toBe(1);
     expect(mocks.claim).not.toHaveBeenCalled();
+    expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+
+  it('[INB-059] waits while a photo for the draft is still uploading', async () => {
+    mocks.findSession.mockResolvedValue({
+      data: session('2026-12-09T12:49:50.000Z'),
+      error: null,
+    });
+    mocks.photosUploading.mockResolvedValue(2);
+    mocks.listStale.mockResolvedValue([
+      { ...due, saved_at: '2026-12-09T12:58:00.000Z' },
+    ]);
+
+    const summary = await sendOverdueDraftPreviews(NOW);
+
+    expect(summary.waiting).toBe(1);
+    expect(mocks.photosUploading).toHaveBeenCalledWith(
+      expect.anything(),
+      due.session_id,
+      due.account_id,
+      NOW
+    );
     expect(mocks.deliver).not.toHaveBeenCalled();
   });
 
