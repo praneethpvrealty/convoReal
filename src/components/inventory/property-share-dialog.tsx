@@ -1228,6 +1228,12 @@ export function PropertyShareDialog({
 
   const addListingBuyersToSelection = useCallback(
     (ids: string[], applied: { listings: number; failed: number }) => {
+      if (!matchFeedbackQuery.isSuccess) {
+        toast.error(
+          'Could not check who was marked Not a fit for this listing. Try again in a moment.'
+        );
+        return;
+      }
       const loaded = new Set(
         contacts.filter((c) => hasPhone(c)).map((c) => c.id)
       );
@@ -1251,7 +1257,12 @@ export function PropertyShareDialog({
         ids: [...(earlier?.ids ?? []), ...fresh],
       }));
     },
-    [contacts, matchFeedbackQuery.data, selectedContactIds]
+    [
+      contacts,
+      matchFeedbackQuery.isSuccess,
+      matchFeedbackQuery.data,
+      selectedContactIds,
+    ]
   );
 
   const undoAppliedListingBuyers = useCallback(() => {

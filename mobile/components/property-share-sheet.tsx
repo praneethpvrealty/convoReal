@@ -212,16 +212,23 @@ export function PropertyShareSheet({
   // Every buyer the chosen listings suggest is selected, including one
   // this listing suggests too; the picker shows that one once, above.
   // A buyer ruled out for this listing stays out whichever listing
-  // suggests them.
+  // suggests them, so nobody is added until this listing's own marks
+  // have loaded.
+  const ownMatchesLoaded = matchesQuery.isSuccess;
   const otherBuyers = useMemo(
     () =>
-      buyerListings.length === 0
+      buyerListings.length === 0 || !ownMatchesLoaded
         ? []
         : mergeListingSuggestions(
             otherBuyersQuery.data?.lists ?? [],
             (matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)
           ),
-    [buyerListings.length, otherBuyersQuery.data, matchesQuery.data]
+    [
+      buyerListings.length,
+      ownMatchesLoaded,
+      otherBuyersQuery.data,
+      matchesQuery.data,
+    ]
   );
   const extraSuggested = useMemo(
     () => ({
@@ -1308,6 +1315,9 @@ export function PropertyShareSheet({
           onConfirm={(listings) => {
             setBuyerListings(listings);
             setChoosingListings(false);
+            // A listing that failed to load is asked for again rather
+            // than served from the cached partial answer.
+            if (otherBuyersFailed > 0) void otherBuyersQuery.refetch();
           }}
           excludePropertyId={property.id}
           initialSelected={buyerListings}

@@ -135,6 +135,7 @@ export function ContactPickerSheet({
     if (!visible) {
       setSearch('');
       setPicked([]);
+      untickedIds.current = new Set();
     }
   }, [visible]);
 
@@ -142,7 +143,7 @@ export function ContactPickerSheet({
   // when the ranking changes, picks it no longer offers are dropped, so
   // the confirm count never carries contacts the list stopped showing.
   const offeredIds = useRef<Set<string>>(new Set());
-  const autoTickedIds = useRef<Set<string>>(new Set());
+  const untickedIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     const extraRows = extraSuggested?.rows ?? [];
     const next = new Set(
@@ -150,14 +151,12 @@ export function ContactPickerSheet({
     );
     const previous = offeredIds.current;
     offeredIds.current = next;
-    // A row is ticked once, when it first appears: a later re-rank
-    // never restores a buyer the agent unticked.
-    const alreadyTicked = autoTickedIds.current;
-    autoTickedIds.current = new Set(extraRows.map((row) => row.contact.id));
+    // A buyer the agent unticked is never ticked again by a re-rank,
+    // however often the ranking drops and offers them.
     const added = extraSuggested?.autoSelect
       ? extraRows
           .map((row) => row.contact)
-          .filter((c) => !alreadyTicked.has(c.id))
+          .filter((c) => !untickedIds.current.has(c.id))
       : [];
     setPicked((prev) => {
       const kept = prev.filter((c) => !previous.has(c.id) || next.has(c.id));
@@ -170,6 +169,11 @@ export function ContactPickerSheet({
 
   function togglePicked(contact: Contact) {
     haptic.tap();
+    if (picked.some((p) => p.id === contact.id)) {
+      untickedIds.current.add(contact.id);
+    } else {
+      untickedIds.current.delete(contact.id);
+    }
     setPicked((prev) => {
       if (prev.some((p) => p.id === contact.id)) {
         return prev.filter((p) => p.id !== contact.id);
@@ -276,6 +280,10 @@ export function ContactPickerSheet({
   function toggleAllSuggested() {
     haptic.tap();
     const ids = new Set(suggestions.map((s) => s.contact.id));
+    for (const id of ids) {
+      if (allSuggestedPicked) untickedIds.current.add(id);
+      else untickedIds.current.delete(id);
+    }
     setPicked((prev) => {
       if (allSuggestedPicked) return prev.filter((p) => !ids.has(p.id));
       const have = new Set(prev.map((p) => p.id));
