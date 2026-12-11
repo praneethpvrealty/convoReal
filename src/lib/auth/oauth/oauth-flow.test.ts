@@ -484,6 +484,43 @@ describe('[MCP-003] token endpoint', () => {
     ).rejects.toThrow();
   });
 
+  it('still revokes on a rotated refresh token that returns days later', async () => {
+    const { client, tokens } = await connect();
+    const refresh = (value: string) =>
+      postToken({
+        grant_type: 'refresh_token',
+        client_id: client.client_id,
+        refresh_token: value,
+      });
+
+    const second = await (await refresh(tokens.refresh_token)).json();
+    db.tables.oauth_tokens[0].rotated_at = new Date(
+      Date.now() - 2 * 24 * 60 * 60 * 1000
+    ).toISOString();
+    const third = await (await refresh(second.refresh_token)).json();
+    expect(db.tables.oauth_tokens).toHaveLength(3);
+
+    expect((await refresh(tokens.refresh_token)).status).toBe(400);
+    await expect(resolveOAuthAccessToken(third.access_token)).rejects.toThrow();
+  });
+
+  it('drops a rotated pair only once its refresh token has expired', async () => {
+    const { client, tokens } = await connect();
+    const refresh = (value: string) =>
+      postToken({
+        grant_type: 'refresh_token',
+        client_id: client.client_id,
+        refresh_token: value,
+      });
+
+    const second = await (await refresh(tokens.refresh_token)).json();
+    db.tables.oauth_tokens[0].refresh_expires_at = new Date(
+      Date.now() - 1000
+    ).toISOString();
+    await refresh(second.refresh_token);
+    expect(db.tables.oauth_tokens).toHaveLength(2);
+  });
+
   it('revokes on request, and only for the client that owns the token', async () => {
     const { client, tokens } = await connect();
     const other = await registerClient();

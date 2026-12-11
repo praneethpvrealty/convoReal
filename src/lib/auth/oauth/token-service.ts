@@ -255,7 +255,7 @@ export async function refreshTokens(
     .from('oauth_tokens')
     .delete()
     .eq('grant_id', grant.id)
-    .lt('rotated_at', new Date(now - 24 * 60 * 60 * 1000).toISOString());
+    .lt('refresh_expires_at', new Date(now).toISOString());
   if (pruneError) console.error('[oauth] token prune failed:', pruneError);
 
   return issueTokenPair(db, grant);
