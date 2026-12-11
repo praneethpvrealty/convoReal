@@ -7043,6 +7043,12 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
       webSource('components/inventory/property-share-dialog.tsx')
     ).toContain('onSelect={addListingBuyersToSelection}');
   });
+
+  it("drops the previous listings' buyers while a changed set of listings loads", () => {
+    expect(mobileSheet).toContain(
+      'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
+    );
+  });
 });
 
 describe('the deal card messages the contact for its stage on both surfaces', () => {

@@ -196,7 +196,10 @@ export function PropertyShareSheet({
     queryKey: ['listing-buyer-suggestions', buyerListingIds, criteriaParam],
     enabled: visible && buyerListingIds.length > 0,
     staleTime: 60_000,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      String(previousQuery?.queryKey[1]) === String(buyerListingIds)
+        ? previous
+        : undefined,
     queryFn: async () => {
       const settled = await Promise.allSettled(
         buyerListingIds.map((id) => fetchRankedMatches(id, criteriaParam))
