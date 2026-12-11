@@ -1703,8 +1703,8 @@ function matchContactsSingleProfile(
           (namedAreaKeepsType ||
             projectMatch ||
             ((!useType || !hasTypePrefs) && locationVerdict === 'match'))) ||
-        (!useType &&
-          !useArea &&
+        (!useArea &&
+          (!useType || !hasTypePrefs) &&
           (fits(budgetVerdict) || fits(sizeVerdict) || fits(bhkVerdict)))
       : projectMatch ||
         namedAreaKeepsType ||

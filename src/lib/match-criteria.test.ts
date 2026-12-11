@@ -197,4 +197,30 @@ describe('[PRP-086] the engine ranks on the selected criteria only', () => {
       getMatchingContacts(office, [yieldBuyer], undefined, ['area'])
     ).toHaveLength(0);
   });
+
+  it('never drops a buyer with no type on file when Area is unselected', () => {
+    const noType = buyer('no-type', {
+      areas_of_interest: ['HSR Layout'],
+      min_budget: 8000000,
+      max_budget: 12000000,
+    });
+    const elsewhere = buyer('no-type-elsewhere', {
+      areas_of_interest: ['Devanahalli'],
+      min_budget: 8000000,
+      max_budget: 12000000,
+    });
+    expect(
+      getMatchingContacts(plot, [noType, elsewhere]).map((r) => r.contact.id)
+    ).toEqual(['no-type']);
+    expect(
+      getMatchingContacts(plot, [noType, elsewhere], undefined, [
+        'type',
+        'budget',
+        'size',
+        'bhk',
+      ])
+        .map((r) => r.contact.id)
+        .sort()
+    ).toEqual(['no-type', 'no-type-elsewhere']);
+  });
 });
