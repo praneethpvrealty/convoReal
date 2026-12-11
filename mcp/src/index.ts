@@ -8,23 +8,20 @@
 // live in the Next.js app, so what this server reports and what the
 // dashboard shows cannot drift apart.
 //
-// stdio transport, deliberately. A hosted remote server would need
-// OAuth 2.1 with dynamic client registration; running locally against
-// a per-account API key gets the same tools in front of a user today
-// without that. Logging goes to stderr — stdout is the protocol
-// channel and anything written there corrupts the session.
+// This entry point is the stdio transport, run locally against a
+// per-account API key. The hosted transport is http.ts, which the web
+// app serves at /api/mcp behind OAuth. Logging goes to stderr — stdout
+// is the protocol channel and anything written there corrupts the
+// session.
 // ============================================================
 
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
-import { ConvoRealClient } from './client.js';
-import { registerContactTools } from './tools/contacts.js';
-import { registerPortfolioTools } from './tools/portfolio.js';
-import { registerPropertyTools } from './tools/properties.js';
-import { registerWorkspaceTools } from './tools/workspace.js';
+import { ConvoRealClient } from './client.ts';
+import { createServer, VERSION } from './server.ts';
 
-const VERSION = '0.1.0';
+export { createServer } from './server.ts';
+
 const DEFAULT_BASE_URL = 'https://www.convoreal.com';
 const KEY_PREFIX = 'cvr_sk_';
 
@@ -68,20 +65,6 @@ export function resolveConfig(env: NodeJS.ProcessEnv): ResolvedConfig {
   }
 
   return { baseUrl, apiKey };
-}
-
-export function createServer(client: ConvoRealClient): McpServer {
-  const server = new McpServer({
-    name: 'convoreal-mcp-server',
-    version: VERSION,
-  });
-
-  registerPropertyTools(server, client);
-  registerContactTools(server, client);
-  registerWorkspaceTools(server, client);
-  registerPortfolioTools(server, client);
-
-  return server;
 }
 
 async function main(): Promise<void> {

@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 
-import { ResponseFormat } from './format.js';
+import { ResponseFormat } from './format.ts';
 
 export const responseFormatField = z
   .enum([ResponseFormat.MARKDOWN, ResponseFormat.JSON])

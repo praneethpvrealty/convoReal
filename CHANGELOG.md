@@ -26,6 +26,17 @@ than a written entry. Newest first.
   their budget. **Add buyers from other listings** selects every buyer
   suggested for up to 10 other listings in one step, and mobile gains
   **Select all** on the suggested buyers.
+- **Connect ConvoReal to Claude without a key.** An owner or admin can add
+  ConvoReal as a custom connector in Claude by pasting
+  `https://www.convoreal.com/api/mcp`, signing in, and choosing what the app
+  may do. It gets the same sixteen tools as the local MCP server (inventory,
+  contacts, both directions of matching, Match Radar, deals, agenda, Portfolio)
+  and can add contacts, notes and to-dos only if that was left switched on. It
+  cannot send WhatsApp messages, touch billing or members, or delete anything.
+  Connected apps are listed under **Settings → API keys**, where any of them
+  can be disconnected; a connection also stops working when the member who
+  approved it is no longer an owner or admin. Agency plan, as for API keys.
+  **Migration required:** `20261211064744_oauth_connector.sql`.
 
 #### 10 December 2026
 

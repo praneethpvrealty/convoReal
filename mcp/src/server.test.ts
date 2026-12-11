@@ -11,10 +11,10 @@ import { AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
-import { ConvoRealClient } from './client.js';
-import { createServer, resolveConfig } from './index.js';
-import { formatMoney } from './format.js';
-import { describeStatus } from './errors.js';
+import { ConvoRealClient } from './client.ts';
+import { createServer, resolveConfig } from './index.ts';
+import { formatMoney } from './format.ts';
+import { describeStatus } from './errors.ts';
 
 interface Handled {
   path: string;

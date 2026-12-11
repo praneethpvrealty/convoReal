@@ -576,6 +576,25 @@ contact_id)`.
   per Asia/Kolkata day, key label, model and feature for up to 90 days
   (service role only).
 
+### Group L: Connected apps (migration 20261211064744)
+
+OAuth for the hosted MCP connector at `/api/mcp` (`src/lib/auth/oauth/`).
+Every secret is stored as a SHA-256 digest. All four tables have RLS on and
+are written only by the service role.
+
+- `oauth_clients`: apps registered through dynamic client registration
+  (`client_name`, `redirect_uris`, `token_endpoint_auth_method`,
+  `client_secret_hash`). Platform-level: **no `account_id`**, no policies.
+- `oauth_grants`: one row per app an owner or admin connected to a workspace
+  (`account_id`, `user_id`, `client_id`, `scopes`, `last_used_at`,
+  `revoked_at`). Revoking the row kills every token under it. Owners and
+  admins can read their account's rows.
+- `oauth_authorization_codes`: single-use, five-minute codes bound to a PKCE
+  challenge; `grant_id` records the connection a code created so a replay can
+  revoke it. No policies.
+- `oauth_tokens`: access and refresh token pairs under a grant. A refresh
+  stamps `rotated_at` on the old row and inserts a new one. No policies.
+
 ---
 
 ## 3. Database Indexes Strategy
