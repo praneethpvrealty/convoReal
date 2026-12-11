@@ -177,4 +177,24 @@ describe('[PRP-086] the engine ranks on the selected criteria only', () => {
     const [byArea] = getMatchingContacts(inProject, [fan], undefined, ['area']);
     expect(byArea.details.location).toBe('match');
   });
+
+  it('does not read an ROI fit or an any-area brief as an area fit', () => {
+    const office: Property = {
+      ...plot,
+      type: 'Commercial Office Space',
+      rental_income: 100000,
+      floor_tenancies: [],
+    };
+    const yieldBuyer = buyer('yield', {
+      pref_property_categories: ['commercial'],
+      areas_of_interest: ['Devanahalli'],
+      min_roi: 5,
+    });
+    const [full] = getMatchingContacts(office, [yieldBuyer]);
+    expect(full.details.location).toBe('unknown');
+    expect(full.details.location_waived).toBe(true);
+    expect(
+      getMatchingContacts(office, [yieldBuyer], undefined, ['area'])
+    ).toHaveLength(0);
+  });
 });

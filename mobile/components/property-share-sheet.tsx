@@ -211,12 +211,17 @@ export function PropertyShareSheet({
   });
   // Every buyer the chosen listings suggest is selected, including one
   // this listing suggests too; the picker shows that one once, above.
+  // A buyer ruled out for this listing stays out whichever listing
+  // suggests them.
   const otherBuyers = useMemo(
     () =>
       buyerListings.length === 0
         ? []
-        : mergeListingSuggestions(otherBuyersQuery.data?.lists ?? []),
-    [buyerListings.length, otherBuyersQuery.data]
+        : mergeListingSuggestions(
+            otherBuyersQuery.data?.lists ?? [],
+            (matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)
+          ),
+    [buyerListings.length, otherBuyersQuery.data, matchesQuery.data]
   );
   const extraSuggested = useMemo(
     () => ({

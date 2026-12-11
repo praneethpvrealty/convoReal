@@ -7010,9 +7010,13 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
   const webPicker = webSource('components/inventory/listing-buyers-picker.tsx');
 
   it("merges the chosen listings' server rankings through the shared rule on both surfaces", () => {
+    expect(mobileSheet).toContain('mergeListingSuggestions(');
     expect(mobileSheet).toContain(
-      'mergeListingSuggestions(otherBuyersQuery.data?.lists ?? [])'
+      '(matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)'
     );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('(id) => loaded.has(id) && !ruledOut.has(id)');
     expect(mobileSheet).toContain('fetchRankedMatches(id, criteriaParam)');
     expect(webPicker).toContain('mergeListingSuggestions(lists)');
     expect(webPicker).toContain('`/api/properties/${id}/matches${criteria');

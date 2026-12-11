@@ -1231,15 +1231,27 @@ export function PropertyShareDialog({
       const loaded = new Set(
         contacts.filter((c) => hasPhone(c)).map((c) => c.id)
       );
-      const reachable = ids.filter((id) => loaded.has(id));
+      // A buyer ruled out for this listing stays out whichever listing
+      // suggests them.
+      const ruledOut = new Set(
+        (matchFeedbackQuery.data?.marks ?? []).map((mark) => mark.contactId)
+      );
+      const reachable = ids.filter((id) => loaded.has(id) && !ruledOut.has(id));
       if (reachable.length === 0) {
         toast.error('None of those buyers can be messaged on WhatsApp');
         return;
       }
-      setSelectedContactIds((prev) => [...new Set([...prev, ...reachable])]);
-      setAppliedListingBuyers({ ...applied, ids: reachable });
+      // Undo removes this batch and any earlier one still on the banner,
+      // never a buyer the agent had ticked already.
+      const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
+      setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);
+      setAppliedListingBuyers((earlier) => ({
+        listings: applied.listings + (earlier?.listings ?? 0),
+        failed: applied.failed + (earlier?.failed ?? 0),
+        ids: [...(earlier?.ids ?? []), ...fresh],
+      }));
     },
-    [contacts]
+    [contacts, matchFeedbackQuery.data, selectedContactIds]
   );
 
   const undoAppliedListingBuyers = useCallback(() => {
