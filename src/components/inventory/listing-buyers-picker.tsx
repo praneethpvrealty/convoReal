@@ -57,6 +57,10 @@ export function ListingBuyersPicker({
   const [picked, setPicked] = useState<string[]>([]);
   const [applying, setApplying] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const onSelectRef = useRef(onSelect);
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +72,11 @@ export function ListingBuyersPicker({
   }, [open]);
 
   const term = query.trim();
-  const { data: listings, isLoading } = useQuery({
+  const {
+    data: listings,
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ['listing-buyers-picker', accountId, excludePropertyId, term],
     enabled: open && !!accountId,
     staleTime: 60_000,
@@ -133,7 +141,7 @@ export function ListingBuyersPicker({
         );
         return;
       }
-      onSelect(ids, { listings: lists.length, failed });
+      onSelectRef.current(ids, { listings: lists.length, failed });
       setPicked([]);
       setOpen(false);
     } finally {
@@ -180,6 +188,11 @@ export function ListingBuyersPicker({
                 <Loader2 className="text-primary size-3.5 animate-spin" />
                 Loading listings…
               </div>
+            ) : isError ? (
+              <p className="px-3 py-3 text-xs text-rose-400">
+                Couldn&apos;t load your listings. Check your connection and try
+                again.
+              </p>
             ) : (listings ?? []).length === 0 ? (
               <p className="px-3 py-3 text-xs text-slate-500">
                 {term

@@ -7050,6 +7050,11 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
       'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
     );
     expect(mobileSheet).toContain('{matchesQuery.isError ? (');
+    expect(webPicker).toContain(') : isError ? (');
+    expect(webPicker).toContain('onSelectRef.current(ids, {');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'if (fromSearch || !offeredIds.current.has(contact.id)) {'
+    );
     expect(
       webSource('components/inventory/property-share-dialog.tsx')
     ).toContain('`Those buyers are already selected.${failedNote}`');

@@ -186,7 +186,7 @@ export function ContactPickerSheet({
     });
   }, [suggested, extraSuggested, maxSelections]);
 
-  function togglePicked(contact: Contact) {
+  function togglePicked(contact: Contact, fromSearch = false) {
     haptic.tap();
     if (picked.some((p) => p.id === contact.id)) {
       untickedIds.current.add(contact.id);
@@ -195,7 +195,7 @@ export function ContactPickerSheet({
     } else {
       untickedIds.current.delete(contact.id);
       tickedIds.current.add(contact.id);
-      if (!offeredIds.current.has(contact.id)) {
+      if (fromSearch || !offeredIds.current.has(contact.id)) {
         searchedIds.current.add(contact.id);
       }
     }
@@ -372,7 +372,8 @@ export function ContactPickerSheet({
   function renderRow(
     c: Contact,
     tags: string[],
-    match?: Omit<SuggestedRecipient, 'contact'>
+    match?: Omit<SuggestedRecipient, 'contact'>,
+    fromSearch = false
   ) {
     const isPicked = picked.some((p) => p.id === c.id);
     return (
@@ -381,7 +382,7 @@ export function ContactPickerSheet({
         disabled={multiSelect && !isPicked && picked.length >= maxSelections}
         onPress={() => {
           if (multiSelect) {
-            togglePicked(c);
+            togglePicked(c, fromSearch);
             return;
           }
           haptic.tap();
@@ -681,7 +682,9 @@ export function ContactPickerSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={{ gap: spacing.sm }}>
-                    {results.map((c) => renderRow(c, tagsById[c.id] ?? []))}
+                    {results.map((c) =>
+                      renderRow(c, tagsById[c.id] ?? [], undefined, true)
+                    )}
                   </View>
                 </ScrollView>
               )}
