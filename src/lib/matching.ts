@@ -1688,18 +1688,20 @@ function matchContactsSingleProfile(
       }
     }
 
+    // BHK is soft in the full ranking; once the agent has narrowed the
+    // criteria and kept it, it must fit like the others.
+    if (narrowed && bhkVerdict === 'mismatch') continue;
+
     // ── Inclusion rule ────────────────────────────────────────────
     // Budget alone never qualifies: require a type match, or — when the
     // contact has no type preference at all — a location or explicit-ROI match.
     // With criteria narrowed, a contact qualifies on a real fit with one
     // the agent kept: an ignored criterion neither excludes nor admits.
     const qualifies = narrowed
-      ? projectMatch ||
-        requiresTenanted ||
-        roiVerdict === 'match' ||
-        (useType && fits(typeVerdict)) ||
+      ? (useType && fits(typeVerdict)) ||
         (useArea &&
           (namedAreaKeepsType ||
+            projectMatch ||
             ((!useType || !hasTypePrefs) &&
               (locationVerdict === 'match' || locationWaived)))) ||
         (!useType &&
@@ -1721,7 +1723,7 @@ function matchContactsSingleProfile(
 
     // A named-project hit is the highest-intent signal — score it above a
     // generic locality match so these land at the top of the list.
-    if (projectMatch) score += 40;
+    if (projectMatch && useArea) score += 40;
 
     if (locationVerdict === 'match') score += 30;
     else if (locationVerdict === 'partial') score += 12;

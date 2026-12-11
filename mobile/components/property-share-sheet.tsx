@@ -209,15 +209,14 @@ export function PropertyShareSheet({
       };
     },
   });
+  // Every buyer the chosen listings suggest is selected, including one
+  // this listing suggests too; the picker shows that one once, above.
   const otherBuyers = useMemo(
     () =>
       buyerListings.length === 0
         ? []
-        : mergeListingSuggestions(
-            otherBuyersQuery.data?.lists ?? [],
-            suggestedBuyers.map((row) => row.contact.id)
-          ),
-    [buyerListings.length, otherBuyersQuery.data, suggestedBuyers]
+        : mergeListingSuggestions(otherBuyersQuery.data?.lists ?? []),
+    [buyerListings.length, otherBuyersQuery.data]
   );
   const extraSuggested = useMemo(
     () => ({
@@ -310,7 +309,7 @@ export function PropertyShareSheet({
             ? 'Add buyers from other listings'
             : otherBuyersQuery.isLoading
               ? `Finding buyers for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}…`
-              : `${otherBuyers.length} more buyer${otherBuyers.length === 1 ? '' : 's'} from ${buyerListings.map((l) => l.propertyCode || l.title).join(', ')}`}
+              : `${otherBuyers.length} buyer${otherBuyers.length === 1 ? '' : 's'} selected from ${buyerListings.map((l) => l.propertyCode || l.title).join(', ')}`}
         </Text>
         <Ionicons name="chevron-forward" size={14} color={colors.primary} />
       </Pressable>

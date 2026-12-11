@@ -148,4 +148,33 @@ describe('[PRP-086] the engine ranks on the selected criteria only', () => {
   it('still excludes a mismatch on a criterion that stays selected', () => {
     expect(ids(['area', 'budget'])).toEqual(['fits-all', 'wrong-type']);
   });
+
+  it('rejects a BHK mismatch once the criteria are narrowed and BHK is kept', () => {
+    const flat: Property = { ...plot, type: 'Flat/ Apartment', bedrooms: 4 };
+    const twoBhk = buyer('two-bhk', {
+      pref_property_types: ['Flat/ Apartment'],
+      pref_bhk_min: 2,
+      pref_bhk_max: 2,
+    });
+    expect(getMatchingContacts(flat, [twoBhk])).toHaveLength(1);
+    expect(
+      getMatchingContacts(flat, [twoBhk], undefined, ['type', 'bhk'])
+    ).toHaveLength(0);
+    expect(
+      getMatchingContacts(flat, [twoBhk], undefined, ['type'])
+    ).toHaveLength(1);
+  });
+
+  it('does not admit a named-project buyer with no fit on a kept criterion', () => {
+    const inProject: Property = { ...plot, project: 'Lake Vista' };
+    const fan = buyer('project-fan', {
+      projects_of_interest: ['Lake Vista'],
+    });
+    expect(getMatchingContacts(inProject, [fan])).toHaveLength(1);
+    expect(
+      getMatchingContacts(inProject, [fan], undefined, ['budget'])
+    ).toHaveLength(0);
+    const [byArea] = getMatchingContacts(inProject, [fan], undefined, ['area']);
+    expect(byArea.details.location).toBe('match');
+  });
 });
