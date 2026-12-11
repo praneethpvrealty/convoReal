@@ -122,6 +122,7 @@ on:
       - 'src/lib/inventory/property-options.ts'
       - 'src/lib/inventory/listing-core-validation.ts'
       - 'src/lib/inventory/share-recipients.ts'
+      - 'src/lib/match-criteria.ts'
       - 'src/lib/inventory/showcase-audience.ts'
       - 'src/lib/inventory/showcase-share-scope.ts'
       - 'src/lib/match-feedback.ts'

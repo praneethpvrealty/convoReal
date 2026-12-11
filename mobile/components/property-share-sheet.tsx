@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -21,7 +21,18 @@ import {
   type UnavailableSharePrompt,
 } from '@shared/lib/inventory/listing-availability';
 import { SHARE_UNRECORDED_NOTICE } from '@shared/lib/inventory/share-log-request';
-import { broadcastSuggestions } from '@shared/lib/inventory/share-recipients';
+import {
+  broadcastSuggestions,
+  mergeListingSuggestions,
+} from '@shared/lib/inventory/share-recipients';
+import {
+  MATCH_CRITERIA,
+  MATCH_CRITERION_LABELS,
+  matchCriteriaParam,
+  matchCriteriaSummary,
+  toggleMatchCriterion,
+  type MatchCriterion,
+} from '@shared/lib/match-criteria';
 
 import {
   AppDialog,
@@ -30,6 +41,10 @@ import {
 } from '@/components/app-dialog';
 import { CatalogProductShare } from '@/components/catalog-product-share';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
+import {
+  ListingBuyersSheet,
+  type BuyerSourceListing,
+} from '@/components/listing-buyers-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { ChoiceChip, PrimaryButton, SectionLabel } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -48,7 +63,11 @@ import {
   type SharePropertyPreview,
 } from '@/lib/property-share-actions';
 import { propertyShareUrl } from '@/lib/property-share-link';
-import { fetchPropertyMatches } from '@/lib/property-matches';
+import {
+  fetchPropertyMatches,
+  fetchRankedMatches,
+  propertyMatchesKey,
+} from '@/lib/property-matches';
 import {
   addRecipientGreeting,
   buildPropertyShareMessage,
@@ -151,15 +170,158 @@ export function PropertyShareSheet({
   // The same ranked list the listing's Matching Contacts section shows,
   // read from the shared cache, so the broadcast picker opens on the
   // buyers this listing suits rather than whoever was messaged last.
+  //
+  // The agent can narrow that ranking to the criteria that matter for
+  // this listing (area a must, budget ignored) and pull in the buyers
+  // suggested for other listings; the server ranks both.
+  const [criteria, setCriteria] = useState<MatchCriterion[]>([
+    ...MATCH_CRITERIA,
+  ]);
+  const [buyerListings, setBuyerListings] = useState<BuyerSourceListing[]>([]);
+  const [choosingListings, setChoosingListings] = useState(false);
+  const criteriaParam = matchCriteriaParam(criteria);
   const matchesQuery = useQuery({
-    queryKey: ['property-matches', property.id],
-    queryFn: () => fetchPropertyMatches(property.id),
+    queryKey: propertyMatchesKey(property.id, criteriaParam),
+    queryFn: () => fetchPropertyMatches(property.id, criteriaParam),
     enabled: visible,
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
   const suggestedBuyers = useMemo(
     () => broadcastSuggestions(matchesQuery.data?.matches ?? []),
     [matchesQuery.data]
+  );
+  const buyerListingIds = buyerListings.map((listing) => listing.id);
+  const otherBuyersQuery = useQuery({
+    queryKey: ['listing-buyer-suggestions', buyerListingIds, criteriaParam],
+    enabled: visible && buyerListingIds.length > 0,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const settled = await Promise.allSettled(
+        buyerListingIds.map((id) => fetchRankedMatches(id, criteriaParam))
+      );
+      return {
+        lists: settled.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value.matches] : []
+        ),
+        failed: settled.filter((result) => result.status === 'rejected').length,
+      };
+    },
+  });
+  const otherBuyers = useMemo(
+    () =>
+      buyerListings.length === 0
+        ? []
+        : mergeListingSuggestions(
+            otherBuyersQuery.data?.lists ?? [],
+            suggestedBuyers.map((row) => row.contact.id)
+          ),
+    [buyerListings.length, otherBuyersQuery.data, suggestedBuyers]
+  );
+  const extraSuggested = useMemo(
+    () => ({
+      label: `Suggested for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}`,
+      rows: otherBuyers,
+      autoSelect: true,
+    }),
+    [buyerListings.length, otherBuyers]
+  );
+  const [pickerOpenFor, setPickerOpenFor] = useState(picker);
+  if (pickerOpenFor !== picker) {
+    setPickerOpenFor(picker);
+    if (picker !== 'engine') {
+      setBuyerListings([]);
+      setChoosingListings(false);
+    }
+  }
+  const criteriaSummary = matchCriteriaSummary(criteria);
+  const otherBuyersFailed = otherBuyersQuery.data?.failed ?? 0;
+  const broadcastTools = (
+    <View style={{ gap: spacing.sm }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+      >
+        <Text
+          style={{
+            fontSize: 12,
+            fontFamily: f.semibold,
+            color: colors.textMuted,
+          }}
+        >
+          Match on
+        </Text>
+        {MATCH_CRITERIA.map((criterion) => (
+          <ChoiceChip
+            key={criterion}
+            multi
+            label={MATCH_CRITERION_LABELS[criterion]}
+            selected={criteria.includes(criterion)}
+            onPress={() => {
+              haptic.tap();
+              setCriteria((prev) => toggleMatchCriterion(prev, criterion));
+            }}
+            accessibilityLabel={`Match on ${MATCH_CRITERION_LABELS[criterion]}`}
+          />
+        ))}
+        {matchesQuery.isFetching || otherBuyersQuery.isFetching ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : null}
+      </ScrollView>
+      {criteriaSummary ? (
+        <Text style={{ fontSize: 12, color: colors.textMuted }}>
+          {criteriaSummary}
+          {suggestedBuyers.length === 0 && !matchesQuery.isFetching
+            ? ' No buyer fits — select fewer criteria.'
+            : ''}
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          setChoosingListings(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Add buyers from other listings"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+          borderRadius: radius.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: 9,
+          backgroundColor: colors.primarySoft,
+        }}
+      >
+        <Ionicons name="albums-outline" size={15} color={colors.primary} />
+        <Text
+          numberOfLines={2}
+          style={{
+            flex: 1,
+            fontSize: 12.5,
+            fontFamily: f.semibold,
+            color: colors.primary,
+          }}
+        >
+          {buyerListings.length === 0
+            ? 'Add buyers from other listings'
+            : otherBuyersQuery.isLoading
+              ? `Finding buyers for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}…`
+              : `${otherBuyers.length} more buyer${otherBuyers.length === 1 ? '' : 's'} from ${buyerListings.map((l) => l.propertyCode || l.title).join(', ')}`}
+        </Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+      </Pressable>
+      {otherBuyersFailed > 0 ? (
+        <Text style={{ fontSize: 12, color: colors.danger }}>
+          Couldn&apos;t load the buyers of {otherBuyersFailed} listing
+          {otherBuyersFailed === 1 ? '' : 's'}. Check your connection and pick
+          them again.
+        </Text>
+      ) : null}
+    </View>
   );
   const [engineProgress, setEngineProgress] =
     useState<ShareFanoutProgress | null>(null);
@@ -1130,10 +1292,23 @@ export function PropertyShareSheet({
         title="Broadcast this property"
         recentWhenEmpty
         suggested={suggestedBuyers}
+        suggestedHeader={broadcastTools}
+        extraSuggested={extraSuggested}
         hint="Buyers this listing suits come first, ranked by match. The property stays attached and ConvoReal handles the approved WhatsApp template automatically. Search to add anyone else — your picks are kept."
         busy={engineSending}
         busyLabel="Sending from ConvoReal…"
-      />
+      >
+        <ListingBuyersSheet
+          visible={choosingListings}
+          onClose={() => setChoosingListings(false)}
+          onConfirm={(listings) => {
+            setBuyerListings(listings);
+            setChoosingListings(false);
+          }}
+          excludePropertyId={property.id}
+          initialSelected={buyerListings}
+        />
+      </ContactPickerSheet>
       <ContactPickerSheet
         visible={picker === 'inventory'}
         onClose={() => setPicker(null)}

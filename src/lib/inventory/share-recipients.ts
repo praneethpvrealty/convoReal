@@ -70,3 +70,22 @@ export function broadcastSuggestions<T extends RankedRecipient>(
     ...buyers.filter((row) => row.sharedAt),
   ].slice(0, limit);
 }
+
+export const SUGGESTION_LISTING_LIMIT = 10;
+
+export function mergeListingSuggestions<
+  T extends RankedRecipient & { contact: { id: string } },
+>(perListing: T[][], excludeIds: Iterable<string> = []): T[] {
+  const excluded = new Set(excludeIds);
+  const best = new Map<string, T>();
+  for (const ranked of perListing) {
+    for (const row of broadcastSuggestions(ranked)) {
+      if (excluded.has(row.contact.id)) continue;
+      const kept = best.get(row.contact.id);
+      if (!kept || row.score > kept.score) {
+        best.set(row.contact.id, { ...row, sharedAt: null });
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score);
+}
