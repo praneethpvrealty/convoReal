@@ -1229,10 +1229,11 @@ export function PropertyShareDialog({
   const addListingBuyersToSelection = useCallback(
     (ids: string[], applied: { listings: number; failed: number }) => {
       if (!matchFeedbackQuery.isSuccess) {
+        if (matchFeedbackQuery.isError) void matchFeedbackQuery.refetch();
         toast.error(
           'Could not check who was marked Not a fit for this listing. Try again in a moment.'
         );
-        return;
+        return false;
       }
       const loaded = new Set(
         contacts.filter((c) => hasPhone(c)).map((c) => c.id)
@@ -1251,14 +1252,14 @@ export function PropertyShareDialog({
         toast.error(
           `None of those buyers can be messaged on WhatsApp.${failedNote}`
         );
-        return;
+        return true;
       }
       // Undo removes this batch and any earlier one still on the banner,
       // never a buyer the agent had ticked already.
       const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
       if (fresh.length === 0) {
         toast.info(`Those buyers are already selected.${failedNote}`);
-        return;
+        return true;
       }
       setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);
       setAppliedListingBuyers((earlier) => ({
@@ -1266,13 +1267,9 @@ export function PropertyShareDialog({
         failed: applied.failed + (earlier?.failed ?? 0),
         ids: [...(earlier?.ids ?? []), ...fresh],
       }));
+      return true;
     },
-    [
-      contacts,
-      matchFeedbackQuery.isSuccess,
-      matchFeedbackQuery.data,
-      selectedContactIds,
-    ]
+    [contacts, matchFeedbackQuery, selectedContactIds]
   );
 
   const undoAppliedListingBuyers = useCallback(() => {

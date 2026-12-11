@@ -43,7 +43,7 @@ interface ListingBuyersPickerProps {
   onSelect: (
     contactIds: string[],
     applied: { listings: number; failed: number }
-  ) => void;
+  ) => boolean;
 }
 
 export function ListingBuyersPicker({
@@ -141,7 +141,11 @@ export function ListingBuyersPicker({
         );
         return;
       }
-      onSelectRef.current(ids, { listings: lists.length, failed });
+      const taken = onSelectRef.current(ids, {
+        listings: lists.length,
+        failed,
+      });
+      if (!taken) return;
       setPicked([]);
       setOpen(false);
     } finally {

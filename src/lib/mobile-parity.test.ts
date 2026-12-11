@@ -7051,7 +7051,8 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     );
     expect(mobileSheet).toContain('{matchesQuery.isError ? (');
     expect(webPicker).toContain(') : isError ? (');
-    expect(webPicker).toContain('onSelectRef.current(ids, {');
+    expect(webPicker).toContain('const taken = onSelectRef.current(ids, {');
+    expect(webPicker).toContain('if (!taken) return;');
     expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
       'if (fromSearch || !offeredIds.current.has(contact.id)) {'
     );
