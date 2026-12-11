@@ -1242,16 +1242,22 @@ export function PropertyShareDialog({
       const ruledOut = new Set(
         (matchFeedbackQuery.data?.marks ?? []).map((mark) => mark.contactId)
       );
+      const failedNote =
+        applied.failed > 0
+          ? ` ${applied.failed} listing${applied.failed === 1 ? '' : 's'} could not be loaded.`
+          : '';
       const reachable = ids.filter((id) => loaded.has(id) && !ruledOut.has(id));
       if (reachable.length === 0) {
-        toast.error('None of those buyers can be messaged on WhatsApp');
+        toast.error(
+          `None of those buyers can be messaged on WhatsApp.${failedNote}`
+        );
         return;
       }
       // Undo removes this batch and any earlier one still on the banner,
       // never a buyer the agent had ticked already.
       const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
       if (fresh.length === 0) {
-        toast.info('Those buyers are already selected');
+        toast.info(`Those buyers are already selected.${failedNote}`);
         return;
       }
       setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);

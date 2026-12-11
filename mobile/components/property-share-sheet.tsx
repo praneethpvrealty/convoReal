@@ -289,7 +289,9 @@ export function PropertyShareSheet({
       {criteriaSummary ? (
         <Text style={{ fontSize: 12, color: colors.textMuted }}>
           {criteriaSummary}
-          {suggestedBuyers.length === 0 && !matchesQuery.isFetching
+          {suggestedBuyers.length === 0 &&
+          !matchesQuery.isFetching &&
+          !matchesQuery.isError
             ? ' No buyer fits — select fewer criteria.'
             : ''}
         </Text>
@@ -323,12 +325,18 @@ export function PropertyShareSheet({
         >
           {buyerListings.length === 0
             ? 'Add buyers from other listings'
-            : otherBuyersQuery.isLoading
+            : otherBuyersQuery.isLoading || matchesQuery.isError
               ? `Finding buyers for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}…`
               : `${otherBuyers.length} buyer${otherBuyers.length === 1 ? '' : 's'} selected from ${buyerListings.map((l) => l.propertyCode || l.title).join(', ')}`}
         </Text>
         <Ionicons name="chevron-forward" size={14} color={colors.primary} />
       </Pressable>
+      {matchesQuery.isError ? (
+        <Text style={{ fontSize: 12, color: colors.danger }}>
+          Couldn&apos;t load this listing&apos;s matches, so no buyer was added.
+          Check your connection and try again.
+        </Text>
+      ) : null}
       {otherBuyersFailed > 0 ? (
         <Text style={{ fontSize: 12, color: colors.danger }}>
           Couldn&apos;t load the buyers of {otherBuyersFailed} listing

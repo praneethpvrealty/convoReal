@@ -132,6 +132,7 @@ export function ContactPickerSheet({
   const debounced = useDebounced(search.trim());
 
   const tickedIds = useRef<Set<string>>(new Set());
+  const searchedIds = useRef<Set<string>>(new Set());
   const extraIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!visible) {
@@ -139,6 +140,7 @@ export function ContactPickerSheet({
       setPicked([]);
       untickedIds.current = new Set();
       tickedIds.current = new Set();
+      searchedIds.current = new Set();
       extraIds.current = new Set();
     }
   }, [visible]);
@@ -170,7 +172,9 @@ export function ContactPickerSheet({
     setPicked((prev) => {
       const kept = prev.filter(
         (c) =>
-          (!previous.has(c.id) || next.has(c.id)) &&
+          (!previous.has(c.id) ||
+            next.has(c.id) ||
+            searchedIds.current.has(c.id)) &&
           (!previousExtra.has(c.id) ||
             nextExtra.has(c.id) ||
             tickedIds.current.has(c.id))
@@ -187,9 +191,13 @@ export function ContactPickerSheet({
     if (picked.some((p) => p.id === contact.id)) {
       untickedIds.current.add(contact.id);
       tickedIds.current.delete(contact.id);
+      searchedIds.current.delete(contact.id);
     } else {
       untickedIds.current.delete(contact.id);
       tickedIds.current.add(contact.id);
+      if (!offeredIds.current.has(contact.id)) {
+        searchedIds.current.add(contact.id);
+      }
     }
     setPicked((prev) => {
       if (prev.some((p) => p.id === contact.id)) {

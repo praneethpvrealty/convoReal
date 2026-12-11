@@ -6998,9 +6998,7 @@ describe('[PRP-086] the broadcast picker ranks on the criteria the agent keeps',
   });
 
   it('drops a suggested pick the new ranking no longer offers', () => {
-    expect(mobilePicker).toContain(
-      '(!previous.has(c.id) || next.has(c.id)) &&'
-    );
+    expect(mobilePicker).toContain('searchedIds.current.has(c.id)) &&');
   });
 });
 
@@ -7051,6 +7049,10 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     expect(mobileSheet).toContain(
       'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
     );
+    expect(mobileSheet).toContain('{matchesQuery.isError ? (');
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('`Those buyers are already selected.${failedNote}`');
   });
 });
 
