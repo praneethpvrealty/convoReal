@@ -198,6 +198,17 @@ describe('[PRP-086] the engine ranks on the selected criteria only', () => {
     ).toHaveLength(0);
   });
 
+  it('does not read a no-budget brief as a budget fit', () => {
+    const flexible = buyer('flexible', {
+      pref_property_categories: ['commercial'],
+      areas_of_interest: ['Devanahalli'],
+      no_budget: true,
+    });
+    expect(
+      getMatchingContacts(plot, [flexible], undefined, ['budget'])
+    ).toHaveLength(0);
+  });
+
   it('never drops a buyer with no type on file when Area is unselected', () => {
     const noType = buyer('no-type', {
       areas_of_interest: ['HSR Layout'],

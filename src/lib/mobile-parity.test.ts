@@ -6999,7 +6999,7 @@ describe('[PRP-086] the broadcast picker ranks on the criteria the agent keeps',
 
   it('drops a suggested pick the new ranking no longer offers', () => {
     expect(mobilePicker).toContain(
-      'const kept = prev.filter((c) => !previous.has(c.id) || next.has(c.id));'
+      '(!previous.has(c.id) || next.has(c.id)) &&'
     );
   });
 });
@@ -7045,6 +7045,9 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
   });
 
   it("drops the previous listings' buyers while a changed set of listings loads", () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'tickedIds.current.has(c.id))'
+    );
     expect(mobileSheet).toContain(
       'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
     );

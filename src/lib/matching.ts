@@ -1705,7 +1705,9 @@ function matchContactsSingleProfile(
             ((!useType || !hasTypePrefs) && locationVerdict === 'match'))) ||
         (!useArea &&
           (!useType || !hasTypePrefs) &&
-          (fits(budgetVerdict) || fits(sizeVerdict) || fits(bhkVerdict)))
+          ((fits(budgetVerdict) && !sourceContact.no_budget) ||
+            fits(sizeVerdict) ||
+            fits(bhkVerdict)))
       : projectMatch ||
         namedAreaKeepsType ||
         typeVerdict === 'match' ||

@@ -131,11 +131,15 @@ export function ContactPickerSheet({
   const [picked, setPicked] = useState<Contact[]>(initialSelected ?? []);
   const debounced = useDebounced(search.trim());
 
+  const tickedIds = useRef<Set<string>>(new Set());
+  const extraIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!visible) {
       setSearch('');
       setPicked([]);
       untickedIds.current = new Set();
+      tickedIds.current = new Set();
+      extraIds.current = new Set();
     }
   }, [visible]);
 
@@ -151,6 +155,11 @@ export function ContactPickerSheet({
     );
     const previous = offeredIds.current;
     offeredIds.current = next;
+    // A buyer only the extra section selected leaves with it, even when
+    // the suggestions above still offer them.
+    const nextExtra = new Set(extraRows.map((row) => row.contact.id));
+    const previousExtra = extraIds.current;
+    extraIds.current = nextExtra;
     // A buyer the agent unticked is never ticked again by a re-rank,
     // however often the ranking drops and offers them.
     const added = extraSuggested?.autoSelect
@@ -159,7 +168,13 @@ export function ContactPickerSheet({
           .filter((c) => !untickedIds.current.has(c.id))
       : [];
     setPicked((prev) => {
-      const kept = prev.filter((c) => !previous.has(c.id) || next.has(c.id));
+      const kept = prev.filter(
+        (c) =>
+          (!previous.has(c.id) || next.has(c.id)) &&
+          (!previousExtra.has(c.id) ||
+            nextExtra.has(c.id) ||
+            tickedIds.current.has(c.id))
+      );
       const keptIds = new Set(kept.map((c) => c.id));
       const fresh = added.filter((c) => !keptIds.has(c.id));
       if (kept.length === prev.length && fresh.length === 0) return prev;
@@ -171,8 +186,10 @@ export function ContactPickerSheet({
     haptic.tap();
     if (picked.some((p) => p.id === contact.id)) {
       untickedIds.current.add(contact.id);
+      tickedIds.current.delete(contact.id);
     } else {
       untickedIds.current.delete(contact.id);
+      tickedIds.current.add(contact.id);
     }
     setPicked((prev) => {
       if (prev.some((p) => p.id === contact.id)) {
@@ -281,8 +298,13 @@ export function ContactPickerSheet({
     haptic.tap();
     const ids = new Set(suggestions.map((s) => s.contact.id));
     for (const id of ids) {
-      if (allSuggestedPicked) untickedIds.current.add(id);
-      else untickedIds.current.delete(id);
+      if (allSuggestedPicked) {
+        untickedIds.current.add(id);
+        tickedIds.current.delete(id);
+      } else {
+        untickedIds.current.delete(id);
+        tickedIds.current.add(id);
+      }
     }
     setPicked((prev) => {
       if (allSuggestedPicked) return prev.filter((p) => !ids.has(p.id));
