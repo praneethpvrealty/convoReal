@@ -7030,6 +7030,9 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
       'const added = extraSuggested?.autoSelect'
     );
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '.filter((c) => !alreadyTicked.has(c.id))'
+    );
     expect(
       webSource('components/inventory/property-share-dialog.tsx')
     ).toContain('onSelect={addListingBuyersToSelection}');
