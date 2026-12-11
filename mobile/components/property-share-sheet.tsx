@@ -1314,7 +1314,7 @@ export function PropertyShareSheet({
         onSelectMany={sendViaConvoRealMany}
         title="Broadcast this property"
         recentWhenEmpty
-        suggested={suggestedBuyers}
+        suggested={matchesQuery.isError ? undefined : suggestedBuyers}
         suggestedHeader={broadcastTools}
         extraSuggested={extraSuggested}
         hint="Buyers this listing suits come first, ranked by match. The property stays attached and ConvoReal handles the approved WhatsApp template automatically. Search to add anyone else — your picks are kept."

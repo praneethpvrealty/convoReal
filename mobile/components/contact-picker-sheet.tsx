@@ -151,9 +151,12 @@ export function ContactPickerSheet({
   const offeredIds = useRef<Set<string>>(new Set());
   const untickedIds = useRef<Set<string>>(new Set());
   useEffect(() => {
+    // No ranking to compare against (none given, or it failed to load):
+    // the picks stand as they are.
+    if (!suggested) return;
     const extraRows = extraSuggested?.rows ?? [];
     const next = new Set(
-      [...(suggested ?? []), ...extraRows].map((row) => row.contact.id)
+      [...suggested, ...extraRows].map((row) => row.contact.id)
     );
     const previous = offeredIds.current;
     offeredIds.current = next;

@@ -6940,7 +6940,7 @@ describe("[PRP-055] the broadcast picker opens on the listing's ranked buyers", 
     expect(mobileSource('lib/property-matches.ts')).toContain(
       ": ['property-matches', propertyId];"
     );
-    expect(mobileSheet).toContain('suggested={suggestedBuyers}');
+    expect(mobileSheet).toContain(': suggestedBuyers}');
     expect(mobilePicker).toContain(
       "sectionLabel('Suggested for this listing')"
     );
@@ -7050,6 +7050,9 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
       'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
     );
     expect(mobileSheet).toContain('{matchesQuery.isError ? (');
+    expect(mobileSheet).toContain(
+      'suggested={matchesQuery.isError ? undefined : suggestedBuyers}'
+    );
     expect(webPicker).toContain(') : isError ? (');
     expect(webPicker).toContain('const taken = onSelectRef.current(ids, {');
     expect(webPicker).toContain('if (!taken) return;');
