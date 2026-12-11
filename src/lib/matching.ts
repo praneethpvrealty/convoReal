@@ -6,6 +6,11 @@ import { toSquareFeet } from '@/lib/area-units';
 import { normalizeFacing, normalizeTower } from '@/lib/ai/unit-preferences';
 import { resolveBudgetBound } from '@/lib/contacts/budget-amount';
 import {
+  MATCH_CRITERION_WEIGHTS,
+  narrowedMatchCriteria,
+  type MatchCriterion,
+} from '@/lib/match-criteria';
+import {
   activeRequirementProfiles,
   contactForRequirementProfile,
   resolveRequirementSource,
@@ -1036,11 +1041,29 @@ export function isCurrentlyTenanted(property: Partial<Property>): boolean {
  */
 function matchContactsSingleProfile(
   property: Partial<Property>,
-  contacts: Contact[]
+  contacts: Contact[],
+  criteria?: readonly MatchCriterion[] | null
 ): MatchingResult[] {
   if (!property.price && !property.location && !property.type) {
     return [];
   }
+
+  const narrowed = narrowedMatchCriteria(criteria);
+  const uses = (criterion: MatchCriterion) =>
+    !narrowed || narrowed.includes(criterion);
+  const useType = uses('type');
+  const useArea = uses('area');
+  const useBudget = uses('budget');
+  const useSize = uses('size');
+  const useBhk = uses('bhk');
+  const narrowedWeight = narrowed
+    ? Math.min(
+        100,
+        narrowed.reduce((sum, c) => sum + MATCH_CRITERION_WEIGHTS[c], 0)
+      )
+    : 100;
+  const fits = (verdict: MatchVerdict) =>
+    verdict === 'match' || verdict === 'partial';
 
   const propertyGroup = resolvePropertyGroup(property);
   const propertyCategory = propertyGroup
@@ -1314,6 +1337,8 @@ function matchContactsSingleProfile(
       (statedSectors.size === 0 ||
         (!!propertyCategory && statedSectors.has(propertyCategory)));
 
+    if (!useType) typeVerdict = 'unknown';
+
     // A named-project match is decisive — don't drop it on a type
     // mismatch (e.g. the property's type field is blank or slightly off).
     if (typeVerdict === 'mismatch' && !projectMatch && !namedAreaKeepsType)
@@ -1483,7 +1508,9 @@ function matchContactsSingleProfile(
     const textBypass = LOCATION_FREE_PHRASES.some((phrase) =>
       combinedText.includes(phrase)
     );
+    if (!useArea) locationVerdict = 'unknown';
     const locationWaived =
+      useArea &&
       locationVerdict !== 'match' &&
       (yieldBypass || textBypass || anyAreaAccepted);
     if (locationVerdict === 'mismatch') {
@@ -1573,6 +1600,7 @@ function matchContactsSingleProfile(
         budgetVerdict = nearMin && nearMax ? 'partial' : 'mismatch';
       }
     }
+    if (!useBudget) budgetVerdict = 'unknown';
     if (budgetVerdict === 'mismatch') continue;
 
     // ── 5. Plot/built-up size ─────────────────────────────────────
@@ -1628,6 +1656,10 @@ function matchContactsSingleProfile(
         }
       }
     }
+    if (!useSize) {
+      sizeVerdict = 'unknown';
+      sizeFit = undefined;
+    }
     if (sizeVerdict === 'mismatch') continue;
 
     // ── 6. BHK fit ────────────────────────────────────────────────
@@ -1641,7 +1673,11 @@ function matchContactsSingleProfile(
         : null;
     let bhkVerdict: MatchVerdict = 'unknown';
     let bhkDistance = 0;
-    if (propBedrooms !== null && (bhkMin !== null || bhkMax !== null)) {
+    if (
+      useBhk &&
+      propBedrooms !== null &&
+      (bhkMin !== null || bhkMax !== null)
+    ) {
       const lo = bhkMin ?? bhkMax!;
       const hi = bhkMax ?? bhkMin!;
       if (propBedrooms >= lo && propBedrooms <= hi) {
@@ -1652,17 +1688,33 @@ function matchContactsSingleProfile(
       }
     }
 
+    // BHK is soft in the full ranking; once the agent has narrowed the
+    // criteria and kept it, it must fit like the others.
+    if (narrowed && bhkVerdict === 'mismatch') continue;
+
     // ── Inclusion rule ────────────────────────────────────────────
     // Budget alone never qualifies: require a type match, or — when the
     // contact has no type preference at all — a location or explicit-ROI match.
-    const qualifies =
-      projectMatch ||
-      namedAreaKeepsType ||
-      typeVerdict === 'match' ||
-      typeVerdict === 'partial' ||
-      requiresTenanted ||
-      (!hasTypePrefs &&
-        (locationVerdict === 'match' || roiVerdict === 'match'));
+    // With criteria narrowed, a contact qualifies on a real fit with one
+    // the agent kept: an ignored criterion neither excludes nor admits.
+    const qualifies = narrowed
+      ? (useType && fits(typeVerdict)) ||
+        (useArea &&
+          (namedAreaKeepsType ||
+            projectMatch ||
+            ((!useType || !hasTypePrefs) && locationVerdict === 'match'))) ||
+        (!useArea &&
+          (!useType || !hasTypePrefs) &&
+          ((fits(budgetVerdict) && !sourceContact.no_budget) ||
+            fits(sizeVerdict) ||
+            fits(bhkVerdict)))
+      : projectMatch ||
+        namedAreaKeepsType ||
+        typeVerdict === 'match' ||
+        typeVerdict === 'partial' ||
+        requiresTenanted ||
+        (!hasTypePrefs &&
+          (locationVerdict === 'match' || roiVerdict === 'match'));
     if (!qualifies) continue;
 
     // ── Scoring ───────────────────────────────────────────────────
@@ -1672,13 +1724,13 @@ function matchContactsSingleProfile(
 
     // A named-project hit is the highest-intent signal — score it above a
     // generic locality match so these land at the top of the list.
-    if (projectMatch) score += 40;
+    if (projectMatch && useArea) score += 40;
 
     if (locationVerdict === 'match') score += 30;
     else if (locationVerdict === 'partial') score += 12;
 
     // Naming the locality outranks being within radius of it.
-    if (namedAreaHit) score += 20;
+    if (namedAreaHit && useArea) score += 20;
 
     if (budgetVerdict === 'match') score += 20;
     else if (budgetVerdict === 'partial') score += 8;
@@ -1690,6 +1742,11 @@ function matchContactsSingleProfile(
     else if (sizeVerdict === 'partial') score += sizeFit === 'near' ? 4 : 2;
 
     if (roiVerdict === 'match') score += 5;
+
+    // The kept criteria carry the whole score, so a buyer who fits every
+    // one of them reads 100 however few were kept.
+    if (narrowed)
+      score = Math.round((Math.max(0, score) / narrowedWeight) * 100);
 
     const unit = unitFit(property, sourceContact);
     let unitBonus = 0;
@@ -1798,14 +1855,16 @@ export function compareForBuyer(
 export function getMatchingContacts(
   property: Partial<Property>,
   contacts: Contact[],
-  parties?: Map<string, ContactParty>
+  parties?: Map<string, ContactParty>,
+  criteria?: readonly MatchCriterion[] | null
 ): MatchingResult[] {
   const results: MatchingResult[] = [];
 
   for (const contact of contacts) {
     const best = matchContactsSingleProfile(
       property,
-      requirementCandidates(contact)
+      requirementCandidates(contact),
+      criteria
     )[0];
     if (best) results.push({ ...best, contact });
   }

@@ -6932,12 +6932,15 @@ describe("[PRP-055] the broadcast picker opens on the listing's ranked buyers", 
 
   it('feeds the shared ranking to the mobile picker, above the recent contacts', () => {
     expect(mobileSheet).toContain(
-      "import { broadcastSuggestions } from '@shared/lib/inventory/share-recipients';"
+      "} from '@shared/lib/inventory/share-recipients';"
     );
     expect(mobileSheet).toContain(
-      "queryKey: ['property-matches', property.id]"
+      'queryKey: propertyMatchesKey(property.id, criteriaParam)'
     );
-    expect(mobileSheet).toContain('suggested={suggestedBuyers}');
+    expect(mobileSource('lib/property-matches.ts')).toContain(
+      ": ['property-matches', propertyId];"
+    );
+    expect(mobileSheet).toContain(': suggestedBuyers}');
     expect(mobilePicker).toContain(
       "sectionLabel('Suggested for this listing')"
     );
@@ -6961,6 +6964,104 @@ describe("[PRP-055] the broadcast picker opens on the listing's ranked buyers", 
     expect(mobileSource('components/sheet.tsx')).toContain(
       '<SheetKeyboardContext.Provider value={keyboardHeight > 0}>'
     );
+  });
+});
+
+describe('[PRP-086] the broadcast picker ranks on the criteria the agent keeps', () => {
+  const mobileSheet = mobileSource('components/property-share-sheet.tsx');
+  const mobilePicker = mobileSource('components/contact-picker-sheet.tsx');
+  const webDialog = webSource('components/inventory/property-share-dialog.tsx');
+
+  it('offers the same criteria pills from the shared module on both surfaces', () => {
+    for (const source of [mobileSheet, webDialog]) {
+      expect(source).toContain('MATCH_CRITERIA.map((criterion) =>');
+      expect(source).toContain('MATCH_CRITERION_LABELS[criterion]');
+      expect(source).toContain('toggleMatchCriterion(prev, criterion)');
+      expect(source).toContain('matchCriteriaSummary(');
+    }
+    expect(mobileSheet).toContain("} from '@shared/lib/match-criteria';");
+  });
+
+  it('ranks on them with the one engine: the server for mobile, the same call on web', () => {
+    expect(mobileSheet).toContain(
+      'fetchPropertyMatches(property.id, criteriaParam)'
+    );
+    expect(mobileSource('lib/property-matches.ts')).toContain(
+      'criteria ? `?criteria=${encodeURIComponent(criteria)}` : '
+    );
+    expect(webSource('app/api/properties/[id]/matches/route.ts')).toContain(
+      "searchParams.get('criteria')"
+    );
+    expect(webDialog).toContain(
+      'getMatchingContacts(property, targetContacts, undefined, matchCriteria)'
+    );
+  });
+
+  it('drops a suggested pick the new ranking no longer offers', () => {
+    expect(mobilePicker).toContain('searchedIds.current.has(c.id)) &&');
+  });
+});
+
+describe('[PRP-087] a broadcast can add the buyers suggested for other listings', () => {
+  const mobileSheet = mobileSource('components/property-share-sheet.tsx');
+  const mobileChooser = mobileSource('components/listing-buyers-sheet.tsx');
+  const webPicker = webSource('components/inventory/listing-buyers-picker.tsx');
+
+  it("merges the chosen listings' server rankings through the shared rule on both surfaces", () => {
+    expect(mobileSheet).toContain('mergeListingSuggestions(');
+    expect(mobileSheet).toContain(
+      '(matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('(id) => loaded.has(id) && !ruledOut.has(id)');
+    expect(mobileSheet).toContain(
+      'buyerListings.length === 0 || !ownMatchesLoaded'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('if (!matchFeedbackQuery.isSuccess) {');
+    expect(mobileSheet).toContain('fetchRankedMatches(id, criteriaParam)');
+    expect(webPicker).toContain('mergeListingSuggestions(lists)');
+    expect(webPicker).toContain('`/api/properties/${id}/matches${criteria');
+  });
+
+  it('caps the listings at the shared limit and selects every buyer found', () => {
+    for (const source of [mobileChooser, webPicker]) {
+      expect(source).toContain('SUGGESTION_LISTING_LIMIT');
+    }
+    expect(mobileSheet).toContain('autoSelect: true');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'const added = extraSuggested?.autoSelect'
+    );
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '.filter((c) => !untickedIds.current.has(c.id))'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('onSelect={addListingBuyersToSelection}');
+  });
+
+  it("drops the previous listings' buyers while a changed set of listings loads", () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'tickedIds.current.has(c.id))'
+    );
+    expect(mobileSheet).toContain(
+      'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
+    );
+    expect(mobileSheet).toContain('{matchesQuery.isError ? (');
+    expect(mobileSheet).toContain(
+      'suggested={matchesQuery.isError ? undefined : suggestedBuyers}'
+    );
+    expect(webPicker).toContain(') : isError ? (');
+    expect(webPicker).toContain('const taken = onSelectRef.current(ids, {');
+    expect(webPicker).toContain('if (!taken) return;');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'if (fromSearch || !offeredIds.current.has(contact.id)) {'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('`Those buyers are already selected.${failedNote}`');
   });
 });
 

@@ -101,15 +101,40 @@ function audienceContactToMatch(member: AudienceContact): PropertyMatch {
   };
 }
 
-export async function fetchPropertyMatches(
-  propertyId: string
+/** The cache key of a listing's ranked matches. The full ranking keeps
+ *  the key the Matching Contacts section reads; a narrowed one
+ *  (`criteria`, as matchCriteriaParam writes it) is cached beside it. */
+export function propertyMatchesKey(
+  propertyId: string,
+  criteria: string | null = null
+): string[] {
+  return criteria
+    ? ['property-matches', propertyId, criteria]
+    : ['property-matches', propertyId];
+}
+
+/** A listing's ranked matches exactly as the server returns them. */
+export async function fetchRankedMatches(
+  propertyId: string,
+  criteria: string | null = null
 ): Promise<PropertyMatchSet> {
   const { data, hidden } = await apiFetch<{
     data: PropertyMatch[];
     hidden?: HiddenPropertyMatch[];
-  }>(`/api/properties/${propertyId}/matches`);
-  const matches = data ?? [];
-  const set = { matches, hidden: hidden ?? [] };
+  }>(
+    `/api/properties/${propertyId}/matches${
+      criteria ? `?criteria=${encodeURIComponent(criteria)}` : ''
+    }`
+  );
+  return { matches: data ?? [], hidden: hidden ?? [] };
+}
+
+export async function fetchPropertyMatches(
+  propertyId: string,
+  criteria: string | null = null
+): Promise<PropertyMatchSet> {
+  const set = await fetchRankedMatches(propertyId, criteria);
+  const { matches } = set;
 
   const overlay = audienceOverlay;
   if (!overlay || overlay.contacts.length === 0) return set;

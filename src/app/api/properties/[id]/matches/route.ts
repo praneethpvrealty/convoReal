@@ -9,14 +9,16 @@ import {
 } from '@/lib/inventory/match-feedback-store';
 import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import { MATCH_CONTACT_COLUMNS } from '@/lib/inventory/same-reason-marks';
+import { parseMatchCriteria } from '@/lib/match-criteria';
 import type { Contact, Property } from '@/types';
 
 const HIDDEN_LOOKUP_CAP = 100;
 
-// GET /api/properties/[id]/matches
+// GET /api/properties/[id]/matches?criteria=area,budget
 // Scored contact matches for one listing, ranked best-first. The engine
 // runs server-side so native clients share the web's ranking instead of
-// carrying their own copy of it.
+// carrying their own copy of it. `criteria` narrows the ranking to the
+// named criteria; absent, unknown or complete, it is the full ranking.
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -24,6 +26,9 @@ export async function GET(
   try {
     const ctx = await requireRole('viewer');
     const { id: propertyId } = await params;
+    const criteria = parseMatchCriteria(
+      new URL(request.url).searchParams.get('criteria')
+    );
 
     const { data: property, error: propertyError } = await ctx.supabase
       .from('properties')
@@ -84,7 +89,9 @@ export async function GET(
         ctx.supabase,
         ctx.accountId,
         (contacts ?? []) as unknown as Contact[]
-      )
+      ),
+      undefined,
+      criteria
     );
 
     // A contact ruled out for this listing — by the buyer on WhatsApp or

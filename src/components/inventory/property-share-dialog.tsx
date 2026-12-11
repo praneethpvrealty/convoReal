@@ -80,6 +80,15 @@ import {
 } from '@/lib/inventory/share-grants';
 import { MatchDetailChips } from '@/components/inventory/match-detail-chips';
 import { ListingAudiencePicker } from '@/components/inventory/listing-audience-picker';
+import { ListingBuyersPicker } from '@/components/inventory/listing-buyers-picker';
+import {
+  MATCH_CRITERIA,
+  MATCH_CRITERION_LABELS,
+  matchCriteriaParam,
+  matchCriteriaSummary,
+  toggleMatchCriterion,
+  type MatchCriterion,
+} from '@/lib/match-criteria';
 import {
   audienceListingLabel,
   type AudienceListing,
@@ -216,6 +225,11 @@ export function PropertyShareDialog({
   // Who the matched list offers: buyers by default, agents only for a
   // co-broker blast, or both together.
   const [matchAudience, setMatchAudience] = useState<MatchAudience>('buyers');
+  // Which criteria the matched list ranks on. Unselecting one ignores it:
+  // a buyer who only failed it is let in and it stops counting.
+  const [matchCriteria, setMatchCriteria] = useState<MatchCriterion[]>([
+    ...MATCH_CRITERIA,
+  ]);
 
   // Template config
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -981,6 +995,8 @@ export function PropertyShareDialog({
       setSelectedContactIds(preSelectedContactId ? [preSelectedContactId] : []);
       setMatchAudience('buyers');
       setAppliedAudience(null);
+      setAppliedListingBuyers(null);
+      setMatchCriteria([...MATCH_CRITERIA]);
       setSelectedTemplate(null);
       setVariableMappings({});
       setCustomVariableValues({});
@@ -1060,11 +1076,11 @@ export function PropertyShareDialog({
         (c.classification === 'Buyer' || c.classification === 'Agent')
     );
     return partitionMatchesByFeedback(
-      getMatchingContacts(property, targetContacts),
+      getMatchingContacts(property, targetContacts, undefined, matchCriteria),
       matchFeedbackQuery.data?.marks ?? [],
       targetContacts
     ).visible;
-  }, [contacts, property, matchFeedbackQuery.data]);
+  }, [contacts, property, matchFeedbackQuery.data, matchCriteria]);
 
   // Combine search query and matching contacts logic
   // Exclude contacts who were already messaged in the last 14 days from
@@ -1203,6 +1219,68 @@ export function PropertyShareDialog({
     },
     []
   );
+
+  const [appliedListingBuyers, setAppliedListingBuyers] = useState<{
+    ids: string[];
+    listings: number;
+    failed: number;
+  } | null>(null);
+
+  const addListingBuyersToSelection = useCallback(
+    (ids: string[], applied: { listings: number; failed: number }) => {
+      if (!matchFeedbackQuery.isSuccess) {
+        if (matchFeedbackQuery.isError) void matchFeedbackQuery.refetch();
+        toast.error(
+          'Could not check who was marked Not a fit for this listing. Try again in a moment.'
+        );
+        return false;
+      }
+      const loaded = new Set(
+        contacts.filter((c) => hasPhone(c)).map((c) => c.id)
+      );
+      // A buyer ruled out for this listing stays out whichever listing
+      // suggests them.
+      const ruledOut = new Set(
+        (matchFeedbackQuery.data?.marks ?? []).map((mark) => mark.contactId)
+      );
+      const failedNote =
+        applied.failed > 0
+          ? ` ${applied.failed} listing${applied.failed === 1 ? '' : 's'} could not be loaded.`
+          : '';
+      const reachable = ids.filter((id) => loaded.has(id) && !ruledOut.has(id));
+      if (reachable.length === 0) {
+        toast.error(
+          `None of those buyers can be messaged on WhatsApp.${failedNote}`
+        );
+        return true;
+      }
+      // Undo removes this batch and any earlier one still on the banner,
+      // never a buyer the agent had ticked already.
+      const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
+      if (fresh.length === 0) {
+        toast.info(`Those buyers are already selected.${failedNote}`);
+        return true;
+      }
+      setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);
+      setAppliedListingBuyers((earlier) => ({
+        listings: applied.listings + (earlier?.listings ?? 0),
+        failed: applied.failed + (earlier?.failed ?? 0),
+        ids: [...(earlier?.ids ?? []), ...fresh],
+      }));
+      return true;
+    },
+    [contacts, matchFeedbackQuery, selectedContactIds]
+  );
+
+  const undoAppliedListingBuyers = useCallback(() => {
+    setAppliedListingBuyers((applied) => {
+      if (applied) {
+        const removed = new Set(applied.ids);
+        setSelectedContactIds((prev) => prev.filter((id) => !removed.has(id)));
+      }
+      return null;
+    });
+  }, []);
 
   const undoAppliedAudience = useCallback(() => {
     setAppliedAudience((applied) => {
@@ -3246,6 +3324,76 @@ export function PropertyShareDialog({
                 </button>
               </div>
             )}
+
+            {property && (
+              <ListingBuyersPicker
+                accountId={accountId}
+                excludePropertyId={property.id}
+                criteria={matchCriteriaParam(matchCriteria)}
+                onSelect={addListingBuyersToSelection}
+              />
+            )}
+
+            {appliedListingBuyers && (
+              <div className="border-primary/30 bg-primary/10 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5">
+                <UserCheck className="text-primary mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-white">
+                    {appliedListingBuyers.ids.length} buyer
+                    {appliedListingBuyers.ids.length === 1 ? '' : 's'} from{' '}
+                    {appliedListingBuyers.listings} other listing
+                    {appliedListingBuyers.listings === 1 ? '' : 's'} selected
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Every buyer suggested for those listings is ticked below.
+                    {appliedListingBuyers.failed > 0 &&
+                      ` ${appliedListingBuyers.failed} listing${appliedListingBuyers.failed === 1 ? '' : 's'} could not be loaded.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={undoAppliedListingBuyers}
+                  className="text-primary hover:text-primary/80 shrink-0 cursor-pointer text-xs font-bold"
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-400">
+                Match on
+              </span>
+              {MATCH_CRITERIA.map((criterion) => {
+                const active = matchCriteria.includes(criterion);
+                return (
+                  <button
+                    key={criterion}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={active}
+                    onClick={() =>
+                      setMatchCriteria((prev) =>
+                        toggleMatchCriterion(prev, criterion)
+                      )
+                    }
+                    className={`flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-all ${
+                      active
+                        ? 'border-primary bg-primary/15 text-primary font-bold'
+                        : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {active && <Check className="size-3" />}
+                    {MATCH_CRITERION_LABELS[criterion]}
+                  </button>
+                );
+              })}
+              {matchCriteriaSummary(matchCriteria) && (
+                <span className="text-xs text-slate-500">
+                  {matchCriteriaSummary(matchCriteria)}
+                </span>
+              )}
+            </div>
 
             {/* Action Bar / Matching Status */}
             <div className="border-slate-850 flex flex-col justify-between gap-3 rounded-xl border bg-slate-950/20 p-3.5 sm:flex-row sm:items-center">
