@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { OAuthClient } from '@/lib/auth/oauth/clients';
+import { hasMinRole, isAccountRole } from '@/lib/auth/roles';
 import {
   ACCESS_TOKEN_PREFIX,
   ACCESS_TOKEN_TTL_SECONDS,
@@ -190,6 +191,7 @@ interface RefreshRow {
 interface RefreshGrant {
   id: string;
   account_id: string;
+  user_id: string;
   client_id: string;
   scopes: OAuthScope[];
   revoked_at: string | null;
@@ -212,7 +214,7 @@ export async function refreshTokens(
   const { data: row, error } = await db
     .from('oauth_tokens')
     .select(
-      'id, rotated_at, refresh_expires_at, grant:oauth_grants!inner(id, account_id, client_id, scopes, revoked_at)'
+      'id, rotated_at, refresh_expires_at, grant:oauth_grants!inner(id, account_id, user_id, client_id, scopes, revoked_at)'
     )
     .eq('refresh_token_hash', refreshHash)
     .maybeSingle<RefreshRow>();
@@ -236,6 +238,27 @@ export async function refreshTokens(
     return invalid;
   }
   if (new Date(row.refresh_expires_at).getTime() <= now) return invalid;
+
+  const { data: profile, error: profileError } = await db
+    .from('profiles')
+    .select('account_role')
+    .eq('user_id', grant.user_id)
+    .eq('account_id', grant.account_id)
+    .maybeSingle<{ account_role: string }>();
+
+  if (profileError) {
+    console.error('[oauth] refresh profile lookup failed:', profileError);
+    return SERVER_ERROR;
+  }
+  if (
+    !profile ||
+    !isAccountRole(profile.account_role) ||
+    !hasMinRole(profile.account_role, 'admin')
+  ) {
+    return INVALID_GRANT(
+      'The member who connected this app is no longer an admin of the workspace.'
+    );
+  }
 
   const { data: rotated, error: rotateError } = await db
     .from('oauth_tokens')

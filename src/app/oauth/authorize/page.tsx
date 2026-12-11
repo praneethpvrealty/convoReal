@@ -76,9 +76,6 @@ export default async function AuthorizePage({
       <Notice title="This link cannot be used" message={validation.message} />
     );
   }
-  if (validation.kind === 'redirect') {
-    redirect(validation.location);
-  }
 
   let account;
   try {

@@ -44,8 +44,7 @@ export interface AuthorizeRequest {
 
 export type AuthorizeValidation =
   | { kind: 'ok'; request: AuthorizeRequest }
-  | { kind: 'invalid'; message: string }
-  | { kind: 'redirect'; location: string };
+  | { kind: 'invalid'; message: string };
 
 export function pickAuthorizeParams(
   source: Record<string, unknown>
@@ -108,30 +107,37 @@ export async function validateAuthorizeRequest(
     };
   }
 
-  const state =
-    params.state && params.state.length <= MAX_STATE_LENGTH
-      ? params.state
-      : null;
-  const fail = (error: string, description: string): AuthorizeValidation => ({
-    kind: 'redirect',
-    location: authorizeRedirect(redirectUri, origin, state, {
-      error,
-      error_description: description,
-    }),
+  if (params.state && params.state.length > MAX_STATE_LENGTH) {
+    return {
+      kind: 'invalid',
+      message:
+        'This app sent a state value that is too long, so the request was stopped.',
+    };
+  }
+  const state = params.state ?? null;
+  const fail = (message: string): AuthorizeValidation => ({
+    kind: 'invalid',
+    message,
   });
 
   if (params.response_type !== 'code') {
-    return fail('unsupported_response_type', 'response_type must be code.');
+    return fail(
+      'This app asked for a sign-in type ConvoReal does not support (response_type must be code).'
+    );
   }
   if (
     params.code_challenge_method !== 'S256' ||
     !params.code_challenge ||
     !isPkceChallenge(params.code_challenge)
   ) {
-    return fail('invalid_request', 'A PKCE S256 code_challenge is required.');
+    return fail(
+      'This app did not send a PKCE S256 code_challenge, so the request was stopped.'
+    );
   }
   if (params.resource && !resourceMatches(params.resource, origin)) {
-    return fail('invalid_target', 'resource must be the ConvoReal MCP URL.');
+    return fail(
+      'This app asked for access to a resource that is not the ConvoReal MCP URL.'
+    );
   }
 
   return {

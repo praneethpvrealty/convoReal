@@ -49,9 +49,6 @@ export async function POST(request: Request) {
     if (validation.kind === 'invalid') {
       return NextResponse.json({ error: validation.message }, { status: 400 });
     }
-    if (validation.kind === 'redirect') {
-      return NextResponse.json({ data: { redirect_to: validation.location } });
-    }
 
     const { request: authorize } = validation;
     if (input.decision !== 'allow') {

@@ -278,10 +278,24 @@ describe('[MCP-002] authorization request', () => {
       { ...authorizeBody(client.client_id), code_challenge_method: 'plain' },
       ORIGIN
     );
-    expect(result.kind).toBe('redirect');
-    expect(result.kind === 'redirect' && result.location).toContain(
-      'error=invalid_request'
-    );
+    expect(result.kind).toBe('invalid');
+  });
+
+  it('[MCP-002] never sends the browser to a registered address on a bad request', async () => {
+    const client = await registerClient();
+    for (const bad of [
+      { response_type: 'token' },
+      { code_challenge: '' },
+      { resource: 'https://other.example/api/mcp' },
+      { state: 's'.repeat(2001) },
+    ]) {
+      const result = await validateAuthorizeRequest(
+        db as never,
+        { ...authorizeBody(client.client_id), ...bad },
+        ORIGIN
+      );
+      expect(result).toEqual({ kind: 'invalid', message: expect.any(String) });
+    }
   });
 
   it('refuses a resource on another origin', async () => {
@@ -294,9 +308,7 @@ describe('[MCP-002] authorization request', () => {
       },
       ORIGIN
     );
-    expect(result.kind === 'redirect' && result.location).toContain(
-      'error=invalid_target'
-    );
+    expect(result.kind).toBe('invalid');
   });
 });
 
@@ -438,6 +450,20 @@ describe('[MCP-003] token endpoint', () => {
     ).toString('base64');
     const authed = await postToken(form, { authorization: `Basic ${basic}` });
     expect(authed.status).toBe(200);
+  });
+
+  it('[MCP-003] refuses a refresh once the connecting member is no longer an admin', async () => {
+    const { client, tokens } = await connect();
+    db.tables.profiles[0].account_role = 'agent';
+    const refused = await postToken({
+      grant_type: 'refresh_token',
+      client_id: client.client_id,
+      refresh_token: tokens.refresh_token,
+    });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toBe('invalid_grant');
+    expect(db.tables.oauth_tokens).toHaveLength(1);
+    expect(db.tables.oauth_tokens[0].rotated_at ?? null).toBeNull();
   });
 
   it('rotates the refresh token and refuses the old one', async () => {
