@@ -11,8 +11,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import type { ConvoRealClient } from '../client.js';
-import { toToolError } from '../errors.js';
+import type { ConvoRealClient } from '../client.ts';
+import { toToolError } from '../errors.ts';
 import {
   bullets,
   formatDate,
@@ -20,13 +20,13 @@ import {
   renderPage,
   renderRecord,
   type PageEnvelope,
-} from '../format.js';
-import { paginationFields, responseFormatField } from '../schemas.js';
+} from '../format.ts';
+import { paginationFields, responseFormatField } from '../schemas.ts';
 import type {
   BuyerPortfolioRow,
   OwnerPortfolioRow,
   PortfolioSummary,
-} from '../types.js';
+} from '../types.ts';
 
 const SummaryInput = z
   .object({ response_format: responseFormatField })

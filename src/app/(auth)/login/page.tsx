@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/card';
 import { MessageSquare, UsersRound, Phone, ArrowLeft } from 'lucide-react';
 import { reloadTo } from '@/lib/navigation';
+import { safeNextPath } from '@/lib/auth/next-path';
 import {
   SIGN_OUT_REASON_NOTICES,
   SIGN_OUT_REASON_PARAM,
@@ -40,6 +41,11 @@ function LoginPageInner() {
   // account. After a successful sign-in we send them to the join
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get('invite');
+  const nextPath = safeNextPath(
+    searchParams.get('next'),
+    '/dashboard',
+    '/oauth'
+  );
   const storedSignOutReason = useSyncExternalStore(
     subscribeNever,
     storedSignOutReasonSnapshot,
@@ -180,7 +186,7 @@ function LoginPageInner() {
     if (inviteToken) {
       reloadTo(`/join/${encodeURIComponent(inviteToken)}`);
     } else {
-      reloadTo('/dashboard');
+      reloadTo(nextPath);
     }
   };
 
@@ -256,16 +262,19 @@ function LoginPageInner() {
     if (inviteToken) {
       reloadTo(`/join/${encodeURIComponent(inviteToken)}`);
     } else {
-      reloadTo('/dashboard');
+      reloadTo(nextPath);
     }
   };
 
   const handleGoogleLogin = async () => {
     setError(null);
     setLoading(true);
-    const redirectTo = `${window.location.origin}/auth/callback${
-      inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ''
-    }`;
+    const callbackQuery = inviteToken
+      ? `?invite=${encodeURIComponent(inviteToken)}`
+      : nextPath !== '/dashboard'
+        ? `?next=${encodeURIComponent(nextPath)}`
+        : '';
+    const redirectTo = `${window.location.origin}/auth/callback${callbackQuery}`;
     console.log(
       '[LOGIN] Attempting signInWithOAuth for Google, redirecting to:',
       redirectTo

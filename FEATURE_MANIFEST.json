@@ -8415,6 +8415,51 @@
           "guards": ["supabase/migrations/20261111124700_portfolio_value.sql"]
         }
       ]
+    },
+    {
+      "id": "connected-apps",
+      "name": "Connected apps \u2014 the hosted MCP connector and its OAuth sign-in",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "MCP-001",
+          "rule": "The hosted connector at /api/mcp serves the same tools as the local MCP server, from the same definitions in mcp/src, and reaches the workspace only through the /api/v1 handlers, called in-process with the caller's own credential, so every plan, scope, rate-limit and account_id check of that surface applies unchanged; every /api/v1 route on disk is in the dispatch table. It accepts POST only, answers a caller with no valid credential with 401 and a WWW-Authenticate header naming /.well-known/oauth-protected-resource, and marks a dead token invalid_token so the client refreshes. It adds no tool the local server lacks: nothing WhatsApp-facing, no billing, credits or member management, and no deletes.",
+          "tests": [
+            {
+              "file": "src/app/api/mcp/route.test.ts",
+              "case": "[MCP-001]"
+            },
+            {
+              "file": "src/lib/mcp/v1-dispatch.test.ts",
+              "case": "[MCP-001]"
+            },
+            {
+              "file": "src/lib/auth/oauth/oauth-flow.test.ts",
+              "case": "[MCP-001]"
+            }
+          ]
+        },
+        {
+          "id": "MCP-002",
+          "rule": "An app is connected to a workspace only by a signed-in owner or admin of a workspace whose plan includes API access, on the ConvoReal consent screen at /oauth/authorize, which names the app, the workspace and where the member is sent back. The decision is accepted only from that screen's own origin. An app registers itself (RFC 7591) with redirect addresses that are https or http on localhost and nothing else, and a request whose client is unknown or whose return address is not one it registered is stopped on a ConvoReal page and never redirected. Every request must carry a PKCE S256 challenge. Write access is granted only when the app asked for it, the member left it on and the member is not read-only; a declined request returns access_denied and issues no code.",
+          "tests": [
+            {
+              "file": "src/lib/auth/oauth/oauth-flow.test.ts",
+              "case": "[MCP-002]"
+            }
+          ]
+        },
+        {
+          "id": "MCP-003",
+          "rule": "Authorization codes, access tokens, refresh tokens and client secrets are stored only as SHA-256 digests. A code works once, within five minutes, for the client and return address it was issued to and the matching PKCE verifier; presenting it again revokes the connection it created. An access token lasts an hour; a refresh rotates the pair, and a refresh token that returns more than a minute after it was rotated revokes the connection. On every request the token is honoured only while the connection is not revoked, the workspace is not archived, and the member who connected is still an owner or admin of that workspace; a member who became read-only keeps read access and loses write. Records written through the connector are attributed to that member. An owner or admin can see and disconnect every connected app under Settings \u2192 API keys, and a disconnected app is refused on its next request.",
+          "tests": [
+            {
+              "file": "src/lib/auth/oauth/oauth-flow.test.ts",
+              "case": "[MCP-003]"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

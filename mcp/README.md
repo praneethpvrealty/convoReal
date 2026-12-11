@@ -15,6 +15,36 @@ keys rather than grandfathering them.
 
 ---
 
+## Two transports, one set of tools
+
+| Transport | Entry point | Credential | Who runs it |
+| --------- | ----------- | ---------- | ----------- |
+| stdio     | `src/index.ts` | A `cvr_sk_…` API key in the environment | The user, locally |
+| Streamable HTTP | `src/http.ts`, served by the web app at `/api/mcp` | An OAuth access token (`cvr_at_…`), or an API key | ConvoReal |
+
+Both build the server with `createServer()` in `src/server.ts`, so a tool added
+there appears on both.
+
+The hosted transport is stateless: one request, one fresh server, a JSON
+response, no session id. The web app's route (`src/app/api/mcp/route.ts`)
+authenticates the caller, then hands `handleMcpRequest` a `fetch` that calls the
+`/api/v1` route handlers in-process (`src/lib/mcp/v1-dispatch.ts`) with the
+caller's own credential. It is still a client of `/api/v1` and nothing more;
+it just skips the network hop.
+
+OAuth for the hosted transport lives in the web app (`src/lib/auth/oauth/`):
+discovery at `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server`, dynamic client registration at
+`/api/oauth/register`, consent at `/oauth/authorize`, tokens at
+`/api/oauth/token`. `FEATURE_MANIFEST.json` (MCP-001 to MCP-003) states the
+rules.
+
+Because the web app bundles `mcp/src`, a change there is a web change: root
+`npm run typecheck && npm test` covers the route, and `vercel.json` no longer
+skips a deployment for it.
+
+---
+
 ## Setup
 
 ### 1. Create an API key

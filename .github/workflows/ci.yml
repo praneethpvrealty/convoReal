@@ -66,6 +66,9 @@ jobs:
           filters: |
             web:
               - 'src/**'
+              # The hosted MCP route (src/app/api/mcp) bundles the tool
+              # definitions straight from the MCP package.
+              - 'mcp/src/**'
               - 'supabase/**'
               - 'public/**'
               - 'e2e/**'

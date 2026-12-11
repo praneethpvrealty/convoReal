@@ -389,6 +389,11 @@ export const RATE_LIMITS = {
   guidanceValuePortalDaily: { limit: 10, windowMs: 86_400_000 },
   /** Re-matching an edited schedule: database reads only. */
   guidanceValueMatch: { limit: 60, windowMs: 60_000 },
+  /** OAuth dynamic client registration, per IP. An app registers once
+   *  per connection, so this only bounds table growth from abuse. */
+  oauthRegister: { limit: 20, windowMs: 3_600_000 },
+  /** OAuth token, revoke and consent calls, per IP or per user. */
+  oauthToken: { limit: 60, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

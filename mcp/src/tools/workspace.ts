@@ -6,8 +6,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import type { ConvoRealClient } from '../client.js';
-import { toToolError } from '../errors.js';
+import type { ConvoRealClient } from '../client.ts';
+import { toToolError } from '../errors.ts';
 import {
   bullets,
   formatDate,
@@ -16,9 +16,9 @@ import {
   renderRecord,
   ResponseFormat,
   type PageEnvelope,
-} from '../format.js';
-import { idField, paginationFields, responseFormatField } from '../schemas.js';
-import type { V1Agenda, V1Deal, V1RadarEvent, V1Todo } from '../types.js';
+} from '../format.ts';
+import { idField, paginationFields, responseFormatField } from '../schemas.ts';
+import type { V1Agenda, V1Deal, V1RadarEvent, V1Todo } from '../types.ts';
 
 const RadarInput = z
   .object({

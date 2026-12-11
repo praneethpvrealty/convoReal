@@ -49,6 +49,10 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { accountHasApiAccess } from '@/lib/billing/gates';
+import {
+  isOAuthAccessToken,
+  resolveOAuthAccessToken,
+} from '@/lib/auth/oauth/access-token';
 
 /** Distinguishes a key from a Supabase JWT in the same header slot. */
 export const API_KEY_PREFIX = 'cvr_sk_';
@@ -150,7 +154,12 @@ export function extractApiKey(req: NextRequest): string | null {
   if (header) {
     const match = /^Bearer\s+(.+)$/i.exec(header.trim());
     const candidate = match?.[1]?.trim();
-    if (candidate && candidate.startsWith(API_KEY_PREFIX)) return candidate;
+    if (
+      candidate &&
+      (candidate.startsWith(API_KEY_PREFIX) || isOAuthAccessToken(candidate))
+    ) {
+      return candidate;
+    }
   }
 
   const direct = req.headers.get('x-api-key')?.trim();
@@ -250,6 +259,17 @@ export async function resolveApiKey(secret: string): Promise<ApiKeyContext> {
   };
 }
 
+/**
+ * An OAuth access token issued to a connected app (the remote MCP
+ * connector) resolves to the same context as a key, so every v1 route
+ * serves both without knowing which arrived.
+ */
+export function resolveCredential(secret: string): Promise<ApiKeyContext> {
+  return isOAuthAccessToken(secret)
+    ? resolveOAuthAccessToken(secret)
+    : resolveApiKey(secret);
+}
+
 async function touchLastUsed(
   db: SupabaseClient,
   keyId: string,
@@ -315,7 +335,7 @@ export function withApiKeyAuth(
       );
       if (!limit.success) return rateLimitResponse(limit);
 
-      const ctx = await resolveApiKey(secret);
+      const ctx = await resolveCredential(secret);
 
       // Entitlement, checked per request rather than only at key
       // creation: a plan can change after a key is issued, and a
@@ -335,7 +355,7 @@ export function withApiKeyAuth(
       if (!ctx.scopes.includes(requiredScope)) {
         return NextResponse.json(
           {
-            error: `This API key lacks the '${requiredScope}' scope. Create a key with write access in Settings → API keys.`,
+            error: `This credential lacks the '${requiredScope}' scope. Create a key with write access in Settings → API keys, or reconnect the app and allow changes.`,
             code: 'insufficient_scope',
           },
           { status: 403 }
