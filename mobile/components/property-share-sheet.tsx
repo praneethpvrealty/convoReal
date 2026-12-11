@@ -244,6 +244,7 @@ export function PropertyShareSheet({
     if (picker !== 'engine') {
       setBuyerListings([]);
       setChoosingListings(false);
+      setCriteria([...MATCH_CRITERIA]);
     }
   }
   const criteriaSummary = matchCriteriaSummary(criteria);

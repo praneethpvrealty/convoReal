@@ -1250,6 +1250,10 @@ export function PropertyShareDialog({
       // Undo removes this batch and any earlier one still on the banner,
       // never a buyer the agent had ticked already.
       const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
+      if (fresh.length === 0) {
+        toast.info('Those buyers are already selected');
+        return;
+      }
       setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);
       setAppliedListingBuyers((earlier) => ({
         listings: applied.listings + (earlier?.listings ?? 0),
