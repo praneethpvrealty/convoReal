@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 11 December 2026
 
+- **Choose what a broadcast matches on.** The recipient picker for a property
+  broadcast, on web and mobile, now shows the match criteria as pills: Type,
+  Area, Budget, Size and BHK. Unselect one to ignore it, so a listing where
+  only the area matters can go to every buyer looking in that area whatever
+  their budget. **Add buyers from other listings** selects every buyer
+  suggested for up to 10 other listings in one step, and mobile gains
+  **Select all** on the suggested buyers.
 - **Connect ConvoReal to Claude without a key.** An owner or admin can add
   ConvoReal as a custom connector in Claude by pasting
   `https://www.convoreal.com/api/mcp`, signing in, and choosing what the app

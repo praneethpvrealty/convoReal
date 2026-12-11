@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -68,8 +68,11 @@ export function ContactPickerSheet({
   maxSelections = Number.POSITIVE_INFINITY,
   recentWhenEmpty = false,
   suggested,
+  suggestedHeader,
+  extraSuggested,
   quickAdd,
   quickAddClassification,
+  children,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -104,27 +107,101 @@ export function ContactPickerSheet({
    *  ones with their match score — a listing's matches when it is being
    *  broadcast. */
   suggested?: SuggestedRecipient[];
+  /** Controls shown above the default rows — the match criteria and the
+   *  other-listings source of a broadcast. Hidden while searching. */
+  suggestedHeader?: React.ReactNode;
+  /** A second ranked section under the suggestions. With `autoSelect`,
+   *  every row is picked as it arrives. */
+  extraSuggested?: {
+    label: string;
+    rows: SuggestedRecipient[];
+    autoSelect?: boolean;
+  };
   /** Offer "add a new contact" under the search box. On by default for
    *  the general Engine picker and off for a caller-owned search, whose
    *  eligibility rule a brand-new contact may not meet. */
   quickAdd?: boolean;
   /** What a quick-added contact is saved as; Buyer when unset. */
   quickAddClassification?: Classification;
+  /** A sheet stacked over this one, such as a listing chooser. */
+  children?: React.ReactNode;
 }) {
   const { colors, fonts: f } = useTheme();
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<Contact[]>(initialSelected ?? []);
   const debounced = useDebounced(search.trim());
 
+  const tickedIds = useRef<Set<string>>(new Set());
+  const searchedIds = useRef<Set<string>>(new Set());
+  const extraIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!visible) {
       setSearch('');
       setPicked([]);
+      untickedIds.current = new Set();
+      tickedIds.current = new Set();
+      searchedIds.current = new Set();
+      extraIds.current = new Set();
     }
   }, [visible]);
 
-  function togglePicked(contact: Contact) {
+  // A suggested pick is only as good as the ranking that offered it:
+  // when the ranking changes, picks it no longer offers are dropped, so
+  // the confirm count never carries contacts the list stopped showing.
+  const offeredIds = useRef<Set<string>>(new Set());
+  const untickedIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    // No ranking to compare against (none given, or it failed to load):
+    // the picks stand as they are.
+    if (!suggested) return;
+    const extraRows = extraSuggested?.rows ?? [];
+    const next = new Set(
+      [...suggested, ...extraRows].map((row) => row.contact.id)
+    );
+    const previous = offeredIds.current;
+    offeredIds.current = next;
+    // A buyer only the extra section selected leaves with it, even when
+    // the suggestions above still offer them.
+    const nextExtra = new Set(extraRows.map((row) => row.contact.id));
+    const previousExtra = extraIds.current;
+    extraIds.current = nextExtra;
+    // A buyer the agent unticked is never ticked again by a re-rank,
+    // however often the ranking drops and offers them.
+    const added = extraSuggested?.autoSelect
+      ? extraRows
+          .map((row) => row.contact)
+          .filter((c) => !untickedIds.current.has(c.id))
+      : [];
+    setPicked((prev) => {
+      const kept = prev.filter(
+        (c) =>
+          (!previous.has(c.id) ||
+            next.has(c.id) ||
+            searchedIds.current.has(c.id)) &&
+          (!previousExtra.has(c.id) ||
+            nextExtra.has(c.id) ||
+            tickedIds.current.has(c.id))
+      );
+      const keptIds = new Set(kept.map((c) => c.id));
+      const fresh = added.filter((c) => !keptIds.has(c.id));
+      if (kept.length === prev.length && fresh.length === 0) return prev;
+      return [...kept, ...fresh].slice(0, maxSelections);
+    });
+  }, [suggested, extraSuggested, maxSelections]);
+
+  function togglePicked(contact: Contact, fromSearch = false) {
     haptic.tap();
+    if (picked.some((p) => p.id === contact.id)) {
+      untickedIds.current.add(contact.id);
+      tickedIds.current.delete(contact.id);
+      searchedIds.current.delete(contact.id);
+    } else {
+      untickedIds.current.delete(contact.id);
+      tickedIds.current.add(contact.id);
+      if (fromSearch || !offeredIds.current.has(contact.id)) {
+        searchedIds.current.add(contact.id);
+      }
+    }
     setPicked((prev) => {
       if (prev.some((p) => p.id === contact.id)) {
         return prev.filter((p) => p.id !== contact.id);
@@ -215,8 +292,40 @@ export function ContactPickerSheet({
       );
     },
   });
-  const suggestedIds = new Set(suggestions.map((s) => s.contact.id));
+  const extraRows = showDefault
+    ? (extraSuggested?.rows ?? []).filter(
+        (row) => !suggestions.some((s) => s.contact.id === row.contact.id)
+      )
+    : [];
+  const suggestedIds = new Set(
+    [...suggestions, ...extraRows].map((s) => s.contact.id)
+  );
   const recent = (recentData ?? []).filter((c) => !suggestedIds.has(c.id));
+  const allSuggestedPicked =
+    suggestions.length > 0 &&
+    suggestions.every((s) => picked.some((p) => p.id === s.contact.id));
+
+  function toggleAllSuggested() {
+    haptic.tap();
+    const ids = new Set(suggestions.map((s) => s.contact.id));
+    for (const id of ids) {
+      if (allSuggestedPicked) {
+        untickedIds.current.add(id);
+        tickedIds.current.delete(id);
+      } else {
+        untickedIds.current.delete(id);
+        tickedIds.current.add(id);
+      }
+    }
+    setPicked((prev) => {
+      if (allSuggestedPicked) return prev.filter((p) => !ids.has(p.id));
+      const have = new Set(prev.map((p) => p.id));
+      return [
+        ...prev,
+        ...suggestions.map((s) => s.contact).filter((c) => !have.has(c.id)),
+      ].slice(0, maxSelections);
+    });
+  }
   const results = data?.contacts ?? [];
   const offerQuickAdd =
     (quickAdd ?? !searchContacts) &&
@@ -236,7 +345,9 @@ export function ContactPickerSheet({
   }
   const tagsById = data?.tags ?? {};
   const showDefaultRows =
-    suggestions.length > 0 || (showRecent && recent.length > 0);
+    suggestions.length > 0 ||
+    extraRows.length > 0 ||
+    (showRecent && recent.length > 0);
 
   function sectionLabel(text: string) {
     return (
@@ -264,7 +375,8 @@ export function ContactPickerSheet({
   function renderRow(
     c: Contact,
     tags: string[],
-    match?: Omit<SuggestedRecipient, 'contact'>
+    match?: Omit<SuggestedRecipient, 'contact'>,
+    fromSearch = false
   ) {
     const isPicked = picked.some((p) => p.id === c.id);
     return (
@@ -273,7 +385,7 @@ export function ContactPickerSheet({
         disabled={multiSelect && !isPicked && picked.length >= maxSelections}
         onPress={() => {
           if (multiSelect) {
-            togglePicked(c);
+            togglePicked(c, fromSearch);
             return;
           }
           haptic.tap();
@@ -485,6 +597,10 @@ export function ContactPickerSheet({
               />
             ) : null}
 
+            {suggestedHeader && showDefault ? (
+              <HiddenWhileTyping>{suggestedHeader}</HiddenWhileTyping>
+            ) : null}
+
             <View style={{ minHeight: 96, maxHeight: 300, flexShrink: 1 }}>
               {showDefaultRows ? (
                 <ScrollView
@@ -493,10 +609,42 @@ export function ContactPickerSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={{ gap: spacing.sm }}>
-                    {suggestions.length > 0
-                      ? sectionLabel('Suggested for this listing')
-                      : null}
+                    {suggestions.length > 0 ? (
+                      <View style={styles.sectionRow}>
+                        {sectionLabel('Suggested for this listing')}
+                        {multiSelect ? (
+                          <Pressable
+                            onPress={toggleAllSuggested}
+                            hitSlop={10}
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              allSuggestedPicked
+                                ? 'Clear the suggested buyers'
+                                : `Select all ${suggestions.length} suggested buyers`
+                            }
+                          >
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontFamily: f.bold,
+                                color: colors.primary,
+                              }}
+                            >
+                              {allSuggestedPicked
+                                ? 'Clear'
+                                : `Select all ${suggestions.length}`}
+                            </Text>
+                          </Pressable>
+                        ) : null}
+                      </View>
+                    ) : null}
                     {suggestions.map(({ contact, ...match }) =>
+                      renderRow(contact, [], match)
+                    )}
+                    {extraRows.length > 0 && extraSuggested
+                      ? sectionLabel(extraSuggested.label)
+                      : null}
+                    {extraRows.map(({ contact, ...match }) =>
                       renderRow(contact, [], match)
                     )}
                     {showRecent && recent.length > 0
@@ -537,7 +685,9 @@ export function ContactPickerSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={{ gap: spacing.sm }}>
-                    {results.map((c) => renderRow(c, tagsById[c.id] ?? []))}
+                    {results.map((c) =>
+                      renderRow(c, tagsById[c.id] ?? [], undefined, true)
+                    )}
                   </View>
                 </ScrollView>
               )}
@@ -586,6 +736,7 @@ export function ContactPickerSheet({
           </>
         )}
       </View>
+      {children}
     </BottomSheet>
   );
 }
@@ -621,6 +772,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.md,
     paddingVertical: 13,
+  },
+  sectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaRow: {

@@ -5,6 +5,7 @@ import {
   broadcastSuggestions,
   defaultShareRecipients,
   hasRealName,
+  mergeListingSuggestions,
 } from './share-recipients';
 
 function contact(
@@ -174,5 +175,57 @@ describe('[PRP-055] broadcastSuggestions', () => {
     );
     expect(broadcastSuggestions(rows)).toHaveLength(BROADCAST_SUGGESTION_COUNT);
     expect(broadcastSuggestions(rows, 3)).toHaveLength(3);
+  });
+});
+
+describe('[PRP-087] mergeListingSuggestions', () => {
+  function ranked(
+    id: string,
+    score: number,
+    fields: { classification?: string; sharedAt?: string | null } = {}
+  ) {
+    return {
+      contact: {
+        id,
+        classification: fields.classification ?? 'Buyer',
+        phone: '919800000000',
+      },
+      score,
+      sharedAt: fields.sharedAt ?? null,
+    };
+  }
+
+  it("unions the listings' suggested buyers once each, at their best score, best first", () => {
+    const merged = mergeListingSuggestions([
+      [ranked('a', 70), ranked('b', 95)],
+      [ranked('a', 90), ranked('c', 80)],
+    ]);
+    expect(merged.map((r) => [r.contact.id, r.score])).toEqual([
+      ['b', 95],
+      ['a', 90],
+      ['c', 80],
+    ]);
+  });
+
+  it('applies the suggestion rules per listing and leaves out the excluded ids', () => {
+    const merged = mergeListingSuggestions(
+      [
+        [
+          ranked('agent', 90, { classification: 'Agent' }),
+          ranked('zero', 0),
+          ranked('already-suggested', 90),
+          ranked('kept', 60),
+        ],
+      ],
+      ['already-suggested']
+    );
+    expect(merged.map((r) => r.contact.id)).toEqual(['kept']);
+  });
+
+  it("drops the other listing's shared date, which says nothing about this one", () => {
+    const [row] = mergeListingSuggestions([
+      [ranked('a', 90, { sharedAt: '2026-12-01T00:00:00Z' })],
+    ]);
+    expect(row.sharedAt).toBeNull();
   });
 });
