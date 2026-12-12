@@ -8490,7 +8490,7 @@
     {
       "id": "connected-apps",
       "name": "Connected apps \u2014 the hosted MCP connector and its OAuth sign-in",
-      "surfaces": ["web"],
+      "surfaces": ["web", "mobile"],
       "invariants": [
         {
           "id": "MCP-001",
@@ -8522,10 +8522,14 @@
         },
         {
           "id": "MCP-003",
-          "rule": "Authorization codes, access tokens, refresh tokens and client secrets are stored only as SHA-256 digests. A code works once, within five minutes, for the client and return address it was issued to and the matching PKCE verifier; presenting it again revokes the connection it created. An access token lasts an hour; a refresh rotates the pair, and a refresh token that returns more than a minute after it was rotated revokes the connection. On every request the token is honoured only while the connection is not revoked, the workspace is not archived, and the member who connected is still an owner or admin of that workspace; a member who became read-only keeps read access and loses write. Records written through the connector are attributed to that member. An owner or admin can see and disconnect every connected app under Settings \u2192 API keys, and a disconnected app is refused on its next request.",
+          "rule": "Authorization codes, access tokens, refresh tokens and client secrets are stored only as SHA-256 digests. A code works once, within five minutes, for the client and return address it was issued to and the matching PKCE verifier; presenting it again revokes the connection it created. An access token lasts an hour; a refresh rotates the pair, and a refresh token that returns more than a minute after it was rotated revokes the connection. On every request the token is honoured only while the connection is not revoked, the workspace is not archived, and the member who connected is still an owner or admin of that workspace; a member who became read-only keeps read access and loses write. Records written through the connector are attributed to that member. An owner or admin can see and disconnect every connected app under Settings \u2192 API keys on web and More \u2192 Connected apps on mobile, through the same routes, and a disconnected app is refused on its next request.",
           "tests": [
             {
               "file": "src/lib/auth/oauth/oauth-flow.test.ts",
+              "case": "[MCP-003]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
               "case": "[MCP-003]"
             }
           ]
