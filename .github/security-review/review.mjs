@@ -19,6 +19,7 @@ import {
   planModel,
   rereviewFiles,
   RESULT_ARTIFACT,
+  resultArtifactName,
   reviewBody,
   reviewFooter,
   selectFiles,
@@ -147,25 +148,56 @@ async function baseChangedAt() {
   throw new Error('pull request timeline longer than 500 events');
 }
 
+function isUsableRun(run, notBefore) {
+  return (
+    isTrustedReviewRun(run, { prNumber, baseRef }) &&
+    (notBefore === null || Date.parse(run.created_at) > notBefore)
+  );
+}
+
+async function resultFrom(run, artifact, sha) {
+  if (!artifact || artifact.expired) return null;
+  const text = await downloadArtifactJson(artifact);
+  return (
+    (text &&
+      parseReviewResult(text, {
+        prNumber,
+        headSha: sha,
+        baseRef: run.event === 'workflow_run' ? baseRef : undefined,
+      })) ||
+    null
+  );
+}
+
 async function priorResult(sha, notBefore) {
+  const { artifacts: named } = await github(
+    'GET',
+    `/repos/${repo}/actions/artifacts?name=${resultArtifactName(prNumber, sha)}&per_page=20`
+  );
+  for (const artifact of named) {
+    if (artifact.expired || !artifact.workflow_run?.id) continue;
+    const run = await github(
+      'GET',
+      `/repos/${repo}/actions/runs/${artifact.workflow_run.id}`
+    );
+    if (!isUsableRun(run, notBefore)) continue;
+    const result = await resultFrom(run, artifact, sha);
+    if (result) return result;
+  }
   const { workflow_runs: runs } = await github(
     'GET',
     `/repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?head_sha=${sha}&per_page=20`
   );
-  const trusted = runs.filter(
-    (run) =>
-      isTrustedReviewRun(run, { prNumber, baseRef }) &&
-      (notBefore === null || Date.parse(run.created_at) > notBefore)
-  );
-  for (const run of trusted) {
+  for (const run of runs.filter((r) => isUsableRun(r, notBefore))) {
     const { artifacts } = await github(
       'GET',
       `/repos/${repo}/actions/runs/${run.id}/artifacts?name=${RESULT_ARTIFACT}`
     );
-    const artifact = artifacts.find((a) => !a.expired);
-    if (!artifact) continue;
-    const text = await downloadArtifactJson(artifact);
-    const result = text && parseReviewResult(text, { prNumber, headSha: sha });
+    const result = await resultFrom(
+      run,
+      artifacts.find((a) => !a.expired),
+      sha
+    );
     if (result) return result;
   }
   return null;
@@ -199,6 +231,7 @@ function writeResult(headSha, files, findings) {
     JSON.stringify({
       pr: prNumber,
       headSha,
+      baseRef,
       files,
       findings: findings.map((f) => ({
         kind: f.kind,

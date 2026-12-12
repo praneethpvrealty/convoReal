@@ -1,11 +1,9 @@
 name: Claude review
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
-    branches:
-      - main
-      - 'release/**'
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
@@ -25,24 +23,89 @@ on:
         type: choice
         options: [full, auto]
 
-concurrency:
-  group: security-review-${{ github.event.pull_request.number || inputs.pr }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
-  review:
-    name: Claude review
-    # The reviewer and its dependencies come from the base branch, never from
-    # the pull request under review; the head is checked out into head/ and
-    # only read. Drafts wait until they are marked ready, so the review sees
-    # the code that will merge. Fork pull requests are not reviewed.
+  resolve:
+    name: Resolve the pull request
+    # A workflow_run always runs this file as it is on the default branch, so
+    # the reviewer and its dependencies never come from the pull request under
+    # review; the head is checked out into head/ and only read. It starts when
+    # CI passes on a pull request (CI also runs when a draft is marked ready),
+    # so the review sees code that is green. Drafts and fork pull requests are
+    # not reviewed.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.pull_request.draft == false &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       (github.event.workflow_run.event == 'pull_request' ||
+        github.event.workflow_run.event == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.pr.outputs.skip }}
+      number: ${{ steps.pr.outputs.number }}
+      base_sha: ${{ steps.pr.outputs.base_sha }}
+      base_ref: ${{ steps.pr.outputs.base_ref }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      title: ${{ steps.pr.outputs.title }}
+    steps:
+      - name: Resolve the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PR: ${{ inputs.pr }}
+          CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
+        run: |
+          if [ -n "$INPUT_PR" ]; then
+            pr=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${INPUT_PR}")
+          else
+            pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${CI_HEAD_SHA}/pulls" |
+              jq -c --arg sha "$CI_HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+                --argjson ran "$(jq -c '[.[]?.number]' <<<"${CI_PRS:-[]}")" '
+                [.[] | select(.state == "open" and .head.sha == $sha
+                  and .head.repo.full_name == $repo
+                  and (.base.ref == "main" or (.base.ref | startswith("release/"))))]
+                | (map(select(.number as $n | $ran | index($n))) | first)
+                  // (if ($ran | length) == 0 then first else empty end)
+                  // empty')
+            if [ -z "$pr" ]; then
+              echo "No open pull request against main or release/** has ${CI_HEAD_SHA} as its head; nothing to review."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$(jq -r .draft <<<"$pr")" = "true" ]; then
+              echo "Pull request $(jq -r .number <<<"$pr") is a draft; it is reviewed once it is marked ready."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          PR_NUMBER=$(jq -r .number <<<"$pr")
+          if [ "$(jq -r .head.repo.full_name <<<"$pr")" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::Pull request ${PR_NUMBER} comes from a fork; the reviewer only checks out branches of this repository."
+            exit 1
+          fi
+          {
+            echo "number=${PR_NUMBER}"
+            echo "base_sha=$(jq -r .base.sha <<<"$pr")"
+            echo "base_ref=$(jq -r .base.ref <<<"$pr")"
+            echo "head_sha=$(jq -r .head.sha <<<"$pr")"
+            echo "title=$(jq -r .title <<<"$pr" | tr -d '\r\n' | head -c 200)"
+          } >> "$GITHUB_OUTPUT"
+
+  review:
+    name: Claude review
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
+    # Keyed on the pull request, so a dispatch and a CI-started run for one
+    # PR cancel each other, and a run that resolves nothing cancels nothing.
+    concurrency:
+      group: security-review-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -60,29 +123,10 @@ jobs:
         with:
           node-version: 22
 
-      - name: Resolve the pull request
-        id: pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
-        run: |
-          pr=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")
-          if [ "$(jq -r .head.repo.full_name <<<"$pr")" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error::Pull request ${PR_NUMBER} comes from a fork; the reviewer only checks out branches of this repository."
-            exit 1
-          fi
-          {
-            echo "number=${PR_NUMBER}"
-            echo "base_sha=$(jq -r .base.sha <<<"$pr")"
-            echo "base_ref=$(jq -r .base.ref <<<"$pr")"
-            echo "head_sha=$(jq -r .head.sha <<<"$pr")"
-            echo "title=$(jq -r .title <<<"$pr" | tr -d '\r\n' | head -c 200)"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Check out the pull request head for reading only
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.pr.outputs.head_sha }}
+          ref: ${{ needs.resolve.outputs.head_sha }}
           path: head
           fetch-depth: 0
           persist-credentials: false
@@ -104,17 +148,17 @@ jobs:
           REVIEW_MODEL: ${{ inputs.model || 'auto' }}
           REVIEW_SCOPE: ${{ inputs.scope || 'auto' }}
           REVIEW_RESULT_PATH: review-result.json
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
-          PR_BASE_REF: ${{ steps.pr.outputs.base_ref }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
+          BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+          PR_BASE_REF: ${{ needs.resolve.outputs.base_ref }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          PR_TITLE: ${{ needs.resolve.outputs.title }}
         run: node .github/security-review/review.mjs
 
       - name: Keep the result for the next re-review
         uses: actions/upload-artifact@v7
         with:
-          name: claude-review-result
+          name: claude-review-result-pr${{ needs.resolve.outputs.number }}-${{ needs.resolve.outputs.head_sha }}
           path: review-result.json
           retention-days: 30
           if-no-files-found: ignore
