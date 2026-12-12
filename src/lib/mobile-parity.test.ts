@@ -5423,9 +5423,16 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     }
     expect(web).toContain("from '@/lib/contacts/narrowed-tally';");
     expect(mobileSource('lib/contact-filters.ts')).toContain(
-      "export { NARROWED_TALLY_CAP } from '@shared/lib/contacts/narrowed-tally';"
+      "export {\n  NARROWED_TALLY_CAP,\n  narrowedLiveTotal,\n} from '@shared/lib/contacts/narrowed-tally';"
     );
     expect(mobile).not.toContain('narrowedSegmentCounts');
+    for (const source of [
+      mobile,
+      webSource('app/(dashboard)/contacts/contacts-content.tsx'),
+    ]) {
+      expect(source).toContain('const interestCount = narrowedLiveTotal(');
+    }
+    expect(mobile).toContain('count={interestCount}');
     const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
     expect(screen).toContain(
       "['contacts', 'narrowed-counts', narrowingParams]"
