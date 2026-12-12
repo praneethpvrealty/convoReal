@@ -22,7 +22,8 @@ than a written entry. Newest first.
 - **A contact's journey, on the contact.** A contact's record on mobile now
   has a Journey section under Interested properties: each property the contact
   is on the journey for, its stage, and buttons to move it to another stage,
-  drop it with a reason (or reactivate it) and add notes. Web carries the same
+  drop it with a reason (or reactivate it) and add notes. An interested
+  property that is not on the journey yet has an Add button. Web carries the same
   journey as a Journey tab on the contact. Changes made here are the same ones
   the Journey screen makes.
 - **Progress notes for big photo batches on WhatsApp.** When you forward a

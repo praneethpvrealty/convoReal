@@ -1661,7 +1661,7 @@
         },
         {
           "id": "CTM-025",
-          "rule": "A contact's record shows that contact's journey and edits it in place on web and mobile. Mobile lists every visible branch under the Interested properties section (live branches furthest stage first, dropped ones last with the stage and reason they were dropped at) and each row moves the branch to another stage, drops it with a reason or reactivates it, and opens its Notes box; web carries the same journey as a Journey tab on the contact. Both go through the journey's own move, status and stage-notes routes and the journey_show_captured function, so a change made from the contact is the same change the Journey screen makes and neither surface writes journey_items or journey_events itself. Branches still in the Captured tray are counted with a Show action, a move that needs the brokerage hands over to the full journey, and a viewer or read-only member sees the journey and its notes without the edit actions.",
+          "rule": "A contact's record shows that contact's journey and edits it in place on web and mobile. Mobile lists every visible branch under the Interested properties section (live branches furthest stage first, dropped ones last with the stage and reason they were dropped at) and each row moves the branch to another stage, drops it with a reason or reactivates it, and opens its Notes box; web carries the same journey as a Journey tab on the contact. Both go through the journey's own move, status and stage-notes routes and the journey_show_captured function, so a change made from the contact is the same change the Journey screen makes and neither surface writes journey_items or journey_events itself. On mobile an interested property that has no branch is listed with an Add action, which calls POST /api/journey/items: a new pair starts visibly at the first stage as a manual capture, a pair waiting in the Captured tray is shown, a pair already on the journey is left untouched, and a contact or property outside the caller's account is refused; web adds properties from the tab's own Add properties control. Branches still in the Captured tray are counted with a Show action, a move that needs the brokerage hands over to the full journey, and a viewer or read-only member sees the journey and its notes without the edit actions.",
           "tests": [
             {
               "file": "src/lib/mobile-parity.test.ts",
@@ -1669,6 +1669,10 @@
             },
             {
               "file": "mobile/lib/journey-overview.test.ts",
+              "case": "[CTM-025]"
+            },
+            {
+              "file": "src/app/api/journey/items/route.test.ts",
               "case": "[CTM-025]"
             }
           ]

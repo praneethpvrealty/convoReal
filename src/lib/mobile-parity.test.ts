@@ -1346,6 +1346,11 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(card).toContain(
       'router.push(`/(app)/journey?contactId=${contactId}`)'
     );
+    expect(card).toContain(
+      'addJourneyItem({ contactId, propertyId: property.id })'
+    );
+    expect(mobileSource('lib/api.ts')).toContain("'/api/journey/items'");
+    expect(card).toContain('Interested — not on the journey yet');
     expect(card).not.toContain("from('journey_items')");
     expect(card).not.toContain("from('journey_events')");
     const webDetail = webSource('components/contacts/contact-detail-view.tsx');

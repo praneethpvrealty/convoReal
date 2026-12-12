@@ -1050,6 +1050,7 @@ function ContactCard({ contact }: { contact: Contact }) {
         ) : null}
         <ContactJourney
           contactId={contact.id}
+          lastInquiredPropertyId={contact.last_inquired_property_id}
           showWhenEmpty={BUYER_PREF_CLASSIFICATIONS.includes(
             contact.classification ?? 'Others'
           )}

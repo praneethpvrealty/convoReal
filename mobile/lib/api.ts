@@ -413,6 +413,24 @@ export function removeJourneyItems(
   });
 }
 
+export function addJourneyItem(body: {
+  contactId: string;
+  propertyId: string;
+}) {
+  return apiFetch<{
+    data: {
+      item_id: string;
+      outcome: 'added' | 'shown' | 'already_on_journey';
+    };
+  }>('/api/journey/items', {
+    method: 'POST',
+    body: JSON.stringify({
+      contact_id: body.contactId,
+      property_id: body.propertyId,
+    }),
+  });
+}
+
 export function setJourneyBranchStatus(body: {
   itemId: string;
   action: 'drop' | 'reactivate';

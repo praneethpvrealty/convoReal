@@ -9,7 +9,7 @@ import { JourneyNotesSheet } from '@/components/journey-notes-sheet';
 import { DropBranchSheet } from '@/components/journey-reason-sheets';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { SectionLabel } from '@/components/ui';
-import { ApiError, setJourneyBranchStatus } from '@/lib/api';
+import { ApiError, addJourneyItem, setJourneyBranchStatus } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { moveJourneyItem } from '@/lib/deal-workspace-api';
 import { DEAL_SAVED_QUERY_KEYS } from '@/lib/deal-workspace';
@@ -21,11 +21,19 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import type { JourneyItem, JourneyStage } from '@/lib/types';
 import { journeyLeadInterestLabel } from '@shared/lib/journey/lead-interest-labels';
 
+interface InterestedProperty {
+  id: string;
+  title: string | null;
+  property_code: string | null;
+}
+
 export function ContactJourney({
   contactId,
+  lastInquiredPropertyId,
   showWhenEmpty,
 }: {
   contactId: string;
+  lastInquiredPropertyId?: string | null;
   showWhenEmpty: boolean;
 }) {
   const { colors, fonts: f } = useTheme();
@@ -43,6 +51,7 @@ export function ContactJourney({
     stage: JourneyStage;
   } | null>(null);
   const [showingCaptured, setShowingCaptured] = useState(false);
+  const [addingId, setAddingId] = useState<string | null>(null);
 
   const stagesQuery = useQuery({
     queryKey: ['journey-stages', accountId],
@@ -56,6 +65,39 @@ export function ContactJourney({
   const capturedQuery = useQuery({
     queryKey: ['journey-captured-items', 'buyer', contactId],
     queryFn: () => loadJourneyItems('buyer', contactId, true),
+  });
+
+  const interestedQuery = useQuery({
+    queryKey: [
+      'interested-properties',
+      contactId,
+      lastInquiredPropertyId ?? null,
+      'journey',
+    ],
+    queryFn: async () => {
+      const { data: inquiries, error: inquiryError } = await supabase
+        .from('contact_property_inquiries')
+        .select('property_id')
+        .eq('contact_id', contactId);
+      if (inquiryError) throw inquiryError;
+      const ids = Array.from(
+        new Set(
+          [
+            ...(inquiries ?? []).map(
+              (row: { property_id: string }) => row.property_id
+            ),
+            lastInquiredPropertyId,
+          ].filter((id): id is string => Boolean(id))
+        )
+      );
+      if (ids.length === 0) return [] as InterestedProperty[];
+      const { data, error } = await supabase
+        .from('properties')
+        .select('id, title, property_code')
+        .in('id', ids);
+      if (error) throw error;
+      return (data ?? []) as InterestedProperty[];
+    },
   });
 
   const stages = useMemo(() => stagesQuery.data ?? [], [stagesQuery.data]);
@@ -72,6 +114,16 @@ export function ContactJourney({
     [itemsQuery.data, stages]
   );
   const captured = capturedQuery.data ?? [];
+  const offJourney = useMemo(() => {
+    const onJourney = new Set(
+      [...(itemsQuery.data ?? []), ...(capturedQuery.data ?? [])].map(
+        (item) => item.property_id
+      )
+    );
+    return (interestedQuery.data ?? []).filter(
+      (property) => !onJourney.has(property.id)
+    );
+  }, [capturedQuery.data, interestedQuery.data, itemsQuery.data]);
 
   const openFullJourney = () =>
     router.push(`/(app)/journey?contactId=${contactId}`);
@@ -201,13 +253,32 @@ export function ContactJourney({
     await refresh();
   }
 
+  async function addToJourney(property: InterestedProperty) {
+    if (addingId) return;
+    setAddingId(property.id);
+    try {
+      await addJourneyItem({ contactId, propertyId: property.id });
+      haptic.success();
+      await refresh();
+    } catch (error) {
+      haptic.warn();
+      show({
+        title: 'Could not add to journey',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      });
+    } finally {
+      setAddingId(null);
+    }
+  }
+
   const loading = itemsQuery.isLoading || stagesQuery.isLoading;
   const loadError = itemsQuery.error ?? stagesQuery.error;
   if (
     !showWhenEmpty &&
     !loadError &&
     items.length === 0 &&
-    captured.length === 0
+    captured.length === 0 &&
+    offJourney.length === 0
   ) {
     return null;
   }
@@ -246,11 +317,13 @@ export function ContactJourney({
         <Text style={{ fontSize: 12.5, color: colors.textFaint }}>
           Loading journey…
         </Text>
-      ) : items.length === 0 && captured.length === 0 ? (
+      ) : items.length === 0 &&
+        captured.length === 0 &&
+        offJourney.length === 0 ? (
         <Text style={{ fontSize: 12.5, color: colors.textFaint }}>
-          Nothing on the journey yet — a property you share with this contact
-          appears here, where you can move its stage, drop it with a reason or
-          add notes.
+          Nothing on the journey yet — assign an interested property above or
+          share a listing with this contact, and it appears here to move through
+          stages, drop with a reason or add notes.
         </Text>
       ) : (
         <View
@@ -430,6 +503,82 @@ export function ContactJourney({
               ) : null}
             </View>
           ) : null}
+          {offJourney.map((property, index) => {
+            const title = [
+              property.property_code ? `[${property.property_code}]` : null,
+              property.title || 'Property',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            const adding = addingId === property.id;
+            return (
+              <View
+                key={property.id}
+                style={[
+                  styles.row,
+                  {
+                    borderTopColor: colors.border,
+                    borderTopWidth:
+                      index === 0 && items.length === 0 && captured.length === 0
+                        ? 0
+                        : StyleSheet.hairlineWidth,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.dot,
+                    { borderWidth: 1.5, borderColor: colors.textFaint },
+                  ]}
+                />
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 14,
+                      fontFamily: f.semibold,
+                      color: colors.text,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: colors.textFaint }}>
+                    Interested — not on the journey yet
+                  </Text>
+                </View>
+                {canEdit ? (
+                  <Pressable
+                    onPress={() => void addToJourney(property)}
+                    disabled={addingId !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${title} to the journey`}
+                    accessibilityState={{
+                      disabled: addingId !== null,
+                      busy: adding,
+                    }}
+                    style={[
+                      styles.openButton,
+                      {
+                        backgroundColor: colors.primarySoft,
+                        opacity: addingId !== null ? 0.5 : 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="add" size={15} color={colors.primary} />
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontFamily: f.bold,
+                        color: colors.primary,
+                      }}
+                    >
+                      {adding ? 'Adding…' : 'Add'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
       )}
 
