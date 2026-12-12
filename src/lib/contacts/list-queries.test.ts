@@ -3,12 +3,17 @@ import type { TypedSupabaseClient } from '@/lib/supabase/database';
 
 import { CONTACT_SORTS } from './contact-sorts';
 import { CONTACT_LIST_COLUMNS } from './list-columns';
+import { NARROWED_TALLY_CAP } from './narrowed-tally';
 import {
   CONTACT_LIST_SELECT,
   CONTACTS_LOAD_TIMEOUT_MS,
   CONTACTS_PAGE_SIZE,
+  isContactListNarrowed,
   loadContactTabCounts,
   loadContactsPage,
+  loadNarrowedTabCounts,
+  resolveContactNarrowing,
+  withContactsDeadline,
   type ContactListParams,
 } from './list-queries';
 
@@ -337,6 +342,147 @@ describe('loadContactTabCounts', () => {
     await expect(loadContactTabCounts(db, 'acct-1')).rejects.toEqual({
       message: 'nope',
     });
+  });
+});
+
+describe('[CTM-013] tab counts under a narrowed list', () => {
+  const narrowedParams = { ...baseParams, classification: 'Buyer' };
+  const resolve = (db: TypedSupabaseClient, params: ContactListParams) => () =>
+    resolveContactNarrowing(db, params, async () => []);
+
+  it('treats a search, an interest filter or any attribute filter as narrowing, and nothing else', () => {
+    expect(isContactListNarrowed(baseParams)).toBe(false);
+    expect(isContactListNarrowed({ ...baseParams, search: '  ' })).toBe(false);
+    for (const change of [
+      { search: 'merid' },
+      { classification: 'Buyer' },
+      { tag: TAG_ID },
+      { minBudget: '5000000' },
+      { maxBudget: '9000000' },
+      { areas: ['Whitefield'] },
+      { interestProperty: 'p1' },
+      { interestProject: 'Meridian Park' },
+    ]) {
+      expect(isContactListNarrowed({ ...baseParams, ...change })).toBe(true);
+    }
+  });
+
+  it('reads the narrowed ids once, across every tab, and tallies them in contacts_tab_counts_for', async () => {
+    const { db, calls, rpcs } = stubDb(
+      { [LISTABLE]: { data: [{ id: 'c1' }, { id: 'c2' }] } },
+      { ...TAB_COUNTS, active: 2 }
+    );
+
+    const counts = await loadNarrowedTabCounts(
+      db,
+      narrowedParams,
+      resolve(db, narrowedParams)
+    );
+
+    expect(rpcs).toEqual([
+      { fn: LISTABLE, args: { p_account_id: 'acct-1' }, options: undefined },
+      {
+        fn: 'contacts_tab_counts_for',
+        args: { p_account_id: 'acct-1', p_contact_ids: ['c1', 'c2'] },
+        options: undefined,
+      },
+    ]);
+    expect(on(calls, LISTABLE)).toEqual([
+      ['eq', 'classification', 'Buyer'],
+      ['select', 'id'],
+      ['range', 0, NARROWED_TALLY_CAP],
+    ]);
+    expect(counts?.activeCount).toBe(2);
+    expect(counts?.archivedCount).toBe(6);
+  });
+
+  it('applies the same narrowing to the page request and to the tally', async () => {
+    const params = {
+      ...baseParams,
+      tag: TAG_ID,
+      minBudget: '5000000',
+      maxBudget: '9000000',
+      areas: ['Whitefield'],
+      areaVariants: ['Whitefield'],
+    };
+    const narrowing = ([method]: unknown[]) =>
+      ['eq', 'lte', 'or', 'in'].includes(method as string);
+    const page = stubDb({ [LISTABLE]: { data: [], count: 0 } }, TAB_COUNTS);
+    await loadContactsPage(
+      page.db,
+      { ...params, tab: 'archived' },
+      async () => []
+    );
+    const tally = stubDb({ [LISTABLE]: { data: [{ id: 'c1' }] } }, TAB_COUNTS);
+    await loadNarrowedTabCounts(tally.db, params, resolve(tally.db, params));
+
+    const tallied = on(tally.calls, LISTABLE_TAGGED).filter(narrowing);
+    expect(tallied).toHaveLength(3);
+    expect(
+      on(page.calls, LISTABLE_TAGGED)
+        .filter(narrowing)
+        .filter(([, column]) => column !== 'is_archived')
+    ).toEqual(tallied);
+  });
+
+  it('shows zero on every tab when the filters can match nobody, without a tally request', async () => {
+    const params = { ...baseParams, tag: 'not-a-tag' };
+    const { db, rpcs } = stubDb({}, TAB_COUNTS);
+
+    const counts = await loadNarrowedTabCounts(db, params, resolve(db, params));
+
+    expect(rpcs).toEqual([]);
+    expect(counts).toEqual({
+      activeCount: 0,
+      reviewCount: 0,
+      favoritesCount: 0,
+      transactedCount: 0,
+      marketActiveCount: 0,
+      archivedCount: 0,
+    });
+  });
+
+  it('gives no counts past the tally bound, so only the open tab carries a number', async () => {
+    const ids = Array.from({ length: NARROWED_TALLY_CAP + 1 }, (_, i) => ({
+      id: `c${i}`,
+    }));
+    const { db, rpcs } = stubDb({ [LISTABLE]: { data: ids } }, TAB_COUNTS);
+
+    const counts = await loadNarrowedTabCounts(
+      db,
+      narrowedParams,
+      resolve(db, narrowedParams)
+    );
+
+    expect(counts).toBeNull();
+    expect(rpcs.map((r) => r.fn)).toEqual([LISTABLE]);
+  });
+
+  it('throws when the id read fails, so the tabs fall back rather than show zeros', async () => {
+    const { db } = stubDb(
+      { [LISTABLE]: { data: null, error: { message: 'boom' } } },
+      TAB_COUNTS
+    );
+
+    await expect(
+      loadNarrowedTabCounts(db, narrowedParams, resolve(db, narrowedParams))
+    ).rejects.toEqual({ message: 'boom' });
+  });
+});
+
+describe('withContactsDeadline', () => {
+  it('settles a stalled narrowing lookup at the deadline, so a shared pending lookup cannot outlive a retry', async () => {
+    vi.useFakeTimers();
+    const settled = withContactsDeadline(new Promise<never>(() => {})).then(
+      () => 'resolved',
+      (error: Error) => error.message
+    );
+    await vi.advanceTimersByTimeAsync(CONTACTS_LOAD_TIMEOUT_MS);
+    expect(await settled).toBe('contacts fetch timed out after 20s');
+  });
+
+  it('passes a settled lookup through', async () => {
+    await expect(withContactsDeadline(Promise.resolve(7))).resolves.toBe(7);
   });
 });
 

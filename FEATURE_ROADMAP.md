@@ -165,10 +165,6 @@ _A §2.8 gap, stated rather than silent._
 
 - [ ] **Re-engagement tab (mobile)**: The web dashboard's Re-engagement tab (`src/app/(dashboard)/reengagement/reengagement-content.tsx`, table in `src/components/reengagement/reengagement-outcome.tsx`) has no mobile screen. The lead order is chosen by the `reengagement_leads` function (`p_sort`, passed by `loadReengagementLeads` in `src/lib/reengagement/queries.ts`), so a mobile screen sorts by sending the same parameter, and its helpers (`nextLeadSort`, `leadSortDirection`, `maskPhoneLastFour`, `allLeadsMatched` in `src/lib/reengagement/funnel.ts`) are pure, so it can import them through `@shared/` once it exists.
 
-### Deferred: narrowed counts on the web Contacts tabs
-
-- [ ] **Per-tab counts under a search or filter (web)**: A stated §2.8 gap (CTM-013). On mobile every Contacts segment pill of a list narrowed by a search, the Enquired for filter or an attribute filter shows that segment's share of the narrowed list, tallied by `contacts_tab_counts_for` over the narrowed contacts' ids (bounded at 500, `fetchNarrowedSegmentTotals` in `mobile/app/(app)/(tabs)/contacts.tsx`). The web tabs (`src/app/(dashboard)/contacts/contacts-content.tsx`) keep their account-wide numbers from `contacts_tab_counts` and show the narrowed list's size only as the contact total above the table. Closing it means splitting the narrowing filters out of `runContactsPage` in `src/lib/contacts/list-queries.ts` so one read of the narrowed ids can feed the same function, with the same bound and fallback.
-
 ### Deferred: custom-field broadcast audiences on mobile
 
 _A §2.8 gap, stated rather than silent._

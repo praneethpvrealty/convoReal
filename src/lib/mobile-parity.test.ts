@@ -5397,7 +5397,7 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(mobile).not.toContain("supabase.from('deals').select('contact_id')");
   });
 
-  it('a narrowed mobile list is tallied by the same rules in SQL, not on the device', () => {
+  it('a narrowed list is tallied by the same rules in SQL on both surfaces, not in the client', () => {
     const narrowed = readFileSync(
       join(
         process.cwd(),
@@ -5413,9 +5413,26 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(narrowed).toContain('AND c.id = ANY (p_contact_ids)');
     expect(narrowed).toContain('WHERE is_account_member(p_account_id)');
     expect(narrowed).toContain('AND cardinality(p_contact_ids) <= 1000');
-    expect(mobile).toContain(".rpc('contacts_tab_counts_for', {");
-    expect(mobile).toContain('.range(0, NARROWED_TALLY_CAP)');
+    for (const source of [web, mobile]) {
+      expect(source).toContain(".rpc('contacts_tab_counts_for', {");
+      expect(source).toContain('p_contact_ids: ids,');
+      expect(source).toContain('.range(0, NARROWED_TALLY_CAP)');
+      expect(source).toContain(
+        'if (ids.length > NARROWED_TALLY_CAP) return null;'
+      );
+    }
+    expect(web).toContain("from '@/lib/contacts/narrowed-tally';");
+    expect(mobileSource('lib/contact-filters.ts')).toContain(
+      "export { NARROWED_TALLY_CAP } from '@shared/lib/contacts/narrowed-tally';"
+    );
     expect(mobile).not.toContain('narrowedSegmentCounts');
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    expect(screen).toContain(
+      "['contacts', 'narrowed-counts', narrowingParams]"
+    );
+    expect(screen).toContain(
+      '(narrowedCounts?.[key] ?? (activeTab === tab ? listTotal : null))'
+    );
   });
 
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {

@@ -128,7 +128,11 @@ import {
   CONTACTS_PAGE_SIZE,
   loadAreaOptions,
   loadContactTabCounts,
+  isContactListNarrowed,
   loadContactsPage,
+  loadNarrowedTabCounts,
+  resolveContactNarrowing,
+  withContactsDeadline,
   loadContactsShowcaseSettings,
   loadProjectChoices,
   loadStarredProperties,
@@ -136,6 +140,7 @@ import {
   type ContactListPage,
   type ContactListParams,
   type ContactListTab,
+  type ContactNarrowingParams,
   type ContactTabCounts,
   type StarredProperty,
 } from '@/lib/contacts/list-queries';
@@ -966,12 +971,38 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       }
     : null;
   const listKey = ['contacts', 'list', listParams];
+  const narrowingParams: ContactNarrowingParams | null = accountId
+    ? {
+        accountId,
+        search: debouncedSearch,
+        classification: filterClassification,
+        tag: filterTag,
+        minBudget: filterMinBudget,
+        maxBudget: filterMaxBudget,
+        areas: filterAreas,
+        areaVariants: selectedAreaVariants,
+        interestProperty: filterInterestProperty,
+        interestProject: filterInterestProject,
+      }
+    : null;
+  const loadAreaOptionsOnce = () => queryClient.fetchQuery(areaOptionsQuery);
+  const narrowing = () =>
+    queryClient.fetchQuery({
+      queryKey: ['contacts', 'narrowing', narrowingParams],
+      queryFn: () =>
+        withContactsDeadline(
+          resolveContactNarrowing(
+            supabase,
+            narrowingParams!,
+            loadAreaOptionsOnce
+          )
+        ),
+      staleTime: 30_000,
+    });
   const listQuery = useQuery({
     queryKey: listKey,
     queryFn: () =>
-      loadContactsPage(supabase, listParams!, () =>
-        queryClient.fetchQuery(areaOptionsQuery)
-      ),
+      loadContactsPage(supabase, listParams!, loadAreaOptionsOnce, narrowing),
     enabled: listParams !== null,
     placeholderData: keepPreviousData,
   });
@@ -984,11 +1015,25 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     enabled: Boolean(accountId),
     staleTime: 60_000,
   });
-  const invalidateList = () =>
-    Promise.all([
+  const narrowed =
+    narrowingParams !== null && isContactListNarrowed(narrowingParams);
+  const narrowedCountsQuery = useQuery({
+    queryKey: ['contacts', 'narrowed-counts', narrowingParams],
+    queryFn: () => loadNarrowedTabCounts(supabase, narrowingParams!, narrowing),
+    enabled: narrowed,
+  });
+  const invalidateList = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ['contacts', 'narrowing'],
+    });
+    await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
       queryClient.invalidateQueries({ queryKey: ['contacts', 'tab-counts'] }),
+      queryClient.invalidateQueries({
+        queryKey: ['contacts', 'narrowed-counts'],
+      }),
     ]);
+  };
   const retryLoad = () => {
     void listQuery.refetch();
     void tabCountsQuery.refetch();
@@ -1008,13 +1053,26 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   // null = not fetched yet. The tab labels render plain ("All
   // Contacts") until real numbers exist — a "(0)"/"(...)" placeholder
   // while counts load reads as broken data.
+  //
+  // Under a search or filter each tab carries its share of the narrowed
+  // list instead; past the tally bound only the open tab does, from the
+  // list's own total.
   const counts = tabCountsQuery.data ?? null;
-  const activeCount = counts?.activeCount ?? null;
-  const reviewCount = counts?.reviewCount ?? null;
-  const favoritesCount = counts?.favoritesCount ?? null;
-  const transactedCount = counts?.transactedCount ?? null;
-  const marketActiveCount = counts?.marketActiveCount ?? null;
-  const archivedCount = counts?.archivedCount ?? null;
+  const narrowedCounts = narrowedCountsQuery.data ?? null;
+  const listTotal =
+    listQuery.data && !listQuery.isPlaceholderData
+      ? listQuery.data.totalCount
+      : null;
+  const tabCount = (tab: ContactListTab, key: keyof ContactTabCounts) =>
+    narrowed
+      ? (narrowedCounts?.[key] ?? (activeTab === tab ? listTotal : null))
+      : (counts?.[key] ?? null);
+  const activeCount = tabCount('active', 'activeCount');
+  const reviewCount = tabCount('pending_review', 'reviewCount');
+  const favoritesCount = tabCount('favorites', 'favoritesCount');
+  const transactedCount = tabCount('transacted', 'transactedCount');
+  const marketActiveCount = tabCount('market_active', 'marketActiveCount');
+  const archivedCount = tabCount('archived', 'archivedCount');
   const loading =
     listQuery.isPending || (listQuery.isError && listQuery.isFetching);
   // True when the last contacts load errored — renders an inline retry
