@@ -5,6 +5,7 @@ export const DRAFT_PHOTO_PROGRESS_EVERY = 10;
 
 interface SessionQueue {
   pending: number;
+  attached: number;
   tail: Promise<void>;
 }
 
@@ -41,6 +42,7 @@ export function queueDraftPhoto<T>(
 ): void {
   const queue = queues.get(sessionId) ?? {
     pending: 0,
+    attached: 0,
     tail: Promise.resolve(),
   };
   queues.set(sessionId, queue);
@@ -97,12 +99,14 @@ export interface DraftPhotoProgress {
 }
 
 export function draftPhotoProgress(
-  sessionId: string,
-  attached: number
+  sessionId: string
 ): DraftPhotoProgress | null {
-  const stillUploading = pendingDraftPhotos(sessionId) - 1;
+  const queue = queues.get(sessionId);
+  if (!queue) return null;
+  const attached = ++queue.attached;
+  const stillUploading = queue.pending - 1;
   if (stillUploading <= 0) return null;
-  if (attached <= 0 || attached % DRAFT_PHOTO_PROGRESS_EVERY !== 0) return null;
+  if (attached % DRAFT_PHOTO_PROGRESS_EVERY !== 0) return null;
   return { attached, total: attached + stillUploading };
 }
 

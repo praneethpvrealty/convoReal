@@ -540,7 +540,7 @@ describe('[INB-060] a long photo batch reports its progress', () => {
       source.indexOf('async function reportDraftPhotoProgress('),
       source.indexOf('async function waitForEarlierDraftPhotos(')
     );
-    expect(helper).toContain('draftPhotoProgress(sessionId, attached)');
+    expect(helper).toContain('draftPhotoProgress(sessionId)');
     expect(helper).toContain('} catch (err) {');
     expect(helper).not.toContain('throw');
   });

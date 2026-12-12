@@ -250,13 +250,11 @@ describe('[INB-060] a long photo batch reports its progress', () => {
   it('reports every tenth photo while more are still uploading, and never the last one', async () => {
     const uploads = Array.from({ length: 12 }, () => deferred<string>());
     const notes: (string | null)[] = [];
-    let attached = 0;
     for (const upload of uploads) {
       queueDraftPhoto('progress', {
         upload: () => upload.promise,
         append: async () => {
-          attached++;
-          const progress = draftPhotoProgress('progress', attached);
+          const progress = draftPhotoProgress('progress');
           notes.push(progress && `${progress.attached}/${progress.total}`);
         },
         onError: async () => undefined,
@@ -271,19 +269,41 @@ describe('[INB-060] a long photo batch reports its progress', () => {
 
   it('stays quiet for a batch that ends on a tenth photo, and outside a batch', async () => {
     const notes: unknown[] = [];
-    let attached = 0;
     for (let i = 0; i < DRAFT_PHOTO_PROGRESS_EVERY; i++) {
       queueDraftPhoto('progress-exact', {
         upload: async () => 'p',
         append: async () => {
-          attached++;
-          notes.push(draftPhotoProgress('progress-exact', attached));
+          notes.push(draftPhotoProgress('progress-exact'));
         },
         onError: async () => undefined,
       });
     }
     await draftPhotosSettled('progress-exact');
     expect(notes.every((note) => note === null)).toBe(true);
-    expect(draftPhotoProgress('nothing-queued', 20)).toBeNull();
+    expect(draftPhotoProgress('nothing-queued')).toBeNull();
+  });
+
+  it('counts each batch from its own first photo, whatever the draft already holds', async () => {
+    const runBatch = async (size: number) => {
+      const uploads = Array.from({ length: size }, () => deferred<string>());
+      const notes: string[] = [];
+      for (const upload of uploads) {
+        queueDraftPhoto('progress-batches', {
+          upload: () => upload.promise,
+          append: async () => {
+            const progress = draftPhotoProgress('progress-batches');
+            if (progress) notes.push(`${progress.attached}/${progress.total}`);
+          },
+          onError: async () => undefined,
+        });
+      }
+      uploads.forEach((upload, index) => upload.resolve(`p${index}`));
+      await draftPhotosSettled('progress-batches');
+      return notes;
+    };
+
+    expect(await runBatch(9)).toEqual([]);
+    expect(await runBatch(2)).toEqual([]);
+    expect(await runBatch(12)).toEqual([`${DRAFT_PHOTO_PROGRESS_EVERY}/12`]);
   });
 });

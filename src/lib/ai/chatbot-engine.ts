@@ -707,13 +707,12 @@ async function reportDraftPhotoNotAttached(
 
 async function reportDraftPhotoProgress(
   sessionId: string,
-  attached: number,
   phoneNumberId: string,
   accessToken: string,
   to: string,
   conversationId: string
 ): Promise<void> {
-  const progress = draftPhotoProgress(sessionId, attached);
+  const progress = draftPhotoProgress(sessionId);
   if (!progress) return;
   try {
     const reply = `⏳ *${progress.attached} of ${progress.total} photos uploaded.* The rest are still uploading…`;
@@ -2886,7 +2885,6 @@ export async function processOwnerChatbotMessage(
 
           await reportDraftPhotoProgress(
             photoSessionId,
-            updatedDraft.images.length,
             phoneNumberId,
             accessToken,
             contactRecord.phone,
@@ -5348,7 +5346,6 @@ export async function processExternalListingMessage(
 
         await reportDraftPhotoProgress(
           photoSessionId,
-          updatedDraft.images.length,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
