@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 12 December 2026
 
+- **A contact's journey, on the contact.** A contact's record on mobile now
+  has a Journey section under Interested properties: each property the contact
+  is on the journey for, its stage, and buttons to move it to another stage,
+  drop it with a reason (or reactivate it) and add notes. Web carries the same
+  journey as a Journey tab on the contact. Changes made here are the same ones
+  the Journey screen makes.
 - **Progress notes for big photo batches on WhatsApp.** When you forward a
   large set of photos into a listing draft, the bot now says how far it has got
   after every tenth photo, for example "20 of 47 photos uploaded". The draft

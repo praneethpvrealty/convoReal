@@ -26,6 +26,7 @@ import {
   CloseJourneySheet,
   DropBranchSheet,
 } from '@/components/journey-reason-sheets';
+import { JourneyNotesSheet } from '@/components/journey-notes-sheet';
 import { LoadErrorState } from '@/components/load-error';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
@@ -38,7 +39,6 @@ import {
 } from '@/components/ui';
 import {
   ApiError,
-  addJourneyStageNote,
   loadJourneyEnquiries,
   loadJourneyCompartments,
   loadJourneyOverview,
@@ -89,6 +89,7 @@ import {
   type JourneyPriority,
   type JourneySort,
 } from '@/lib/journey-overview';
+import { loadJourneyItems, loadJourneyStages } from '@/lib/journey-items';
 import { useRememberedJourneySource } from '@/lib/journey-source-preference';
 import { openContactChat } from '@/lib/open-chat';
 import { contactPropertyShareUrl } from '@/lib/showcase-share';
@@ -104,14 +105,11 @@ import type {
   JourneyOverviewGroup,
   JourneyOverviewState,
   JourneyStage,
-  JourneyStageNote,
 } from '@/lib/types';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 type JourneyView = 'active' | 'closed' | 'archived';
 type JourneyMode = 'buyer' | 'property';
-const JOURNEY_BRANCH_PAGE_SIZE = 1000;
-const JOURNEY_NOTE_PAGE_SIZE = 500;
 
 interface JourneyGroup {
   subjectId: string;
@@ -272,28 +270,11 @@ export function JourneyBody() {
     item: JourneyItem;
     stage: JourneyStage;
   } | null>(null);
-  const [noteText, setNoteText] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
 
   const stagesQuery = useQuery({
     queryKey: ['journey-stages', accountId],
     enabled: Boolean(accountId),
-    queryFn: async () => {
-      const synced = await supabase.rpc('sync_journey_stages_from_pipeline', {
-        p_account_id: accountId!,
-        p_pipeline_id: null,
-      });
-      if (!synced.error && Array.isArray(synced.data) && synced.data.length) {
-        return synced.data as JourneyStage[];
-      }
-      const { data, error } = await supabase
-        .from('journey_stages')
-        .select('id, name, color, position, pipeline_stage_id')
-        .not('pipeline_stage_id', 'is', null)
-        .order('position');
-      if (error) throw error;
-      return (data ?? []) as JourneyStage[];
-    },
+    queryFn: () => loadJourneyStages(accountId!),
   });
 
   const summariesQuery = useQuery({
@@ -364,12 +345,6 @@ export function JourneyBody() {
     [compartmentsQuery.data]
   );
   const compartmentsOn = view === 'active' && compartmentsQuery.isSuccess;
-
-  const notesQuery = useQuery({
-    queryKey: ['journey-stage-notes', noteTarget?.item.id],
-    enabled: Boolean(noteTarget),
-    queryFn: () => loadJourneyStageNotes(noteTarget!.item.id),
-  });
 
   const subjectEnquiriesQuery = useQuery({
     queryKey: [
@@ -1060,28 +1035,6 @@ export function JourneyBody() {
     }
   }
 
-  async function saveNote() {
-    if (!canEdit || !noteTarget || !noteText.trim() || savingNote) return;
-    setSavingNote(true);
-    try {
-      await addJourneyStageNote({
-        itemId: noteTarget.item.id,
-        note: noteText.trim(),
-      });
-      haptic.success();
-      setNoteText('');
-      await notesQuery.refetch();
-    } catch (error) {
-      haptic.warn();
-      show({
-        title: 'Could not save note',
-        message: error instanceof Error ? error.message : 'Please try again.',
-      });
-    } finally {
-      setSavingNote(false);
-    }
-  }
-
   function openTray(group: JourneyGroup) {
     setTrayError(null);
     setConfirmRemoveId(null);
@@ -1249,7 +1202,6 @@ export function JourneyBody() {
                 setOpenGroups(new Set());
                 setFocusedBucket(null);
                 setNoteTarget(null);
-                setNoteText('');
                 setEnquiryGroup(null);
                 closeTray();
               }}
@@ -1544,7 +1496,6 @@ export function JourneyBody() {
                 onReactivateItem={askReactivateItem}
                 onAddNote={(item, stage) => {
                   setNoteTarget({ item, stage });
-                  setNoteText('');
                 }}
               />
             ));
@@ -1778,134 +1729,12 @@ export function JourneyBody() {
         })
       )}
 
-      <BottomSheet
-        visible={Boolean(noteTarget)}
-        onClose={() => {
-          setNoteTarget(null);
-          setNoteText('');
-        }}
-        title="Notes"
-      >
-        <ScrollView
-          style={sheetScrollArea}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
-        >
-          {noteTarget && canEdit ? (
-            <Text style={{ fontSize: 12, color: colors.textFaint }}>
-              Saved with the date, time and {noteTarget.stage.name}
-            </Text>
-          ) : null}
-          {canEdit ? (
-            <>
-              <TextInput
-                multiline
-                autoFocus
-                value={noteText}
-                maxLength={1000}
-                onChangeText={setNoteText}
-                placeholder="Add a note, e.g. ₹1 lakh token paid"
-                placeholderTextColor={colors.textFaint}
-                style={[
-                  styles.noteInput,
-                  {
-                    color: colors.text,
-                    backgroundColor: colors.glass,
-                    borderColor: colors.glassBorder,
-                  },
-                ]}
-              />
-              <PrimaryButton
-                label="Save note"
-                busy={savingNote}
-                disabled={!noteText.trim()}
-                onPress={() => void saveNote()}
-              />
-            </>
-          ) : null}
-          {(notesQuery.data ?? []).length > 0 ? (
-            <Text
-              style={{
-                fontSize: 11,
-                fontFamily: f.bold,
-                color: colors.textMuted,
-                textTransform: 'uppercase',
-              }}
-            >
-              All notes
-            </Text>
-          ) : null}
-          {!notesQuery.isLoading && (notesQuery.data ?? []).length === 0 ? (
-            <Text style={{ fontSize: 13, color: colors.textFaint }}>
-              No notes yet.
-            </Text>
-          ) : null}
-          {(notesQuery.data ?? []).map((note) => (
-            <View
-              key={note.id}
-              style={[
-                styles.note,
-                {
-                  backgroundColor: colors.glass,
-                  borderColor: colors.glassBorder,
-                },
-              ]}
-            >
-              <View style={styles.noteTags}>
-                <View
-                  style={[
-                    styles.noteTag,
-                    { backgroundColor: colors.surfaceWell },
-                  ]}
-                >
-                  <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
-                    {noteTimestamp(note.created_at)}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.noteTag,
-                    { borderWidth: 1, borderColor: colors.glassBorder },
-                  ]}
-                >
-                  <View
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: note.stage_color ?? colors.textFaint,
-                    }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: 10.5,
-                      color: note.stage_color ?? colors.textMuted,
-                    }}
-                  >
-                    {note.stage_name}
-                  </Text>
-                </View>
-              </View>
-              <Text
-                style={{ marginTop: 6, fontSize: 13.5, color: colors.text }}
-              >
-                {note.note}
-              </Text>
-              {note.created_by_name ? (
-                <Text
-                  style={{
-                    marginTop: 4,
-                    fontSize: 10.5,
-                    color: colors.textFaint,
-                  }}
-                >
-                  {note.created_by_name}
-                </Text>
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-      </BottomSheet>
+      <JourneyNotesSheet
+        key={noteTarget?.item.id ?? 'closed'}
+        target={noteTarget}
+        canEdit={canEdit}
+        onClose={() => setNoteTarget(null)}
+      />
 
       <BottomSheet
         visible={enquiryGroup !== null}
@@ -2901,70 +2730,6 @@ function linkedDealId(item: JourneyItem): string | null {
   return deal?.id ?? null;
 }
 
-async function loadJourneyItems(
-  mode: JourneyMode,
-  subjectId: string,
-  hidden: boolean
-): Promise<JourneyItem[]> {
-  const rows: JourneyItem[] = [];
-  let afterId: string | null = null;
-  for (;;) {
-    let query = supabase
-      .from('journey_items')
-      .select(
-        'id, contact_id, property_id, stage_id, status, source, drop_reason, hidden, lead_interest, lead_interest_at, created_at, updated_at, ' +
-          'contact:contacts(id, name, phone, classification), property:properties(id, title, property_code, location), ' +
-          'deal:deals!deals_source_journey_item_id_fkey(id)'
-      )
-      .eq('hidden', hidden)
-      .order('id', { ascending: true })
-      .limit(JOURNEY_BRANCH_PAGE_SIZE);
-    query =
-      mode === 'buyer'
-        ? query.eq('contact_id', subjectId)
-        : query.eq('property_id', subjectId);
-    if (afterId) query = query.gt('id', afterId);
-
-    const { data, error } = await query;
-    if (error) throw error;
-    const page = (data ?? []) as unknown as JourneyItem[];
-    rows.push(...page);
-    if (page.length < JOURNEY_BRANCH_PAGE_SIZE) return rows;
-    afterId = page[page.length - 1].id;
-  }
-}
-
-async function loadJourneyStageNotes(
-  itemId: string
-): Promise<JourneyStageNote[]> {
-  const rows: JourneyStageNote[] = [];
-  for (let from = 0; ; from += JOURNEY_NOTE_PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from('journey_stage_notes')
-      .select(
-        'id, item_id, stage_id, stage_name, stage_color, note, created_by_name, created_at'
-      )
-      .eq('item_id', itemId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data ?? []) as JourneyStageNote[];
-    rows.push(...page);
-    if (page.length < JOURNEY_NOTE_PAGE_SIZE) return rows;
-  }
-}
-
-function noteTimestamp(createdAt: string) {
-  return new Date(createdAt).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 function groupTitle(group: JourneyGroup, mode: JourneyMode) {
   return mode === 'buyer'
     ? group.contact?.name || group.contact?.phone || 'Unknown contact'
@@ -2993,20 +2758,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  noteTags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  noteTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
   },
   container: { padding: spacing.lg, gap: spacing.md },
   sheetHeader: {
@@ -3169,12 +2920,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  noteInput: {
-    minHeight: 96,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    textAlignVertical: 'top',
-  },
-  note: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md },
 });

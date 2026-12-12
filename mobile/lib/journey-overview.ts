@@ -196,6 +196,24 @@ export function focusBuckets<T extends { key: string }>(
   return focused.length ? focused : buckets;
 }
 
+export function orderContactJourneyItems<
+  T extends { stage_id: string; status: string; updated_at?: string },
+>(items: T[], stageIds: string[]): T[] {
+  const stageRank = new Map(stageIds.map((id, index) => [id, index]));
+  const touched = (item: T) => Date.parse(item.updated_at ?? '') || 0;
+  return [...items].sort((a, b) => {
+    const droppedA = a.status === 'dropped';
+    const droppedB = b.status === 'dropped';
+    if (droppedA !== droppedB) return droppedA ? 1 : -1;
+    if (!droppedA) {
+      const byStage =
+        (stageRank.get(b.stage_id) ?? -1) - (stageRank.get(a.stage_id) ?? -1);
+      if (byStage !== 0) return byStage;
+    }
+    return touched(b) - touched(a);
+  });
+}
+
 export {
   DEFAULT_JOURNEY_SORT,
   JOURNEY_PRIORITY_LABELS,
