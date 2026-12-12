@@ -17,6 +17,13 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 12 December 2026
+
+- **Progress notes for big photo batches on WhatsApp.** When you forward a
+  large set of photos into a listing draft, the bot now says how far it has got
+  after every tenth photo, for example "20 of 47 photos uploaded". The draft
+  card still comes once at the end with the final count.
+
 #### 11 December 2026
 
 - **Choose what a broadcast matches on.** The recipient picker for a property
