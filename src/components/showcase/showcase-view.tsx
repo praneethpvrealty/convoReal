@@ -59,6 +59,10 @@ import type {
   AgencyArticle,
 } from '@/types';
 import { BRANDING } from '@/config/branding';
+import {
+  OWN_PORTAL_LINK_LABEL,
+  ownPortalSignupUrl,
+} from '@/lib/showcase/own-portal-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PriceHint } from '@/components/ui/price-hint';
@@ -3400,8 +3404,17 @@ export function ShowcaseView({
           <p className="text-xs text-slate-500">
             © 2026 {siteName}. Powered by ConvoReal. All rights reserved.
           </p>
-          <div className="flex items-center gap-4 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-slate-500">
             {displayPhone && <span>Inquire: {displayPhone}</span>}
+            <span className="text-slate-700">|</span>
+            <a
+              href={ownPortalSignupUrl()}
+              target="_blank"
+              rel="noopener"
+              className="text-primary hover:text-primary/85 font-semibold transition-colors hover:underline"
+            >
+              {OWN_PORTAL_LINK_LABEL}
+            </a>
             <span className="text-slate-700">|</span>
             <a
               href="/login"
