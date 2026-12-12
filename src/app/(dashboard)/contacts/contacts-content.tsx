@@ -129,6 +129,7 @@ import {
   loadAreaOptions,
   loadContactTabCounts,
   isContactListNarrowed,
+  loadInterestCounts,
   loadContactsPage,
   loadNarrowedTabCounts,
   resolveContactNarrowing,
@@ -144,6 +145,11 @@ import {
   type ContactTabCounts,
   type StarredProperty,
 } from '@/lib/contacts/list-queries';
+import {
+  interestContactsLabel,
+  interestCountText,
+  interestOptionCount,
+} from '@/lib/contacts/interest-counts';
 import { narrowedLiveTotal } from '@/lib/contacts/narrowed-tally';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import { splitChips, splitTagChips } from '@/lib/contacts/chip-overflow';
@@ -645,6 +651,29 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     enabled: Boolean(accountId),
   });
   const projectChoices = projectsQuery.data ?? [];
+  const interestOptionIds = starredProps.map((p) => p.id);
+  const interestOptionProjects = projectChoices.map((p) => p.name);
+  const interestCountsQuery = useQuery({
+    queryKey: [
+      'contacts',
+      'interest-counts',
+      accountId,
+      interestOptionIds,
+      interestOptionProjects,
+    ],
+    queryFn: () =>
+      loadInterestCounts(
+        supabase,
+        accountId!,
+        interestOptionIds,
+        interestOptionProjects
+      ),
+    enabled:
+      Boolean(accountId) &&
+      interestOptionIds.length + interestOptionProjects.length > 0,
+    staleTime: 60_000,
+  });
+  const interestCounts = interestCountsQuery.data;
 
   // Single entry point for changing the interest chip: updates state and
   // mirrors it into the ?interest= URL param (history.replaceState, like
@@ -1032,6 +1061,9 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       queryClient.invalidateQueries({ queryKey: ['contacts', 'tab-counts'] }),
       queryClient.invalidateQueries({
         queryKey: ['contacts', 'narrowed-counts'],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['contacts', 'interest-counts'],
       }),
     ]);
   };
@@ -1647,6 +1679,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
               const expanded = expandedInterestChip === p.id;
               const label =
                 p.property_code || p.title.split(/\s+/).slice(0, 2).join(' ');
+              const optionCount = interestOptionCount(
+                interestCounts,
+                'property',
+                p.id
+              );
+              const chipCount = active
+                ? (interestCount ?? optionCount)
+                : optionCount;
               return (
                 <button
                   key={p.id}
@@ -1680,7 +1720,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 >
                   <span className="whitespace-nowrap">
                     {label}
-                    {active && countSuffix(interestCount ?? null)}
+                    {chipCount !== undefined &&
+                      ` (${interestCountText(chipCount)})`}
                   </span>
                   <span
                     className={cn(
@@ -1755,7 +1796,16 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   {projectChoices.map((project) => (
                     <SelectItem key={project.name} value={project.name}>
                       {project.name} ({project.count}{' '}
-                      {project.count === 1 ? 'unit' : 'units'})
+                      {project.count === 1 ? 'unit' : 'units'}
+                      {interestCounts &&
+                        ` · ${interestContactsLabel(
+                          interestOptionCount(
+                            interestCounts,
+                            'project',
+                            project.name
+                          ) ?? 0
+                        )}`}
+                      )
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -10,6 +10,12 @@ import {
 import { projectOptions } from '@/lib/contacts/contact-interest';
 import { contactTextSearchFilters } from '@/lib/contacts/search-filter';
 import { parsePropertyQuery } from '@/lib/search-parser';
+import {
+  INTEREST_CONTACT_CAP,
+  INTEREST_COUNT_OPTION_CAP,
+  toInterestCounts,
+  type InterestCounts,
+} from '@/lib/contacts/interest-counts';
 import { NARROWED_TALLY_CAP } from '@/lib/contacts/narrowed-tally';
 import { STARRED_PROPERTY_CAP } from '@/lib/starred-properties';
 
@@ -17,11 +23,8 @@ type DB = TypedSupabaseClient;
 
 export const CONTACTS_PAGE_SIZE = 25;
 
-// Bounds shared with the mobile port (mobile/app/(app)/(tabs)/contacts.tsx):
-// the contact ids an interest filter feeds into `.in()` stay capped so the
-// filter never builds an unbounded URL, and one project's units are scanned
-// to a ceiling comfortably past any real tower.
-const INTEREST_CONTACT_CAP = 150;
+// One project's units are scanned to a ceiling comfortably past any
+// real tower, as on the mobile port (mobile/app/(app)/(tabs)/contacts.tsx).
 const PROJECT_UNIT_CAP = 200;
 const PROJECT_SCAN_LIMIT = 400;
 
@@ -756,4 +759,22 @@ export async function loadNarrowedTabCounts(
     .maybeSingle();
   if (error) throw error;
   return toTabCounts(data ?? null);
+}
+
+// What each Enquired-for option would list, counted in SQL by the
+// filter's own rules (migration 20261212104650) for the options on
+// screen: the starred listings and the project choices.
+export async function loadInterestCounts(
+  db: DB,
+  accountId: string,
+  propertyIds: string[],
+  projects: string[]
+): Promise<InterestCounts> {
+  const { data, error } = await db.rpc('contacts_interest_counts', {
+    p_account_id: accountId,
+    p_property_ids: propertyIds.slice(0, INTEREST_COUNT_OPTION_CAP),
+    p_projects: projects.slice(0, INTEREST_COUNT_OPTION_CAP),
+  });
+  if (error) throw error;
+  return toInterestCounts(data);
 }

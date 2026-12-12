@@ -13890,6 +13890,18 @@ export type Database = {
           properties: Json;
         }[];
       };
+      contacts_interest_counts: {
+        Args: {
+          p_account_id: string;
+          p_projects: string[];
+          p_property_ids: string[];
+        };
+        Returns: {
+          contacts: number;
+          kind: string;
+          value: string;
+        }[];
+      };
       contacts_listable: {
         Args: { p_account_id: string };
         Returns: Database['public']['Tables']['contacts']['Row'][];

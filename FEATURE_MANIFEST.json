@@ -1436,7 +1436,7 @@
         },
         {
           "id": "CTM-013",
-          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. Under a search, the Enquired for filter or an attribute filter the account-wide numbers would contradict the list, so on both surfaces every tab or segment pill carries the narrowed list's size in its own segment instead, tallied by the SQL aggregate contacts_tab_counts_for under the same rules and guard over the narrowed contacts' ids, read once across every tab and bounded at 500 (NARROWED_TALLY_CAP, one constant for both surfaces); past that bound, or while the tally is loading or has failed, only the open tab carries a number, counted by the list request itself, and filters that can match nobody show zero on every tab. The active Enquired for chip (mobile pill, web starred-property chip and project picker) carries the same tally's unarchived total, Active plus Needs Review (narrowedLiveTotal, one rule for both surfaces), and its label alone while the tally is unknown.",
+          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. Under a search, the Enquired for filter or an attribute filter the account-wide numbers would contradict the list, so on both surfaces every tab or segment pill carries the narrowed list's size in its own segment instead, tallied by the SQL aggregate contacts_tab_counts_for under the same rules and guard over the narrowed contacts' ids, read once across every tab and bounded at 500 (NARROWED_TALLY_CAP, one constant for both surfaces); past that bound, or while the tally is loading or has failed, only the open tab carries a number, counted by the list request itself, and filters that can match nobody show zero on every tab. The active Enquired for chip (mobile pill, web starred-property chip and project picker) carries the same tally's unarchived total, Active plus Needs Review (narrowedLiveTotal, one rule for both surfaces), and its label alone while the tally is unknown. Inside the picker (the mobile sheet's listing and project rows, the web starred-property chips and project dropdown) every option carries how many unarchived contacts choosing it would list, counted for the options on screen by the SQL aggregate contacts_interest_counts under the filter's own first-choice-interest rules (SECURITY INVOKER over contacts_listable, at most 100 listings and 100 projects a call); an option with no row counts zero, a count past the 150 contacts the filtered list can hold reads 150+, and options show no number while the counts are unknown.",
           "tests": [
             {
               "file": "src/lib/mobile-parity.test.ts",
@@ -1453,11 +1453,16 @@
             {
               "file": "src/lib/contacts/narrowed-tally.test.ts",
               "case": "[CTM-013]"
+            },
+            {
+              "file": "src/lib/contacts/interest-counts.test.ts",
+              "case": "[CTM-013]"
             }
           ],
           "guards": [
             "supabase/migrations/20261003174500_contacts_tab_counts.sql",
-            "supabase/migrations/20261210061500_contacts_tab_counts_for.sql"
+            "supabase/migrations/20261210061500_contacts_tab_counts_for.sql",
+            "supabase/migrations/20261212104650_contacts_interest_counts.sql"
           ]
         },
         {

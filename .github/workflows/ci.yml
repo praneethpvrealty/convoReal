@@ -189,6 +189,7 @@ jobs:
               - 'src/lib/contacts/greeting-name.ts'
               - 'src/lib/contacts/call-follow-up.ts'
               - 'src/lib/contacts/narrowed-tally.ts'
+              - 'src/lib/contacts/interest-counts.ts'
               - 'src/lib/conversations/inbox-filters.ts'
               - 'src/lib/conversations/customer-session.ts'
               - '.github/workflows/ci.yml'
