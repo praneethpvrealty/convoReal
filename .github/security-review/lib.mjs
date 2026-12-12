@@ -289,7 +289,7 @@ export function reviewFooter({ model, plan, usage }) {
       `${usage.input + usage.cacheRead + usage.cacheCreation} input${read} / ${usage.output} output tokens`
     );
     const cost = estimateCost(model, usage);
-    if (cost !== null) parts.push(`≈ $${cost.toFixed(2)}`);
+    if (cost !== null) parts.push(`≈ $${cost.toFixed(2)} at API prices`);
   }
   return `_${parts.join(' · ')}._`;
 }
@@ -341,6 +341,146 @@ export function estimateCost(model, usage) {
       usage.output * price.output) /
     1_000_000
   );
+}
+
+export const REPORT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'findings'],
+  properties: {
+    summary: {
+      type: 'string',
+      description:
+        'Two or three sentences on what was reviewed and the overall risk, covering both security and correctness. Mention anything you could not verify.',
+    },
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'kind',
+          'path',
+          'line',
+          'severity',
+          'title',
+          'detail',
+          'recommendation',
+        ],
+        properties: {
+          kind: {
+            type: 'string',
+            enum: ['security', 'code'],
+            description:
+              'security for a defect that lets a caller read, write or trigger something they should not; code for a correctness, regression or handbook-rule defect',
+          },
+          path: {
+            type: 'string',
+            description: 'Repository-relative path of the file',
+          },
+          line: {
+            type: 'integer',
+            description:
+              'Line in the new version of the file the finding anchors to, or 0 if none',
+          },
+          severity: {
+            type: 'string',
+            enum: ['critical', 'high', 'medium', 'low'],
+          },
+          title: {
+            type: 'string',
+            description: 'Short imperative title, under 80 characters',
+          },
+          detail: {
+            type: 'string',
+            description:
+              'The concrete path from a real caller or input to the harm or wrong result, naming the code involved',
+          },
+          recommendation: {
+            type: 'string',
+            description: 'The smallest change that closes it',
+          },
+        },
+      },
+    },
+  },
+};
+
+export const TOOL_SERVER_NAME = 'review';
+
+export function claudeArgs({
+  model,
+  effort,
+  maxTurns,
+  systemPromptFile,
+  mcpConfigFile,
+}) {
+  return [
+    '--print',
+    '--output-format',
+    'json',
+    '--no-session-persistence',
+    '--model',
+    model,
+    '--effort',
+    effort,
+    '--max-turns',
+    String(maxTurns),
+    '--system-prompt-file',
+    systemPromptFile,
+    '--json-schema',
+    JSON.stringify(REPORT_SCHEMA),
+    '--tools',
+    '',
+    '--setting-sources',
+    'user',
+    '--strict-mcp-config',
+    '--mcp-config',
+    mcpConfigFile,
+    '--permission-mode',
+    'dontAsk',
+    '--allowedTools',
+    `mcp__${TOOL_SERVER_NAME}__read_file`,
+    `mcp__${TOOL_SERVER_NAME}__search_code`,
+  ];
+}
+
+export function parseClaudeResult(stdout) {
+  let result;
+  try {
+    result = JSON.parse(stdout.trim().split('\n').pop());
+  } catch {
+    return { error: 'Claude Code printed no JSON result' };
+  }
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0 };
+  let model = null;
+  let mostOutput = -1;
+  for (const [name, u] of Object.entries(result.modelUsage ?? {})) {
+    usage.input += u.inputTokens ?? 0;
+    usage.output += u.outputTokens ?? 0;
+    usage.cacheRead += u.cacheReadInputTokens ?? 0;
+    usage.cacheCreation += u.cacheCreationInputTokens ?? 0;
+    if ((u.outputTokens ?? 0) > mostOutput) {
+      mostOutput = u.outputTokens ?? 0;
+      model = name;
+    }
+  }
+  const turns = result.num_turns ?? 0;
+  const report = result.structured_output;
+  if (
+    result.is_error ||
+    result.subtype !== 'success' ||
+    !report ||
+    typeof report.summary !== 'string' ||
+    !Array.isArray(report.findings)
+  ) {
+    const reason =
+      result.subtype === 'error_max_turns'
+        ? `used all its turns (${turns}) without submitting a report`
+        : `ended with ${result.subtype ?? 'no result'}${result.api_error_status ? ` (API ${result.api_error_status})` : ''}${typeof result.result === 'string' && result.is_error ? `: ${result.result.slice(0, 300)}` : ''}`;
+    return { error: `The review ${reason}.`, model, usage, turns };
+  }
+  return { report, model, usage, turns };
 }
 
 export const SENSITIVE_PATTERNS = [

@@ -72,6 +72,7 @@ import {
   filtersKey,
   isNarrowed,
   NARROWED_TALLY_CAP,
+  narrowedLiveTotal,
   ZERO_SEGMENT_COUNTS,
   segmentChipCount,
   sortColumn,
@@ -811,6 +812,13 @@ export default function ContactsScreen() {
     interest: Boolean(interest),
     filterCount: activeFilterCount(filters),
   });
+  const narrowedTotals = isPlaceholderData ? null : data?.segmentTotals;
+  const interestCount = narrowedLiveTotal(
+    narrowedTotals && {
+      active: narrowedTotals.active,
+      pendingReview: narrowedTotals.pending_review,
+    }
+  );
   const segmentChips = SEGMENTS.map((seg) => {
     const n = segmentChipCount({
       narrowed,
@@ -913,6 +921,7 @@ export default function ContactsScreen() {
               segments. */}
             <InterestChip
               filter={interest}
+              count={interestCount}
               onPress={() => {
                 haptic.tap();
                 setInterestOpen(true);
@@ -1202,10 +1211,12 @@ function matchedPropertyLabel(
  */
 function InterestChip({
   filter,
+  count,
   onPress,
   onClear,
 }: {
   filter: InterestFilter | null;
+  count: number | undefined;
   onPress: () => void;
   onClear: () => void;
 }) {
@@ -1227,7 +1238,7 @@ function InterestChip({
         accessibilityRole="button"
         accessibilityLabel={
           filter
-            ? `Enquired for ${filter.label}. Change the filter.`
+            ? `Enquired for ${filter.label}${count === undefined ? '' : `, ${count} ${count === 1 ? 'contact' : 'contacts'}`}. Change the filter.`
             : 'Filter by the property or project a contact enquired for'
         }
         accessibilityState={{ selected: active }}
@@ -1246,7 +1257,9 @@ function InterestChip({
           }}
           numberOfLines={1}
         >
-          {filter ? interestChipLabel(filter) : 'Enquired for'}
+          {filter
+            ? `${interestChipLabel(filter)}${count === undefined ? '' : ` (${count})`}`
+            : 'Enquired for'}
         </Text>
         {active ? null : (
           <Ionicons name="chevron-down" size={13} color={colors.textMuted} />

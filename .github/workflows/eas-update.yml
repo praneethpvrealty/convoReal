@@ -42,6 +42,7 @@ on:
       - 'src/lib/ai/unit-preferences.ts'
       - 'src/lib/contacts/brief-edit.ts'
       - 'src/lib/contacts/call-follow-up.ts'
+      - 'src/lib/contacts/narrowed-tally.ts'
       - 'src/lib/contacts/budget-amount.ts'
       - 'src/lib/den/value-view.ts'
       - 'src/lib/market/city.ts'

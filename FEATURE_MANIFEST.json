@@ -1129,6 +1129,21 @@
             "src/lib/ai/draft-photo-uploads.ts",
             "src/lib/ai/draft-photo-markers.ts"
           ]
+        },
+        {
+          "id": "INB-060",
+          "rule": "While a batch of photos is uploading into an open WhatsApp property draft, the sender is told how far it has got: after every tenth photo attached, while more photos from the batch are still uploading, the bot sends one short note with the number attached and the number received so far. No note is sent for the last photo of a batch, where the draft card (INB-057) reports the total, nor for a batch of fewer than eleven photos. The count starts again with each batch, so photos already on the draft neither trigger a note nor shift when one is sent. A note that fails to send is logged and never reported as a failed photo.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-photo-uploads.test.ts",
+              "case": "[INB-060]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-060]"
+            }
+          ],
+          "guards": ["src/lib/ai/draft-photo-uploads.ts"]
         }
       ]
     },
@@ -1250,7 +1265,7 @@
         },
         {
           "id": "CTM-005",
-          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name and Name Tag from the one device name with the same deterministic split: the first name is the first given-name token plus any title or initial before it, and every remaining token goes to the Name Tag. Import never fills the second name. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
+          "rule": "Importing a phonebook contact on web or mobile fills the contact's first name and Name Tag from the one device name with the same deterministic split: the first name is the first given-name token plus any title or initial before it, and every remaining token goes to the Name Tag. Import never fills the second name, and contacts imported before this rule whose second name ran to three or more words, which is a description rather than a surname, had it moved to the front of their Name Tag. The split is a suggestion the agent can edit before or after saving, and it never sets salutation.",
           "tests": [
             {
               "file": "src/lib/contacts/name-tag-split.test.ts",
@@ -1262,6 +1277,10 @@
             },
             {
               "file": "mobile/lib/name-tag-split.test.ts",
+              "case": "[CTM-005]"
+            },
+            {
+              "file": "src/lib/migrations/imported-contact-name-tag.test.ts",
               "case": "[CTM-005]"
             }
           ],
@@ -1417,7 +1436,7 @@
         },
         {
           "id": "CTM-013",
-          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. A list narrowed by a search, the Enquired for filter or an attribute filter shows how many contacts it holds: the web table's contact total, and on mobile every segment pill, each with the narrowed list's size in its own segment, tallied by the SQL aggregate contacts_tab_counts_for under the same rules and guard over the narrowed contacts' ids, read once and bounded at 500; past that bound only the open pill carries a number, counted by the first page's own list request.",
+          "rule": "The Contacts tab counters on web (Active, Needs Review, Favourites, Transacted, Active Buyers, Archived) and mobile (the same less Archived) are read from the one account-scoped SQL aggregate contacts_tab_counts, never from per-tab count queries: it guards with is_account_member, skips merged and chain-only contacts and the team's own numbers (last eight digits of a profile phone), counts every tab but Archived over unarchived contacts, counts Transacted as active contacts with a won deal of the account, and Active Buyers as active contacts that are HOT or have enquired about a listing, so both surfaces show the same numbers for the same account. Under a search, the Enquired for filter or an attribute filter the account-wide numbers would contradict the list, so on both surfaces every tab or segment pill carries the narrowed list's size in its own segment instead, tallied by the SQL aggregate contacts_tab_counts_for under the same rules and guard over the narrowed contacts' ids, read once across every tab and bounded at 500 (NARROWED_TALLY_CAP, one constant for both surfaces); past that bound, or while the tally is loading or has failed, only the open tab carries a number, counted by the list request itself, and filters that can match nobody show zero on every tab. The active Enquired for chip (mobile pill, web starred-property chip and project picker) carries the same tally's unarchived total, Active plus Needs Review (narrowedLiveTotal, one rule for both surfaces), and its label alone while the tally is unknown.",
           "tests": [
             {
               "file": "src/lib/mobile-parity.test.ts",
@@ -1425,6 +1444,14 @@
             },
             {
               "file": "mobile/lib/contact-filters.test.ts",
+              "case": "[CTM-013]"
+            },
+            {
+              "file": "src/lib/contacts/list-queries.test.ts",
+              "case": "[CTM-013]"
+            },
+            {
+              "file": "src/lib/contacts/narrowed-tally.test.ts",
               "case": "[CTM-013]"
             }
           ],
@@ -8463,7 +8490,7 @@
     {
       "id": "connected-apps",
       "name": "Connected apps \u2014 the hosted MCP connector and its OAuth sign-in",
-      "surfaces": ["web"],
+      "surfaces": ["web", "mobile"],
       "invariants": [
         {
           "id": "MCP-001",
@@ -8495,10 +8522,14 @@
         },
         {
           "id": "MCP-003",
-          "rule": "Authorization codes, access tokens, refresh tokens and client secrets are stored only as SHA-256 digests. A code works once, within five minutes, for the client and return address it was issued to and the matching PKCE verifier; presenting it again revokes the connection it created. An access token lasts an hour; a refresh rotates the pair, and a refresh token that returns more than a minute after it was rotated revokes the connection. On every request the token is honoured only while the connection is not revoked, the workspace is not archived, and the member who connected is still an owner or admin of that workspace; a member who became read-only keeps read access and loses write. Records written through the connector are attributed to that member. An owner or admin can see and disconnect every connected app under Settings \u2192 API keys, and a disconnected app is refused on its next request.",
+          "rule": "Authorization codes, access tokens, refresh tokens and client secrets are stored only as SHA-256 digests. A code works once, within five minutes, for the client and return address it was issued to and the matching PKCE verifier; presenting it again revokes the connection it created. An access token lasts an hour; a refresh rotates the pair, and a refresh token that returns more than a minute after it was rotated revokes the connection. On every request the token is honoured only while the connection is not revoked, the workspace is not archived, and the member who connected is still an owner or admin of that workspace; a member who became read-only keeps read access and loses write. Records written through the connector are attributed to that member. An owner or admin can see and disconnect every connected app under Settings \u2192 API keys on web and More \u2192 Connected apps on mobile, through the same routes, and a disconnected app is refused on its next request.",
           "tests": [
             {
               "file": "src/lib/auth/oauth/oauth-flow.test.ts",
+              "case": "[MCP-003]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
               "case": "[MCP-003]"
             }
           ]

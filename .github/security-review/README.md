@@ -10,10 +10,11 @@ runs when a pull request opens, receives a push, reopens or leaves draft, so
 each of those leads to a review once CI is green; a red or cancelled CI run
 starts none.
 
-It calls the Claude API directly through `@anthropic-ai/sdk` rather than
-the Claude Code GitHub Action, so its usage draws on the API credits a Max
-or Team plan includes. Runs started by the Claude Code GitHub Action count
-as Claude Code usage, which those credits do not cover.
+It runs Claude Code headless (`claude -p`, the `@anthropic-ai/claude-code`
+package pinned in `package.json`) signed in with the owner's Claude
+subscription, so reviews count against the Max plan's usage limits rather
+than an API credit balance. The API key path is kept as a fallback: when
+`CLAUDE_CODE_OAUTH_TOKEN` is not set, the same run uses `ANTHROPIC_API_KEY`.
 
 The workflow is started by `workflow_run` when `CI` completes. GitHub always
 runs that trigger from the default branch's copy of the workflow, so the
@@ -111,10 +112,15 @@ How a review runs:
    searches the head checkout with two read-only tools to confirm who calls
    the changed code, what guards it and what its other callers expect. The
    correctness pass also reads the `FEATURE_MANIFEST.json` entries of the
-   features the change touches.
-4. It submits both kinds of finding through one structured tool call. Each
-   finding names a kind, a file, a line, a severity, the concrete path to
-   the harm or wrong result, and the smallest fix.
+   features the change touches. The two tools, `read_file` and
+   `search_code` (`tools.mjs`), are served to Claude Code by a stdio MCP
+   server (`tools-server.mjs`); every built-in Claude Code tool is turned
+   off (`--tools ""`), and permission mode `dontAsk` refuses anything but
+   those two.
+4. It returns both kinds of finding as one structured report, validated
+   against `REPORT_SCHEMA` through `--json-schema`. Each finding names a
+   kind, a file, a line, a severity, the concrete path to the harm or wrong
+   result, and the smallest fix.
 5. Findings on lines inside the diff become inline review comments; the
    rest go in the review body. A finding already posted on an earlier
    commit is not repeated: every comment carries a hidden key the next run
@@ -124,13 +130,21 @@ How a review runs:
    critical one. The checks are not in the required `CI` gate; the handbook
    makes a finding a merge blocker until it is fixed or answered on its
    thread. The summary of each check names the model, the tier and why it
-   was chosen, the token usage and the estimated cost of the run, so the
-   month's spend can be read off the check runs.
+   was chosen, the token usage and what the run would cost at API prices;
+   on the subscription nothing is billed per run, so read that figure as a
+   measure of how much of the plan's usage a review takes.
 
 Secrets and limits:
 
-- `ANTHROPIC_API_KEY` is a repository secret from the Console organisation
-  linked to the plan. The script never prints it.
+- `CLAUDE_CODE_OAUTH_TOKEN` is a repository secret holding a long-lived
+  subscription token, made once with `claude setup-token` by the plan's
+  owner. `ANTHROPIC_API_KEY`, a Console key, is used only when that secret
+  is absent. The script never prints either, refuses to post a report that
+  contains one, and hands Claude Code no other secret: it runs with only
+  `PATH`, a fresh empty `HOME` and the credential in its environment, from
+  an empty working directory, with `--setting-sources user` and
+  `--strict-mcp-config`, so no `.claude/` settings, hooks, `CLAUDE.md`,
+  skills or `.mcp.json` from the pull request are loaded.
 - `GITHUB_TOKEN` needs `pull-requests: write` and `checks: write`. Pull
   requests from forks are skipped because they cannot read the secret, and
   a `workflow_dispatch` run refuses a fork's head for the same reason.
@@ -150,12 +164,13 @@ Secrets and limits:
   `REVIEW_RESULT_PATH` (default `review-result.json`), `REVIEW_MAX_TURNS`
   (default 40) and `REVIEW_MAX_DIFF_CHARS` (default 160000) bound a run.
   The token needs `actions: read` to list runs and download the artifact. Tool output is
-  clipped, file reads are capped at 400 lines, and the system prompt and
-  the growing conversation are cached across turns, so each tool round
-  pays cache-read prices for everything it has already sent. Opus and Sonnet runs enable the server-side refusal
-  fallback; Haiku has none.
-- Cap the organisation's spend from the Console with a workspace limit so a
-  runaway month stops at the credit, never at a card.
+  clipped, file reads are capped at 400 lines, and Claude Code caches the
+  system prompt and the growing conversation across turns. A run that ends
+  without a report (turn limit, rate limit, refusal or a 25-minute timeout)
+  posts both checks as `failure` with the reason.
+- A busy day of pushes shares the plan's usage limits with the owner's own
+  Claude use; when a limit is hit the run fails with the API error in the
+  check summary, and the review can be re-run once the limit resets.
 
-Run `npm test` in this directory for the pure helpers; `node --test` also
-runs in the workflow before every review.
+Run `npm test` in this directory for the pure helpers and the two tools;
+`node --test` also runs in the workflow before every review.

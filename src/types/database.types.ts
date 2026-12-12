@@ -13921,6 +13921,17 @@ export type Database = {
           transacted: number;
         }[];
       };
+      contacts_tab_counts_for: {
+        Args: { p_account_id: string; p_contact_ids: string[] };
+        Returns: {
+          active: number;
+          archived: number;
+          favorites: number;
+          market_active: number;
+          pending_review: number;
+          transacted: number;
+        }[];
+      };
       conversation_activity: {
         Args: { p_account_id: string; p_hours?: number };
         Returns: {

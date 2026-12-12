@@ -10,6 +10,7 @@ import {
 import { projectOptions } from '@/lib/contacts/contact-interest';
 import { contactTextSearchFilters } from '@/lib/contacts/search-filter';
 import { parsePropertyQuery } from '@/lib/search-parser';
+import { NARROWED_TALLY_CAP } from '@/lib/contacts/narrowed-tally';
 import { STARRED_PROPERTY_CAP } from '@/lib/starred-properties';
 
 type DB = TypedSupabaseClient;
@@ -156,40 +157,42 @@ const areaSearchClause = (term: string, options: AreaOption[]) => {
     : '';
 };
 
-export const CONTACTS_LOAD_TIMEOUT_MS = 20_000;
+export type ContactNarrowingParams = Omit<
+  ContactListParams,
+  'page' | 'tab' | 'sort'
+>;
 
-export async function loadContactsPage(
-  db: DB,
-  params: ContactListParams,
-  areaOptions: () => Promise<AreaOption[]>
-): Promise<ContactListPage> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('contacts fetch timed out after 20s')),
-      CONTACTS_LOAD_TIMEOUT_MS
-    );
-  });
-  try {
-    return await Promise.race([
-      runContactsPage(db, params, areaOptions),
-      deadline,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** What a search, the interest filter and the attribute filters reduce
+ *  the list to, apart from its tab: resolved once, then applied to the
+ *  page request and to the read that feeds the narrowed tab counts. */
+export interface ContactNarrowing {
+  classification: string | null;
+  maxBudget: number | null;
+  anyOf: string[];
+  contactIds: string[] | null;
 }
 
-async function runContactsPage(
+export function isContactListNarrowed(params: ContactNarrowingParams): boolean {
+  return (
+    params.search.trim().length > 0 ||
+    params.classification !== 'All' ||
+    params.tag !== 'All' ||
+    params.minBudget !== 'All' ||
+    params.maxBudget !== 'All' ||
+    params.areas.length > 0 ||
+    params.interestProperty !== 'All' ||
+    params.interestProject !== 'All'
+  );
+}
+
+/** Null when the filters can match nobody. */
+export async function resolveContactNarrowing(
   db: DB,
-  params: ContactListParams,
+  params: ContactNarrowingParams,
   areaOptions: () => Promise<AreaOption[]>
-): Promise<ContactListPage> {
+): Promise<ContactNarrowing | null> {
   const {
     accountId,
-    page,
-    tab,
-    sort,
     search,
     classification,
     tag,
@@ -201,119 +204,10 @@ async function runContactsPage(
     interestProject,
   } = params;
 
-  const from = page * CONTACTS_PAGE_SIZE;
-  const to = from + CONTACTS_PAGE_SIZE - 1;
+  if (tag !== 'All' && !UUID_PATTERN.test(tag)) return null;
 
-  // contacts_listable returns the account's contacts already less the
-  // three kinds that are never listed: a merged contact (folded into
-  // another and kept only so its history resolves — listing it shows
-  // the same person twice), a chain-only contact (a re-share
-  // intermediary's attribution, not a lead of this account — listing
-  // them turns the consent chain into a poachable contact list) and
-  // the team's own numbers. One request carries the page, its exact
-  // count and each row's tag ids. The tag filter is a join inside
-  // contacts_listable_tagged, not an id list in the request URL.
-  const tagged = tag !== 'All' && UUID_PATTERN.test(tag);
-  let query = (
-    tagged
-      ? db.rpc(
-          'contacts_listable_tagged',
-          { p_account_id: accountId, p_tag_id: tag },
-          { count: 'exact' }
-        )
-      : db.rpc(
-          'contacts_listable',
-          { p_account_id: accountId },
-          { count: 'exact' }
-        )
-  ).select(CONTACT_LIST_SELECT);
-
-  if (tag !== 'All' && !tagged) {
-    query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-  }
-
-  // Archived contacts are filed away on purpose: they leave every
-  // other view rather than being sprinkled through it, which is
-  // the point of archiving a list you can no longer read.
-  query =
-    tab === 'archived'
-      ? query.eq('is_archived', true)
-      : query.eq('is_archived', false);
-
-  if (tab === 'archived') {
-    // Deliberately unscoped by status — an archived contact is
-    // filed regardless of where it sat before.
-  } else if (tab === 'active' || tab === 'pending_review') {
-    query = query.eq('status', tab);
-  } else if (tab === 'favorites') {
-    // Intentionally unscoped by status — a contact parked in
-    // pending_review is exactly the kind an agent stars to return to.
-    query = query.eq('is_favorite', true);
-  } else {
-    // transacted and market_active are active contacts
-    query = query.eq('status', 'active');
-
-    if (tab === 'transacted') {
-      const { data: wonDeals } = await db
-        .from('deals')
-        .select('contact_id')
-        .eq('status', 'won');
-      const transactedContactIds = Array.from(
-        new Set(
-          wonDeals
-            ?.map((d) => d.contact_id)
-            .filter((id): id is string => Boolean(id)) || []
-        )
-      );
-      if (transactedContactIds.length > 0) {
-        query = query.in('id', transactedContactIds);
-      } else {
-        query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-      }
-    } else if (tab === 'market_active') {
-      query = query.or(
-        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
-      );
-    }
-  }
-
-  // Apply sorting logic
-  if (sort === 'name_asc') {
-    query = query.order('name', { ascending: true, nullsFirst: false });
-  } else if (sort === 'name_desc') {
-    query = query.order('name', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'last_contacted_desc') {
-    query = query.order('last_contacted_at', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'last_contacted_asc') {
-    query = query.order('last_contacted_at', {
-      ascending: true,
-      nullsFirst: false,
-    });
-  } else if (sort === 'max_budget_desc') {
-    query = query.order('max_budget', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'max_budget_asc') {
-    query = query.order('max_budget', {
-      ascending: true,
-      nullsFirst: false,
-    });
-  } else if (sort === 'updated_desc') {
-    query = query.order('updated_at', { ascending: false });
-  } else {
-    query = query.order('created_at', { ascending: false });
-  }
-
-  if (classification !== 'All') {
-    query = query.eq('classification', classification);
-  }
+  const anyOf: string[] = [];
+  let contactIds: string[] | null = null;
 
   if (interestProperty !== 'All' || interestProject !== 'All') {
     // First-choice interest only: the contact's primary inquiry
@@ -385,31 +279,21 @@ async function runContactsPage(
         ].filter(Boolean)
       )
     ).slice(0, INTEREST_CONTACT_CAP);
-    if (interestedIds.length > 0) {
-      query = query.in('id', interestedIds);
-    } else {
-      query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-    }
+    if (interestedIds.length === 0) return null;
+    contactIds = interestedIds;
   }
 
   if (minBudget !== 'All') {
     const minVal = Number(minBudget);
-    query = query.or(`max_budget.gte.${minVal},no_budget.eq.true`);
-  }
-
-  if (maxBudget !== 'All') {
-    const maxVal = Number(maxBudget);
-    query = query.lte('max_budget', maxVal);
+    anyOf.push(`max_budget.gte.${minVal},no_budget.eq.true`);
   }
 
   if (areas.length > 0) {
     // Every spelling of every selected area group, against both
     // the explicit (areas_of_interest) and the profile-extracted
     // (pref_areas) preferences.
-    query =
-      areaVariants.length > 0
-        ? query.or(areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants))
-        : query.eq('id', '00000000-0000-0000-0000-000000000000');
+    if (areaVariants.length === 0) return null;
+    anyOf.push(areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants));
   }
 
   if (search.trim()) {
@@ -520,7 +404,7 @@ async function runContactsPage(
         if (safeLocIds.length > 0) {
           locOrs += `,id.in.(${safeLocIds.join(',')})`;
         }
-        query = query.or(locOrs);
+        anyOf.push(locOrs);
       }
 
       // 4. Apply type filters
@@ -533,7 +417,7 @@ async function runContactsPage(
         if (safeTypeIds.length > 0) {
           typeOrs += `,id.in.(${safeTypeIds.join(',')})`;
         }
-        query = query.or(typeOrs);
+        anyOf.push(typeOrs);
       }
 
       // 5. Apply bedroom filters
@@ -543,17 +427,15 @@ async function runContactsPage(
         if (safeBedIds.length > 0) {
           bedOrs += `,id.in.(${safeBedIds.join(',')})`;
         }
-        query = query.or(bedOrs);
+        anyOf.push(bedOrs);
       }
 
       // 6. Apply budget filters (overlap logic)
       if (parsed.maxPrice !== null) {
-        query = query.or(
-          `min_budget.lte.${parsed.maxPrice},min_budget.is.null`
-        );
+        anyOf.push(`min_budget.lte.${parsed.maxPrice},min_budget.is.null`);
       }
       if (parsed.minPrice !== null) {
-        query = query.or(
+        anyOf.push(
           `max_budget.gte.${parsed.minPrice},max_budget.is.null,no_budget.eq.true`
         );
       }
@@ -583,7 +465,7 @@ async function runContactsPage(
         if (safeRemainingIds.length > 0) {
           orParts.push(`id.in.(${safeRemainingIds.join(',')})`);
         }
-        if (orParts.length > 0) query = query.or(orParts.join(','));
+        if (orParts.length > 0) anyOf.push(orParts.join(','));
       }
     } else {
       // Simple text-search query fallback
@@ -607,8 +489,179 @@ async function runContactsPage(
       if (safeNoteIds.length > 0) {
         orParts.push(`id.in.(${safeNoteIds.join(',')})`);
       }
-      if (orParts.length > 0) query = query.or(orParts.join(','));
+      if (orParts.length > 0) anyOf.push(orParts.join(','));
     }
+  }
+
+  return {
+    classification: classification === 'All' ? null : classification,
+    maxBudget: maxBudget === 'All' ? null : Number(maxBudget),
+    anyOf,
+    contactIds,
+  };
+}
+
+const NO_CONTACT_ID = '00000000-0000-0000-0000-000000000000';
+
+function narrowedContacts(
+  db: DB,
+  accountId: string,
+  tag: string,
+  narrowing: ContactNarrowing | null,
+  counted: boolean
+) {
+  const options = counted ? ({ count: 'exact' } as const) : undefined;
+  let query =
+    tag !== 'All' && UUID_PATTERN.test(tag)
+      ? db.rpc(
+          'contacts_listable_tagged',
+          { p_account_id: accountId, p_tag_id: tag },
+          options
+        )
+      : db.rpc('contacts_listable', { p_account_id: accountId }, options);
+  if (!narrowing) return query.eq('id', NO_CONTACT_ID);
+  if (narrowing.classification) {
+    query = query.eq('classification', narrowing.classification);
+  }
+  if (narrowing.maxBudget !== null) {
+    query = query.lte('max_budget', narrowing.maxBudget);
+  }
+  if (narrowing.contactIds) query = query.in('id', narrowing.contactIds);
+  for (const filter of narrowing.anyOf) query = query.or(filter);
+  return query;
+}
+
+export const CONTACTS_LOAD_TIMEOUT_MS = 20_000;
+
+export async function withContactsDeadline<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('contacts fetch timed out after 20s')),
+      CONTACTS_LOAD_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function loadContactsPage(
+  db: DB,
+  params: ContactListParams,
+  areaOptions: () => Promise<AreaOption[]>,
+  narrowing: () => Promise<ContactNarrowing | null> = () =>
+    resolveContactNarrowing(db, params, areaOptions)
+): Promise<ContactListPage> {
+  return withContactsDeadline(runContactsPage(db, params, narrowing));
+}
+
+async function runContactsPage(
+  db: DB,
+  params: ContactListParams,
+  narrowing: () => Promise<ContactNarrowing | null>
+): Promise<ContactListPage> {
+  const { accountId, page, tab, sort, tag } = params;
+
+  const from = page * CONTACTS_PAGE_SIZE;
+  const to = from + CONTACTS_PAGE_SIZE - 1;
+
+  // contacts_listable returns the account's contacts already less the
+  // three kinds that are never listed: a merged contact (folded into
+  // another and kept only so its history resolves — listing it shows
+  // the same person twice), a chain-only contact (a re-share
+  // intermediary's attribution, not a lead of this account — listing
+  // them turns the consent chain into a poachable contact list) and
+  // the team's own numbers. One request carries the page, its exact
+  // count and each row's tag ids. The tag filter is a join inside
+  // contacts_listable_tagged, not an id list in the request URL.
+  let query = narrowedContacts(
+    db,
+    accountId,
+    tag,
+    await narrowing(),
+    true
+  ).select(CONTACT_LIST_SELECT);
+
+  // Archived contacts are filed away on purpose: they leave every
+  // other view rather than being sprinkled through it, which is
+  // the point of archiving a list you can no longer read.
+  query =
+    tab === 'archived'
+      ? query.eq('is_archived', true)
+      : query.eq('is_archived', false);
+
+  if (tab === 'archived') {
+    // Deliberately unscoped by status — an archived contact is
+    // filed regardless of where it sat before.
+  } else if (tab === 'active' || tab === 'pending_review') {
+    query = query.eq('status', tab);
+  } else if (tab === 'favorites') {
+    // Intentionally unscoped by status — a contact parked in
+    // pending_review is exactly the kind an agent stars to return to.
+    query = query.eq('is_favorite', true);
+  } else {
+    // transacted and market_active are active contacts
+    query = query.eq('status', 'active');
+
+    if (tab === 'transacted') {
+      const { data: wonDeals } = await db
+        .from('deals')
+        .select('contact_id')
+        .eq('status', 'won');
+      const transactedContactIds = Array.from(
+        new Set(
+          wonDeals
+            ?.map((d) => d.contact_id)
+            .filter((id): id is string => Boolean(id)) || []
+        )
+      );
+      if (transactedContactIds.length > 0) {
+        query = query.in('id', transactedContactIds);
+      } else {
+        query = query.eq('id', NO_CONTACT_ID);
+      }
+    } else if (tab === 'market_active') {
+      query = query.or(
+        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
+      );
+    }
+  }
+
+  // Apply sorting logic
+  if (sort === 'name_asc') {
+    query = query.order('name', { ascending: true, nullsFirst: false });
+  } else if (sort === 'name_desc') {
+    query = query.order('name', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'last_contacted_desc') {
+    query = query.order('last_contacted_at', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'last_contacted_asc') {
+    query = query.order('last_contacted_at', {
+      ascending: true,
+      nullsFirst: false,
+    });
+  } else if (sort === 'max_budget_desc') {
+    query = query.order('max_budget', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'max_budget_asc') {
+    query = query.order('max_budget', {
+      ascending: true,
+      nullsFirst: false,
+    });
+  } else if (sort === 'updated_desc') {
+    query = query.order('updated_at', { ascending: false });
+  } else {
+    query = query.order('created_at', { ascending: false });
   }
 
   query = query.range(from, to);
@@ -646,12 +699,61 @@ export async function loadContactTabCounts(
     .rpc('contacts_tab_counts', { p_account_id: accountId })
     .maybeSingle();
   if (error) throw error;
+  return toTabCounts(tabCountsRow);
+}
+
+type TabCountsRow = Record<
+  | 'active'
+  | 'pending_review'
+  | 'favorites'
+  | 'transacted'
+  | 'market_active'
+  | 'archived',
+  number
+>;
+
+function toTabCounts(row: TabCountsRow | null): ContactTabCounts {
   return {
-    activeCount: tabCountsRow?.active ?? 0,
-    reviewCount: tabCountsRow?.pending_review ?? 0,
-    favoritesCount: tabCountsRow?.favorites ?? 0,
-    transactedCount: tabCountsRow?.transacted ?? 0,
-    marketActiveCount: tabCountsRow?.market_active ?? 0,
-    archivedCount: tabCountsRow?.archived ?? 0,
+    activeCount: row?.active ?? 0,
+    reviewCount: row?.pending_review ?? 0,
+    favoritesCount: row?.favorites ?? 0,
+    transactedCount: row?.transacted ?? 0,
+    marketActiveCount: row?.market_active ?? 0,
+    archivedCount: row?.archived ?? 0,
   };
+}
+
+// The same six counters over a narrowed list: its contact ids are read
+// once, bounded, and tallied by contacts_tab_counts_for under the rules
+// of contacts_tab_counts. Null past the bound, so the tabs fall back to
+// the open tab's own total.
+export async function loadNarrowedTabCounts(
+  db: DB,
+  params: ContactNarrowingParams,
+  narrowing: () => Promise<ContactNarrowing | null>
+): Promise<ContactTabCounts | null> {
+  const { accountId, tag } = params;
+  const resolved = await narrowing();
+  if (!resolved) return toTabCounts(null);
+  const { data: rows, error: idsError } = await narrowedContacts(
+    db,
+    accountId,
+    tag,
+    resolved,
+    false
+  )
+    .select('id')
+    .range(0, NARROWED_TALLY_CAP);
+  if (idsError) throw idsError;
+  const ids = (rows ?? []).map((row) => row.id);
+  if (ids.length > NARROWED_TALLY_CAP) return null;
+  if (ids.length === 0) return toTabCounts(null);
+  const { data, error } = await db
+    .rpc('contacts_tab_counts_for', {
+      p_account_id: accountId,
+      p_contact_ids: ids,
+    })
+    .maybeSingle();
+  if (error) throw error;
+  return toTabCounts(data ?? null);
 }

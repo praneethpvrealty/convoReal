@@ -11,6 +11,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   checkConclusion,
+  claudeArgs,
+  parseClaudeResult,
+  REPORT_SCHEMA,
   confinedRealPath,
   estimateCost,
   planModel,
@@ -707,4 +710,94 @@ test('resultArtifactName names the pull request and the head it reviewed', () =>
     resultArtifactName(1532, 'abc123'),
     resultArtifactName(1533, 'abc123')
   );
+});
+
+test('claudeArgs gives Claude Code no built-in tools and only the two review tools', () => {
+  const args = claudeArgs({
+    model: 'claude-sonnet-5-5',
+    effort: 'high',
+    maxTurns: 40,
+    systemPromptFile: '/tmp/s.md',
+    mcpConfigFile: '/tmp/m.json',
+  });
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  assert.equal(after('--tools'), '');
+  assert.equal(after('--setting-sources'), 'user');
+  assert.equal(after('--permission-mode'), 'dontAsk');
+  assert.equal(after('--model'), 'claude-sonnet-5-5');
+  assert.equal(after('--max-turns'), '40');
+  assert.ok(args.includes('--strict-mcp-config'));
+  assert.deepEqual(JSON.parse(after('--json-schema')), REPORT_SCHEMA);
+  assert.deepEqual(args.slice(args.indexOf('--allowedTools') + 1), [
+    'mcp__review__read_file',
+    'mcp__review__search_code',
+  ]);
+  assert.ok(!args.includes('--dangerously-skip-permissions'));
+});
+
+test('parseClaudeResult reads the structured report and sums usage across models', () => {
+  const report = { summary: 'ok', findings: [] };
+  const out = parseClaudeResult(
+    `noise\n${JSON.stringify({
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      num_turns: 5,
+      structured_output: report,
+      modelUsage: {
+        'claude-haiku-5-5': {
+          inputTokens: 10,
+          outputTokens: 5,
+          cacheReadInputTokens: 1,
+          cacheCreationInputTokens: 2,
+        },
+        'claude-sonnet-5-5': {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheReadInputTokens: 10,
+          cacheCreationInputTokens: 20,
+        },
+      },
+    })}\n`
+  );
+  assert.deepEqual(out.report, report);
+  assert.equal(out.model, 'claude-sonnet-5-5');
+  assert.deepEqual(out.usage, {
+    input: 110,
+    output: 55,
+    cacheRead: 11,
+    cacheCreation: 22,
+  });
+  assert.equal(out.error, undefined);
+});
+
+test('parseClaudeResult reports a run that ended without a report', () => {
+  assert.match(
+    parseClaudeResult(
+      JSON.stringify({ subtype: 'error_max_turns', num_turns: 40 })
+    ).error,
+    /used all its turns \(40\)/
+  );
+  assert.match(
+    parseClaudeResult(
+      JSON.stringify({
+        subtype: 'success',
+        is_error: true,
+        api_error_status: 429,
+        result: 'rate limited',
+      })
+    ).error,
+    /API 429.*rate limited/
+  );
+  assert.match(
+    parseClaudeResult(
+      JSON.stringify({
+        subtype: 'success',
+        is_error: false,
+        structured_output: { summary: 'x' },
+      })
+    ).error,
+    /ended with success/
+  );
+  assert.match(parseClaudeResult('').error, /no JSON result/);
 });
