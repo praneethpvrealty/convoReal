@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 export const DRAFT_PHOTO_MAX_PARALLEL = 6;
+export const DRAFT_PHOTO_PROGRESS_EVERY = 10;
 
 interface SessionQueue {
   pending: number;
+  attached: number;
   tail: Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export function queueDraftPhoto<T>(
 ): void {
   const queue = queues.get(sessionId) ?? {
     pending: 0,
+    attached: 0,
     tail: Promise.resolve(),
   };
   queues.set(sessionId, queue);
@@ -88,6 +91,23 @@ export async function collectDraftPhotos<T>(
   } finally {
     onPhotos(Promise.all(jobs).then(() => undefined));
   }
+}
+
+export interface DraftPhotoProgress {
+  attached: number;
+  total: number;
+}
+
+export function draftPhotoProgress(
+  sessionId: string
+): DraftPhotoProgress | null {
+  const queue = queues.get(sessionId);
+  if (!queue) return null;
+  const attached = ++queue.attached;
+  const stillUploading = queue.pending - 1;
+  if (stillUploading <= 0) return null;
+  if (attached % DRAFT_PHOTO_PROGRESS_EVERY !== 0) return null;
+  return { attached, total: attached + stillUploading };
 }
 
 export function pendingDraftPhotos(sessionId: string): number {

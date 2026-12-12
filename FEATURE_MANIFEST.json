@@ -1129,6 +1129,21 @@
             "src/lib/ai/draft-photo-uploads.ts",
             "src/lib/ai/draft-photo-markers.ts"
           ]
+        },
+        {
+          "id": "INB-060",
+          "rule": "While a batch of photos is uploading into an open WhatsApp property draft, the sender is told how far it has got: after every tenth photo attached, while more photos from the batch are still uploading, the bot sends one short note with the number attached and the number received so far. No note is sent for the last photo of a batch, where the draft card (INB-057) reports the total, nor for a batch of fewer than eleven photos. The count starts again with each batch, so photos already on the draft neither trigger a note nor shift when one is sent. A note that fails to send is logged and never reported as a failed photo.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-photo-uploads.test.ts",
+              "case": "[INB-060]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-060]"
+            }
+          ],
+          "guards": ["src/lib/ai/draft-photo-uploads.ts"]
         }
       ]
     },

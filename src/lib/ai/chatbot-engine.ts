@@ -209,6 +209,7 @@ import {
   type DraftPhotoMarkerWait,
 } from '@/lib/ai/draft-photo-markers';
 import {
+  draftPhotoProgress,
   draftPhotosSettled,
   pendingDraftPhotos,
   queueDraftPhoto,
@@ -702,6 +703,29 @@ async function reportDraftPhotoNotAttached(
     text: reply,
   });
   await saveBotMessage(conversationId, reply, sendRes.messageId);
+}
+
+async function reportDraftPhotoProgress(
+  sessionId: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const progress = draftPhotoProgress(sessionId);
+  if (!progress) return;
+  try {
+    const reply = `⏳ *${progress.attached} of ${progress.total} photos uploaded.* The rest are still uploading…`;
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to,
+      text: reply,
+    });
+    await saveBotMessage(conversationId, reply, sendRes.messageId);
+  } catch (err) {
+    console.error('[chatbot-engine] Photo progress note failed:', err);
+  }
 }
 
 async function waitForEarlierDraftPhotos(
@@ -2858,6 +2882,14 @@ export async function processOwnerChatbotMessage(
 
           const updatedDraft = mutation.next.draft_data;
           const savedTime = mutation.row.updated_at;
+
+          await reportDraftPhotoProgress(
+            photoSessionId,
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            conversation.id
+          );
 
           sendPropertyDraftPreviewDebounced(
             accountId,
@@ -5311,6 +5343,14 @@ export async function processExternalListingMessage(
 
         const updatedDraft = mutation.next.draft_data;
         const savedTime = mutation.row.updated_at;
+
+        await reportDraftPhotoProgress(
+          photoSessionId,
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          conversation.id
+        );
 
         sendPropertyDraftPreviewDebounced(
           accountId,

@@ -518,6 +518,34 @@ describe('[INB-059] album photos upload in parallel', () => {
   });
 });
 
+describe('[INB-060] a long photo batch reports its progress', () => {
+  const marker = '// Handle image upload inside active session';
+  it.each([
+    ['owner', source.indexOf(marker)],
+    ['external', source.lastIndexOf(marker)],
+  ])(
+    'sends the %s progress note after a photo is attached and before the card is scheduled',
+    (_name, start) => {
+      const attach = source.indexOf('await mutatePropertyDraft(', start);
+      const note = source.indexOf('await reportDraftPhotoProgress(', start);
+      const card = source.indexOf('sendPropertyDraftPreviewDebounced(', start);
+      expect(attach).toBeGreaterThan(start);
+      expect(note).toBeGreaterThan(attach);
+      expect(note).toBeLessThan(card);
+    }
+  );
+
+  it('never lets a failed progress note count as a failed photo', () => {
+    const helper = source.slice(
+      source.indexOf('async function reportDraftPhotoProgress('),
+      source.indexOf('async function waitForEarlierDraftPhotos(')
+    );
+    expect(helper).toContain('draftPhotoProgress(sessionId)');
+    expect(helper).toContain('} catch (err) {');
+    expect(helper).not.toContain('throw');
+  });
+});
+
 describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
   const activeSession = source.slice(
     source.indexOf('if (isVideoMsg) {'),
