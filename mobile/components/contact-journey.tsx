@@ -77,26 +77,25 @@ export function ContactJourney({
     queryFn: async () => {
       const { data: inquiries, error: inquiryError } = await supabase
         .from('contact_property_inquiries')
-        .select('property_id')
+        .select('property:properties(id, title, property_code)')
         .eq('contact_id', contactId);
       if (inquiryError) throw inquiryError;
-      const ids = Array.from(
-        new Set(
-          [
-            ...(inquiries ?? []).map(
-              (row: { property_id: string }) => row.property_id
-            ),
-            lastInquiredPropertyId,
-          ].filter((id): id is string => Boolean(id))
-        )
-      );
-      if (ids.length === 0) return [] as InterestedProperty[];
-      const { data, error } = await supabase
-        .from('properties')
-        .select('id, title, property_code')
-        .in('id', ids);
-      if (error) throw error;
-      return (data ?? []) as InterestedProperty[];
+      const byId = new Map<string, InterestedProperty>();
+      for (const row of (inquiries ?? []) as unknown as {
+        property: InterestedProperty | null;
+      }[]) {
+        if (row.property) byId.set(row.property.id, row.property);
+      }
+      if (lastInquiredPropertyId && !byId.has(lastInquiredPropertyId)) {
+        const { data, error } = await supabase
+          .from('properties')
+          .select('id, title, property_code')
+          .eq('id', lastInquiredPropertyId)
+          .maybeSingle();
+        if (error) throw error;
+        if (data) byId.set(data.id, data as InterestedProperty);
+      }
+      return Array.from(byId.values());
     },
   });
 
@@ -581,6 +580,12 @@ export function ContactJourney({
           })}
         </View>
       )}
+      {interestedQuery.error ? (
+        <Text style={{ fontSize: 12.5, color: colors.danger }}>
+          Could not check the interested properties:{' '}
+          {interestedQuery.error.message}
+        </Text>
+      ) : null}
 
       <BottomSheet
         visible={moveTarget !== null}
