@@ -23,16 +23,12 @@ on:
         type: choice
         options: [full, auto]
 
-concurrency:
-  group: security-review-${{ inputs.pr || github.event.workflow_run.head_branch }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
-  review:
-    name: Claude review
+  resolve:
+    name: Resolve the pull request
     # A workflow_run always runs this file as it is on the default branch, so
     # the reviewer and its dependencies never come from the pull request under
     # review; the head is checked out into head/ and only read. It starts when
@@ -46,22 +42,17 @@ jobs:
        (github.event.workflow_run.event == 'pull_request' ||
         github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     permissions:
-      contents: read
-      pull-requests: write
-      checks: write
-      actions: read
-      issues: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.pr.outputs.skip }}
+      number: ${{ steps.pr.outputs.number }}
+      base_sha: ${{ steps.pr.outputs.base_sha }}
+      base_ref: ${{ steps.pr.outputs.base_ref }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      title: ${{ steps.pr.outputs.title }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
       - name: Resolve the pull request
         id: pr
         env:
@@ -102,27 +93,49 @@ jobs:
             echo "title=$(jq -r .title <<<"$pr" | tr -d '\r\n' | head -c 200)"
           } >> "$GITHUB_OUTPUT"
 
+  review:
+    name: Claude review
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
+    # Keyed on the pull request, so a dispatch and a CI-started run for one
+    # PR cancel each other, and a run that resolves nothing cancels nothing.
+    concurrency:
+      group: security-review-${{ needs.resolve.outputs.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Check out the pull request head for reading only
-        if: steps.pr.outputs.skip != 'true'
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.pr.outputs.head_sha }}
+          ref: ${{ needs.resolve.outputs.head_sha }}
           path: head
           fetch-depth: 0
           persist-credentials: false
 
       - name: Install the reviewer
-        if: steps.pr.outputs.skip != 'true'
         run: |
           command -v funzip
           npm ci --prefix .github/security-review --no-audit --no-fund
 
       - name: Test the reviewer's helpers
-        if: steps.pr.outputs.skip != 'true'
         run: npm test --prefix .github/security-review
 
       - name: Review the change
-        if: steps.pr.outputs.skip != 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -130,18 +143,17 @@ jobs:
           REVIEW_MODEL: ${{ inputs.model || 'auto' }}
           REVIEW_SCOPE: ${{ inputs.scope || 'auto' }}
           REVIEW_RESULT_PATH: review-result.json
-          PR_NUMBER: ${{ steps.pr.outputs.number }}
-          BASE_SHA: ${{ steps.pr.outputs.base_sha }}
-          PR_BASE_REF: ${{ steps.pr.outputs.base_ref }}
-          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
-          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
+          BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+          PR_BASE_REF: ${{ needs.resolve.outputs.base_ref }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          PR_TITLE: ${{ needs.resolve.outputs.title }}
         run: node .github/security-review/review.mjs
 
       - name: Keep the result for the next re-review
-        if: steps.pr.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: claude-review-result-pr${{ steps.pr.outputs.number }}-${{ steps.pr.outputs.head_sha }}
+          name: claude-review-result-pr${{ needs.resolve.outputs.number }}-${{ needs.resolve.outputs.head_sha }}
           path: review-result.json
           retention-days: 30
           if-no-files-found: ignore
