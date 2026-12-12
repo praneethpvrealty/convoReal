@@ -19,9 +19,10 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { useAuthStore } from '@/lib/auth-store';
 import { useFavorites } from '@/lib/favorites-store';
 import { haptic } from '@/lib/haptics';
-import { favoriteLinks } from '@/lib/menu';
+import { favoriteLinks, isWorkspaceAdmin } from '@/lib/menu';
 import {
   blurredSurfaceColor,
   glassBlurTint,
@@ -60,7 +61,11 @@ export function FavouritesBar({
 }) {
   const { colors, dark, fonts: f, shadows } = useTheme();
   const { width } = useWindowDimensions();
-  const favorites = favoriteLinks(useFavorites((s) => s.ids));
+  const isAdmin = isWorkspaceAdmin(useAuthStore((s) => s.profile));
+  const favorites = favoriteLinks(
+    useFavorites((s) => s.ids),
+    isAdmin
+  );
   const horizontalInset = Math.max(18, (width - 560) / 2);
 
   const progress = useSharedValue(0);

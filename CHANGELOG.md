@@ -23,7 +23,8 @@ than a written entry. Newest first.
   to paste into Claude or another AI app, lists the apps connected to the
   workspace with when each was connected and last used, and disconnects one.
   It uses the same routes as Settings → API keys on web, so it is for owners
-  and admins.
+  and admins: the row is hidden from the More menu and the favourites bar for
+  everyone else.
 - **Progress notes for big photo batches on WhatsApp.** When you forward a
   large set of photos into a listing draft, the bot now says how far it has got
   after every tenth photo, for example "20 of 47 photos uploaded". The draft
