@@ -137,10 +137,7 @@ export const ZERO_SEGMENT_COUNTS: SegmentCounts = {
   archived: 0,
 };
 
-/** Most contacts a narrowed list is tallied over. Past it the pills
- *  fall back to the open segment's own count, so the read stays bounded
- *  however large the account grows. */
-export const NARROWED_TALLY_CAP = 500;
+export { NARROWED_TALLY_CAP } from '@shared/lib/contacts/narrowed-tally';
 
 /**
  * The number a segment pill carries. Unnarrowed, every pill shows its
