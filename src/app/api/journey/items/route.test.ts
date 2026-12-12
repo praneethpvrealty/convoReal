@@ -4,6 +4,9 @@ const CONTACT = '11111111-1111-4111-8111-111111111111';
 const PROPERTY = '22222222-2222-4222-8222-222222222222';
 
 let existingItem: { id: string; hidden: boolean } | null;
+let placedItem: { hidden: boolean } | null;
+let itemReads: number;
+let lookupError: { message: string } | null;
 let contactRow: { id: string } | null;
 let propertyRow: { id: string } | null;
 let shownIds: string[][];
@@ -22,15 +25,20 @@ function ctxDb() {
           scopes.push({ table, column: String(column), value });
           return builder;
         },
-        maybeSingle: async () => ({
-          data:
-            table === 'journey_items'
-              ? existingItem
-              : table === 'contacts'
-                ? contactRow
-                : propertyRow,
-          error: null,
-        }),
+        maybeSingle: async () => {
+          if (table === 'journey_items') {
+            itemReads += 1;
+            return {
+              data: itemReads === 1 ? existingItem : placedItem,
+              error: null,
+            };
+          }
+          if (lookupError) return { data: null, error: lookupError };
+          return {
+            data: table === 'contacts' ? contactRow : propertyRow,
+            error: null,
+          };
+        },
       };
       return builder;
     },
@@ -87,6 +95,9 @@ const pair = { contact_id: CONTACT, property_id: PROPERTY };
 
 beforeEach(() => {
   existingItem = null;
+  placedItem = { hidden: false };
+  itemReads = 0;
+  lookupError = null;
   contactRow = { id: CONTACT };
   propertyRow = { id: PROPERTY };
   shownIds = [];
@@ -165,6 +176,7 @@ describe('POST /api/journey/items', () => {
     expect((await POST(request(pair))).status).toBe(404);
     contactRow = { id: CONTACT };
     propertyRow = null;
+    itemReads = 0;
     expect((await POST(request(pair))).status).toBe(404);
     expect(ensured).toEqual([]);
   });
@@ -173,6 +185,23 @@ describe('POST /api/journey/items', () => {
     existingItem = { id: 'item-1', hidden: true };
     showResult = { data: [], error: null };
     expect((await POST(request(pair))).status).toBe(500);
+  });
+
+  it('[CTM-025] shows a pair that was captured hidden while it was being added', async () => {
+    placedItem = { hidden: true };
+    const res = await POST(request(pair));
+    expect(await res.json()).toEqual({
+      data: { item_id: 'item-new', outcome: 'shown' },
+    });
+    expect(shownIds).toEqual([['item-new']]);
+  });
+
+  it('[CTM-025] reports a failed contact or property lookup as an error, not as a missing record', async () => {
+    lookupError = { message: 'timeout' };
+    const res = await POST(request(pair));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: 'timeout' });
+    expect(ensured).toEqual([]);
   });
 
   it('[CTM-025] refuses read-only members', async () => {

@@ -31,6 +31,23 @@ export function parseAddJourneyItemInput(
   return { ok: true, value: { contactId, propertyId } };
 }
 
+async function showCaptured(
+  ctx: Awaited<ReturnType<typeof requireWriteRole>>,
+  itemId: string
+) {
+  const { data: shown, error } = await ctx.supabase.rpc(
+    'journey_show_captured',
+    { p_account_id: ctx.accountId, p_item_ids: [itemId] }
+  );
+  if (error || !shown?.length) {
+    return NextResponse.json(
+      { error: error?.message ?? 'Could not show it on the journey' },
+      { status: 500 }
+    );
+  }
+  return NextResponse.json({ data: { item_id: itemId, outcome: 'shown' } });
+}
+
 // POST /api/journey/items — put one contact×property pair on the
 // journey, visibly. A pair that is new starts at the first stage; one
 // waiting in the Captured tray is shown; one already on the journey is
@@ -68,23 +85,7 @@ export async function POST(request: Request) {
     }
 
     if (existing) {
-      if (existing.hidden) {
-        const { data: shown, error: showError } = await ctx.supabase.rpc(
-          'journey_show_captured',
-          { p_account_id: ctx.accountId, p_item_ids: [existing.id] }
-        );
-        if (showError || !shown?.length) {
-          return NextResponse.json(
-            {
-              error: showError?.message ?? 'Could not show it on the journey',
-            },
-            { status: 500 }
-          );
-        }
-        return NextResponse.json({
-          data: { item_id: existing.id, outcome: 'shown' },
-        });
-      }
+      if (existing.hidden) return showCaptured(ctx, existing.id);
       return NextResponse.json({
         data: { item_id: existing.id, outcome: 'already_on_journey' },
       });
@@ -104,6 +105,10 @@ export async function POST(request: Request) {
         .eq('id', propertyId)
         .maybeSingle(),
     ]);
+    const lookupError = contact.error ?? property.error;
+    if (lookupError) {
+      return NextResponse.json({ error: lookupError.message }, { status: 500 });
+    }
     if (!contact.data) {
       return NextResponse.json(
         { error: 'That contact is no longer there' },
@@ -132,6 +137,16 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
+    const { data: placed, error: placedError } = await ctx.supabase
+      .from('journey_items')
+      .select('hidden')
+      .eq('account_id', ctx.accountId)
+      .eq('id', item.id)
+      .maybeSingle();
+    if (placedError) {
+      return NextResponse.json({ error: placedError.message }, { status: 500 });
+    }
+    if (placed?.hidden) return showCaptured(ctx, item.id);
     return NextResponse.json({ data: { item_id: item.id, outcome: 'added' } });
   } catch (err) {
     return toErrorResponse(err);
