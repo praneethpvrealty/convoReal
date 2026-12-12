@@ -137,7 +137,10 @@ export const ZERO_SEGMENT_COUNTS: SegmentCounts = {
   archived: 0,
 };
 
-export { NARROWED_TALLY_CAP } from '@shared/lib/contacts/narrowed-tally';
+export {
+  NARROWED_TALLY_CAP,
+  narrowedLiveTotal,
+} from '@shared/lib/contacts/narrowed-tally';
 
 /**
  * The number a segment pill carries. Unnarrowed, every pill shows its

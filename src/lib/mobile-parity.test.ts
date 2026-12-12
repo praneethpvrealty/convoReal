@@ -5469,9 +5469,16 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     }
     expect(web).toContain("from '@/lib/contacts/narrowed-tally';");
     expect(mobileSource('lib/contact-filters.ts')).toContain(
-      "export { NARROWED_TALLY_CAP } from '@shared/lib/contacts/narrowed-tally';"
+      "export {\n  NARROWED_TALLY_CAP,\n  narrowedLiveTotal,\n} from '@shared/lib/contacts/narrowed-tally';"
     );
     expect(mobile).not.toContain('narrowedSegmentCounts');
+    for (const source of [
+      mobile,
+      webSource('app/(dashboard)/contacts/contacts-content.tsx'),
+    ]) {
+      expect(source).toContain('const interestCount = narrowedLiveTotal(');
+    }
+    expect(mobile).toContain('count={interestCount}');
     const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
     expect(screen).toContain(
       "['contacts', 'narrowed-counts', narrowingParams]"
@@ -5870,6 +5877,30 @@ describe('[CAL-014] the calendar subscription link is managed the same way on bo
       expect(source).toContain('Turn off');
       expect(source).toContain('google_url');
       expect(source).toContain('webcal_url');
+    }
+  });
+});
+
+describe('[MCP-003] connected apps are listed and disconnected the same way on both surfaces', () => {
+  it('reads and revokes through the one pair of routes', () => {
+    const web = webSource('components/settings/connected-apps-section.tsx');
+    const mobile = mobileSource('app/(app)/connected-apps.tsx');
+    expect(webSource('components/settings/api-keys-tab.tsx')).toContain(
+      '<ConnectedAppsSection />'
+    );
+    expect(mobileSource('lib/menu.ts')).toContain(
+      "href: '/(app)/connected-apps'"
+    );
+    for (const source of [web, mobile]) {
+      expect(source).toContain("'/api/account/connected-apps'");
+      expect(source).toContain('`/api/account/connected-apps/${id}`');
+      expect(source).toContain("method: 'DELETE'");
+      expect(source).toContain('/api/mcp`');
+      expect(source).toContain(
+        'Disconnected. The app loses access on its next request.'
+      );
+      expect(source).toContain('No apps connected yet');
+      expect(source).toContain("scopes.includes('write')");
     }
   });
 });
