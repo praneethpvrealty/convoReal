@@ -11,6 +11,7 @@ import { apiBase, apiFetch, ApiError } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { formatConnectedWhen, type ConnectedApp } from '@/lib/connected-apps';
 import { haptic } from '@/lib/haptics';
+import { isWorkspaceAdmin } from '@/lib/menu';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
@@ -34,9 +35,7 @@ export default function ConnectedAppsScreen() {
   const connectorUrl = `${apiBase()}/api/mcp`;
 
   const profile = useAuthStore((state) => state.profile);
-  const canManage = profile?.org_role
-    ? profile.org_role === 'org_manager' || profile.org_role === 'org_leader'
-    : profile?.account_role === 'owner' || profile?.account_role === 'admin';
+  const canManage = isWorkspaceAdmin(profile);
 
   const apps = useQuery({
     queryKey: QUERY_KEY,

@@ -27,7 +27,12 @@ import { useFavorites } from '@/lib/favorites-store';
 import { resolveDisplayName } from '@/lib/display-name';
 import { haptic } from '@/lib/haptics';
 import { openHelpCentre } from '@/lib/help-centre';
-import { MENU_LINKS, MENU_SECTIONS, type MenuRouteId } from '@/lib/menu';
+import {
+  isWorkspaceAdmin,
+  MENU_LINKS,
+  menuSectionsFor,
+  type MenuRouteId,
+} from '@/lib/menu';
 import {
   fonts,
   radius,
@@ -155,7 +160,7 @@ export default function MoreScreen() {
       <SubscriptionCard />
 
       <View style={[styles.sectionGrid, wide && styles.sectionGridWide]}>
-        {MENU_SECTIONS.map((section) => (
+        {menuSectionsFor(isWorkspaceAdmin(profile)).map((section) => (
           <View
             key={section.title}
             style={[styles.section, wide && styles.sectionWide]}

@@ -168,6 +168,30 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
   },
 ];
 
+const ADMIN_ONLY_IDS: ReadonlySet<MenuRouteId> = new Set(['connectedApps']);
+
+export function isWorkspaceAdmin(
+  profile:
+    | { org_role?: string | null; account_role?: string | null }
+    | null
+    | undefined
+): boolean {
+  return profile?.org_role
+    ? profile.org_role === 'org_manager' || profile.org_role === 'org_leader'
+    : profile?.account_role === 'owner' || profile?.account_role === 'admin';
+}
+
+export function canSeeMenuRoute(id: MenuRouteId, isAdmin: boolean): boolean {
+  return isAdmin || !ADMIN_ONLY_IDS.has(id);
+}
+
+export function menuSectionsFor(isAdmin: boolean) {
+  return MENU_SECTIONS.map((section) => ({
+    title: section.title,
+    ids: section.ids.filter((id) => canSeeMenuRoute(id, isAdmin)),
+  }));
+}
+
 export function isMenuRouteId(value: unknown): value is MenuRouteId {
   return typeof value === 'string' && Object.hasOwn(MENU_LINKS, value);
 }
@@ -196,7 +220,9 @@ export function toggleFavorite(
 }
 
 /** Resolve pinned ids to their menu entries, skipping any that no
- *  longer resolve. */
-export function favoriteLinks(ids: MenuRouteId[]) {
-  return ids.filter(isMenuRouteId).map((id) => ({ id, ...MENU_LINKS[id] }));
+ *  longer resolve or that this member's role does not show. */
+export function favoriteLinks(ids: MenuRouteId[], isAdmin: boolean) {
+  return ids
+    .filter((id) => isMenuRouteId(id) && canSeeMenuRoute(id, isAdmin))
+    .map((id) => ({ id, ...MENU_LINKS[id] }));
 }
