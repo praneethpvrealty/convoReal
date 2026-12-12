@@ -70,3 +70,4 @@ grep -rnE "(function|const) [a-zA-Z]*(Inr|INR|Rupee|Price|Budget)[A-Za-z]*\s*(=|
 # routes still off the shared auth helpers (should be the lint exemptions only)
 grep -rl "auth.getUser()" src/app/api --include=route.ts
 ```
+
