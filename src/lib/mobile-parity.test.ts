@@ -1353,6 +1353,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(card).toContain('Interested — not on the journey yet');
     expect(card).not.toContain('.in(');
     expect(card).toContain('interestedQuery.error.message');
+    expect(card).toContain(
+      'itemsQuery.error ?? stagesQuery.error ?? capturedQuery.error'
+    );
     expect(card).not.toContain("from('journey_items')");
     expect(card).not.toContain("from('journey_events')");
     const webDetail = webSource('components/contacts/contact-detail-view.tsx');

@@ -270,8 +270,10 @@ export function ContactJourney({
     }
   }
 
-  const loading = itemsQuery.isLoading || stagesQuery.isLoading;
-  const loadError = itemsQuery.error ?? stagesQuery.error;
+  const loading =
+    itemsQuery.isLoading || stagesQuery.isLoading || capturedQuery.isLoading;
+  const loadError =
+    itemsQuery.error ?? stagesQuery.error ?? capturedQuery.error;
   if (
     !showWhenEmpty &&
     !loadError &&
