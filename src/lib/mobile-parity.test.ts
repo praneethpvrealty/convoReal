@@ -5828,6 +5828,30 @@ describe('[CAL-014] the calendar subscription link is managed the same way on bo
   });
 });
 
+describe('[MCP-003] connected apps are listed and disconnected the same way on both surfaces', () => {
+  it('reads and revokes through the one pair of routes', () => {
+    const web = webSource('components/settings/connected-apps-section.tsx');
+    const mobile = mobileSource('app/(app)/connected-apps.tsx');
+    expect(webSource('components/settings/api-keys-tab.tsx')).toContain(
+      '<ConnectedAppsSection />'
+    );
+    expect(mobileSource('lib/menu.ts')).toContain(
+      "href: '/(app)/connected-apps'"
+    );
+    for (const source of [web, mobile]) {
+      expect(source).toContain("'/api/account/connected-apps'");
+      expect(source).toContain('`/api/account/connected-apps/${id}`');
+      expect(source).toContain("method: 'DELETE'");
+      expect(source).toContain('/api/mcp`');
+      expect(source).toContain(
+        'Disconnected. The app loses access on its next request.'
+      );
+      expect(source).toContain('No apps connected yet');
+      expect(source).toContain("scopes.includes('write')");
+    }
+  });
+});
+
 describe('[CAL-015] Google Calendar sync is connected and managed the same way on both surfaces', () => {
   it('drives one set of routes and shares the error messages', () => {
     const web = webSource('components/calendar/google-calendar-sync.tsx');

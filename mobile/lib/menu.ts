@@ -104,6 +104,11 @@ export const MENU_LINKS = {
     icon: 'grid-outline',
     label: 'Home-screen widgets',
   },
+  connectedApps: {
+    href: '/(app)/connected-apps',
+    icon: 'link-outline',
+    label: 'Connected apps',
+  },
   connection: {
     href: '/(app)/connection-check',
     icon: 'pulse-outline',
@@ -157,6 +162,7 @@ export const MENU_SECTIONS: { title: string; ids: readonly MenuRouteId[] }[] = [
       'showcaseProfile',
       'botRules',
       'widgets',
+      'connectedApps',
       'connection',
     ],
   },
