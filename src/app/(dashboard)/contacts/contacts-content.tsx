@@ -674,6 +674,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     staleTime: 60_000,
   });
   const interestCounts = interestCountsQuery.data;
+  const projectCount = (name: string) => {
+    const count = interestOptionCount(interestCounts, 'project', name);
+    return count === undefined ? '' : ` · ${interestContactsLabel(count)}`;
+  };
 
   // Single entry point for changing the interest chip: updates state and
   // mirrors it into the ?interest= URL param (history.replaceState, like
@@ -1684,9 +1688,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 'property',
                 p.id
               );
-              const chipCount = active
-                ? (interestCount ?? optionCount)
-                : optionCount;
+              const chipCount = active ? interestCount : optionCount;
               return (
                 <button
                   key={p.id}
@@ -1797,15 +1799,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     <SelectItem key={project.name} value={project.name}>
                       {project.name} ({project.count}{' '}
                       {project.count === 1 ? 'unit' : 'units'}
-                      {interestCounts &&
-                        ` · ${interestContactsLabel(
-                          interestOptionCount(
-                            interestCounts,
-                            'project',
-                            project.name
-                          ) ?? 0
-                        )}`}
-                      )
+                      {projectCount(project.name)})
                     </SelectItem>
                   ))}
                 </SelectContent>

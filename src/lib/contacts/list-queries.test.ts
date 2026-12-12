@@ -502,7 +502,10 @@ describe('[CTM-013] loadInterestCounts', () => {
         },
       },
     ]);
-    expect(counts).toEqual({ property: { p1: 4 }, project: {} });
+    expect(counts.property.p1).toBe(4);
+    expect(counts.property.p99).toBe(0);
+    expect(counts.property.p100).toBeUndefined();
+    expect(counts.project).toEqual({ Meridian: 0 });
   });
 
   it('throws when the aggregate fails, so the options keep their plain labels', async () => {

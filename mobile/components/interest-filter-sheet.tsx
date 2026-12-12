@@ -24,7 +24,7 @@ import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { useDebounced } from '@/lib/use-debounced';
 import {
-  INTEREST_COUNT_OPTION_CAP,
+  interestCountRequest,
   interestContactsLabel,
   interestCountText,
   interestOptionCount,
@@ -140,13 +140,14 @@ export function InterestFilterSheet({
       optionIds.length + optionProjects.length > 0,
     staleTime: 60_000,
     queryFn: async () => {
+      const asked = interestCountRequest(optionIds, optionProjects);
       const { data, error } = await supabase.rpc('contacts_interest_counts', {
         p_account_id: accountId,
-        p_property_ids: optionIds.slice(0, INTEREST_COUNT_OPTION_CAP),
-        p_projects: optionProjects.slice(0, INTEREST_COUNT_OPTION_CAP),
+        p_property_ids: asked.propertyIds,
+        p_projects: asked.projects,
       });
       if (error) throw error;
-      return toInterestCounts(data as InterestCountRow[] | null);
+      return toInterestCounts(data as InterestCountRow[] | null, asked);
     },
   });
   const loading = listings.isFetching || projects.isFetching;

@@ -5464,10 +5464,13 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     const sheet = mobileSource('components/interest-filter-sheet.tsx');
     for (const source of [web, sheet]) {
       expect(source).toContain("rpc('contacts_interest_counts', {");
-      expect(source).toContain('.slice(0, INTEREST_COUNT_OPTION_CAP)');
+      expect(source).toContain('interestCountRequest(');
       expect(source).toContain('toInterestCounts(');
     }
     expect(sheet).toContain("from '@shared/lib/contacts/interest-counts';");
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('const chipCount = active ? interestCount : optionCount;');
     for (const source of [web, mobile]) {
       expect(source).not.toContain('const INTEREST_CONTACT_CAP');
       expect(source).toContain('.limit(INTEREST_CONTACT_CAP)');

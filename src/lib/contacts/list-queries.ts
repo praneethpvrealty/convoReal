@@ -12,7 +12,7 @@ import { contactTextSearchFilters } from '@/lib/contacts/search-filter';
 import { parsePropertyQuery } from '@/lib/search-parser';
 import {
   INTEREST_CONTACT_CAP,
-  INTEREST_COUNT_OPTION_CAP,
+  interestCountRequest,
   toInterestCounts,
   type InterestCounts,
 } from '@/lib/contacts/interest-counts';
@@ -770,11 +770,12 @@ export async function loadInterestCounts(
   propertyIds: string[],
   projects: string[]
 ): Promise<InterestCounts> {
+  const asked = interestCountRequest(propertyIds, projects);
   const { data, error } = await db.rpc('contacts_interest_counts', {
     p_account_id: accountId,
-    p_property_ids: propertyIds.slice(0, INTEREST_COUNT_OPTION_CAP),
-    p_projects: projects.slice(0, INTEREST_COUNT_OPTION_CAP),
+    p_property_ids: asked.propertyIds,
+    p_projects: asked.projects,
   });
   if (error) throw error;
-  return toInterestCounts(data);
+  return toInterestCounts(data, asked);
 }

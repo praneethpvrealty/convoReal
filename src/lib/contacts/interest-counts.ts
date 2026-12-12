@@ -18,27 +18,55 @@ export interface InterestCounts {
   project: Record<string, number>;
 }
 
+export interface InterestCountRequest {
+  propertyIds: string[];
+  projects: string[];
+}
+
+/** The options one call asks about: the first
+ *  INTEREST_COUNT_OPTION_CAP of each kind. */
+export function interestCountRequest(
+  propertyIds: string[],
+  projects: string[]
+): InterestCountRequest {
+  return {
+    propertyIds: propertyIds.slice(0, INTEREST_COUNT_OPTION_CAP),
+    projects: projects.slice(0, INTEREST_COUNT_OPTION_CAP),
+  };
+}
+
+/** Every option asked about gets a count: zero when the aggregate
+ *  returned no row for it. An option that was not asked about gets
+ *  none, so it is never shown as having no contacts. */
 export function toInterestCounts(
-  rows: InterestCountRow[] | null | undefined
+  rows: InterestCountRow[] | null | undefined,
+  asked: InterestCountRequest
 ): InterestCounts {
-  const counts: InterestCounts = { property: {}, project: {} };
+  const counts: InterestCounts = {
+    property: Object.fromEntries(asked.propertyIds.map((id) => [id, 0])),
+    project: Object.fromEntries(asked.projects.map((name) => [name, 0])),
+  };
   for (const row of rows ?? []) {
-    if (row.kind === 'property' || row.kind === 'project') {
+    if (
+      (row.kind === 'property' || row.kind === 'project') &&
+      Object.hasOwn(counts[row.kind], row.value)
+    ) {
       counts[row.kind][row.value] = Number(row.contacts);
     }
   }
   return counts;
 }
 
-/** An option's count once the counts have loaded: an option the
- *  aggregate returned no row for has no contacts. Undefined while they
- *  are unknown, when the option shows no number. */
+/** An option's count once the counts have loaded. Undefined while they
+ *  are unknown or for an option the call did not ask about, when the
+ *  option shows no number. */
 export function interestOptionCount(
   counts: InterestCounts | null | undefined,
   kind: 'property' | 'project',
   value: string
 ): number | undefined {
-  return counts ? (counts[kind][value] ?? 0) : undefined;
+  if (!counts || !Object.hasOwn(counts[kind], value)) return undefined;
+  return counts[kind][value];
 }
 
 /** The list a filter opens holds at most INTEREST_CONTACT_CAP contacts,
