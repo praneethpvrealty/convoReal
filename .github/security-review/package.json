@@ -8,10 +8,11 @@
     "test": "node --test",
     "review": "node review.mjs"
   },
-  "dependencies": {
-    "@anthropic-ai/sdk": "1.1.0"
-  },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.346",
+    "@modelcontextprotocol/sdk": "1.32.2"
   }
 }
