@@ -253,6 +253,7 @@ export async function resolveContactNarrowing(
               .select('id')
               .eq('account_id', accountId)
               .in('last_inquired_property_id', interestPropertyIds)
+              .order('is_archived', { ascending: true })
               .limit(INTEREST_CONTACT_CAP)
           : noRows,
         interestProject !== 'All'
@@ -261,6 +262,7 @@ export async function resolveContactNarrowing(
               .select('id')
               .eq('account_id', accountId)
               .contains('projects_of_interest', [interestProject])
+              .order('is_archived', { ascending: true })
               .limit(INTEREST_CONTACT_CAP)
           : noRows,
         interestProject !== 'All'
@@ -269,6 +271,7 @@ export async function resolveContactNarrowing(
               .select('id')
               .eq('account_id', accountId)
               .contains('pref_projects', [interestProject])
+              .order('is_archived', { ascending: true })
               .limit(INTEREST_CONTACT_CAP)
           : noRows,
       ]);

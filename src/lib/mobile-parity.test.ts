@@ -5474,6 +5474,11 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     for (const source of [web, mobile]) {
       expect(source).not.toContain('const INTEREST_CONTACT_CAP');
       expect(source).toContain('.limit(INTEREST_CONTACT_CAP)');
+      expect(
+        source.match(
+          /\.order\('is_archived', \{ ascending: true \}\)\s+\.limit\(INTEREST_CONTACT_CAP\)/g
+        )
+      ).toHaveLength(3);
       expect(source).toMatch(/lib\/contacts\/interest-counts';/);
     }
   });
