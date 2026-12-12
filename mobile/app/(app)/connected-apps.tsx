@@ -8,6 +8,7 @@ import { showAppDialog } from '@/components/app-dialog';
 import { ConvoRealLoader } from '@/components/loader';
 import { Banner, PrimaryButton, SectionLabel, Tag } from '@/components/ui';
 import { apiBase, apiFetch, ApiError } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { formatConnectedWhen, type ConnectedApp } from '@/lib/connected-apps';
 import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
@@ -32,7 +33,16 @@ export default function ConnectedAppsScreen() {
   const [error, setError] = useState<string | null>(null);
   const connectorUrl = `${apiBase()}/api/mcp`;
 
-  const apps = useQuery({ queryKey: QUERY_KEY, queryFn: fetchApps });
+  const profile = useAuthStore((state) => state.profile);
+  const canManage = profile?.org_role
+    ? profile.org_role === 'org_manager' || profile.org_role === 'org_leader'
+    : profile?.account_role === 'owner' || profile?.account_role === 'admin';
+
+  const apps = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: fetchApps,
+    enabled: canManage,
+  });
 
   const disconnect = useMutation({
     mutationFn: (id: string) =>
@@ -71,6 +81,21 @@ export default function ConnectedAppsScreen() {
         },
       ],
     });
+  }
+
+  if (!canManage) {
+    return (
+      <View style={{ flex: 1 }}>
+        <Stack.Screen
+          options={{ headerShown: true, title: 'Connected apps' }}
+        />
+        <View style={styles.container}>
+          <Text style={[styles.body, { color: colors.textMuted }]}>
+            Only owners and admins can manage connected apps.
+          </Text>
+        </View>
+      </View>
+    );
   }
 
   return (
