@@ -144,6 +144,7 @@ import {
   type ContactTabCounts,
   type StarredProperty,
 } from '@/lib/contacts/list-queries';
+import { narrowedLiveTotal } from '@/lib/contacts/narrowed-tally';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import { splitChips, splitTagChips } from '@/lib/contacts/chip-overflow';
 import { formatInrCompact } from '@/lib/format/currency';
@@ -1067,6 +1068,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     narrowed
       ? (narrowedCounts?.[key] ?? (activeTab === tab ? listTotal : null))
       : (counts?.[key] ?? null);
+  const interestCount = narrowedLiveTotal(
+    narrowed && narrowedCounts
+      ? {
+          active: narrowedCounts.activeCount,
+          pendingReview: narrowedCounts.reviewCount,
+        }
+      : null
+  );
   const activeCount = tabCount('active', 'activeCount');
   const reviewCount = tabCount('pending_review', 'reviewCount');
   const favoritesCount = tabCount('favorites', 'favoritesCount');
@@ -1669,7 +1678,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/40 hover:text-amber-300'
                   )}
                 >
-                  <span className="whitespace-nowrap">{label}</span>
+                  <span className="whitespace-nowrap">
+                    {label}
+                    {active && countSuffix(interestCount ?? null)}
+                  </span>
                   <span
                     className={cn(
                       'max-w-0 overflow-hidden font-sans font-medium whitespace-nowrap text-slate-400 transition-all duration-300 ease-out group-hover:max-w-[260px] group-hover:pl-1.5',
@@ -1728,6 +1740,13 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 >
                   <Building2 className="size-3 shrink-0" />
                   <SelectValue />
+                  {filterInterestProject !== 'All' &&
+                    interestCount !== undefined && (
+                      <span className="whitespace-nowrap">
+                        · {interestCount}{' '}
+                        {interestCount === 1 ? 'contact' : 'contacts'}
+                      </span>
+                    )}
                 </SelectTrigger>
                 <SelectContent className="border-slate-700 bg-slate-900 text-slate-200">
                   <SelectItem value="All">
