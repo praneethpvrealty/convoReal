@@ -399,9 +399,7 @@ export function isTrustedReviewRun(run, { prNumber, baseRef }) {
     prs.length === 1 &&
     Number(prs[0]?.number) === Number(prNumber) &&
     prs[0]?.base?.ref === baseRef;
-  return run.event === 'workflow_run'
-    ? prs.length === 0 || matchesPr
-    : matchesPr;
+  return run.event === 'workflow_run' || matchesPr;
 }
 
 const BASE_CHANGE_EVENTS = new Set([

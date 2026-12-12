@@ -474,14 +474,7 @@ test('a successful base-branch run started when CI finished counts as a prior re
       { ...run, pull_requests: [{ number: 43, base: { ref: 'main' } }] },
       ctx
     ),
-    false
-  );
-  assert.equal(
-    isTrustedReviewRun(
-      { ...run, pull_requests: [{ number: 42, base: { ref: 'release/x' } }] },
-      ctx
-    ),
-    false
+    true
   );
   assert.equal(
     isTrustedReviewRun({ ...run, conclusion: 'cancelled' }, ctx),

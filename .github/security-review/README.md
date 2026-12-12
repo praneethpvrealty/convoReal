@@ -64,8 +64,10 @@ How a review runs:
      most 30) for one with a successful `pull_request_target` or
      `workflow_run` run of
      `.github/workflows/security-review.yml` that GitHub associates with
-     this PR alone (a `workflow_run` run may also carry no pull request, and
-     then its result must record this PR's current base branch), whose base
+     this PR alone (a `workflow_run` run is recorded against the default
+     branch's commit, so its pull request list says nothing about this PR
+     and is ignored; its result must instead record this PR, that head and
+     this PR's current base branch), whose base
      is this PR's current base branch and which
      started after the PR's last base-branch change (read from the PR's
      timeline, since a run under an earlier base ran that base's workflow

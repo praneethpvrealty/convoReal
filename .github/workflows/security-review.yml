@@ -59,16 +59,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_PR: ${{ inputs.pr }}
           CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
           if [ -n "$INPUT_PR" ]; then
             pr=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${INPUT_PR}")
           else
             pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${CI_HEAD_SHA}/pulls" |
-              jq -c --arg sha "$CI_HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              jq -c --arg sha "$CI_HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+                --argjson ran "$(jq -c '[.[]?.number]' <<<"${CI_PRS:-[]}")" '
                 [.[] | select(.state == "open" and .head.sha == $sha
                   and .head.repo.full_name == $repo
                   and (.base.ref == "main" or (.base.ref | startswith("release/"))))]
-                | first // empty')
+                | (map(select(.number as $n | $ran | index($n))) | first)
+                  // (if ($ran | length) == 0 then first else empty end)
+                  // empty')
             if [ -z "$pr" ]; then
               echo "No open pull request against main or release/** has ${CI_HEAD_SHA} as its head; nothing to review."
               echo "skip=true" >> "$GITHUB_OUTPUT"
