@@ -17,7 +17,7 @@ describe('[PRP-088] own-portal sign-up link', () => {
     expect(params.get('utm_campaign')).toBe('own_portal');
   });
 
-  it('carries nothing that identifies the portal owner or the visitor', () => {
+  it('carries no parameter that identifies the portal owner or the visitor', () => {
     expect([...new URL(ownPortalSignupUrl()).searchParams.keys()]).toEqual([
       'utm_source',
       'utm_medium',
@@ -36,6 +36,7 @@ describe('[PRP-088] own-portal sign-up link', () => {
     );
     expect(footer).toContain('href={ownPortalSignupUrl()}');
     expect(footer).toContain('{OWN_PORTAL_LINK_LABEL}');
+    expect(footer).toContain('rel="noopener"');
     expect(OWN_PORTAL_LINK_LABEL).toBe('Get your own portal like this');
   });
 });

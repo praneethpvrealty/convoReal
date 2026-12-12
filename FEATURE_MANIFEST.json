@@ -3180,7 +3180,7 @@
         },
         {
           "id": "PRP-088",
-          "rule": "Every showcase portal's footer carries a \"Get your own portal like this\" link to sign-up on the main ConvoReal site (never the portal's own host), opened in a new tab so the visitor keeps the portal. The link is tagged utm_source=showcase, utm_medium=portal_footer, utm_campaign=own_portal so a sign-up visit can be attributed to a portal footer, and carries nothing that identifies the portal owner or the visitor.",
+          "rule": "Every showcase portal's footer carries a \"Get your own portal like this\" link to sign-up on the main ConvoReal site (never the portal's own host), opened in a new tab so the visitor keeps the portal. The link is tagged utm_source=showcase, utm_medium=portal_footer, utm_campaign=own_portal so a sign-up visit can be attributed to a portal footer, and its URL carries no parameter that identifies the portal owner or the visitor. The browser still sends the portal's host as the referrer (rel is noopener, not noreferrer), which is how a sign-up visit is attributed to the portal it came from.",
           "tests": [
             {
               "file": "src/lib/showcase/own-portal-link.test.ts",
