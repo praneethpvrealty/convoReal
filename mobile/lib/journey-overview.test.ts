@@ -10,6 +10,7 @@ import {
   journeySourceChips,
   matchesJourneyEnquirySource,
   normalizeJourneyEnquirySource,
+  orderContactJourneyItems,
   journeyRaceLabel,
   journeyStageBucketKey,
   sortJourneys,
@@ -337,5 +338,42 @@ describe('splitJourneysByCompartment', () => {
       focus: [{ subjectId: 'c' }],
       passive: [{ subjectId: 'a' }, { subjectId: 'b' }],
     });
+  });
+});
+
+describe('orderContactJourneyItems', () => {
+  const stages = ['enquiry', 'visit', 'negotiation'];
+
+  it('[CTM-025] lists live branches furthest stage first and dropped ones last', () => {
+    const items = [
+      { id: 'dropped', stage_id: 'negotiation', status: 'dropped' },
+      { id: 'early', stage_id: 'enquiry', status: 'active' },
+      { id: 'far', stage_id: 'visit', status: 'active' },
+    ];
+    expect(
+      orderContactJourneyItems(items, stages).map((item) => item.id)
+    ).toEqual(['far', 'early', 'dropped']);
+    expect(items[0].id).toBe('dropped');
+  });
+
+  it('[CTM-025] breaks ties by the most recently touched branch', () => {
+    const items = [
+      {
+        id: 'old',
+        stage_id: 'visit',
+        status: 'active',
+        updated_at: '2026-12-01T00:00:00Z',
+      },
+      {
+        id: 'new',
+        stage_id: 'visit',
+        status: 'active',
+        updated_at: '2026-12-10T00:00:00Z',
+      },
+      { id: 'unknown-stage', stage_id: 'gone', status: 'active' },
+    ];
+    expect(
+      orderContactJourneyItems(items, stages).map((item) => item.id)
+    ).toEqual(['new', 'old', 'unknown-stage']);
   });
 });

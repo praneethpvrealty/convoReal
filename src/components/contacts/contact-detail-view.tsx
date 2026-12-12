@@ -91,6 +91,7 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { JourneyEmbed } from '@/components/journey/journey-embed';
 import { Button } from '@/components/ui/button';
 import { LoadError } from '@/components/ui/load-error';
 import {
@@ -2332,6 +2333,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   Notes
                 </TabsTrigger>
                 <TabsTrigger
+                  value="journey"
+                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                >
+                  Journey
+                </TabsTrigger>
+                <TabsTrigger
                   value="deals"
                   className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
                 >
@@ -3659,6 +3666,15 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                   </div>
                 </div>
+              </TabsContent>
+
+              <TabsContent
+                value="journey"
+                className="flex-1 overflow-y-auto px-4 py-3"
+              >
+                {activeTab === 'journey' ? (
+                  <JourneyEmbed mode="buyer" subjectId={contact.id} />
+                ) : null}
               </TabsContent>
 
               {/* Deals Tab */}

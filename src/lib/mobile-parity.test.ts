@@ -880,7 +880,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(screen).toContain('group.lostStageId === stage.id');
     expect(screen).not.toContain('.limit(2000)');
     expect(screen).not.toContain('JOURNEY_PAGE_SIZE');
-    expect(screen).toContain("query = query.gt('id', afterId)");
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      "query = query.gt('id', afterId)"
+    );
   });
 
   it('[JRN-002] keeps the same lifecycle statuses', () => {
@@ -922,7 +924,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
       'interestedHidden: Number(row.interested_hidden_count ?? 0)'
     );
     expect(screen).toContain('if (group.interestedHidden > 0) {');
-    expect(screen).toContain('lead_interest, lead_interest_at, created_at');
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      'lead_interest, lead_interest_at, created_at'
+    );
     expect(screen).toContain(
       'A lead who said Interested or Shortlisted is listed first.'
     );
@@ -962,7 +966,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
       'loadJourneyItems(mode, trayGroup!.subjectId, true)'
     );
     expect(screen).toContain('loadJourneyItems(mode, group.subjectId, false)');
-    expect(screen).toContain(".eq('hidden', hidden)");
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      ".eq('hidden', hidden)"
+    );
     expect(screen).toContain('Captured — not on the journey yet');
     expect(screen).toContain("supabase.rpc('journey_show_captured'");
     expect(screen).toContain('p_item_ids: items.map((item) => item.id)');
@@ -1301,20 +1307,65 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
   });
 
   it('[JRN-004] saves one notes box against the current stage and lists every note across stages', () => {
-    expect(screen).toContain('title="Notes"');
-    expect(screen).not.toContain('Note stage');
+    const sheet = mobileSource('components/journey-notes-sheet.tsx');
+    const loaders = mobileSource('lib/journey-items.ts');
+    expect(sheet).toContain('title="Notes"');
+    expect(sheet).not.toContain('Note stage');
     expect(screen).toContain('onPress={() => onAddNote(item, itemStage)}');
-    expect(screen).not.toContain('stageId: noteTarget.stage.id,');
-    expect(screen).toContain('color: note.stage_color ?? colors.textMuted,');
-    expect(screen).toContain(
-      'Saved with the date, time and {noteTarget.stage.name}'
+    expect(screen).toContain('<JourneyNotesSheet');
+    expect(sheet).not.toContain('stageId:');
+    expect(sheet).toContain('color: note.stage_color ?? colors.textMuted,');
+    expect(sheet).toContain(
+      'Saved with the date, time and {target.stage.name}'
     );
-    expect(screen).toContain('{noteTimestamp(note.created_at)}');
-    expect(screen).toContain('{note.stage_name}');
-    expect(screen).toContain('loadJourneyStageNotes(noteTarget!.item.id)');
-    expect(screen).toContain('.range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1)');
-    expect(screen).toContain('All notes');
-    expect(screen).toContain('(notesQuery.data ?? []).map((note)');
+    expect(sheet).toContain('{noteTimestamp(note.created_at)}');
+    expect(sheet).toContain('{note.stage_name}');
+    expect(sheet).toContain('loadJourneyStageNotes(target!.item.id)');
+    expect(loaders).toContain(
+      '.range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1)'
+    );
+    expect(sheet).toContain('All notes');
+    expect(sheet).toContain('(notesQuery.data ?? []).map((note)');
+  });
+
+  it("[CTM-025] a contact record edits that contact's journey in place on web and mobile", () => {
+    const contactScreen = mobileSource('app/(app)/contact/[id].tsx');
+    const card = mobileSource('components/contact-journey.tsx');
+    expect(contactScreen).toContain('<ContactJourney');
+    expect(card).toContain("loadJourneyItems('buyer', contactId, false)");
+    expect(card).toContain(
+      "queryKey: ['journey-branch-items', 'buyer', contactId]"
+    );
+    expect(card).toContain('moveJourneyItem(item.id, stage.id)');
+    expect(card).toContain(
+      'setJourneyBranchStatus({ itemId: item.id, action, reason })'
+    );
+    expect(card).toContain('<DropBranchSheet');
+    expect(card).toContain('<JourneyNotesSheet');
+    expect(card).toContain("supabase.rpc('journey_show_captured'");
+    expect(card).toContain(
+      'router.push(`/(app)/journey?contactId=${contactId}`)'
+    );
+    expect(card).toContain(
+      'addJourneyItem({ contactId, propertyId: property.id })'
+    );
+    expect(mobileSource('lib/api.ts')).toContain("'/api/journey/items'");
+    expect(card).toContain('Interested — not on the journey yet');
+    expect(card).not.toContain('.in(');
+    expect(card).toContain('interestedQuery.error.message');
+    expect(card).toContain(
+      'itemsQuery.error ?? stagesQuery.error ?? capturedQuery.error'
+    );
+    expect(card).not.toContain("from('journey_items')");
+    expect(card).not.toContain("from('journey_events')");
+    const webDetail = webSource('components/contacts/contact-detail-view.tsx');
+    expect(webDetail).toContain('value="journey"');
+    expect(webDetail).toContain(
+      '<JourneyEmbed mode="buyer" subjectId={contact.id} />'
+    );
+    expect(webSource('components/journey/journey-embed.tsx')).toContain(
+      "const canEdit = useCan('make-changes');"
+    );
   });
 });
 
@@ -3223,7 +3274,7 @@ describe('[TXW] the Transaction Workspace ships on both surfaces', () => {
     );
     expect(mobileJourney).toContain('accessibilityLabel="Open deal"');
     expect(webJourneySheet).toContain(".eq('source_journey_item_id', item.id)");
-    expect(mobileJourney).toContain(
+    expect(mobileSource('lib/journey-items.ts')).toContain(
       'deal:deals!deals_source_journey_item_id_fkey(id)'
     );
     expect(mobileJourney).toContain('{linkedDealId(item) ? (');
@@ -3624,8 +3675,11 @@ describe('[TXW-018] journey stages mirror the pipeline on every surface', () => 
     expect(webSource('lib/journey/capture.ts')).toContain(
       "'sync_journey_stages_from_pipeline'"
     );
-    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+    expect(mobileSource('lib/journey-items.ts')).toContain(
       "'sync_journey_stages_from_pipeline'"
+    );
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      'loadJourneyStages(accountId!)'
     );
     expect(
       webSource('app/(dashboard)/pipelines/pipelines-content.tsx')

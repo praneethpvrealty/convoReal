@@ -37,6 +37,7 @@ import {
 } from '@/components/approve-celebration';
 import { useApproveListingPrompt } from '@/components/approve-listing-prompt';
 import { AreasOfInterestInput } from '@/components/areas-of-interest-input';
+import { ContactJourney } from '@/components/contact-journey';
 import { AgentInventoryShareSheet } from '@/components/agent-inventory-share-sheet';
 import { ConvoRealLoader } from '@/components/loader';
 import { MoveToEngineSheet } from '@/components/move-to-engine-sheet';
@@ -1047,6 +1048,13 @@ function ContactCard({ contact }: { contact: Contact }) {
         ['Buyer', 'Agent', 'Owner & Buyer'].includes(contact.classification) ? (
           <InterestedProperties contact={contact} />
         ) : null}
+        <ContactJourney
+          contactId={contact.id}
+          lastInquiredPropertyId={contact.last_inquired_property_id}
+          showWhenEmpty={BUYER_PREF_CLASSIFICATIONS.includes(
+            contact.classification ?? 'Others'
+          )}
+        />
         {contact.classification === 'Agent' ? (
           <AgentSchedule contact={contact} />
         ) : null}
