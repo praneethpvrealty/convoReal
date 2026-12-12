@@ -1363,6 +1363,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(webDetail).toContain(
       '<JourneyEmbed mode="buyer" subjectId={contact.id} />'
     );
+    expect(webSource('components/journey/journey-embed.tsx')).toContain(
+      "const canEdit = useCan('make-changes');"
+    );
   });
 });
 

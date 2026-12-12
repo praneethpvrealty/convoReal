@@ -30,7 +30,7 @@ export function JourneyEmbed({
 }) {
   const supabase = createClient();
   const { accountId } = useAuth();
-  const canEdit = useCan('send-messages');
+  const canEdit = useCan('make-changes');
 
   const [stages, setStages] = useState<JourneyStage[]>([]);
   const [currency, setCurrency] = useState('INR');
