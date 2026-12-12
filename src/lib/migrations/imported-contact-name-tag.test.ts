@@ -17,9 +17,9 @@ describe('[CTM-005] imported contacts move their second name into the name tag',
     expect(migration).toContain('second_name = NULL');
   });
 
-  it('touches only phonebook imports that carry a second name', () => {
+  it('touches only multi-word second names on phonebook imports from before the import change', () => {
     expect(migration).toContain(
-      "WHERE source IN ('Phonebook', 'phone_import')\n  AND NULLIF(trim(second_name), '') IS NOT NULL;"
+      "WHERE source IN ('Phonebook', 'phone_import')\n  AND created_at < '2026-12-09 12:04:37+00'\n  AND array_length(regexp_split_to_array(trim(second_name), '\\s+'), 1) >= 3;"
     );
     expect(read('src/app/(dashboard)/contacts/contacts-content.tsx')).toContain(
       "source: 'Phonebook'"
