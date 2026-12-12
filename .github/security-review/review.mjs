@@ -160,7 +160,13 @@ async function priorResult(sha, notBefore) {
     const artifact = artifacts.find((a) => !a.expired);
     if (!artifact) continue;
     const text = await downloadArtifactJson(artifact);
-    const result = text && parseReviewResult(text, { prNumber, headSha: sha });
+    const result =
+      text &&
+      parseReviewResult(text, {
+        prNumber,
+        headSha: sha,
+        baseRef: run.event === 'workflow_run' ? baseRef : undefined,
+      });
     if (result) return result;
   }
   return null;
@@ -194,6 +200,7 @@ function writeResult(headSha, files, findings) {
     JSON.stringify({
       pr: prNumber,
       headSha,
+      baseRef,
       files,
       findings: findings.map((f) => ({
         kind: f.kind,

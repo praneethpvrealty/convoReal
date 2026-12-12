@@ -457,6 +457,75 @@ test('only a successful base-branch run of the reviewer workflow for this PR cou
   assert.equal(isTrustedReviewRun(undefined, ctx), false);
 });
 
+test('a successful base-branch run started when CI finished counts as a prior review', () => {
+  const ctx = { prNumber: 42, baseRef: 'main' };
+  const run = {
+    status: 'completed',
+    conclusion: 'success',
+    event: 'workflow_run',
+    path: '.github/workflows/security-review.yml',
+    pull_requests: [{ number: 42, base: { ref: 'main' } }],
+  };
+  assert.equal(isTrustedReviewRun(run, ctx), true);
+  assert.equal(isTrustedReviewRun({ ...run, pull_requests: [] }, ctx), true);
+  assert.equal(
+    isTrustedReviewRun(
+      { ...run, pull_requests: [{ number: 43, base: { ref: 'main' } }] },
+      ctx
+    ),
+    false
+  );
+  assert.equal(
+    isTrustedReviewRun(
+      { ...run, pull_requests: [{ number: 42, base: { ref: 'release/x' } }] },
+      ctx
+    ),
+    false
+  );
+  assert.equal(
+    isTrustedReviewRun({ ...run, conclusion: 'cancelled' }, ctx),
+    false
+  );
+  assert.equal(
+    isTrustedReviewRun({ ...run, path: '.github/workflows/ci.yml' }, ctx),
+    false
+  );
+});
+
+test('parseReviewResult checks the recorded base branch when asked', () => {
+  const result = JSON.stringify({
+    pr: 42,
+    headSha: 'abc',
+    baseRef: 'main',
+    findings: [],
+  });
+  assert.ok(
+    parseReviewResult(result, { prNumber: 42, headSha: 'abc', baseRef: 'main' })
+  );
+  assert.equal(
+    parseReviewResult(result, {
+      prNumber: 42,
+      headSha: 'abc',
+      baseRef: 'release/x',
+    }),
+    null
+  );
+  assert.equal(
+    parseReviewResult('{"pr":42,"headSha":"abc","findings":[]}', {
+      prNumber: 42,
+      headSha: 'abc',
+      baseRef: 'main',
+    }),
+    null
+  );
+  assert.ok(
+    parseReviewResult('{"pr":42,"headSha":"abc","findings":[]}', {
+      prNumber: 42,
+      headSha: 'abc',
+    })
+  );
+});
+
 test('latestBaseChange finds the newest base-branch change in a timeline', () => {
   assert.equal(latestBaseChange([]), null);
   assert.equal(latestBaseChange(undefined), null);

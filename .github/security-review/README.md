@@ -4,21 +4,29 @@
 for correctness, and posts the result back on GitHub: one review with an
 inline comment per finding, each labelled `[security]` or `[code]`, and two
 check runs named **Claude Security Review** and **Claude Code Review**. It
-runs from `.github/workflows/security-review.yml` whenever a pull request
-against `main` or `release/**` opens ready, leaves draft or receives a push.
+runs from `.github/workflows/security-review.yml` when `CI` passes on the
+head of an open, non-draft pull request against `main` or `release/**`. CI
+runs when a pull request opens, receives a push, reopens or leaves draft, so
+each of those leads to a review once CI is green; a red or cancelled CI run
+starts none.
 
 It calls the Claude API directly through `@anthropic-ai/sdk` rather than
 the Claude Code GitHub Action, so its usage draws on the API credits a Max
 or Team plan includes. Runs started by the Claude Code GitHub Action count
 as Claude Code usage, which those credits do not cover.
 
-The workflow uses `pull_request_target`, so the reviewer, its dependencies
-and its tests always come from the base branch, and the pull request under
-review is checked out into `head/` where it is only read. A PR therefore
-cannot change what the checks report about itself, and the handbook text in
-the system prompt is read from the base commit, not the head. The cost is
-that a change to the reviewer is not exercised by its own PR: test it with
-`workflow_dispatch` on the branch that carries it, with the PR's number.
+The workflow is started by `workflow_run` when `CI` completes. GitHub always
+runs that trigger from the default branch's copy of the workflow, so the
+reviewer, its dependencies and its tests never come from the pull request,
+which is checked out into `head/` where it is only read. The run finds the
+pull request whose head is the commit CI tested; when the PR has moved on,
+is a draft or has none, it stops without reviewing. A PR therefore cannot
+change what the checks report about itself, and the handbook text in the
+system prompt is read from the base commit, not the head. The cost is that a
+change to the reviewer is not exercised by its own PR: test it with
+`workflow_dispatch` on the branch that carries it, with the PR's number. The
+trigger was `pull_request_target` until December 2026; every run under it
+failed at startup from 3 December with no change in the repository.
 
 How a review runs:
 
@@ -48,9 +56,12 @@ How a review runs:
      a completed review. Every run uploads its findings as the
      `claude-review-result` workflow artifact (`review-result.json`, 30
      days). The script walks the PR's commits from the newest backwards (at
-     most 30) for one with a successful `pull_request_target` run of
+     most 30) for one with a successful `pull_request_target` or
+     `workflow_run` run of
      `.github/workflows/security-review.yml` that GitHub associates with
-     this PR alone, whose base is this PR's current base branch and which
+     this PR alone (a `workflow_run` run may also carry no pull request, and
+     then its result must record this PR's current base branch), whose base
+     is this PR's current base branch and which
      started after the PR's last base-branch change (read from the PR's
      timeline, since a run under an earlier base ran that base's workflow
      file), downloads
@@ -58,7 +69,8 @@ How a review runs:
      to disk) and accepts it only if it names this PR and that head. Check
      runs, comments and statuses are not consulted for this: a same-repo PR
      workflow can post those, but it cannot produce a `pull_request_target`
-     run, which always executes the base branch's workflow file. A
+     or `workflow_run` run, which always execute a base or default branch's
+     workflow file. A
      `workflow_dispatch` run never counts, because a dispatch whose head is a
      PR commit ran the PR branch's own copy of the workflow, and a run
      started by a second PR from the same branch into another base never
@@ -84,7 +96,7 @@ How a review runs:
      for a missing regression test is a test file.
      `REVIEW_SCOPE=full` forces a full review. A `workflow_dispatch` run
      defaults to `full`; `scope=auto` dispatched from `main` re-reviews a PR
-     against its last `pull_request_target` result. The re-review path
+     against its last trusted result. The re-review path
      cannot be exercised by a dispatch on the PR's own branch, since such a
      run's result is never trusted as a prior review.
 3. Claude reads the diff with the handbook's engineering and security

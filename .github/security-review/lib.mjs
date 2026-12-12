@@ -376,17 +376,28 @@ const SMALL_FILE_COUNT = 3;
 export const RESULT_ARTIFACT = 'claude-review-result';
 export const WORKFLOW_PATH = '.github/workflows/security-review.yml';
 
+export const TRUSTED_REVIEW_EVENTS = new Set([
+  'pull_request_target',
+  'workflow_run',
+]);
+
 export function isTrustedReviewRun(run, { prNumber, baseRef }) {
   const prs = run?.pull_requests ?? [];
-  return (
-    run?.status === 'completed' &&
-    run.conclusion === 'success' &&
-    run.event === 'pull_request_target' &&
-    run.path === WORKFLOW_PATH &&
+  if (
+    run?.status !== 'completed' ||
+    run.conclusion !== 'success' ||
+    !TRUSTED_REVIEW_EVENTS.has(run.event) ||
+    run.path !== WORKFLOW_PATH
+  ) {
+    return false;
+  }
+  const matchesPr =
     prs.length === 1 &&
     Number(prs[0]?.number) === Number(prNumber) &&
-    prs[0]?.base?.ref === baseRef
-  );
+    prs[0]?.base?.ref === baseRef;
+  return run.event === 'workflow_run'
+    ? prs.length === 0 || matchesPr
+    : matchesPr;
 }
 
 const BASE_CHANGE_EVENTS = new Set([
@@ -404,7 +415,7 @@ export function latestBaseChange(events) {
   return latest;
 }
 
-export function parseReviewResult(text, { prNumber, headSha }) {
+export function parseReviewResult(text, { prNumber, headSha, baseRef }) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -415,6 +426,7 @@ export function parseReviewResult(text, { prNumber, headSha }) {
     !parsed ||
     Number(parsed.pr) !== Number(prNumber) ||
     parsed.headSha !== headSha ||
+    (baseRef !== undefined && parsed.baseRef !== baseRef) ||
     !Array.isArray(parsed.findings)
   ) {
     return null;
