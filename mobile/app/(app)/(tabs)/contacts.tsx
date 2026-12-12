@@ -193,13 +193,11 @@ async function statedProjectContactIds(project: string): Promise<string[]> {
       .from('contacts')
       .select('id')
       .contains('projects_of_interest', [project])
-      .order('is_archived', { ascending: true })
       .limit(INTEREST_CONTACT_CAP),
     supabase
       .from('contacts')
       .select('id')
       .contains('pref_projects', [project])
-      .order('is_archived', { ascending: true })
       .limit(INTEREST_CONTACT_CAP),
   ]);
   return [...(entered.data ?? []), ...(extracted.data ?? [])].map(
@@ -249,7 +247,6 @@ async function resolveInterest(interest: InterestFilter): Promise<{
           .from('contacts')
           .select('id, last_inquired_property_id')
           .in('last_inquired_property_id', propertyIds)
-          .order('is_archived', { ascending: true })
           .limit(INTEREST_CONTACT_CAP)
       : noRows,
     interest.kind === 'project'
