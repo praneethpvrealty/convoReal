@@ -33,6 +33,7 @@ import { ContextMenu } from '@/components/context-menu';
 import { ContactFiltersSheet } from '@/components/contact-filters-sheet';
 import { ContactPeekCard } from '@/components/contact-peek-card';
 import { InterestFilterSheet } from '@/components/interest-filter-sheet';
+import { INTEREST_CONTACT_CAP } from '@shared/lib/contacts/interest-counts';
 import { OwnerDetailsRequestSheet } from '@/components/owner-details-request-sheet';
 import { ContactRequirementsSheet } from '@/components/contact-requirements-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
@@ -178,10 +179,6 @@ const EMPTY_PAGE: ContactsPage = {
   segmentTotals: ZERO_SEGMENT_COUNTS,
 };
 
-/** Ceiling on the contact ids an interest filter feeds into `.in()` —
- *  the same bound the tag/note search above uses, and the same order as
- *  the list's own limit, so the filter never builds an unbounded URL. */
-const INTEREST_CONTACT_CAP = 150;
 /** Units of one project scanned for enquiries. Comfortably past any
  *  real tower; a bound, not a product decision. */
 const PROJECT_UNIT_CAP = 200;

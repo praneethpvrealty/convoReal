@@ -18,10 +18,19 @@ import {
   projectOptions,
   type InterestFilter,
 } from '@/lib/contact-interest';
+import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { useDebounced } from '@/lib/use-debounced';
+import {
+  interestCountRequest,
+  interestContactsLabel,
+  interestCountText,
+  interestOptionCount,
+  toInterestCounts,
+  type InterestCountRow,
+} from '@shared/lib/contacts/interest-counts';
 
 /** Web caps Inventory stars at six (STARRED_PROPERTY_CAP); the quick
  *  picks here are the same six. */
@@ -117,6 +126,30 @@ export function InterestFilterSheet({
     debounced ? 8 : 6
   );
   const listingRows = listings.data ?? [];
+
+  // What each option on screen would list, counted in SQL by the
+  // filter's own rules. Its own query, so the options never wait on it.
+  const accountId = useAuthStore((s) => s.profile?.account_id);
+  const optionIds = listingRows.map((p) => p.id);
+  const optionProjects = projectRows.map((p) => p.name);
+  const counts = useQuery({
+    queryKey: ['interest-counts', accountId, optionIds, optionProjects],
+    enabled:
+      visible &&
+      Boolean(accountId) &&
+      optionIds.length + optionProjects.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const asked = interestCountRequest(optionIds, optionProjects);
+      const { data, error } = await supabase.rpc('contacts_interest_counts', {
+        p_account_id: accountId,
+        p_property_ids: asked.propertyIds,
+        p_projects: asked.projects,
+      });
+      if (error) throw error;
+      return toInterestCounts(data as InterestCountRow[] | null, asked);
+    },
+  });
   const loading = listings.isFetching || projects.isFetching;
   const empty =
     !loading && projectRows.length === 0 && listingRows.length === 0;
@@ -199,6 +232,7 @@ export function InterestFilterSheet({
             icon="business-outline"
             title={p.name}
             subtitle={`${p.count} listing${p.count === 1 ? '' : 's'} in inventory`}
+            count={interestOptionCount(counts.data, 'project', p.name)}
             selected={active?.kind === 'project' && active.value === p.name}
             onPress={() =>
               apply({ kind: 'project', value: p.name, label: p.name })
@@ -228,6 +262,7 @@ export function InterestFilterSheet({
               iconColor={p.is_starred ? colors.rating : undefined}
               title={label}
               subtitle={interestListingSubtitle(p)}
+              count={interestOptionCount(counts.data, 'property', p.id)}
               selected={active?.kind === 'property' && active.value === p.id}
               onPress={() => apply({ kind: 'property', value: p.id, label })}
             />
@@ -259,6 +294,7 @@ function OptionRow({
   iconColor,
   title,
   subtitle,
+  count,
   selected,
   onPress,
 }: {
@@ -266,6 +302,7 @@ function OptionRow({
   iconColor?: string;
   title: string;
   subtitle?: string;
+  count: number | undefined;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -275,7 +312,13 @@ function OptionRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      accessibilityLabel={[
+        title,
+        subtitle,
+        count === undefined ? null : interestContactsLabel(count),
+      ]
+        .filter(Boolean)
+        .join('. ')}
       style={[
         styles.optionRow,
         selected && { backgroundColor: colors.primarySoft },
@@ -308,6 +351,20 @@ function OptionRow({
           </Text>
         ) : null}
       </View>
+      {count === undefined ? null : (
+        <View style={styles.optionCount}>
+          <Ionicons name="people-outline" size={13} color={colors.textFaint} />
+          <Text
+            style={{
+              fontSize: 12,
+              fontFamily: f.semibold,
+              color: count > 0 ? colors.textMuted : colors.textFaint,
+            }}
+          >
+            {interestCountText(count)}
+          </Text>
+        </View>
+      )}
       {selected ? (
         <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
       ) : null}
@@ -331,6 +388,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
+  },
+  optionCount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   optionIcon: {
     width: 32,

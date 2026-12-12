@@ -5496,6 +5496,42 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     );
   });
 
+  it('the Enquired for picker counts come from one SQL aggregate on both surfaces', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261212104650_contacts_interest_counts.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('SECURITY INVOKER');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('FROM contacts_listable(p_account_id) c');
+    expect(sql).toContain('WHERE c.is_archived = false');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('JOIN live l ON l.last_inquired_property_id');
+    expect(sql).toContain('ON l.projects_of_interest @> ARRAY[pj.name]');
+    expect(sql).toContain('OR l.pref_projects @> ARRAY[pj.name]');
+    expect(sql).toContain('WHERE is_account_member(p_account_id)');
+    expect(sql).toContain('AND cardinality(p_property_ids) <= 100');
+    expect(sql).toContain('AND cardinality(p_projects) <= 100');
+    const sheet = mobileSource('components/interest-filter-sheet.tsx');
+    for (const source of [web, sheet]) {
+      expect(source).toContain("rpc('contacts_interest_counts', {");
+      expect(source).toContain('interestCountRequest(');
+      expect(source).toContain('toInterestCounts(');
+    }
+    expect(sheet).toContain("from '@shared/lib/contacts/interest-counts';");
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('const chipCount = active ? interestCount : optionCount;');
+    for (const source of [web, mobile]) {
+      expect(source).not.toContain('const INTEREST_CONTACT_CAP');
+      expect(source).toContain('.limit(INTEREST_CONTACT_CAP)');
+      expect(source).toMatch(/lib\/contacts\/interest-counts';/);
+    }
+  });
+
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {
     expect(migration).toContain('SECURITY DEFINER');
     expect(migration).toContain('WHERE is_account_member(p_account_id)');

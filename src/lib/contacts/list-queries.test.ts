@@ -10,6 +10,7 @@ import {
   CONTACTS_PAGE_SIZE,
   isContactListNarrowed,
   loadContactTabCounts,
+  loadInterestCounts,
   loadContactsPage,
   loadNarrowedTabCounts,
   resolveContactNarrowing,
@@ -467,6 +468,51 @@ describe('[CTM-013] tab counts under a narrowed list', () => {
     await expect(
       loadNarrowedTabCounts(db, narrowedParams, resolve(db, narrowedParams))
     ).rejects.toEqual({ message: 'boom' });
+  });
+});
+
+describe('[CTM-013] loadInterestCounts', () => {
+  const stub = (result: { data: unknown; error: unknown }) => {
+    const rpcs: { fn: string; args: unknown }[] = [];
+    const db = {
+      rpc: async (fn: string, args: unknown) => {
+        rpcs.push({ fn, args });
+        return result;
+      },
+    } as unknown as TypedSupabaseClient;
+    return { db, rpcs };
+  };
+
+  it('asks contacts_interest_counts about the options on screen, bounded, in one call', async () => {
+    const { db, rpcs } = stub({
+      data: [{ kind: 'property', value: 'p1', contacts: 4 }],
+      error: null,
+    });
+    const ids = Array.from({ length: 130 }, (_, i) => `p${i}`);
+
+    const counts = await loadInterestCounts(db, 'acct-1', ids, ['Meridian']);
+
+    expect(rpcs).toEqual([
+      {
+        fn: 'contacts_interest_counts',
+        args: {
+          p_account_id: 'acct-1',
+          p_property_ids: ids.slice(0, 100),
+          p_projects: ['Meridian'],
+        },
+      },
+    ]);
+    expect(counts.property.p1).toBe(4);
+    expect(counts.property.p99).toBe(0);
+    expect(counts.property.p100).toBeUndefined();
+    expect(counts.project).toEqual({ Meridian: 0 });
+  });
+
+  it('throws when the aggregate fails, so the options keep their plain labels', async () => {
+    const { db } = stub({ data: null, error: { message: 'nope' } });
+    await expect(loadInterestCounts(db, 'acct-1', ['p1'], [])).rejects.toEqual({
+      message: 'nope',
+    });
   });
 });
 
