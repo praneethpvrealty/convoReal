@@ -54,8 +54,13 @@ How a review runs:
      environment.
    - **rereview** → `claude-sonnet-5-5` when the pull request already carries
      a completed review. Every run uploads its findings as the
-     `claude-review-result` workflow artifact (`review-result.json`, 30
-     days). The script walks the PR's commits from the newest backwards (at
+     `claude-review-result-pr<number>-<head sha>` workflow artifact
+     (`review-result.json`, 30 days). A `workflow_run` run is recorded
+     against the default branch's commit rather than the PR head, so for
+     each earlier commit the script first looks the artifact up by that
+     name across the repository and checks the run that uploaded it, then
+     falls back to the runs listed for that commit, whose artifact is the
+     older plain `claude-review-result`. The script walks the PR's commits from the newest backwards (at
      most 30) for one with a successful `pull_request_target` or
      `workflow_run` run of
      `.github/workflows/security-review.yml` that GitHub associates with

@@ -374,6 +374,10 @@ const SMALL_DIFF_CHARS = 3_000;
 const SMALL_FILE_COUNT = 3;
 
 export const RESULT_ARTIFACT = 'claude-review-result';
+
+export function resultArtifactName(prNumber, headSha) {
+  return `${RESULT_ARTIFACT}-pr${Number(prNumber)}-${headSha}`;
+}
 export const WORKFLOW_PATH = '.github/workflows/security-review.yml';
 
 export const TRUSTED_REVIEW_EVENTS = new Set([

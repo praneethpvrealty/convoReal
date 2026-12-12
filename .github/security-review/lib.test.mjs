@@ -28,6 +28,7 @@ import {
   markersIn,
   parseDiff,
   parseReviewResult,
+  resultArtifactName,
   planComments,
   safeRepoPath,
   selectFiles,
@@ -701,5 +702,16 @@ test('findings are split by kind and formatted with their kind', () => {
   );
   assert.ok(
     markersIn('<!-- claude-review:0123456789abcdef -->').has('0123456789abcdef')
+  );
+});
+
+test('resultArtifactName names the pull request and the head it reviewed', () => {
+  assert.equal(
+    resultArtifactName('1532', 'abc123'),
+    'claude-review-result-pr1532-abc123'
+  );
+  assert.notEqual(
+    resultArtifactName(1532, 'abc123'),
+    resultArtifactName(1533, 'abc123')
   );
 });
