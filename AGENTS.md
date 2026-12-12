@@ -397,7 +397,7 @@ Run from `mcp/`:
 | `cd mcp && npm test`          | Vitest: a real MCP client over an in-memory transport against an HTTP stub of `/api/v1`. |
 | `cd mcp && npm run dev`       | tsx watch.                                                                               |
 
-Read `mcp/README.md` before touching `mcp/`. The package is excluded from the root `tsconfig.json`, ESLint config and Vercel build, so root validation does not cover it.
+Read `mcp/README.md` before touching `mcp/`. The package is excluded from the root `tsconfig.json` and ESLint config, so root validation covers only the parts of `mcp/src` that `/api/mcp` imports.
 
 ### Go ingress
 
@@ -747,7 +747,7 @@ Meta Cloud API
 
 - `vercel.json` configures:
   - `git.deploymentEnabled` allows automatic deployments only from `main`; feature and release branches do not deploy.
-  - `ignoreCommand` skips non-production builds and all future builds of the duplicate `work` project (`prj_9OIeVsISS3jWRa4FBwUT7RDQ3pKU`), then retains path-based skips for `go-ingress/`, `docs/`, `Dockerfile.worker`, `mobile/`, and `mcp/`.
+  - `ignoreCommand` skips non-production builds and all future builds of the duplicate `work` project (`prj_9OIeVsISS3jWRa4FBwUT7RDQ3pKU`), then retains path-based skips for `go-ingress/`, `docs/`, `Dockerfile.worker` and `mobile/`. `mcp/` is not skipped, because `/api/mcp` imports `mcp/src`. Vercel rejects an `ignoreCommand` longer than 256 characters and fails the deployment before any build starts, which CI's `next build` cannot see; `src/lib/vercel-config.test.ts` guards the length.
   - System environment variables must remain available to the ignore command. The repository command overrides the dashboard Ignored Build Step.
   - Blocking builds leaves existing deployments and cron jobs running. Disconnect `work` from Git as the durable project-level control; do not delete/pause it or disable its crons until domains, callbacks, and scheduled-job ownership are verified.
   - `buildCommand`: `NEXT_PUBLIC_BUILD_ID=$(git rev-parse --short HEAD) next build`
