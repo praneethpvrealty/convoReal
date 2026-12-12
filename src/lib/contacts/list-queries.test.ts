@@ -13,6 +13,7 @@ import {
   loadContactsPage,
   loadNarrowedTabCounts,
   resolveContactNarrowing,
+  withContactsDeadline,
   type ContactListParams,
 } from './list-queries';
 
@@ -466,6 +467,22 @@ describe('[CTM-013] tab counts under a narrowed list', () => {
     await expect(
       loadNarrowedTabCounts(db, narrowedParams, resolve(db, narrowedParams))
     ).rejects.toEqual({ message: 'boom' });
+  });
+});
+
+describe('withContactsDeadline', () => {
+  it('settles a stalled narrowing lookup at the deadline, so a shared pending lookup cannot outlive a retry', async () => {
+    vi.useFakeTimers();
+    const settled = withContactsDeadline(new Promise<never>(() => {})).then(
+      () => 'resolved',
+      (error: Error) => error.message
+    );
+    await vi.advanceTimersByTimeAsync(CONTACTS_LOAD_TIMEOUT_MS);
+    expect(await settled).toBe('contacts fetch timed out after 20s');
+  });
+
+  it('passes a settled lookup through', async () => {
+    await expect(withContactsDeadline(Promise.resolve(7))).resolves.toBe(7);
   });
 });
 

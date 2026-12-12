@@ -132,6 +132,7 @@ import {
   loadContactsPage,
   loadNarrowedTabCounts,
   resolveContactNarrowing,
+  withContactsDeadline,
   loadContactsShowcaseSettings,
   loadProjectChoices,
   loadStarredProperties,
@@ -989,10 +990,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     queryClient.fetchQuery({
       queryKey: ['contacts', 'narrowing', narrowingParams],
       queryFn: () =>
-        resolveContactNarrowing(
-          supabase,
-          narrowingParams!,
-          loadAreaOptionsOnce
+        withContactsDeadline(
+          resolveContactNarrowing(
+            supabase,
+            narrowingParams!,
+            loadAreaOptionsOnce
+          )
         ),
       staleTime: 30_000,
     });

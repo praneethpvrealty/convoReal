@@ -533,13 +533,7 @@ function narrowedContacts(
 
 export const CONTACTS_LOAD_TIMEOUT_MS = 20_000;
 
-export async function loadContactsPage(
-  db: DB,
-  params: ContactListParams,
-  areaOptions: () => Promise<AreaOption[]>,
-  narrowing: () => Promise<ContactNarrowing | null> = () =>
-    resolveContactNarrowing(db, params, areaOptions)
-): Promise<ContactListPage> {
+export async function withContactsDeadline<T>(work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -548,13 +542,20 @@ export async function loadContactsPage(
     );
   });
   try {
-    return await Promise.race([
-      runContactsPage(db, params, narrowing),
-      deadline,
-    ]);
+    return await Promise.race([work, deadline]);
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function loadContactsPage(
+  db: DB,
+  params: ContactListParams,
+  areaOptions: () => Promise<AreaOption[]>,
+  narrowing: () => Promise<ContactNarrowing | null> = () =>
+    resolveContactNarrowing(db, params, areaOptions)
+): Promise<ContactListPage> {
+  return withContactsDeadline(runContactsPage(db, params, narrowing));
 }
 
 async function runContactsPage(
