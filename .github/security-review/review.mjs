@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -211,7 +211,38 @@ function writeResult(headSha, files, findings) {
   );
 }
 
-function runClaude({ plan, system, prompt }) {
+function runProcess(command, args, { cwd, env, input, timeout }) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd, env });
+    const stdout = [];
+    const stderr = [];
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, timeout);
+    child.stdout.on('data', (chunk) => stdout.push(chunk));
+    child.stderr.on('data', (chunk) => stderr.push(chunk));
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ error, stdout: '', stderr: '' });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      resolve({
+        error: timedOut
+          ? new Error(`ran past ${Math.round(timeout / 60000)} minutes`)
+          : null,
+        stdout: Buffer.concat(stdout).toString('utf8'),
+        stderr: Buffer.concat(stderr).toString('utf8'),
+      });
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input);
+  });
+}
+
+async function runClaude({ plan, system, prompt }) {
   const work = mkdtempSync(path.join(tmpdir(), 'claude-review-'));
   try {
     const home = path.join(work, 'home');
@@ -234,7 +265,7 @@ function runClaude({ plan, system, prompt }) {
         },
       })
     );
-    const res = spawnSync(
+    const res = await runProcess(
       CLAUDE_BIN,
       claudeArgs({
         model: plan.model,
@@ -253,17 +284,15 @@ function runClaude({ plan, system, prompt }) {
           ...credential,
         },
         input: prompt,
-        encoding: 'utf8',
-        maxBuffer: 64 * 1024 * 1024,
         timeout: CLAUDE_TIMEOUT_MS,
       }
     );
     if (res.error) {
       return { error: `Claude Code did not run: ${res.error.message}` };
     }
-    const parsed = parseClaudeResult(res.stdout ?? '');
+    const parsed = parseClaudeResult(res.stdout);
     if (parsed.error) {
-      console.error((res.stderr ?? '').slice(-4000));
+      console.error(res.stderr.slice(-4000));
     }
     return parsed;
   } finally {
@@ -426,7 +455,7 @@ async function main() {
     : '';
   const prompt = `Pull request #${prNumber}: ${title}\nRepository: ${repo}\nBase: ${baseSha}\nHead: ${headSha}\n${intro ? `\n${intro}\n` : ''}\nChanged files under review (${scope.length}):\n${scope.map((f) => `- ${f}`).join('\n')}${rest.length ? `\n\nOther files in the pull request (${rest.length}):\n${rest.map((f) => `- ${f}`).join('\n')}` : ''}\n\nUnified diff${truncated ? ' (truncated; read the rest with read_file)' : ''}:\n\n${diff}`;
 
-  const outcome = runClaude({
+  const outcome = await runClaude({
     plan,
     system: systemPrompt(handbook),
     prompt,
@@ -528,5 +557,6 @@ async function postCheck(name, headSha, conclusion, title, summary) {
 
 main().catch((err) => {
   console.error(err instanceof Error ? err.message : err);
+  if (err instanceof Error && err.cause) console.error(err.cause);
   process.exit(1);
 });
