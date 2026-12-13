@@ -7919,6 +7919,26 @@
             "src/app/(dashboard)/admin/signup-funnel-tab.tsx",
             "supabase/migrations/20261213124813_admin_signup_funnel.sql"
           ]
+        },
+        {
+          "id": "ORG-004",
+          "rule": "Admin → Sign-ups lists every workspace that is not archived with the first step it has not reached, in a fixed order: a listing, a contact, a connected WhatsApp number, then a member signed in within the last 14 days; a workspace past all four is active. A workspace no member has ever signed in to counts as inactive. Stalled workspaces come first, newest sign-up first, and active ones are hidden until asked for. Each row offers a WhatsApp link to the owner only when the owner's phone has at least 10 digits. The counts come from the service-role-only admin_account_activation() function and the route is platform-admin only. Admin tooling — no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/admin/account-activation.test.ts",
+              "case": "[ORG-004]"
+            },
+            {
+              "file": "src/app/api/admin/account-activation/route.test.ts",
+              "case": "[ORG-004]"
+            }
+          ],
+          "guards": [
+            "src/app/api/admin/account-activation/route.ts",
+            "src/lib/admin/account-activation.ts",
+            "src/app/(dashboard)/admin/stalled-accounts-section.tsx",
+            "supabase/migrations/20261213130416_admin_account_activation.sql"
+          ]
         }
       ]
     },

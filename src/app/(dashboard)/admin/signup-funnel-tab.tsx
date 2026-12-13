@@ -6,6 +6,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { UserPlus } from 'lucide-react';
 
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
+import StalledAccountsSection from './stalled-accounts-section';
 import { cn } from '@/lib/utils';
 import {
   FUNNEL_WINDOWS,
@@ -73,6 +74,8 @@ export default function SignupFunnelTab() {
           </button>
         ))}
       </div>
+
+      <StalledAccountsSection />
 
       {isPending ? (
         <div className="flex h-96 items-center justify-center">
