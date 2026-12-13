@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
-import { SIGNUP_GATES, SIGNUP_STAGES } from '@/lib/auth/signup-attempt';
+import {
+  SIGNUP_GATES,
+  SIGNUP_STAGES,
+  cleanSourceField,
+} from '@/lib/auth/signup-attempt';
 
 // POST /api/public/signup-attempt
 // Records one stage of a visit to /signup. Public and unauthenticated
@@ -22,6 +26,10 @@ export async function POST(request: NextRequest) {
       gate?: string;
       email?: string;
       error_message?: string;
+      utm_source?: unknown;
+      utm_medium?: unknown;
+      utm_campaign?: unknown;
+      source_host?: unknown;
     } | null;
 
     const sessionKey = (body?.session_key || '').trim().slice(0, 64);
@@ -61,6 +69,10 @@ export async function POST(request: NextRequest) {
         referrer: (request.headers.get('referer') || '').slice(0, 500) || null,
         user_agent:
           (request.headers.get('user-agent') || '').slice(0, 300) || null,
+        utm_source: cleanSourceField(body?.utm_source),
+        utm_medium: cleanSourceField(body?.utm_medium),
+        utm_campaign: cleanSourceField(body?.utm_campaign),
+        source_host: cleanSourceField(body?.source_host),
       });
 
     if (error) {
