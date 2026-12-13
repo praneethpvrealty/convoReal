@@ -69,6 +69,15 @@ const SupportTab = dynamic(() => import('./support-tab'), {
   ),
 });
 
+const SignupFunnelTab = dynamic(() => import('./signup-funnel-tab'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-96 items-center justify-center">
+      <ConvoRealLoader size={26} label="Loading Sign-ups" />
+    </div>
+  ),
+});
+
 const DemandTab = dynamic(() => import('./demand-tab'), {
   ssr: false,
   loading: () => (
@@ -161,6 +170,7 @@ export default function AdminDashboardPage() {
     | 'extensions'
     | 'bugs'
     | 'demand'
+    | 'signups'
     | 'support'
     | 'guidance'
     | 'ai-keys'
@@ -774,6 +784,16 @@ export default function AdminDashboardPage() {
           }`}
         >
           Bugs
+        </button>
+        <button
+          onClick={() => setActiveTab('signups')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+            activeTab === 'signups'
+              ? 'border-primary bg-primary/5 text-white'
+              : 'border-transparent text-slate-400 hover:text-white'
+          }`}
+        >
+          Sign-ups
         </button>
         <button
           onClick={() => setActiveTab('demand')}
@@ -1964,6 +1984,8 @@ export default function AdminDashboardPage() {
       {activeTab === 'billing' && <BillingTab />}
 
       {activeTab === 'bugs' && <BugsTab />}
+
+      {activeTab === 'signups' && <SignupFunnelTab />}
 
       {activeTab === 'demand' && <DemandTab />}
 
