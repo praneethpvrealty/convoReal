@@ -7902,7 +7902,7 @@
       "invariants": [
         {
           "id": "ORG-003",
-          "rule": "Admin → Sign-ups shows the /signup funnel for the last 7, 30 or 90 days or all time: visits, form submissions, completed sign-ups and refused sessions, each counted once per visit (session) however many times its stage fired, then the same counts per source with the visit-to-sign-up rate, and the latest 50 submissions with their email, outcome, error and source. A source is the link's utm_source, else the referring host, else direct. Counting runs in SQL through the service-role-only admin_signup_funnel() function, and the route is platform-admin only. A rate with nothing to divide by reads as a dash, never 0%. Admin tooling — no mobile counterpart.",
+          "rule": "Admin → Sign-ups shows the /signup funnel for the last 7, 30 or 90 days or all time: visits, form submissions, completed sign-ups and refused sessions, each counted once per visit (session) however many times its stage fired, then the same counts per source with the visit-to-sign-up rate, and the latest 50 submissions with their email, outcome, error and source, each shown once: a submission whose session later recorded a failure or success appears only as that outcome, and one with no outcome yet appears as submitted. A source is the link's utm_source, else the referring host, else direct. Counting runs in SQL through the service-role-only admin_signup_funnel() and admin_signup_funnel_totals() functions: the headline counts come from the totals function over every visit, never from summing the source rows, and the source list is the top 200 by sign-ups then visits, with a note when more sources exist, and the route is platform-admin only. A rate with nothing to divide by reads as a dash, never 0%. Admin tooling — no mobile counterpart.",
           "tests": [
             {
               "file": "src/lib/admin/signup-funnel.test.ts",
@@ -7917,7 +7917,8 @@
             "src/app/api/admin/signup-funnel/route.ts",
             "src/lib/admin/signup-funnel.ts",
             "src/app/(dashboard)/admin/signup-funnel-tab.tsx",
-            "supabase/migrations/20261213124813_admin_signup_funnel.sql"
+            "supabase/migrations/20261213124813_admin_signup_funnel.sql",
+            "supabase/migrations/20261213132137_admin_signup_funnel_totals.sql"
           ]
         },
         {

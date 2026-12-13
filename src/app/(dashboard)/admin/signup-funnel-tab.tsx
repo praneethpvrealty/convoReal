@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { UserPlus } from 'lucide-react';
@@ -9,11 +9,12 @@ import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import StalledAccountsSection from './stalled-accounts-section';
 import { cn } from '@/lib/utils';
 import {
+  FUNNEL_SOURCE_LIMIT,
   FUNNEL_WINDOWS,
   conversionPercent,
-  funnelTotals,
   type FunnelAttempt,
   type FunnelSourceRow,
+  type FunnelTotals,
   type FunnelWindow,
 } from '@/lib/admin/signup-funnel';
 
@@ -33,7 +34,11 @@ const STAGE_STYLE: Record<FunnelAttempt['stage'], string> = {
 async function fetchFunnel(window: FunnelWindow) {
   const res = await fetch(`/api/admin/signup-funnel?days=${window}`);
   const json = (await res.json()) as {
-    data?: { sources: FunnelSourceRow[]; attempts: FunnelAttempt[] };
+    data?: {
+      totals: FunnelTotals;
+      sources: FunnelSourceRow[];
+      attempts: FunnelAttempt[];
+    };
     error?: string;
   };
   if (!res.ok || !json.data) {
@@ -53,7 +58,6 @@ export default function SignupFunnelTab() {
     queryKey: ['admin', 'signup-funnel', window],
     queryFn: () => fetchFunnel(window),
   });
-  const totals = useMemo(() => funnelTotals(data?.sources ?? []), [data]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -88,20 +92,20 @@ export default function SignupFunnelTab() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="Visited /signup" value={totals.landed} />
+            <Stat label="Visited /signup" value={data.totals.landed} />
             <Stat
               label="Submitted the form"
-              value={totals.submitted}
-              note={`${percentLabel(totals.submitted, totals.landed)} of visits`}
+              value={data.totals.submitted}
+              note={`${percentLabel(data.totals.submitted, data.totals.landed)} of visits`}
             />
             <Stat
               label="Signed up"
-              value={totals.succeeded}
-              note={`${percentLabel(totals.succeeded, totals.submitted)} of submissions`}
+              value={data.totals.succeeded}
+              note={`${percentLabel(data.totals.succeeded, data.totals.submitted)} of submissions`}
             />
             <Stat
               label="Refused"
-              value={totals.failed}
+              value={data.totals.failed}
               note="Sessions with a sign-up error"
             />
           </div>
@@ -167,6 +171,12 @@ export default function SignupFunnelTab() {
                   </tbody>
                 </table>
               </div>
+            )}
+            {data.totals.sources > data.sources.length && (
+              <p className="mt-2 text-xs text-amber-400/80">
+                Showing the top {FUNNEL_SOURCE_LIMIT} of {data.totals.sources}{' '}
+                sources. The totals above count every source.
+              </p>
             )}
             <p className="mt-2 text-xs text-slate-600">
               Source is the link&apos;s utm_source, else the site that sent the

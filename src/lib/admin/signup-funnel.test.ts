@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   attemptSource,
+  collapseAttempts,
   conversionPercent,
   funnelSince,
-  funnelTotals,
   parseFunnelWindow,
   rankSources,
   type FunnelSourceRow,
@@ -38,15 +38,6 @@ describe('[ORG-003] sign-up funnel', () => {
     expect(funnelSince('all', now)).toBe(null);
   });
 
-  it('sums every source into the headline counts', () => {
-    expect(
-      funnelTotals([
-        row('direct', { landed: 20, submitted: 4, failed: 1, succeeded: 3 }),
-        row('showcase', { landed: 5, submitted: 2, succeeded: 2 }),
-      ])
-    ).toEqual({ landed: 25, submitted: 6, failed: 1, succeeded: 5 });
-  });
-
   it('reads a rate with nothing to divide by as no rate, not 0%', () => {
     expect(conversionPercent(0, 0)).toBe(null);
     expect(conversionPercent(1, 3)).toBe(33);
@@ -73,5 +64,38 @@ describe('[ORG-003] sign-up funnel', () => {
     expect(attemptSource({ utm_source: null, source_host: null })).toBe(
       'direct'
     );
+  });
+
+  it('shows each submission once, as its outcome when it has one', () => {
+    const at = (m: number) => `2026-12-13T10:${String(m).padStart(2, '0')}:00Z`;
+    const kept = collapseAttempts([
+      { id: 's1-ok', session_key: 's1', stage: 'succeeded', created_at: at(2) },
+      {
+        id: 's1-sub',
+        session_key: 's1',
+        stage: 'submitted',
+        created_at: at(1),
+      },
+      {
+        id: 's2-sub2',
+        session_key: 's2',
+        stage: 'submitted',
+        created_at: at(9),
+      },
+      { id: 's2-fail', session_key: 's2', stage: 'failed', created_at: at(5) },
+      {
+        id: 's2-sub1',
+        session_key: 's2',
+        stage: 'submitted',
+        created_at: at(4),
+      },
+      {
+        id: 's3-sub',
+        session_key: 's3',
+        stage: 'submitted',
+        created_at: at(3),
+      },
+    ]).map((r) => r.id);
+    expect(kept).toEqual(['s1-ok', 's2-sub2', 's2-fail', 's3-sub']);
   });
 });

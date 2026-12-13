@@ -26,7 +26,10 @@ export interface FunnelTotals {
   submitted: number;
   failed: number;
   succeeded: number;
+  sources: number;
 }
+
+export const FUNNEL_SOURCE_LIMIT = 200;
 
 export function parseFunnelWindow(value: string | null): FunnelWindow {
   return FUNNEL_WINDOWS.includes(value as FunnelWindow)
@@ -37,18 +40,6 @@ export function parseFunnelWindow(value: string | null): FunnelWindow {
 export function funnelSince(window: FunnelWindow, now: Date): string | null {
   if (window === 'all') return null;
   return new Date(now.getTime() - Number(window) * 86_400_000).toISOString();
-}
-
-export function funnelTotals(rows: FunnelSourceRow[]): FunnelTotals {
-  return rows.reduce<FunnelTotals>(
-    (sum, row) => ({
-      landed: sum.landed + row.landed,
-      submitted: sum.submitted + row.submitted,
-      failed: sum.failed + row.failed,
-      succeeded: sum.succeeded + row.succeeded,
-    }),
-    { landed: 0, submitted: 0, failed: 0, succeeded: 0 }
-  );
 }
 
 export function conversionPercent(part: number, whole: number): number | null {
@@ -70,4 +61,28 @@ export function attemptSource(row: {
   source_host: string | null;
 }): string {
   return row.utm_source || row.source_host || 'direct';
+}
+
+export interface RawAttempt {
+  id: string;
+  session_key: string;
+  stage: FunnelAttempt['stage'];
+  created_at: string;
+}
+
+export function collapseAttempts<T extends RawAttempt>(rows: T[]): T[] {
+  const latestOutcome = new Map<string, number>();
+  for (const row of rows) {
+    if (row.stage === 'submitted') continue;
+    const at = Date.parse(row.created_at);
+    if (at > (latestOutcome.get(row.session_key) ?? -Infinity)) {
+      latestOutcome.set(row.session_key, at);
+    }
+  }
+  return rows.filter(
+    (row) =>
+      row.stage !== 'submitted' ||
+      (latestOutcome.get(row.session_key) ?? -Infinity) <
+        Date.parse(row.created_at)
+  );
 }

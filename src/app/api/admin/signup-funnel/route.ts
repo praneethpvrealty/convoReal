@@ -4,17 +4,21 @@ import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   attemptSource,
+  collapseAttempts,
   funnelSince,
   parseFunnelWindow,
   rankSources,
   type FunnelAttempt,
+  type FunnelTotals,
   type FunnelSourceRow,
 } from '@/lib/admin/signup-funnel';
 
 const RECENT_LIMIT = 50;
+const RECENT_SCAN = RECENT_LIMIT * 4;
 
 interface AttemptRow {
   id: string;
+  session_key: string;
   stage: FunnelAttempt['stage'];
   gate: string;
   email: string | null;
@@ -38,22 +42,23 @@ export async function GET(request: NextRequest) {
   let recentQuery = admin
     .from('signup_attempts')
     .select(
-      'id, stage, gate, email, error_message, utm_source, source_host, created_at'
+      'id, session_key, stage, gate, email, error_message, utm_source, source_host, created_at'
     )
     .in('stage', ['submitted', 'failed', 'succeeded'])
     .order('created_at', { ascending: false })
-    .limit(RECENT_LIMIT);
+    .limit(RECENT_SCAN);
   if (since) recentQuery = recentQuery.gte('created_at', since);
 
-  const [funnel, recent] = await Promise.all([
+  const [funnel, totalsResult, recent] = await Promise.all([
     admin.rpc('admin_signup_funnel', { p_since: since }),
+    admin.rpc('admin_signup_funnel_totals', { p_since: since }),
     recentQuery,
   ]);
 
-  if (funnel.error || recent.error) {
+  if (funnel.error || totalsResult.error || recent.error) {
     console.error(
       '[GET /api/admin/signup-funnel] fetch error:',
-      funnel.error ?? recent.error
+      funnel.error ?? totalsResult.error ?? recent.error
     );
     return NextResponse.json(
       { error: 'Failed to load the sign-up funnel' },
@@ -73,8 +78,22 @@ export async function GET(request: NextRequest) {
     succeeded: Number(row.succeeded),
   }));
 
-  const attempts: FunnelAttempt[] = ((recent.data ?? []) as AttemptRow[]).map(
-    (row) => ({
+  const totalsRow = (
+    (totalsResult.data ?? []) as Record<keyof FunnelTotals, number | string>[]
+  )[0];
+  const totals: FunnelTotals = {
+    landed: Number(totalsRow?.landed ?? 0),
+    submitted: Number(totalsRow?.submitted ?? 0),
+    failed: Number(totalsRow?.failed ?? 0),
+    succeeded: Number(totalsRow?.succeeded ?? 0),
+    sources: Number(totalsRow?.sources ?? 0),
+  };
+
+  const attempts: FunnelAttempt[] = collapseAttempts(
+    (recent.data ?? []) as AttemptRow[]
+  )
+    .slice(0, RECENT_LIMIT)
+    .map((row) => ({
       id: row.id,
       stage: row.stage,
       gate: row.gate,
@@ -82,10 +101,9 @@ export async function GET(request: NextRequest) {
       errorMessage: row.error_message,
       source: attemptSource(row),
       createdAt: row.created_at,
-    })
-  );
+    }));
 
   return NextResponse.json({
-    data: { window, sources: rankSources(sources), attempts },
+    data: { window, totals, sources: rankSources(sources), attempts },
   });
 }
