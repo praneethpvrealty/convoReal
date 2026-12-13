@@ -194,38 +194,38 @@ async function projectUnitMatches(
   contacts: Contact[]
 ): Promise<Record<string, string>> {
   if (contacts.length === 0) return {};
-  const { data: inquiryRows } = await supabase
-    .from('contact_property_inquiries')
-    .select('contact_id, property_id')
-    .in(
-      'contact_id',
-      contacts.map((c) => c.id)
-    )
-    .eq('inquiry_source', 'Manual')
-    .limit(PROJECT_MATCH_ROW_CAP);
-  const inquiries = (inquiryRows ?? []) as {
-    contact_id: string;
-    property_id: string;
-  }[];
-  const candidates = Array.from(
+  const ids = contacts.map((c) => c.id);
+  const lastIds = Array.from(
     new Set(
-      [
-        ...inquiries.map((row) => row.property_id),
-        ...contacts.map((c) => c.last_inquired_property_id),
-      ].filter((id): id is string => Boolean(id))
+      contacts
+        .map((c) => c.last_inquired_property_id)
+        .filter((id): id is string => Boolean(id))
     )
-  ).slice(0, PROJECT_MATCH_ROW_CAP);
-  if (candidates.length === 0) return {};
-  const { data: unitRows } = await supabase
-    .from('properties')
-    .select('id')
-    .eq('project', project)
-    .in('id', candidates);
-  const units = new Set((unitRows ?? []).map((p: { id: string }) => p.id));
+  );
+  const [inquiryRes, lastRes] = await Promise.all([
+    supabase
+      .from('contact_property_inquiries')
+      .select('contact_id, property_id, properties!inner(project)')
+      .in('contact_id', ids)
+      .eq('inquiry_source', 'Manual')
+      .eq('properties.project', project)
+      .limit(PROJECT_MATCH_ROW_CAP),
+    lastIds.length
+      ? supabase
+          .from('properties')
+          .select('id')
+          .eq('project', project)
+          .in('id', lastIds)
+      : Promise.resolve({ data: [] as { id: string }[] }),
+  ]);
+  const units = new Set((lastRes.data ?? []).map((p: { id: string }) => p.id));
 
   const matches: Record<string, string> = {};
-  for (const row of inquiries) {
-    if (units.has(row.property_id)) matches[row.contact_id] ??= row.property_id;
+  for (const row of (inquiryRes.data ?? []) as {
+    contact_id: string;
+    property_id: string;
+  }[]) {
+    matches[row.contact_id] ??= row.property_id;
   }
   for (const contact of contacts) {
     const last = contact.last_inquired_property_id;
