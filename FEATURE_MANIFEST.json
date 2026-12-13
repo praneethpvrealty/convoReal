@@ -7896,6 +7896,33 @@
       ]
     },
     {
+      "id": "admin-signup-funnel",
+      "name": "Admin sign-ups — the /signup funnel by source",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "ORG-003",
+          "rule": "Admin → Sign-ups shows the /signup funnel for the last 7, 30 or 90 days or all time: visits, form submissions, completed sign-ups and refused sessions, each counted once per visit (session) however many times its stage fired, then the same counts per source with the visit-to-sign-up rate, and the latest 50 submissions with their email, outcome, error and source. A source is the link's utm_source, else the referring host, else direct. Counting runs in SQL through the service-role-only admin_signup_funnel() function, and the route is platform-admin only. A rate with nothing to divide by reads as a dash, never 0%. Admin tooling — no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/admin/signup-funnel.test.ts",
+              "case": "[ORG-003]"
+            },
+            {
+              "file": "src/app/api/admin/signup-funnel/route.test.ts",
+              "case": "[ORG-003]"
+            }
+          ],
+          "guards": [
+            "src/app/api/admin/signup-funnel/route.ts",
+            "src/lib/admin/signup-funnel.ts",
+            "src/app/(dashboard)/admin/signup-funnel-tab.tsx",
+            "supabase/migrations/20261213124813_admin_signup_funnel.sql"
+          ]
+        }
+      ]
+    },
+    {
       "id": "broadcast-campaigns",
       "name": "Broadcast campaigns — one message to many contacts",
       "surfaces": ["web", "mobile", "whatsapp"],
