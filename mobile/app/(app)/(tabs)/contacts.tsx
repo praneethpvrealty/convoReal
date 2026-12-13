@@ -178,58 +178,30 @@ const EMPTY_PAGE: ContactsPage = {
   segmentTotals: ZERO_SEGMENT_COUNTS,
 };
 
-/** Enquiry rows read to label one page of contacts under a project
- *  filter. A bound, not a product decision. */
-const PROJECT_MATCH_ROW_CAP = 200;
-
 /**
- * The unit each contact of one page matched under a project filter: a
- * Manual enquiry row first, else the contact's last enquired listing.
- * A contact who only named the project matched no unit. The list
- * itself comes from contacts_listable_interested; this only labels
- * the rows on screen.
+ * The unit each contact of one page matched under a project filter,
+ * read from contacts_project_unit_matches: a Manual enquiry row first,
+ * else the contact's last enquired listing. A contact who only named
+ * the project matched no unit. The list itself comes from
+ * contacts_listable_interested; this only labels the rows on screen.
  */
 async function projectUnitMatches(
+  accountId: string,
   project: string,
   contacts: Contact[]
 ): Promise<Record<string, string>> {
   if (contacts.length === 0) return {};
-  const ids = contacts.map((c) => c.id);
-  const lastIds = Array.from(
-    new Set(
-      contacts
-        .map((c) => c.last_inquired_property_id)
-        .filter((id): id is string => Boolean(id))
-    )
-  );
-  const [inquiryRes, lastRes] = await Promise.all([
-    supabase
-      .from('contact_property_inquiries')
-      .select('contact_id, property_id, properties!inner(project)')
-      .in('contact_id', ids)
-      .eq('inquiry_source', 'Manual')
-      .eq('properties.project', project)
-      .limit(PROJECT_MATCH_ROW_CAP),
-    lastIds.length
-      ? supabase
-          .from('properties')
-          .select('id')
-          .eq('project', project)
-          .in('id', lastIds)
-      : Promise.resolve({ data: [] as { id: string }[] }),
-  ]);
-  const units = new Set((lastRes.data ?? []).map((p: { id: string }) => p.id));
-
+  const { data } = await supabase.rpc('contacts_project_unit_matches', {
+    p_account_id: accountId,
+    p_project: project,
+    p_contact_ids: contacts.map((c) => c.id),
+  });
   const matches: Record<string, string> = {};
-  for (const row of (inquiryRes.data ?? []) as {
+  for (const row of (data ?? []) as {
     contact_id: string;
     property_id: string;
   }[]) {
-    matches[row.contact_id] ??= row.property_id;
-  }
-  for (const contact of contacts) {
-    const last = contact.last_inquired_property_id;
-    if (last && units.has(last)) matches[contact.id] ??= last;
+    matches[row.contact_id] = row.property_id;
   }
   return matches;
 }
@@ -503,7 +475,7 @@ async function fetchContacts(
 
   const interestMatches =
     interest?.kind === 'project'
-      ? await projectUnitMatches(interest.value, contacts)
+      ? await projectUnitMatches(accountId, interest.value, contacts)
       : {};
 
   // The interested-property codes are the one decoration left to

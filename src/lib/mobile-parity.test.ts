@@ -5560,6 +5560,27 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(shared).not.toContain('+`');
   });
 
+  it('labels the units a page matched under a project filter in SQL, with no row cap', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261213130342_contacts_project_unit_matches.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('RETURNS TABLE (contact_id UUID, property_id UUID)');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('WHERE c.account_id = p_account_id');
+    expect(sql).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('WHERE p.id = c.last_inquired_property_id');
+    expect(sql).toContain('ORDER BY c.id, m.rank,');
+    expect(sql).not.toMatch(/\bLIMIT\b/);
+    expect(mobile).toContain("supabase.rpc('contacts_project_unit_matches', {");
+    expect(mobile).not.toContain('PROJECT_MATCH_ROW_CAP');
+    expect(mobile).not.toContain("from('contact_property_inquiries')");
+  });
+
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {
     expect(migration).toContain('SECURITY DEFINER');
     expect(migration).toContain('WHERE is_account_member(p_account_id)');
