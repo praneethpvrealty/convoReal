@@ -7175,6 +7175,25 @@
             "src/lib/auth/signup-invite-required.ts",
             "src/app/api/public/signup-eligibility/route.ts"
           ]
+        },
+        {
+          "id": "ACC-015",
+          "rule": "Every stage of a sign-up visit records where the visitor came from: the utm_source, utm_medium and utm_campaign on the URL they first landed on, and the host of the page that sent them when it is not ConvoReal's own. The source is read once per tab and kept for the visit, so the submitted and succeeded rows carry the same source as the landing even after the URL changes. Only the referring host is stored, never its path or query, and each value is capped at 100 characters on the client and again on the server. A visit with no tags and no outside referrer records nulls and is never refused.",
+          "tests": [
+            {
+              "file": "src/lib/auth/signup-attempt.test.ts",
+              "case": "[ACC-015]"
+            },
+            {
+              "file": "src/app/api/public/signup-attempt/route.test.ts",
+              "case": "[ACC-015]"
+            }
+          ],
+          "guards": [
+            "src/lib/auth/signup-attempt.ts",
+            "src/app/api/public/signup-attempt/route.ts",
+            "supabase/migrations/20261213123002_signup_attempt_source.sql"
+          ]
         }
       ]
     },
