@@ -4,11 +4,9 @@
 for correctness, and posts the result back on GitHub: one review with an
 inline comment per finding, each labelled `[security]` or `[code]`, and two
 check runs named **Claude Security Review** and **Claude Code Review**. It
-runs from `.github/workflows/security-review.yml` when `CI` passes on the
-head of an open, non-draft pull request against `main` or `release/**`. CI
-runs when a pull request opens, receives a push, reopens or leaves draft, so
-each of those leads to a review once CI is green; a red or cancelled CI run
-starts none.
+runs from `.github/workflows/security-review.yml` on every non-draft pull
+request against `main` or `release/**` when it opens, receives a push,
+reopens or leaves draft.
 
 It runs Claude Code headless (`claude -p`, the `@anthropic-ai/claude-code`
 package pinned in `package.json`) signed in with the owner's Claude
@@ -16,18 +14,18 @@ subscription, so reviews count against the Max plan's usage limits rather
 than an API credit balance. The API key path is kept as a fallback: when
 `CLAUDE_CODE_OAUTH_TOKEN` is not set, the same run uses `ANTHROPIC_API_KEY`.
 
-The workflow is started by `workflow_run` when `CI` completes. GitHub always
-runs that trigger from the default branch's copy of the workflow, so the
-reviewer, its dependencies and its tests never come from the pull request,
-which is checked out into `head/` where it is only read. The run finds the
-pull request whose head is the commit CI tested; when the PR has moved on,
-is a draft or has none, it stops without reviewing. A PR therefore cannot
-change what the checks report about itself, and the handbook text in the
-system prompt is read from the base commit, not the head. The cost is that a
-change to the reviewer is not exercised by its own PR: test it with
-`workflow_dispatch` on the branch that carries it, with the PR's number. The
-trigger was `pull_request_target` until December 2026; every run under it
-failed at startup from 3 December with no change in the repository.
+The workflow is started by `pull_request_target`, which runs the base
+branch's copy of the workflow, so the reviewer, its dependencies and its
+tests never come from the pull request, which is checked out into `head/`
+where it is only read. A PR therefore cannot change what the checks report
+about itself, and the handbook text in the system prompt is read from the
+base commit, not the head. The cost is that a change to the reviewer is not
+exercised by its own PR: test it with `workflow_dispatch` on the branch that
+carries it, with the PR's number. Every run under this trigger failed at startup from 3 to
+12 December 2026 with no change in the repository; it was switched to
+`workflow_run` on `CI` (#1532), every run of which then failed at startup
+the same way, so it was switched back. The re-review lookup still accepts
+the results those `workflow_run` runs would have saved.
 
 How a review runs:
 
