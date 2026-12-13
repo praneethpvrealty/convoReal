@@ -5525,11 +5525,39 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(
       webSource('app/(dashboard)/contacts/contacts-content.tsx')
     ).toContain('const chipCount = active ? interestCount : optionCount;');
+  });
+
+  it('the Enquired for list is a join in SQL on both surfaces, with no cap on its contacts', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261213123053_contacts_listable_interested.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('RETURNS SETOF public.contacts');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('FROM public.contacts_listable(p_account_id) c');
+    expect(sql).toContain('WHERE p.account_id = p_account_id');
+    expect(sql).toContain(
+      'WHEN p_project IS NOT NULL THEN p.project = p_project'
+    );
+    expect(sql).toContain('ELSE p.id = p_property_id');
+    expect(sql).toContain('c.last_inquired_property_id = p.id');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('c.projects_of_interest @> ARRAY[p_project]');
+    expect(sql).toContain('OR c.pref_projects @> ARRAY[p_project]');
+    expect(sql).toContain('p_tag_id IS NULL');
+    expect(sql).not.toMatch(/\bLIMIT\b/);
     for (const source of [web, mobile]) {
-      expect(source).not.toContain('const INTEREST_CONTACT_CAP');
-      expect(source).toContain('.limit(INTEREST_CONTACT_CAP)');
-      expect(source).toMatch(/lib\/contacts\/interest-counts';/);
+      expect(source).toContain("'contacts_listable_interested',");
+      expect(source).not.toContain('INTEREST_CONTACT_CAP');
+      expect(source).not.toContain("contains('projects_of_interest'");
+      expect(source).not.toContain(".in('last_inquired_property_id'");
     }
+    const shared = webSource('lib/contacts/interest-counts.ts');
+    expect(shared).not.toContain('INTEREST_CONTACT_CAP');
+    expect(shared).not.toContain('+`');
   });
 
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {

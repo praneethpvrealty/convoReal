@@ -13912,6 +13912,21 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      contacts_listable_interested: {
+        Args: {
+          p_account_id: string;
+          p_property_id: string | null;
+          p_project: string | null;
+          p_tag_id: string | null;
+        };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       contacts_listable_tagged: {
         Args: { p_account_id: string; p_tag_id: string };
         Returns: Database['public']['Tables']['contacts']['Row'][];

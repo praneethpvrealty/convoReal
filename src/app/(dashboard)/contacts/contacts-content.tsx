@@ -147,7 +147,6 @@ import {
 } from '@/lib/contacts/list-queries';
 import {
   interestContactsLabel,
-  interestCountText,
   interestOptionCount,
 } from '@/lib/contacts/interest-counts';
 import { narrowedLiveTotal } from '@/lib/contacts/narrowed-tally';
@@ -1722,8 +1721,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 >
                   <span className="whitespace-nowrap">
                     {label}
-                    {chipCount !== undefined &&
-                      ` (${interestCountText(chipCount)})`}
+                    {chipCount !== undefined && ` (${chipCount})`}
                   </span>
                   <span
                     className={cn(

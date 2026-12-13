@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  INTEREST_CONTACT_CAP,
   interestContactsLabel,
   interestCountRequest,
-  interestCountText,
   interestOptionCount,
   toInterestCounts,
 } from './interest-counts';
@@ -51,11 +49,9 @@ describe('[CTM-013] counts inside the Enquired for picker', () => {
     expect(interestOptionCount(null, 'project', 'x')).toBeUndefined();
   });
 
-  it('caps the text at the most contacts the filtered list can hold', () => {
-    expect(interestCountText(INTEREST_CONTACT_CAP)).toBe('150');
-    expect(interestCountText(INTEREST_CONTACT_CAP + 1)).toBe('150+');
+  it('states a count exactly, however large', () => {
     expect(interestContactsLabel(1)).toBe('1 contact');
     expect(interestContactsLabel(0)).toBe('0 contacts');
-    expect(interestContactsLabel(400)).toBe('150+ contacts');
+    expect(interestContactsLabel(400)).toBe('400 contacts');
   });
 });
