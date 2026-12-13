@@ -33,6 +33,7 @@ interface TableResult {
 const LISTABLE = 'contacts_listable';
 const LISTABLE_TAGGED = 'contacts_listable_tagged';
 const LISTABLE_INTERESTED = 'contacts_listable_interested';
+const UNIT_MATCHES = 'contacts_project_unit_matches';
 const TAG_ID = '11111111-2222-4333-8444-555555555555';
 
 const CHAIN_METHODS = [
@@ -81,7 +82,12 @@ function stubDb(
   };
   const rpc = (fn: string, args: unknown, options?: unknown) => {
     rpcs.push({ fn, args, options });
-    if (fn === LISTABLE || fn === LISTABLE_TAGGED || fn === LISTABLE_INTERESTED)
+    if (
+      fn === LISTABLE ||
+      fn === LISTABLE_TAGGED ||
+      fn === LISTABLE_INTERESTED ||
+      fn === UNIT_MATCHES
+    )
       return from(fn);
     return { maybeSingle: async () => ({ data: tabCounts, error: null }) };
   };
@@ -220,14 +226,11 @@ describe('loadContactsPage', () => {
         async () => []
       );
 
-      expect(rpcs).toEqual([
-        {
-          fn: LISTABLE_INTERESTED,
-          args: { p_account_id: 'acct-1', ...args },
-          options: { count: 'exact' },
-        },
-      ]);
-      expect(calls.filter((c) => c.table !== LISTABLE_INTERESTED)).toEqual([]);
+      expect(rpcs[0]).toEqual({
+        fn: LISTABLE_INTERESTED,
+        args: { p_account_id: 'acct-1', ...args },
+        options: { count: 'exact' },
+      });
       expect(
         on(calls, LISTABLE_INTERESTED).filter(
           ([method, column]) => method === 'in' && column === 'id'
@@ -235,6 +238,79 @@ describe('loadContactsPage', () => {
       ).toEqual([]);
       expect(page.totalCount).toBe(400);
     }
+  });
+
+  it('[CTM-013] labels each row with the unit it matched under a project filter, from contacts_project_unit_matches', async () => {
+    const { db, calls, rpcs } = stubDb(
+      {
+        [LISTABLE]: {
+          data: [
+            { id: 'c1', contact_tags: null },
+            { id: 'c2', contact_tags: null },
+            { id: 'c3', contact_tags: null },
+          ],
+          count: 3,
+        },
+        [UNIT_MATCHES]: {
+          data: [
+            { contact_id: 'c1', property_id: 'u1' },
+            { contact_id: 'c2', property_id: 'u2' },
+          ],
+        },
+        properties: {
+          data: [
+            { id: 'u1', property_code: 'PROP-2607', title: 'Tower A 1204' },
+            { id: 'u2', property_code: null, title: 'Tower B 803' },
+          ],
+        },
+      },
+      TAB_COUNTS
+    );
+
+    const page = await loadContactsPage(
+      db,
+      { ...baseParams, interestProject: 'Meridian Park' },
+      async () => []
+    );
+
+    expect(rpcs[1]).toEqual({
+      fn: UNIT_MATCHES,
+      args: {
+        p_account_id: 'acct-1',
+        p_project: 'Meridian Park',
+        p_contact_ids: ['c1', 'c2', 'c3'],
+      },
+      options: undefined,
+    });
+    expect(on(calls, 'properties')).toContainEqual([
+      'eq',
+      'account_id',
+      'acct-1',
+    ]);
+    expect(on(calls, 'properties')).toContainEqual(['in', 'id', ['u1', 'u2']]);
+    expect(page.matchedUnitByContact).toEqual({
+      c1: 'PROP-2607',
+      c2: 'Tower B 803',
+    });
+  });
+
+  it('[CTM-013] labels no unit under a single listing filter', async () => {
+    const { db, rpcs } = stubDb(
+      { [LISTABLE]: { data: [{ id: 'c1', contact_tags: null }], count: 1 } },
+      TAB_COUNTS
+    );
+
+    const page = await loadContactsPage(
+      db,
+      {
+        ...baseParams,
+        interestProperty: '22222222-3333-4444-8555-666666666666',
+      },
+      async () => []
+    );
+
+    expect(rpcs.map((r) => r.fn)).toEqual([LISTABLE_INTERESTED]);
+    expect(page.matchedUnitByContact).toEqual({});
   });
 
   it('[CTM-013] lists nobody for an Enquired for listing that is not a listing id', async () => {

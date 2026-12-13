@@ -63,6 +63,7 @@ export interface ContactListPage {
   contacts: Contact[];
   totalCount: number;
   contactTagsByContact: Record<string, string[]>;
+  matchedUnitByContact: Record<string, string>;
 }
 
 // A set-returning function is projected to the selected columns before
@@ -521,13 +522,9 @@ async function runContactsPage(
   // the team's own numbers. One request carries the page, its exact
   // count and each row's tag ids. The tag filter is a join inside
   // contacts_listable_tagged, not an id list in the request URL.
-  let query = narrowedContacts(
-    db,
-    accountId,
-    tag,
-    await narrowing(),
-    true
-  ).select(CONTACT_LIST_SELECT);
+  const narrowed = await narrowing();
+  const listed = narrowedContacts(db, accountId, tag, narrowed, true);
+  let query = listed.select(CONTACT_LIST_SELECT);
 
   // Archived contacts are filed away on purpose: they leave every
   // other view rather than being sprinkled through it, which is
@@ -624,11 +621,55 @@ async function runContactsPage(
     }
   );
 
+  const project = narrowed?.interest?.project;
   return {
     contacts,
     totalCount: count ?? 0,
     contactTagsByContact: tagsByContact,
+    matchedUnitByContact: project
+      ? await projectUnitLabels(db, accountId, project, contacts)
+      : {},
   };
+}
+
+/**
+ * The unit each contact on the page matched under a project filter,
+ * by property code, else title: contacts_project_unit_matches picks a
+ * Manual enquiry first, else the last enquired listing. A contact who
+ * only named the project matched no unit and gets no label.
+ */
+async function projectUnitLabels(
+  db: DB,
+  accountId: string,
+  project: string,
+  contacts: Contact[]
+): Promise<Record<string, string>> {
+  if (contacts.length === 0) return {};
+  const { data: matches } = await db.rpc('contacts_project_unit_matches', {
+    p_account_id: accountId,
+    p_project: project,
+    p_contact_ids: contacts.map((c) => c.id),
+  });
+  const unitIds = Array.from(
+    new Set((matches ?? []).map((m) => m.property_id))
+  );
+  if (unitIds.length === 0) return {};
+  const { data: units } = await db
+    .from('properties')
+    .select('id, property_code, title')
+    .eq('account_id', accountId)
+    .in('id', unitIds);
+  const labels: Record<string, string> = {};
+  for (const unit of units ?? []) {
+    const label = unit.property_code || unit.title;
+    if (label) labels[unit.id] = label;
+  }
+  const byContact: Record<string, string> = {};
+  for (const match of matches ?? []) {
+    const label = labels[match.property_id];
+    if (label) byContact[match.contact_id] = label;
+  }
+  return byContact;
 }
 
 // Six tab counters from one scan of the account's contacts

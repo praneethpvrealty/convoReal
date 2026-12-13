@@ -217,6 +217,7 @@ const INTEREST_UUID_RE =
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  matchedUnit?: string;
 }
 
 export default function ContactsPage() {
@@ -1083,6 +1084,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       tags: (loaded.contactTagsByContact[c.id] ?? [])
         .map((tid) => tagsMap[tid])
         .filter(Boolean),
+      matchedUnit: loaded.matchedUnitByContact[c.id],
     }));
   }, [listQuery.data, tagsMap]);
   const totalCount = listQuery.data?.totalCount ?? 0;
@@ -2268,6 +2270,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                           )}
                           {renderLeadTempBadge(contact.lead_temp)}
                         </div>
+                        {contact.matchedUnit && (
+                          <span className="flex items-center gap-1 text-xs font-normal text-slate-400">
+                            <Building2 className="text-primary size-3 shrink-0" />
+                            <span className="truncate">
+                              Enquired about {contact.matchedUnit}
+                            </span>
+                          </span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="py-3">

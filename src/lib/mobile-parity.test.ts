@@ -5560,7 +5560,7 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(shared).not.toContain('+`');
   });
 
-  it('labels the units a page matched under a project filter in SQL, with no row cap', () => {
+  it('labels the units a page matched under a project filter in SQL on both surfaces, with no row cap', () => {
     const sql = readFileSync(
       join(
         process.cwd(),
@@ -5577,6 +5577,11 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(sql).toContain('ORDER BY c.id, m.rank,');
     expect(sql).not.toMatch(/\bLIMIT\b/);
     expect(mobile).toContain("supabase.rpc('contacts_project_unit_matches', {");
+    expect(web).toContain("db.rpc('contacts_project_unit_matches', {");
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('Enquired about {contact.matchedUnit}');
+    expect(mobile).toContain('Enquired about {enquiredProperty}');
     expect(mobile).not.toContain('PROJECT_MATCH_ROW_CAP');
     expect(mobile).not.toContain("from('contact_property_inquiries')");
   });
