@@ -26,7 +26,6 @@ import { useDebounced } from '@/lib/use-debounced';
 import {
   interestCountRequest,
   interestContactsLabel,
-  interestCountText,
   interestOptionCount,
   toInterestCounts,
   type InterestCountRow,
@@ -361,7 +360,7 @@ function OptionRow({
               color: count > 0 ? colors.textMuted : colors.textFaint,
             }}
           >
-            {interestCountText(count)}
+            {count}
           </Text>
         </View>
       )}

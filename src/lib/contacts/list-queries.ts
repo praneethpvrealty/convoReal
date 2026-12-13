@@ -11,7 +11,6 @@ import { projectOptions } from '@/lib/contacts/contact-interest';
 import { contactTextSearchFilters } from '@/lib/contacts/search-filter';
 import { parsePropertyQuery } from '@/lib/search-parser';
 import {
-  INTEREST_CONTACT_CAP,
   interestCountRequest,
   toInterestCounts,
   type InterestCounts,
@@ -25,7 +24,6 @@ export const CONTACTS_PAGE_SIZE = 25;
 
 // One project's units are scanned to a ceiling comfortably past any
 // real tower, as on the mobile port (mobile/app/(app)/(tabs)/contacts.tsx).
-const PROJECT_UNIT_CAP = 200;
 const PROJECT_SCAN_LIMIT = 400;
 
 export type ContactListTab =
@@ -172,7 +170,7 @@ export interface ContactNarrowing {
   classification: string | null;
   maxBudget: number | null;
   anyOf: string[];
-  contactIds: string[] | null;
+  interest: { propertyId: string | null; project: string | null } | null;
 }
 
 export function isContactListNarrowed(params: ContactNarrowingParams): boolean {
@@ -210,80 +208,13 @@ export async function resolveContactNarrowing(
   if (tag !== 'All' && !UUID_PATTERN.test(tag)) return null;
 
   const anyOf: string[] = [];
-  let contactIds: string[] | null = null;
+  let interest: ContactNarrowing['interest'] = null;
 
-  if (interestProperty !== 'All' || interestProject !== 'All') {
-    // First-choice interest only: the contact's primary inquiry
-    // (last_inquired_property_id — set by the property form's
-    // interested-contacts link and by the portal-email webhook's
-    // top-scored match) OR a manual log from the contact detail view.
-    // Non-Manual junction rows are excluded — the webhook historically
-    // recorded every fuzzy match (score >= 2), so a type-only near-miss
-    // could drag unrelated contacts into the chip.
-    //
-    // Under a project filter the same sources run across every unit
-    // of the tower, plus contacts who NAMED the project in their
-    // stated preferences — the agent-entered list and the
-    // AI-extracted one — which is where most of a tower's buyers
-    // actually live.
-    let interestPropertyIds: string[] = [interestProperty];
-    if (interestProject !== 'All') {
-      const { data: unitRows } = await db
-        .from('properties')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('project', interestProject)
-        .limit(PROJECT_UNIT_CAP);
-      interestPropertyIds = (unitRows || []).map((r) => r.id);
-    }
-    const noRows = Promise.resolve({ data: [] as { id: string }[] });
-    const [inquiryRes, lastInquiredRes, enteredRes, extractedRes] =
-      await Promise.all([
-        interestPropertyIds.length
-          ? db
-              .from('contact_property_inquiries')
-              .select('contact_id')
-              .in('property_id', interestPropertyIds)
-              .eq('inquiry_source', 'Manual')
-              .limit(INTEREST_CONTACT_CAP)
-          : Promise.resolve({ data: [] as { contact_id: string }[] }),
-        interestPropertyIds.length
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .in('last_inquired_property_id', interestPropertyIds)
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-        interestProject !== 'All'
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .contains('projects_of_interest', [interestProject])
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-        interestProject !== 'All'
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .contains('pref_projects', [interestProject])
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-      ]);
-    const interestedIds = Array.from(
-      new Set(
-        [
-          ...(inquiryRes.data?.map((r) => r.contact_id) || []),
-          ...(lastInquiredRes.data?.map((r) => r.id) || []),
-          ...(enteredRes.data?.map((r) => r.id) || []),
-          ...(extractedRes.data?.map((r) => r.id) || []),
-        ].filter(Boolean)
-      )
-    ).slice(0, INTEREST_CONTACT_CAP);
-    if (interestedIds.length === 0) return null;
-    contactIds = interestedIds;
+  if (interestProject !== 'All') {
+    interest = { propertyId: null, project: interestProject };
+  } else if (interestProperty !== 'All') {
+    if (!UUID_PATTERN.test(interestProperty)) return null;
+    interest = { propertyId: interestProperty, project: null };
   }
 
   if (minBudget !== 'All') {
@@ -500,7 +431,7 @@ export async function resolveContactNarrowing(
     classification: classification === 'All' ? null : classification,
     maxBudget: maxBudget === 'All' ? null : Number(maxBudget),
     anyOf,
-    contactIds,
+    interest,
   };
 }
 
@@ -514,11 +445,22 @@ function narrowedContacts(
   counted: boolean
 ) {
   const options = counted ? ({ count: 'exact' } as const) : undefined;
-  let query =
-    tag !== 'All' && UUID_PATTERN.test(tag)
+  const tagId = tag !== 'All' && UUID_PATTERN.test(tag) ? tag : null;
+  let query = narrowing?.interest
+    ? db.rpc(
+        'contacts_listable_interested',
+        {
+          p_account_id: accountId,
+          p_property_id: narrowing.interest.propertyId,
+          p_project: narrowing.interest.project,
+          p_tag_id: tagId,
+        },
+        options
+      )
+    : tagId
       ? db.rpc(
           'contacts_listable_tagged',
-          { p_account_id: accountId, p_tag_id: tag },
+          { p_account_id: accountId, p_tag_id: tagId },
           options
         )
       : db.rpc('contacts_listable', { p_account_id: accountId }, options);
@@ -529,7 +471,6 @@ function narrowedContacts(
   if (narrowing.maxBudget !== null) {
     query = query.lte('max_budget', narrowing.maxBudget);
   }
-  if (narrowing.contactIds) query = query.in('id', narrowing.contactIds);
   for (const filter of narrowing.anyOf) query = query.or(filter);
   return query;
 }

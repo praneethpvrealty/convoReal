@@ -32,6 +32,7 @@ interface TableResult {
 
 const LISTABLE = 'contacts_listable';
 const LISTABLE_TAGGED = 'contacts_listable_tagged';
+const LISTABLE_INTERESTED = 'contacts_listable_interested';
 const TAG_ID = '11111111-2222-4333-8444-555555555555';
 
 const CHAIN_METHODS = [
@@ -55,9 +56,11 @@ function stubDb(
   const calls: Call[] = [];
   const rpcs: { fn: string; args: unknown; options?: unknown }[] = [];
   const from = (table: string) => {
-    const result = results[table === LISTABLE_TAGGED ? LISTABLE : table] ?? {
-      data: [],
-    };
+    const result = results[
+      table === LISTABLE_TAGGED || table === LISTABLE_INTERESTED
+        ? LISTABLE
+        : table
+    ] ?? { data: [] };
     const chain: Record<string, unknown> = {};
     for (const method of CHAIN_METHODS) {
       chain[method] = (...args: unknown[]) => {
@@ -78,7 +81,8 @@ function stubDb(
   };
   const rpc = (fn: string, args: unknown, options?: unknown) => {
     rpcs.push({ fn, args, options });
-    if (fn === LISTABLE || fn === LISTABLE_TAGGED) return from(fn);
+    if (fn === LISTABLE || fn === LISTABLE_TAGGED || fn === LISTABLE_INTERESTED)
+      return from(fn);
     return { maybeSingle: async () => ({ data: tabCounts, error: null }) };
   };
   return { db: { from, rpc } as unknown as TypedSupabaseClient, calls, rpcs };
@@ -180,6 +184,69 @@ describe('loadContactsPage', () => {
     expect(on(calls, 'contact_tags')).toEqual([]);
     expect(page.contacts).toEqual([{ id: 'c1' }]);
     expect(page.contactTagsByContact).toEqual({});
+  });
+
+  it('[CTM-013] lists an Enquired for filter from contacts_listable_interested, never through an id list', async () => {
+    const PROPERTY_ID = '22222222-3333-4444-8555-666666666666';
+    const cases = [
+      {
+        change: { interestProperty: PROPERTY_ID },
+        args: { p_property_id: PROPERTY_ID, p_project: null, p_tag_id: null },
+      },
+      {
+        change: {
+          interestProperty: PROPERTY_ID,
+          interestProject: 'Meridian Park',
+          tag: TAG_ID,
+        },
+        args: {
+          p_property_id: null,
+          p_project: 'Meridian Park',
+          p_tag_id: TAG_ID,
+        },
+      },
+    ];
+    for (const { change, args } of cases) {
+      const { db, calls, rpcs } = stubDb(
+        {
+          [LISTABLE]: { data: [{ id: 'c1', contact_tags: null }], count: 400 },
+        },
+        TAB_COUNTS
+      );
+
+      const page = await loadContactsPage(
+        db,
+        { ...baseParams, ...change },
+        async () => []
+      );
+
+      expect(rpcs).toEqual([
+        {
+          fn: LISTABLE_INTERESTED,
+          args: { p_account_id: 'acct-1', ...args },
+          options: { count: 'exact' },
+        },
+      ]);
+      expect(calls.filter((c) => c.table !== LISTABLE_INTERESTED)).toEqual([]);
+      expect(
+        on(calls, LISTABLE_INTERESTED).filter(
+          ([method, column]) => method === 'in' && column === 'id'
+        )
+      ).toEqual([]);
+      expect(page.totalCount).toBe(400);
+    }
+  });
+
+  it('[CTM-013] lists nobody for an Enquired for listing that is not a listing id', async () => {
+    const { db, rpcs } = stubDb({ [LISTABLE]: { data: [], count: 0 } }, null);
+
+    await loadContactsPage(
+      db,
+      { ...baseParams, interestProperty: 'not-an-id' },
+      async () => []
+    );
+
+    expect(rpcs.map((r) => r.fn)).toEqual([LISTABLE]);
   });
 
   it('[CTM-022] returns no rows for a tag filter that is not a tag id', async () => {

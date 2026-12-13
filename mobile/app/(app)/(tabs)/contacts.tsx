@@ -33,7 +33,6 @@ import { ContextMenu } from '@/components/context-menu';
 import { ContactFiltersSheet } from '@/components/contact-filters-sheet';
 import { ContactPeekCard } from '@/components/contact-peek-card';
 import { InterestFilterSheet } from '@/components/interest-filter-sheet';
-import { INTEREST_CONTACT_CAP } from '@shared/lib/contacts/interest-counts';
 import { OwnerDetailsRequestSheet } from '@/components/owner-details-request-sheet';
 import { ContactRequirementsSheet } from '@/components/contact-requirements-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
@@ -179,103 +178,32 @@ const EMPTY_PAGE: ContactsPage = {
   segmentTotals: ZERO_SEGMENT_COUNTS,
 };
 
-/** Units of one project scanned for enquiries. Comfortably past any
- *  real tower; a bound, not a product decision. */
-const PROJECT_UNIT_CAP = 200;
-
-/** Contacts who named this project in their stated preferences — the
- *  agent-entered list and the AI-extracted one. A tower's buyers mostly
- *  live here rather than on a per-unit enquiry, which is what makes the
- *  project axis worth having. */
-async function statedProjectContactIds(project: string): Promise<string[]> {
-  const [entered, extracted] = await Promise.all([
-    supabase
-      .from('contacts')
-      .select('id')
-      .contains('projects_of_interest', [project])
-      .limit(INTEREST_CONTACT_CAP),
-    supabase
-      .from('contacts')
-      .select('id')
-      .contains('pref_projects', [project])
-      .limit(INTEREST_CONTACT_CAP),
-  ]);
-  return [...(entered.data ?? []), ...(extracted.data ?? [])].map(
-    (r: { id: string }) => r.id
-  );
-}
-
 /**
- * Resolve the "Enquired for" chip to the contacts it admits.
- *
- * First-choice interest only, matching the web chip: the contact's
- * primary inquiry (`last_inquired_property_id`, set by the property
- * form's interested-contacts link and by the portal-email webhook's
- * top-scored match) or a Manual junction row. Non-Manual junction rows
- * stay out — the webhook historically logged every fuzzy match, so a
- * type-only near-miss would drag unrelated contacts in.
+ * The unit each contact of one page matched under a project filter,
+ * read from contacts_project_unit_matches: a Manual enquiry row first,
+ * else the contact's last enquired listing. A contact who only named
+ * the project matched no unit. The list itself comes from
+ * contacts_listable_interested; this only labels the rows on screen.
  */
-async function resolveInterest(interest: InterestFilter): Promise<{
-  contactIds: string[];
-  matches: Record<string, string>;
-}> {
-  let propertyIds: string[] = [interest.value];
-  if (interest.kind === 'project') {
-    // properties.project is the authoritative name even for units that
-    // were never linked to a project row (migration 227), so the string
-    // is what sees the whole tower.
-    const { data } = await supabase
-      .from('properties')
-      .select('id')
-      .eq('project', interest.value)
-      .limit(PROJECT_UNIT_CAP);
-    propertyIds = (data ?? []).map((p: { id: string }) => p.id);
-  }
-
-  const noRows = Promise.resolve({ data: [] as never[] });
-  const [inquiryRes, lastRes, stated] = await Promise.all([
-    propertyIds.length
-      ? supabase
-          .from('contact_property_inquiries')
-          .select('contact_id, property_id')
-          .in('property_id', propertyIds)
-          .eq('inquiry_source', 'Manual')
-          .limit(INTEREST_CONTACT_CAP)
-      : noRows,
-    propertyIds.length
-      ? supabase
-          .from('contacts')
-          .select('id, last_inquired_property_id')
-          .in('last_inquired_property_id', propertyIds)
-          .limit(INTEREST_CONTACT_CAP)
-      : noRows,
-    interest.kind === 'project'
-      ? statedProjectContactIds(interest.value)
-      : Promise.resolve([] as string[]),
-  ]);
-
+async function projectUnitMatches(
+  accountId: string,
+  project: string,
+  contacts: Contact[]
+): Promise<Record<string, string>> {
+  if (contacts.length === 0) return {};
+  const { data } = await supabase.rpc('contacts_project_unit_matches', {
+    p_account_id: accountId,
+    p_project: project,
+    p_contact_ids: contacts.map((c) => c.id),
+  });
   const matches: Record<string, string> = {};
-  const ids = new Set<string>();
-  for (const row of (inquiryRes.data ?? []) as {
+  for (const row of (data ?? []) as {
     contact_id: string;
     property_id: string;
   }[]) {
-    ids.add(row.contact_id);
-    matches[row.contact_id] ??= row.property_id;
+    matches[row.contact_id] = row.property_id;
   }
-  for (const row of (lastRes.data ?? []) as {
-    id: string;
-    last_inquired_property_id: string;
-  }[]) {
-    ids.add(row.id);
-    matches[row.id] ??= row.last_inquired_property_id;
-  }
-  for (const id of stated) ids.add(id);
-
-  return {
-    contactIds: Array.from(ids).slice(0, INTEREST_CONTACT_CAP),
-    matches,
-  };
+  return matches;
 }
 
 /**
@@ -316,8 +244,7 @@ type Narrowing = {
   classification: string | null;
   maxBudget: number | null;
   anyOf: string[];
-  contactIds: string[] | null;
-  interestMatches: Record<string, string>;
+  interest: InterestFilter | null;
 };
 
 /** Null when the narrowing can match nobody. */
@@ -330,8 +257,7 @@ async function resolveNarrowing(
     classification: filters.classification,
     maxBudget: filters.maxBudget,
     anyOf: [],
-    contactIds: null,
-    interestMatches: {},
+    interest,
   };
   // A min budget admits the no-budget-set contacts; a max budget cannot,
   // since there is no ceiling to compare. Web does the same.
@@ -345,13 +271,6 @@ async function resolveNarrowing(
     const variants = areaFilterVariants(filters.areas, await areaOptions());
     if (variants.length === 0) return null;
     narrowing.anyOf.push(areaOverlapFilter(AREA_FILTER_COLUMNS, variants));
-  }
-
-  if (interest) {
-    const scope = await resolveInterest(interest);
-    if (scope.contactIds.length === 0) return null;
-    narrowing.interestMatches = scope.matches;
-    narrowing.contactIds = scope.contactIds;
   }
 
   if (q) {
@@ -415,19 +334,30 @@ function narrowedContacts(
   counted: boolean
 ) {
   const options = counted ? ({ count: 'exact' } as const) : undefined;
-  let query = tagId
+  const { interest } = narrowing;
+  let query = interest
     ? supabase.rpc(
-        'contacts_listable_tagged',
-        { p_account_id: accountId, p_tag_id: tagId },
+        'contacts_listable_interested',
+        {
+          p_account_id: accountId,
+          p_property_id: interest.kind === 'project' ? null : interest.value,
+          p_project: interest.kind === 'project' ? interest.value : null,
+          p_tag_id: tagId,
+        },
         options
       )
-    : supabase.rpc('contacts_listable', { p_account_id: accountId }, options);
+    : tagId
+      ? supabase.rpc(
+          'contacts_listable_tagged',
+          { p_account_id: accountId, p_tag_id: tagId },
+          options
+        )
+      : supabase.rpc('contacts_listable', { p_account_id: accountId }, options);
   if (narrowing.classification)
     query = query.eq('classification', narrowing.classification);
   if (narrowing.maxBudget !== null)
     query = query.lte('max_budget', narrowing.maxBudget);
   for (const filter of narrowing.anyOf) query = query.or(filter);
-  if (narrowing.contactIds) query = query.in('id', narrowing.contactIds);
   return query;
 }
 
@@ -496,7 +426,6 @@ async function fetchContacts(
     });
   const narrowing = await resolveNarrowing(q, interest, filters);
   if (!narrowing) return EMPTY_PAGE;
-  const { interestMatches } = narrowing;
   const segmentTotals = counted
     ? fetchNarrowedSegmentTotals(accountId, filters.tagId, narrowing)
     : Promise.resolve(null);
@@ -543,6 +472,11 @@ async function fetchContacts(
       return contact as Contact;
     }
   );
+
+  const interestMatches =
+    interest?.kind === 'project'
+      ? await projectUnitMatches(accountId, interest.value, contacts)
+      : {};
 
   // The interested-property codes are the one decoration left to
   // fetch. Only last_inquired_property_id is a property id —

@@ -1,8 +1,3 @@
-/** Ceiling on the contact ids an interest filter feeds into `.in()`,
- *  so the filter never builds an unbounded URL. The list under an
- *  "Enquired for" filter therefore holds at most this many contacts. */
-export const INTEREST_CONTACT_CAP = 150;
-
 /** Most listings, and most project names, one contacts_interest_counts
  *  call may ask about. */
 export const INTEREST_COUNT_OPTION_CAP = 100;
@@ -69,14 +64,6 @@ export function interestOptionCount(
   return counts[kind][value];
 }
 
-/** The list a filter opens holds at most INTEREST_CONTACT_CAP contacts,
- *  so a larger count reads as "150+" rather than promising more. */
-export function interestCountText(count: number): string {
-  return count > INTEREST_CONTACT_CAP
-    ? `${INTEREST_CONTACT_CAP}+`
-    : String(count);
-}
-
 export function interestContactsLabel(count: number): string {
-  return `${interestCountText(count)} ${count === 1 ? 'contact' : 'contacts'}`;
+  return `${count} ${count === 1 ? 'contact' : 'contacts'}`;
 }
