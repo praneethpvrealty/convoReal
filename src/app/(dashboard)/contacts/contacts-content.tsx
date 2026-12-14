@@ -150,6 +150,13 @@ import {
   interestOptionCount,
 } from '@/lib/contacts/interest-counts';
 import { narrowedLiveTotal } from '@/lib/contacts/narrowed-tally';
+import {
+  EMPTY_INTEREST_SELECTION,
+  INTEREST_SELECTION_CAP,
+  interestSelectionSize,
+  toggleInterest,
+  type InterestSelection,
+} from '@/lib/contacts/interest-selection';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import { splitChips, splitTagChips } from '@/lib/contacts/chip-overflow';
 import { formatInrCompact } from '@/lib/format/currency';
@@ -628,23 +635,44 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     () => starredQuery.data ?? [],
     [starredQuery.data]
   );
-  // Seeded from ?interest= so a refresh (or shared link) keeps the chip.
-  // The value reaches uuid columns (property_id, last_inquired_property_id)
-  // before the unstar-guard below can clear it, so anything that is not a
-  // property id is dropped at the door rather than sent to Postgres.
-  const [filterInterestProperty, setFilterInterestProperty] = useState<string>(
-    () => {
-      const seed = searchParams?.get('interest');
-      return seed && INTEREST_UUID_RE.test(seed) ? seed : 'All';
-    }
+  // Seeded from ?interest= (comma-separated) so a refresh (or shared
+  // link) keeps the chips. The values reach uuid columns before the
+  // unstar-guard below can drop them, so anything that is not a property
+  // id is dropped at the door rather than sent to Postgres.
+  const [filterInterestProperties, setFilterInterestProperties] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set(
+        (searchParams?.get('interest') ?? '')
+          .split(',')
+          .filter((id) => INTEREST_UUID_RE.test(id))
+      )
+    ).slice(0, INTEREST_SELECTION_CAP)
   );
-  // Project axis of the interest filter — a project NAME, matching
+  // Project axis of the interest filter — project NAMES, matching
   // properties.project (TEXT), which stays authoritative even for units
-  // never linked to a project row (migration 227). Only ever used as a
-  // bound query parameter, so any string is safe to carry.
-  const [filterInterestProject, setFilterInterestProject] = useState<string>(
-    () => searchParams?.get('interest_project')?.trim().slice(0, 120) || 'All'
+  // never linked to a project row (migration 227). Only ever used as
+  // bound query parameters, so any string is safe to carry.
+  const [filterInterestProjects, setFilterInterestProjects] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set(
+        (searchParams?.getAll('interest_project') ?? [])
+          .map((name) => name.trim().slice(0, 120))
+          .filter(Boolean)
+      )
+    ).slice(0, INTEREST_SELECTION_CAP - filterInterestProperties.length)
   );
+  const interestSelection = useMemo<InterestSelection>(
+    () => ({
+      propertyIds: filterInterestProperties,
+      projects: filterInterestProjects,
+    }),
+    [filterInterestProperties, filterInterestProjects]
+  );
+  const interestSelected = interestSelectionSize(interestSelection);
   const projectsQuery = useQuery({
     queryKey: ['contacts', 'projects', accountId],
     queryFn: () => loadProjectChoices(supabase, accountId!),
@@ -679,42 +707,39 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     return count === undefined ? '' : ` · ${interestContactsLabel(count)}`;
   };
 
-  // Single entry point for changing the interest chip: updates state and
-  // mirrors it into the ?interest= URL param (history.replaceState, like
-  // the inbox, to avoid a router round-trip on every chip tap).
-  const applyInterestFilter = useCallback((id: string) => {
-    setFilterInterestProperty(id);
-    if (id !== 'All') setFilterInterestProject('All');
+  // Single entry point for changing the interest filter: any number of
+  // starred listings and projects, listing everyone who enquired about
+  // any of them. Mirrored into ?interest= and ?interest_project=
+  // (history.replaceState, like the inbox, to avoid a router round-trip
+  // on every chip tap).
+  const applyInterestSelection = useCallback((next: InterestSelection) => {
+    setFilterInterestProperties(next.propertyIds);
+    setFilterInterestProjects(next.projects);
     setPage(0);
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (id === 'All') params.delete('interest');
-    else {
-      params.set('interest', id);
-      params.delete('interest_project');
+    params.delete('interest');
+    params.delete('interest_project');
+    if (next.propertyIds.length > 0) {
+      params.set('interest', next.propertyIds.join(','));
     }
+    for (const name of next.projects) params.append('interest_project', name);
     const qs = params.toString();
     window.history.replaceState(null, '', `/contacts${qs ? `?${qs}` : ''}`);
   }, []);
-
-  // The project axis of the same filter: a tower's buyers are spread
-  // across its units, so a per-unit chip finds a fraction of them.
-  // Mutually exclusive with the property chip; mirrored to
-  // ?interest_project= the same way.
-  const applyProjectFilter = useCallback((name: string) => {
-    setFilterInterestProject(name);
-    if (name !== 'All') setFilterInterestProperty('All');
-    setPage(0);
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (name === 'All') params.delete('interest_project');
-    else {
-      params.set('interest_project', name);
-      params.delete('interest');
+  const toggleInterestOption = (
+    kind: 'property' | 'project',
+    value: string
+  ) => {
+    const next = toggleInterest(interestSelection, kind, value);
+    if (next === interestSelection) {
+      toast.info(
+        `Up to ${INTEREST_SELECTION_CAP} listings and projects at a time`
+      );
+      return;
     }
-    const qs = params.toString();
-    window.history.replaceState(null, '', `/contacts${qs ? `?${qs}` : ''}`);
-  }, []);
+    applyInterestSelection(next);
+  };
   // Unstar straight from the chip, so removing a quick filter no longer
   // means a round trip to Inventory. Optimistic: the chip goes first and
   // comes back if the write fails. Dropping the active filter is left to
@@ -969,22 +994,22 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     [filterAreas, areaOptions]
   );
 
-  // If the active chip's property was unstarred elsewhere, drop the filter.
-  // Waits for the first starred-props fetch so a URL-restored filter isn't
-  // cleared against the initial empty array.
+  // If an active chip's property was unstarred elsewhere, drop it from
+  // the filter. Waits for the first starred-props fetch so a
+  // URL-restored filter isn't cleared against the initial empty array.
   useEffect(() => {
     if (!starredQuery.isSuccess) return;
-    if (
-      filterInterestProperty !== 'All' &&
-      !starredProps.some((p) => p.id === filterInterestProperty)
-    ) {
-      applyInterestFilter('All');
+    const kept = interestSelection.propertyIds.filter((id) =>
+      starredProps.some((p) => p.id === id)
+    );
+    if (kept.length !== interestSelection.propertyIds.length) {
+      applyInterestSelection({ ...interestSelection, propertyIds: kept });
     }
   }, [
     starredQuery.isSuccess,
     starredProps,
-    filterInterestProperty,
-    applyInterestFilter,
+    interestSelection,
+    applyInterestSelection,
   ]);
 
   const listParams: ContactListParams | null = accountId
@@ -1000,8 +1025,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         maxBudget: filterMaxBudget,
         areas: filterAreas,
         areaVariants: selectedAreaVariants,
-        interestProperty: filterInterestProperty,
-        interestProject: filterInterestProject,
+        interestProperties: filterInterestProperties,
+        interestProjects: filterInterestProjects,
       }
     : null;
   const listKey = ['contacts', 'list', listParams];
@@ -1015,8 +1040,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         maxBudget: filterMaxBudget,
         areas: filterAreas,
         areaVariants: selectedAreaVariants,
-        interestProperty: filterInterestProperty,
-        interestProject: filterInterestProject,
+        interestProperties: filterInterestProperties,
+        interestProjects: filterInterestProjects,
       }
     : null;
   const loadAreaOptionsOnce = () => queryClient.fetchQuery(areaOptionsQuery);
@@ -1395,8 +1420,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     minBudget: filterMinBudget,
     maxBudget: filterMaxBudget,
     areas: filterAreas,
-    interestProperty: filterInterestProperty,
-    interestProject: filterInterestProject,
+    interestProperties: filterInterestProperties,
+    interestProjects: filterInterestProjects,
   });
   const scoped = activeFilterCount > 0 || debouncedSearch.trim().length > 0;
   const sortItems = contactSortItems(sortBy);
@@ -1438,21 +1463,17 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     );
     setPage(0);
   };
-  const projectItems = [
-    { value: 'All', label: t('contacts.allProjects') },
-    ...projectChoices.map((project) => ({
-      value: project.name,
-      label: `${project.name} (${project.count} ${project.count === 1 ? 'unit' : 'units'})`,
-    })),
-  ];
+  const projectItems = projectChoices.map((project) => ({
+    value: project.name,
+    label: `${project.name} (${project.count} ${project.count === 1 ? 'unit' : 'units'})`,
+  }));
   const clearAllFilters = () => {
     setFilterClassification('All');
     setFilterTag('All');
     setFilterMinBudget('All');
     setFilterMaxBudget('All');
     setFilterAreas([]);
-    applyInterestFilter('All');
-    applyProjectFilter('All');
+    applyInterestSelection(EMPTY_INTEREST_SELECTION);
     setSearch('');
     setDebouncedSearch('');
     setPage(0);
@@ -1677,10 +1698,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             <span className="flex shrink-0 items-center text-[11px] font-bold tracking-wider text-slate-500 uppercase">
               <Star className="mr-1 size-3 fill-amber-400 text-amber-400" />
               Interested in:
-              <InfoHint text="Quick filters by first-choice interest — linked as interested on the property form, top match of a portal/email inquiry, or manually logged on the contact. The chips are the properties you starred on the Inventory page (star icon on a listing's photo, up to 6); hover a chip (or long-press on touch) and tap the star-off icon to unstar it. The Project picker filters across EVERY unit of a project, plus contacts who named the project in their preferences — a tower's buyers are spread across its units, so a single listing's chip only finds a fraction of them. The active filter survives a page refresh." />
+              <InfoHint text="Quick filters by first-choice interest — linked as interested on the property form, top match of a portal/email inquiry, or manually logged on the contact. The chips are the properties you starred on the Inventory page (star icon on a listing's photo, up to 6); hover a chip (or long-press on touch) and tap the star-off icon to unstar it. The Project picker filters across EVERY unit of a project, plus contacts who named the project in their preferences — a tower's buyers are spread across its units, so a single listing's chip only finds a fraction of them. Pick several chips and projects to list everyone who enquired about any of them. The active filter survives a page refresh." />
             </span>
             {starredProps.map((p) => {
-              const active = filterInterestProperty === p.id;
+              const active = filterInterestProperties.includes(p.id);
               const expanded = expandedInterestChip === p.id;
               const label =
                 p.property_code || p.title.split(/\s+/).slice(0, 2).join(' ');
@@ -1689,7 +1710,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 'property',
                 p.id
               );
-              const chipCount = active ? interestCount : optionCount;
+              const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;
               return (
                 <button
                   key={p.id}
@@ -1701,7 +1726,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       chipPressFired.current = false;
                       return;
                     }
-                    applyInterestFilter(active ? 'All' : p.id);
+                    toggleInterestOption('property', p.id);
                   }}
                   onTouchStart={() => beginChipPress(p.id)}
                   onTouchEnd={endChipPress}
@@ -1766,24 +1791,45 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             })}
             {projectChoices.length > 0 && (
               <Select
-                value={filterInterestProject}
+                multiple
+                value={filterInterestProjects}
                 items={projectItems}
-                onValueChange={(value) =>
-                  applyProjectFilter(String(value ?? 'All'))
-                }
+                onValueChange={(value) => {
+                  const next = Array.isArray(value) ? value.map(String) : [];
+                  if (
+                    next.length > filterInterestProjects.length &&
+                    interestSelected >= INTEREST_SELECTION_CAP
+                  ) {
+                    toast.info(
+                      `Up to ${INTEREST_SELECTION_CAP} listings and projects at a time`
+                    );
+                    return;
+                  }
+                  applyInterestSelection({
+                    ...interestSelection,
+                    projects: next,
+                  });
+                }}
               >
                 <SelectTrigger
                   aria-label={t('contacts.projectFilter')}
                   className={cn(
                     'h-7 w-auto gap-1 rounded-full border px-2.5 text-[11px] font-bold',
-                    filterInterestProject !== 'All'
+                    filterInterestProjects.length > 0
                       ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
                       : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/40 hover:text-amber-300'
                   )}
                 >
                   <Building2 className="size-3 shrink-0" />
-                  <SelectValue />
-                  {filterInterestProject !== 'All' &&
+                  <SelectValue>
+                    {filterInterestProjects.length === 0
+                      ? t('contacts.allProjects')
+                      : filterInterestProjects.length === 1
+                        ? filterInterestProjects[0]
+                        : `${filterInterestProjects.length} projects`}
+                  </SelectValue>
+                  {interestSelected === 1 &&
+                    filterInterestProjects.length === 1 &&
                     interestCount !== undefined && (
                       <span className="whitespace-nowrap">
                         · {interestCount}{' '}
@@ -1792,9 +1838,6 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                 </SelectTrigger>
                 <SelectContent className="border-slate-700 bg-slate-900 text-slate-200">
-                  <SelectItem value="All">
-                    {t('contacts.allProjects')}
-                  </SelectItem>
                   {projectChoices.map((project) => (
                     <SelectItem key={project.name} value={project.name}>
                       {project.name} ({project.count}{' '}
@@ -1804,6 +1847,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   ))}
                 </SelectContent>
               </Select>
+            )}
+            {interestSelected > 1 && (
+              <button
+                type="button"
+                onClick={() => applyInterestSelection(EMPTY_INTEREST_SELECTION)}
+                title="Clear every listing and project in the Enquired for filter"
+                className="flex cursor-pointer items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-amber-300"
+              >
+                {interestCount === undefined
+                  ? `${interestSelected} selected`
+                  : `${interestSelected} selected · ${interestCount} ${interestCount === 1 ? 'contact' : 'contacts'}`}
+                <X className="size-3 shrink-0" />
+              </button>
             )}
           </div>
         )}
@@ -2028,8 +2084,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   setFilterMinBudget('All');
                   setFilterMaxBudget('All');
                   setFilterAreas([]);
-                  applyInterestFilter('All');
-                  applyProjectFilter('All');
+                  applyInterestSelection(EMPTY_INTEREST_SELECTION);
                   setPage(0);
                 }}
                 disabled={activeFilterCount === 0}

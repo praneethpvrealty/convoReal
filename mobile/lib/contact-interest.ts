@@ -1,3 +1,8 @@
+import {
+  INTEREST_SELECTION_CAP,
+  type InterestSelection,
+} from '@shared/lib/contacts/interest-selection';
+
 /**
  * The Contacts tab's "Enquired for" filter — narrow the list to the
  * people who showed interest in one property, or in anything inside one
@@ -113,4 +118,45 @@ export function projectOptions(
   return Array.from(byKey.values())
     .filter((p) => !term || p.name.toLowerCase().includes(term))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+export function isInterestChosen(
+  chosen: InterestFilter[],
+  option: Pick<InterestFilter, 'kind' | 'value'>
+): boolean {
+  return chosen.some((c) => c.kind === option.kind && c.value === option.value);
+}
+
+/** The multi-select "Enquired for" filter: tapping a chosen option drops
+ *  it, tapping another adds it, up to the shared selection cap. */
+export function toggleInterestFilter(
+  chosen: InterestFilter[],
+  option: InterestFilter
+): InterestFilter[] {
+  if (isInterestChosen(chosen, option)) {
+    return chosen.filter(
+      (c) => !(c.kind === option.kind && c.value === option.value)
+    );
+  }
+  if (chosen.length >= INTEREST_SELECTION_CAP) return chosen;
+  return [...chosen, option];
+}
+
+export function toInterestSelection(
+  chosen: InterestFilter[]
+): InterestSelection {
+  return {
+    propertyIds: chosen
+      .filter((c) => c.kind === 'property')
+      .map((c) => c.value),
+    projects: chosen.filter((c) => c.kind === 'project').map((c) => c.value),
+  };
+}
+
+/** Pill text for a selection: the one label, or the first and how many
+ *  more. */
+export function interestSelectionLabel(chosen: InterestFilter[]): string {
+  if (chosen.length === 0) return '';
+  if (chosen.length === 1) return interestChipLabel(chosen[0]);
+  return `${interestChipLabel(chosen[0], 12)} +${chosen.length - 1}`;
 }

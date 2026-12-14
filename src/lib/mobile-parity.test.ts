@@ -5524,7 +5524,13 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(sheet).toContain("from '@shared/lib/contacts/interest-counts';");
     expect(
       webSource('app/(dashboard)/contacts/contacts-content.tsx')
-    ).toContain('const chipCount = active ? interestCount : optionCount;');
+    ).toContain(
+      `const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;`
+    );
   });
 
   it('the Enquired for list is a join in SQL on both surfaces, with no cap on its contacts', () => {
@@ -5549,8 +5555,26 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(sql).toContain('OR c.pref_projects @> ARRAY[p_project]');
     expect(sql).toContain('p_tag_id IS NULL');
     expect(sql).not.toMatch(/\bLIMIT\b/);
+    const multi = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261214144015_contacts_interest_multi_select.sql'
+      ),
+      'utf8'
+    );
+    expect(multi).not.toContain('SECURITY DEFINER');
+    expect(multi).toContain('FROM public.contacts_listable(p_account_id) c');
+    expect(multi).toContain(
+      'AND (p.id = ANY (p_property_ids) OR p.project = ANY (p_projects))'
+    );
+    expect(multi).toContain('OR c.projects_of_interest && p_projects');
+    expect(multi).toContain('OR c.pref_projects && p_projects');
+    expect(multi).toContain('coalesce(cardinality(p_property_ids), 0) <= 100');
+    expect(multi).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(multi).not.toMatch(/\bLIMIT\b/);
     for (const source of [web, mobile]) {
-      expect(source).toContain("'contacts_listable_interested',");
+      expect(source).toContain("'contacts_listable_interested_any',");
+      expect(source).toContain('interestListArgs(');
       expect(source).not.toContain('INTEREST_CONTACT_CAP');
       expect(source).not.toContain("contains('projects_of_interest'");
       expect(source).not.toContain(".in('last_inquired_property_id'");
@@ -5576,8 +5600,13 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(sql).toContain('WHERE p.id = c.last_inquired_property_id');
     expect(sql).toContain('ORDER BY c.id, m.rank,');
     expect(sql).not.toMatch(/\bLIMIT\b/);
-    expect(mobile).toContain("supabase.rpc('contacts_project_unit_matches', {");
-    expect(web).toContain("db.rpc('contacts_project_unit_matches', {");
+    expect(mobile).toContain(
+      "supabase.rpc('contacts_interest_unit_matches', {"
+    );
+    expect(web).toContain("db.rpc('contacts_interest_unit_matches', {");
+    for (const source of [web, mobile]) {
+      expect(source).toContain('labelsMatchedListing(');
+    }
     expect(
       webSource('app/(dashboard)/contacts/contacts-content.tsx')
     ).toContain('Enquired about {contact.matchedUnit}');
