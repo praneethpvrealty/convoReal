@@ -663,7 +663,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           .map((name) => name.trim().slice(0, 120))
           .filter(Boolean)
       )
-    ).slice(0, INTEREST_SELECTION_CAP)
+    ).slice(0, INTEREST_SELECTION_CAP - filterInterestProperties.length)
   );
   const interestSelection = useMemo<InterestSelection>(
     () => ({
