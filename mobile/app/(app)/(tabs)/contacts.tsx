@@ -79,7 +79,16 @@ import {
   type SegmentCounts,
   type ContactFilters,
 } from '@/lib/contact-filters';
-import { interestChipLabel, type InterestFilter } from '@/lib/contact-interest';
+import {
+  interestSelectionLabel,
+  toInterestSelection,
+  type InterestFilter,
+} from '@/lib/contact-interest';
+import {
+  interestListArgs,
+  labelsMatchedListing,
+  type InterestSelection,
+} from '@shared/lib/contacts/interest-selection';
 import { quickAddContactPayload } from '@/lib/contact-form';
 import { useAccountCountryCode } from '@/lib/use-account-currency';
 import { friendlyError } from '@/lib/errors';
@@ -179,21 +188,22 @@ const EMPTY_PAGE: ContactsPage = {
 };
 
 /**
- * The unit each contact of one page matched under a project filter,
- * read from contacts_project_unit_matches: a Manual enquiry row first,
- * else the contact's last enquired listing. A contact who only named
- * the project matched no unit. The list itself comes from
- * contacts_listable_interested; this only labels the rows on screen.
+ * The listing each contact of one page matched among the chosen
+ * listings and project units, read from contacts_interest_unit_matches:
+ * a Manual enquiry row first, else the contact's last enquired listing.
+ * A contact who only named a project matched no unit. The list itself
+ * comes from contacts_listable_interested_any; this only labels the
+ * rows on screen.
  */
-async function projectUnitMatches(
+async function matchedInterestUnits(
   accountId: string,
-  project: string,
+  interest: InterestSelection,
   contacts: Contact[]
 ): Promise<Record<string, string>> {
   if (contacts.length === 0) return {};
-  const { data } = await supabase.rpc('contacts_project_unit_matches', {
+  const { data } = await supabase.rpc('contacts_interest_unit_matches', {
     p_account_id: accountId,
-    p_project: project,
+    ...interestListArgs(interest),
     p_contact_ids: contacts.map((c) => c.id),
   });
   const matches: Record<string, string> = {};
@@ -244,20 +254,20 @@ type Narrowing = {
   classification: string | null;
   maxBudget: number | null;
   anyOf: string[];
-  interest: InterestFilter | null;
+  interest: InterestSelection | null;
 };
 
 /** Null when the narrowing can match nobody. */
 async function resolveNarrowing(
   q: string,
-  interest: InterestFilter | null,
+  interests: InterestFilter[],
   filters: ContactFilters
 ): Promise<Narrowing | null> {
   const narrowing: Narrowing = {
     classification: filters.classification,
     maxBudget: filters.maxBudget,
     anyOf: [],
-    interest,
+    interest: interests.length > 0 ? toInterestSelection(interests) : null,
   };
   // A min budget admits the no-budget-set contacts; a max budget cannot,
   // since there is no ceiling to compare. Web does the same.
@@ -337,11 +347,10 @@ function narrowedContacts(
   const { interest } = narrowing;
   let query = interest
     ? supabase.rpc(
-        'contacts_listable_interested',
+        'contacts_listable_interested_any',
         {
           p_account_id: accountId,
-          p_property_id: interest.kind === 'project' ? null : interest.value,
-          p_project: interest.kind === 'project' ? interest.value : null,
+          ...interestListArgs(interest),
           p_tag_id: tagId,
         },
         options
@@ -411,7 +420,7 @@ async function fetchContacts(
   accountId: string,
   search: string,
   segment: SegmentKey,
-  interest: InterestFilter | null,
+  interests: InterestFilter[],
   filters: ContactFilters,
   offset: number
 ): Promise<ContactsPage> {
@@ -421,10 +430,10 @@ async function fetchContacts(
     offset === 0 &&
     isNarrowed({
       search: q,
-      interest: Boolean(interest),
+      interest: interests.length > 0,
       filterCount: activeFilterCount(filters),
     });
-  const narrowing = await resolveNarrowing(q, interest, filters);
+  const narrowing = await resolveNarrowing(q, interests, filters);
   if (!narrowing) return EMPTY_PAGE;
   const segmentTotals = counted
     ? fetchNarrowedSegmentTotals(accountId, filters.tagId, narrowing)
@@ -474,8 +483,8 @@ async function fetchContacts(
   );
 
   const interestMatches =
-    interest?.kind === 'project'
-      ? await projectUnitMatches(accountId, interest.value, contacts)
+    narrowing.interest && labelsMatchedListing(narrowing.interest)
+      ? await matchedInterestUnits(accountId, narrowing.interest, contacts)
       : {};
 
   // The interested-property codes are the one decoration left to
@@ -560,7 +569,7 @@ export default function ContactsScreen() {
   const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}`;
   const [search, setSearch] = useState(searchParam ?? '');
   const [segment, setSegment] = useState<SegmentKey>('active');
-  const [interest, setInterest] = useState<InterestFilter | null>(null);
+  const [interests, setInterests] = useState<InterestFilter[]>([]);
   const [interestOpen, setInterestOpen] = useState(false);
   const [filters, setFilters] = useState<ContactFilters>(() => ({
     ...EMPTY_FILTERS,
@@ -631,8 +640,7 @@ export default function ContactsScreen() {
       'contacts',
       debounced,
       segment,
-      interest?.kind,
-      interest?.value,
+      interests.map((i) => `${i.kind}:${i.value}`).join('|'),
       filtersKey(filters),
     ],
     enabled: Boolean(accountId),
@@ -641,7 +649,7 @@ export default function ContactsScreen() {
         accountId!,
         debounced,
         segment,
-        interest,
+        interests,
         filters,
         pageParam
       ),
@@ -740,7 +748,7 @@ export default function ContactsScreen() {
   // belong to the list on screen.
   const narrowed = isNarrowed({
     search: debounced,
-    interest: Boolean(interest),
+    interest: interests.length > 0,
     filterCount: activeFilterCount(filters),
   });
   const narrowedTotals = isPlaceholderData ? null : data?.segmentTotals;
@@ -851,7 +859,7 @@ export default function ContactsScreen() {
               the two narrowing chips lead the row, ruled off from the
               segments. */}
             <InterestChip
-              filter={interest}
+              filters={interests}
               count={interestCount}
               onPress={() => {
                 haptic.tap();
@@ -859,7 +867,7 @@ export default function ContactsScreen() {
               }}
               onClear={() => {
                 haptic.tap();
-                setInterest(null);
+                setInterests([]);
               }}
             />
             <AttributeChip
@@ -949,17 +957,19 @@ export default function ContactsScreen() {
                 icon="people-outline"
                 title={debounced ? 'No matches' : 'Nothing here yet'}
                 subtitle={
-                  interest
-                    ? `Nobody has enquired about ${interest.label} yet — link interested contacts from the listing, or clear the filter.`
-                    : activeFilterCount(filters) > 0
-                      ? 'No contact matches every filter. Loosen one from the Filters chip.'
-                      : debounced
-                        ? 'Searched names, phones, tags, notes, company and requirements.'
-                        : segment === 'active'
-                          ? 'Contacts arrive automatically from WhatsApp conversations and portal leads — or add one with the + button.'
-                          : segment === 'archived'
-                            ? 'No archived contacts.'
-                            : 'No contacts in this segment yet.'
+                  interests.length === 1
+                    ? `Nobody has enquired about ${interests[0].label} yet — link interested contacts from the listing, or clear the filter.`
+                    : interests.length > 1
+                      ? 'Nobody has enquired about any of the chosen listings or projects yet — change the choices, or clear the filter.'
+                      : activeFilterCount(filters) > 0
+                        ? 'No contact matches every filter. Loosen one from the Filters chip.'
+                        : debounced
+                          ? 'Searched names, phones, tags, notes, company and requirements.'
+                          : segment === 'active'
+                            ? 'Contacts arrive automatically from WhatsApp conversations and portal leads — or add one with the + button.'
+                            : segment === 'archived'
+                              ? 'No archived contacts.'
+                              : 'No contacts in this segment yet.'
                 }
               />
             )
@@ -975,15 +985,11 @@ export default function ContactsScreen() {
                     ? data?.propertyTitles?.[item.last_inquired_property_id]
                     : undefined
                 }
-                // Under a project filter every row matched a different
-                // unit, so the row says which one. Under a property
-                // filter they all matched the same one and the chip
+                // Under a project filter or several choices each row
+                // can match a different listing, so the row says which.
+                // Under one listing they all matched it and the chip
                 // above already says so.
-                enquiredProperty={
-                  interest?.kind === 'project'
-                    ? matchedPropertyLabel(data, item.id)
-                    : undefined
-                }
+                enquiredProperty={matchedPropertyLabel(data, item.id)}
                 tags={data?.tags[item.id] ?? []}
                 onApprove={() => approval.requestApprove(item)}
                 approving={approvingIds.has(item.id)}
@@ -1011,8 +1017,8 @@ export default function ContactsScreen() {
       <InterestFilterSheet
         visible={interestOpen}
         onClose={() => setInterestOpen(false)}
-        active={interest}
-        onApply={setInterest}
+        active={interests}
+        onApply={setInterests}
       />
       <ContactFiltersSheet
         visible={filtersOpen}
@@ -1141,18 +1147,19 @@ function matchedPropertyLabel(
  * sheet to find it.
  */
 function InterestChip({
-  filter,
+  filters,
   count,
   onPress,
   onClear,
 }: {
-  filter: InterestFilter | null;
+  filters: InterestFilter[];
   count: number | undefined;
   onPress: () => void;
   onClear: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
-  const active = Boolean(filter);
+  const active = filters.length > 0;
+  const label = interestSelectionLabel(filters);
   return (
     <View
       style={[
@@ -1168,15 +1175,19 @@ function InterestChip({
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={
-          filter
-            ? `Enquired for ${filter.label}${count === undefined ? '' : `, ${count} ${count === 1 ? 'contact' : 'contacts'}`}. Change the filter.`
+          active
+            ? `Enquired for ${filters.map((choice) => choice.label).join(', ')}${count === undefined ? '' : `, ${count} ${count === 1 ? 'contact' : 'contacts'}`}. Change the filter.`
             : 'Filter by the property or project a contact enquired for'
         }
         accessibilityState={{ selected: active }}
         style={styles.interestChipBody}
       >
         <Ionicons
-          name={filter?.kind === 'project' ? 'business' : 'home'}
+          name={
+            filters.length === 1 && filters[0].kind === 'project'
+              ? 'business'
+              : 'home'
+          }
           size={13}
           color={active ? colors.onPrimary : colors.textMuted}
         />
@@ -1188,8 +1199,8 @@ function InterestChip({
           }}
           numberOfLines={1}
         >
-          {filter
-            ? `${interestChipLabel(filter)}${count === undefined ? '' : ` (${count})`}`
+          {active
+            ? `${label}${count === undefined ? '' : ` (${count})`}`
             : 'Enquired for'}
         </Text>
         {active ? null : (

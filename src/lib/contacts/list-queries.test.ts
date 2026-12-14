@@ -32,8 +32,8 @@ interface TableResult {
 
 const LISTABLE = 'contacts_listable';
 const LISTABLE_TAGGED = 'contacts_listable_tagged';
-const LISTABLE_INTERESTED = 'contacts_listable_interested';
-const UNIT_MATCHES = 'contacts_project_unit_matches';
+const LISTABLE_INTERESTED = 'contacts_listable_interested_any';
+const UNIT_MATCHES = 'contacts_interest_unit_matches';
 const TAG_ID = '11111111-2222-4333-8444-555555555555';
 
 const CHAIN_METHODS = [
@@ -106,8 +106,8 @@ const baseParams: ContactListParams = {
   maxBudget: 'All',
   areas: [],
   areaVariants: [],
-  interestProperty: 'All',
-  interestProject: 'All',
+  interestProperties: [],
+  interestProjects: [],
 };
 
 const TAB_COUNTS = {
@@ -192,22 +192,27 @@ describe('loadContactsPage', () => {
     expect(page.contactTagsByContact).toEqual({});
   });
 
-  it('[CTM-013] lists an Enquired for filter from contacts_listable_interested, never through an id list', async () => {
+  it('[CTM-013] lists an Enquired for filter from contacts_listable_interested_any, never through an id list', async () => {
     const PROPERTY_ID = '22222222-3333-4444-8555-666666666666';
+    const OTHER_ID = '33333333-4444-4555-8666-777777777777';
     const cases = [
       {
-        change: { interestProperty: PROPERTY_ID },
-        args: { p_property_id: PROPERTY_ID, p_project: null, p_tag_id: null },
+        change: { interestProperties: [PROPERTY_ID] },
+        args: {
+          p_property_ids: [PROPERTY_ID],
+          p_projects: [],
+          p_tag_id: null,
+        },
       },
       {
         change: {
-          interestProperty: PROPERTY_ID,
-          interestProject: 'Meridian Park',
+          interestProperties: [PROPERTY_ID, OTHER_ID],
+          interestProjects: ['Meridian Park', 'Surya City'],
           tag: TAG_ID,
         },
         args: {
-          p_property_id: null,
-          p_project: 'Meridian Park',
+          p_property_ids: [PROPERTY_ID, OTHER_ID],
+          p_projects: ['Meridian Park', 'Surya City'],
           p_tag_id: TAG_ID,
         },
       },
@@ -240,7 +245,7 @@ describe('loadContactsPage', () => {
     }
   });
 
-  it('[CTM-013] labels each row with the unit it matched under a project filter, from contacts_project_unit_matches', async () => {
+  it('[CTM-013] labels each row with the unit it matched under a project filter, from contacts_interest_unit_matches', async () => {
     const { db, calls, rpcs } = stubDb(
       {
         [LISTABLE]: {
@@ -269,7 +274,7 @@ describe('loadContactsPage', () => {
 
     const page = await loadContactsPage(
       db,
-      { ...baseParams, interestProject: 'Meridian Park' },
+      { ...baseParams, interestProjects: ['Meridian Park'] },
       async () => []
     );
 
@@ -277,7 +282,8 @@ describe('loadContactsPage', () => {
       fn: UNIT_MATCHES,
       args: {
         p_account_id: 'acct-1',
-        p_project: 'Meridian Park',
+        p_property_ids: [],
+        p_projects: ['Meridian Park'],
         p_contact_ids: ['c1', 'c2', 'c3'],
       },
       options: undefined,
@@ -304,7 +310,7 @@ describe('loadContactsPage', () => {
       db,
       {
         ...baseParams,
-        interestProperty: '22222222-3333-4444-8555-666666666666',
+        interestProperties: ['22222222-3333-4444-8555-666666666666'],
       },
       async () => []
     );
@@ -313,12 +319,55 @@ describe('loadContactsPage', () => {
     expect(page.matchedUnitByContact).toEqual({});
   });
 
+  it('[CTM-013] labels the listing each row matched when several listings are chosen', async () => {
+    const ids = [
+      '22222222-3333-4444-8555-666666666666',
+      '33333333-4444-4555-8666-777777777777',
+    ];
+    const { db, rpcs } = stubDb(
+      {
+        [LISTABLE]: { data: [{ id: 'c1', contact_tags: null }], count: 1 },
+        [UNIT_MATCHES]: {
+          data: [{ contact_id: 'c1', property_id: ids[1] }],
+        },
+        properties: {
+          data: [{ id: ids[1], property_code: 'PROP-1133', title: 'Plot' }],
+        },
+      },
+      TAB_COUNTS
+    );
+
+    const page = await loadContactsPage(
+      db,
+      { ...baseParams, interestProperties: ids },
+      async () => []
+    );
+
+    expect(rpcs[1]).toEqual({
+      fn: UNIT_MATCHES,
+      args: {
+        p_account_id: 'acct-1',
+        p_property_ids: ids,
+        p_projects: [],
+        p_contact_ids: ['c1'],
+      },
+      options: undefined,
+    });
+    expect(page.matchedUnitByContact).toEqual({ c1: 'PROP-1133' });
+  });
+
   it('[CTM-013] lists nobody for an Enquired for listing that is not a listing id', async () => {
     const { db, rpcs } = stubDb({ [LISTABLE]: { data: [], count: 0 } }, null);
 
     await loadContactsPage(
       db,
-      { ...baseParams, interestProperty: 'not-an-id' },
+      {
+        ...baseParams,
+        interestProperties: [
+          '22222222-3333-4444-8555-666666666666',
+          'not-an-id',
+        ],
+      },
       async () => []
     );
 
@@ -504,8 +553,8 @@ describe('[CTM-013] tab counts under a narrowed list', () => {
       { minBudget: '5000000' },
       { maxBudget: '9000000' },
       { areas: ['Whitefield'] },
-      { interestProperty: 'p1' },
-      { interestProject: 'Meridian Park' },
+      { interestProperties: ['p1'] },
+      { interestProjects: ['Meridian Park'] },
     ]) {
       expect(isContactListNarrowed({ ...baseParams, ...change })).toBe(true);
     }

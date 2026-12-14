@@ -13939,6 +13939,33 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      contacts_listable_interested_any: {
+        Args: {
+          p_account_id: string;
+          p_property_ids: string[];
+          p_projects: string[];
+          p_tag_id: string | null;
+        };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      contacts_interest_unit_matches: {
+        Args: {
+          p_account_id: string;
+          p_contact_ids: string[];
+          p_projects: string[];
+          p_property_ids: string[];
+        };
+        Returns: {
+          contact_id: string;
+          property_id: string;
+        }[];
+      };
       contacts_project_unit_matches: {
         Args: {
           p_account_id: string;

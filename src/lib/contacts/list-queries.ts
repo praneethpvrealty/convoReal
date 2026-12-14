@@ -16,6 +16,12 @@ import {
   type InterestCounts,
 } from '@/lib/contacts/interest-counts';
 import { NARROWED_TALLY_CAP } from '@/lib/contacts/narrowed-tally';
+import {
+  interestListArgs,
+  interestSelectionSize,
+  labelsMatchedListing,
+  type InterestSelection,
+} from '@/lib/contacts/interest-selection';
 import { STARRED_PROPERTY_CAP } from '@/lib/starred-properties';
 
 type DB = TypedSupabaseClient;
@@ -46,8 +52,8 @@ export interface ContactListParams {
   maxBudget: string;
   areas: string[];
   areaVariants: string[];
-  interestProperty: string;
-  interestProject: string;
+  interestProperties: string[];
+  interestProjects: string[];
 }
 
 export interface ContactTabCounts {
@@ -171,7 +177,7 @@ export interface ContactNarrowing {
   classification: string | null;
   maxBudget: number | null;
   anyOf: string[];
-  interest: { propertyId: string | null; project: string | null } | null;
+  interest: InterestSelection | null;
 }
 
 export function isContactListNarrowed(params: ContactNarrowingParams): boolean {
@@ -182,8 +188,8 @@ export function isContactListNarrowed(params: ContactNarrowingParams): boolean {
     params.minBudget !== 'All' ||
     params.maxBudget !== 'All' ||
     params.areas.length > 0 ||
-    params.interestProperty !== 'All' ||
-    params.interestProject !== 'All'
+    params.interestProperties.length > 0 ||
+    params.interestProjects.length > 0
   );
 }
 
@@ -202,8 +208,8 @@ export async function resolveContactNarrowing(
     maxBudget,
     areas,
     areaVariants,
-    interestProperty,
-    interestProject,
+    interestProperties,
+    interestProjects,
   } = params;
 
   if (tag !== 'All' && !UUID_PATTERN.test(tag)) return null;
@@ -211,11 +217,13 @@ export async function resolveContactNarrowing(
   const anyOf: string[] = [];
   let interest: ContactNarrowing['interest'] = null;
 
-  if (interestProject !== 'All') {
-    interest = { propertyId: null, project: interestProject };
-  } else if (interestProperty !== 'All') {
-    if (!UUID_PATTERN.test(interestProperty)) return null;
-    interest = { propertyId: interestProperty, project: null };
+  if (interestProperties.length > 0 || interestProjects.length > 0) {
+    if (!interestProperties.every((id) => UUID_PATTERN.test(id))) return null;
+    interest = {
+      propertyIds: interestProperties,
+      projects: interestProjects,
+    };
+    if (interestSelectionSize(interest) === 0) interest = null;
   }
 
   if (minBudget !== 'All') {
@@ -449,11 +457,10 @@ function narrowedContacts(
   const tagId = tag !== 'All' && UUID_PATTERN.test(tag) ? tag : null;
   let query = narrowing?.interest
     ? db.rpc(
-        'contacts_listable_interested',
+        'contacts_listable_interested_any',
         {
           p_account_id: accountId,
-          p_property_id: narrowing.interest.propertyId,
-          p_project: narrowing.interest.project,
+          ...interestListArgs(narrowing.interest),
           p_tag_id: tagId,
         },
         options
@@ -621,33 +628,35 @@ async function runContactsPage(
     }
   );
 
-  const project = narrowed?.interest?.project;
+  const interest = narrowed?.interest;
   return {
     contacts,
     totalCount: count ?? 0,
     contactTagsByContact: tagsByContact,
-    matchedUnitByContact: project
-      ? await projectUnitLabels(db, accountId, project, contacts)
-      : {},
+    matchedUnitByContact:
+      interest && labelsMatchedListing(interest)
+        ? await matchedListingLabels(db, accountId, interest, contacts)
+        : {},
   };
 }
 
 /**
- * The unit each contact on the page matched under a project filter,
- * by property code, else title: contacts_project_unit_matches picks a
- * Manual enquiry first, else the last enquired listing. A contact who
- * only named the project matched no unit and gets no label.
+ * The listing each contact on the page matched among the chosen
+ * listings and project units, by property code, else title:
+ * contacts_interest_unit_matches picks a Manual enquiry first, else the
+ * last enquired listing. A contact who only named a project matched no
+ * unit and gets no label.
  */
-async function projectUnitLabels(
+async function matchedListingLabels(
   db: DB,
   accountId: string,
-  project: string,
+  interest: InterestSelection,
   contacts: Contact[]
 ): Promise<Record<string, string>> {
   if (contacts.length === 0) return {};
-  const { data: matches } = await db.rpc('contacts_project_unit_matches', {
+  const { data: matches } = await db.rpc('contacts_interest_unit_matches', {
     p_account_id: accountId,
-    p_project: project,
+    ...interestListArgs(interest),
     p_contact_ids: contacts.map((c) => c.id),
   });
   const unitIds = Array.from(

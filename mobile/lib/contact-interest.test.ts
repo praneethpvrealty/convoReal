@@ -2,11 +2,16 @@ import { describe, it, expect } from 'vitest';
 
 import {
   interestChipLabel,
+  interestSelectionLabel,
+  isInterestChosen,
+  toInterestSelection,
+  toggleInterestFilter,
   interestListingSearchFilter,
   interestListingSubtitle,
   projectOptions,
   withoutInterestedProperty,
   withoutLastInquiredProperty,
+  type InterestFilter,
 } from './contact-interest';
 
 describe('[CTM-003] interest removal cache reconciliation', () => {
@@ -149,5 +154,40 @@ describe('interestListingSubtitle', () => {
 
   it('is undefined for a listing with only a title headline', () => {
     expect(interestListingSubtitle({ title: 'Corner plot' })).toBeUndefined();
+  });
+});
+
+describe('[CTM-013] Enquired for multi-select', () => {
+  const plot = { kind: 'property' as const, value: 'p1', label: 'PROP-1226' };
+  const city = {
+    kind: 'project' as const,
+    value: 'Surya City',
+    label: 'Surya City',
+  };
+
+  it('toggles each choice on and off and splits them by kind', () => {
+    const both = toggleInterestFilter(toggleInterestFilter([], plot), city);
+    expect(isInterestChosen(both, plot)).toBe(true);
+    expect(toInterestSelection(both)).toEqual({
+      propertyIds: ['p1'],
+      projects: ['Surya City'],
+    });
+    expect(toggleInterestFilter(both, plot)).toEqual([city]);
+  });
+
+  it('labels one choice by itself and several by the first and a count', () => {
+    expect(interestSelectionLabel([])).toBe('');
+    expect(interestSelectionLabel([plot])).toBe('PROP-1226');
+    expect(interestSelectionLabel([plot, city])).toBe('PROP-1226 +1');
+  });
+
+  it('stops adding at the shared cap', () => {
+    let chosen: InterestFilter[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      chosen = toggleInterestFilter(chosen, { ...plot, value: `p${i}` });
+    }
+    expect(toggleInterestFilter(chosen, { ...plot, value: 'extra' })).toBe(
+      chosen
+    );
   });
 });
