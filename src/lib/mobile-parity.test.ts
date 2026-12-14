@@ -5525,7 +5525,11 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(
       webSource('app/(dashboard)/contacts/contacts-content.tsx')
     ).toContain(
-      'active && interestSelected === 1 ? interestCount : optionCount;'
+      `const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;`
     );
   });
 

@@ -1710,8 +1710,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 'property',
                 p.id
               );
-              const chipCount =
-                active && interestSelected === 1 ? interestCount : optionCount;
+              const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;
               return (
                 <button
                   key={p.id}
