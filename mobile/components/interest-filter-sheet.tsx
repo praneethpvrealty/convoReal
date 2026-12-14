@@ -188,7 +188,12 @@ export function InterestFilterSheet({
           placeholder="Search code, title, project or area…"
         />
         {active.length > 0 ? (
-          <View style={styles.chosenWrap}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chosenRow}
+          >
             {active.map((chosen) => (
               <Pressable
                 key={`${chosen.kind}-${chosen.value}`}
@@ -248,7 +253,7 @@ export function InterestFilterSheet({
                 Clear all
               </Text>
             </Pressable>
-          </View>
+          </ScrollView>
         ) : null}
       </View>
 
@@ -443,9 +448,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  chosenWrap: {
+  chosenRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
   },
   chosenChip: {
