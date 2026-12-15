@@ -67,6 +67,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (contactErr) throw contactErr;
     if (!contact)
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    if (contact.status !== 'pending_review') {
+      return NextResponse.json({
+        data: { approved: true, sent: false, already_approved: true },
+      });
+    }
 
     // The listing the agent named when asked which one a lead with no
     // linked listing enquired about. A lead that already has one keeps
@@ -102,14 +107,24 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       })
       .eq('id', contactId)
       .eq('account_id', ctx.accountId)
+      .eq('status', 'pending_review')
       .select('id');
     if (updateErr) {
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
     }
     if (!approved?.length) {
-      // The read above passed, so this is the write policy refusing —
-      // approving and then sending details on an unapproved contact
-      // would be worse than stopping here.
+      const { data: current, error: currentErr } = await ctx.supabase
+        .from('contacts')
+        .select('status')
+        .eq('id', contactId)
+        .eq('account_id', ctx.accountId)
+        .maybeSingle();
+      if (currentErr) throw currentErr;
+      if (current && current.status !== 'pending_review') {
+        return NextResponse.json({
+          data: { approved: true, sent: false, already_approved: true },
+        });
+      }
       return NextResponse.json(
         { error: 'You do not have permission to approve this contact.' },
         { status: 403 }

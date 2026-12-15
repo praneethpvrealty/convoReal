@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   unavailable: null as Record<string, unknown> | null,
   details: [] as Record<string, unknown>[],
   inquiries: [] as Record<string, unknown>[],
+  updatedRows: [{ id: 'c1' }] as { id: string }[],
+  contactReads: [] as (Record<string, unknown> | null)[],
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -73,7 +75,7 @@ function table(name: string) {
     maybeSingle: async () => ({
       data:
         name === 'contacts'
-          ? state.contact
+          ? (state.contactReads.shift() ?? state.contact)
           : name === 'properties'
             ? state.property
             : name === 'showcase_settings'
@@ -83,7 +85,7 @@ function table(name: string) {
     }),
     then: (resolve: (v: { data: unknown; error: null }) => unknown) =>
       Promise.resolve({
-        data: name === 'contacts' ? [{ id: 'c1' }] : [],
+        data: name === 'contacts' ? state.updatedRows : [],
         error: null,
       }).then(resolve),
   };
@@ -113,6 +115,8 @@ beforeEach(() => {
   state.unavailable = null;
   state.details = [];
   state.inquiries = [];
+  state.updatedRows = [{ id: 'c1' }];
+  state.contactReads = [];
   state.contact = { ...CONTACT };
   state.property = { ...PROPERTY };
 });
@@ -132,6 +136,42 @@ describe('POST /api/contacts/[id]/approve', () => {
     });
     expect(body.data.unavailable).toBeUndefined();
     expect(state.conversationUpdates[0]).toMatchObject({ status: 'open' });
+  });
+
+  it('[CTM-026] answers a repeat approval of an approved lead without writing or sending again', async () => {
+    state.contact = { ...CONTACT, status: 'active' };
+    const res = await approve();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.data).toEqual({
+      approved: true,
+      sent: false,
+      already_approved: true,
+    });
+    expect(state.contactUpdates).toEqual([]);
+    expect(state.details).toEqual([]);
+    expect(state.conversationUpdates).toEqual([]);
+  });
+
+  it('[CTM-026] sends nothing when a concurrent approval flipped the lead between the read and the write', async () => {
+    state.updatedRows = [];
+    state.contactReads = [{ ...CONTACT }, { ...CONTACT, status: 'active' }];
+    const res = await approve();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.data).toEqual({
+      approved: true,
+      sent: false,
+      already_approved: true,
+    });
+    expect(state.details).toEqual([]);
+  });
+
+  it('[CTM-026] still refuses a write the policy blocked on a lead that is pending review', async () => {
+    state.updatedRows = [];
+    const res = await approve();
+    expect(res.status).toBe(403);
+    expect(state.details).toEqual([]);
   });
 
   it('[CTM-017] links the listing the agent picked, leaves the enquiry to the database trigger and sends its details', async () => {

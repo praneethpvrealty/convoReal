@@ -1353,7 +1353,14 @@ function ReviewBanner({
       });
       return;
     }
-    onApproved(result);
+    if (result.alreadyApproved) {
+      show({
+        title: 'Already approved',
+        message: `${lead.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`,
+      });
+    } else {
+      onApproved(result);
+    }
     queryClient.invalidateQueries({ queryKey: ['contact', contact.id] });
     queryClient.invalidateQueries({ queryKey: ['contacts'] });
     queryClient.invalidateQueries({ queryKey: ['contact-counts'] });

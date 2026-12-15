@@ -1473,6 +1473,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       throw new Error(payload?.error || 'Failed to approve contact');
     }
     const data = (payload?.data ?? {}) as {
+      already_approved?: boolean;
       sent?: boolean;
       channel?: 'freeform' | 'template';
       send_error?: string;
@@ -1483,6 +1484,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         notice: 'freeform' | 'template' | 'already_told' | 'none' | 'failed';
       };
     };
+    if (data.already_approved) {
+      toast.info(
+        `${contact?.name || 'This lead'} is already approved, so nothing was sent again. Check the chat to see whether the property details went out.`
+      );
+      return;
+    }
     const listed = data.property ?? inquiredProperty;
     if (!listed) {
       toast.success('Contact approved and added to the Engine!');
@@ -1596,6 +1603,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       onUpdated();
     } catch (err) {
       console.error('Failed to approve contact:', err);
+      const { data: current } = await supabase
+        .from('contacts')
+        .select('status')
+        .eq('id', contactId)
+        .maybeSingle();
+      if (current && current.status !== 'pending_review') {
+        toast.info(
+          `${contact?.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`
+        );
+        invalidateDetail();
+        onUpdated();
+        return;
+      }
       toast.error('Failed to approve contact');
     } finally {
       setApproving(false);
