@@ -134,6 +134,21 @@ describe('POST /api/contacts/[id]/approve', () => {
     expect(state.conversationUpdates[0]).toMatchObject({ status: 'open' });
   });
 
+  it('[CTM-026] answers a repeat approval of an approved lead without writing or sending again', async () => {
+    state.contact = { ...CONTACT, status: 'active' };
+    const res = await approve();
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.data).toEqual({
+      approved: true,
+      sent: false,
+      already_approved: true,
+    });
+    expect(state.contactUpdates).toEqual([]);
+    expect(state.details).toEqual([]);
+    expect(state.conversationUpdates).toEqual([]);
+  });
+
   it('[CTM-017] links the listing the agent picked, leaves the enquiry to the database trigger and sends its details', async () => {
     state.contact = { ...CONTACT, last_inquired_property_id: null };
     const res = await approve({ property_id: PICKED });

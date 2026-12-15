@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let response: unknown;
 let thrown: Error | null;
 let calls: { path: string; init?: { method?: string; body?: string } }[];
+let storedStatus: string | null;
 
 class FakeApiError extends Error {
   constructor(
@@ -27,6 +28,8 @@ class FakeApiError extends Error {
 
 vi.mock('./api', () => ({
   ApiError: FakeApiError,
+  isTimeout: (err: unknown) =>
+    err instanceof FakeApiError && err.status === 408,
   apiFetch: async (path: string, init?: { method?: string; body?: string }) => {
     calls.push({ path, init });
     if (thrown) throw thrown;
@@ -34,7 +37,17 @@ vi.mock('./api', () => ({
   },
 }));
 
-vi.mock('./supabase', () => ({ supabase: { from: () => ({}) } }));
+vi.mock('./supabase', () => {
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => ({
+      data: storedStatus === null ? null : { status: storedStatus },
+      error: null,
+    }),
+  };
+  return { supabase: { from: () => query } };
+});
 vi.mock('./welcome-message', () => ({
   getShowcaseUrl: async () => 'https://showcase.test',
 }));
@@ -58,6 +71,7 @@ const PROPERTY = {
 beforeEach(() => {
   calls = [];
   thrown = null;
+  storedStatus = 'pending_review';
   response = {
     data: {
       approved: true,
@@ -104,6 +118,58 @@ describe('approveAndSendDetails', () => {
     expect(result.ok).toBe(false);
     expect(result.sent).toBe(false);
     expect(result.error).toBe('row level security');
+  });
+
+  it('[CTM-026] reports a lead the server says is already approved, with nothing to celebrate', async () => {
+    response = {
+      data: { approved: true, sent: false, already_approved: true },
+    };
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result).toEqual({ ok: true, sent: false, alreadyApproved: true });
+  });
+
+  it('[CTM-026] reports an approval whose reply was lost as approved once the lead is no longer pending', async () => {
+    thrown = new TypeError('Network request failed');
+    storedStatus = 'active';
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result).toEqual({ ok: true, sent: false, alreadyApproved: true });
+  });
+
+  it('[CTM-026] reports a timed-out approval as approved once the lead is no longer pending', async () => {
+    thrown = new FakeApiError(408, 'The server did not respond');
+    storedStatus = 'active';
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result).toMatchObject({ ok: true, alreadyApproved: true });
+  });
+
+  it('[CTM-026] keeps a lost reply a failure while the lead is still pending review', async () => {
+    thrown = new TypeError('Network request failed');
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result).toEqual({
+      ok: false,
+      sent: false,
+      error: 'Network request failed',
+    });
+  });
+
+  it('[CTM-026] trusts a refusal the server answered without re-reading the lead', async () => {
+    thrown = new FakeApiError(
+      403,
+      'You do not have permission to approve this contact.'
+    );
+    storedStatus = 'active';
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result.ok).toBe(false);
   });
 
   it('still activates a contact that inquired about nothing', async () => {

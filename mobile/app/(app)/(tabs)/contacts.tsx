@@ -704,6 +704,13 @@ export default function ContactsScreen() {
     queryClient.invalidateQueries({ queryKey: ['contacts'] });
     queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
     queryClient.invalidateQueries({ queryKey: ['contact', contact.id] });
+    if (result.alreadyApproved) {
+      show({
+        title: 'Already approved',
+        message: `${contact.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`,
+      });
+      return;
+    }
     setCelebrations((queue) => [...queue, { contact, outcome: result }]);
   }
   const approval = useApproveListingPrompt(handleApprove);

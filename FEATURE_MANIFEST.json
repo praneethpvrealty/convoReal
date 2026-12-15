@@ -1696,6 +1696,20 @@
               "case": "[CTM-025]"
             }
           ]
+        },
+        {
+          "id": "CTM-026",
+          "rule": "Approving a pending-review lead sends its details at most once, however many times approval is asked for. POST /api/contacts/[id]/approve answers a lead who is no longer pending review with approved, sent: false and already_approved, writing and sending nothing, so a second tap, a second device or a retry after a lost reply never re-sends the details. When the mobile app's approve call gets no answer from the server (the connection dropped or timed out), it reads the lead's status before reporting a failure: a lead who is no longer pending review is reported as approved, with the agent told to check the chat for whether the details went out, and the lists are refreshed so the Approve button goes; only a lead still pending review is reported as not approved. The web contact screen and the mobile Contacts list and contact screen tell the agent a lead was already approved instead of celebrating a second approval.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/[id]/approve/route.test.ts",
+              "case": "[CTM-026]"
+            },
+            {
+              "file": "mobile/lib/approve-contact.test.ts",
+              "case": "[CTM-026]"
+            }
+          ]
         }
       ]
     },

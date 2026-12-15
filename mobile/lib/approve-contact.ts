@@ -8,7 +8,7 @@
 // does all of it in one hop and returns everything the celebration
 // sheet needs.
 
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError, apiFetch, isTimeout } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
 import {
   buildInquiryDetailsMessage,
@@ -51,6 +51,10 @@ export interface ApproveOutcome {
   /** Set when the enquired listing has left the market: the lead was
    *  told so (or already had been) instead of being sent its details. */
   unavailable?: UnavailableListingOutcome;
+  /** The lead was no longer pending review: approved earlier, or by
+   *  this call when its reply was lost on the way back. Nothing is
+   *  known about what was sent, so there is nothing to celebrate. */
+  alreadyApproved?: boolean;
   error?: string;
 }
 
@@ -65,7 +69,18 @@ interface ApproveResponse {
     template_status?: string;
     unavailable?: UnavailableListingOutcome;
     send_error?: string;
+    already_approved?: boolean;
   };
+}
+
+async function stillPendingReview(contactId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('status')
+    .eq('id', contactId)
+    .maybeSingle();
+  if (error || !data) return true;
+  return (data as { status: string | null }).status === 'pending_review';
 }
 
 /** Complete details + showcase link for a property id — used by the
@@ -104,6 +119,8 @@ export async function approveAndSendDetails(
       }
     );
     const d = res.data;
+    if (d.already_approved)
+      return { ok: true, sent: false, alreadyApproved: true };
 
     return {
       ok: true,
@@ -123,13 +140,16 @@ export async function approveAndSendDetails(
       ...(d.send_error ? { error: d.send_error } : {}),
     };
   } catch (err) {
-    // The approval itself did not land — the row is untouched, so the
-    // caller can safely offer a retry.
+    const answered = err instanceof ApiError && !isTimeout(err);
+    if (!answered) {
+      const pending = await stillPendingReview(contact.id).catch(() => true);
+      if (!pending) return { ok: true, sent: false, alreadyApproved: true };
+    }
     return {
       ok: false,
       sent: false,
       error:
-        err instanceof ApiError
+        err instanceof Error && err.message
           ? err.message
           : 'Failed to approve this contact',
     };

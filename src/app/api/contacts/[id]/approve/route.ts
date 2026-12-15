@@ -67,6 +67,11 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     if (contactErr) throw contactErr;
     if (!contact)
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    if (contact.status !== 'pending_review') {
+      return NextResponse.json({
+        data: { approved: true, sent: false, already_approved: true },
+      });
+    }
 
     // The listing the agent named when asked which one a lead with no
     // linked listing enquired about. A lead that already has one keeps
