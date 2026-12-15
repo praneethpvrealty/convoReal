@@ -140,7 +140,8 @@ export async function approveAndSendDetails(
       ...(d.send_error ? { error: d.send_error } : {}),
     };
   } catch (err) {
-    const answered = err instanceof ApiError && !isTimeout(err);
+    const answered =
+      err instanceof ApiError && !isTimeout(err) && err.status < 500;
     if (!answered) {
       const pending = await stillPendingReview(contact.id).catch(() => true);
       if (!pending) return { ok: true, sent: false, alreadyApproved: true };

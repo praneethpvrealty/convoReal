@@ -148,6 +148,15 @@ describe('approveAndSendDetails', () => {
     expect(result).toMatchObject({ ok: true, alreadyApproved: true });
   });
 
+  it('[CTM-026] reports a server error raised after the lead was approved as approved', async () => {
+    thrown = new FakeApiError(500, 'Meta API unavailable');
+    storedStatus = 'active';
+
+    const result = await approveAndSendDetails(CONTACT);
+
+    expect(result).toMatchObject({ ok: true, alreadyApproved: true });
+  });
+
   it('[CTM-026] keeps a lost reply a failure while the lead is still pending review', async () => {
     thrown = new TypeError('Network request failed');
 
