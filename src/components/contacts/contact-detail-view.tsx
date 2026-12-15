@@ -1603,6 +1603,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       onUpdated();
     } catch (err) {
       console.error('Failed to approve contact:', err);
+      const { data: current } = await supabase
+        .from('contacts')
+        .select('status')
+        .eq('id', contactId)
+        .maybeSingle();
+      if (current && current.status !== 'pending_review') {
+        toast.info(
+          `${contact?.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`
+        );
+        invalidateDetail();
+        onUpdated();
+        return;
+      }
       toast.error('Failed to approve contact');
     } finally {
       setApproving(false);

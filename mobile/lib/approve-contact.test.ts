@@ -41,6 +41,7 @@ vi.mock('./supabase', () => {
   const query = {
     select: () => query,
     eq: () => query,
+    abortSignal: () => query,
     maybeSingle: async () => ({
       data: storedStatus === null ? null : { status: storedStatus },
       error: null,

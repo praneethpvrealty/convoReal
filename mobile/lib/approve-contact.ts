@@ -73,14 +73,23 @@ interface ApproveResponse {
   };
 }
 
+const STATUS_CHECK_TIMEOUT_MS = 8_000;
+
 async function stillPendingReview(contactId: string): Promise<boolean> {
-  const { data, error } = await supabase
-    .from('contacts')
-    .select('status')
-    .eq('id', contactId)
-    .maybeSingle();
-  if (error || !data) return true;
-  return (data as { status: string | null }).status === 'pending_review';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), STATUS_CHECK_TIMEOUT_MS);
+  try {
+    const { data, error } = await supabase
+      .from('contacts')
+      .select('status')
+      .eq('id', contactId)
+      .abortSignal(controller.signal)
+      .maybeSingle();
+    if (error || !data) return true;
+    return (data as { status: string | null }).status === 'pending_review';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Complete details + showcase link for a property id — used by the
