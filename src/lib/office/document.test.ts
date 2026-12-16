@@ -201,22 +201,47 @@ describe('extractOfficeImageAssets', () => {
   });
 });
 
+function wordWith(order: string[], files: Record<string, Buffer>): Buffer {
+  const names = Object.keys(files);
+  return zip({
+    'word/document.xml': `<w:document>${order
+      .map((name) => `<a:blip r:embed="rId${names.indexOf(name) + 1}"/>`)
+      .join('')}</w:document>`,
+    'word/_rels/document.xml.rels': rels(
+      ...names.map((name): [string, string] => [`media/${name}`, 'image'])
+    ),
+    ...Object.fromEntries(
+      names.map((name) => [`word/media/${name}`, files[name]])
+    ),
+  });
+}
+
 describe('logo filtering', () => {
-  it('[PRP-089] leaves a logo out of the gallery however large it is', async () => {
+  it('[PRP-089] leaves out a mostly flat picture that opens the file or repeats in it', async () => {
     const mark = await brandMark();
     expect(mark.length).toBeGreaterThan(20000);
-    const word = zip({
-      'word/document.xml':
-        '<w:document><a:blip r:embed="rId1"/><a:blip r:embed="rId2"/></w:document>',
-      'word/_rels/document.xml.rels': rels(
-        ['media/image1.jpeg', 'image'],
-        ['media/image2.jpeg', 'image']
-      ),
-      'word/media/image1.jpeg': mark,
-      'word/media/image2.jpeg': await photo(8),
-    });
-    const assets = await extractOfficeImageAssets(word);
-    expect(assets.map((a) => [a.width, a.height])).toEqual([[400, 300]]);
+    const files = { 'mark.jpeg': mark, 'photo.jpeg': await photo(8) };
+
+    const opening = await extractOfficeImageAssets(
+      wordWith(['mark.jpeg', 'photo.jpeg'], files)
+    );
+    expect(opening.map((a) => a.width)).toEqual([400]);
+
+    const repeated = await extractOfficeImageAssets(
+      wordWith(['photo.jpeg', 'mark.jpeg', 'mark.jpeg'], files)
+    );
+    expect(repeated.map((a) => a.width)).toEqual([400]);
+  });
+
+  it('[PRP-089] keeps a coloured drawing on a white sheet that appears once, later in the file', async () => {
+    const files = {
+      'photo.jpeg': await photo(8),
+      'sheet.jpeg': await brandMark(),
+    };
+    const assets = await extractOfficeImageAssets(
+      wordWith(['photo.jpeg', 'sheet.jpeg'], files)
+    );
+    expect(assets.map((a) => a.width)).toEqual([400, 800]);
   });
 });
 

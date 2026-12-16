@@ -127,7 +127,8 @@ async function looksLikeLogo(jpeg: Buffer): Promise<boolean> {
 
 async function toAsset(
   bytes: Buffer,
-  page: number
+  page: number,
+  mayBeLogo: boolean
 ): Promise<PdfImageAsset | null> {
   try {
     const { width, height } = await sharp(bytes).metadata();
@@ -141,7 +142,7 @@ async function toAsset(
           .toBuffer();
     if (jpeg.length < MIN_JPEG_BYTES) return null;
     const isLineArt = await looksLikeLineArt(jpeg);
-    if (!isLineArt && (await looksLikeLogo(jpeg))) return null;
+    if (mayBeLogo && !isLineArt && (await looksLikeLogo(jpeg))) return null;
     return { buffer: jpeg, page, width, height, isLineArt };
   } catch {
     return null;
@@ -156,13 +157,21 @@ export async function extractOfficeImageAssets(
   const assets: PdfImageAsset[] = [];
 
   const pages = pageImages(pkg);
+  const isDeck = !pkg.has('word/document.xml');
+  const cover = pages.findIndex((names) => names.length > 0);
+  const uses = new Map<string, number>();
+  for (const name of pages.flat()) uses.set(name, (uses.get(name) ?? 0) + 1);
+
   for (let index = 0; index < pages.length; index++) {
-    for (const name of pages[index]) {
+    for (const [position, name] of pages[index].entries()) {
       if (seen.size >= MAX_IMAGES) return assets;
       if (seen.has(name) || !/\.(jpe?g|png)$/i.test(name)) continue;
       seen.add(name);
       const bytes = pkg.get(name)?.read();
-      const asset = bytes ? await toAsset(bytes, index + 1) : null;
+      const mayBeLogo =
+        (uses.get(name) ?? 0) > 1 ||
+        (index === cover && (isDeck || position === 0));
+      const asset = bytes ? await toAsset(bytes, index + 1, mayBeLogo) : null;
       if (asset) assets.push(asset);
     }
   }
