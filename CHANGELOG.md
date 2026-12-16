@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 16 December 2026
 
+- **Logos stay out of a deck's photos.** A `.pptx` or `.docx` brochure's logo
+  no longer joins the listing gallery: a picture that is mostly one flat
+  colour and is not a line drawing is left out.
 - **PowerPoint brochures open a listing.** A `.pptx` (or `.docx`) brochure
   forwarded to the ConvoReal WhatsApp number was read correctly and then
   refused by document storage, so the reply was "Failed to parse listing".

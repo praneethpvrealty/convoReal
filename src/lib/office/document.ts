@@ -12,6 +12,7 @@ const MAX_PAGES = 200;
 const MAX_IMAGES = 60;
 const MIN_PIXELS = 200 * 200;
 const MIN_JPEG_BYTES = 20000;
+const LOGO_FLAT_SHARE = 0.7;
 
 const OFFICE_MIME_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -106,6 +107,24 @@ function pageImages(pkg: Package): string[][] {
     });
 }
 
+async function looksLikeLogo(jpeg: Buffer): Promise<boolean> {
+  const pixels = await sharp(jpeg)
+    .resize(64, 64, { fit: 'fill' })
+    .removeAlpha()
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer();
+  const buckets = new Map<number, number>();
+  for (let i = 0; i + 2 < pixels.length; i += 3) {
+    const key =
+      ((pixels[i] >> 4) << 8) |
+      ((pixels[i + 1] >> 4) << 4) |
+      (pixels[i + 2] >> 4);
+    buckets.set(key, (buckets.get(key) ?? 0) + 1);
+  }
+  return Math.max(...buckets.values()) / (pixels.length / 3) >= LOGO_FLAT_SHARE;
+}
+
 async function toAsset(
   bytes: Buffer,
   page: number
@@ -121,13 +140,9 @@ async function toAsset(
           .jpeg({ quality: 82 })
           .toBuffer();
     if (jpeg.length < MIN_JPEG_BYTES) return null;
-    return {
-      buffer: jpeg,
-      page,
-      width,
-      height,
-      isLineArt: await looksLikeLineArt(jpeg),
-    };
+    const isLineArt = await looksLikeLineArt(jpeg);
+    if (!isLineArt && (await looksLikeLogo(jpeg))) return null;
+    return { buffer: jpeg, page, width, height, isLineArt };
   } catch {
     return null;
   }

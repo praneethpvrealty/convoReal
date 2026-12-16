@@ -51,6 +51,23 @@ async function photo(seed: number): Promise<Buffer> {
     .toBuffer();
 }
 
+async function brandMark(): Promise<Buffer> {
+  const pixels = Buffer.alloc(800 * 600 * 3, 255);
+  let state = 11;
+  for (let y = 150; y < 450; y++) {
+    for (let x = 250; x < 550; x++) {
+      state = (state * 1103515245 + 12345) & 0x7fffffff;
+      const i = (y * 800 + x) * 3;
+      pixels[i] = 200 + (state & 0x3f);
+      pixels[i + 1] = 100 + ((state >> 6) & 0x7f);
+      pixels[i + 2] = (state >> 13) & 0x3f;
+    }
+  }
+  return sharp(pixels, { raw: { width: 800, height: 600, channels: 3 } })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+
 async function plan(): Promise<Buffer> {
   const pixels = Buffer.alloc(600 * 400 * 3, 255);
   let state = 7;
@@ -88,7 +105,7 @@ async function deck(): Promise<Buffer> {
       ['slides/slide4.xml', 'slide']
     ),
     'ppt/slides/slide1.xml':
-      '<p:sld><p:cSld><a:blip r:embed="rId2"/><a:blip r:embed="rId3"/></p:cSld></p:sld>',
+      '<p:sld><p:cSld><a:blip r:embed="rId4"/><a:blip r:embed="rId2"/><a:blip r:embed="rId3"/></p:cSld></p:sld>',
     'ppt/slides/slide2.xml':
       '<p:sld><p:cSld><a:blip r:embed="rId2"/><a:blip r:embed="rId1"/></p:cSld></p:sld>',
     'ppt/slides/slide3.xml':
@@ -98,7 +115,8 @@ async function deck(): Promise<Buffer> {
     'ppt/slides/_rels/slide1.xml.rels': rels(
       ['../slideLayouts/slideLayout1.xml', 'slideLayout'],
       ['../media/logo.png', 'image'],
-      ['../media/lobby.jpg', 'image']
+      ['../media/lobby.jpg', 'image'],
+      ['../media/brand.jpg', 'image']
     ),
     'ppt/slides/_rels/slide2.xml.rels': rels(
       ['../media/plan.png', 'image'],
@@ -111,6 +129,7 @@ async function deck(): Promise<Buffer> {
       'image',
     ]),
     'ppt/media/logo.png': logo,
+    'ppt/media/brand.jpg': await brandMark(),
     'ppt/media/lobby.jpg': await photo(1),
     'ppt/media/office.jpeg': await photo(2),
     'ppt/media/plan.png': await plan(),
@@ -179,6 +198,25 @@ describe('extractOfficeImageAssets', () => {
       []
     );
     expect(await extractOfficeImageAssets(Buffer.alloc(0))).toEqual([]);
+  });
+});
+
+describe('logo filtering', () => {
+  it('[PRP-089] leaves a logo out of the gallery however large it is', async () => {
+    const mark = await brandMark();
+    expect(mark.length).toBeGreaterThan(20000);
+    const word = zip({
+      'word/document.xml':
+        '<w:document><a:blip r:embed="rId1"/><a:blip r:embed="rId2"/></w:document>',
+      'word/_rels/document.xml.rels': rels(
+        ['media/image1.jpeg', 'image'],
+        ['media/image2.jpeg', 'image']
+      ),
+      'word/media/image1.jpeg': mark,
+      'word/media/image2.jpeg': await photo(8),
+    });
+    const assets = await extractOfficeImageAssets(word);
+    expect(assets.map((a) => [a.width, a.height])).toEqual([[400, 300]]);
   });
 });
 
