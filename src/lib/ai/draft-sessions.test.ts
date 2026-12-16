@@ -7,6 +7,7 @@ import type {
 } from './gemini';
 import {
   CONTACT_CARD_BURST_WINDOW_MS,
+  DRAFT_CONFIRM_WINDOW_MS,
   DRAFT_MUTATION_MAX_ATTEMPTS,
   DRAFT_SESSION_TIMEOUT_MS,
   deleteContactDraftSession,
@@ -18,7 +19,10 @@ import {
   insertPropertyDraftSession,
   isContactCardBurst,
   CONTACT_CARD_SENT_SLACK_MS,
+  discardIdlePropertyDraft,
   isDraftSessionExpired,
+  isPropertyDraftDecision,
+  propertyDraftDisposition,
   isReplyToContactDraft,
   mutateContactDraft,
   mutatePropertyDraft,
@@ -89,6 +93,10 @@ function stubClient(respond: (call: Call) => Result) {
         },
         eq: (column: string, value: unknown) => {
           call.filters.push([column, value]);
+          return chain;
+        },
+        lt: (column: string, value: unknown) => {
+          call.filters.push([`${column}<`, value]);
           return chain;
         },
         single: () => finish('single'),
@@ -738,6 +746,62 @@ describe('isDraftSessionExpired', () => {
 
   it('uses a one-hour timeout', () => {
     expect(DRAFT_SESSION_TIMEOUT_MS).toBe(60 * 60 * 1000);
+  });
+});
+
+describe('[INB-061] a draft outlives its active hour for a decision', () => {
+  const updatedAt = '2026-12-16T10:56:15.000Z';
+  const base = new Date(updatedAt).getTime();
+  const row = { updated_at: updatedAt };
+  const HOUR = DRAFT_SESSION_TIMEOUT_MS;
+
+  it('keeps the confirm window at 24 hours', () => {
+    expect(DRAFT_CONFIRM_WINDOW_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it('uses the draft for any message inside the hour', () => {
+    expect(propertyDraftDisposition(row, base + HOUR, false)).toBe('use');
+  });
+
+  it('sets the draft aside, undeleted, for an unrelated message after the hour', () => {
+    expect(propertyDraftDisposition(row, base + HOUR + 1, false)).toBe(
+      'set_aside'
+    );
+  });
+
+  it('takes a Confirm tapped four hours after the card', () => {
+    expect(propertyDraftDisposition(row, base + 4 * HOUR, true)).toBe('use');
+  });
+
+  it('still takes a decision at exactly 24 hours and discards after', () => {
+    expect(
+      propertyDraftDisposition(row, base + DRAFT_CONFIRM_WINDOW_MS, true)
+    ).toBe('use');
+    expect(
+      propertyDraftDisposition(row, base + DRAFT_CONFIRM_WINDOW_MS + 1, true)
+    ).toBe('discard');
+    expect(
+      propertyDraftDisposition(row, base + DRAFT_CONFIRM_WINDOW_MS + 1, false)
+    ).toBe('discard');
+  });
+
+  it('counts only the card buttons as a decision', () => {
+    expect(isPropertyDraftDecision('confirm_property')).toBe(true);
+    expect(isPropertyDraftDecision('cancel_property')).toBe(true);
+    expect(isPropertyDraftDecision('confirm_contact')).toBe(false);
+    expect(isPropertyDraftDecision(null)).toBe(false);
+  });
+
+  it("removes only the sender's draft that has been idle past the hour", async () => {
+    const { client, calls } = stubClient(() => ok(null));
+    await discardIdlePropertyDraft(client, 'contact-1', base + 4 * HOUR);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].table).toBe('property_draft_sessions');
+    expect(calls[0].op).toBe('delete');
+    expect(calls[0].filters).toEqual([
+      ['contact_id', 'contact-1'],
+      ['updated_at<', new Date(base + 3 * HOUR).toISOString()],
+    ]);
   });
 });
 

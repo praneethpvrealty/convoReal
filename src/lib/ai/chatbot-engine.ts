@@ -187,8 +187,11 @@ import {
   insertContactDraftSession,
   mutateContactDraft,
   insertPropertyDraftSession,
+  discardIdlePropertyDraft,
   isContactCardBurst,
   isDraftSessionExpired,
+  isPropertyDraftDecision,
+  propertyDraftDisposition,
   isReplyToContactDraft,
   mutatePropertyDraft,
   overwriteContactDraftSession,
@@ -1503,17 +1506,48 @@ export async function processOwnerChatbotMessage(
     }
   }
 
-  // 1.5. Session Expiry Timeout (an hour of inactivity)
+  // 1.5. Session Expiry Timeout. After an hour of inactivity the next
+  // message is new business, but the draft is kept for a day so a
+  // Confirm or Cancel aimed at it still lands.
   const now = Date.now();
+  const tappedButtonId =
+    message.type === 'interactive'
+      ? (message.interactive?.button_reply?.id ??
+        message.interactive?.list_reply?.id)
+      : null;
+  const tappedDraftDecision = isPropertyDraftDecision(tappedButtonId);
 
   if (propSession) {
-    if (isDraftSessionExpired(propSession, now)) {
+    const disposition = propertyDraftDisposition(
+      propSession,
+      now,
+      tappedDraftDecision
+    );
+    if (disposition === 'discard') {
       console.log(
         `[chatbot-engine] Expiring inactive property draft session ${propSession.id}`
       );
       await deletePropertyDraftSession(supabaseAdmin(), propSession.id);
       propSession = null;
+    } else if (disposition === 'set_aside') {
+      propSession = null;
     }
+  }
+
+  // A Confirm or Cancel tapped on a card whose draft is gone used to be
+  // met with silence. A tap that waited behind another message is the
+  // second half of a double tap, which the first already answered.
+  if (!propSession && !propSessionErr && tappedDraftDecision && !waited) {
+    const reply =
+      '⌛ *That listing draft is no longer open.* It was already confirmed or cancelled, or it passed the 24 hours a draft is kept. If it still needs listing, forward it again and I will draft it afresh.';
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to: contactRecord.phone,
+      text: reply,
+    });
+    await saveBotMessage(conversation.id, reply, sendRes.messageId);
+    return true;
   }
 
   if (contactSession) {
@@ -4451,6 +4485,12 @@ export async function processOwnerChatbotMessage(
         const { isValid } = validateDraft(parsedDraft);
         const initialStatus = isValid ? 'awaiting_confirmation' : 'collecting';
 
+        // A draft set aside after its hour gives way to the new listing.
+        await discardIdlePropertyDraft(
+          supabaseAdmin(),
+          contactRecord.id,
+          Date.now()
+        );
         // Insert new active session
         const { data: insertedData, error: insertErr } =
           await insertPropertyDraftSession(supabaseAdmin(), {
@@ -5040,8 +5080,20 @@ export async function processExternalListingMessage(
   const propSession = propSessionData;
   if (!propSession) return false;
 
-  // Session Expiry Timeout (an hour of inactivity) — mirrors the owner flow.
-  if (isDraftSessionExpired(propSession, Date.now())) {
+  // Session Expiry Timeout — mirrors the owner flow: idle for an hour,
+  // the draft still takes a Confirm or Cancel for a day.
+  if (
+    propertyDraftDisposition(
+      propSession,
+      Date.now(),
+      isPropertyDraftDecision(
+        message.type === 'interactive'
+          ? (message.interactive?.button_reply?.id ??
+              message.interactive?.list_reply?.id)
+          : null
+      )
+    ) !== 'use'
+  ) {
     console.log(
       `[chatbot-engine] Expiring inactive external listing session ${propSession.id}`
     );

@@ -18,6 +18,11 @@ type DB = TypedSupabaseClient;
 // before the draft is discarded.
 export const DRAFT_SESSION_TIMEOUT_MS = 60 * 60 * 1000;
 
+// Past that hour the next message is new business, but the card is
+// often answered much later. The draft is kept this long for a Confirm
+// or Cancel aimed at it; a new listing from the same sender replaces it.
+export const DRAFT_CONFIRM_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 export const DRAFT_MUTATION_MAX_ATTEMPTS = 5;
 
 // Cards forwarded back to back are one batch. A card that had to wait
@@ -302,6 +307,37 @@ export function isDraftSessionExpired(
   now: number
 ): boolean {
   return now - new Date(row.updated_at).getTime() > DRAFT_SESSION_TIMEOUT_MS;
+}
+
+export type IdleDraftDisposition = 'use' | 'set_aside' | 'discard';
+
+export function isPropertyDraftDecision(
+  buttonId: string | null | undefined
+): boolean {
+  return buttonId === 'confirm_property' || buttonId === 'cancel_property';
+}
+
+export function propertyDraftDisposition(
+  row: Pick<PropertyDraftSessionRow, 'updated_at'>,
+  now: number,
+  decides: boolean
+): IdleDraftDisposition {
+  const idle = now - new Date(row.updated_at).getTime();
+  if (idle <= DRAFT_SESSION_TIMEOUT_MS) return 'use';
+  if (idle > DRAFT_CONFIRM_WINDOW_MS) return 'discard';
+  return decides ? 'use' : 'set_aside';
+}
+
+export async function discardIdlePropertyDraft(
+  db: DB,
+  contactId: string,
+  now: number
+): Promise<void> {
+  await db
+    .from('property_draft_sessions')
+    .delete()
+    .eq('contact_id', contactId)
+    .lt('updated_at', new Date(now - DRAFT_SESSION_TIMEOUT_MS).toISOString());
 }
 
 export function isContactCardBurst(

@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 16 December 2026
 
+- **A draft card can be confirmed for a day.** A WhatsApp property draft
+  still treats the next message as its own for one hour only, but Confirm or
+  Cancel on its card now works for 24 hours. A tap after that is told the
+  draft is no longer open instead of getting no reply, and a new listing sent
+  after the hour replaces the idle draft.
 - **Logos stay out of a deck's photos.** A `.pptx` or `.docx` brochure's logo
   no longer joins the listing gallery: a picture that is mostly one flat
   colour, is not a line drawing, and sits on the cover or repeats through the

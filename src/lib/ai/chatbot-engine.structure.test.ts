@@ -587,3 +587,48 @@ describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
     );
   });
 });
+
+describe('[INB-061] a late decision on a draft card is never met with silence', () => {
+  const expiry = source.indexOf('// 1.5. Session Expiry Timeout');
+  const activeFlow = source.indexOf("buttonId === 'cancel_property'");
+
+  it('sets an idle owner draft aside without deleting it', () => {
+    const block = source.slice(expiry, activeFlow);
+    const setAside = block.indexOf("disposition === 'set_aside'");
+    expect(setAside).toBeGreaterThan(-1);
+    expect(block.slice(setAside, block.indexOf('}', setAside))).not.toContain(
+      'deletePropertyDraftSession'
+    );
+  });
+
+  it('answers a Confirm or Cancel tap that finds no draft before the active flow', () => {
+    const notice = source.indexOf(
+      'if (!propSession && !propSessionErr && tappedDraftDecision && !waited)'
+    );
+    expect(notice).toBeGreaterThan(expiry);
+    expect(notice).toBeLessThan(activeFlow);
+    expect(source.slice(notice, activeFlow)).toContain(
+      'That listing draft is no longer open'
+    );
+  });
+
+  it('clears the idle draft before a new listing opens its session', () => {
+    const discard = source.indexOf('await discardIdlePropertyDraft(');
+    const insert = source.indexOf('await insertPropertyDraftSession(');
+    expect(discard).toBeGreaterThan(-1);
+    expect(discard).toBeLessThan(insert);
+    expect(source.slice(discard, insert)).not.toContain('return');
+  });
+
+  it('lets the external flow take a late card decision too', () => {
+    const external = source.indexOf(
+      'Expiring inactive external listing session'
+    );
+    expect(
+      source.slice(
+        source.lastIndexOf('propertyDraftDisposition(', external),
+        external
+      )
+    ).toContain('isPropertyDraftDecision(');
+  });
+});
