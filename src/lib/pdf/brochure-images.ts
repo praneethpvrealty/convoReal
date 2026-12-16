@@ -1,4 +1,5 @@
-import { extractPdfImageAssets } from './image-extractor';
+import { extractPdfImageAssets, type PdfImageAsset } from './image-extractor';
+import { extractOfficeImageAssets } from '@/lib/office/document';
 import {
   uploadPropertyImage,
   uploadPropertyDocument,
@@ -71,7 +72,26 @@ export async function uploadBrochureImages(
   accountId: string,
   pdfBuffer: Buffer
 ): Promise<BrochureImages> {
-  const assets = await extractPdfImageAssets(pdfBuffer).catch(() => []);
+  return storeBrochureAssets(
+    accountId,
+    await extractPdfImageAssets(pdfBuffer).catch(() => [])
+  );
+}
+
+export async function uploadOfficeImages(
+  accountId: string,
+  buffer: Buffer
+): Promise<BrochureImages> {
+  return storeBrochureAssets(
+    accountId,
+    await extractOfficeImageAssets(buffer).catch(() => [])
+  );
+}
+
+async function storeBrochureAssets(
+  accountId: string,
+  assets: PdfImageAsset[]
+): Promise<BrochureImages> {
   if (assets.length === 0) return { photos: [], planCandidates: [] };
 
   const plans = assets.filter((a) => a.isLineArt).slice(0, MAX_PLANS);

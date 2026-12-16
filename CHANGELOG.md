@@ -17,6 +17,16 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 16 December 2026
+
+- **PowerPoint brochures open a listing.** A `.pptx` (or `.docx`) brochure
+  forwarded to the ConvoReal WhatsApp number was read correctly and then
+  refused by document storage, so the reply was "Failed to parse listing".
+  Storage now takes PowerPoint files, and the pictures on the slides join the
+  draft the way a PDF brochure's do: photographs in the gallery, line drawings
+  as floor plans. **Migration required:**
+  `20261216072330_property_documents_allow_powerpoint.sql`.
+
 #### 12 December 2026
 
 - **A contact's journey, on the contact.** A contact's record on mobile now
