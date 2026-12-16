@@ -60,8 +60,10 @@ import {
 import { autoSyncPropertyCatalogIfNeeded } from '@/lib/whatsapp/catalog-sync-helper';
 import {
   uploadBrochureImages,
+  uploadOfficeImages,
   storeBrochureDocument,
 } from '@/lib/pdf/brochure-images';
+import { isOfficeDocument } from '@/lib/office/document';
 import { DOCUMENT_SIZE_LIMIT } from '@/lib/inventory/documents';
 import {
   pinBrochurePlans,
@@ -3083,7 +3085,9 @@ export async function processOwnerChatbotMessage(
         const brochure =
           mimeType === 'application/pdf' && !isKhata
             ? await uploadBrochureImages(accountId, buffer!)
-            : { photos: [], planCandidates: [] };
+            : isOfficeDocument(mimeType, filename) && !isKhata
+              ? await uploadOfficeImages(accountId, buffer!)
+              : { photos: [], planCandidates: [] };
         const khata = isKhata
           ? await readForwardedEKhata(accountId, buffer!, mimeType!)
           : null;
@@ -4340,17 +4344,24 @@ export async function processOwnerChatbotMessage(
             parsedDraft.images = [];
             parsedDraft.documents = stored.url ? [stored.url] : [];
             droppedBrochureBytes = stored.droppedBytes;
-          } else if (mediaMimeType === 'application/pdf') {
+          } else if (
+            mediaMimeType === 'application/pdf' ||
+            isOfficeDocument(mediaMimeType, message.document?.filename)
+          ) {
+            const isPdf = mediaMimeType === 'application/pdf';
             const filename =
-              message.document?.filename || `doc-${Date.now()}.pdf`;
-            // Parallel parse text details, extract images, and upload the PDF document itself
+              message.document?.filename ||
+              `doc-${Date.now()}${isPdf ? '.pdf' : ''}`;
+            // Parallel parse text details, extract images, and upload the document itself
             const [parsed, brochure, stored] = await Promise.all([
               parseListingFromImageOrText(
                 contentText || '',
                 mediaBuffer,
                 mediaMimeType
               ),
-              uploadBrochureImages(accountId, mediaBuffer),
+              isPdf
+                ? uploadBrochureImages(accountId, mediaBuffer)
+                : uploadOfficeImages(accountId, mediaBuffer),
               storeBrochureDocument(
                 accountId,
                 mediaBuffer,
@@ -4382,7 +4393,7 @@ export async function processOwnerChatbotMessage(
               parsedDraft.images = uploadedImages;
             }
             console.log(
-              `[chatbot-engine] PDF gave ${brochure.photos.length} photo(s) and ${brochure.planCandidates.length} plan drawing(s) across ${plans.length} floor(s).`
+              `[chatbot-engine] Document gave ${brochure.photos.length} photo(s) and ${brochure.planCandidates.length} plan drawing(s) across ${plans.length} floor(s).`
             );
           } else {
             // Other document types fallback

@@ -167,7 +167,7 @@ async function toJpeg(
 
 /** A floor plan is overwhelmingly white with dark linework, and carries
  *  almost no colour. A room photograph does neither. */
-async function looksLikeLineArt(jpeg: Buffer): Promise<boolean> {
+export async function looksLikeLineArt(jpeg: Buffer): Promise<boolean> {
   try {
     const { channels, isOpaque } = await sharp(jpeg).stats();
     if (!channels.length) return false;
