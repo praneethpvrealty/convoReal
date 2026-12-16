@@ -81,24 +81,29 @@ function slideNames(pkg: Package): string[] {
     .sort((a, b) => numbered(a) - numbered(b));
 }
 
-function pageImages(pkg: Package): string[][] {
-  if (pkg.has('word/document.xml')) {
-    return [
-      [...pkg.keys()].filter((name) => name.startsWith('word/media/')).sort(),
-    ];
-  }
+function embeddedImages(pkg: Package, partName: string, xml: string): string[] {
+  const targets = new Map(
+    relationships(pkg, partName)
+      .filter((r) => r.type.endsWith('/image'))
+      .map((r) => [r.id, r.target])
+  );
+  return [...xml.matchAll(/\br:embed="([^"]+)"/g)]
+    .map((m) => targets.get(m[1]))
+    .filter((name): name is string => !!name);
+}
 
-  const pages: string[][] = [];
-  for (const name of slideNames(pkg).slice(0, MAX_PAGES)) {
-    const xml = readXml(pkg, name);
-    if (!xml || /<p:sld\b[^>]*\bshow="0"/.test(xml)) continue;
-    pages.push(
-      relationships(pkg, name)
-        .filter((r) => r.type.endsWith('/image'))
-        .map((r) => r.target)
-    );
-  }
-  return pages;
+function pageImages(pkg: Package): string[][] {
+  const body = readXml(pkg, 'word/document.xml');
+  if (body) return [embeddedImages(pkg, 'word/document.xml', body)];
+
+  return slideNames(pkg)
+    .slice(0, MAX_PAGES)
+    .map((name) => {
+      const xml = readXml(pkg, name);
+      return !xml || /<p:sld\b[^>]*\bshow="0"/.test(xml)
+        ? []
+        : embeddedImages(pkg, name, xml);
+    });
 }
 
 async function toAsset(

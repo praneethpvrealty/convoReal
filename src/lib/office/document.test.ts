@@ -80,17 +80,21 @@ async function deck(): Promise<Buffer> {
     .toBuffer();
   return zip({
     'ppt/presentation.xml':
-      '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId3"/><p:sldId id="258" r:id="rId2"/><p:sldId id="259" r:id="rId4"/></p:sldIdLst></p:presentation>',
+      '<p:presentation><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="259" r:id="rId4"/><p:sldId id="257" r:id="rId3"/><p:sldId id="258" r:id="rId2"/></p:sldIdLst></p:presentation>',
     'ppt/_rels/presentation.xml.rels': rels(
       ['slides/slide1.xml', 'slide'],
       ['slides/slide2.xml', 'slide'],
       ['slides/slide3.xml', 'slide'],
       ['slides/slide4.xml', 'slide']
     ),
-    'ppt/slides/slide1.xml': '<p:sld><p:cSld/></p:sld>',
-    'ppt/slides/slide2.xml': '<p:sld><p:cSld/></p:sld>',
-    'ppt/slides/slide3.xml': '<p:sld><p:cSld/></p:sld>',
-    'ppt/slides/slide4.xml': '<p:sld show="0"><p:cSld/></p:sld>',
+    'ppt/slides/slide1.xml':
+      '<p:sld><p:cSld><a:blip r:embed="rId2"/><a:blip r:embed="rId3"/></p:cSld></p:sld>',
+    'ppt/slides/slide2.xml':
+      '<p:sld><p:cSld><a:blip r:embed="rId2"/><a:blip r:embed="rId1"/></p:cSld></p:sld>',
+    'ppt/slides/slide3.xml':
+      '<p:sld><p:cSld><a:blip r:embed="rId1"/></p:cSld></p:sld>',
+    'ppt/slides/slide4.xml':
+      '<p:sld show="0"><p:cSld><a:blip r:embed="rId1"/></p:cSld></p:sld>',
     'ppt/slides/_rels/slide1.xml.rels': rels(
       ['../slideLayouts/slideLayout1.xml', 'slideLayout'],
       ['../media/logo.png', 'image'],
@@ -135,9 +139,9 @@ describe('isOfficeDocument', () => {
 });
 
 describe('extractOfficeImageAssets', () => {
-  it('[PRP-089] returns a deck’s pictures in slide order, each once, with its slide number', async () => {
+  it('[PRP-089] returns a deck’s pictures in slide order, each once, numbered by slide with hidden slides counted', async () => {
     const assets = await extractOfficeImageAssets(await deck());
-    expect(assets.map((a) => a.page)).toEqual([1, 2, 3]);
+    expect(assets.map((a) => a.page)).toEqual([1, 3, 4]);
     expect(assets.map((a) => [a.width, a.height])).toEqual([
       [400, 300],
       [400, 300],
@@ -154,15 +158,23 @@ describe('extractOfficeImageAssets', () => {
     expect(assets.map((a) => a.isLineArt)).toEqual([false, false, true]);
   });
 
-  it('[PRP-089] reads a Word file’s pictures and survives a file that is not a document', async () => {
+  it('[PRP-089] reads a Word file’s pictures in document order and survives a file that is not a document', async () => {
     const word = zip({
-      'word/document.xml': '<w:document/>',
-      'word/media/image1.jpeg': await photo(5),
-      'word/media/image2.emf': Buffer.alloc(40000),
+      'word/document.xml':
+        '<w:document><a:blip r:embed="rId2"/><a:blip r:embed="rId3"/><a:blip r:embed="rId1"/></w:document>',
+      'word/_rels/document.xml.rels': rels(
+        ['media/image10.png', 'image'],
+        ['media/image2.jpeg', 'image'],
+        ['media/image3.emf', 'image']
+      ),
+      'word/media/image10.png': await plan(),
+      'word/media/image2.jpeg': await photo(5),
+      'word/media/image3.emf': Buffer.alloc(40000),
+      'word/media/unused.jpeg': await photo(6),
     });
-    expect((await extractOfficeImageAssets(word)).map((a) => a.page)).toEqual([
-      1,
-    ]);
+    const assets = await extractOfficeImageAssets(word);
+    expect(assets.map((a) => a.isLineArt)).toEqual([false, true]);
+    expect(assets.map((a) => a.page)).toEqual([1, 1]);
     expect(await extractOfficeImageAssets(Buffer.from('not a zip'))).toEqual(
       []
     );
