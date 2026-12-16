@@ -311,18 +311,10 @@ export function isDraftSessionExpired(
 
 export type IdleDraftDisposition = 'use' | 'set_aside' | 'discard';
 
-export function isPropertyDraftDecision(input: {
-  buttonId: string | null | undefined;
-  text: string | null | undefined;
-  isQuoteReply: boolean;
-}): boolean {
-  if (
-    input.buttonId === 'confirm_property' ||
-    input.buttonId === 'cancel_property'
-  )
-    return true;
-  const text = (input.text || '').trim().toLowerCase();
-  return input.isQuoteReply && (text === 'confirm' || text === 'cancel');
+export function isPropertyDraftDecision(
+  buttonId: string | null | undefined
+): boolean {
+  return buttonId === 'confirm_property' || buttonId === 'cancel_property';
 }
 
 export function propertyDraftDisposition(

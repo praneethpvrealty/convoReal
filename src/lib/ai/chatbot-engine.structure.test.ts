@@ -603,7 +603,7 @@ describe('[INB-061] a late decision on a draft card is never met with silence', 
 
   it('answers a Confirm or Cancel tap that finds no draft before the active flow', () => {
     const notice = source.indexOf(
-      'if (!propSession && tappedDraftDecision && !waited)'
+      'if (!propSession && !propSessionErr && tappedDraftDecision && !waited)'
     );
     expect(notice).toBeGreaterThan(expiry);
     expect(notice).toBeLessThan(activeFlow);

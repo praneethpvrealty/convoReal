@@ -785,43 +785,11 @@ describe('[INB-061] a draft outlives its active hour for a decision', () => {
     ).toBe('discard');
   });
 
-  it('counts the card buttons as a decision', () => {
-    for (const buttonId of ['confirm_property', 'cancel_property']) {
-      expect(
-        isPropertyDraftDecision({ buttonId, text: null, isQuoteReply: false })
-      ).toBe(true);
-    }
-    expect(
-      isPropertyDraftDecision({
-        buttonId: 'confirm_contact',
-        text: null,
-        isQuoteReply: false,
-      })
-    ).toBe(false);
-  });
-
-  it('counts a typed confirm or cancel only as a quote-reply', () => {
-    expect(
-      isPropertyDraftDecision({
-        buttonId: null,
-        text: ' Confirm ',
-        isQuoteReply: true,
-      })
-    ).toBe(true);
-    expect(
-      isPropertyDraftDecision({
-        buttonId: null,
-        text: 'cancel',
-        isQuoteReply: false,
-      })
-    ).toBe(false);
-    expect(
-      isPropertyDraftDecision({
-        buttonId: null,
-        text: 'price is 2 cr',
-        isQuoteReply: true,
-      })
-    ).toBe(false);
+  it('counts only the card buttons as a decision', () => {
+    expect(isPropertyDraftDecision('confirm_property')).toBe(true);
+    expect(isPropertyDraftDecision('cancel_property')).toBe(true);
+    expect(isPropertyDraftDecision('confirm_contact')).toBe(false);
+    expect(isPropertyDraftDecision(null)).toBe(false);
   });
 
   it("removes only the sender's draft that has been idle past the hour", async () => {

@@ -1515,19 +1515,13 @@ export async function processOwnerChatbotMessage(
       ? (message.interactive?.button_reply?.id ??
         message.interactive?.list_reply?.id)
       : null;
-  const tappedDraftDecision =
-    tappedButtonId === 'confirm_property' ||
-    tappedButtonId === 'cancel_property';
+  const tappedDraftDecision = isPropertyDraftDecision(tappedButtonId);
 
   if (propSession) {
     const disposition = propertyDraftDisposition(
       propSession,
       now,
-      isPropertyDraftDecision({
-        buttonId: tappedButtonId,
-        text: contactSession ? null : cleanedText,
-        isQuoteReply: Boolean(message.context?.id),
-      })
+      tappedDraftDecision
     );
     if (disposition === 'discard') {
       console.log(
@@ -1543,9 +1537,9 @@ export async function processOwnerChatbotMessage(
   // A Confirm or Cancel tapped on a card whose draft is gone used to be
   // met with silence. A tap that waited behind another message is the
   // second half of a double tap, which the first already answered.
-  if (!propSession && tappedDraftDecision && !waited) {
+  if (!propSession && !propSessionErr && tappedDraftDecision && !waited) {
     const reply =
-      '⌛ *That listing draft is no longer open.* Drafts are kept for 24 hours. Forward the listing again and I will draft it afresh.';
+      '⌛ *That listing draft is no longer open.* It was already confirmed or cancelled, or it passed the 24 hours a draft is kept. If it still needs listing, forward it again and I will draft it afresh.';
     const sendRes = await sendTextMessage({
       phoneNumberId,
       accessToken,
@@ -5092,15 +5086,12 @@ export async function processExternalListingMessage(
     propertyDraftDisposition(
       propSession,
       Date.now(),
-      isPropertyDraftDecision({
-        buttonId:
-          message.type === 'interactive'
-            ? (message.interactive?.button_reply?.id ??
+      isPropertyDraftDecision(
+        message.type === 'interactive'
+          ? (message.interactive?.button_reply?.id ??
               message.interactive?.list_reply?.id)
-            : null,
-        text: null,
-        isQuoteReply: false,
-      })
+          : null
+      )
     ) !== 'use'
   ) {
     console.log(
