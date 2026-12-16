@@ -1144,6 +1144,21 @@
             }
           ],
           "guards": ["src/lib/ai/draft-photo-uploads.ts"]
+        },
+        {
+          "id": "INB-061",
+          "rule": "A WhatsApp property draft has two clocks. For one hour after its last change the sender's next message belongs to it: photos are attached and text is read as an edit. After that hour an unrelated message is treated as new business and leaves the draft untouched, while a Confirm or Cancel tapped on the draft card, or typed as a quote-reply by the owner, still acts on it until 24 hours after its last change. A Confirm or Cancel tapped when no draft is open is answered with a note that the draft is no longer open and to forward the listing again, never with silence. A new listing sent after the hour replaces the idle draft, since a sender holds one draft at a time.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-sessions.test.ts",
+              "case": "[INB-061]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-061]"
+            }
+          ],
+          "guards": ["src/lib/ai/draft-sessions.ts"]
         }
       ]
     },
