@@ -3910,6 +3910,32 @@
           ]
         },
         {
+          "id": "PRP-090",
+          "rule": "Inventory can be narrowed to listings with no owner or agent contact linked, on web (a No owner/agent contact pill beside the listing-party pills) and mobile (the Filters sheet). The filter is no_owner_contact=true on GET /api/properties and means properties.owner_contact_id is null, the field the property form's owner or agent picker writes; it never reads listing_source, so a listing that defaulted to Direct with nobody linked is found and a Direct or Agent referred listing with a contact is not. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, is named in the filtered empty state, is cleared by Clear filters, and changes no listing or contact.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/route.no-owner-contact.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/inventory-content.test.tsx",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/lib/inventory/list-scope.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "mobile/lib/property-filters.test.ts",
+              "case": "[PRP-090]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/route.ts",
+            "mobile/lib/property-filters.ts"
+          ]
+        },
+        {
           "id": "PRP-075",
           "rule": "The mobile app lists the account's projects on a Projects screen, opened from the Properties header and the More menu: each card shows the name, where it is, the builder, the price and rate headline, the BHK range and \"N of M units sold\" with a bar at the sold share, all through the same src/lib/inventory/project-pricing.ts rules as the web Projects tab, and can be searched by name, builder, locality or city. A card opens the project's units in tower, floor and unit order, sold ones included, each labelled by tower and unit number with its price, rate, BHK and status, and a unit opens its listing. Creating and editing a project and attaching units stay on web.",
           "tests": [

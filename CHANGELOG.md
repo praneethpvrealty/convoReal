@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 17 December 2026
 
+- **Find listings with nobody linked.** Inventory has a "No owner/agent
+  contact" filter on web and in the mobile Filters sheet. It lists every
+  listing whose owner or agent contact is empty, including one marked Direct
+  by default, and works together with search and the other filters.
 - **The bot answers what it missed while paused.** When the bot comes back
   on in a WhatsApp chat, because an agent switched it on or the four-hour
   pause after an agent's reply ran out, it answers the customer's messages

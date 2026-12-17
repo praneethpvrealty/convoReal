@@ -743,6 +743,46 @@ describe('inventory source pills and empty state', () => {
   });
 });
 
+describe('inventory no owner or agent contact filter', () => {
+  it('[PRP-090] sends no_owner_contact alongside the party pill and search, and toggles off', async () => {
+    const fetchMock = mockPropertiesFetch(vi.fn());
+    vi.stubGlobal('fetch', fetchMock);
+    renderInventory();
+    const lastParams = () =>
+      new URLSearchParams(propertiesCalls(fetchMock).at(-1)!.split('?')[1]);
+
+    const pill = (
+      await screen.findAllByRole('button', { name: 'No owner/agent contact' })
+    )[0];
+    expect(pill.getAttribute('aria-pressed')).toBe('false');
+    await waitFor(() => {
+      expect(propertiesCalls(fetchMock).length).toBeGreaterThan(0);
+    });
+    expect(lastParams().get('no_owner_contact')).toBeNull();
+
+    fireEvent.click(pill);
+    await waitFor(() => {
+      expect(lastParams().get('no_owner_contact')).toBe('true');
+    });
+    expect(lastParams().get('listing_source')).toBeNull();
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /^Direct( \(\d+\))?$/ })[0]
+    );
+    await waitFor(() => {
+      expect(lastParams().get('listing_source')).toBe('owner');
+    });
+    expect(lastParams().get('no_owner_contact')).toBe('true');
+
+    fireEvent.click(pill);
+    await waitFor(() => {
+      expect(lastParams().get('no_owner_contact')).toBeNull();
+    });
+    expect(lastParams().get('listing_source')).toBe('owner');
+  });
+});
+
 describe('inventory needs attention tile', () => {
   const pillTexts = () =>
     screen
