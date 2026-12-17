@@ -692,7 +692,7 @@
         },
         {
           "id": "INB-037",
-          "rule": "A buyer's question about a listing is answered from the field the question names, never from an unrelated one: on a sale or JV listing, rent questions are answered from the recorded rental income (with the yield), told that a vacant plot or non-agricultural land parcel with no recorded income earns no rent, or escalated, lease-tenure questions are escalated, a maintenance question is answered from the listing's maintenance or escalated, a deposit or advance question on a sale listing always escalates, and only a price, cost or rate question quotes the asking price; a plot or site measurement is answered from the dimensions or escalated, never with the listing type; the age of a building is answered from its year built or escalated; and a question about how the rent is paid (bank account, cheque, cash, payment terms) is never given a canned reply. Every bot reply about one live listing carries the listing's attributed showcase link until a team or bot message in the thread already holds one.",
+          "rule": "A buyer's question about a listing is answered from the field the question names, never from an unrelated one: on a sale or JV listing, rent questions are answered from the recorded rental income (with the yield), told that a plot for sale with no recorded income or yield is vacant and earns no rent only when the question names rental income (never for a lease-term question, a land parcel or a question about renting the plot out), or escalated, lease-tenure questions are escalated, a maintenance question is answered from the listing's maintenance or escalated, a deposit or advance question on a sale listing always escalates, and only a price, cost or rate question quotes the asking price; a plot or site measurement is answered from the dimensions or escalated, never with the listing type; the age of a building is answered from its year built or escalated; and a question about how the rent is paid (bank account, cheque, cash, payment terms) is never given a canned reply. Every bot reply about one live listing carries the listing's attributed showcase link until a team or bot message in the thread already holds one.",
           "tests": [
             {
               "file": "src/lib/showcase/property-qa.test.ts",
@@ -3907,6 +3907,46 @@
           ],
           "guards": [
             "supabase/migrations/20261128043149_inventory_overview.sql"
+          ]
+        },
+        {
+          "id": "PRP-090",
+          "rule": "Inventory can be narrowed to listings with no owner or agent contact linked, on web (a No owner/agent contact pill beside the listing-party pills) and mobile (the Filters sheet). The filter is no_owner_contact=true on GET /api/properties and means properties.owner_contact_id is null, the field the property form's owner or agent picker writes; it never reads listing_source, so a listing that defaulted to Direct with nobody linked is found and a Direct or Agent referred listing with a contact is not. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, is named in the filtered empty state, is cleared by Clear filters, and changes no listing or contact.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/route.no-owner-contact.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/inventory-content.test.tsx",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/lib/inventory/list-scope.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "mobile/lib/property-filters.test.ts",
+              "case": "[PRP-090]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/route.ts",
+            "mobile/lib/property-filters.ts"
+          ]
+        },
+        {
+          "id": "PRP-091",
+          "rule": "The Share with a listing's audience picker lists every listing with an engaged audience (enquiries or identified showcase views), newest engagement first, not just the most recent few: GET /api/properties/audiences and the web picker both read up to AUDIENCE_LISTINGS_LIMIT (1000) rows by default, so searching by title or code on web or mobile finds a listing whose last engagement is weeks old. An explicit smaller limit is honoured and a larger one is capped.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/audiences/route.test.ts",
+              "case": "[PRP-091]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/audiences/route.ts",
+            "src/lib/inventory/listing-audience.ts"
           ]
         },
         {
@@ -8738,6 +8778,89 @@
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[MCP-003]"
             }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "owner-buyer-activity",
+      "name": "Owner buyer activity — how a directly listed property is being worked, shown to its owner in Portfolio without any conversation",
+      "surfaces": ["web", "mobile"],
+      "invariants": [
+        {
+          "id": "OBA-001",
+          "rule": "GET /api/den/properties/[id]/activity answers only for a listing whose owner contact is one of the caller's active links and that is not agent-referred (loadOwnedProperty); any other id answers 404 and reads no activity. The activity is read for that listing in its own managing account only.",
+          "tests": [
+            {
+              "file": "src/lib/den/activity.test.ts",
+              "case": "[OBA-001]"
+            }
+          ]
+        },
+        {
+          "id": "OBA-002",
+          "rule": "A buyer reaches the owner only as a masked name (first letter, then ••• and the last letter of the first name) and the last three digits of their phone, with a row key that is not their contact id. The masking happens on the server in src/lib/den/activity-view.ts before the response; a full name, phone or contact id never leaves the route.",
+          "tests": [
+            {
+              "file": "src/lib/den/activity-view.test.ts",
+              "case": "[OBA-002]"
+            },
+            {
+              "file": "src/lib/den/activity.test.ts",
+              "case": "[OBA-001]"
+            }
+          ]
+        },
+        {
+          "id": "OBA-003",
+          "rule": "No message, conversation, note or call-log content is shown. Why a buyer passed is shown only as one of the fixed categories in FEEDBACK_LABELS (price, location, legal or documents, property didn't suit, chose another property, stopped responding, other), never the agent's drop-reason text.",
+          "tests": [
+            {
+              "file": "src/lib/den/activity-view.test.ts",
+              "case": "[OBA-003]"
+            },
+            {
+              "file": "src/lib/den/activity-view.test.ts",
+              "case": "[OBA-002]"
+            }
+          ]
+        },
+        {
+          "id": "OBA-004",
+          "rule": "Each buyer is placed at the furthest milestone they reached — listing sent, viewed, interested (enquired, shortlisted, liked or marked interested), visit scheduled, visited (a completed site visit or meeting), or not proceeding (a dropped journey item) — and the totals count buyers reached, viewed, interested, visits done and upcoming, minutes viewed and views from visitors with no number. The totals and reasons count every buyer: the server pages through the activity function 1,000 rows at a time in a stable order, up to 5,000 buyers, and when more were reached both surfaces say how many the figures cover. Visits done counts each completed site visit or meeting on the listing once, however many buyers attended, and only one with a buyer participant: the owner, contacts classified Agent and merged contacts do not count, as in the buyer rows. Only the list is cut to the 200 most recent, and a longer list is flagged as truncated. Web (the Buyer activity card on the Portfolio property page) and mobile (the Buyer activity screen opened from a property on the Portfolio home) render the same response.",
+          "tests": [
+            {
+              "file": "src/lib/den/activity-view.test.ts",
+              "case": "[OBA-004]"
+            },
+            {
+              "file": "src/lib/den/activity.test.ts",
+              "case": "[OBA-004]"
+            }
+          ]
+        },
+        {
+          "id": "OBA-005",
+          "rule": "accounts.owner_activity_report (on by default) lets an agency hide the report from every owner it manages; when it is off the route returns { enabled: false } and reads no activity. Only an admin or the owner can change it, from web Settings through POST /api/account/owner-activity-report (workspace settings are web-only on mobile).",
+          "tests": [
+            {
+              "file": "src/lib/den/activity.test.ts",
+              "case": "[OBA-005]"
+            }
+          ]
+        },
+        {
+          "id": "OBA-006",
+          "rule": "den_property_buyer_activity reads no message tables, counts only buyer shares, leaves out the property's own owner contact and contacts classified Agent, is SECURITY INVOKER, and only the service role may execute it.",
+          "tests": [
+            {
+              "file": "src/lib/den/activity.test.ts",
+              "case": "[OBA-006]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261217054651_owner_buyer_activity.sql",
+            "supabase/migrations/20261217061208_owner_buyer_activity_full_totals.sql"
           ]
         }
       ]

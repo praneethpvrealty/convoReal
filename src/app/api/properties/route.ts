@@ -25,7 +25,10 @@ import { SQFT_PER_AREA_UNIT } from '@/lib/inventory/property-options';
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import type { Property } from '@/types';
-import { NEEDS_ATTENTION_FILTER } from '@/lib/inventory/list-scope';
+import {
+  NEEDS_ATTENTION_FILTER,
+  NO_OWNER_CONTACT_PARAM,
+} from '@/lib/inventory/list-scope';
 import { syncAgentSourceInventory } from '@/lib/agents/source-inventory-sync';
 import {
   INVENTORY_SYNC_HEADER,
@@ -219,6 +222,7 @@ export async function GET(request: Request) {
     const listingSource = searchParams.get('listing_source')?.trim() || '';
     const listingType = searchParams.get('listing_type')?.trim() || '';
     const needsAttention = searchParams.get('needs_attention') === 'true';
+    const noOwnerContact = searchParams.get(NO_OWNER_CONTACT_PARAM) === 'true';
     const minPrice = searchParams.get('min_price');
     const maxPrice = searchParams.get('max_price');
     const sort = (
@@ -369,6 +373,7 @@ export async function GET(request: Request) {
       if (listingSource === 'owner')
         query = query.neq('listing_source', 'agent');
       else if (listingSource) query = query.eq('listing_source', listingSource);
+      if (noOwnerContact) query = query.is('owner_contact_id', null);
       if (needsAttention)
         query = query.eq('status', 'Available').or(NEEDS_ATTENTION_FILTER);
       if (listingType) query = query.eq('listing_type', listingType);

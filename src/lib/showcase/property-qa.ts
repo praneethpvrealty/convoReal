@@ -223,12 +223,11 @@ function roiAnswer(p: QaProperty): string | null {
   return parts.length ? `Investment: ${parts.join(', ')}.` : null;
 }
 
-function vacantLandIncomeAnswer(p: QaProperty): string | null {
+function vacantPlotIncomeAnswer(p: QaProperty): string | null {
   if (isRentLike(p) || p.rental_income || p.roi) return null;
   const type = p.type || '';
-  if (!isLandType(type) || type === 'Agricultural Land') return null;
-  const noun = /plot/i.test(type) ? 'plot' : 'land parcel';
-  return `It's a vacant ${noun}, so there's no rental income from it.`;
+  if (!isLandType(type) || !/plot/i.test(type)) return null;
+  return "It's a vacant plot, so there's no rental income from it.";
 }
 
 function sidesAnswer(p: QaProperty): string | null {
@@ -244,7 +243,7 @@ function dimensionsAnswer(p: QaProperty): string | null {
 
 function rentAnswer(p: QaProperty): string | null {
   if (isRentLike(p)) return priceAnswer(p);
-  if (!p.rental_income) return vacantLandIncomeAnswer(p);
+  if (!p.rental_income) return null;
   const listedAs = isJV(p)
     ? 'for Joint Venture/Development'
     : 'for sale, not for rent';
@@ -365,8 +364,9 @@ const MATCHERS: {
   },
   {
     intent: 'roi',
-    pattern: /\b(rental income|rental returns?|income from rent|rented out)\b/i,
-    respond: (p) => roiAnswer(p) ?? vacantLandIncomeAnswer(p),
+    pattern:
+      /^(?![\s\S]*\b(lease|tenure|lock.?in))[\s\S]*\b(rental income|rental returns?|income from rent|rented out)\b/i,
+    respond: (p) => roiAnswer(p) ?? vacantPlotIncomeAnswer(p),
   },
   {
     intent: 'roi',

@@ -164,6 +164,18 @@ describe('inventoryEmptyState', () => {
     expect(copy.body).toContain('Agent referred');
   });
 
+  it('[PRP-090] names the no-contact filter beside the party it is combined with', () => {
+    const copy = inventoryEmptyState({
+      ...base,
+      party: 'Owner',
+      noOwnerContact: true,
+    });
+    expect(copy.filtered).toBe(true);
+    expect(copy.body).toContain('Direct');
+    expect(copy.body).toContain('No owner/agent contact');
+    expect(inventoryEmptyState(base).filtered).toBe(false);
+  });
+
   it('[PRP-027] names the search and location filters in the body', () => {
     const copy = inventoryEmptyState({
       ...base,

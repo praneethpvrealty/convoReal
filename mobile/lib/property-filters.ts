@@ -27,6 +27,9 @@ export interface PropertyFilters {
   minPrice: number | null;
   maxPrice: number | null;
   needsAttention: boolean;
+  /** No owner or agent contact linked (`owner_contact_id` is null),
+   *  whatever `source` says — an unassigned listing defaults to owner. */
+  noOwnerContact: boolean;
   sort: PropertySort;
 }
 
@@ -38,6 +41,7 @@ export const EMPTY_PROPERTY_FILTERS: PropertyFilters = {
   minPrice: null,
   maxPrice: null,
   needsAttention: false,
+  noOwnerContact: false,
   sort: 'newest',
 };
 
@@ -82,7 +86,9 @@ export function activePropertyFilterCount(filters: PropertyFilters): number {
       filters.showcase,
       filters.minPrice,
       filters.maxPrice,
-    ].filter((v) => v !== null).length + (filters.needsAttention ? 1 : 0)
+    ].filter((v) => v !== null).length +
+    (filters.needsAttention ? 1 : 0) +
+    (filters.noOwnerContact ? 1 : 0)
   );
 }
 
@@ -102,6 +108,7 @@ export function propertyFiltersKey(filters: PropertyFilters): string {
     filters.minPrice ?? '',
     filters.maxPrice ?? '',
     filters.needsAttention ? 'attention' : '',
+    filters.noOwnerContact ? 'no-owner-contact' : '',
     filters.sort,
   ].join('|');
 }
@@ -139,6 +146,7 @@ export function applyPropertyFilterParams(
   if (filters.needsAttention) params.set('needs_attention', 'true');
   if (filters.type) params.set('type', filters.type);
   if (filters.source) params.set('listing_source', filters.source);
+  if (filters.noOwnerContact) params.set('no_owner_contact', 'true');
   if (filters.showcase) params.set('is_published', filters.showcase);
   if (filters.minPrice !== null)
     params.set('min_price', String(filters.minPrice));

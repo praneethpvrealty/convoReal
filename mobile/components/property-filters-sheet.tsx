@@ -181,6 +181,19 @@ export function PropertyFiltersSheet({
           </PillWrap>
         </FilterGroup>
 
+        <FilterGroup
+          label="Owner or agent contact"
+          hint="Listings with no owner or agent contact linked, whatever they are listed by."
+        >
+          <PillWrap>
+            <FilterPill
+              label="No contact linked"
+              active={filters.noOwnerContact}
+              onPress={() => set({ noOwnerContact: !filters.noOwnerContact })}
+            />
+          </PillWrap>
+        </FilterGroup>
+
         <FilterGroup label="Showcase">
           <PillWrap>
             <FilterPill
