@@ -34,6 +34,7 @@ export interface HeldThreadRow {
   content_text: string | null;
   created_at: string;
   message_id: string | null;
+  reply_to_message_id?: string | null;
 }
 
 export function pauseStartedAt(row: BotPauseRow): Date | null {
@@ -109,14 +110,16 @@ export async function replayHeldInbound(
   );
   const { data: rows, error: rowsError } = await db
     .from('messages')
-    .select('sender_type, content_type, content_text, created_at, message_id')
+    .select(
+      'sender_type, content_type, content_text, created_at, message_id, reply_to_message_id'
+    )
     .eq('account_id', accountId)
     .eq('conversation_id', conversationId)
     .eq('private', false)
     .is('deleted_at', null)
     .neq('status', 'failed')
     .gte('created_at', since.toISOString())
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(200);
   if (rowsError) {
     console.error('[held-replay] thread lookup failed:', rowsError);
@@ -143,6 +146,7 @@ export async function replayHeldInbound(
   const ownerCheck = await checkIsAccountOwner(senderPhone, accountId);
   if (ownerCheck.isOwner) return 0;
 
+  const quoted = await quotedMetaIds(db, accountId, conversationId, held);
   let replayed = 0;
   for (const line of held) {
     const messageId = line.message_id as string;
@@ -156,6 +160,9 @@ export async function replayHeldInbound(
         ),
         type: 'text',
         text: { body: contentText },
+        ...(line.reply_to_message_id && quoted.get(line.reply_to_message_id)
+          ? { context: { id: quoted.get(line.reply_to_message_id) as string } }
+          : {}),
       },
       configOwnerUserId: credentials.userId,
       phoneNumberId: credentials.phoneNumberId,
@@ -207,6 +214,33 @@ export async function replayHeldInbound(
     `[held-replay] answered ${replayed}/${held.length} held message(s) on ${conversationId}`
   );
   return replayed;
+}
+
+async function quotedMetaIds(
+  db: SupabaseClient,
+  accountId: string,
+  conversationId: string,
+  held: HeldThreadRow[]
+): Promise<Map<string, string>> {
+  const parents = held
+    .map((row) => row.reply_to_message_id)
+    .filter((id): id is string => Boolean(id));
+  const found = new Map<string, string>();
+  if (parents.length === 0) return found;
+  const { data, error } = await db
+    .from('messages')
+    .select('id, message_id')
+    .eq('account_id', accountId)
+    .eq('conversation_id', conversationId)
+    .in('id', parents);
+  if (error) {
+    console.error('[held-replay] quoted message lookup failed:', error);
+    return found;
+  }
+  for (const row of data ?? []) {
+    if (row.message_id) found.set(row.id as string, row.message_id as string);
+  }
+  return found;
 }
 
 async function sendCredentials(

@@ -40,6 +40,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         is: add('is'),
         gt: add('gt'),
         gte: add('gte'),
+        in: add('in'),
         lte: add('lte'),
         order: () => builder,
         limit: () => builder,
@@ -165,10 +166,10 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
     ).toEqual([]);
   });
 
-  it('answers only the latest few lines', () => {
+  it('answers only the latest few lines, whatever order the rows arrive in', () => {
     const rows = Array.from({ length: 6 }, (_, i) =>
       line('customer', `2026-12-17T05:0${i}:00.000Z`, `q${i}`)
-    );
+    ).reverse();
     const held = heldCustomerMessages(rows, new Date(agentReplyAt), NOW);
     expect(held).toHaveLength(HELD_REPLAY_MAX_MESSAGES);
     expect(held.at(-1)?.content_text).toBe('q5');
@@ -188,9 +189,19 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
           },
           error: null,
         };
+      if (call.table === 'messages' && call.filters.some((f) => f[0] === 'in'))
+        return {
+          data: [{ id: 'msg-card', message_id: 'wamid.card' }],
+          error: null,
+        };
       if (call.table === 'messages')
         return {
-          data: [line('customer', '2026-12-17T04:34:00.000Z')],
+          data: [
+            {
+              ...line('customer', '2026-12-17T04:34:00.000Z'),
+              reply_to_message_id: 'msg-card',
+            },
+          ],
           error: null,
         };
       if (call.table === 'whatsapp_config')
@@ -222,6 +233,7 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
       id: 'wamid.2026-12-17T04:34:00.000Z',
       type: 'text',
       text: { body: 'Map location?' },
+      context: { id: 'wamid.card' },
     });
     expect(payload.contentText).toBe('Map location?');
     expect(info).toEqual({ waited: false });
