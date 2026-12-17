@@ -437,6 +437,8 @@ describe('[INB-037] a rent question about a sale listing is never answered with 
     'Can I rent out the plot for parking?',
     'Can this plot be rented out?',
     'Is it rented out?',
+    'If I rent out the plot, what rental income can I expect?',
+    'What rental income if I give it on rent?',
     'Rent per month ?',
   ])('escalates "%s" on a plot rather than calling it vacant', (q) => {
     const r = answerFromPropertyData(q, makeProp({ type: 'Commercial Plot' }));

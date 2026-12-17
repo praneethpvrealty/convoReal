@@ -365,7 +365,7 @@ const MATCHERS: {
   {
     intent: 'roi',
     pattern:
-      /^(?![\s\S]*\b(lease|tenure|lock.?in))[\s\S]*\b(rental income|rental returns?|income from rent)\b/i,
+      /^(?![\s\S]*\b(lease|tenure|lock.?in|rent(s|ed|ing)?\b[^.?!]{0,20}\bout|on rent|let\b[^.?!]{0,20}\bout)\b)[\s\S]*\b(rental income|rental returns?|income from rent)\b/i,
     respond: (p) => roiAnswer(p) ?? vacantPlotIncomeAnswer(p),
   },
   {
