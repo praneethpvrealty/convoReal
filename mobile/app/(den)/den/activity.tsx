@@ -10,6 +10,7 @@ import {
 
 import {
   buyerActivitySummary,
+  buyerCoverageNote,
   type BuyerMilestone,
 } from '@shared/lib/den/activity-view';
 
@@ -201,6 +202,11 @@ export default function DenActivityScreen() {
               ))}
             </View>
           )}
+          {buyerCoverageNote(data) ? (
+            <Text style={{ fontSize: 12, color: colors.textFaint }}>
+              {buyerCoverageNote(data)}
+            </Text>
+          ) : null}
           {data.truncated ? (
             <Text style={{ fontSize: 12, color: colors.textFaint }}>
               Showing the {data.buyers.length} most recent buyers.

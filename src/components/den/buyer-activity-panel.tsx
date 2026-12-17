@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import {
   buyerActivitySummary,
+  buyerCoverageNote,
   type BuyerMilestone,
   type OwnerActivityResponse,
 } from '@/lib/den/activity-view';
@@ -156,6 +157,11 @@ export function BuyerActivityPanel({ propertyId }: BuyerActivityPanelProps) {
               );
             })}
           </ul>
+        )}
+        {buyerCoverageNote(data) && (
+          <p className="text-muted-foreground text-[11px]">
+            {buyerCoverageNote(data)}
+          </p>
         )}
         {data.truncated && (
           <p className="text-muted-foreground text-[11px]">

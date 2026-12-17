@@ -62,6 +62,7 @@ export interface OwnerActivityReport {
     visits_upcoming: number;
     not_proceeding: number;
     anonymous_views: number;
+    covered_buyers: number;
   };
   feedback: { reason: FeedbackReason; label: string; count: number }[];
   buyers: OwnerBuyerActivity[];
@@ -211,11 +212,18 @@ export function buildOwnerActivityReport(
       not_proceeding: buyers.filter((b) => b.milestone === 'not_proceeding')
         .length,
       anonymous_views: Math.max(0, anonymousViews),
+      covered_buyers: rows.length,
     },
     feedback,
     buyers: buyers.slice(0, BUYER_LIST_LIMIT),
     truncated: Math.max(total, rows.length) > BUYER_LIST_LIMIT,
   };
+}
+
+export function buyerCoverageNote(report: OwnerActivityReport): string | null {
+  const { buyers, covered_buyers } = report.totals;
+  if (covered_buyers >= buyers) return null;
+  return `Figures cover the ${covered_buyers.toLocaleString('en-IN')} most recent of ${buyers.toLocaleString('en-IN')} buyers.`;
 }
 
 export function buyerActivitySummary(report: OwnerActivityReport): string {

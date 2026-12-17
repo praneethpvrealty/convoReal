@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildOwnerActivityReport,
   buyerActivitySummary,
+  buyerCoverageNote,
   classifyDropReason,
   maskBuyerName,
   maskBuyerPhone,
@@ -117,7 +118,9 @@ describe('owner buyer activity view', () => {
       visits_upcoming: 1,
       not_proceeding: 1,
       anonymous_views: 4,
+      covered_buyers: 6,
     });
+    expect(buyerCoverageNote(report)).toBeNull();
     expect(report.feedback).toEqual([
       { reason: 'price', label: 'Price', count: 1 },
     ]);
@@ -151,7 +154,11 @@ describe('owner buyer activity view', () => {
   it('[OBA-004] flags a report whose buyers outnumber the rows returned', () => {
     const report = buildOwnerActivityReport([row({ total_buyers: 2500 })], 0);
     expect(report.totals.buyers).toBe(2500);
+    expect(report.totals.covered_buyers).toBe(1);
     expect(report.truncated).toBe(true);
+    expect(buyerCoverageNote(report)).toBe(
+      'Figures cover the 1 most recent of 2,500 buyers.'
+    );
     expect(buyerActivitySummary(buildOwnerActivityReport([], 0))).toBe(
       'No buyers have been reached for this listing yet.'
     );

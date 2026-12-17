@@ -2,9 +2,10 @@
 --
 -- den_property_buyer_activity capped its rows at 200, so the Portfolio
 -- totals and "why buyers passed" counts were worked out from the 200 most
--- recent buyers only. The cap is now a 2,000-row safety bound; the report
--- computes its totals over every row and lists the 200 most recent itself
--- (src/lib/den/activity-view.ts).
+-- recent buyers only. The cap is now 1,000 rows, the most PostgREST returns
+-- in one request; the report computes its totals over every row, lists the
+-- 200 most recent itself and says when its figures cover fewer buyers than
+-- were reached (src/lib/den/activity-view.ts).
 --
 -- Replaces a function that already exists: applied after the PR merges.
 
@@ -171,7 +172,7 @@ AS $$
       AND (a.contact_id = b.contact_id OR b.contact_id = ANY(a.contact_ids))
   ) ap ON TRUE
   ORDER BY GREATEST(b.last_at, ji.updated_at) DESC NULLS LAST
-  LIMIT 2000;
+  LIMIT 1000;
 $$;
 
 REVOKE ALL ON FUNCTION public.den_property_buyer_activity(UUID, UUID)

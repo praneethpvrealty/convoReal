@@ -149,7 +149,7 @@ describe('loadOwnerBuyerActivity', () => {
     }
   );
 
-  it('[OBA-004] returns enough rows to total every buyer before the list is cut', () => {
+  it('[OBA-004] returns as many rows as one PostgREST request allows', () => {
     const sql = readFileSync(
       join(
         process.cwd(),
@@ -157,6 +157,6 @@ describe('loadOwnerBuyerActivity', () => {
       ),
       'utf8'
     );
-    expect(sql).toMatch(/LIMIT 2000;\s*\$\$;/);
+    expect(sql).toMatch(/LIMIT 1000;\s*\$\$;/);
   });
 });
