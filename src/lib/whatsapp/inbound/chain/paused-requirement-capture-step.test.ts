@@ -18,15 +18,16 @@ const TEXT =
 function ctx(
   overrides: Partial<InboundChainContext> & {
     classification?: string | null;
+    owner?: Record<string, unknown>;
   } = {}
 ): InboundChainContext {
-  const { classification = 'Buyer', ...rest } = overrides;
+  const { classification = 'Buyer', owner = {}, ...rest } = overrides;
   return {
     accountId: 'acc-1',
     contentText: TEXT,
     buyerRequirementMessage: true,
     botPaused: true,
-    contactRecord: { id: 'c-1', classification },
+    contactRecord: { id: 'c-1', classification, ...owner },
     ...rest,
   } as unknown as InboundChainContext;
 }
@@ -53,11 +54,28 @@ describe('[INB-063] a requirement stated while the bot is paused is saved silent
     ['the message states no requirement', { buyerRequirementMessage: false }],
     ['the sender is an owner', { classification: 'Owner' }],
     ['the sender is an agent', { classification: 'Agent' }],
+    ['the sender is a developer', { classification: 'Developer' }],
+    [
+      'the sender was sent the owner digest',
+      { classification: null, owner: { owner_digest_consent: 'granted' } },
+    ],
+    [
+      'the sender was asked for owner digest consent',
+      {
+        classification: 'Others',
+        owner: { owner_digest_consent_requested_at: '2026-12-01T00:00:00Z' },
+      },
+    ],
   ])('saves nothing when %s', async (_label, overrides) => {
     await expect(pausedRequirementCapture(ctx(overrides))).resolves.toBe(
       'continue'
     );
     expect(captureStatedRequirement).not.toHaveBeenCalled();
+  });
+
+  it('saves for a contact who is both owner and buyer', async () => {
+    await pausedRequirementCapture(ctx({ classification: 'Owner & Buyer' }));
+    expect(captureStatedRequirement).toHaveBeenCalledTimes(1);
   });
 
   it('saves for a contact with no classification yet', async () => {
