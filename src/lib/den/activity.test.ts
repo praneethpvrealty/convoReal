@@ -9,6 +9,7 @@ let accountRow: Record<string, unknown> | null;
 let rpcCalls: Array<[string, Record<string, unknown>]>;
 let countFilters: Array<[string, string, unknown]>;
 let rpcRows: Record<string, unknown>[];
+let appointmentRanges: Array<[number, number]>;
 let contactRows: {
   id: string;
   classification: string | null;
@@ -65,7 +66,14 @@ vi.mock('./auth', () => ({
                 error: null,
               })
             : builder,
-        limit: () => Promise.resolve({ data: appointmentRows, error: null }),
+        order: () => builder,
+        range: (from: number, to: number) => {
+          appointmentRanges.push([from, to]);
+          return Promise.resolve({
+            data: appointmentRows.slice(from, to + 1),
+            error: null,
+          });
+        },
         maybeSingle: () => Promise.resolve({ data: accountRow, error: null }),
       };
       return builder;
@@ -103,6 +111,7 @@ beforeEach(() => {
   accountRow = { owner_activity_report: true };
   rpcCalls = [];
   countFilters = [];
+  appointmentRanges = [];
   rpcRows = [buyer('Meera Iyer')];
   appointmentRows = [{ contact_id: 'buyer-1', contact_ids: ['buyer-2'] }];
   contactRows = [
@@ -201,6 +210,24 @@ describe('loadOwnerBuyerActivity', () => {
         new Set(['buyer-3'])
       )
     ).toBe(1);
+  });
+
+  it('[OBA-004] pages completed visits past 1,000 appointments', async () => {
+    loadOwnedProperty.mockResolvedValue({
+      id: 'p1',
+      account_id: 'acc-1',
+      owner_contact_id: 'owner-1',
+    });
+    appointmentRows = Array.from({ length: 1500 }, () => ({
+      contact_id: 'buyer-1',
+      contact_ids: null,
+    }));
+    const report = await loadOwnerBuyerActivity(ctx, 'p1');
+    expect(appointmentRanges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(report).toMatchObject({ totals: { visits_done: 1500 } });
   });
 
   it('[OBA-005] returns no activity when the agency has switched the report off', async () => {

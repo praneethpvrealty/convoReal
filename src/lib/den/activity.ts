@@ -76,20 +76,30 @@ async function loadCompletedVisits(
   propertyId: string,
   ownerContactId: string | null
 ): Promise<number> {
-  const { data, error } = await db
-    .from('appointments')
-    .select('contact_id, contact_ids')
-    .eq('account_id', accountId)
-    .eq('property_id', propertyId)
-    .eq('status', 'completed')
-    .in('event_type', ['site_visit', 'meeting'])
-    .is('archived_at', null)
-    .limit(1000);
-  if (error) throw error;
-  const appointments = (data ?? []) as {
+  const appointments: {
     contact_id: string | null;
     contact_ids: string[] | null;
-  }[];
+  }[] = [];
+  for (let page = 0; page < ACTIVITY_MAX_PAGES; page += 1) {
+    const from = page * ACTIVITY_PAGE_SIZE;
+    const { data, error } = await db
+      .from('appointments')
+      .select('contact_id, contact_ids')
+      .eq('account_id', accountId)
+      .eq('property_id', propertyId)
+      .eq('status', 'completed')
+      .in('event_type', ['site_visit', 'meeting'])
+      .is('archived_at', null)
+      .order('id')
+      .range(from, from + ACTIVITY_PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as {
+      contact_id: string | null;
+      contact_ids: string[] | null;
+    }[];
+    appointments.push(...batch);
+    if (batch.length < ACTIVITY_PAGE_SIZE) break;
+  }
   const participantIds = Array.from(
     new Set(
       appointments.flatMap((a) =>
