@@ -10,6 +10,7 @@ import {
 import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import { MATCH_CONTACT_COLUMNS } from '@/lib/inventory/same-reason-marks';
 import { parseMatchCriteria } from '@/lib/match-criteria';
+import { lastSharedAt } from '@/lib/inventory/recent-share';
 import type { Contact, Property } from '@/types';
 
 const HIDDEN_LOOKUP_CAP = 100;
@@ -70,18 +71,20 @@ export async function GET(
     // costs the marker, never the list.
     const { data: shares, error: sharesError } = await ctx.supabase
       .from('property_shares')
-      .select('contact_id, created_at')
+      .select('contact_id, created_at, last_shared_at')
       .eq('account_id', ctx.accountId)
       .eq('property_id', propertyId);
     if (sharesError) {
       console.error('[GET /api/properties/[id]/matches]', sharesError);
     }
-    const sharedAtByContact = new Map<string, string>(
-      (shares ?? []).map((row) => [
-        row.contact_id as string,
-        row.created_at as string,
-      ])
-    );
+    const sharedAtByContact = new Map<string, string>();
+    for (const row of shares ?? []) {
+      const at = lastSharedAt(row);
+      const earlier = sharedAtByContact.get(row.contact_id as string);
+      if (at && (!earlier || at > earlier)) {
+        sharedAtByContact.set(row.contact_id as string, at);
+      }
+    }
 
     const ranked = getMatchingContacts(
       property as Property,

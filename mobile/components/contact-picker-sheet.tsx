@@ -20,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import type { Classification, Contact } from '@/lib/types';
 import { useDebounced } from '@/lib/use-debounced';
+import { isAlreadySent, pickerSections } from '@/lib/picker-sections';
 import { contactHandle } from '@/lib/reachability';
 import { rankContactSearchResults } from '@/lib/contact-search-rank';
 import {
@@ -344,7 +345,14 @@ export function ContactPickerSheet({
     );
   }
   const tagsById = data?.tags ?? {};
+  const sections = pickerSections(
+    multiSelect ? picked : [],
+    suggestions,
+    extraRows,
+    showRecent ? recent : []
+  );
   const showDefaultRows =
+    sections.selected.length > 0 ||
     suggestions.length > 0 ||
     extraRows.length > 0 ||
     (showRecent && recent.length > 0);
@@ -379,6 +387,7 @@ export function ContactPickerSheet({
     fromSearch = false
   ) {
     const isPicked = picked.some((p) => p.id === c.id);
+    const alreadySent = isAlreadySent(match?.sharedAt, isPicked);
     return (
       <Pressable
         key={c.id}
@@ -408,11 +417,10 @@ export function ContactPickerSheet({
             borderColor: colors.primary,
             backgroundColor: colors.primarySoft,
           },
-          multiSelect &&
-            !isPicked &&
-            picked.length >= maxSelections && {
-              opacity: 0.45,
-            },
+          (alreadySent ||
+            (multiSelect && !isPicked && picked.length >= maxSelections)) && {
+            opacity: 0.45,
+          },
         ]}
       >
         {multiSelect ? (
@@ -609,6 +617,12 @@ export function ContactPickerSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={{ gap: spacing.sm }}>
+                    {sections.selected.length > 0
+                      ? sectionLabel(`Selected · ${sections.selected.length}`)
+                      : null}
+                    {sections.selected.map(({ contact, match }) =>
+                      renderRow(contact, [], match)
+                    )}
                     {suggestions.length > 0 ? (
                       <View style={styles.sectionRow}>
                         {sectionLabel('Suggested for this listing')}
@@ -638,19 +652,19 @@ export function ContactPickerSheet({
                         ) : null}
                       </View>
                     ) : null}
-                    {suggestions.map(({ contact, ...match }) =>
+                    {sections.suggestions.map(({ contact, ...match }) =>
                       renderRow(contact, [], match)
                     )}
-                    {extraRows.length > 0 && extraSuggested
+                    {sections.extra.length > 0 && extraSuggested
                       ? sectionLabel(extraSuggested.label)
                       : null}
-                    {extraRows.map(({ contact, ...match }) =>
+                    {sections.extra.map(({ contact, ...match }) =>
                       renderRow(contact, [], match)
                     )}
-                    {showRecent && recent.length > 0
+                    {sections.recent.length > 0
                       ? sectionLabel('Recently contacted')
                       : null}
-                    {showRecent ? recent.map((c) => renderRow(c, [])) : null}
+                    {sections.recent.map((c) => renderRow(c, []))}
                   </View>
                 </ScrollView>
               ) : debounced.length < 2 ? (

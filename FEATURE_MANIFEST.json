@@ -3631,6 +3631,27 @@
           ]
         },
         {
+          "id": "PRP-093",
+          "rule": "In a broadcast's recipient list, a buyer this listing already went to is greyed and labelled with when it was last sent (the newest send in the share ledger, not the first), on the web share dialog and the mobile broadcast picker alike, until the agent ticks them; they stay selectable, so a resend is still a deliberate tick. The contacts the agent has ticked stay at the top: web sorts them above the rest, and mobile lists them under Selected at the top of the picker and nowhere else, contacts picked through search included.",
+          "tests": [
+            {
+              "file": "mobile/lib/picker-sections.test.ts",
+              "case": "[PRP-093]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-093]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/picker-sections.ts",
+            "mobile/components/contact-picker-sheet.tsx",
+            "src/components/matching/match-target-row.tsx",
+            "src/components/inventory/property-share-dialog.tsx",
+            "src/app/api/properties/[id]/matches/route.ts"
+          ]
+        },
+        {
           "id": "PRP-056",
           "rule": "The mobile app draws a native map only where it can show tiles: always on iOS, and on Android only in an installed build that carries GOOGLE_MAPS_ANDROID_API_KEY, never in Expo Go. Every other case shows the map fallback with its Google Maps hand-off instead of a black canvas. app.config.js marks a build that has the key with extra.googleMapsConfigured, because Expo strips android.config from the runtime config, and fingerprint.config.js drops that flag from the runtime fingerprint, so adding it moves no installed build off its runtime version.",
           "tests": [

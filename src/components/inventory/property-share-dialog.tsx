@@ -94,6 +94,7 @@ import {
   type AudienceListing,
 } from '@/lib/inventory/listing-audience';
 import { MatchTargetRow } from '@/components/matching/match-target-row';
+import { lastSharedAt } from '@/lib/inventory/recent-share';
 import {
   fetchInquiredProperties,
   inquiredPropertyLabel,
@@ -190,6 +191,11 @@ interface PropertyShareDialogProps {
   /** When provided (Meta Ads enabled), shows a "Promote as WhatsApp Ad"
    *  action that opens the Click-to-WhatsApp Meta ad wizard. */
   onPromote?: (property: Property) => void;
+}
+
+function sharedAtLabel(sharedAt: string | undefined): string | null {
+  if (!sharedAt) return null;
+  return `Shared ${formatDistanceToNowStrict(new Date(sharedAt), { addSuffix: true })}`;
 }
 
 export function PropertyShareDialog({
@@ -1062,6 +1068,26 @@ export function PropertyShareDialog({
     queryFn: () => fetchListingMatchFeedback(property!.id),
     enabled: open && !!property?.id,
     staleTime: 30_000,
+  });
+
+  const sharedContactsQuery = useQuery({
+    queryKey: ['property-shared-contacts', accountId, property?.id],
+    enabled: open && !!accountId && !!property?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('property_shares')
+        .select('contact_id, created_at, last_shared_at')
+        .eq('account_id', accountId!)
+        .eq('property_id', property!.id);
+      if (error) throw error;
+      const sharedAt = new Map<string, string>();
+      for (const row of data ?? []) {
+        const at = lastSharedAt(row);
+        const earlier = sharedAt.get(row.contact_id);
+        if (at && (!earlier || at > earlier)) sharedAt.set(row.contact_id, at);
+      }
+      return sharedAt;
+    },
   });
 
   // Get matching contacts from list
@@ -3631,6 +3657,9 @@ export function PropertyShareDialog({
                     }
                     selected={selectedContactIds.includes(c.id)}
                     onToggle={() => toggleContactSelection(c.id)}
+                    sharedLabel={sharedAtLabel(
+                      sharedContactsQuery.data?.get(c.id)
+                    )}
                   />
                 ))
               )}
