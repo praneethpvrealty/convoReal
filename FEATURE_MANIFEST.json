@@ -3936,6 +3936,20 @@
           ]
         },
         {
+          "id": "PRP-091",
+          "rule": "The Share with a listing's audience picker lists every listing with an engaged audience (enquiries or identified showcase views), newest engagement first, not just the most recent few: GET /api/properties/audiences and the web picker both read up to AUDIENCE_LISTINGS_LIMIT (1000) rows by default, so searching by title or code on web or mobile finds a listing whose last engagement is weeks old. An explicit smaller limit is honoured and a larger one is capped.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/audiences/route.test.ts",
+              "case": "[PRP-091]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/audiences/route.ts",
+            "src/lib/inventory/listing-audience.ts"
+          ]
+        },
+        {
           "id": "PRP-075",
           "rule": "The mobile app lists the account's projects on a Projects screen, opened from the Properties header and the More menu: each card shows the name, where it is, the builder, the price and rate headline, the BHK range and \"N of M units sold\" with a bar at the sold share, all through the same src/lib/inventory/project-pricing.ts rules as the web Projects tab, and can be searched by name, builder, locality or city. A card opens the project's units in tower, floor and unit order, sold ones included, each labelled by tower and unit number with its price, rate, BHK and status, and a unit opens its listing. Creating and editing a project and attaching units stay on web.",
           "tests": [
