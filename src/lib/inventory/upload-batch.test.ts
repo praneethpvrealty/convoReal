@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   documentTitleFromFileName,
+  isUploadNetworkFailure,
+  UPLOAD_CONNECTION_LOST,
+  uploadFailureReason,
   uploadFailureSummary,
+  withUploadRetry,
 } from '@/lib/inventory/upload-batch';
 import { cappedResultsNotice } from '@/lib/inventory/result-cap';
 
@@ -62,5 +66,60 @@ describe('[UIX-035] cappedResultsNotice', () => {
     expect(cappedResultsNotice(40, 40)).toBeNull();
     expect(cappedResultsNotice(100, null)).toBeNull();
     expect(cappedResultsNotice(0, 12)).toBeNull();
+  });
+});
+
+describe('[UIX-011] withUploadRetry', () => {
+  it('retries a photo upload the connection dropped, then succeeds', async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const result = await withUploadRetry(
+      async () => {
+        calls++;
+        if (calls < 3) throw new TypeError('Failed to fetch');
+        return 'ok';
+      },
+      async (ms) => {
+        waits.push(ms);
+      }
+    );
+    expect(result).toBe('ok');
+    expect(waits).toEqual([1000, 3000]);
+  });
+
+  it('gives up after the last retry and never retries a server error', async () => {
+    let dropped = 0;
+    await expect(
+      withUploadRetry(
+        async () => {
+          dropped++;
+          throw new TypeError(
+            'NetworkError when attempting to fetch resource.'
+          );
+        },
+        async () => {}
+      )
+    ).rejects.toThrow('NetworkError');
+    expect(dropped).toBe(3);
+
+    let refused = 0;
+    await expect(
+      withUploadRetry(
+        async () => {
+          refused++;
+          throw new Error('The object exceeded the maximum allowed size');
+        },
+        async () => {}
+      )
+    ).rejects.toThrow('maximum allowed size');
+    expect(refused).toBe(1);
+  });
+});
+
+describe('[UIX-011] uploadFailureReason', () => {
+  it('explains a dropped connection and keeps a server error', () => {
+    expect(isUploadNetworkFailure('Load failed')).toBe(true);
+    expect(uploadFailureReason('Failed to fetch')).toBe(UPLOAD_CONNECTION_LOST);
+    expect(uploadFailureReason('Payload too large')).toBe('Payload too large');
   });
 });
