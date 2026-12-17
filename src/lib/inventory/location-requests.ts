@@ -1153,7 +1153,8 @@ export async function resendReveal(
   return approveRequestAndSendReveal(
     admin,
     request,
-    request.approved_by ?? resentByUserId
+    request.approved_by ?? resentByUserId,
+    { resend: true }
   );
 }
 
@@ -1167,7 +1168,8 @@ export async function resendReveal(
 export async function approveRequestAndSendReveal(
   admin: SupabaseClient,
   request: LocationRequestRow,
-  approvedByUserId: string | null
+  approvedByUserId: string | null,
+  options: { resend?: boolean } = {}
 ): Promise<{ shareLink: string; revealDelivered: boolean }> {
   // A listing-scope approval opens the teaser-gated page, and the grant
   // it mints carries the address and guarded photos with it — see
@@ -1202,8 +1204,13 @@ export async function approveRequestAndSendReveal(
       share_token: listingToken ? null : revealToken,
       share_token_expires_at: listingToken ? null : expiresAt,
       granted_share_id: grant?.id ?? null,
-      approved_by: approvedByUserId,
-      approved_at: new Date().toISOString(),
+      share_sent_at: null,
+      ...(options.resend
+        ? {}
+        : {
+            approved_by: approvedByUserId,
+            approved_at: new Date().toISOString(),
+          }),
       ...CLEARED_CONSENT_ASK,
     })
     .eq('id', request.id);
@@ -1215,7 +1222,7 @@ export async function approveRequestAndSendReveal(
     token
   );
 
-  if (request.via_contact_id) {
+  if (request.via_contact_id && !options.resend) {
     try {
       await sendWhatsAppMessageAndPersist({
         accountId: request.account_id,
