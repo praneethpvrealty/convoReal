@@ -91,6 +91,8 @@ import {
   tabCount,
   attentionHint,
   attentionSummary,
+  NO_OWNER_CONTACT_LABEL,
+  NO_OWNER_CONTACT_PARAM,
   type AttentionCountRow,
   type InventoryTile,
 } from '@/lib/inventory/list-scope';
@@ -279,6 +281,7 @@ export default function InventoryPage() {
   const [sourceFilter, setSourceFilter] = useState<'All' | 'Owner' | 'Agent'>(
     'All'
   );
+  const [noOwnerContact, setNoOwnerContact] = useState(false);
   const [sort, setSort] = useState<PropertySort>(DEFAULT_PROPERTY_SORT);
   const locationSortLocked = Boolean(pickedPlace || nearMe);
 
@@ -348,6 +351,7 @@ export default function InventoryPage() {
     setNearMe(null);
     setLocationText('');
     setSourceFilter('All');
+    setNoOwnerContact(false);
     setTileFilter('all');
     setPage(0);
   }
@@ -452,6 +456,7 @@ export default function InventoryPage() {
         'listing_source',
         sourceFilter === 'Owner' ? 'owner' : 'agent'
       );
+    if (noOwnerContact) params.set(NO_OWNER_CONTACT_PARAM, 'true');
     if (tileFilter === 'attention') params.set('needs_attention', 'true');
     params.set('sort', sort.field);
     params.set('order', sort.order);
@@ -466,6 +471,7 @@ export default function InventoryPage() {
     statusFilter,
     showcaseFilter,
     sourceFilter,
+    noOwnerContact,
     sort,
     reviewTab,
     tileFilter,
@@ -535,7 +541,8 @@ export default function InventoryPage() {
       pickedPlace ||
       nearMe ||
       typeFilter !== 'All' ||
-      sourceFilter !== 'All'
+      sourceFilter !== 'All' ||
+      noOwnerContact
     );
     if (!hasSearch) return { params: '', label: '' };
 
@@ -559,6 +566,7 @@ export default function InventoryPage() {
     debouncedSearch,
     listParams,
     nearMe,
+    noOwnerContact,
     pickedPlace,
     radiusKm,
     sourceFilter,
@@ -1199,6 +1207,7 @@ export default function InventoryPage() {
     tab: reviewTab,
     tile: tileFilter,
     party: sourceFilter,
+    noOwnerContact,
     search: debouncedSearch,
     location: pickedPlace
       ? `${pickedPlace.name} within ${radiusKm} km`
@@ -1230,6 +1239,24 @@ export default function InventoryPage() {
     { value: 'Owner', label: 'Direct', count: pillCounts.Owner },
     { value: 'Agent', label: 'Agent referred', count: pillCounts.Agent },
   ] as const;
+  const noOwnerContactPill = (
+    <button
+      type="button"
+      aria-pressed={noOwnerContact}
+      title="Listings with no owner or agent contact linked, whatever their source"
+      onClick={() => {
+        setNoOwnerContact((current) => !current);
+        setPage(0);
+      }}
+      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+        noOwnerContact
+          ? 'border-amber-500 bg-amber-500/10 text-amber-400'
+          : 'border-slate-700 text-slate-400 hover:text-slate-200'
+      }`}
+    >
+      {NO_OWNER_CONTACT_LABEL}
+    </button>
+  );
 
   return (
     <div className="flex flex-1 flex-col space-y-6 px-6 pt-6 pb-32">
@@ -1482,6 +1509,7 @@ export default function InventoryPage() {
                 {statsReady ? ` (${count})` : ''}
               </button>
             ))}
+            {noOwnerContactPill}
           </div>
 
           <div className="ml-auto flex items-center gap-1 pb-1.5">
@@ -1660,7 +1688,7 @@ export default function InventoryPage() {
 
       {/* Mobile: the listing-party pills live on their own row — the
           tab bar has no horizontal room for them at 360px. */}
-      <div className="flex items-center gap-1 sm:hidden">
+      <div className="flex flex-wrap items-center gap-1 sm:hidden">
         {sourcePills.map(({ value, label, count }) => (
           <button
             key={value}
@@ -1679,6 +1707,7 @@ export default function InventoryPage() {
             {statsReady ? ` (${count})` : ''}
           </button>
         ))}
+        {noOwnerContactPill}
       </div>
 
       {/* Mobile: active-filter summary chip row (visible while the
