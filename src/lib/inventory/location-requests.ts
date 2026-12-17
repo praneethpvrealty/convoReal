@@ -110,6 +110,8 @@ export interface LocationRequestRow {
   consent_reminded_at?: string | null;
   consent_deadline_at?: string | null;
   share_token: string | null;
+  share_token_expires_at?: string | null;
+  approved_by?: string | null;
   contact_id?: string | null;
   /** What was asked for (migration 254). 'location' is every request
    *  minted before showcase gating existed. */
@@ -265,7 +267,8 @@ export async function propertyTitle(
 async function sendToSeeker(
   accountId: string,
   requesterPhone: string,
-  text: string
+  text: string,
+  bypassBotPause = false
 ): Promise<{ success: boolean; error?: string }> {
   const phone = normalizePhoneWithCountryCode(requesterPhone);
   if (!phone) return { success: false, error: 'No reachable phone' };
@@ -283,6 +286,7 @@ async function sendToSeeker(
     text,
     createAsChainOnly: true,
     allowChainOnly: true,
+    bypassBotPause,
   });
   if (!res.success) {
     console.error('[location-requests] Seeker send failed:', res.error);
@@ -356,7 +360,8 @@ async function sendRevealToSeeker(
       revealLink: shareLink,
       scope: request.scope,
       summary: details?.specs ?? null,
-    })
+    }),
+    true
   );
   if (freeform.success) return true;
   if (!isReengagementError(freeform.error)) return false;
@@ -425,6 +430,7 @@ async function sendRevealToSeeker(
     text: resolveTemplateBodyText(template.body_text, bodyParams),
     createAsChainOnly: true,
     allowChainOnly: true,
+    bypassBotPause: true,
   });
   if (!res.success) {
     console.error(
@@ -1082,6 +1088,75 @@ async function loadRevealDetails(
   return { specs };
 }
 
+async function deliverReveal(
+  admin: SupabaseClient,
+  request: LocationRequestRow,
+  shareLink: string,
+  token: string
+): Promise<{ title: string; revealDelivered: boolean }> {
+  const title = await propertyTitle(
+    admin,
+    request.account_id,
+    request.property_id
+  );
+  const details = await loadRevealDetails(
+    admin,
+    request.account_id,
+    request.property_id
+  );
+  const revealDelivered = await sendRevealToSeeker(
+    admin,
+    request,
+    title,
+    shareLink,
+    token,
+    details
+  );
+  if (revealDelivered) {
+    await admin
+      .from('property_location_requests')
+      .update({ share_sent_at: new Date().toISOString() })
+      .eq('id', request.id);
+  }
+  return { title, revealDelivered };
+}
+
+/**
+ * Sends an approved request's reveal again — for one that never reached
+ * the seeker, or a seeker who lost it. A location link that is still
+ * valid is sent as it is, so a link already delivered keeps working;
+ * an expired one, or a listing approval, is re-approved with a fresh
+ * token under the original approver.
+ */
+export async function resendReveal(
+  admin: SupabaseClient,
+  request: LocationRequestRow,
+  resentByUserId: string | null
+): Promise<{ shareLink: string; revealDelivered: boolean }> {
+  const expiresAt = request.share_token_expires_at
+    ? new Date(request.share_token_expires_at).getTime()
+    : 0;
+  if (
+    request.scope !== 'listing' &&
+    request.share_token &&
+    expiresAt > Date.now()
+  ) {
+    const shareLink = `${revealBaseUrl()}/reveal/${request.share_token}`;
+    const { revealDelivered } = await deliverReveal(
+      admin,
+      request,
+      shareLink,
+      request.share_token
+    );
+    return { shareLink, revealDelivered };
+  }
+  return approveRequestAndSendReveal(
+    admin,
+    request,
+    request.approved_by ?? resentByUserId
+  );
+}
+
 /**
  * Mints the token, stamps the row approved, sends the reveal link to
  * the seeker and — for attributed requests — the private heads-up to
@@ -1133,30 +1208,12 @@ export async function approveRequestAndSendReveal(
     })
     .eq('id', request.id);
 
-  const title = await propertyTitle(
-    admin,
-    request.account_id,
-    request.property_id
-  );
-  const details = await loadRevealDetails(
-    admin,
-    request.account_id,
-    request.property_id
-  );
-  const revealDelivered = await sendRevealToSeeker(
+  const { title, revealDelivered } = await deliverReveal(
     admin,
     request,
-    title,
     shareLink,
-    token,
-    details
+    token
   );
-  if (revealDelivered) {
-    await admin
-      .from('property_location_requests')
-      .update({ share_sent_at: new Date().toISOString() })
-      .eq('id', request.id);
-  }
 
   if (request.via_contact_id) {
     try {

@@ -307,6 +307,34 @@ describe('sendWhatsAppMessageAndPersist', () => {
     expect(db._inserts.messages).toEqual([]);
   });
 
+  it('[PRP-092] still sends a bot message a person approved while the bot is paused', async () => {
+    const db = makeDb({
+      existingConversation: {
+        id: 'conv-1',
+        bot_paused_until: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      },
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+    const { BOT_PAUSED_BLOCKED_MESSAGE } =
+      await import('@/lib/conversations/bot-pause');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Exact location link',
+      bypassBotPause: true,
+      customDbClient: db,
+    });
+
+    expect(result.error).not.toBe(BOT_PAUSED_BLOCKED_MESSAGE);
+    expect(result.success).toBe(true);
+  });
+
   it('[INB-046] pauses the bot for four hours when a person replies', async () => {
     const db = makeDb({ existingConversation: { id: 'conv-1' } });
     const { sendWhatsAppMessageAndPersist } =

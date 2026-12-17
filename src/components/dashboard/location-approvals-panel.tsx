@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/format/date';
 import {
   canDecideLocationRequest,
+  canResendReveal,
+  isUndeliveredReveal,
   locationApprovalStatus,
   splitLocationApprovals,
   type LocationApprovalTone,
@@ -117,7 +119,7 @@ export function LocationApprovalsPanel() {
 
   const handleAction = async (
     row: LocationApprovalRow,
-    action: 'approve' | 'reject' | 'reask'
+    action: 'approve' | 'reject' | 'reask' | 'resend'
   ) => {
     setProcessingId(row.id);
     try {
@@ -135,10 +137,21 @@ export function LocationApprovalsPanel() {
         toast.success(
           `Asked ${row.stalled_contact_name ?? 'the co-broker'} again on WhatsApp.`
         );
-      } else if (action === 'approve') {
-        toast.success(
-          'Request approved! Location link sent to the requester via WhatsApp.'
-        );
+      } else if (action === 'approve' || action === 'resend') {
+        if (json.reveal_sent) {
+          toast.success(
+            action === 'resend'
+              ? 'Location link sent to the requester via WhatsApp.'
+              : 'Request approved! Location link sent to the requester via WhatsApp.'
+          );
+        } else {
+          if (json.share_link) {
+            navigator.clipboard.writeText(json.share_link).catch(() => {});
+          }
+          toast.warning(
+            'The link could not be delivered on WhatsApp — it is copied so you can send it yourself.'
+          );
+        }
       } else {
         toast.info(
           'Request rejected — the requester has been redirected to their sharer.'
@@ -233,7 +246,11 @@ export function LocationApprovalsPanel() {
             <CheckCircle className="size-3 shrink-0" />
             Approved
             {row.approved_at ? ` ${formatDateTime(row.approved_at)}` : ''}
-            {row.share_sent_at ? ' · link sent via WhatsApp' : ''}
+            {row.share_sent_at
+              ? ' · link sent via WhatsApp'
+              : isUndeliveredReveal(row)
+                ? ' · link not delivered'
+                : ''}
             {row.view_count > 0 && (
               <span className="text-primary ml-1 flex items-center gap-1">
                 <Eye className="size-3" />
@@ -243,6 +260,26 @@ export function LocationApprovalsPanel() {
           </p>
         )}
       </div>
+
+      {canResendReveal(row) && (
+        <div className="border-slate-850 flex border-t pt-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={processingId === row.id}
+            onClick={() => handleAction(row, 'resend')}
+            className="h-7 flex-1 text-xs font-bold"
+          >
+            {processingId === row.id ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              <Send className="size-3" />
+            )}
+            {isUndeliveredReveal(row) ? 'Send link now' : 'Resend link'}
+          </Button>
+        </div>
+      )}
 
       {canDecideLocationRequest(row) && (
         <div className="border-slate-850 flex flex-wrap gap-2 border-t pt-2">

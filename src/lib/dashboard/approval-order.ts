@@ -2,6 +2,7 @@ export interface ApprovalOrderRow {
   status: string;
   pending_consent_contact_name?: string | null;
   stalled_contact_name?: string | null;
+  share_sent_at?: string | null;
 }
 
 export type LocationApprovalTone =
@@ -45,6 +46,8 @@ export function locationApprovalStatus(row: ApprovalOrderRow): {
   }
   if (row.status === 'pending')
     return { text: 'Your decision', tone: 'decide' };
+  if (isUndeliveredReveal(row))
+    return { text: 'Approved — not delivered', tone: 'stalled' };
   if (row.status === 'approved') return { text: 'Approved', tone: 'ok' };
   if (row.status === 'rejected') return { text: 'Rejected', tone: 'muted' };
   return { text: 'Timed out', tone: 'muted' };
@@ -52,4 +55,12 @@ export function locationApprovalStatus(row: ApprovalOrderRow): {
 
 export function canDecideLocationRequest(row: ApprovalOrderRow): boolean {
   return row.status === 'pending' && !row.pending_consent_contact_name;
+}
+
+export function isUndeliveredReveal(row: ApprovalOrderRow): boolean {
+  return row.status === 'approved' && row.share_sent_at === null;
+}
+
+export function canResendReveal(row: ApprovalOrderRow): boolean {
+  return row.status === 'approved';
 }
