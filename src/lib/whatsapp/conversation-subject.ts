@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const CONVERSATION_SUBJECT_WINDOW_MS = 2 * 60 * 60 * 1000;
+export const SAME_EVENT_TOLERANCE_MS = 15 * 1000;
 
 interface ShareRow {
   property_id: string;
@@ -15,7 +16,7 @@ interface RequestRow {
 
 interface SubjectEvent {
   at: number;
-  propertyIds: Set<string>;
+  propertyId: string;
 }
 
 function timeOf(value: string | null | undefined): number {
@@ -28,25 +29,24 @@ export function pickConversationSubject(
   requests: RequestRow[],
   since: number
 ): string | null {
-  const events = new Map<number, SubjectEvent>();
-  const add = (at: number, propertyId: string) => {
-    if (at < since) return;
-    const event = events.get(at) ?? { at, propertyIds: new Set<string>() };
-    event.propertyIds.add(propertyId);
-    events.set(at, event);
-  };
-  for (const share of shares) {
-    add(
-      Math.max(timeOf(share.last_shared_at), timeOf(share.created_at)),
-      share.property_id
-    );
-  }
-  for (const request of requests) {
-    add(timeOf(request.created_at), request.property_id);
-  }
-  const newest = [...events.values()].sort((a, b) => b.at - a.at)[0];
-  if (!newest || newest.propertyIds.size !== 1) return null;
-  return [...newest.propertyIds][0];
+  const events: SubjectEvent[] = [
+    ...shares.map((share) => ({
+      at: Math.max(timeOf(share.last_shared_at), timeOf(share.created_at)),
+      propertyId: share.property_id,
+    })),
+    ...requests.map((request) => ({
+      at: timeOf(request.created_at),
+      propertyId: request.property_id,
+    })),
+  ].filter((event) => event.at >= since);
+  if (events.length === 0) return null;
+  const newest = Math.max(...events.map((event) => event.at));
+  const latest = new Set(
+    events
+      .filter((event) => event.at >= newest - SAME_EVENT_TOLERANCE_MS)
+      .map((event) => event.propertyId)
+  );
+  return latest.size === 1 ? [...latest][0] : null;
 }
 
 export async function recentConversationSubjectId(
@@ -65,6 +65,8 @@ export async function recentConversationSubjectId(
         .eq('account_id', accountId)
         .eq('contact_id', contactId)
         .or(`created_at.gte.${sinceIso},last_shared_at.gte.${sinceIso}`)
+        .order('last_shared_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
         .limit(50),
       admin
         .from('property_location_requests')

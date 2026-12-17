@@ -97,6 +97,32 @@ describe('[INB-062] pickConversationSubject', () => {
     expect(pickConversationSubject(batchShares, [], SINCE)).toBeNull();
   });
 
+  it('treats listings shared one write at a time as one batch', () => {
+    const looped = ['p-2813', 'p-1766', 'p-1099', 'p-2680'].map(
+      (property_id, index) => {
+        const at = new Date(Date.parse(BATCH) + index * 40).toISOString();
+        return { property_id, created_at: at, last_shared_at: at };
+      }
+    );
+    expect(pickConversationSubject(looped, [], SINCE)).toBeNull();
+  });
+
+  it('keeps one listing that was shared and requested moments apart', () => {
+    expect(
+      pickConversationSubject(
+        [
+          {
+            property_id: 'p-2680',
+            created_at: '2026-12-17T02:05:20Z',
+            last_shared_at: '2026-12-17T02:05:20Z',
+          },
+        ],
+        [{ property_id: 'p-2680', created_at: LOCATION_REQUEST }],
+        SINCE
+      )
+    ).toBe('p-2680');
+  });
+
   it('ignores events older than the window', () => {
     expect(
       pickConversationSubject(
