@@ -7,6 +7,13 @@ describe('[UIX-010] offline detection', () => {
     expect(isNetworkFailure(new TypeError('Network request failed'))).toBe(
       true
     );
+    expect(
+      isNetworkFailure(
+        new Error(
+          'fetch failed: java.net.UnknownHostException: Unable to resolve host "x.supabase.co"'
+        )
+      )
+    ).toBe(true);
     expect(isNetworkFailure(new TypeError('Failed to fetch'))).toBe(true);
     expect(
       isNetworkFailure({ message: 'TypeError: Network request failed' })

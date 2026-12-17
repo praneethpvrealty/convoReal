@@ -37,7 +37,9 @@ import {
 import { DOCUMENT_SIZE_LIMIT } from '@/lib/inventory/documents';
 import {
   documentTitleFromFileName,
+  uploadFailureReason,
   uploadFailureSummary,
+  withUploadRetry,
   type FailedUpload,
 } from '@/lib/inventory/upload-batch';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -167,18 +169,16 @@ export function MediaSection({
           const randomStr = Math.random().toString(36).substring(2, 7);
           const path = `${accountId}/img-${Date.now()}-${randomStr}.jpg`;
 
-          const { error: uploadError } = await supabase.storage
-            .from('property-images')
-            .upload(path, uploadFile, {
-              cacheControl: '3600',
-              upsert: true,
-              contentType: 'image/jpeg',
-            });
-
-          if (uploadError) {
-            failed.push({ name: file.name, reason: uploadError.message });
-            continue;
-          }
+          await withUploadRetry(async () => {
+            const { error: uploadError } = await supabase.storage
+              .from('property-images')
+              .upload(path, uploadFile, {
+                cacheControl: '3600',
+                upsert: true,
+                contentType: 'image/jpeg',
+              });
+            if (uploadError) throw new Error(uploadError.message);
+          });
 
           uploaded.push({
             url: `property-images/${path}`,
@@ -187,7 +187,10 @@ export function MediaSection({
         } catch (err: unknown) {
           failed.push({
             name: file.name,
-            reason: err instanceof Error ? err.message : 'upload failed',
+            reason:
+              err instanceof Error
+                ? uploadFailureReason(err.message)
+                : 'upload failed',
           });
         }
       }
