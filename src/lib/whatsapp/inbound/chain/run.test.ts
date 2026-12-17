@@ -9,12 +9,13 @@ const steps = vi.hoisted(() => ({
   first: vi.fn<() => Promise<'handled' | 'continue'>>(),
   second: vi.fn<() => Promise<'handled' | 'continue'>>(),
 }));
+const pausedSteps = vi.hoisted(() => new Set<string>());
 vi.mock('./steps', () => ({
   INBOUND_STEPS: [
     { name: 'first', run: () => steps.first() },
     { name: 'second', run: () => steps.second() },
   ],
-  STEPS_WHILE_BOT_PAUSED: new Set<string>(),
+  STEPS_WHILE_BOT_PAUSED: pausedSteps,
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({}) }));
 vi.mock('@/lib/conversations/bot-pause', async (importOriginal) => ({
@@ -133,5 +134,26 @@ describe('[CTM-021] a message from a do-not-contact contact', () => {
 
     expect(steps.first).not.toHaveBeenCalled();
     expect(steps.second).not.toHaveBeenCalled();
+  });
+});
+
+describe('[INB-063] a held message replayed after the pause', () => {
+  it('skips the steps that already ran on it while the bot was paused', async () => {
+    pausedSteps.add('first');
+    try {
+      steps.first.mockReset();
+      steps.second.mockReset();
+      steps.second.mockResolvedValue('handled');
+      await handleInboundChain(
+        { ...payload, replay: true },
+        { waited: false },
+        'acc-1',
+        'token'
+      );
+      expect(steps.first).not.toHaveBeenCalled();
+      expect(steps.second).toHaveBeenCalledTimes(1);
+    } finally {
+      pausedSteps.clear();
+    }
   });
 });

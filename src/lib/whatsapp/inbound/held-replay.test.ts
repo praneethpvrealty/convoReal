@@ -166,6 +166,21 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
     ).toEqual([]);
   });
 
+  it('leaves lines after the pause ran out to the live chain', () => {
+    const held = heldCustomerMessages(
+      [
+        line('customer', '2026-12-17T05:00:00.000Z', 'Map location?'),
+        line('customer', '2026-12-17T08:16:00.000Z', 'Hello?'),
+        line('bot', '2026-12-17T08:16:05.000Z', 'Hi!'),
+      ],
+      new Date(agentReplyAt),
+      new Date('2026-12-17T08:20:00.000Z'),
+      HELD_REPLAY_MAX_MESSAGES,
+      new Date('2026-12-17T08:14:00.000Z')
+    );
+    expect(held.map((row) => row.content_text)).toEqual(['Map location?']);
+  });
+
   it('answers only the latest few lines, whatever order the rows arrive in', () => {
     const rows = Array.from({ length: 6 }, (_, i) =>
       line('customer', `2026-12-17T05:0${i}:00.000Z`, `q${i}`)
@@ -236,6 +251,7 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
       context: { id: 'wamid.card' },
     });
     expect(payload.contentText).toBe('Map location?');
+    expect(payload.replay).toBe(true);
     expect(info).toEqual({ waited: false });
     expect(accountId).toBe('acc-1');
     expect(token).toBe('token');

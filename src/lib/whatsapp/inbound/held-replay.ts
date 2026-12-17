@@ -53,16 +53,20 @@ export function heldCustomerMessages(
   rows: HeldThreadRow[],
   pausedSince: Date,
   now: Date,
-  max = HELD_REPLAY_MAX_MESSAGES
+  max = HELD_REPLAY_MAX_MESSAGES,
+  pausedUntil: Date | null = null
 ): HeldThreadRow[] {
   const earliest = Math.max(
     pausedSince.getTime(),
     now.getTime() - HELD_REPLAY_WINDOW_MS
   );
-  const ordered = [...rows].sort(
-    (a, b) =>
-      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-  );
+  const latest = pausedUntil ? pausedUntil.getTime() : Infinity;
+  const ordered = rows
+    .filter((row) => new Date(row.created_at).getTime() < latest)
+    .sort(
+      (a, b) =>
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
   let lastAnswer = -1;
   ordered.forEach((row, index) => {
     if (row.sender_type !== 'customer') lastAnswer = index;
@@ -84,7 +88,8 @@ export async function replayHeldInbound(
   accountId: string,
   conversationId: string,
   pausedSince: Date,
-  now: Date = new Date()
+  now: Date = new Date(),
+  pausedUntil: Date | null = null
 ): Promise<number> {
   const db = supabaseAdmin();
   const { data: conversation, error: conversationError } = await db
@@ -128,7 +133,9 @@ export async function replayHeldInbound(
   const held = heldCustomerMessages(
     (rows ?? []) as HeldThreadRow[],
     pausedSince,
-    now
+    now,
+    HELD_REPLAY_MAX_MESSAGES,
+    pausedUntil
   );
   if (held.length === 0) return 0;
 
@@ -181,6 +188,7 @@ export async function replayHeldInbound(
       propertyReferenceNeedsAgent: false,
       isFirstInboundMessage: false,
       ownerCheck,
+      replay: true,
     };
     try {
       await runSerializedInbound<InboundChainPayload>({
@@ -308,7 +316,8 @@ export async function resumeExpiredBotPauses(
         expired.account_id as string,
         expired.id as string,
         pausedSince,
-        now
+        now,
+        new Date(until)
       );
     } catch (err) {
       console.error(
