@@ -2,12 +2,13 @@
 --
 -- den_property_buyer_activity capped its rows at 200, so the Portfolio
 -- totals and "why buyers passed" counts were worked out from the 200 most
--- recent buyers only. The cap is now 1,000 rows, the most PostgREST returns
--- in one request; the report computes its totals over every row, lists the
--- 200 most recent itself and says when its figures cover fewer buyers than
--- were reached (src/lib/den/activity-view.ts).
+-- recent buyers only. The cap is removed and the order gets a tie-breaker,
+-- so src/lib/den/activity.ts can page through every buyer in stable
+-- 1,000-row requests (PostgREST's max-rows) and total them all; the report
+-- lists the 200 most recent itself (src/lib/den/activity-view.ts).
 --
--- Replaces a function that already exists: applied after the PR merges.
+-- Same signature and return type; replaces a function that already exists,
+-- so it is applied after the PR merges.
 
 CREATE OR REPLACE FUNCTION public.den_property_buyer_activity(
   p_account_id UUID,
@@ -171,8 +172,7 @@ AS $$
       AND a.event_type IN ('site_visit', 'meeting')
       AND (a.contact_id = b.contact_id OR b.contact_id = ANY(a.contact_ids))
   ) ap ON TRUE
-  ORDER BY GREATEST(b.last_at, ji.updated_at) DESC NULLS LAST
-  LIMIT 1000;
+  ORDER BY GREATEST(b.last_at, ji.updated_at) DESC NULLS LAST, b.contact_id;
 $$;
 
 REVOKE ALL ON FUNCTION public.den_property_buyer_activity(UUID, UUID)

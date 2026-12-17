@@ -154,7 +154,8 @@ function milestoneFor(row: BuyerActivityRow): BuyerMilestone {
 
 export function buildOwnerActivityReport(
   rows: BuyerActivityRow[],
-  anonymousViews: number
+  anonymousViews: number,
+  completedVisits?: number
 ): OwnerActivityReport {
   const buyers: OwnerBuyerActivity[] = rows.map((row, index) => {
     const milestone = milestoneFor(row);
@@ -207,7 +208,8 @@ export function buildOwnerActivityReport(
       interested: buyers.filter((b) =>
         ['interested', 'visit_scheduled', 'visited'].includes(b.milestone)
       ).length,
-      visits_done: buyers.reduce((sum, b) => sum + b.visits_done, 0),
+      visits_done:
+        completedVisits ?? buyers.reduce((sum, b) => sum + b.visits_done, 0),
       visits_upcoming: buyers.filter((b) => b.next_visit_at).length,
       not_proceeding: buyers.filter((b) => b.milestone === 'not_proceeding')
         .length,

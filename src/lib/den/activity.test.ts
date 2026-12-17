@@ -8,6 +8,32 @@ const loadOwnedProperty = vi.fn();
 let accountRow: Record<string, unknown> | null;
 let rpcCalls: Array<[string, Record<string, unknown>]>;
 let countFilters: Array<[string, string, unknown]>;
+let rpcRows: Record<string, unknown>[];
+let appointmentRows: {
+  contact_id: string | null;
+  contact_ids: string[] | null;
+}[];
+
+function buyer(name: string): Record<string, unknown> {
+  return {
+    contact_name: name,
+    contact_phone: '919845011122',
+    shared_at: '2026-12-01T00:00:00Z',
+    views: 2,
+    view_seconds: 120,
+    gallery_opens: 1,
+    shortlisted: false,
+    enquired: true,
+    interested: false,
+    journey_status: 'active',
+    drop_reason: null,
+    visits_done: 1,
+    next_visit_at: null,
+    first_seen_at: '2026-12-01T00:00:00Z',
+    last_activity_at: '2026-12-03T00:00:00Z',
+    total_buyers: 1,
+  };
+}
 
 vi.mock('./properties', () => ({
   loadOwnedProperty: (...args: unknown[]) => loadOwnedProperty(...args),
@@ -22,44 +48,31 @@ vi.mock('./auth', () => ({
           table === 'showcase_events' && countFilters.push(['eq', c, v]),
           builder
         ),
-        is: (c: string, v: unknown) => (
-          countFilters.push(['is', c, v]),
-          Promise.resolve({ count: 2, error: null })
-        ),
+        is: (c: string, v: unknown) =>
+          table === 'showcase_events'
+            ? (countFilters.push(['is', c, v]),
+              Promise.resolve({ count: 2, error: null }))
+            : builder,
+        in: () => builder,
+        limit: () => Promise.resolve({ data: appointmentRows, error: null }),
         maybeSingle: () => Promise.resolve({ data: accountRow, error: null }),
       };
       return builder;
     },
-    rpc: (fn: string, args: Record<string, unknown>) => {
-      rpcCalls.push([fn, args]);
-      return Promise.resolve({
-        data: [
-          {
-            contact_name: 'Meera Iyer',
-            contact_phone: '919845011122',
-            shared_at: '2026-12-01T00:00:00Z',
-            views: 2,
-            view_seconds: 120,
-            gallery_opens: 1,
-            shortlisted: false,
-            enquired: true,
-            interested: false,
-            journey_status: 'active',
-            drop_reason: null,
-            visits_done: 0,
-            next_visit_at: null,
-            first_seen_at: '2026-12-01T00:00:00Z',
-            last_activity_at: '2026-12-03T00:00:00Z',
-            total_buyers: 1,
-          },
-        ],
-        error: null,
-      });
-    },
+    rpc: (fn: string, args: Record<string, unknown>) => ({
+      range: (from: number, to: number) => {
+        rpcCalls.push([fn, { ...args, from, to }]);
+        return Promise.resolve({
+          data: rpcRows.slice(from, to + 1),
+          error: null,
+        });
+      },
+    }),
   }),
 }));
 
-const { loadOwnerBuyerActivity } = await import('./activity');
+const { loadOwnerBuyerActivity, countCompletedVisits } =
+  await import('./activity');
 
 const ctx: DenContext = {
   userId: 'u1',
@@ -79,6 +92,8 @@ beforeEach(() => {
   accountRow = { owner_activity_report: true };
   rpcCalls = [];
   countFilters = [];
+  rpcRows = [buyer('Meera Iyer')];
+  appointmentRows = [{ contact_id: 'buyer-1', contact_ids: ['buyer-2'] }];
 });
 
 describe('loadOwnerBuyerActivity', () => {
@@ -95,7 +110,7 @@ describe('loadOwnerBuyerActivity', () => {
     expect(rpcCalls).toEqual([
       [
         'den_property_buyer_activity',
-        { p_account_id: 'acc-1', p_property_id: 'p1' },
+        { p_account_id: 'acc-1', p_property_id: 'p1', from: 0, to: 999 },
       ],
     ]);
     expect(countFilters).toEqual([
@@ -110,6 +125,50 @@ describe('loadOwnerBuyerActivity', () => {
       buyers: [{ name: 'M•••a', phone: '••••••122' }],
     });
     expect(JSON.stringify(report)).not.toContain('Meera');
+  });
+
+  it('[OBA-004] pages through every buyer and totals them all', async () => {
+    loadOwnedProperty.mockResolvedValue({ id: 'p1', account_id: 'acc-1' });
+    rpcRows = Array.from({ length: 2300 }, (_, i) => ({
+      ...buyer(`Buyer ${i}`),
+      total_buyers: 2300,
+      enquired: i >= 2000,
+    }));
+    const report = await loadOwnerBuyerActivity(ctx, 'p1');
+    expect(rpcCalls.map(([, a]) => [a.from, a.to])).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ]);
+    expect(report).toMatchObject({
+      totals: { buyers: 2300, covered_buyers: 2300, interested: 2300 },
+      truncated: true,
+    });
+  });
+
+  it('[OBA-004] counts a completed visit with two buyers once', async () => {
+    loadOwnedProperty.mockResolvedValue({
+      id: 'p1',
+      account_id: 'acc-1',
+      owner_contact_id: 'owner-1',
+    });
+    rpcRows = [buyer('Asha'), buyer('Vikram')];
+    appointmentRows = [
+      { contact_id: 'buyer-1', contact_ids: ['buyer-2'] },
+      { contact_id: 'owner-1', contact_ids: null },
+    ];
+    const report = await loadOwnerBuyerActivity(ctx, 'p1');
+    expect(report).toMatchObject({ totals: { visits_done: 1 } });
+    expect(
+      countCompletedVisits(
+        [
+          { contact_id: null, contact_ids: ['owner-1', 'buyer-3'] },
+          { contact_id: 'owner-1', contact_ids: ['owner-1'] },
+          { contact_id: null, contact_ids: null },
+        ],
+        'owner-1'
+      )
+    ).toBe(1);
   });
 
   it('[OBA-005] returns no activity when the agency has switched the report off', async () => {
@@ -149,7 +208,7 @@ describe('loadOwnerBuyerActivity', () => {
     }
   );
 
-  it('[OBA-004] returns as many rows as one PostgREST request allows', () => {
+  it('[OBA-004] returns every buyer in a stable order for paging', () => {
     const sql = readFileSync(
       join(
         process.cwd(),
@@ -157,6 +216,8 @@ describe('loadOwnerBuyerActivity', () => {
       ),
       'utf8'
     );
-    expect(sql).toMatch(/LIMIT 1000;\s*\$\$;/);
+    expect(sql).toMatch(
+      /ORDER BY GREATEST\(b\.last_at, ji\.updated_at\) DESC NULLS LAST, b\.contact_id;\s*\$\$;/
+    );
   });
 });
