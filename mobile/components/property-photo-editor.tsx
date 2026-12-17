@@ -18,7 +18,9 @@ import { haptic } from '@/lib/haptics';
 import {
   restorePhoto,
   uploadEach,
+  uploadFailureMessage,
   uploadProgressLabel,
+  withNetworkRetry,
 } from '@/lib/photo-upload';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { supabase } from '@/lib/supabase';
@@ -58,14 +60,14 @@ async function resize(path: string): Promise<string> {
 }
 
 async function uploadAsset(base64: string): Promise<string> {
-  const original = await uploadOriginal(base64);
+  const original = await withNetworkRetry(() => uploadOriginal(base64));
   try {
-    return await resize(original);
+    return await withNetworkRetry(() => resize(original));
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 429) throw e;
     const waitSeconds = Math.min(e.retryAfterSeconds ?? 60, 60);
     await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
-    return resize(original);
+    return withNetworkRetry(() => resize(original));
   }
 }
 
@@ -126,7 +128,7 @@ export function PropertyPhotoEditor({
         result.uploaded.length > 0
           ? 'Some photos did not upload'
           : 'Upload failed',
-      message: `${result.uploaded.length} of ${items.length} added. ${result.lastError ?? 'Please try again.'}`,
+      message: `${result.uploaded.length} of ${items.length} added. ${uploadFailureMessage(result.lastError)}`,
       actions: [
         { label: 'Dismiss', variant: 'muted', onPress: close },
         {

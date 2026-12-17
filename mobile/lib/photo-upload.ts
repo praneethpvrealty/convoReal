@@ -1,3 +1,31 @@
+import { isNetworkFailure } from '@/lib/online-state';
+
+export const NETWORK_RETRY_DELAYS_MS = [1000, 3000];
+
+export const UPLOAD_OFFLINE_MESSAGE =
+  'Your connection dropped while uploading. Check your internet, then tap Retry failed.';
+
+export async function withNetworkRetry<T>(
+  run: () => Promise<T>,
+  wait: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms)),
+  delaysMs: number[] = NETWORK_RETRY_DELAYS_MS
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (e) {
+      if (attempt >= delaysMs.length || !isNetworkFailure(e)) throw e;
+      await wait(delaysMs[attempt]);
+    }
+  }
+}
+
+export function uploadFailureMessage(lastError: string | null): string {
+  if (!lastError) return 'Please try again.';
+  return isNetworkFailure(lastError) ? UPLOAD_OFFLINE_MESSAGE : lastError;
+}
+
 export interface UploadBatchResult<T> {
   uploaded: string[];
   failed: T[];
