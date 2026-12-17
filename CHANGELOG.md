@@ -17,6 +17,18 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 17 December 2026
+
+- **Owners can see how their listing is being worked.** An owner who listed
+  directly with an agency now sees a Buyer activity card on each property in
+  Portfolio, on web and in the mobile app: buyers reached, who viewed and for
+  how long, who is interested, visits done and booked, and why buyers passed,
+  in broad categories such as Price or Location. Each buyer appears only as a
+  masked name and the last 3 digits of their number; no message, note or
+  budget is ever shown, and agent-referred listings are left out. Agencies
+  can turn it off under Settings. **Migration required:**
+  `20261217054651_owner_buyer_activity.sql`.
+
 #### 16 December 2026
 
 - **A draft card can be confirmed for a day.** A WhatsApp property draft

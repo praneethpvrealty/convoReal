@@ -89,6 +89,7 @@ jobs:
               - 'src/lib/ai/unit-preferences.ts'
               - 'src/lib/contacts/brief-edit.ts'
               - 'src/lib/contacts/budget-amount.ts'
+              - 'src/lib/den/activity-view.ts'
               - 'src/lib/den/value-view.ts'
               - 'src/lib/inventory/recent-share.ts'
               - 'src/lib/inventory/edit-version.ts'
