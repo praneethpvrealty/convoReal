@@ -383,7 +383,7 @@ describe('[INB-037] a rent question about a sale listing is never answered with 
   it.each([
     ["What's the rental income??", 'Commercial Plot'],
     ['Any rental returns from this site?', 'Residential Land/ Plot'],
-    ['Is it rented out?', 'Residential Plot'],
+    ['Any income from rent on this one?', 'Residential Plot'],
   ])('answers "%s" on a vacant %s for sale: no rental income', (q, type) => {
     const r = answerFromPropertyData(
       q,
@@ -435,6 +435,8 @@ describe('[INB-037] a rent question about a sale listing is never answered with 
   it.each([
     'Can this plot be given on rent?',
     'Can I rent out the plot for parking?',
+    'Can this plot be rented out?',
+    'Is it rented out?',
     'Rent per month ?',
   ])('escalates "%s" on a plot rather than calling it vacant', (q) => {
     const r = answerFromPropertyData(q, makeProp({ type: 'Commercial Plot' }));
