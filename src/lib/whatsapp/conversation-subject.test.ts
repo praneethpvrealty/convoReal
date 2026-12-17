@@ -107,6 +107,33 @@ describe('[INB-062] pickConversationSubject', () => {
     expect(pickConversationSubject(looped, [], SINCE)).toBeNull();
   });
 
+  it('treats an alert batch sent one listing every few seconds as one batch', () => {
+    const paced = ['p-2813', 'p-1766', 'p-1099', 'p-2680'].map(
+      (property_id, index) => {
+        const at = new Date(Date.parse(BATCH) + index * 9000).toISOString();
+        return { property_id, created_at: at, last_shared_at: at };
+      }
+    );
+    expect(pickConversationSubject(paced, [], SINCE)).toBeNull();
+  });
+
+  it('takes a single share that follows an earlier batch after a pause', () => {
+    expect(
+      pickConversationSubject(
+        [
+          ...batchShares,
+          {
+            property_id: 'p-2680',
+            created_at: '2026-12-17T02:06:30Z',
+            last_shared_at: '2026-12-17T02:06:30Z',
+          },
+        ],
+        [],
+        SINCE
+      )
+    ).toBe('p-2680');
+  });
+
   it('keeps one listing that was shared and requested moments apart', () => {
     expect(
       pickConversationSubject(

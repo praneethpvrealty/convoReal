@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const CONVERSATION_SUBJECT_WINDOW_MS = 2 * 60 * 60 * 1000;
-export const SAME_EVENT_TOLERANCE_MS = 15 * 1000;
+export const SHARE_BATCH_GAP_MS = 2 * 60 * 1000;
 
 interface ShareRow {
   property_id: string;
@@ -14,11 +14,6 @@ interface RequestRow {
   created_at: string | null;
 }
 
-interface SubjectEvent {
-  at: number;
-  propertyId: string;
-}
-
 function timeOf(value: string | null | undefined): number {
   const at = value ? Date.parse(value) : NaN;
   return Number.isFinite(at) ? at : 0;
@@ -29,24 +24,34 @@ export function pickConversationSubject(
   requests: RequestRow[],
   since: number
 ): string | null {
-  const events: SubjectEvent[] = [
-    ...shares.map((share) => ({
+  const shareEvents = shares
+    .map((share) => ({
       at: Math.max(timeOf(share.last_shared_at), timeOf(share.created_at)),
       propertyId: share.property_id,
-    })),
-    ...requests.map((request) => ({
+    }))
+    .filter((event) => event.at >= since)
+    .sort((a, b) => b.at - a.at);
+  const batch = new Set<string>();
+  let previous = shareEvents[0]?.at ?? 0;
+  for (const event of shareEvents) {
+    if (previous - event.at > SHARE_BATCH_GAP_MS) break;
+    batch.add(event.propertyId);
+    previous = event.at;
+  }
+  const latestShareAt = shareEvents[0]?.at ?? -Infinity;
+
+  const latestRequest = requests
+    .map((request) => ({
       at: timeOf(request.created_at),
       propertyId: request.property_id,
-    })),
-  ].filter((event) => event.at >= since);
-  if (events.length === 0) return null;
-  const newest = Math.max(...events.map((event) => event.at));
-  const latest = new Set(
-    events
-      .filter((event) => event.at >= newest - SAME_EVENT_TOLERANCE_MS)
-      .map((event) => event.propertyId)
-  );
-  return latest.size === 1 ? [...latest][0] : null;
+    }))
+    .filter((event) => event.at >= since)
+    .sort((a, b) => b.at - a.at)[0];
+
+  if (latestRequest && latestRequest.at > latestShareAt) {
+    return latestRequest.propertyId;
+  }
+  return batch.size === 1 ? [...batch][0] : null;
 }
 
 export async function recentConversationSubjectId(
