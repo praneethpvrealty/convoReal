@@ -12,6 +12,8 @@ import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import {
   canDecideLocationRequest,
+  canResendReveal,
+  isUndeliveredReveal,
   locationApprovalStatus,
   splitLocationApprovals,
   type LocationApprovalTone,
@@ -29,6 +31,7 @@ interface LocationApprovalRow {
   status: string;
   pending_consent_contact_name: string | null;
   stalled_contact_name: string | null;
+  share_sent_at: string | null;
   created_at: string;
 }
 
@@ -58,16 +61,31 @@ export function LocationApprovals() {
 
   const act = async (
     row: LocationApprovalRow,
-    action: 'approve' | 'reject' | 'reask'
+    action: 'approve' | 'reject' | 'reask' | 'resend'
   ) => {
     haptic.tap();
     setProcessingId(row.id);
     try {
-      await apiFetch(`/api/properties/${row.property_id}/location-requests`, {
-        method: 'PATCH',
-        body: JSON.stringify({ request_id: row.id, action }),
-      });
-      haptic.success();
+      const res = await apiFetch<{ reveal_sent?: boolean }>(
+        `/api/properties/${row.property_id}/location-requests`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ request_id: row.id, action }),
+        }
+      );
+      if (
+        (action === 'approve' || action === 'resend') &&
+        res?.reveal_sent === false
+      ) {
+        haptic.warn();
+        show({
+          title: 'Link not delivered',
+          message:
+            'WhatsApp could not deliver the location link. Try Send link now in a moment, or share the location yourself.',
+        });
+      } else {
+        haptic.success();
+      }
       await queryClient.invalidateQueries({
         queryKey: [LOCATION_APPROVALS_QUERY_KEY],
       });
@@ -79,7 +97,9 @@ export function LocationApprovals() {
             ? 'Approval failed'
             : action === 'reask'
               ? 'Could not ask again'
-              : 'Rejection failed',
+              : action === 'resend'
+                ? 'Could not send the link'
+                : 'Rejection failed',
         message: err instanceof Error ? err.message : 'Please try again.',
       });
     } finally {
@@ -197,6 +217,33 @@ export function LocationApprovals() {
               </Text>
             </Pressable>
           </View>
+        ) : null}
+        {canResendReveal(row) ? (
+          <Pressable
+            onPress={() => act(row, 'resend')}
+            disabled={processingId === row.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Send the location link for ${row.property_title} again`}
+            style={({ pressed }) => [
+              styles.button,
+              styles.rejectButton,
+              {
+                flex: 0,
+                borderColor: colors.primary,
+                opacity: processingId === row.id ? 0.5 : pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="send-outline" size={14} color={colors.primary} />
+            <Text
+              style={[
+                styles.buttonText,
+                { fontFamily: f.bold, color: colors.primary },
+              ]}
+            >
+              {isUndeliveredReveal(row) ? 'Send link now' : 'Resend link'}
+            </Text>
+          </Pressable>
         ) : null}
         {actionable && row.stalled_contact_name ? (
           <Pressable

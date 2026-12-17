@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   canDecideLocationRequest,
+  canResendReveal,
   locationApprovalStatus,
   splitLocationApprovals,
 } from './approval-order';
@@ -56,5 +57,27 @@ describe('locationApprovalStatus', () => {
     const row = { status: 'pending', pending_consent_contact_name: 'Ravi' };
     expect(locationApprovalStatus(row).text).toBe('Awaiting Ravi');
     expect(canDecideLocationRequest(row)).toBe(false);
+  });
+});
+
+describe('approved reveals', () => {
+  it('[PRP-092] flags an approved request whose link never reached the seeker, and offers a resend', () => {
+    const undelivered = { status: 'approved', share_sent_at: null };
+    expect(locationApprovalStatus(undelivered)).toEqual({
+      text: 'Approved — not delivered',
+      tone: 'stalled',
+    });
+    expect(canResendReveal(undelivered)).toBe(true);
+
+    const delivered = {
+      status: 'approved',
+      share_sent_at: '2026-12-17T11:56:26Z',
+    };
+    expect(locationApprovalStatus(delivered)).toEqual({
+      text: 'Approved',
+      tone: 'ok',
+    });
+    expect(canResendReveal(delivered)).toBe(true);
+    expect(canResendReveal({ status: 'pending' })).toBe(false);
   });
 });

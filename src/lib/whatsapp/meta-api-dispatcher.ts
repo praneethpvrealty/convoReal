@@ -210,6 +210,11 @@ export interface SendWhatsAppAndPersistArgs {
    *  other automated agent-labelled send leave it unset, so the listing
    *  Q&A after a share keeps working. */
   pausesBot?: boolean;
+  /** Sends a bot-labelled message a person decided on (an approved
+   *  location reveal) even while the bot is paused in the thread. The
+   *  pause holds back the bot's own replies; it must not swallow a
+   *  delivery the listing side has just approved. */
+  bypassBotPause?: boolean;
   /** Marks a contact this call has to CREATE (toPhone with no existing
    *  match) as chain_only. For sends to someone who is a counterparty
    *  of the chain rather than a lead of this account — a location
@@ -576,6 +581,7 @@ export async function sendWhatsAppMessageAndPersist(
 
     if (
       args.senderType === 'bot' &&
+      !args.bypassBotPause &&
       (await isBotPaused(db, accountId, resolvedConversationId))
     ) {
       throw new Error(BOT_PAUSED_BLOCKED_MESSAGE);

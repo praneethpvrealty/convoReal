@@ -14,6 +14,7 @@ import {
   approveRequestAndSendReveal,
   closeRequestWithRedirect,
   reaskStalledConsent,
+  resendReveal,
   type LocationRequestRow,
 } from '@/lib/inventory/location-requests';
 
@@ -77,7 +78,8 @@ export async function GET(
 // The listing side's final decision. Only an admin or the property's
 // listing agent may decide; a request still awaiting co-broker consent
 // can be rejected but not approved. 'reask' sends a timed-out consent
-// ask to the same co-broker again.
+// ask to the same co-broker again. 'resend' delivers an approved
+// request's reveal to the seeker again.
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -88,11 +90,14 @@ export async function PATCH(
 
     const body = await request.json().catch(() => null);
     const { request_id, action } = body || {};
-    if (!request_id || !['approve', 'reject', 'reask'].includes(action)) {
+    if (
+      !request_id ||
+      !['approve', 'reject', 'reask', 'resend'].includes(action)
+    ) {
       return NextResponse.json(
         {
           error:
-            "request_id and action ('approve'|'reject'|'reask') are required",
+            "request_id and action ('approve'|'reject'|'reask'|'resend') are required",
         },
         { status: 400 }
       );
@@ -137,6 +142,30 @@ export async function PATCH(
     if (fetchErr || !locRequest) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
+    if (action === 'resend') {
+      if (locRequest.status !== 'approved') {
+        return NextResponse.json(
+          { error: 'Only an approved request can be sent again' },
+          { status: 409 }
+        );
+      }
+      const { shareLink, revealDelivered } = await resendReveal(
+        supabaseAdmin(),
+        locRequest,
+        ctx.userId
+      );
+      const { data: updated } = await ctx.supabase
+        .from('property_location_requests')
+        .select('*')
+        .eq('id', request_id)
+        .maybeSingle();
+      return NextResponse.json({
+        data: maskAttributed(updated),
+        share_link: shareLink,
+        reveal_sent: revealDelivered,
+      });
+    }
+
     if (locRequest.status !== 'pending') {
       return NextResponse.json(
         { error: 'This request has already been processed' },

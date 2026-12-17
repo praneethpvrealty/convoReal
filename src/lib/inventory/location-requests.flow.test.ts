@@ -20,6 +20,7 @@ interface SentMessage {
   } | null;
   interactiveBody?: string | null;
   interactiveButtons?: Array<{ id: string; title: string }> | null;
+  bypassBotPause?: boolean;
 }
 
 const sent: SentMessage[] = [];
@@ -56,6 +57,7 @@ import {
   handleLocationConsentReply,
   handleOwnerLocationReply,
   approveRequestAndSendReveal,
+  resendReveal,
   closeRequestWithRedirect,
   sweepConsentTimeouts,
   sweepConsentReminders,
@@ -1086,8 +1088,114 @@ describe('reveal delivery outside the 24-hour window', () => {
     expect(revealDelivered).toBe(false);
     const row = tables.property_location_requests[0];
     expect(row.status).toBe('approved');
-    expect(row.share_sent_at).toBeUndefined();
+    expect(row.share_sent_at).toBeNull();
     expect(sent.some((m) => m.kind === 'template')).toBe(false);
+  });
+});
+
+describe('[PRP-092] approved reveal delivery while the bot is paused', () => {
+  it('sends the approved reveal past a bot pause on the free-form and template paths', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+
+    const { revealDelivered } = await approveRequestAndSendReveal(
+      admin,
+      request,
+      OWNER_USER
+    );
+
+    expect(revealDelivered).toBe(true);
+    const reveal = sent.find(
+      (m) => m.kind === 'text' && m.toPhone === '+919876543210'
+    );
+    expect(reveal?.bypassBotPause).toBe(true);
+  });
+
+  it('resends a still-valid link unchanged and stamps it sent', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+    vi.mocked(sendWhatsAppMessageAndPersist).mockImplementationOnce(
+      (async () => ({
+        success: false,
+        error: 'bot paused',
+      })) as unknown as typeof sendWhatsAppMessageAndPersist
+    );
+    await approveRequestAndSendReveal(admin, request, OWNER_USER);
+    const row = tables.property_location_requests[0];
+    expect(row.share_sent_at).toBeNull();
+    const token = row.share_token as string;
+
+    const { shareLink, revealDelivered } = await resendReveal(
+      admin,
+      row as unknown as LocationRequestRow,
+      'someone-else'
+    );
+
+    expect(revealDelivered).toBe(true);
+    expect(shareLink).toContain(`/reveal/${token}`);
+    expect(row.share_token).toBe(token);
+    expect(row.approved_by).toBe(OWNER_USER);
+    expect(row.share_sent_at).toBeTruthy();
+  });
+
+  it('re-approves with a fresh token once the link has expired', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+    await approveRequestAndSendReveal(admin, request, OWNER_USER);
+    const row = tables.property_location_requests[0];
+    const oldToken = row.share_token;
+    row.share_token_expires_at = new Date(Date.now() - 1000).toISOString();
+
+    const { shareLink, revealDelivered } = await resendReveal(
+      admin,
+      row as unknown as LocationRequestRow,
+      'someone-else'
+    );
+
+    expect(revealDelivered).toBe(true);
+    expect(row.share_token).not.toBe(oldToken);
+    expect(shareLink).toContain(`/reveal/${row.share_token}`);
+    expect(row.approved_by).toBe(OWNER_USER);
+  });
+
+  it('clears the old delivery stamp, keeps the approval time and spares the co-broker when a fresh link fails', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+    const request = seedRequest(tables);
+    await approveRequestAndSendReveal(admin, request, OWNER_USER);
+    const row = tables.property_location_requests[0];
+    expect(row.share_sent_at).toBeTruthy();
+    const approvedAt = row.approved_at;
+    row.share_token_expires_at = new Date(Date.now() - 1000).toISOString();
+    vi.mocked(sendWhatsAppMessageAndPersist).mockClear();
+    vi.mocked(sendWhatsAppMessageAndPersist).mockImplementation((async () => ({
+      success: false,
+      error: 'Meta error',
+    })) as unknown as typeof sendWhatsAppMessageAndPersist);
+
+    try {
+      const { revealDelivered } = await resendReveal(
+        admin,
+        row as unknown as LocationRequestRow,
+        'someone-else'
+      );
+      expect(revealDelivered).toBe(false);
+    } finally {
+      vi.mocked(sendWhatsAppMessageAndPersist).mockImplementation(
+        defaultDispatcherImpl as typeof sendWhatsAppMessageAndPersist
+      );
+    }
+
+    expect(row.share_sent_at).toBeNull();
+    expect(row.approved_at).toBe(approvedAt);
+    expect(
+      vi
+        .mocked(sendWhatsAppMessageAndPersist)
+        .mock.calls.some(([a]) => a.contactId === C)
+    ).toBe(false);
   });
 });
 
