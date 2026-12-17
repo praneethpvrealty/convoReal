@@ -33,15 +33,12 @@ import {
   looksLikeQuestion,
   requestsHumanContact,
 } from '@/lib/ai/lead-question';
-import {
-  appendRequirement,
-  qualifiesForLadder,
-} from '@/lib/ai/buyer-qualification';
+import { qualifiesForLadder } from '@/lib/ai/buyer-qualification';
 import {
   carriesRequirementSignal,
   PROPERTY_TYPE_WORDS,
 } from '@/lib/ai/requirement-signal';
-import { syncContactPreferences } from '@/lib/contacts/preference-sync';
+import { captureStatedRequirement } from '@/lib/contacts/requirement-capture';
 import {
   CLIENT_QUESTION_PROMPT,
   parsePropertyOwnerName,
@@ -1440,62 +1437,6 @@ export async function processClientReplyScreenshot(
     phoneNumberId,
     relatedOwnerName: parsed.related_owner_name,
   });
-}
-
-/**
- * A forwarded reply often is not a status update at all: the client
- * has dropped the listing that was shared and said what they now want
- * — "1 acre near the airport, 8 to 10cr, direct purchase only". That
- * sentence used to survive only as a note, which the matcher does not
- * read, so the requirement it stated reached nothing: no match rows,
- * no radar, no digest.
- *
- * The brief is appended (never replaced — the client's earlier
- * criteria still stand until they say otherwise) and the pref_ columns
- * are re-extracted from it, the same path every other requirement
- * intake uses. Best-effort: a failure here leaves the response logged.
- */
-async function captureStatedRequirement(
-  db: SupabaseClient,
-  accountId: string,
-  contactId: string,
-  requirement: string | null | undefined
-): Promise<string | null> {
-  const stated = (requirement || '').trim();
-  if (!stated || !carriesRequirementSignal(stated)) return null;
-
-  try {
-    const { data: row } = await db
-      .from('contacts')
-      .select('requirements')
-      .eq('id', contactId)
-      .eq('account_id', accountId)
-      .maybeSingle();
-
-    const merged = appendRequirement(
-      (row?.requirements as string | null) ?? null,
-      stated
-    );
-    if (merged === ((row?.requirements as string | null) ?? '').trim()) {
-      return null;
-    }
-
-    const { error } = await db
-      .from('contacts')
-      .update({ requirements: merged })
-      .eq('id', contactId)
-      .eq('account_id', accountId);
-    if (error) throw error;
-
-    await syncContactPreferences(db, accountId, contactId);
-    return stated;
-  } catch (err) {
-    console.error(
-      '[client-response] requirement capture failed:',
-      err instanceof Error ? err.message : err
-    );
-    return null;
-  }
 }
 
 interface LogArgs {

@@ -15,6 +15,7 @@ const EXPECTED_ORDER = [
   'enquiryReviewReply',
   'bridgedAgentReply',
   'autoHeat',
+  'pausedRequirementCapture',
   'showcaseViewNudgeTap',
   'inventorySelection',
   'ownerListings',

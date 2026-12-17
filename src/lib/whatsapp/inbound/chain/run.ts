@@ -158,6 +158,7 @@ export async function handleInboundChain(
     ctx.conversation.id
   );
   if (paused && payload.replay) return;
+  ctx.botPaused = paused;
   const steps = paused
     ? INBOUND_STEPS.filter((step) => STEPS_WHILE_BOT_PAUSED.has(step.name))
     : payload.replay
