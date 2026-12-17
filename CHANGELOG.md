@@ -22,7 +22,8 @@ than a written entry. Newest first.
 - **A requirement is saved while the bot is paused.** When a buyer states
   what they want while an agent has the chat, such as "only property with
   rental income, commercial and semi commercial", it is added to their
-  requirement and matching straight away, without a bot reply.
+  requirement and matching straight away, without a bot reply. A plot or
+  built-up size in it is saved too.
 - **A rental income question about a vacant plot is answered.** Asked for
   the rental income of a plot for sale that records none, the bot now says
   it is vacant and earns no rent, instead of handing the question to a

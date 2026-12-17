@@ -83,6 +83,8 @@ export async function syncContactPreferences(
         pref_bhk_max: prefs.bhk_max,
         pref_budget_min: prefs.budget_min,
         pref_budget_max: prefs.budget_max,
+        pref_land_area_min_sqft: prefs.land_area_min_sqft,
+        pref_land_area_max_sqft: prefs.land_area_max_sqft,
         pref_areas: prefs.areas,
         pref_excluded_areas: prefs.excluded_areas,
         pref_projects: prefs.projects,
