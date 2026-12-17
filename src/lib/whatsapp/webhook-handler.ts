@@ -60,8 +60,8 @@ import {
 import { handleInboundChain } from '@/lib/whatsapp/inbound/chain/run';
 import { isBotPaused } from '@/lib/conversations/bot-pause';
 import type { InboundChainPayload } from '@/lib/whatsapp/inbound/chain/context';
-
 import { FIRST_CONTACT_FILTER } from '@/lib/conversations/first-contact';
+import { resolveInteractiveReplyLabel } from '@/lib/whatsapp/inbound/list-reply-label';
 
 export interface WhatsAppMessage {
   id: string;
@@ -925,6 +925,15 @@ async function processMessage(
       ? 'image'
       : 'text';
 
+  const storedText =
+    message.type === 'interactive'
+      ? await resolveInteractiveReplyLabel(
+          accountId,
+          interactiveReplyId,
+          contentText
+        )
+      : contentText;
+
   const { count: priorCustomerMsgCount } = await supabaseAdmin()
     .from('messages')
     .select('id', { count: 'exact', head: true })
@@ -938,7 +947,7 @@ async function processMessage(
       conversation_id: conversation.id,
       sender_type: 'customer',
       content_type: contentType,
-      content_text: contentText,
+      content_text: storedText,
       media_url: mediaUrl,
       message_id: message.id,
       status: 'delivered',
@@ -985,7 +994,7 @@ async function processMessage(
   const { error: convError } = await supabaseAdmin()
     .from('conversations')
     .update({
-      last_message_text: contentText || `[${message.type}]`,
+      last_message_text: storedText || `[${message.type}]`,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       ...(ownerCheck.isOwner
