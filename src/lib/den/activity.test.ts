@@ -9,6 +9,11 @@ let accountRow: Record<string, unknown> | null;
 let rpcCalls: Array<[string, Record<string, unknown>]>;
 let countFilters: Array<[string, string, unknown]>;
 let rpcRows: Record<string, unknown>[];
+let contactRows: {
+  id: string;
+  classification: string | null;
+  is_merged: boolean | null;
+}[];
 let appointmentRows: {
   contact_id: string | null;
   contact_ids: string[] | null;
@@ -53,7 +58,13 @@ vi.mock('./auth', () => ({
             ? (countFilters.push(['is', c, v]),
               Promise.resolve({ count: 2, error: null }))
             : builder,
-        in: () => builder,
+        in: (c: string, v: unknown) =>
+          table === 'contacts'
+            ? Promise.resolve({
+                data: contactRows.filter((r) => (v as string[]).includes(r.id)),
+                error: null,
+              })
+            : builder,
         limit: () => Promise.resolve({ data: appointmentRows, error: null }),
         maybeSingle: () => Promise.resolve({ data: accountRow, error: null }),
       };
@@ -94,6 +105,12 @@ beforeEach(() => {
   countFilters = [];
   rpcRows = [buyer('Meera Iyer')];
   appointmentRows = [{ contact_id: 'buyer-1', contact_ids: ['buyer-2'] }];
+  contactRows = [
+    { id: 'buyer-1', classification: 'Buyer', is_merged: false },
+    { id: 'buyer-2', classification: null, is_merged: false },
+    { id: 'agent-1', classification: 'Agent', is_merged: false },
+    { id: 'merged-1', classification: 'Buyer', is_merged: true },
+  ];
 });
 
 describe('loadOwnerBuyerActivity', () => {
@@ -159,14 +176,29 @@ describe('loadOwnerBuyerActivity', () => {
     ];
     const report = await loadOwnerBuyerActivity(ctx, 'p1');
     expect(report).toMatchObject({ totals: { visits_done: 1 } });
+  });
+
+  it('[OBA-004] leaves visits with only the owner, agents or merged contacts out of visits done', async () => {
+    loadOwnedProperty.mockResolvedValue({
+      id: 'p1',
+      account_id: 'acc-1',
+      owner_contact_id: 'owner-1',
+    });
+    appointmentRows = [
+      { contact_id: 'agent-1', contact_ids: ['owner-1'] },
+      { contact_id: 'merged-1', contact_ids: null },
+      { contact_id: 'owner-1', contact_ids: ['agent-1', 'buyer-2'] },
+      { contact_id: null, contact_ids: null },
+    ];
+    const report = await loadOwnerBuyerActivity(ctx, 'p1');
+    expect(report).toMatchObject({ totals: { visits_done: 1 } });
     expect(
       countCompletedVisits(
         [
           { contact_id: null, contact_ids: ['owner-1', 'buyer-3'] },
-          { contact_id: 'owner-1', contact_ids: ['owner-1'] },
-          { contact_id: null, contact_ids: null },
+          { contact_id: 'agent-1', contact_ids: null },
         ],
-        'owner-1'
+        new Set(['buyer-3'])
       )
     ).toBe(1);
   });

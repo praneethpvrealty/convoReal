@@ -35,13 +35,39 @@ async function loadBuyerRows(
 
 export function countCompletedVisits(
   appointments: { contact_id: string | null; contact_ids: string[] | null }[],
-  ownerContactId: string | null
+  buyerIds: Set<string>
 ): number {
   return appointments.filter((a) =>
     [a.contact_id, ...(a.contact_ids ?? [])].some(
-      (id) => id && id !== ownerContactId
+      (id) => id !== null && buyerIds.has(id)
     )
   ).length;
+}
+
+const CONTACT_CHUNK = 200;
+
+async function loadBuyerContactIds(
+  db: Db,
+  accountId: string,
+  ids: string[]
+): Promise<Set<string>> {
+  const buyers = new Set<string>();
+  for (let i = 0; i < ids.length; i += CONTACT_CHUNK) {
+    const { data, error } = await db
+      .from('contacts')
+      .select('id, classification, is_merged')
+      .eq('account_id', accountId)
+      .in('id', ids.slice(i, i + CONTACT_CHUNK));
+    if (error) throw error;
+    for (const c of (data ?? []) as {
+      id: string;
+      classification: string | null;
+      is_merged: boolean | null;
+    }[]) {
+      if (c.classification !== 'Agent' && !c.is_merged) buyers.add(c.id);
+    }
+  }
+  return buyers;
 }
 
 async function loadCompletedVisits(
@@ -60,13 +86,22 @@ async function loadCompletedVisits(
     .is('archived_at', null)
     .limit(1000);
   if (error) throw error;
-  return countCompletedVisits(
-    (data ?? []) as {
-      contact_id: string | null;
-      contact_ids: string[] | null;
-    }[],
-    ownerContactId
+  const appointments = (data ?? []) as {
+    contact_id: string | null;
+    contact_ids: string[] | null;
+  }[];
+  const participantIds = Array.from(
+    new Set(
+      appointments.flatMap((a) =>
+        [a.contact_id, ...(a.contact_ids ?? [])].filter(
+          (id): id is string => Boolean(id) && id !== ownerContactId
+        )
+      )
+    )
   );
+  if (participantIds.length === 0) return 0;
+  const buyerIds = await loadBuyerContactIds(db, accountId, participantIds);
+  return countCompletedVisits(appointments, buyerIds);
 }
 
 export async function loadOwnerBuyerActivity(
