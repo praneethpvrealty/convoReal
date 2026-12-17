@@ -162,6 +162,12 @@ export async function isDeliberateEnquiry(
   return !(await alreadyDiscussed());
 }
 
+export function refersToConversationSubject(text?: string | null): boolean {
+  return /\b(?:the|this|that)\s+(?:property|listing|one)\b|\b(?:it|the same one)\b/i.test(
+    text || ''
+  );
+}
+
 export function resolvePropertyReference<T extends PropertyInterestCandidate>(
   text: string,
   candidates: T[],
@@ -247,11 +253,7 @@ export function resolvePropertyReference<T extends PropertyInterestCandidate>(
     // Use that persisted conversational subject only for an anaphoric reply;
     // a new, unmatched locality must still go to an agent rather than being
     // silently attached to an old listing.
-    const refersToConversationSubject =
-      /\b(?:the|this|that)\s+(?:property|listing|one)\b|\b(?:it|the same one)\b/i.test(
-        value
-      );
-    const contextualProperty = refersToConversationSubject
+    const contextualProperty = refersToConversationSubject(value)
       ? candidates.find(
           (property) =>
             property.id === contextPropertyId &&

@@ -48,6 +48,7 @@ import {
   buildCatalogOrderMessage,
   isDirectPropertyInterest,
   resolvePropertyReference,
+  refersToConversationSubject,
   isDeliberateEnquiry,
   type PropertyInterestCandidate,
   type WhatsAppCatalogOrder,
@@ -62,6 +63,7 @@ import { isBotPaused } from '@/lib/conversations/bot-pause';
 import type { InboundChainPayload } from '@/lib/whatsapp/inbound/chain/context';
 import { FIRST_CONTACT_FILTER } from '@/lib/conversations/first-contact';
 import { resolveInteractiveReplyLabel } from '@/lib/whatsapp/inbound/list-reply-label';
+import { recentConversationSubjectId } from '@/lib/whatsapp/conversation-subject';
 
 export interface WhatsAppMessage {
   id: string;
@@ -842,6 +844,13 @@ async function processMessage(
       if (propertiesError) throw propertiesError;
 
       if (properties) {
+        const recentSubjectId = refersToConversationSubject(contentText)
+          ? await recentConversationSubjectId(
+              supabaseAdmin(),
+              accountId,
+              contactRecord.id
+            )
+          : null;
         const catalogItemCount = message.order?.product_items?.length ?? 0;
         const resolution =
           message.type === 'order' && catalogItemCount !== 1
@@ -849,7 +858,7 @@ async function processMessage(
             : resolvePropertyReference(
                 contentText,
                 properties as PropertyInterestCandidate[],
-                contactRecord.last_inquired_property_id
+                recentSubjectId ?? contactRecord.last_inquired_property_id
               );
 
         if (resolution.kind === 'match') {

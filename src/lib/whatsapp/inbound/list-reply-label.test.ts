@@ -67,7 +67,7 @@ describe('propertyIdFromReplyId', () => {
   });
 });
 
-describe('resolveInteractiveReplyLabel', () => {
+describe('[INB-062] resolveInteractiveReplyLabel', () => {
   beforeEach(() => {
     state.title = FULL;
     state.filters = [];
