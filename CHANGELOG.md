@@ -17,6 +17,14 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 17 December 2026
+
+- **The bot answers what it missed while paused.** When the bot comes back
+  on in a WhatsApp chat, because an agent switched it on or the four-hour
+  pause after an agent's reply ran out, it answers the customer's messages
+  that came in meanwhile and that nobody answered (the latest three, within
+  WhatsApp's 24-hour window).
+
 #### 16 December 2026
 
 - **A draft card can be confirmed for a day.** A WhatsApp property draft

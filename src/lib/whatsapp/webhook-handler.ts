@@ -1094,7 +1094,7 @@ async function listingAlreadyDiscussed(
   return false;
 }
 
-async function qualifyDeferredLine(
+export async function qualifyDeferredLine(
   messageId: string,
   contactRecord: ContactRow,
   conversation: ConversationRow,

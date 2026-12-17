@@ -327,13 +327,15 @@ export function MessageThread({
     const pause = !botOff;
     const update = botPauseUpdate(pause);
     setBotToggleBusy(true);
-    const { data, error } = await createClient()
-      .from('conversations')
-      .update(update)
-      .eq('id', conversation.id)
-      .select('id');
+    const ok = await fetch(`/api/conversations/${conversation.id}/bot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paused: pause }),
+    })
+      .then((res) => res.ok)
+      .catch(() => false);
     setBotToggleBusy(false);
-    if (error || !data?.length) {
+    if (!ok) {
       toast.error(
         pause ? 'Could not switch the bot off' : 'Could not switch the bot on'
       );
