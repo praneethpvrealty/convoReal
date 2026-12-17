@@ -66,6 +66,7 @@ export interface InboundChainContext {
   ownedListings: OwnedListing[];
   isPropertyOwnerSender: boolean;
   agentHandling: boolean;
+  botPaused?: boolean;
   inboundText: string;
   tappedHumanRequest: string | null;
   flowConsumed: boolean;

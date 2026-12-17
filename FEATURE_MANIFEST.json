@@ -1180,8 +1180,16 @@
         },
         {
           "id": "INB-063",
-          "rule": "What a customer writes while the bot is paused on their WhatsApp chat is answered when the bot comes back on, whether an agent switches it back on from web or mobile or the four-hour pause an agent's reply set runs out. The customer's text messages sent since the pause began and after the last reply from anyone on the team are run through the inbound chain as if they had just arrived, at most the latest three and only within WhatsApp's 24-hour reply window; a quoted message keeps its quote, the steps that already ran on the message while the bot was paused (agent pings, relays to a bridged agent, heat) do not run again, and when the pause ran out on its own only lines sent before it ran out are replayed, since later ones went through the live chain. Nothing is answered on a chat that is closed, a group, the account owner's own chat, or still paused. Each resumption is claimed by clearing the pause it read, so the same held messages are never answered twice.",
+          "rule": "What a customer writes while the bot is paused on their WhatsApp chat is answered when the bot comes back on, whether an agent switches it back on from web or mobile or the four-hour pause an agent's reply set runs out. The customer's text messages sent since the pause began and after the last reply from anyone on the team are run through the inbound chain as if they had just arrived, at most the latest three and only within WhatsApp's 24-hour reply window; a quoted message keeps its quote, the steps that already ran on the message while the bot was paused (agent pings, relays to a bridged agent, heat) do not run again, and when the pause ran out on its own only lines sent before it ran out are replayed, since later ones went through the live chain. Nothing is answered on a chat that is closed, a group, the account owner's own chat, or still paused. Each resumption is claimed by clearing the pause it read, so the same held messages are never answered twice. While the bot is paused, a buyer-side contact's message that states a requirement is appended to their brief and its matching fields re-extracted without any reply; an owner contact (by classification or owner digest consent, unless also classified a buyer), an agent or a developer is never written to this way.",
           "tests": [
+            {
+              "file": "src/lib/whatsapp/inbound/chain/paused-requirement-capture-step.test.ts",
+              "case": "[INB-063]"
+            },
+            {
+              "file": "src/lib/contacts/requirement-capture.test.ts",
+              "case": "[INB-063]"
+            },
             {
               "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
               "case": "[INB-063]"
@@ -1195,7 +1203,11 @@
               "case": "[INB-063]"
             }
           ],
-          "guards": ["src/lib/whatsapp/inbound/held-replay.ts"]
+          "guards": [
+            "src/lib/whatsapp/inbound/held-replay.ts",
+            "src/lib/whatsapp/inbound/chain/steps/paused-requirement-capture.ts",
+            "src/lib/contacts/requirement-capture.ts"
+          ]
         }
       ]
     },

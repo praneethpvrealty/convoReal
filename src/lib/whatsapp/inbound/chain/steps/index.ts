@@ -39,6 +39,7 @@ import { updateIntent } from './update-intent';
 import { interactiveReplyDispatch } from './interactive-reply-dispatch';
 import { ownerListings } from './owner-listings';
 import { agentHandling } from './agent-handling';
+import { pausedRequirementCapture } from './paused-requirement-capture';
 import { flowDispatch } from './flow-dispatch';
 import { agentInventoryRequest } from './agent-inventory-request';
 import { ownerInbound } from './owner-inbound';
@@ -52,6 +53,7 @@ export const INBOUND_STEPS: InboundStep[] = [
   { name: 'enquiryReviewReply', run: enquiryReviewReply },
   { name: 'bridgedAgentReply', run: bridgedAgentReply },
   { name: 'autoHeat', run: autoHeat },
+  { name: 'pausedRequirementCapture', run: pausedRequirementCapture },
   { name: 'showcaseViewNudgeTap', run: showcaseViewNudgeTap },
   { name: 'inventorySelection', run: inventorySelection },
   { name: 'ownerListings', run: ownerListings },
@@ -98,6 +100,7 @@ export const STEPS_WHILE_BOT_PAUSED: ReadonlySet<string> = new Set([
   'referredEnquiry',
   'bridgedAgentReply',
   'autoHeat',
+  'pausedRequirementCapture',
   'leadPing',
   'broadcastReplyFlag',
   'ownerDigestCommand',
