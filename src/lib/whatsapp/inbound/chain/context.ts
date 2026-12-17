@@ -32,6 +32,7 @@ export interface InboundChainPayload {
   propertyReferenceNeedsAgent: boolean;
   isFirstInboundMessage: boolean;
   ownerCheck: Awaited<ReturnType<typeof checkIsAccountOwner>>;
+  replay?: boolean;
 }
 
 export interface InboundChainContext {

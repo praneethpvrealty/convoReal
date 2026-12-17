@@ -220,3 +220,29 @@ describe('[PRP-030] needs attention filter', () => {
     expect(sumAttentionListings(null)).toBe(0);
   });
 });
+
+describe('[PRP-090] no owner or agent contact filter', () => {
+  it('sends no_owner_contact=true when on and nothing when off', () => {
+    expect(applied(withFilters({ noOwnerContact: true }))).toEqual({
+      no_owner_contact: 'true',
+    });
+    expect(applied(EMPTY_PROPERTY_FILTERS)).not.toHaveProperty(
+      'no_owner_contact'
+    );
+  });
+
+  it('combines with the source filter instead of replacing it', () => {
+    expect(
+      applied(withFilters({ noOwnerContact: true, source: 'owner' }))
+    ).toEqual({ listing_source: 'owner', no_owner_contact: 'true' });
+  });
+
+  it('counts as an active filter, dirties the filters and changes the query key', () => {
+    const on = withFilters({ noOwnerContact: true });
+    expect(activePropertyFilterCount(on)).toBe(1);
+    expect(isPropertyFiltersDirty(on)).toBe(true);
+    expect(propertyFiltersKey(on)).not.toBe(
+      propertyFiltersKey(EMPTY_PROPERTY_FILTERS)
+    );
+  });
+});

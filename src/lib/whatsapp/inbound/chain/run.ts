@@ -152,13 +152,17 @@ export async function handleInboundChain(
     );
     return;
   }
-  const steps = (await isBotPaused(
+  const paused = await isBotPaused(
     supabaseAdmin(),
     accountId,
     ctx.conversation.id
-  ))
+  );
+  if (paused && payload.replay) return;
+  const steps = paused
     ? INBOUND_STEPS.filter((step) => STEPS_WHILE_BOT_PAUSED.has(step.name))
-    : INBOUND_STEPS;
+    : payload.replay
+      ? INBOUND_STEPS.filter((step) => !STEPS_WHILE_BOT_PAUSED.has(step.name))
+      : INBOUND_STEPS;
   for (const step of steps) {
     let result: Awaited<ReturnType<typeof step.run>>;
     try {

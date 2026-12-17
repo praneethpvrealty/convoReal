@@ -1177,6 +1177,25 @@
             "src/lib/whatsapp/conversation-subject.ts",
             "src/lib/whatsapp/inbound/list-reply-label.ts"
           ]
+        },
+        {
+          "id": "INB-063",
+          "rule": "What a customer writes while the bot is paused on their WhatsApp chat is answered when the bot comes back on, whether an agent switches it back on from web or mobile or the four-hour pause an agent's reply set runs out. The customer's text messages sent since the pause began and after the last reply from anyone on the team are run through the inbound chain as if they had just arrived, at most the latest three and only within WhatsApp's 24-hour reply window; a quoted message keeps its quote, the steps that already ran on the message while the bot was paused (agent pings, relays to a bridged agent, heat) do not run again, and when the pause ran out on its own only lines sent before it ran out are replayed, since later ones went through the live chain. Nothing is answered on a chat that is closed, a group, the account owner's own chat, or still paused. Each resumption is claimed by clearing the pause it read, so the same held messages are never answered twice.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
+              "case": "[INB-063]"
+            },
+            {
+              "file": "src/app/api/conversations/[id]/bot/route.test.ts",
+              "case": "[INB-063]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/chain/run.test.ts",
+              "case": "[INB-063]"
+            }
+          ],
+          "guards": ["src/lib/whatsapp/inbound/held-replay.ts"]
         }
       ]
     },
@@ -3888,6 +3907,32 @@
           ],
           "guards": [
             "supabase/migrations/20261128043149_inventory_overview.sql"
+          ]
+        },
+        {
+          "id": "PRP-090",
+          "rule": "Inventory can be narrowed to listings with no owner or agent contact linked, on web (a No owner/agent contact pill beside the listing-party pills) and mobile (the Filters sheet). The filter is no_owner_contact=true on GET /api/properties and means properties.owner_contact_id is null, the field the property form's owner or agent picker writes; it never reads listing_source, so a listing that defaulted to Direct with nobody linked is found and a Direct or Agent referred listing with a contact is not. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, is named in the filtered empty state, is cleared by Clear filters, and changes no listing or contact.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/route.no-owner-contact.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/inventory-content.test.tsx",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "src/lib/inventory/list-scope.test.ts",
+              "case": "[PRP-090]"
+            },
+            {
+              "file": "mobile/lib/property-filters.test.ts",
+              "case": "[PRP-090]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/route.ts",
+            "mobile/lib/property-filters.ts"
           ]
         },
         {
@@ -8181,13 +8226,17 @@
         },
         {
           "id": "UIX-011",
-          "rule": "The mobile property and deal screens never strand an agent or silently drop their work. Property detail and property edit show a loader while the listing loads, Property not found with Back when it no longer exists, and Couldn’t load this property with Retry when the fetch fails, never an endless spinner. The Deals board keeps its skeleton until pipelines, stages and deals have loaded and shows Couldn’t load deals with Retry on a failure instead of No pipeline yet; Journeys, the Properties list (with no rows) and every Deal workspace tab (Money, Timeline, Milestones, Tasks, Invoices, Documents, Stakeholders, Updates) show a retry instead of an empty or endless state when their first load fails, and the Properties list shows a footer spinner while the next page loads. Property edit holds Save, labelled Uploading photos…, while photos upload; the photo editor shows Uploading N of M, retries a photo whose request never reached the server (a dropped connection or a failed DNS lookup) twice, after one and three seconds, before counting it as failed, keeps uploading past a failed photo and offers Retry failed, explains a dropped connection in plain words instead of the raw network exception (the web property form's photo upload retries and explains the same way through withUploadRetry and uploadFailureReason in src/lib/inventory/upload-batch.ts), gives its cover and remove buttons a 44pt touch target and offers Undo after removing a photo. Leaving property edit or the deal form with unsaved changes asks Discard changes? (Keep editing / Discard) on back and swipe, and never after a successful save or delete. A property validation or save error scrolls into view with a warning haptic and clears as soon as any field changes. A deal value typed with commas or a currency symbol (1,50,00,000, ₹45,00,000) is read through parseAmountInput in src/lib/format/currency.ts on the mobile and web deal forms, the mobile hint under it uses the deal's currency, its fields carry labels, and a disabled Create or Save says what is missing. The Money tab keeps an unsaved draft across tab switches and refetches and reads No changes, disabled, when nothing differs. Reopen on a paid deal asks Move back to Brokerage Pending? before moving it. A deal save or delete refreshes property lists and details, and removing a journey branch refreshes the deals board, Focus, records and dashboard. The web deal form reads its value through the same parseAmountInput in a text field, so commas, a currency prefix and exponent notation reach it intact, and a photo removed in the web property editor offers Undo for six seconds.",
+          "rule": "The mobile property and deal screens never strand an agent or silently drop their work. Property detail and property edit show a loader while the listing loads, Property not found with Back when it no longer exists, and Couldn’t load this property with Retry when the fetch fails, never an endless spinner. The Deals board keeps its skeleton until pipelines, stages and deals have loaded and shows Couldn’t load deals with Retry on a failure instead of No pipeline yet; Journeys, the Properties list (with no rows) and every Deal workspace tab (Money, Timeline, Milestones, Tasks, Invoices, Documents, Stakeholders, Updates) show a retry instead of an empty or endless state when their first load fails, and the Properties list shows a footer spinner while the next page loads. Property edit holds Save, labelled Uploading photos…, while photos upload; the photo editor shows Uploading N of M, retries a photo whose request never reached the server (a dropped connection or a failed DNS lookup) twice, after one and three seconds, before counting it as failed, keeps uploading past a failed photo and offers Retry failed, explains a dropped connection in plain words instead of the raw network exception (the web property form's photo and document uploads retry and explain the same way through withUploadRetry and uploadFailureReason in src/lib/inventory/upload-batch.ts), gives its cover and remove buttons a 44pt touch target and offers Undo after removing a photo. Leaving property edit or the deal form with unsaved changes asks Discard changes? (Keep editing / Discard) on back and swipe, and never after a successful save or delete. A property validation or save error scrolls into view with a warning haptic and clears as soon as any field changes. A deal value typed with commas or a currency symbol (1,50,00,000, ₹45,00,000) is read through parseAmountInput in src/lib/format/currency.ts on the mobile and web deal forms, the mobile hint under it uses the deal's currency, its fields carry labels, and a disabled Create or Save says what is missing. The Money tab keeps an unsaved draft across tab switches and refetches and reads No changes, disabled, when nothing differs. Reopen on a paid deal asks Move back to Brokerage Pending? before moving it. A deal save or delete refreshes property lists and details, and removing a journey branch refreshes the deals board, Focus, records and dashboard. The web deal form reads its value through the same parseAmountInput in a text field, so commas, a currency prefix and exponent notation reach it intact, and a photo removed in the web property editor offers Undo for six seconds.",
           "tests": [
             { "file": "src/lib/mobile-parity.test.ts", "case": "[UIX-011]" },
             { "file": "src/lib/format/currency.test.ts", "case": "[UIX-011]" },
             { "file": "mobile/lib/photo-upload.test.ts", "case": "[UIX-011]" },
             {
               "file": "src/lib/inventory/upload-batch.test.ts",
+              "case": "[UIX-011]"
+            },
+            {
+              "file": "src/components/inventory/property-form/media-section.test.tsx",
               "case": "[UIX-011]"
             },
             { "file": "mobile/lib/deal-form.test.ts", "case": "[UIX-011]" }

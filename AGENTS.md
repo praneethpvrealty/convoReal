@@ -789,6 +789,7 @@ Defined in `vercel.json`:
 - `/api/cron/voice-campaigns` — every 10 minutes
 - `/api/cron/showcase-view-nudges` — every 15 minutes (:04, :19, :34, :49); WhatsApp check-in (Book a visit / Call me back / Not for me) to an identified showcase visitor who spent 30s+ on a listing, outside client quiet hours; also alerts the agent about a hot viewer (2+ minutes or 2+ days on one listing)
 - `/api/cron/guidance-batches` — every 15 minutes
+- `/api/cron/bot-pause-resumes` — every 5 minutes; when the four-hour pause an agent's reply puts on the bot runs out, answers what the customer wrote in the meantime that nobody answered (INB-063)
 - `/api/cron/release-timer` — every 15 minutes (:07, :22, :37, :52); starts the release-timer GitHub workflow
 - `/api/cron/bot-thread-review` — daily 23:30 UTC (05:00 IST); reads every thread the bot wrote in during the last day through the transcript rules and the model judge into `bot_thread_reviews` (Admin → Bot replies)
 - `/api/cron/deal-status-notices` — every 15 minutes (:09, :24, :39, :54); completes open todos whose deal closed, journey branch dropped or property left the market (`auto_close_stale_deal_todos`), then sends the counterpart notices the status triggers queued in `deal_status_notifications`: free-form inside an open session, else the approved enquiry status template for a buyer whose listing is gone; the property owner is never messaged

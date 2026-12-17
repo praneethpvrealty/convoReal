@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 17 December 2026
 
+- **Find listings with nobody linked.** Inventory has a "No owner/agent
+  contact" filter on web and in the mobile Filters sheet. It lists every
+  listing whose owner or agent contact is empty, including one marked Direct
+  by default, and works together with search and the other filters.
+- **The bot answers what it missed while paused.** When the bot comes back
+  on in a WhatsApp chat, because an agent switched it on or the four-hour
+  pause after an agent's reply ran out, it answers the customer's messages
+  that came in meanwhile and that nobody answered (the latest three, within
+  WhatsApp's 24-hour window).
 - **Owners can see how their listing is being worked.** An owner who listed
   directly with an agency now sees a Buyer activity card on each property in
   Portfolio, on web and in the mobile app: buyers reached, who viewed and for
@@ -27,7 +36,8 @@ than a written entry. Newest first.
   masked name and the last 3 digits of their number; no message, note or
   budget is ever shown, and agent-referred listings are left out. Agencies
   can turn it off under Settings. **Migration required:**
-  `20261217054651_owner_buyer_activity.sql`.
+  `20261217054651_owner_buyer_activity.sql` and
+  `20261217061208_owner_buyer_activity_full_totals.sql`.
 
 #### 16 December 2026
 
