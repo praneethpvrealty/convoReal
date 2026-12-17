@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 17 December 2026
 
+- **A rental income question about a vacant plot is answered.** Asked for
+  the rental income of a plot for sale that records none, the bot now says
+  it is vacant and earns no rent, instead of handing the question to a
+  person. Land parcels, farmland and buildings are not answered this way.
 - **Find listings with nobody linked.** Inventory has a "No owner/agent
   contact" filter on web and in the mobile Filters sheet. It lists every
   listing whose owner or agent contact is empty, including one marked Direct

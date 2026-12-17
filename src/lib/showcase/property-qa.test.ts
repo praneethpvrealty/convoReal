@@ -380,6 +380,82 @@ describe('[INB-037] a rent question about a sale listing is never answered with 
     }
   );
 
+  it.each([
+    ["What's the rental income??", 'Commercial Plot'],
+    ['Any rental returns from this site?', 'Residential Land/ Plot'],
+    ['Any income from rent on this one?', 'Residential Plot'],
+  ])('answers "%s" on a vacant %s for sale: no rental income', (q, type) => {
+    const r = answerFromPropertyData(
+      q,
+      makeProp({ type, bedrooms: undefined, bathrooms: undefined })
+    );
+    expect(r.answer).toBe(
+      "It's a vacant plot, so there's no rental income from it."
+    );
+  });
+
+  it('never calls a land parcel, farmland, a building or a plot with recorded income vacant', () => {
+    for (const type of [
+      'Commercial Land',
+      'Industrial Land',
+      'Agricultural Land',
+      'Commercial Building',
+    ]) {
+      expect(
+        answerFromPropertyData("What's the rental income?", makeProp({ type }))
+          .answer,
+        type
+      ).toBeNull();
+    }
+    expect(
+      answerFromPropertyData(
+        "What's the rental income?",
+        makeProp({ type: 'Commercial Plot', rental_income: 50000 })
+      ).answer
+    ).toBe('Investment: expected rental income ₹50,000/month.');
+    expect(
+      answerFromPropertyData(
+        "What's the rental income?",
+        makeProp({
+          type: 'Commercial Plot',
+          listing_type: 'Rent',
+          price: 0,
+          rent_per_month: null,
+        })
+      ).answer
+    ).toBeNull();
+    expect(
+      answerFromPropertyData(
+        'What is the ROI?',
+        makeProp({ type: 'Commercial Plot' })
+      ).answer
+    ).toBeNull();
+  });
+
+  it.each([
+    'Can this plot be given on rent?',
+    'Can I rent out the plot for parking?',
+    'Can this plot be rented out?',
+    'Is it rented out?',
+    'If I rent out the plot, what rental income can I expect?',
+    'What rental income if I give it on rent?',
+    'What rental income if I build on it?',
+    'Expected rental income after construction?',
+    'Rent per month ?',
+  ])('escalates "%s" on a plot rather than calling it vacant', (q) => {
+    const r = answerFromPropertyData(q, makeProp({ type: 'Commercial Plot' }));
+    expect(r.answer).toBeNull();
+  });
+
+  it('escalates a lease-term question that says the plot is rented out', () => {
+    const r = answerFromPropertyData(
+      'What is the lease term for which it is rented out?',
+      makeProp({ type: 'Commercial Plot' })
+    );
+    expect(r.intent).toBe('lease');
+    expect(r.answer).toBeNull();
+  });
+
   it('escalates a rent question when the sale listing records no rental income', () => {
     const r = answerFromPropertyData('Rent per month ?', makeProp());
     expect(r.intent).toBe('rent');
