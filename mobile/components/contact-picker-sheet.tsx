@@ -302,30 +302,29 @@ export function ContactPickerSheet({
     [...suggestions, ...extraRows].map((s) => s.contact.id)
   );
   const recent = (recentData ?? []).filter((c) => !suggestedIds.has(c.id));
-  const allSuggestedPicked =
-    suggestions.length > 0 &&
-    suggestions.every((s) => picked.some((p) => p.id === s.contact.id));
-
   function toggleAllSuggested() {
     haptic.tap();
     const ids = new Set(suggestions.map((s) => s.contact.id));
     for (const id of ids) {
-      if (allSuggestedPicked) {
-        untickedIds.current.add(id);
-        tickedIds.current.delete(id);
-      } else {
-        untickedIds.current.delete(id);
-        tickedIds.current.add(id);
-      }
+      untickedIds.current.delete(id);
+      tickedIds.current.add(id);
     }
     setPicked((prev) => {
-      if (allSuggestedPicked) return prev.filter((p) => !ids.has(p.id));
       const have = new Set(prev.map((p) => p.id));
       return [
         ...prev,
         ...suggestions.map((s) => s.contact).filter((c) => !have.has(c.id)),
       ].slice(0, maxSelections);
     });
+  }
+  function clearPicked() {
+    haptic.tap();
+    for (const contact of picked) {
+      untickedIds.current.add(contact.id);
+      tickedIds.current.delete(contact.id);
+      searchedIds.current.delete(contact.id);
+    }
+    setPicked([]);
   }
   const results = data?.contacts ?? [];
   const offerQuickAdd =
@@ -352,10 +351,11 @@ export function ContactPickerSheet({
     showRecent ? recent : []
   );
   const showDefaultRows =
-    sections.selected.length > 0 ||
-    suggestions.length > 0 ||
-    extraRows.length > 0 ||
-    (showRecent && recent.length > 0);
+    showDefault &&
+    (sections.selected.length > 0 ||
+      suggestions.length > 0 ||
+      extraRows.length > 0 ||
+      (showRecent && recent.length > 0));
 
   function sectionLabel(text: string) {
     return (
@@ -617,13 +617,31 @@ export function ContactPickerSheet({
                   showsVerticalScrollIndicator={false}
                 >
                   <View style={{ gap: spacing.sm }}>
-                    {sections.selected.length > 0
-                      ? sectionLabel(`Selected · ${sections.selected.length}`)
-                      : null}
+                    {sections.selected.length > 0 ? (
+                      <View style={styles.sectionRow}>
+                        {sectionLabel(`Selected · ${sections.selected.length}`)}
+                        <Pressable
+                          onPress={clearPicked}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel="Clear every selected contact"
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontFamily: f.bold,
+                              color: colors.primary,
+                            }}
+                          >
+                            Clear
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
                     {sections.selected.map(({ contact, match }) =>
                       renderRow(contact, [], match)
                     )}
-                    {suggestions.length > 0 ? (
+                    {sections.suggestions.length > 0 ? (
                       <View style={styles.sectionRow}>
                         {sectionLabel('Suggested for this listing')}
                         {multiSelect ? (
@@ -631,11 +649,7 @@ export function ContactPickerSheet({
                             onPress={toggleAllSuggested}
                             hitSlop={10}
                             accessibilityRole="button"
-                            accessibilityLabel={
-                              allSuggestedPicked
-                                ? 'Clear the suggested buyers'
-                                : `Select all ${suggestions.length} suggested buyers`
-                            }
+                            accessibilityLabel={`Select all ${sections.suggestions.length} suggested buyers`}
                           >
                             <Text
                               style={{
@@ -644,9 +658,7 @@ export function ContactPickerSheet({
                                 color: colors.primary,
                               }}
                             >
-                              {allSuggestedPicked
-                                ? 'Clear'
-                                : `Select all ${suggestions.length}`}
+                              {`Select all ${sections.suggestions.length}`}
                             </Text>
                           </Pressable>
                         ) : null}

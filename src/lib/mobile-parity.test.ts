@@ -7319,6 +7319,8 @@ describe('[PRP-093] a broadcast greys buyers already sent and keeps picks on top
   it('keeps the ticked contacts at the top on both surfaces', () => {
     const picker = mobileSource('components/contact-picker-sheet.tsx');
     expect(picker).toContain('const sections = pickerSections(');
+    expect(picker).toMatch(/const showDefaultRows =\s*showDefault &&/);
+    expect(picker).toContain('onPress={clearPicked}');
     expect(picker).toContain(
       'sectionLabel(`Selected · ${sections.selected.length}`)'
     );

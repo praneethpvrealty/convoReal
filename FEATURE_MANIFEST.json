@@ -3632,7 +3632,7 @@
         },
         {
           "id": "PRP-093",
-          "rule": "In a broadcast's recipient list, a buyer this listing already went to is greyed and labelled with when it was last sent (the newest send in the share ledger, not the first), on the web share dialog and the mobile broadcast picker alike, until the agent ticks them; they stay selectable, so a resend is still a deliberate tick. The contacts the agent has ticked stay at the top: web sorts them above the rest, and mobile lists them under Selected at the top of the picker and nowhere else, contacts picked through search included.",
+          "rule": "In a broadcast's recipient list, a buyer this listing already went to is greyed and labelled with when it was last sent (the newest send in the share ledger, not the first), on the web share dialog and the mobile broadcast picker alike, until the agent ticks them; they stay selectable, so a resend is still a deliberate tick. The contacts the agent has ticked stay at the top: web sorts them above the rest, and mobile lists them under Selected at the top of the picker and nowhere else, contacts picked through search included, with a Clear on that heading that unticks every one of them; while the agent is searching, the search results replace that list so a further contact can always be found and ticked.",
           "tests": [
             {
               "file": "mobile/lib/picker-sections.test.ts",
