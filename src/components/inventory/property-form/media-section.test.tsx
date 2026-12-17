@@ -169,6 +169,37 @@ describe('MediaSection uploads', () => {
     expect(documents[0].url).toMatch(/^property-documents\/acct-1\/doc-/);
   });
 
+  it('[UIX-011] retries a document upload the connection dropped', async () => {
+    let attempts = 0;
+    const upload = vi.fn(() => {
+      attempts++;
+      return Promise.resolve({
+        error: attempts === 1 ? { message: 'Failed to fetch' } : null,
+      });
+    });
+    const client = {
+      storage: { from: () => ({ upload }) },
+    } as unknown as SupabaseClient;
+    const { container, set } = renderSection(client);
+    const input = container.querySelector<HTMLInputElement>(
+      'input[type="file"][multiple]:not([accept="image/*"])'
+    )!;
+
+    fireEvent.change(input, {
+      target: { files: [file('Khata.pdf', 'application/pdf')] },
+    });
+
+    await waitFor(() => expect(attempts).toBe(2), { timeout: 3000 });
+    await waitFor(() =>
+      expect(
+        applied<{ url: string; title: string }[]>(set, 'documents', [
+          { url: '', title: '' },
+        ])
+      ).toHaveLength(1)
+    );
+    expect(toastMock.error).not.toHaveBeenCalled();
+  });
+
   it('[UIX-033] asks before removing the listing video', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

@@ -248,18 +248,16 @@ export function MediaSection({
           const randomStr = Math.random().toString(36).substring(2, 7);
           const path = `${accountId}/doc-${Date.now()}-${randomStr}.${ext}`;
 
-          const { error: uploadError } = await supabase.storage
-            .from('property-documents')
-            .upload(path, file, {
-              cacheControl: '3600',
-              upsert: true,
-              contentType: file.type,
-            });
-
-          if (uploadError) {
-            failed.push({ name: file.name, reason: uploadError.message });
-            continue;
-          }
+          await withUploadRetry(async () => {
+            const { error: uploadError } = await supabase.storage
+              .from('property-documents')
+              .upload(path, file, {
+                cacheControl: '3600',
+                upsert: true,
+                contentType: file.type,
+              });
+            if (uploadError) throw new Error(uploadError.message);
+          });
 
           newDocs.push({
             url: `property-documents/${path}`,
@@ -268,7 +266,10 @@ export function MediaSection({
         } catch (err: unknown) {
           failed.push({
             name: file.name,
-            reason: err instanceof Error ? err.message : 'upload failed',
+            reason:
+              err instanceof Error
+                ? uploadFailureReason(err.message)
+                : 'upload failed',
           });
         }
       }
