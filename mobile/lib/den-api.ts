@@ -1,3 +1,4 @@
+import type { OwnerActivityResponse } from '@shared/lib/den/activity-view';
 import type { PortfolioValue } from '@shared/lib/den/value-view';
 
 import { apiFetch } from '@/lib/api';
@@ -126,6 +127,12 @@ export function deleteDenAccount() {
     method: 'DELETE',
     body: JSON.stringify({ confirm: 'DELETE' }),
   });
+}
+
+export function fetchDenPropertyActivity(propertyId: string) {
+  return apiFetch<OwnerActivityResponse>(
+    `/api/den/properties/${encodeURIComponent(propertyId)}/activity`
+  );
 }
 
 export function fetchDenValue() {

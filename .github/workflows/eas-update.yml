@@ -46,6 +46,7 @@ on:
       - 'src/lib/contacts/interest-counts.ts'
       - 'src/lib/contacts/interest-selection.ts'
       - 'src/lib/contacts/budget-amount.ts'
+      - 'src/lib/den/activity-view.ts'
       - 'src/lib/den/value-view.ts'
       - 'src/lib/market/city.ts'
       - 'src/lib/market/valuation.ts'
