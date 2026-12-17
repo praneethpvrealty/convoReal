@@ -127,9 +127,30 @@ describe('owner buyer activity view', () => {
     );
   });
 
-  it('[OBA-004] flags a report cut at the row limit', () => {
-    const report = buildOwnerActivityReport([row({ total_buyers: 250 })], 0);
-    expect(report.totals.buyers).toBe(250);
+  it('[OBA-004] totals every buyer while listing only the 200 most recent', () => {
+    const rows = Array.from({ length: 260 }, (_, i) =>
+      row({
+        total_buyers: 260,
+        visits_done: i >= 200 ? 1 : 0,
+        journey_status: i === 259 ? 'dropped' : 'active',
+        drop_reason: i === 259 ? 'Price too high' : null,
+      })
+    );
+    const report = buildOwnerActivityReport(rows, 0);
+    expect(report.buyers).toHaveLength(200);
+    expect(report.truncated).toBe(true);
+    expect(report.totals.buyers).toBe(260);
+    expect(report.totals.visits_done).toBe(60);
+    expect(report.totals.interested).toBe(59);
+    expect(report.totals.not_proceeding).toBe(1);
+    expect(report.feedback).toEqual([
+      { reason: 'price', label: 'Price', count: 1 },
+    ]);
+  });
+
+  it('[OBA-004] flags a report whose buyers outnumber the rows returned', () => {
+    const report = buildOwnerActivityReport([row({ total_buyers: 2500 })], 0);
+    expect(report.totals.buyers).toBe(2500);
     expect(report.truncated).toBe(true);
     expect(buyerActivitySummary(buildOwnerActivityReport([], 0))).toBe(
       'No buyers have been reached for this listing yet.'

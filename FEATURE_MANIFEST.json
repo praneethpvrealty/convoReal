@@ -8764,10 +8764,14 @@
         },
         {
           "id": "OBA-004",
-          "rule": "Each buyer is placed at the furthest milestone they reached — listing sent, viewed, interested (enquired, shortlisted, liked or marked interested), visit scheduled, visited (a completed site visit or meeting), or not proceeding (a dropped journey item) — and the totals count buyers reached, viewed, interested, visits done and upcoming, minutes viewed and views from visitors with no number. At most 200 most recent buyers are listed, and a longer list is flagged as truncated. Web (the Buyer activity card on the Portfolio property page) and mobile (the Buyer activity screen opened from a property on the Portfolio home) render the same response.",
+          "rule": "Each buyer is placed at the furthest milestone they reached — listing sent, viewed, interested (enquired, shortlisted, liked or marked interested), visit scheduled, visited (a completed site visit or meeting), or not proceeding (a dropped journey item) — and the totals count buyers reached, viewed, interested, visits done and upcoming, minutes viewed and views from visitors with no number. The totals and reasons count every buyer the database returns (up to 2,000); only the list is cut to the 200 most recent, and a longer list is flagged as truncated. Web (the Buyer activity card on the Portfolio property page) and mobile (the Buyer activity screen opened from a property on the Portfolio home) render the same response.",
           "tests": [
             {
               "file": "src/lib/den/activity-view.test.ts",
+              "case": "[OBA-004]"
+            },
+            {
+              "file": "src/lib/den/activity.test.ts",
               "case": "[OBA-004]"
             }
           ]
@@ -8792,7 +8796,8 @@
             }
           ],
           "guards": [
-            "supabase/migrations/20261217054651_owner_buyer_activity.sql"
+            "supabase/migrations/20261217054651_owner_buyer_activity.sql",
+            "supabase/migrations/20261217061208_owner_buyer_activity_full_totals.sql"
           ]
         }
       ]

@@ -68,6 +68,8 @@ export interface OwnerActivityReport {
   truncated: boolean;
 }
 
+export const BUYER_LIST_LIMIT = 200;
+
 export type OwnerActivityResponse =
   OwnerActivityReport | { enabled: false; agency_name: string | null };
 
@@ -211,8 +213,8 @@ export function buildOwnerActivityReport(
       anonymous_views: Math.max(0, anonymousViews),
     },
     feedback,
-    buyers,
-    truncated: total > rows.length,
+    buyers: buyers.slice(0, BUYER_LIST_LIMIT),
+    truncated: Math.max(total, rows.length) > BUYER_LIST_LIMIT,
   };
 }
 

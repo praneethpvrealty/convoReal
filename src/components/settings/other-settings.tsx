@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Coins,
   Loader2,
@@ -173,47 +174,54 @@ export function OtherSettingsPanel() {
     }
   };
 
-  const [ownerReport, setOwnerReport] = useState(true);
-  const [ownerReportSaving, setOwnerReportSaving] = useState(false);
-
-  useEffect(() => {
-    if (!accountId) return;
-    fetch('/api/account/owner-activity-report')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data) setOwnerReport(data.enabled !== false);
-      })
-      .catch(() => {});
-  }, [accountId]);
-
-  const handleToggleOwnerReport = async () => {
-    if (!canManageMembers || ownerReportSaving) return;
-    const next = !ownerReport;
-    setOwnerReportSaving(true);
-    try {
+  const queryClient = useQueryClient();
+  const ownerReportKey = ['owner-activity-report', accountId];
+  const ownerReportQuery = useQuery({
+    queryKey: ownerReportKey,
+    enabled: Boolean(accountId),
+    queryFn: async (): Promise<boolean> => {
+      const res = await fetch('/api/account/owner-activity-report');
+      if (!res.ok) throw new Error('Could not load the owner report setting');
+      const data = (await res.json()) as { enabled?: boolean };
+      return data.enabled !== false;
+    },
+  });
+  const ownerReportMutation = useMutation({
+    mutationFn: async (enabled: boolean): Promise<boolean> => {
       const res = await fetch('/api/account/owner-activity-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled: next }),
+        body: JSON.stringify({ enabled }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Failed to update');
       }
-      const data = await res.json();
-      setOwnerReport(data.enabled);
+      const data = (await res.json()) as { enabled: boolean };
+      return data.enabled;
+    },
+    onSuccess: (enabled) => {
+      queryClient.setQueryData(ownerReportKey, enabled);
       toast.success(
-        data.enabled
+        enabled
           ? 'Owners now see masked buyer activity on their listings in Portfolio.'
           : 'Buyer activity is now hidden from owners in Portfolio.'
       );
-    } catch (err) {
+    },
+    onError: (err) => {
       toast.error(
         err instanceof Error ? err.message : 'Failed to update owner report'
       );
-    } finally {
-      setOwnerReportSaving(false);
-    }
+    },
+  });
+  const ownerReport = ownerReportQuery.data === true;
+  const ownerReportSaving = ownerReportMutation.isPending;
+  const ownerReportReady = ownerReportQuery.isSuccess;
+  const ownerReportLocked = !canManageMembers || !ownerReportReady;
+
+  const handleToggleOwnerReport = () => {
+    if (ownerReportLocked || ownerReportSaving) return;
+    ownerReportMutation.mutate(!ownerReport);
   };
 
   const fetchProjectCount = useCallback(async () => {
@@ -1276,9 +1284,9 @@ export function OtherSettingsPanel() {
             onClick={handleToggleOwnerReport}
             role="switch"
             aria-checked={ownerReport}
-            aria-disabled={!canManageMembers}
+            aria-disabled={ownerReportLocked}
             className={`flex items-center justify-between rounded-xl border p-4 transition-all duration-300 select-none ${
-              !canManageMembers
+              ownerReportLocked
                 ? 'cursor-not-allowed border-slate-800 bg-slate-950/20 text-slate-500 opacity-70'
                 : ownerReport
                   ? 'border-primary bg-primary/5 cursor-pointer text-white'
@@ -1290,14 +1298,18 @@ export function OtherSettingsPanel() {
                 Share buyer activity with owners
               </h4>
               <p className="text-[10px] leading-normal text-slate-400">
-                {!canManageMembers
-                  ? 'Only an admin or the owner can change this setting.'
-                  : ownerReport
-                    ? 'On. Owners see it on each listing in Portfolio.'
-                    : 'Off. Owners see no buyer activity.'}
+                {ownerReportQuery.isError
+                  ? 'Could not load this setting. Refresh to try again.'
+                  : !ownerReportReady
+                    ? 'Loading…'
+                    : !canManageMembers
+                      ? 'Only an admin or the owner can change this setting.'
+                      : ownerReport
+                        ? 'On. Owners see it on each listing in Portfolio.'
+                        : 'Off. Owners see no buyer activity.'}
               </p>
             </div>
-            {ownerReportSaving ? (
+            {ownerReportSaving || ownerReportQuery.isPending ? (
               <Loader2 className="size-4 shrink-0 animate-spin text-slate-400" />
             ) : (
               <div

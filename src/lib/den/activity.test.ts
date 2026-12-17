@@ -122,27 +122,41 @@ describe('loadOwnerBuyerActivity', () => {
     expect(rpcCalls).toEqual([]);
   });
 
-  it('[OBA-006] the activity function reads no message tables and only the service role may run it', () => {
+  it.each([
+    '20261217054651_owner_buyer_activity.sql',
+    '20261217061208_owner_buyer_activity_full_totals.sql',
+  ])(
+    '[OBA-006] %s reads no message tables and only the service role may run it',
+    (file) => {
+      const sql = readFileSync(
+        join(process.cwd(), 'supabase/migrations', file),
+        'utf8'
+      );
+      const body = sql.slice(sql.indexOf('AS $$'), sql.lastIndexOf('$$;'));
+      expect(body).not.toMatch(
+        /\b(messages|conversations|contact_notes|contact_call_logs)\b/
+      );
+      expect(body).toContain("COALESCE(c.classification, '') <> 'Agent'");
+      expect(body).toContain('IS DISTINCT FROM prop.owner_contact_id');
+      expect(body).toContain("s.recipient_kind = 'buyer'");
+      expect(sql).toMatch(
+        /REVOKE ALL ON FUNCTION public\.den_property_buyer_activity\(UUID, UUID\)\s+FROM PUBLIC, anon, authenticated;/
+      );
+      expect(sql).toMatch(
+        /GRANT EXECUTE ON FUNCTION public\.den_property_buyer_activity\(UUID, UUID\)\s+TO service_role;/
+      );
+      expect(sql).not.toMatch(/SECURITY DEFINER/);
+    }
+  );
+
+  it('[OBA-004] returns enough rows to total every buyer before the list is cut', () => {
     const sql = readFileSync(
       join(
         process.cwd(),
-        'supabase/migrations/20261217054651_owner_buyer_activity.sql'
+        'supabase/migrations/20261217061208_owner_buyer_activity_full_totals.sql'
       ),
       'utf8'
     );
-    const body = sql.slice(sql.indexOf('AS $$'), sql.lastIndexOf('$$;'));
-    expect(body).not.toMatch(
-      /\b(messages|conversations|contact_notes|contact_call_logs)\b/
-    );
-    expect(body).toContain("COALESCE(c.classification, '') <> 'Agent'");
-    expect(body).toContain('IS DISTINCT FROM prop.owner_contact_id');
-    expect(body).toContain("s.recipient_kind = 'buyer'");
-    expect(sql).toMatch(
-      /REVOKE ALL ON FUNCTION public\.den_property_buyer_activity\(UUID, UUID\)\s+FROM PUBLIC, anon, authenticated;/
-    );
-    expect(sql).toMatch(
-      /GRANT EXECUTE ON FUNCTION public\.den_property_buyer_activity\(UUID, UUID\)\s+TO service_role;/
-    );
-    expect(sql).not.toMatch(/SECURITY DEFINER/);
+    expect(sql).toMatch(/LIMIT 2000;\s*\$\$;/);
   });
 });
