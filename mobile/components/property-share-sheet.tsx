@@ -179,6 +179,19 @@ export function PropertyShareSheet({
   ]);
   const [buyerListings, setBuyerListings] = useState<BuyerSourceListing[]>([]);
   const [choosingListings, setChoosingListings] = useState(false);
+  const [broadcastFor, setBroadcastFor] = useState({
+    visible,
+    id: property.id,
+  });
+  if (broadcastFor.visible !== visible || broadcastFor.id !== property.id) {
+    setBroadcastFor({ visible, id: property.id });
+    if (!visible || broadcastFor.id !== property.id) {
+      setPicker(null);
+      setBuyerListings([]);
+      setChoosingListings(false);
+      setCriteria([...MATCH_CRITERIA]);
+    }
+  }
   const criteriaParam = matchCriteriaParam(criteria);
   const matchesQuery = useQuery({
     queryKey: propertyMatchesKey(property.id, criteriaParam),

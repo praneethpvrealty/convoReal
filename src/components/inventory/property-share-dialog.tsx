@@ -1010,7 +1010,7 @@ export function PropertyShareDialog({
       setOfferInventoryOnboarding(false);
       setContacts([]); // Clear contacts so we don't show stale cached list
     }
-  }, [open, openListingAudience, preSelectedContactId]);
+  }, [open, openListingAudience, preSelectedContactId, propertyId]);
 
   // Track what was last fetched to prevent duplicate/infinite fetching
   const lastFetchedRef = useRef<{

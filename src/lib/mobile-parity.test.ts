@@ -7284,6 +7284,20 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
       webSource('components/inventory/property-share-dialog.tsx')
     ).toContain('`Those buyers are already selected.${failedNote}`');
   });
+
+  it('never carries the chosen listings into a later broadcast or another listing', () => {
+    expect(mobileSheet).toContain(
+      'if (!visible || broadcastFor.id !== property.id) {'
+    );
+    expect(mobileSheet).toMatch(
+      /if \(!visible \|\| broadcastFor\.id !== property\.id\) \{\s*setPicker\(null\);\s*setBuyerListings\(\[\]\);/
+    );
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    expect(web).toContain(
+      '}, [open, openListingAudience, preSelectedContactId, propertyId]);'
+    );
+    expect(web).toContain('setAppliedListingBuyers(null);');
+  });
 });
 
 describe('the deal card messages the contact for its stage on both surfaces', () => {
