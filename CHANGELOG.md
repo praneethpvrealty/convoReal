@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 17 December 2026
 
+- **A rental income question about a vacant plot is answered.** Asked for
+  the rental income or rent of a plot or land parcel for sale that records
+  none, the bot now says it is vacant and earns no rent, instead of handing
+  the question to a person. Farmland and buildings are not answered this way.
 - **The bot answers what it missed while paused.** When the bot comes back
   on in a WhatsApp chat, because an agent switched it on or the four-hour
   pause after an agent's reply ran out, it answers the customer's messages

@@ -16,6 +16,7 @@ import {
   namedListingAttributes,
 } from '@/lib/ai/requirement-signal';
 import { formatCurrency } from '@/lib/format/currency';
+import { isLandType } from '@/lib/inventory/property-options';
 import {
   listingAvailabilityAnswer,
   listingAvailabilityContext,
@@ -222,6 +223,14 @@ function roiAnswer(p: QaProperty): string | null {
   return parts.length ? `Investment: ${parts.join(', ')}.` : null;
 }
 
+function vacantLandIncomeAnswer(p: QaProperty): string | null {
+  if (isRentLike(p) || p.rental_income || p.roi) return null;
+  const type = p.type || '';
+  if (!isLandType(type) || type === 'Agricultural Land') return null;
+  const noun = /plot/i.test(type) ? 'plot' : 'land parcel';
+  return `It's a vacant ${noun}, so there's no rental income from it.`;
+}
+
 function sidesAnswer(p: QaProperty): string | null {
   return p.dimensions ? `Plot dimensions: ${p.dimensions}.` : null;
 }
@@ -235,7 +244,7 @@ function dimensionsAnswer(p: QaProperty): string | null {
 
 function rentAnswer(p: QaProperty): string | null {
   if (isRentLike(p)) return priceAnswer(p);
-  if (!p.rental_income) return null;
+  if (!p.rental_income) return vacantLandIncomeAnswer(p);
   const listedAs = isJV(p)
     ? 'for Joint Venture/Development'
     : 'for sale, not for rent';
@@ -353,6 +362,11 @@ const MATCHERS: {
     pattern:
       /\b(road width|width of (the )?road|approach road|how wide is (the )?(approach |main |access )?road)\b/i,
     respond: roadAnswer,
+  },
+  {
+    intent: 'roi',
+    pattern: /\b(rental income|rental returns?|income from rent|rented out)\b/i,
+    respond: (p) => roiAnswer(p) ?? vacantLandIncomeAnswer(p),
   },
   {
     intent: 'roi',

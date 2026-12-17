@@ -380,6 +380,50 @@ describe('[INB-037] a rent question about a sale listing is never answered with 
     }
   );
 
+  it.each([
+    ["What's the rental income??", 'Commercial Plot', 'plot'],
+    ['Rent per month ?', 'Residential Land/ Plot', 'plot'],
+    ['Is it rented out?', 'Commercial Land', 'land parcel'],
+  ])(
+    'answers "%s" on a vacant %s for sale: no rental income',
+    (q, type, noun) => {
+      const r = answerFromPropertyData(
+        q,
+        makeProp({ type, bedrooms: undefined, bathrooms: undefined })
+      );
+      expect(r.answer).toBe(
+        `It's a vacant ${noun}, so there's no rental income from it.`
+      );
+    }
+  );
+
+  it('never calls farmland, a building or a plot with recorded income vacant', () => {
+    expect(
+      answerFromPropertyData(
+        "What's the rental income?",
+        makeProp({ type: 'Agricultural Land' })
+      ).answer
+    ).toBeNull();
+    expect(
+      answerFromPropertyData(
+        "What's the rental income?",
+        makeProp({ type: 'Commercial Building' })
+      ).answer
+    ).toBeNull();
+    expect(
+      answerFromPropertyData(
+        "What's the rental income?",
+        makeProp({ type: 'Commercial Plot', rental_income: 50000 })
+      ).answer
+    ).toBe('Investment: expected rental income ₹50,000/month.');
+    expect(
+      answerFromPropertyData(
+        'What is the ROI?',
+        makeProp({ type: 'Commercial Plot' })
+      ).answer
+    ).toBeNull();
+  });
+
   it('escalates a rent question when the sale listing records no rental income', () => {
     const r = answerFromPropertyData('Rent per month ?', makeProp());
     expect(r.intent).toBe('rent');
