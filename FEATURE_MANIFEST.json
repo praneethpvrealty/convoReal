@@ -1177,6 +1177,21 @@
             "src/lib/whatsapp/conversation-subject.ts",
             "src/lib/whatsapp/inbound/list-reply-label.ts"
           ]
+        },
+        {
+          "id": "INB-063",
+          "rule": "What a customer writes while the bot is paused on their WhatsApp chat is answered when the bot comes back on, whether an agent switches it back on from web or mobile or the four-hour pause an agent's reply set runs out. The customer's text messages sent since the pause began and after the last reply from anyone on the team are run through the inbound chain as if they had just arrived, at most the latest three and only within WhatsApp's 24-hour reply window. Nothing is answered on a chat that is closed, a group, the account owner's own chat, or still paused. Each resumption is claimed by clearing the pause it read, so the same held messages are never answered twice.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
+              "case": "[INB-063]"
+            },
+            {
+              "file": "src/app/api/conversations/[id]/bot/route.test.ts",
+              "case": "[INB-063]"
+            }
+          ],
+          "guards": ["src/lib/whatsapp/inbound/held-replay.ts"]
         }
       ]
     },

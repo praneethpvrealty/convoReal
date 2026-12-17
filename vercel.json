@@ -106,6 +106,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/bot-pause-resumes",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/guidance-batches",
       "schedule": "*/15 * * * *"
     },
