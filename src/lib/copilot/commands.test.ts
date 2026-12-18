@@ -37,6 +37,8 @@ describe('recognizeCommand', () => {
     'Can you remind me what our commission split is?',
     'remind me where the templates page is',
     'Remind me how the token payment works',
+    'Can you remind me the steps to add a listing',
+    'remind me about the commission split',
     'Site visit kaise schedule karu kal ke liye',
     'Can I book a visit for tomorrow at 5?',
     'which contacts are looking for a flat in HSR under 2 cr?',
