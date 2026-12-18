@@ -163,7 +163,10 @@ however many cards it produces, and an instruction that produced no card, or
 failed, is not counted. The reply states what is left. When the allowance is
 used up the Helper says so with the reset date, makes no model call, and the
 calendar's own Add stays available. The count is the number of `metered` rows in
-`copilot_commands`, so there is no separate counter to drift.
+`copilot_commands`, so there is no separate counter to drift. A command is
+reserved before the model call by `reserve_copilot_command()`, which serialises
+reservations per account, so two members sending at once cannot both take the
+last one; the reservation is released when the read fails or finds nothing.
 
 ## Platform awareness (mobile)
 

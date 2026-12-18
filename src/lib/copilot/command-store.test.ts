@@ -12,6 +12,42 @@ type Row = Record<string, unknown>;
 
 function client(failInsert?: { table: string; code: string }) {
   return {
+    rpc(_name: string, args: Record<string, unknown>) {
+      const rows = (tables.copilot_commands ??= []);
+      const used = rows.filter(
+        (row) =>
+          row.account_id === args.p_account_id &&
+          row.metered === true &&
+          String(row.created_at) >= String(args.p_since)
+      ).length;
+      if (used >= Number(args.p_limit)) {
+        return Promise.resolve({
+          data: [{ reservation_id: null, used }],
+          error: null,
+        });
+      }
+      const id = globalThis.crypto.randomUUID();
+      rows.push({
+        id,
+        account_id: args.p_account_id,
+        user_id: args.p_user_id,
+        group_id: id,
+        metered: true,
+        command_type: args.p_command_type,
+        platform: args.p_platform,
+        via_voice: args.p_via_voice,
+        status: 'empty',
+        payload: {},
+        entity_id: null,
+        confirmed_at: null,
+        created_at: new Date().toISOString(),
+        updated_at: 't0',
+      });
+      return Promise.resolve({
+        data: [{ reservation_id: id, used: used + 1 }],
+        error: null,
+      });
+    },
     from(table: string) {
       const rows = (tables[table] ??= []);
       const filters: ((row: Row) => boolean)[] = [];
@@ -243,7 +279,66 @@ describe('runCopilotCommand', () => {
     parseEventsFromInput.mockRejectedValue(new Error('down'));
     const outcome = await run();
     expect(outcome.actions).toEqual([]);
-    expect(tables.copilot_commands ?? []).toHaveLength(0);
+    expect(tables.copilot_commands).toHaveLength(1);
+    expect(tables.copilot_commands[0]).toMatchObject({
+      status: 'empty',
+      metered: false,
+    });
+  });
+
+  it('[CPL-010] lets only one of two simultaneous instructions take the last command', async () => {
+    tables.copilot_commands = Array.from({ length: 19 }, (_, index) => ({
+      id: `used-${index}`,
+      account_id: 'account-1',
+      metered: true,
+      created_at: new Date().toISOString(),
+    }));
+    const outcomes = await Promise.all([run(), run(ctx({ userId: 'user-2' }))]);
+    expect(
+      outcomes.filter((outcome) => outcome.actions.length === 1)
+    ).toHaveLength(1);
+    expect(parseEventsFromInput).toHaveBeenCalledTimes(1);
+    expect(
+      tables.copilot_commands.filter((row) => row.metered === true)
+    ).toHaveLength(20);
+  });
+
+  it('[CPL-008] never swaps in another contact for a name it could not find', async () => {
+    tables.properties = [
+      {
+        account_id: 'account-1',
+        id: 'property-1',
+        title: 'JP Nagar Plot',
+        property_code: 'PROP-1',
+        location: 'JP Nagar',
+        sublocality: null,
+      },
+    ];
+    tables.contacts = [
+      {
+        account_id: 'account-1',
+        id: 'contact-9',
+        name: 'Existing Buyer',
+        phone: '919812345611',
+        last_inquired_property_id: 'property-1',
+        name_tag: null,
+      },
+    ];
+    parseEventsFromInput.mockResolvedValue([
+      { ...visit, contact_name: 'New Buyer', property_hint: 'JP Nagar Plot' },
+    ]);
+    const outcome = await run();
+    const card = outcome.actions[0];
+    const withField =
+      'fields' in card
+        ? card.fields.find((field) => field.label === 'With')?.value
+        : undefined;
+    expect(withField).toContain('New Buyer');
+    expect(withField).toContain('not found');
+    expect(tables.copilot_commands[0].payload).toMatchObject({
+      contact_id: null,
+      property_id: 'property-1',
+    });
   });
 });
 

@@ -26,6 +26,7 @@ import {
   commandMonthStart,
   meterExhaustedReply,
   meterNote,
+  MONTHLY_COMMAND_ALLOWANCE,
   type CopilotCommandKind,
   type CopilotCommandMeter,
 } from './commands';
@@ -64,22 +65,15 @@ interface CommandRow {
 const ROW_COLUMNS =
   'id, command_type, status, via_voice, payload, entity_id, confirmed_at, created_at, updated_at';
 
-export async function readCommandMeter(
-  accountId: string,
-  now: Date = new Date()
-): Promise<CopilotCommandMeter> {
-  const admin = supabaseAdmin();
-  const [plan, usage] = await Promise.all([
-    getAccountPlan(admin, accountId),
-    admin
-      .from('copilot_commands')
-      .select('id', { count: 'exact', head: true })
-      .eq('account_id', accountId)
-      .eq('metered', true)
-      .gte('created_at', commandMonthStart(now).toISOString()),
-  ]);
-  if (usage.error) throw new Error(usage.error.message);
-  return buildCommandMeter(plan, usage.count ?? 0, now);
+async function releaseReservation(reservationId: string, accountId: string) {
+  const { error } = await supabaseAdmin()
+    .from('copilot_commands')
+    .update({ metered: false })
+    .eq('id', reservationId)
+    .eq('account_id', accountId);
+  if (error) {
+    console.warn('[copilot/commands] release failed:', error.message);
+  }
 }
 
 export async function runCopilotCommand(
@@ -89,12 +83,9 @@ export async function runCopilotCommand(
     message: string;
     platform: CopilotPlatform;
     viaVoice: boolean;
-  }
+  },
+  now: Date = new Date()
 ): Promise<CommandOutcome> {
-  const meter = await readCommandMeter(ctx.accountId);
-  if (meter.remaining <= 0) {
-    return { reply: meterExhaustedReply(meter), actions: [], meter };
-  }
   if (!(await hasGeminiKey())) {
     return {
       reply:
@@ -103,9 +94,33 @@ export async function runCopilotCommand(
     };
   }
 
-  const members = await loadEventDraftMembers(ctx.supabase, ctx.accountId);
+  const admin = supabaseAdmin();
+  const plan = await getAccountPlan(admin, ctx.accountId);
+  const reserved = await admin.rpc('reserve_copilot_command', {
+    p_account_id: ctx.accountId,
+    p_user_id: ctx.userId,
+    p_command_type: input.kind,
+    p_platform: input.platform,
+    p_via_voice: input.viaVoice,
+    p_limit: MONTHLY_COMMAND_ALLOWANCE[plan],
+    p_since: commandMonthStart(now).toISOString(),
+  });
+  if (reserved.error) throw new Error(reserved.error.message);
+  const reservation = (
+    Array.isArray(reserved.data) ? reserved.data[0] : reserved.data
+  ) as { reservation_id: string | null; used: number } | null;
+  if (!reservation) throw new Error('Could not read the Helper allowance');
+  const meter = buildCommandMeter(plan, reservation.used, now);
+  const reservationId = reservation.reservation_id;
+  if (!reservationId) {
+    return { reply: meterExhaustedReply(meter), actions: [], meter };
+  }
+  const refunded = buildCommandMeter(plan, reservation.used - 1, now);
+
+  let members;
   let parsed;
   try {
+    members = await loadEventDraftMembers(ctx.supabase, ctx.accountId);
     parsed = await parseEventsFromInput({
       text: input.message,
       memberNames: members
@@ -117,6 +132,7 @@ export async function runCopilotCommand(
       '[copilot/commands] parse failed:',
       error instanceof Error ? error.message : error
     );
+    await releaseReservation(reservationId, ctx.accountId);
     return {
       reply:
         'I could not read that just now. Please try again, or add it from the Calendar.',
@@ -124,31 +140,14 @@ export async function runCopilotCommand(
     };
   }
 
-  const admin = supabaseAdmin();
-  const groupId = globalThis.crypto.randomUUID();
-  const base = {
-    account_id: ctx.accountId,
-    user_id: ctx.userId,
-    group_id: groupId,
-    platform: input.platform,
-    via_voice: input.viaVoice,
-  };
   const drafts = actionableEventDrafts(parsed);
   if (drafts.length === 0) {
-    const { error } = await admin.from('copilot_commands').insert({
-      ...base,
-      command_type: input.kind,
-      status: 'empty',
-      metered: false,
-    });
-    if (error) {
-      console.warn('[copilot/commands] empty log failed:', error.message);
-    }
+    await releaseReservation(reservationId, ctx.accountId);
     return {
       reply:
         'I could not find a visit, meeting, call or to-do in that. Try "Site visit with Ramesh tomorrow at 5 pm". This did not use a command.',
       actions: [],
-      meter,
+      meter: refunded,
     };
   }
 
@@ -157,26 +156,49 @@ export async function runCopilotCommand(
     ctx.accountId,
     members
   );
-  const built = drafts.map((draft) => ({
-    id: globalThis.crypto.randomUUID(),
+  const built = drafts.map((draft, index) => ({
+    id: index === 0 ? reservationId : globalThis.crypto.randomUUID(),
     draft: buildEventCommandDraft(
       draft,
-      resolveEventDraft(draft, directory),
+      resolveEventDraft(draft, directory, { keepUnmatchedNames: true }),
       input.message
     ),
   }));
-  const { error } = await admin.from('copilot_commands').insert(
-    built.map((item, index) => ({
-      ...base,
-      id: item.id,
-      command_type: item.draft.type,
+  const [first, ...rest] = built;
+  const claimed = await admin
+    .from('copilot_commands')
+    .update({
+      command_type: first.draft.type,
       status: 'proposed',
-      metered: index === 0,
-      payload: item.draft.payload,
-    }))
-  );
+      payload: first.draft.payload,
+    })
+    .eq('id', reservationId)
+    .eq('account_id', ctx.accountId);
+  const extra =
+    !claimed.error && rest.length
+      ? await admin.from('copilot_commands').insert(
+          rest.map((item) => ({
+            id: item.id,
+            account_id: ctx.accountId,
+            user_id: ctx.userId,
+            group_id: reservationId,
+            platform: input.platform,
+            via_voice: input.viaVoice,
+            command_type: item.draft.type,
+            status: 'proposed',
+            metered: false,
+            payload: item.draft.payload,
+          }))
+        )
+      : { error: null };
+  const error = claimed.error ?? extra.error;
   if (error) {
     console.error('[copilot/commands] store failed:', error.message);
+    await admin
+      .from('copilot_commands')
+      .update({ status: 'empty', metered: false })
+      .eq('id', reservationId)
+      .eq('account_id', ctx.accountId);
     return {
       reply:
         'I understood that but could not prepare it just now. Please try again in a minute.',
@@ -184,19 +206,14 @@ export async function runCopilotCommand(
     };
   }
 
-  const updated = {
-    ...meter,
-    used: meter.used + 1,
-    remaining: meter.remaining - 1,
-  };
   return {
     reply: `${
       built.length === 1
         ? 'Here is what I understood. Review it before I save it.'
         : `I found ${built.length} things in that. Review each one before I save it.`
-    }\n${meterNote(updated)}`,
+    }\n${meterNote(meter)}`,
     actions: built.map((item) => buildCommandProposal(item.id, item.draft)),
-    meter: updated,
+    meter,
   };
 }
 

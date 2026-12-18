@@ -26,8 +26,9 @@ than a written entry. Newest first.
   says when a name was not found in Contacts. Works the same on web and in the
   mobile app. It is free, with a monthly allowance per plan (Starter 20, Solo
   Pro 100, Team 300, Agency 1000); the Helper tells you how many are left and
-  when the count resets. **Migration required:**
-  `20261218021536_copilot_commands.sql`.
+  when the count resets. **Migrations required:**
+  `20261218021536_copilot_commands.sql` and
+  `20261218024329_reserve_copilot_command.sql`.
 
 #### 17 December 2026
 

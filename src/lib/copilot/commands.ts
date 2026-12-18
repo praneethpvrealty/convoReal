@@ -52,6 +52,9 @@ const SCHEDULE_VERB =
 const REMIND_ME =
   /\b(?:remind\s+(?:me|us)\b|set\s+(?:a\s+)?reminder\b|yaad\s+dila)/i;
 
+const REMIND_QUESTION =
+  /\bremind\s+(?:me|us)\s+(?:again\s+)?(?:what|where|which|who|whom|whose|why|how|if|whether)\b/i;
+
 const TIME_CUE =
   /\b(?:today|tonight|tomorrow|tmrw|day\s+after(?:\s+tomorrow)?|this\s+(?:morning|afternoon|evening|weekend|week)|next\s+(?:week|month|mon|tue|wed|thu|fri|sat|sun)[a-z]*|(?:on\s+|this\s+|coming\s+)?(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|in\s+\d+\s+(?:min(?:ute)?s?|hours?|hrs?|days?|weeks?)|after\s+(?:a|one|two|\d+)\s+(?:days?|weeks?|months?)|\d{1,2}(?::\d{2})?\s*(?:am|pm)|at\s+\d{1,2}(?::\d{2})?\b|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|aaj|kal|parso|subah|shaam|baje)\b/i;
 
@@ -65,6 +68,7 @@ export function recognizeCommand(message: string): CopilotCommandKind | null {
   const core = text.replace(POLITE_PREFIX, '');
   if (!core) return null;
   const asked = core.length !== text.length;
+  if (REMIND_QUESTION.test(core)) return null;
   if (REMIND_ME.test(core)) return 'schedule';
   if (QUESTION_START.test(core)) return null;
   if (!asked && /\?\s*$/.test(core)) return null;

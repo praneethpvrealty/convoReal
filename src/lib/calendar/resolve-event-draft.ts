@@ -77,19 +77,31 @@ export async function loadEventDraftDirectory(
 
 export function resolveEventDraft(
   draft: ParsedEventDraft,
-  directory: EventDraftDirectory
+  directory: EventDraftDirectory,
+  options: { keepUnmatchedNames?: boolean } = {}
 ): ResolvedEventDraft {
-  const { contact, property } = autoLinkContactProperty(
-    resolveByName(draft.contact_name, directory.contacts, (c) => c.name || ''),
-    resolveByName(
-      draft.property_hint,
-      directory.properties,
-      (p) =>
-        `${p.property_code || ''} ${p.title || ''} ${p.location || ''} ${p.sublocality || ''}`
-    ),
+  const namedContact = resolveByName(
+    draft.contact_name,
+    directory.contacts,
+    (c) => c.name || ''
+  );
+  const namedProperty = resolveByName(
+    draft.property_hint,
+    directory.properties,
+    (p) =>
+      `${p.property_code || ''} ${p.title || ''} ${p.location || ''} ${p.sublocality || ''}`
+  );
+  const linked = autoLinkContactProperty(
+    namedContact,
+    namedProperty,
     directory.contacts,
     directory.properties
   );
+  const strict = options.keepUnmatchedNames === true;
+  const contact =
+    strict && draft.contact_name?.trim() ? namedContact : linked.contact;
+  const property =
+    strict && draft.property_hint?.trim() ? namedProperty : linked.property;
   const assignee = resolveByName(
     draft.assignee_name,
     directory.members.map((m) => ({ id: m.user_id, full_name: m.full_name })),

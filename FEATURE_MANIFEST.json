@@ -6986,7 +6986,8 @@
           ],
           "guards": [
             "src/lib/copilot/commands.ts",
-            "src/lib/copilot/command-store.ts"
+            "src/lib/copilot/command-store.ts",
+            "supabase/migrations/20261218024329_reserve_copilot_command.sql"
           ]
         },
         {
