@@ -1,7 +1,7 @@
 # Helper Voice Commands — Design & Implementation Plan
 
-> Status: **in progress**, revised 18 December 2026. Slice 1 shipped in #1565; auto-send in five
-> languages is #1567; slice 2 (updates with Undo) is CPL-013. The founder's decisions are recorded in §9.
+> Status: **shipped**, 18 December 2026. All five slices are live on web and mobile (§7); the
+> usage review in §8 is due around 15 January 2027. The founder's decisions are recorded in §9.
 >
 > Originally revised 18 December 2026. This replaces the first draft ("Copilot Live"),
 > which planned a real-time, always-listening voice agent. That design is kept as a later phase
@@ -185,13 +185,13 @@ streaming audio.
 
 Each slice is one pull request with web, mobile, tests and manifest entries together.
 
-| #   | Scope                                                                                                                                                                                                            | Estimate    |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| 0   | Groundwork: the new `copilot_events` events; a transcription check on about 20 real Hindi, Kannada and mixed clips (go / no-go on Gemini for speech); extract the shared write helpers with no behaviour change. | 3–4 days    |
-| 1   | **Schedule by voice or text.** `create_events`, multi-card answers, auto-send after transcription, the command card on both surfaces. **Shipped: #1565, auto-send in #1567.**                                    | 1 week      |
-| 2   | **Update a listing or contact.** `update_property` / `update_contact`, before → after card, Undo. **Shipped (CPL-013).**                                                                                         | 1 week      |
-| 3   | **Add a listing or contact.** `create_property`, `create_contact`, missing-field handling, duplicate-contact check.                                                                                              | 1–1.5 weeks |
-| 4   | **Make it findable.** Per-page "Try saying…" hints, a tour, a Help Centre guide, Hindi copy, and the usage review in §8.                                                                                         | 3–4 days    |
+| #   | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Estimate    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| 0   | Groundwork: the new `copilot_events` events; a transcription check on about 20 real Hindi, Kannada and mixed clips (go / no-go on Gemini for speech); extract the shared write helpers with no behaviour change. **Shipped: shared helpers in #1578; measurement through the action ledger and `copilot_voice_transcripts` (#1567, #1581) rather than new events. The clip check was replaced by logging every live transcript's language and clarity (§9).** | 3–4 days    |
+| 1   | **Schedule by voice or text.** `create_events`, multi-card answers, auto-send after transcription, the command card on both surfaces. **Shipped: #1565, auto-send in #1567.**                                                                                                                                                                                                                                                                                 | 1 week      |
+| 2   | **Update a listing or contact.** `update_property` / `update_contact`, before → after card, Undo. **Shipped: #1570 (CPL-013); listings named in plain words in #1574 (CPL-014), contact budget and areas in #1576 (CPL-015).**                                                                                                                                                                                                                                | 1 week      |
+| 3   | **Add a listing or contact.** `create_property`, `create_contact`, missing-field handling, duplicate-contact check. **Shipped: #1580 (CPL-016).**                                                                                                                                                                                                                                                                                                             | 1–1.5 weeks |
+| 4   | **Make it findable.** Per-page "Try saying…" hints, a tour, a Help Centre guide, Hindi copy, and the usage review in §8. **Shipped: hints and guide in #1582 (CPL-017), Admin → Demand numbers in #1581 (CPL-018), the guided tour (CPL-019). The review in §8 is still to come.**                                                                                                                                                                            | 3–4 days    |
 
 About **four weeks** for both surfaces. Slices 1 to 3 are independent after slice 0 and can
 be reordered; scheduling is first because it has the most-used parser and the simplest write.
@@ -229,7 +229,8 @@ the `heard` / `english` pairs for any language whose `unsure` share is high.
 As shipped, CPL-008 to CPL-012 in `FEATURE_MANIFEST.json` cover slice 1: the confirm card and
 recognition (008), confirm safety and idempotency (009), the free monthly allowance (010),
 refusals in words (011) and spoken instructions in five languages (012). The entries below were
-the proposal for the whole plan. CPL-013 covers slice 2; slice 3 will add its own.
+the proposal for the whole plan. CPL-013 to CPL-015 cover slice 2, CPL-016 slice 3,
+and CPL-017 to CPL-019 slice 4.
 
 - **CPL-008** A staff instruction to schedule, update or add a record is answered with a card
   showing every field to be written; nothing is saved until Confirm is tapped, on web and

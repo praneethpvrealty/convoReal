@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { matchTourIntent } from './intent';
 import { TOURS, getTour, tourSupportsMobile, tourWebEntryRoute } from './tours';
 
 describe('tour registry invariants', () => {
@@ -96,5 +97,41 @@ describe('tour registry invariants', () => {
       expect(route.startsWith('/'), tour.id).toBe(true);
       expect(route, tour.id).not.toBe('/');
     }
+  });
+});
+
+describe('Helper commands tour [CPL-019]', () => {
+  const tour = getTour('helper-commands')!;
+
+  it.each([
+    'How do I use voice commands?',
+    'how can I talk to the helper',
+    'helper ko bol kar kaise use karu',
+    'how do I tell the helper to add a listing',
+    'Can I give the assistant commands with my voice?',
+  ])('[CPL-019] starts the tour for "%s"', (message) => {
+    expect(matchTourIntent(message)).toBe('helper-commands');
+  });
+
+  it.each([
+    'How do I set up a voice campaign?',
+    'how do I schedule a site visit',
+    'How do I add a contact?',
+  ])('[CPL-019] leaves "%s" to its own tour', (message) => {
+    expect(matchTourIntent(message)).not.toBe('helper-commands');
+  });
+
+  it('[CPL-019] points at the Helper mic and composer on web and the Helper button on mobile', () => {
+    expect(tour.steps.every((step) => step.inHelper)).toBe(true);
+    expect(tour.steps.map((step) => step.target)).toEqual([
+      'copilot-mic',
+      'copilot-composer',
+      'copilot-composer',
+    ]);
+    expect(tour.mobileSteps?.map((step) => step.target)).toEqual([
+      'copilot-button',
+      'copilot-button',
+    ]);
+    expect(tour.mobileSteps?.at(-1)?.advanceOn).toBe('press-target');
   });
 });

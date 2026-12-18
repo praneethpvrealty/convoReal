@@ -59,6 +59,7 @@ interface TourContextValue {
   unregisterTarget: (id: string, ref: RefObject<View | null>) => void;
   /** The active step's target id when it advances on press. */
   pressTargetId: string | null;
+  activeTargetId: string | null;
   advance: () => void;
   endTour: (reason: EndReason) => void;
 }
@@ -194,6 +195,8 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
   const pressTargetId =
     step && step.advanceOn === 'press-target' && rect ? step.target : null;
 
+  const activeTargetId = step?.target ?? null;
+
   const value = useMemo(
     () => ({
       activeTour,
@@ -201,6 +204,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
       registerTarget,
       unregisterTarget,
       pressTargetId,
+      activeTargetId,
       advance,
       endTour,
     }),
@@ -210,6 +214,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
       registerTarget,
       unregisterTarget,
       pressTargetId,
+      activeTargetId,
       advance,
       endTour,
     ]

@@ -90,7 +90,8 @@ function sideStyle(
 }
 
 export function CopilotWidget() {
-  const { panelOpen, openPanel, tourStatus, startTour } = useCopilot();
+  const { panelOpen, openPanel, tourStatus, startTour, activeTour, stepIndex } =
+    useCopilot();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const router = useRouter();
   const t = useT();
@@ -171,7 +172,10 @@ export function CopilotWidget() {
   }, [nudge, dismiss]);
 
   if (!COPILOT_ENABLED) return null;
-  if (tourStatus === 'showing' || tourStatus === 'waiting-for-target') {
+  if (
+    (tourStatus === 'showing' || tourStatus === 'waiting-for-target') &&
+    !activeTour?.steps[stepIndex]?.inHelper
+  ) {
     return null;
   }
 
