@@ -60,12 +60,32 @@ export function landDocumentTypeOf(name: string): string | null {
   return PRESET_TYPES.has(trimmed) ? trimmed : OTHER_LAND_DOCUMENT_TYPE;
 }
 
-export function customLandDocumentName(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed === OTHER_LAND_DOCUMENT_TYPE || PRESET_TYPES.has(trimmed)) {
-    return '';
+export function selectedLandDocumentType(
+  name: string,
+  pickedOther: boolean
+): string | null {
+  return pickedOther ? OTHER_LAND_DOCUMENT_TYPE : landDocumentTypeOf(name);
+}
+
+export function customLandDocumentName(
+  name: string,
+  pickedOther = false
+): string {
+  if (name === OTHER_LAND_DOCUMENT_TYPE) return '';
+  if (pickedOther) return name;
+  return PRESET_TYPES.has(name.trim()) ? '' : name;
+}
+
+export function shiftPickedOther(
+  picked: ReadonlySet<number>,
+  removedIdx: number
+): Set<number> {
+  const next = new Set<number>();
+  for (const idx of picked) {
+    if (idx < removedIdx) next.add(idx);
+    else if (idx > removedIdx) next.add(idx - 1);
   }
-  return name;
+  return next;
 }
 
 export function landDocumentShowsArea(name: string, areaSqft: string): boolean {

@@ -18,8 +18,9 @@ import {
   OTHER_LAND_DOCUMENT_TYPE,
   customLandDocumentName,
   landDocumentShowsArea,
-  landDocumentTypeOf,
   planMediaCopy,
+  selectedLandDocumentType,
+  shiftPickedOther,
 } from '@/lib/inventory/plan-media-copy';
 import { cn } from '@/lib/utils';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -56,6 +57,7 @@ export function FloorPlansEditor({
   isLand = false,
 }: FloorPlansEditorProps) {
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
+  const [pickedOther, setPickedOther] = useState<Set<number>>(() => new Set());
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const newInputRef = useRef<HTMLInputElement | null>(null);
   const copy = planMediaCopy(isLand);
@@ -63,6 +65,30 @@ export function FloorPlansEditor({
 
   const update = (idx: number, key: keyof FloorPlanDraft, v: string) =>
     onChange(value.map((p, i) => (i === idx ? { ...p, [key]: v } : p)));
+
+  function chooseLandType(idx: number, type: string, floor: string) {
+    const isOther = type === OTHER_LAND_DOCUMENT_TYPE;
+    const wasOther =
+      selectedLandDocumentType(floor, pickedOther.has(idx)) ===
+      OTHER_LAND_DOCUMENT_TYPE;
+    setPickedOther((prev) => {
+      const next = new Set(prev);
+      if (isOther) next.add(idx);
+      else next.delete(idx);
+      return next;
+    });
+    if (!(isOther && wasOther)) update(idx, 'floor', type);
+  }
+
+  function typeCustomName(idx: number, name: string) {
+    setPickedOther((prev) => new Set(prev).add(idx));
+    update(idx, 'floor', name || OTHER_LAND_DOCUMENT_TYPE);
+  }
+
+  function remove(idx: number) {
+    setPickedOther((prev) => shiftPickedOther(prev, idx));
+    onChange(value.filter((_, i) => i !== idx));
+  }
 
   async function pick(idx: number, file: File | undefined) {
     if (!file) return;
@@ -141,7 +167,7 @@ export function FloorPlansEditor({
             </span>
             <button
               type="button"
-              onClick={() => onChange(value.filter((_, i) => i !== idx))}
+              onClick={() => remove(idx)}
               className="text-slate-500 transition-colors hover:text-rose-400"
               aria-label={`Remove ${copy.itemLabel.toLowerCase()} ${idx + 1}`}
             >
@@ -179,23 +205,17 @@ export function FloorPlansEditor({
                   </Label>
                   <div className="flex flex-wrap gap-1.5">
                     {LAND_DOCUMENT_TYPES.map((type) => {
-                      const active = landDocumentTypeOf(plan.floor) === type;
+                      const active =
+                        selectedLandDocumentType(
+                          plan.floor,
+                          pickedOther.has(idx)
+                        ) === type;
                       return (
                         <button
                           key={type}
                           type="button"
                           aria-pressed={active}
-                          onClick={() =>
-                            update(
-                              idx,
-                              'floor',
-                              type === OTHER_LAND_DOCUMENT_TYPE &&
-                                landDocumentTypeOf(plan.floor) ===
-                                  OTHER_LAND_DOCUMENT_TYPE
-                                ? plan.floor
-                                : type
-                            )
-                          }
+                          onClick={() => chooseLandType(idx, type, plan.floor)}
                           className={cn(
                             'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
                             active
@@ -209,23 +229,28 @@ export function FloorPlansEditor({
                     })}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    {landDocumentTypeOf(plan.floor) ===
-                      OTHER_LAND_DOCUMENT_TYPE && (
+                    {selectedLandDocumentType(
+                      plan.floor,
+                      pickedOther.has(idx)
+                    ) === OTHER_LAND_DOCUMENT_TYPE && (
                       <Input
-                        value={customLandDocumentName(plan.floor)}
-                        onChange={(e) =>
-                          update(
-                            idx,
-                            'floor',
-                            e.target.value || OTHER_LAND_DOCUMENT_TYPE
-                          )
-                        }
+                        value={customLandDocumentName(
+                          plan.floor,
+                          pickedOther.has(idx)
+                        )}
+                        onChange={(e) => typeCustomName(idx, e.target.value)}
                         placeholder={copy.namePlaceholder}
                         aria-label="Document name"
                         className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
                       />
                     )}
-                    {landDocumentShowsArea(plan.floor, plan.area_sqft) && (
+                    {landDocumentShowsArea(
+                      selectedLandDocumentType(
+                        plan.floor,
+                        pickedOther.has(idx)
+                      ) ?? '',
+                      plan.area_sqft
+                    ) && (
                       <Input
                         type="number"
                         value={plan.area_sqft}

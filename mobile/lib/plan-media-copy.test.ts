@@ -6,6 +6,8 @@ import {
   landDocumentShowsArea,
   landDocumentTypeOf,
   planMediaCopy,
+  selectedLandDocumentType,
+  shiftPickedOther,
 } from './plan-media-copy';
 
 describe('planMediaCopy', () => {
@@ -45,6 +47,21 @@ describe('[MED-004] land document types', () => {
     expect(customLandDocumentName('Survey sketch')).toBe('Survey sketch');
     expect(customLandDocumentName('Other')).toBe('');
     expect(customLandDocumentName('E-Khata')).toBe('');
+  });
+
+  it('keeps Other selected while a custom name passes through a preset label', () => {
+    for (const typed of ['S', 'Sketch', 'Sketch of plot', 'Other', ' ']) {
+      expect(selectedLandDocumentType(typed, true)).toBe('Other');
+    }
+    expect(customLandDocumentName('Sketch', true)).toBe('Sketch');
+    expect(customLandDocumentName('Other plan', true)).toBe('Other plan');
+    expect(customLandDocumentName(' ', true)).toBe(' ');
+    expect(customLandDocumentName('Other', true)).toBe('');
+    expect(selectedLandDocumentType('Sale Deed', false)).toBe('Sale Deed');
+  });
+
+  it('shifts picked-Other rows when a row above is removed', () => {
+    expect([...shiftPickedOther(new Set([0, 2, 3]), 2)]).toEqual([0, 2]);
   });
 
   it('shows area for sketches, untyped rows and filled-in areas only', () => {

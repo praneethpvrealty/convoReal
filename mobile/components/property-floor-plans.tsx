@@ -21,8 +21,9 @@ import {
   OTHER_LAND_DOCUMENT_TYPE,
   customLandDocumentName,
   landDocumentShowsArea,
-  landDocumentTypeOf,
   planMediaCopy,
+  selectedLandDocumentType,
+  shiftPickedOther,
 } from '@/lib/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -58,12 +59,32 @@ export function PropertyFloorPlans({
 }) {
   const { colors, fonts: f } = useTheme();
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
+  const [pickedOther, setPickedOther] = useState<Set<number>>(() => new Set());
   const { show, dialogProps } = useAppDialog();
   const copy = planMediaCopy(isLand);
   const imageKind = isLand ? 'land-sketch' : 'floor-plan';
 
   const update = (idx: number, key: keyof FloorPlanDraft, value: string) =>
     onChange(plans.map((p, i) => (i === idx ? { ...p, [key]: value } : p)));
+
+  function chooseLandType(idx: number, type: string, floor: string) {
+    const isOther = type === OTHER_LAND_DOCUMENT_TYPE;
+    const wasOther =
+      selectedLandDocumentType(floor, pickedOther.has(idx)) ===
+      OTHER_LAND_DOCUMENT_TYPE;
+    setPickedOther((prev) => {
+      const next = new Set(prev);
+      if (isOther) next.add(idx);
+      else next.delete(idx);
+      return next;
+    });
+    if (!(isOther && wasOther)) update(idx, 'floor', type);
+  }
+
+  function typeCustomName(idx: number, name: string) {
+    setPickedOther((prev) => new Set(prev).add(idx));
+    update(idx, 'floor', name || OTHER_LAND_DOCUMENT_TYPE);
+  }
 
   async function attach(idx: number) {
     if (busyIdx !== null) return;
@@ -200,21 +221,17 @@ export function PropertyFloorPlans({
                   keyboardShouldPersistTaps="handled"
                 >
                   {LAND_DOCUMENT_TYPES.map((type) => {
-                    const active = landDocumentTypeOf(plan.floor) === type;
+                    const active =
+                      selectedLandDocumentType(
+                        plan.floor,
+                        pickedOther.has(i)
+                      ) === type;
                     return (
                       <Pressable
                         key={type}
                         onPress={() => {
                           haptic.tap();
-                          update(
-                            i,
-                            'floor',
-                            type === OTHER_LAND_DOCUMENT_TYPE &&
-                              landDocumentTypeOf(plan.floor) ===
-                                OTHER_LAND_DOCUMENT_TYPE
-                              ? plan.floor
-                              : type
-                          );
+                          chooseLandType(i, type, plan.floor);
                         }}
                         accessibilityRole="button"
                         accessibilityState={{ selected: active }}
@@ -244,18 +261,24 @@ export function PropertyFloorPlans({
                     );
                   })}
                 </ScrollView>
-                {landDocumentTypeOf(plan.floor) === OTHER_LAND_DOCUMENT_TYPE ? (
+                {selectedLandDocumentType(plan.floor, pickedOther.has(i)) ===
+                OTHER_LAND_DOCUMENT_TYPE ? (
                   <TextInput
-                    value={customLandDocumentName(plan.floor)}
-                    onChangeText={(v) =>
-                      update(i, 'floor', v || OTHER_LAND_DOCUMENT_TYPE)
-                    }
+                    value={customLandDocumentName(
+                      plan.floor,
+                      pickedOther.has(i)
+                    )}
+                    onChangeText={(v) => typeCustomName(i, v)}
                     placeholder={copy.namePlaceholder}
                     placeholderTextColor={colors.textMuted}
                     style={[styles.input, field]}
                   />
                 ) : null}
-                {landDocumentShowsArea(plan.floor, plan.area_sqft) ? (
+                {landDocumentShowsArea(
+                  selectedLandDocumentType(plan.floor, pickedOther.has(i)) ??
+                    '',
+                  plan.area_sqft
+                ) ? (
                   <TextInput
                     value={plan.area_sqft}
                     onChangeText={(v) =>
@@ -293,6 +316,7 @@ export function PropertyFloorPlans({
             <Pressable
               onPress={() => {
                 haptic.tap();
+                setPickedOther((prev) => shiftPickedOther(prev, i));
                 onChange(plans.filter((_, idx) => idx !== i));
               }}
               accessibilityRole="button"
