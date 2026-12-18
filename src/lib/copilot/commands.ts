@@ -56,10 +56,9 @@ const REMIND_QUESTION =
   /\bremind\s+(?:me|us)\s+(?:again\s+)?(?:what|where|which|who|whom|whose|why|how|if|whether)\b/i;
 
 const REMIND_ACTION =
-  /\b(?:remind\s+(?:me|us)|set\s+(?:a\s+)?reminder)\s+(?:again\s+)?(?:to|that)\b|yaad\s+dila/i;
+  /\b(?:remind\s+(?:me|us)|set\s+(?:a\s+)?reminder)\s+(?:again\s+)?(?:to|that)\b(?!\s+(?:whom|who|which|what|where|when|how)\b)|yaad\s+dila/i;
 
-const REMIND_TIMED =
-  /\bremind\s+(?:me|us)\s+(?:again\s+)?(?:on|at|by|in|this|next|coming|after|today|tonight|tomorrow|tmrw|day\s+after|kal|aaj|parso|\d)/i;
+const REMIND_LEAD = /\bremind\s+(?:me|us)\s+(?:again\s+)?(?:by\s+)?/i;
 
 const SET_REMINDER = /\bset\s+(?:a\s+)?reminder\b/i;
 
@@ -68,6 +67,12 @@ const TIME_CUE =
 
 const LEADING_EVENT_NOUN =
   /^(?:site\s*visit|visit|meeting|meet|call|follow[\s-]?up|appointment)\b/i;
+
+function remindsAtTime(text: string): boolean {
+  const lead = REMIND_LEAD.exec(text);
+  if (!lead) return false;
+  return TIME_CUE.exec(text.slice(lead.index + lead[0].length))?.index === 0;
+}
 
 export function recognizeCommand(message: string): CopilotCommandKind | null {
   const text = message.trim();
@@ -81,7 +86,7 @@ export function recognizeCommand(message: string): CopilotCommandKind | null {
   if (REMIND_QUESTION.test(core)) return null;
   if (REMIND_ME.test(core)) {
     return REMIND_ACTION.test(core) ||
-      REMIND_TIMED.test(core) ||
+      remindsAtTime(core) ||
       (SET_REMINDER.test(core) && TIME_CUE.test(core))
       ? 'schedule'
       : null;
