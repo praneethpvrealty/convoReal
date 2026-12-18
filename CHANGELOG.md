@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **See how the Helper's commands are used.** Admin → Demand now shows Helper
+  commands for the last 30 days: instructions, cards, confirmed, cancelled and
+  undone, how many were spoken or came from mobile, a breakdown by command,
+  and spoken commands per language with the unclear ones. **Migration
+  required:** `20261218110428_copilot_command_summary.sql`.
 - **Name a listing the way you say it.** The Helper no longer needs a
   PROP code: "BTM property is now sold", "Change the Bilekahalli property price
   to 85 lakh" or "Mark Ramesh as buyer" finds the listing by its locality,
