@@ -50,6 +50,7 @@ import {
 import {
   buildPropertyInterestAnswer,
   parsePropertyInterestQuestion,
+  parsePropertyInterestRetry,
   type PropertyInterestExecutor,
 } from './property-interest';
 import {
@@ -190,13 +191,12 @@ async function answerPropertyInterest(
   query: NonNullable<ReturnType<typeof parsePropertyInterestQuestion>>,
   search: PropertyInterestExecutor,
   mobile: boolean
-): Promise<AnswerResult> {
+): Promise<AnswerResult | null> {
   const coverage = mobile ? { coverage: 'full' as const } : {};
   try {
-    const { reply, links } = buildPropertyInterestAnswer(
-      query,
-      await search(query)
-    );
+    const result = await search(query);
+    if (query.loose && !result.properties.length) return null;
+    const { reply, links } = buildPropertyInterestAnswer(query, result);
     return { reply, links, ...coverage };
   } catch (err) {
     console.warn(
@@ -379,10 +379,21 @@ export async function answerQuestion(
       }
     }
     const interest = req.propertyInterest
-      ? parsePropertyInterestQuestion(message, req.entities ?? [])
+      ? (parsePropertyInterestQuestion(message, req.entities ?? []) ??
+        parsePropertyInterestRetry(
+          message,
+          history
+            .filter((turn) => turn.role === 'user')
+            .map((turn) => turn.text)
+        ))
       : null;
     if (interest && req.propertyInterest) {
-      return answerPropertyInterest(interest, req.propertyInterest, mobile);
+      const answered = await answerPropertyInterest(
+        interest,
+        req.propertyInterest,
+        mobile
+      );
+      if (answered) return answered;
     }
     if (req.contactSearch && isContactSearchQuestion(message)) {
       return answerContactSearch(message, req.contactSearch, mobile);

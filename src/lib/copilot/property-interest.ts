@@ -3,8 +3,13 @@ import {
   propertyCodeFromMessage,
   type EntityReference,
 } from './entities';
-import { looksLikeNonSearchRequest } from './contact-search';
+import {
+  hasSearchCriteria,
+  looksLikeNonSearchRequest,
+  parseContactSearchQuery,
+} from './contact-search';
 import type { CopilotNavigationLink } from './engine';
+import { getMajorAreas } from '@/lib/data/bengaluru-localities';
 
 export const PROPERTY_INTEREST_LIMIT = 6;
 
@@ -30,6 +35,10 @@ export interface PropertyInterestQuery {
   sinceLabel: string | null;
   /** No listing or contact named: every listing inside the time window. */
   across: boolean;
+  /** The listing was named in plain words; no match falls through to other answers. */
+  loose?: boolean;
+  /** Activity on the public showcase, not one listing. */
+  portal?: boolean;
 }
 
 export interface InterestProperty {
@@ -71,6 +80,8 @@ export interface PropertyInterestResult {
   contacts: InterestContact[];
   matches: PropertyInterestMatch[];
   total: number;
+  /** No listing matched every word, so the closest ones were used. */
+  closest?: boolean;
 }
 
 export type PropertyInterestExecutor = (
@@ -130,7 +141,7 @@ const UNNAMED_PROPERTY = new RegExp(
 const OWNER_QUESTION =
   /\b(?:who(?:['’]s|\s+is|\s+are)\s+the\s+(?:owner|seller|landlord)s?|owner\s+(?:details|contact|phone|number|name)|owner\s+of\s+(?:this|that|the|prop))\b/i;
 const SUBJECT_WORDS =
-  /\b(?:who|whom|which|what|list|find|any|how\s+many|contacts?|buyers?|leads?|clients?|customers?|people|tenants?|investors?|enquir(?:y|ies)|inquir(?:y|ies)|interests?|shortlist|propert(?:y|ies)|listings?|kaun|kon|koi|kisne|jisne)\b/i;
+  /\b(?:who|whom|which|what|list|find|any|how\s+many|contacts?|buyers?|leads?|clients?|customers?|people|tenants?|investors?|enquir(?:y|ies)|inquir(?:y|ies)|interests?|audience|shortlist|propert(?:y|ies)|listings?|kaun|kon|koi|kisne|jisne)\b/i;
 const NAVIGATION_COMMAND =
   /^\s*(?:please\s+)?(?:open|show|view|take\s+me\s+to|go\s+to)\s+(?:me\s+)?(?:the\s+)?[#@&]/i;
 const HASH_TOKEN = /(?:^|\s)#([^#@&\n?!;,]{2,100})/u;
@@ -181,12 +192,79 @@ const SINCE_FORMS: Array<{
     label: (match) => `in the last ${match[1]} days`,
   },
   {
-    pattern: /\b(?:last|past)\s+(\d{1,3})\s+hours\b/i,
+    pattern: /\b(?:last|past)\s+(\d{1,3})\s+(?:hours?|hrs?)\b/i,
     hours: (match) => Number(match[1]),
-    label: (match) => `in the last ${match[1]} hours`,
+    label: (match) =>
+      Number(match[1]) === 1
+        ? 'in the last hour'
+        : `in the last ${match[1]} hours`,
   },
   { pattern: /\brecently\b|\blately\b/i, days: 14, label: 'recently' },
 ];
+
+const PORTAL_ACTIVITY =
+  /\b(?:active|actively|activity|activities|brows(?:e|ed|ing)|looking|visit(?:ed|ing|s)?|came|engag(?:ed|ing)|online)\b[\s\S]{0,80}?\b(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
+const PORTAL_DEFAULT_HOURS = 24;
+const PORTAL_WORD =
+  /^(?:portal|showcase|website|web|site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))$/i;
+const PORTAL_TARGET =
+  /\b(?:visit(?:ed|ing|s)?|view(?:ed|ing|s)?|brows(?:e|ed|ing)|checked(?:\s+out)?|opened|saw|seen)\s+(.{2,80}?)\s+(?:on|at|in|via|through|from)\s+(?:the\s+|our\s+|my\s+)?(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
+
+const AUDIENCE_ASK =
+  /\baudience\b|\b(?:buyers?|leads?|contacts?|clients?|customers?|people|enquir(?:y|ies)|inquir(?:y|ies))\s+(?:for|of|on)\b/i;
+const BARE_TARGET =
+  /\b(?:interest(?:ed)?|keen|enquir(?:e|ed|ies|y|ing)|inquir(?:e|ed|ies|y|ing)|asked|audience|buyers?|leads?|contacts?|clients?|customers?|people|viewed|visited|shortlisted|liked)\s+(?:in|about|for|of|on|at)\s+([^,?!;]{2,80})/iu;
+const RETRY_NAME =
+  /^(?:(?:no|nope|wrong)[,.!]?\s+)?(?:(?:it(?:['’]s|\s+is)\s+)?not\s+[^,.!?]{1,60}?[,.!]?\s+)?(?:i\s+(?:asked|meant|said|wanted)(?:\s+(?:for|about))?|i\s+mean|(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:try|search|check|look)\s+(?:again|once\s+more)(?:\s+(?:for|with|on))?|(?:what|how)\s+about|same\s+for|now\s+for|and\s+for)\s+(.{2,80}?)\s*[?.!]*$/iu;
+const LEADING_DETERMINER =
+  /^(?:the|this|that|these|those|our|my|a|an|all|any)$/i;
+
+function joinSpelledLetters(text: string): string {
+  return text.replace(/\b(?:\p{L}\s+){1,}\p{L}\b/gu, (run) =>
+    run.replace(/\s+/g, '')
+  );
+}
+
+function withoutWindow(text: string): string {
+  return SINCE_FORMS.reduce(
+    (rest, form) => rest.replace(form.pattern, ' '),
+    text
+  ).replace(/\b(?:in|for|during|over|within)\s+(?:the\s+)?(?=\s|$)/gi, ' ');
+}
+
+function cleanProbe(raw: string): string | null {
+  const unwindowed = withoutWindow(raw);
+  const words = joinSpelledLetters(unwindowed)
+    .replace(/[.\s]+$/u, '')
+    .split(/\s+/)
+    .filter(Boolean);
+  while (words.length && LEADING_DETERMINER.test(words[0])) words.shift();
+  while (words.length && PROBE_TAIL.test(words[words.length - 1])) {
+    words.pop();
+  }
+  if (
+    !words.length ||
+    words.every((word) => NOT_A_NAME.test(word)) ||
+    (words.some((word) => PORTAL_WORD.test(word)) &&
+      words.every(
+        (word) =>
+          PORTAL_WORD.test(word) ||
+          NOT_A_NAME.test(word) ||
+          LEADING_DETERMINER.test(word) ||
+          /^(?:or|and|&|\/|real\s*estate|property|properties)$/i.test(word)
+      ))
+  ) {
+    return null;
+  }
+  const probe = words.join(' ').slice(0, 80);
+  if (!/[\p{L}]/u.test(probe)) return null;
+  return hasSearchCriteria(parseContactSearchQuery(probe)) ? null : probe;
+}
+
+function readBareProbe(text: string): string | null {
+  const match = BARE_TARGET.exec(text);
+  return match ? cleanProbe(match[1]) : null;
+}
 
 function cleanName(raw: string): string | null {
   const words = raw.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
@@ -322,10 +400,24 @@ export function parsePropertyInterestQuestion(
   if (looksLikeNonSearchRequest(text)) return null;
   if (!SUBJECT_WORDS.test(text) || NAVIGATION_COMMAND.test(text)) return null;
   const plain = text.replace(MENTION_SYMBOL, '$1');
+  if (
+    PORTAL_ACTIVITY.test(text) &&
+    !entities.length &&
+    !propertyCodeFromMessage(text) &&
+    !HASH_TOKEN.test(text) &&
+    !readOwnerName(plain) &&
+    !namesBuyerNeed(plain) &&
+    !QUOTED_TITLE.test(text) &&
+    !NAMED_TITLE.test(text) &&
+    !DESCRIBED_PROPERTY.test(text.replace(/\bweb\s+site\b/gi, 'website')) &&
+    !readBareProbe(plain)
+  ) {
+    return portalListingQuery(plain, now) ?? portalQuery(text, now);
+  }
   const engaged = ENGAGEMENT.test(text);
   if (OWNER_QUESTION.test(text)) return null;
   if (!engaged && !(SUBJECT_WORDS.test(text) && readOwnerName(plain))) {
-    return null;
+    return AUDIENCE_ASK.test(text) ? looseQuery(plain, now) : null;
   }
 
   const propertyEntities = entities.filter((e) => e.kind === 'property');
@@ -423,7 +515,9 @@ export function parsePropertyInterestQuestion(
     engaged &&
     SUBJECT_WORDS.test(text) &&
     (base.since != null || UNNAMED_PROPERTY.test(plain));
-  if (!ownerName && !propertyProbe && !unresolved) return null;
+  if (!ownerName && !propertyProbe && !unresolved) {
+    return looseQuery(plain, now);
+  }
   return {
     direction: 'contacts',
     propertyIds: [],
@@ -435,6 +529,122 @@ export function parsePropertyInterestQuestion(
     ...base,
     across: unresolved && base.since != null && !UNNAMED_PROPERTY.test(plain),
   };
+}
+
+function portalQuery(text: string, now: Date): PropertyInterestQuery {
+  const window = readInterestWindow(text, now);
+  return {
+    direction: 'contacts',
+    propertyIds: [],
+    ownerContactIds: [],
+    ownerName: null,
+    propertyProbe: null,
+    contactIds: [],
+    contactName: null,
+    signal: 'viewed',
+    ...(window.since
+      ? window
+      : {
+          since: new Date(
+            now.getTime() - PORTAL_DEFAULT_HOURS * 60 * 60 * 1000
+          ).toISOString(),
+          sinceLabel: `in the last ${PORTAL_DEFAULT_HOURS} hours`,
+        }),
+    across: true,
+    portal: true,
+  };
+}
+
+function portalListingQuery(
+  text: string,
+  now: Date
+): PropertyInterestQuery | null {
+  const match = PORTAL_TARGET.exec(text);
+  const propertyProbe = match ? cleanProbe(match[1]) : null;
+  if (!propertyProbe || isKnownLocality(propertyProbe)) return null;
+  return {
+    direction: 'contacts',
+    propertyIds: [],
+    ownerContactIds: [],
+    ownerName: null,
+    propertyProbe,
+    contactIds: [],
+    contactName: null,
+    signal: 'viewed',
+    ...readInterestWindow(text, now),
+    across: false,
+    loose: true,
+  };
+}
+
+function namesBuyerNeed(text: string): boolean {
+  const need = parseContactSearchQuery(withoutWindow(text));
+  return (
+    need.areaProbes.length > 0 ||
+    need.bhkMin != null ||
+    need.bhkMax != null ||
+    need.budgetMin != null ||
+    need.budgetMax != null
+  );
+}
+
+function localityKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\b(?:layout|nagar|road|block|sector|phase|stage)\b/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+let localityKeys: Set<string> | null = null;
+
+function isKnownLocality(probe: string): boolean {
+  localityKeys ??= new Set(getMajorAreas().map(localityKey));
+  const key = localityKey(probe);
+  return key.length > 0 && localityKeys.has(key);
+}
+
+function looseQuery(text: string, now: Date): PropertyInterestQuery | null {
+  if (namesBuyerNeed(text)) return null;
+  const propertyProbe = readBareProbe(text);
+  if (!propertyProbe || isKnownLocality(propertyProbe)) return null;
+  return {
+    direction: 'contacts',
+    propertyIds: [],
+    ownerContactIds: [],
+    ownerName: null,
+    propertyProbe,
+    contactIds: [],
+    contactName: null,
+    signal: readSignal(text),
+    ...readInterestWindow(text, now),
+    across: false,
+    loose: true,
+  };
+}
+
+export function parsePropertyInterestRetry(
+  message: string,
+  earlierQuestions: string[],
+  now: Date = new Date()
+): PropertyInterestQuery | null {
+  const match = RETRY_NAME.exec(message.trim().replace(MENTION_SYMBOL, '$1'));
+  if (!match) return null;
+  const propertyProbe = cleanProbe(match[1]);
+  if (!propertyProbe) return null;
+  for (const question of earlierQuestions.slice(-3).reverse()) {
+    const earlier = parsePropertyInterestQuestion(question, [], now);
+    if (!earlier || earlier.direction !== 'contacts') continue;
+    return {
+      ...earlier,
+      propertyIds: [],
+      ownerContactIds: [],
+      ownerName: null,
+      propertyProbe,
+      across: false,
+      loose: true,
+    };
+  }
+  return null;
 }
 
 export function isPropertyInterestQuestion(
@@ -579,6 +789,12 @@ function audienceLink(propertyId: string): CopilotNavigationLink {
   };
 }
 
+const PULSE_LINK: CopilotNavigationLink = {
+  label: 'Open Pulse',
+  subtitle: 'Every showcase visit, including unnamed visitors',
+  navigateTo: '/pulse',
+};
+
 function contactsAnswer(
   query: PropertyInterestQuery,
   result: PropertyInterestResult
@@ -602,9 +818,15 @@ function contactsAnswer(
       links: [{ label: 'Open Inventory', navigateTo: '/inventory' }],
     };
   }
+  const closest =
+    result.closest && query.propertyProbe
+      ? `Nothing is named exactly "${query.propertyProbe}", so here is the closest match.\n`
+      : '';
   const many = query.across || result.properties.length > 1;
   const target = query.across
-    ? 'your listings'
+    ? query.portal
+      ? 'listings on your showcase'
+      : 'your listings'
     : describeTarget(query, result.properties);
   const seenProperties = new Set<string>();
   const propertyLinks: CopilotNavigationLink[] = (
@@ -628,9 +850,10 @@ function contactsAnswer(
       subtitle: property.code ?? undefined,
       navigateTo: entityHref('property', property.id),
     }));
+  if (query.portal) propertyLinks.unshift(PULSE_LINK);
   if (result.total === 0 || !result.matches.length) {
     return {
-      reply: `No contact has ${perfectSignalVerb(query.signal)} ${target}${when} yet.${query.signal === 'any' ? '' : ' Ask without the filter to see every kind of interest.'}`,
+      reply: `${closest}No contact has ${perfectSignalVerb(query.signal)} ${target}${when} yet.${query.signal === 'any' || query.portal ? '' : ' Ask without the filter to see every kind of interest.'}`,
       links: propertyLinks,
     };
   }
@@ -676,7 +899,7 @@ function contactsAnswer(
   links.push(...propertyLinks);
   const canMessage = result.matches.some((match) => match.conversationId);
   return {
-    reply: `${headline}\n${lines.join('\n')}\n\n${footer('name', canMessage)}`,
+    reply: `${closest}${headline}\n${lines.join('\n')}\n\n${footer('name', canMessage)}`,
     links,
   };
 }

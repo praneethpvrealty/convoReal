@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Ask the Helper who is interested in a listing by its name.** "Show
+  contacts interested in Duo City South", "audience for Duo South County" or
+  "buyers for the Duo City South property" now list who enquired about, viewed,
+  shortlisted or visited that listing, with no # or PROP code needed. A misheard
+  word still finds the closest listing, and "try again DO City South" re-asks
+  your last question with the corrected name. "Contacts active on my portal for
+  the last 24 hours" lists the contacts who viewed your showcase listings, with
+  a link to Pulse for every visit.
 - **Rental income filter on the public showcase.** Visitors can now tap
   "Rental income" in the showcase filter bar, or on the Deal Floor design, to
   see only pre-leased and tenanted listings and those with a rental income or
