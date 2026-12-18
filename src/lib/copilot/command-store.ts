@@ -46,6 +46,7 @@ import {
   isCreateRecordCommandType,
   isUpdateCommandType,
   meterExhaustedReply,
+  namesRecordExplicitly,
   meterNote,
   MONTHLY_COMMAND_ALLOWANCE,
   type CopilotCommandKind,
@@ -71,11 +72,19 @@ import {
   screenRecordChanges,
   type RecordCommandPayload,
 } from './record-command-drafts';
+import {
+  mentionsContactRecord,
+  mentionsPropertyRecord,
+  type RecordChoice,
+} from './record-reference';
+import { findRecordReference } from './record-reference-search';
 
 export interface CommandOutcome {
   reply: string;
   actions: CopilotActionProposal[];
   meter?: CopilotCommandMeter;
+  choices?: RecordChoice[];
+  passThrough?: true;
 }
 
 export class CommandError extends Error {
@@ -305,12 +314,64 @@ function recordTable(entity: RecordCommandPayload['entity']) {
   return entity === 'contact' ? 'contacts' : 'properties';
 }
 
+export function recordChoicesReply(
+  choices: RecordChoice[],
+  total: number = choices.length
+): string {
+  const kinds = new Set(choices.map((choice) => choice.kind));
+  const noun =
+    kinds.size > 1 ? 'records' : kinds.has('contact') ? 'contacts' : 'listings';
+  if (choices.length === 1 && total === 1) {
+    const [only] = choices;
+    return `The closest ${only.kind === 'contact' ? 'contact' : 'listing'} I found does not quite match what you said. Tap it if it is the one, or say its code. This did not use a command.`;
+  }
+  const shown =
+    total > choices.length
+      ? `${total} of your ${noun} match that; here are ${choices.length}. Say a little more, like the type, BHK or stage, or tap one`
+      : `More than one of your ${noun} matches that. Tap the one you mean`;
+  return `${shown}. A tag on a listing works as its nickname, so a unique tag finds it straight away. This did not use a command.`;
+}
+
+async function resolveUpdateEntities(
+  ctx: AccountContext,
+  input: CommandInput
+): Promise<{ entities: EntityReference[] } | { outcome: CommandOutcome }> {
+  const entities = input.entities ?? [];
+  if (namesRecordExplicitly(input.message, entities)) return { entities };
+  const match = await findRecordReference(ctx, input.message);
+  if (match.kind === 'match') return { entities: [match.entity] };
+  if (match.kind === 'choices') {
+    return {
+      outcome: {
+        reply: recordChoicesReply(match.choices, match.total),
+        actions: [],
+        choices: match.choices,
+      },
+    };
+  }
+  if (
+    !mentionsPropertyRecord(input.message) &&
+    !mentionsContactRecord(input.message)
+  ) {
+    return { outcome: { reply: '', actions: [], passThrough: true } };
+  }
+  return {
+    outcome: {
+      reply:
+        'I could not find a listing or contact that matches that. Say the listing code, like PROP-1018, or type # for a listing or @ for a contact and pick it. Tags on a listing work as its nickname.',
+      actions: [],
+    },
+  };
+}
+
 async function runUpdateCommand(
   ctx: AccountContext,
   input: CommandInput,
   now: Date
 ): Promise<CommandOutcome> {
-  const target = pickRecordTarget(input.entities ?? []);
+  const resolved = await resolveUpdateEntities(ctx, input);
+  if ('outcome' in resolved) return resolved.outcome;
+  const target = pickRecordTarget(resolved.entities);
   if (target.kind === 'guidance') return { reply: target.reply, actions: [] };
 
   const { data, error } = await ctx.supabase

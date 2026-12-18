@@ -7177,6 +7177,10 @@
               "case": "[CPL-016]"
             },
             {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-016]"
+            },
+            {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[CPL-016]"
             }
@@ -7186,6 +7190,41 @@
             "src/lib/copilot/command-store.ts",
             "src/lib/inventory/create-property.ts",
             "src/lib/contacts/create-contact.ts"
+          ]
+        },
+        {
+          "id": "CPL-014",
+          "rule": "A Helper update can name its listing the way people speak (a locality, project, tag or title word, with residential/commercial/type/BHK/for rent qualifiers, tolerating small spelling slips such as Bilekelahalli for Bilekahalli) or its contact by spoken name, with no PROP code and no # or @ pick. The match reads only the member's own account through their own access, a listing tag works as its nickname, and only one clear best match becomes the card; when several match equally the Helper offers up to five as choices on web and mobile (never phone numbers) with no model call and no charge, and a tapped choice resends the same instruction with that record picked. A message that names neither a record nor a field or new state is never treated as an update, and one that names a field but no record the Helper can find goes back to the normal answer unless it names a listing or contact, which gets guidance instead.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/record-reference-search.test.ts",
+              "case": "[CPL-014]"
+            },
+            {
+              "file": "src/lib/copilot/record-reference.test.ts",
+              "case": "[CPL-014]"
+            },
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-014]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.update.test.ts",
+              "case": "[CPL-014]"
+            },
+            {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-014]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-014]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/record-reference.ts",
+            "src/lib/copilot/record-reference-search.ts",
+            "src/lib/copilot/command-store.ts"
           ]
         }
       ]
