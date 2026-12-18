@@ -2858,7 +2858,7 @@ describe('the contact form offers the same buy-or-rent choices on both surfaces'
     // explicit field list — a field missing from it is dropped in
     // silence, and the selector becomes decoration.
     for (const route of [
-      'src/app/api/contacts/route.ts',
+      'src/lib/contacts/create-contact.ts',
       'src/app/api/contacts/[id]/route.ts',
     ]) {
       const handler = readFileSync(join(process.cwd(), route), 'utf8');
