@@ -9,6 +9,7 @@ import {
 } from '@/lib/learning/subject';
 import { clearAgentMarkReasons } from '@/lib/inventory/listing-feedback-writes';
 import { clearJourneyLeadInterest } from '@/lib/journey/lead-interest';
+import { dropRejectedJourneyBranches } from '@/lib/journey/rejection-drop';
 import type { Property } from '@/types';
 
 /**
@@ -205,6 +206,11 @@ export async function handlePropertyDisinterestMessage(args: {
       );
       if (feedbackError) throw feedbackError;
       await clearJourneyLeadInterest(db, {
+        accountId,
+        contactId: contact.id,
+        propertyIds: [subjectProperty.id],
+      });
+      await dropRejectedJourneyBranches(db, {
         accountId,
         contactId: contact.id,
         propertyIds: [subjectProperty.id],

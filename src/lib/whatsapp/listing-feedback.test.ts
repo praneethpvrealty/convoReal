@@ -34,6 +34,13 @@ vi.mock('@/lib/journey/lead-interest', () => ({
     clearJourneyLeadInterest(...args),
 }));
 
+const dropRejectedJourneyBranches = vi.fn();
+
+vi.mock('@/lib/journey/rejection-drop', () => ({
+  dropRejectedJourneyBranches: (...args: unknown[]) =>
+    dropRejectedJourneyBranches(...args),
+}));
+
 const {
   buildListingFeedbackSections,
   sendListingFeedbackPrompt,
@@ -319,6 +326,36 @@ describe('handleListingFeedbackReply', () => {
       expect.stringContaining('recording rejections'),
       { message: 'connection reset' }
     );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ interactiveType: 'list' })
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('[JRN-029] drops the journey branches of every listing the lead turned down', async () => {
+    dropRejectedJourneyBranches.mockClear();
+    const { db } = stubDb({ properties: [[{ id: P1 }, { id: P2 }]] });
+
+    await handleListingFeedbackReply(baseArgs(db, `lfb_n_${P1}.${P2}`));
+
+    expect(dropRejectedJourneyBranches).toHaveBeenCalledWith(db, {
+      accountId: 'acct-1',
+      contactId: 'c1',
+      propertyIds: [P1, P2],
+    });
+  });
+
+  it('[JRN-029] leaves the journey alone when the rejection could not be written', async () => {
+    dropRejectedJourneyBranches.mockClear();
+    const { db } = stubDb(
+      { properties: [[{ id: P1 }]] },
+      { listing_feedback: { message: 'connection reset' } }
+    );
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await handleListingFeedbackReply(baseArgs(db, `lfb_n_${P1}`));
+
+    expect(dropRejectedJourneyBranches).not.toHaveBeenCalled();
     expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
       expect.objectContaining({ interactiveType: 'list' })
     );

@@ -20,6 +20,14 @@ vi.mock('@/lib/journey/lead-interest', () => ({
     journeyInterest.record(...args),
 }));
 
+const journeyDrop = vi.hoisted(() => ({
+  drop: vi.fn<(...args: unknown[]) => Promise<string[]>>(async () => []),
+}));
+vi.mock('@/lib/journey/rejection-drop', () => ({
+  dropRejectedJourneyBranches: (...args: unknown[]) =>
+    journeyDrop.drop(...args),
+}));
+
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: vi
     .fn()
@@ -180,7 +188,8 @@ describe('handlePropertyDisinterestMessage recordOnly', () => {
 });
 
 describe('handlePropertyDisinterestMessage', () => {
-  it('records rejection in listing_feedback and sends interactive factor prompt', async () => {
+  it('[JRN-029] records rejection in listing_feedback, drops the journey branch and sends interactive factor prompt', async () => {
+    journeyDrop.drop.mockClear();
     const calls: Array<{
       table: string;
       method: string;
@@ -231,10 +240,16 @@ describe('handlePropertyDisinterestMessage', () => {
           c.data?.verdict === 'rejected'
       )
     ).toBe(true);
+    expect(journeyDrop.drop).toHaveBeenCalledWith(mockDb, {
+      accountId: 'acc-1',
+      contactId: 'contact-1',
+      propertyIds: ['prop-1072'],
+    });
   });
 
-  it('[JRN-026] keeps the stamp when the rejection could not be written', async () => {
+  it('[JRN-026] [JRN-029] keeps the stamp and the branch when the rejection could not be written', async () => {
     journeyInterest.clear.mockClear();
+    journeyDrop.drop.mockClear();
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const mockDb = {
       from: vi.fn().mockImplementation(() => ({
@@ -268,6 +283,7 @@ describe('handlePropertyDisinterestMessage', () => {
 
     expect(handled).toBe(true);
     expect(journeyInterest.clear).not.toHaveBeenCalled();
+    expect(journeyDrop.drop).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalledWith(
       '[property-disinterest] feedback recording failed:',
       { message: 'connection reset' }

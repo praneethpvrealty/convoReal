@@ -26,6 +26,7 @@ import {
   clearJourneyLeadInterest,
   recordJourneyLeadInterest,
 } from '@/lib/journey/lead-interest';
+import { dropRejectedJourneyBranches } from '@/lib/journey/rejection-drop';
 import { greetingName } from '@/lib/contacts/greeting-name';
 import type { Property } from '@/types';
 
@@ -330,6 +331,11 @@ export async function handleListingFeedbackReply(args: {
           );
         } else {
           await clearJourneyLeadInterest(db, {
+            accountId,
+            contactId: contact.id,
+            propertyIds: ownedIds,
+          });
+          await dropRejectedJourneyBranches(db, {
             accountId,
             contactId: contact.id,
             propertyIds: ownedIds,
