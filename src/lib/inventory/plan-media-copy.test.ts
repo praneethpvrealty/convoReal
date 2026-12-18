@@ -7,6 +7,7 @@ import {
   landDocumentShowsArea,
   landDocumentTypeOf,
   planMediaCopy,
+  publicLandDocumentTypes,
   selectedLandDocumentType,
   shiftPickedOther,
 } from './plan-media-copy';
@@ -81,5 +82,25 @@ describe('[MED-004] land document types', () => {
     expect(landDocumentShowsArea('Tippan', '')).toBe(true);
     expect(landDocumentShowsArea('Sale Deed', '')).toBe(false);
     expect(landDocumentShowsArea('E-Khata', '2400')).toBe(true);
+  });
+});
+
+describe('[MED-005] publicLandDocumentTypes', () => {
+  it('lists uploaded preset types in a fixed order and folds custom names into Other', () => {
+    expect(
+      publicLandDocumentTypes([
+        { floor: 'Sale Deed', image: 'a.pdf' },
+        { floor: 'E-Khata', image: 'b.pdf' },
+        { floor: 'E-Khata', image: 'c.pdf' },
+        { floor: 'Survey sketch', image: 'd.jpg' },
+        { floor: 'Tippan', image: '' },
+        { floor: '', image: 'e.pdf' },
+      ])
+    ).toEqual(['E-Khata', 'Sale Deed', 'Other']);
+  });
+
+  it('is empty without plans', () => {
+    expect(publicLandDocumentTypes(null)).toEqual([]);
+    expect(publicLandDocumentTypes([])).toEqual([]);
   });
 });

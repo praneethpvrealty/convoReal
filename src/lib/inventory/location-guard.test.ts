@@ -326,6 +326,49 @@ describe('toPublicPropertyView', () => {
   });
 });
 
+describe('[MED-005] public land document types', () => {
+  const landWithPapers = {
+    ...guardedProperty,
+    type: 'Commercial Land',
+    floor_plans: [
+      {
+        floor: 'E-Khata',
+        image: 'property-documents/a1/khata.pdf',
+        area_sqft: null,
+        notes: 'ePID 123',
+      },
+      {
+        floor: 'Sale deed of Ramesh K',
+        image: 'property-documents/a1/deed.pdf',
+        area_sqft: null,
+        notes: null,
+      },
+      { floor: 'Tippan', image: '', area_sqft: 2400, notes: null },
+    ],
+  } as unknown as Property;
+
+  it('names the paper types a land listing holds and nothing else', () => {
+    const view = toPublicPropertyView(landWithPapers, {
+      revealExact: false,
+    }) as unknown as Record<string, unknown>;
+    expect(view.land_document_types).toEqual(['E-Khata', 'Other']);
+    const serialized = JSON.stringify(view);
+    expect(serialized).not.toContain('khata.pdf');
+    expect(serialized).not.toContain('deed.pdf');
+    expect(serialized).not.toContain('Ramesh');
+    expect(serialized).not.toContain('ePID');
+    expect(view).not.toHaveProperty('floor_plans');
+  });
+
+  it('lists no document types for a built property', () => {
+    const view = toPublicPropertyView(
+      { ...landWithPapers, type: 'Villa' } as Property,
+      { revealExact: false }
+    ) as unknown as Record<string, unknown>;
+    expect(view.land_document_types).toEqual([]);
+  });
+});
+
 describe('canViewExactLocation', () => {
   const p = { type: 'Villa', user_id: 'u-lister' };
 

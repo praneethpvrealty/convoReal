@@ -92,3 +92,20 @@ export function landDocumentShowsArea(name: string, areaSqft: string): boolean {
   const type = landDocumentTypeOf(name);
   return type === null || SKETCH_DOCUMENT_TYPES.has(type);
 }
+
+export function publicLandDocumentTypes(
+  plans:
+    | ReadonlyArray<{ floor?: string | null; image?: string | null }>
+    | null
+    | undefined
+): string[] {
+  if (!Array.isArray(plans)) return [];
+  const present = new Set<string>();
+  for (const plan of plans) {
+    if (!plan?.image) continue;
+    present.add(
+      landDocumentTypeOf(plan.floor ?? '') ?? OTHER_LAND_DOCUMENT_TYPE
+    );
+  }
+  return LAND_DOCUMENT_TYPES.filter((type) => present.has(type));
+}
