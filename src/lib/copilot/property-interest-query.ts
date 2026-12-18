@@ -52,6 +52,7 @@ interface ContactRow {
 }
 
 const SUBJECT_LIMIT = 5;
+const CLOSEST_SCAN_LIMIT = 200;
 
 function toNumber(value: number | string | null): number {
   if (value == null) return 0;
@@ -171,9 +172,9 @@ async function propertiesById(
 async function propertiesMatching(
   ctx: SearchContext,
   probe: string
-): Promise<InterestProperty[]> {
+): Promise<{ properties: InterestProperty[]; closest: boolean }> {
   const tokens = probeTokens(probe);
-  if (!tokens.length) return [];
+  if (!tokens.length) return { properties: [], closest: false };
   let request = ctx.supabase
     .from('properties')
     .select(PROPERTY_SELECT)
@@ -185,16 +186,54 @@ async function propertiesMatching(
   }
   const { data, error } = await request;
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
+  const exact = ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
+  if (exact.length) return { properties: exact, closest: false };
+  const closest = await closestProperties(ctx, tokens);
+  return { properties: closest, closest: closest.length > 0 };
+}
+
+async function closestProperties(
+  ctx: SearchContext,
+  tokens: string[]
+): Promise<InterestProperty[]> {
+  const words = tokens.filter((token) => token.length >= 3);
+  if (words.length < 2) return [];
+  const { data, error } = await ctx.supabase
+    .from('properties')
+    .select(`${PROPERTY_SELECT}, copilot_search_text`)
+    .eq('account_id', ctx.accountId)
+    .or(words.map((word) => `copilot_search_text.ilike.%${word}%`).join(','))
+    .order('updated_at', { ascending: false })
+    .limit(CLOSEST_SCAN_LIMIT);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as (PropertyRow & {
+    copilot_search_text: string | null;
+  })[];
+  const scored = rows.map((row) => {
+    const text = (row.copilot_search_text ?? '').toLowerCase();
+    return { row, score: words.filter((word) => text.includes(word)).length };
+  });
+  const best = Math.max(0, ...scored.map((entry) => entry.score));
+  if (best < Math.max(2, words.length - 1)) return [];
+  return scored
+    .filter((entry) => entry.score === best)
+    .slice(0, SUBJECT_LIMIT)
+    .map((entry) => mapProperty(entry.row));
 }
 
 async function resolveProperties(
   ctx: SearchContext,
   query: PropertyInterestQuery
-): Promise<InterestProperty[]> {
-  if (query.propertyIds.length) return propertiesById(ctx, query.propertyIds);
+): Promise<{ properties: InterestProperty[]; closest: boolean }> {
+  const found = (properties: InterestProperty[]) => ({
+    properties,
+    closest: false,
+  });
+  if (query.propertyIds.length) {
+    return found(await propertiesById(ctx, query.propertyIds));
+  }
   if (query.ownerContactIds.length) {
-    return propertiesOwnedBy(ctx, query.ownerContactIds);
+    return found(await propertiesOwnedBy(ctx, query.ownerContactIds));
   }
   if (query.ownerName) {
     const owners = await contactsNamed(ctx, query.ownerName);
@@ -202,11 +241,11 @@ async function resolveProperties(
       ctx,
       owners.map((owner) => owner.id)
     );
-    if (owned.length) return owned;
+    if (owned.length) return found(owned);
     return propertiesMatching(ctx, query.ownerName);
   }
   if (query.propertyProbe) return propertiesMatching(ctx, query.propertyProbe);
-  return [];
+  return found([]);
 }
 
 async function resolveContacts(
@@ -251,11 +290,14 @@ export async function findCopilotPropertyInterest(
   ctx: SearchContext,
   query: PropertyInterestQuery
 ): Promise<PropertyInterestResult> {
-  const properties =
-    query.direction === 'contacts' ? await resolveProperties(ctx, query) : [];
+  const { properties, closest } =
+    query.direction === 'contacts'
+      ? await resolveProperties(ctx, query)
+      : { properties: [], closest: false };
   const contacts =
     query.direction === 'properties' ? await resolveContacts(ctx, query) : [];
-  const empty = { properties, contacts, matches: [], total: 0 };
+  const flag = closest ? { closest } : {};
+  const empty = { properties, contacts, matches: [], total: 0, ...flag };
   if (query.direction === 'contacts' && !properties.length && !query.across) {
     return empty;
   }
@@ -304,5 +346,6 @@ export async function findCopilotPropertyInterest(
     contacts,
     matches,
     total: toNumber(rows[0]?.total ?? 0),
+    ...flag,
   };
 }

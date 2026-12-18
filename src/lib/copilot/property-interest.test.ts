@@ -4,6 +4,7 @@ import {
   interestReasonLabel,
   isPropertyInterestQuestion,
   parsePropertyInterestQuestion,
+  parsePropertyInterestRetry,
   readInterestWindow,
   type PropertyInterestMatch,
   type PropertyInterestQuery,
@@ -604,5 +605,148 @@ describe('buildPropertyInterestAnswer', () => {
         match({ enquired: false, viewsCount: 0, interested: true })
       )
     ).toBe('Said interested');
+  });
+});
+
+describe('listing names and portal activity in plain words', () => {
+  it.each([
+    ['Show contacts interested in Duo City South', 'Duo City South', 'any'],
+    [
+      'Which contacts are interested in DLF City South?',
+      'DLF City South',
+      'any',
+    ],
+    ['Who enquired about Duo City South?', 'Duo City South', 'enquired'],
+    ['List buyers for Duo City South property', 'Duo City South', 'any'],
+    ['who is interested in the Duo City South plot', 'Duo City South', 'any'],
+    [
+      'Show me the audience for Duo South County layout',
+      'Duo South County layout',
+      'any',
+    ],
+  ])('[CPL-004] reads the listing named in "%s"', (message, probe, signal) => {
+    const parsed = parsePropertyInterestQuestion(message, [], NOW);
+    expect(parsed).toMatchObject({
+      direction: 'contacts',
+      propertyProbe: probe,
+      signal,
+      across: false,
+      loose: true,
+    });
+  });
+
+  it.each([
+    'buyers interested in JP Nagar',
+    'contacts interested in HSR',
+    'buyers interested in Electronic City',
+    'buyers interested in 3 BHK in HSR Layout',
+    'buyers for villas',
+  ])(
+    '[CPL-004] leaves the area or buyer need in "%s" to the preference search',
+    (message) => {
+      expect(parsePropertyInterestQuestion(message, [], NOW)).toBeNull();
+    }
+  );
+
+  it.each([
+    "Can you list out all the contacts who are more actively looking for properties let's say on my portal aryavartharealty.com or real.com for last 24 hours?",
+    'I wanted to have a list of all contacts who were active on my portal for last 24 hrs',
+  ])(
+    '[CPL-004] reads "%s" as showcase views across every listing in the last 24 hours',
+    (message) => {
+      expect(parsePropertyInterestQuestion(message, [], NOW)).toMatchObject({
+        direction: 'contacts',
+        propertyProbe: null,
+        signal: 'viewed',
+        since: '2026-10-09T06:00:00.000Z',
+        sinceLabel: 'in the last 24 hours',
+        across: true,
+        portal: true,
+      });
+    }
+  );
+
+  it('[CPL-004] keeps the window the member gave for portal activity', () => {
+    expect(
+      parsePropertyInterestQuestion('who visited my website today', [], NOW)
+    ).toMatchObject({ sinceLabel: 'today', portal: true, across: true });
+  });
+
+  it.each([
+    ['not DLF City South I asked for D O D U O City South', 'DODUO City South'],
+    ['Can you try again DO City South?', 'DO City South'],
+    ['What about Prestige Lakeside?', 'Prestige Lakeside'],
+  ])(
+    '[CPL-004] re-asks the earlier interest question for the name in "%s"',
+    (message, probe) => {
+      expect(
+        parsePropertyInterestRetry(
+          message,
+          ['Which contacts enquired about DLF City South this week?', message],
+          NOW
+        )
+      ).toMatchObject({
+        direction: 'contacts',
+        propertyProbe: probe,
+        signal: 'enquired',
+        sinceLabel: 'this week',
+        loose: false,
+      });
+    }
+  );
+
+  it('[CPL-004] does not treat a correction as a retry without an earlier interest question', () => {
+    expect(
+      parsePropertyInterestRetry('Can you try again DO City South?', [
+        'How do I add a listing?',
+      ])
+    ).toBeNull();
+    expect(
+      parsePropertyInterestRetry('thanks', ['Who enquired about PROP-12?'])
+    ).toBeNull();
+  });
+
+  it('[CPL-004] says when it used the closest listing', () => {
+    const { reply } = buildPropertyInterestAnswer(
+      query({ ownerName: null, propertyProbe: 'DLF City South' }),
+      {
+        properties: [
+          {
+            id: PROPERTY_ID,
+            title: 'Duo South County plot',
+            code: 'PROP-2888',
+            ownerName: null,
+          },
+        ],
+        contacts: [],
+        matches: [],
+        total: 0,
+        closest: true,
+      }
+    );
+    expect(reply.split('\n')[0]).toBe(
+      'Nothing is named exactly "DLF City South", so here is the closest match.'
+    );
+  });
+
+  it('[CPL-004] offers Pulse beside showcase activity for everyone who visited', () => {
+    const parsed = parsePropertyInterestQuestion(
+      'contacts active on my portal for last 24 hrs',
+      [],
+      NOW
+    )!;
+    const { reply, links } = buildPropertyInterestAnswer(parsed, {
+      properties: [],
+      contacts: [],
+      matches: [],
+      total: 0,
+    });
+    expect(reply).toBe(
+      'No contact has viewed listings on your showcase in the last 24 hours yet.'
+    );
+    expect(links[0]).toMatchObject({
+      label: 'Open Pulse',
+      navigateTo: '/pulse',
+    });
   });
 });

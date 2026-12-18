@@ -247,4 +247,78 @@ describe('findCopilotPropertyInterest', () => {
       })
     );
   });
+
+  it('[CPL-004] falls back to the listing that matches all but one spoken word', async () => {
+    const calls: Array<[string, unknown[]]> = [];
+    const closestRow = {
+      id: PROPERTY_ID,
+      title: '1200 sqft plot in Duo South County Layout',
+      property_code: 'PROP-2888',
+      owner: null,
+      copilot_search_text:
+        'prop-2888 1200 sqft plot in duo south county layout electronic city',
+    };
+    const otherRow = {
+      id: '33333333-3333-4333-8333-333333333333',
+      title: 'Flat in Electronic City',
+      property_code: 'PROP-9',
+      owner: null,
+      copilot_search_text: 'prop-9 flat in electronic city',
+    };
+    const from = vi.fn(() => {
+      let widened = false;
+      const builder: Record<string, unknown> = {};
+      for (const name of [
+        'select',
+        'eq',
+        'is',
+        'in',
+        'ilike',
+        'order',
+        'limit',
+      ]) {
+        builder[name] = vi.fn((...args: unknown[]) => {
+          calls.push([name, args]);
+          return builder;
+        });
+      }
+      builder.or = vi.fn((...args: unknown[]) => {
+        calls.push(['or', args]);
+        widened = true;
+        return builder;
+      });
+      builder.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({
+          data: widened ? [otherRow, closestRow] : [],
+          error: null,
+        }).then(resolve);
+      return builder;
+    });
+    const rpc = vi.fn().mockResolvedValue({ data: [interestRow], error: null });
+    const client = { from, rpc } as unknown as SupabaseClient;
+
+    const result = await findCopilotPropertyInterest(
+      { supabase: client, accountId: 'acct-1' },
+      parsePropertyInterestQuestion(
+        'Which contacts are interested in DLF City South?',
+        [],
+        NOW
+      )!
+    );
+
+    expect(calls).toContainEqual([
+      'or',
+      [
+        'copilot_search_text.ilike.%dlf%,copilot_search_text.ilike.%city%,copilot_search_text.ilike.%south%',
+      ],
+    ]);
+    expect(result.closest).toBe(true);
+    expect(result.properties.map((property) => property.id)).toEqual([
+      PROPERTY_ID,
+    ]);
+    expect(rpc).toHaveBeenCalledWith(
+      'copilot_property_interest_v3',
+      expect.objectContaining({ p_property_ids: [PROPERTY_ID] })
+    );
+  });
 });

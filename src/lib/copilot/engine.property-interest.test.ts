@@ -210,4 +210,52 @@ describe('Copilot property interest intent', () => {
     expect(propertyInterest).not.toHaveBeenCalled();
     expect(answer.reply).toContain('Listing audience');
   });
+
+  it('[CPL-004] lets a plain-words name that matches no listing fall through to the other answers', async () => {
+    const propertyInterest = vi.fn().mockResolvedValue({
+      properties: [],
+      contacts: [],
+      matches: [],
+      total: 0,
+    });
+    hasGeminiKey.mockResolvedValue(false);
+    const answer = await answerQuestion({
+      audience: 'agent',
+      message: 'Show contacts interested in Bilekahalli',
+      pathname: '/contacts',
+      history: [],
+      accountId: 'account-1',
+      platform: 'web',
+      contactSearch: vi.fn(),
+      propertyInterest,
+    });
+    expect(propertyInterest).toHaveBeenCalledTimes(1);
+    expect(answer.reply).not.toContain("I couldn't find");
+  });
+
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-004] re-asks the earlier question with the corrected listing name on %s',
+    async (platform) => {
+      const propertyInterest = vi.fn().mockResolvedValue(result);
+      await answerQuestion({
+        audience: 'agent',
+        message: 'Can you try again DO City South?',
+        pathname: '/contacts',
+        history: [
+          {
+            role: 'user',
+            text: 'Which contacts are interested in DLF City South?',
+          },
+          { role: 'assistant', text: 'I could not find that listing.' },
+        ],
+        accountId: 'account-1',
+        platform,
+        contactSearch: vi.fn(),
+        propertyInterest,
+      });
+      const query = propertyInterest.mock.calls[0][0] as PropertyInterestQuery;
+      expect(query.propertyProbe).toBe('DO City South');
+      expect(query.loose).toBe(false);
+    }
+  );
 });
