@@ -76,7 +76,10 @@ import {
   EventFieldKey,
   eventTypeFields,
 } from '@/components/calendar/event-types';
-import { COPILOT_APPOINTMENT_COMPLETED_EVENT } from '@/lib/copilot/actions';
+import {
+  COPILOT_APPOINTMENT_COMPLETED_EVENT,
+  COPILOT_COMMAND_SAVED_EVENT,
+} from '@/lib/copilot/actions';
 import {
   loadDealDeadlines,
   todayDateKey,
@@ -338,6 +341,13 @@ export default function CalendarPage() {
     () => queryClient.invalidateQueries({ queryKey: calendarKey(accountId) }),
     [queryClient, accountId]
   );
+  useEffect(() => {
+    const reload = () => void reloadCalendar();
+    window.addEventListener(COPILOT_COMMAND_SAVED_EVENT, reload);
+    return () =>
+      window.removeEventListener(COPILOT_COMMAND_SAVED_EVENT, reload);
+  }, [reloadCalendar]);
+
   const patchAppointments = useCallback(
     (patch: (appointment: CalendarEvent) => CalendarEvent) => {
       queryClient.setQueriesData(

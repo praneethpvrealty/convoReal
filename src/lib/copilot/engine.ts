@@ -34,6 +34,11 @@ import {
   type CopilotActionProposal,
 } from './actions';
 import {
+  recognizeCommand,
+  type CopilotCommandKind,
+  type CopilotCommandMeter,
+} from './commands';
+import {
   buildContactSearchAnswer,
   contactSearchFromPreferences,
   hasSearchCriteria,
@@ -100,7 +105,19 @@ export interface AnswerRequest {
    *  which listings a contact showed interest in. Staff route only;
    *  built from live rows and never cached. */
   propertyInterest?: PropertyInterestExecutor;
+  /** Turns a recognised instruction into confirmable cards. Supplied by
+   *  the staff route only, and only for a client that can render them. */
+  commandExecutor?: CopilotCommandExecutor;
 }
+
+export type CopilotCommandExecutor = (
+  kind: CopilotCommandKind,
+  message: string
+) => Promise<{
+  reply: string;
+  actions: CopilotActionProposal[];
+  meter?: CopilotCommandMeter;
+}>;
 
 export interface AnswerResult {
   reply: string;
@@ -114,6 +131,8 @@ export interface AnswerResult {
   /** Desktop link for coverage 'web_only' answers. */
   webUrl?: string;
   action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
 }
 
@@ -308,6 +327,23 @@ export async function answerQuestion(
             ? 'I found the calendar event. Review the change before I apply it.'
             : 'I found the property. Review the handoff before I open sharing.',
         action,
+        ...(mobile ? { coverage: 'full' as const } : {}),
+      };
+    }
+    const commandKind = req.commandExecutor ? recognizeCommand(message) : null;
+    if (commandKind && req.commandExecutor) {
+      if (!req.canExecuteActions) {
+        return {
+          reply:
+            'You have view-only access. An agent, coordinator, leader, or manager can add this.',
+          ...(mobile ? { coverage: 'full' as const } : {}),
+        };
+      }
+      const outcome = await req.commandExecutor(commandKind, message);
+      return {
+        reply: outcome.reply,
+        ...(outcome.actions.length ? { actions: outcome.actions } : {}),
+        ...(outcome.meter ? { commandMeter: outcome.meter } : {}),
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }

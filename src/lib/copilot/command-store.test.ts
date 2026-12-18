@@ -1,0 +1,347 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { tables, parseEventsFromInput, getAccountPlan, hasGeminiKey } =
+  vi.hoisted(() => ({
+    tables: {} as Record<string, Record<string, unknown>[]>,
+    parseEventsFromInput: vi.fn(),
+    getAccountPlan: vi.fn(),
+    hasGeminiKey: vi.fn(),
+  }));
+
+type Row = Record<string, unknown>;
+
+function client(failInsert?: { table: string; code: string }) {
+  return {
+    from(table: string) {
+      const rows = (tables[table] ??= []);
+      const filters: ((row: Row) => boolean)[] = [];
+      let patch: Row | null = null;
+      let head = false;
+      const run = () => {
+        const hit = rows.filter((row) => filters.every((f) => f(row)));
+        if (patch) {
+          for (const row of hit) {
+            Object.assign(row, patch, {
+              updated_at: `${String(row.updated_at)}+`,
+            });
+          }
+        }
+        return hit;
+      };
+      const query = {
+        select(_columns?: string, options?: { head?: boolean }) {
+          head = Boolean(options?.head);
+          return query;
+        },
+        insert(value: Row | Row[]) {
+          if (failInsert?.table === table) {
+            return Promise.resolve({
+              error: { code: failInsert.code, message: 'denied' },
+            });
+          }
+          for (const row of Array.isArray(value) ? value : [value]) {
+            rows.push({
+              status: 'proposed',
+              metered: false,
+              entity_id: null,
+              confirmed_at: null,
+              created_at: new Date().toISOString(),
+              updated_at: 't0',
+              ...row,
+            });
+          }
+          return Promise.resolve({ error: null });
+        },
+        update(value: Row) {
+          patch = value;
+          return query;
+        },
+        eq(column: string, value: unknown) {
+          filters.push((row) => row[column] === value);
+          return query;
+        },
+        gte(column: string, value: string) {
+          filters.push((row) => String(row[column]) >= value);
+          return query;
+        },
+        maybeSingle() {
+          return Promise.resolve({ data: run()[0] ?? null, error: null });
+        },
+        then(resolve: (value: unknown) => void) {
+          const hit = run();
+          resolve(
+            head
+              ? { count: hit.length, error: null }
+              : { data: hit, error: null }
+          );
+        },
+      };
+      return query;
+    },
+  };
+}
+
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => client() }));
+vi.mock('@/lib/ai/gemini-keys', () => ({ hasGeminiKey }));
+vi.mock('@/lib/billing/gates', () => ({ getAccountPlan }));
+vi.mock('@/lib/calendar/event-parse', async (original) => ({
+  ...(await original<typeof import('@/lib/calendar/event-parse')>()),
+  parseEventsFromInput,
+}));
+
+import type { AccountContext } from '@/lib/auth/account';
+import {
+  cancelCopilotCommand,
+  CommandError,
+  confirmCopilotCommand,
+  runCopilotCommand,
+} from './command-store';
+
+function ctx(
+  overrides: Partial<AccountContext> = {},
+  failInsert?: { table: string; code: string }
+): AccountContext {
+  return {
+    userId: 'user-1',
+    accountId: 'account-1',
+    supabase: client(failInsert),
+    ...overrides,
+  } as unknown as AccountContext;
+}
+
+const visit = {
+  intent: 'schedule',
+  title: 'Site visit with Ramesh',
+  event_type: 'site_visit',
+  start_time: '2026-12-19T17:00',
+  end_time: null,
+  duration_minutes: null,
+  contact_name: 'Ramesh',
+  counterparty_name: null,
+  service_provider_role: null,
+  property_hint: null,
+  assignee_name: null,
+  recipient_name: null,
+  location: null,
+  priority: 'medium',
+  notes: null,
+  transcript: null,
+  day_of_week: null,
+};
+
+const run = (context = ctx(), viaVoice = false) =>
+  runCopilotCommand(context, {
+    kind: 'schedule',
+    message: 'Site visit with Ramesh tomorrow 5 pm',
+    platform: 'mobile',
+    viaVoice,
+  });
+
+beforeEach(() => {
+  for (const key of Object.keys(tables)) delete tables[key];
+  tables.profiles = [
+    { account_id: 'account-1', user_id: 'user-1', full_name: 'Asha' },
+  ];
+  tables.contacts = [
+    {
+      account_id: 'account-1',
+      id: 'contact-1',
+      name: 'Ramesh',
+      phone: '919812345610',
+      last_inquired_property_id: null,
+      name_tag: null,
+    },
+  ];
+  tables.properties = [];
+  parseEventsFromInput.mockReset().mockResolvedValue([visit]);
+  getAccountPlan.mockReset().mockResolvedValue('starter');
+  hasGeminiKey.mockReset().mockResolvedValue(true);
+});
+
+describe('runCopilotCommand', () => {
+  it('[CPL-008] stores the proposal and returns a card, writing no record', async () => {
+    const outcome = await run(ctx(), true);
+    expect(outcome.actions).toHaveLength(1);
+    expect(outcome.actions[0].type).toBe('create_event');
+    expect(outcome.meter).toMatchObject({ used: 1, limit: 20, remaining: 19 });
+    expect(outcome.reply).toContain('19 of 20');
+    expect(tables.copilot_commands).toHaveLength(1);
+    expect(tables.copilot_commands[0]).toMatchObject({
+      id: outcome.actions[0].id,
+      account_id: 'account-1',
+      user_id: 'user-1',
+      status: 'proposed',
+      metered: true,
+      via_voice: true,
+      platform: 'mobile',
+    });
+    expect(tables.appointments ?? []).toHaveLength(0);
+  });
+
+  it('[CPL-010] counts one instruction once however many cards it makes', async () => {
+    parseEventsFromInput.mockResolvedValue([
+      visit,
+      { ...visit, intent: 'task', title: 'Carry the keys' },
+    ]);
+    const outcome = await run();
+    expect(outcome.actions.map((action) => action.type)).toEqual([
+      'create_event',
+      'create_task',
+    ]);
+    expect(
+      tables.copilot_commands.filter((row) => row.metered === true)
+    ).toHaveLength(1);
+    expect(outcome.meter?.used).toBe(1);
+  });
+
+  it('[CPL-010] stops at the allowance without a model call or a charge', async () => {
+    tables.copilot_commands = Array.from({ length: 20 }, (_, index) => ({
+      id: `used-${index}`,
+      account_id: 'account-1',
+      metered: true,
+      created_at: new Date().toISOString(),
+    }));
+    const outcome = await run();
+    expect(outcome.actions).toEqual([]);
+    expect(outcome.reply).toContain('all 20');
+    expect(parseEventsFromInput).not.toHaveBeenCalled();
+    expect(tables.copilot_commands).toHaveLength(20);
+  });
+
+  it('[CPL-010] ignores another account and last month when counting', async () => {
+    tables.copilot_commands = [
+      ...Array.from({ length: 20 }, (_, index) => ({
+        id: `other-${index}`,
+        account_id: 'account-2',
+        metered: true,
+        created_at: new Date().toISOString(),
+      })),
+      ...Array.from({ length: 20 }, (_, index) => ({
+        id: `old-${index}`,
+        account_id: 'account-1',
+        metered: true,
+        created_at: '2020-01-01T00:00:00.000Z',
+      })),
+    ];
+    const outcome = await run();
+    expect(outcome.meter?.used).toBe(1);
+    expect(outcome.actions).toHaveLength(1);
+  });
+
+  it('[CPL-010] does not count an instruction that produced nothing', async () => {
+    parseEventsFromInput.mockResolvedValue([{ ...visit, intent: 'none' }]);
+    const outcome = await run();
+    expect(outcome.actions).toEqual([]);
+    expect(outcome.meter?.used).toBe(0);
+    expect(tables.copilot_commands[0]).toMatchObject({
+      status: 'empty',
+      metered: false,
+    });
+  });
+
+  it('does not count a failed read', async () => {
+    parseEventsFromInput.mockRejectedValue(new Error('down'));
+    const outcome = await run();
+    expect(outcome.actions).toEqual([]);
+    expect(tables.copilot_commands ?? []).toHaveLength(0);
+  });
+});
+
+describe('confirmCopilotCommand', () => {
+  async function proposed(context = ctx()) {
+    const outcome = await run(context);
+    return {
+      actionId: outcome.actions[0].id,
+      type: 'create_event' as const,
+      platform: 'web' as const,
+      decision: 'confirm' as const,
+    };
+  }
+
+  it('[CPL-009] saves the stored fields once and replays a retry', async () => {
+    const request = await proposed();
+    const first = await confirmCopilotCommand(ctx(), request);
+    expect(first).toMatchObject({
+      status: 'created',
+      replayed: false,
+      navigateTo: '/calendar',
+    });
+    expect(tables.appointments).toHaveLength(1);
+    expect(tables.appointments[0]).toMatchObject({
+      id: first.entityId,
+      account_id: 'account-1',
+      user_id: 'user-1',
+      assigned_to: 'user-1',
+      title: 'Site visit with Ramesh',
+      contact_id: 'contact-1',
+      status: 'scheduled',
+      source: 'web',
+    });
+    const again = await confirmCopilotCommand(ctx(), request);
+    expect(again).toMatchObject({ entityId: first.entityId, replayed: true });
+    expect(tables.appointments).toHaveLength(1);
+  });
+
+  it("[CPL-009] refuses another member's or another account's card", async () => {
+    const request = await proposed();
+    await expect(
+      confirmCopilotCommand(ctx({ userId: 'user-2' }), request)
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      confirmCopilotCommand(ctx({ accountId: 'account-2' }), request)
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      confirmCopilotCommand(ctx(), { ...request, type: 'create_task' })
+    ).rejects.toMatchObject({ status: 404 });
+    expect(tables.appointments ?? []).toHaveLength(0);
+  });
+
+  it('[CPL-009] refuses a cancelled or expired card', async () => {
+    const cancelled = await proposed();
+    await cancelCopilotCommand(ctx(), { ...cancelled, decision: 'cancel' });
+    await expect(confirmCopilotCommand(ctx(), cancelled)).rejects.toMatchObject(
+      { status: 409 }
+    );
+
+    const expired = await proposed();
+    await expect(
+      confirmCopilotCommand(
+        ctx(),
+        expired,
+        new Date(Date.now() + 25 * 60 * 60 * 1000)
+      )
+    ).rejects.toMatchObject({ status: 410 });
+    expect(tables.appointments ?? []).toHaveLength(0);
+  });
+
+  it('[CPL-009] refuses a second confirm while the first is saving', async () => {
+    const request = await proposed();
+    tables.copilot_commands[0].status = 'confirming';
+    tables.copilot_commands[0].updated_at = new Date().toISOString();
+    await expect(confirmCopilotCommand(ctx(), request)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('[CPL-011] leaves the card confirmable when the database refuses the write', async () => {
+    const request = await proposed();
+    const refused = ctx({}, { table: 'appointments', code: '42501' });
+    const error = await confirmCopilotCommand(refused, request).catch(
+      (caught) => caught
+    );
+    expect(error).toBeInstanceOf(CommandError);
+    expect(error.status).toBe(403);
+    expect(tables.copilot_commands[0].status).toBe('proposed');
+    const saved = await confirmCopilotCommand(ctx(), request);
+    expect(saved.replayed).toBe(false);
+    expect(tables.appointments).toHaveLength(1);
+  });
+
+  it('refuses to cancel what was already saved', async () => {
+    const request = await proposed();
+    await confirmCopilotCommand(ctx(), request);
+    await expect(
+      cancelCopilotCommand(ctx(), { ...request, decision: 'cancel' })
+    ).rejects.toMatchObject({ status: 409 });
+  });
+});

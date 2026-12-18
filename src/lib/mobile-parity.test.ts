@@ -2681,6 +2681,25 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSource('lib/help-centre.ts')).toContain('/help`');
   });
 
+  it('[CPL-008] offers Helper commands with confirm cards on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain('commands: true');
+    expect(mobileClient).toContain('commands: true');
+    expect(webPanel).toContain("from '@/lib/copilot/commands'");
+    expect(mobileClient).toContain('@shared/lib/copilot/commands');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain("'create_event'");
+      expect(source).toContain("'create_task'");
+      expect(source).toContain('action.fields');
+    }
+    expect(webPanel).toContain("decision: 'confirm'");
+    expect(webPanel).toContain("decision: 'cancel'");
+    expect(mobileSheet).toContain("decideCopilotCommand(action, 'confirm')");
+    expect(mobileSheet).toContain("decideCopilotCommand(action, 'cancel')");
+  });
+
   it('[CPL-007] renders tour copy through the shared translations', () => {
     expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
       'localizeTour('

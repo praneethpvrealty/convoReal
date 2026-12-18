@@ -89,9 +89,9 @@ listing ("who viewed my property") asks for one rather than guessing.
 
 Staff with agent-or-higher access can ask to mark one selected `&` calendar
 event completed or continue to sharing one selected `#` property. These are
-deterministic intents in `actions.ts`; free-form model output can never create a
-write proposal. Every proposal shows its exact target and requires a separate
-confirm tap. Viewers receive guidance without an action.
+deterministic intents in `actions.ts`; free-form model output can never choose
+an action or its target. Every proposal shows its exact target and requires a
+separate confirm tap. Viewers receive guidance without an action.
 
 Calendar completion calls `POST /api/copilot/actions`. Migration
 `20260902090235_copilot_confirmed_actions` installs the narrowly scoped RPC,
@@ -126,6 +126,45 @@ voice transcriber, and placed back in the composer for review; it is never sent 
 a Helper question automatically. The endpoint accepts only bounded audio payloads
 and has its own per-minute and daily rate limits.
 
+## Commands (schedule by voice or text)
+
+An instruction such as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me
+to call the owner on Friday" becomes a confirm card instead of a guide. The same
+card appears on web and mobile, and nothing is saved until the member taps
+confirm.
+
+- **Recognition is lexical.** `recognizeCommand()` in `commands.ts` decides
+  whether a message is an instruction without a model call. Questions and
+  how-to phrasing ("how do I schedule a site visit?") keep their tour or answer.
+- **The model only fills fields.** `runCopilotCommand()` in `command-store.ts`
+  passes the message to the calendar's existing parser
+  (`parseEventsFromInput`), resolves names against the account's contacts,
+  properties and members, and stores each result as a `copilot_commands` row.
+  The model cannot pick the action type outside `create_event` / `create_task`,
+  and a name it could not match is shown as not linked rather than guessed.
+- **Confirm reads the stored row, never the request.** `POST
+/api/copilot/actions` with `{ actionId, type, platform, decision }` loads the
+  row by id, account and member, and inserts the appointment or to-do through
+  the caller's own RLS client. A retry returns the first result; a cancelled or
+  day-old card is refused. A write the database refuses leaves the card
+  confirmable and tells the member.
+- **Old clients are unaffected.** The chat route runs commands only when the
+  request carries `commands: true`, which the current web panel and mobile
+  sheet send.
+- **Kill switch:** `NEXT_PUBLIC_COPILOT_COMMANDS_ENABLED=false` turns commands
+  off and leaves the rest of the Helper running.
+
+### Usage meter
+
+Commands are free: no credits are charged. Each account has a monthly allowance
+by plan (`MONTHLY_COMMAND_ALLOWANCE`: Starter 20, Solo Pro 100, Team 300, Agency
+1000), counted from the 1st of the month in IST. One instruction counts once
+however many cards it produces, and an instruction that produced no card, or
+failed, is not counted. The reply states what is left. When the allowance is
+used up the Helper says so with the reset date, makes no model call, and the
+calendar's own Add stays available. The count is the number of `metered` rows in
+`copilot_commands`, so there is no separate counter to drift.
+
 ## Platform awareness (mobile)
 
 The Expo app calls the same `/api/copilot` route with `platform:
@@ -154,6 +193,7 @@ AI is used only for genuinely novel free-form questions. Tours, nudges, and
 common "how do I…" questions never call Gemini, and repeat questions are served
 from the semantic cache. Ceilings live in `RATE_LIMITS.copilot*`
 (`src/lib/rate-limit.ts`). Global kill switch: `NEXT_PUBLIC_COPILOT_ENABLED=false`.
+A command makes one parser call and is capped by the monthly allowance above.
 
 ## How to add a guided tour
 

@@ -1,9 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { requireOrgRole, rpc, checkRateLimit } = vi.hoisted(() => ({
+const {
+  requireOrgRole,
+  rpc,
+  checkRateLimit,
+  confirmCopilotCommand,
+  cancelCopilotCommand,
+  CommandError,
+  flags,
+} = vi.hoisted(() => ({
   requireOrgRole: vi.fn(),
   rpc: vi.fn(),
   checkRateLimit: vi.fn(),
+  confirmCopilotCommand: vi.fn(),
+  cancelCopilotCommand: vi.fn(),
+  CommandError: class CommandError extends Error {
+    constructor(
+      message: string,
+      readonly status: number
+    ) {
+      super(message);
+    }
+  },
+  flags: { commands: true },
+}));
+
+vi.mock('@/lib/copilot/command-store', () => ({
+  confirmCopilotCommand,
+  cancelCopilotCommand,
+  CommandError,
+}));
+
+vi.mock('@/lib/copilot/config', () => ({
+  get COPILOT_COMMANDS_ENABLED() {
+    return flags.commands;
+  },
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -47,6 +78,9 @@ beforeEach(() => {
   rpc.mockReset();
   requireOrgRole.mockReset();
   checkRateLimit.mockReset();
+  confirmCopilotCommand.mockReset();
+  cancelCopilotCommand.mockReset();
+  flags.commands = true;
   requireOrgRole.mockResolvedValue({
     userId: 'user-1',
     accountId: 'account-1',
@@ -176,5 +210,93 @@ describe('POST /api/copilot/actions', () => {
     expect(await response.json()).toEqual({
       error: 'Could not verify the calendar update',
     });
+  });
+});
+
+describe('POST /api/copilot/actions for Helper commands', () => {
+  const command = { type: 'create_event', decision: 'confirm' };
+  const saved = {
+    actionId,
+    type: 'create_event',
+    entityId,
+    status: 'created',
+    outcome: 'applied',
+    replayed: false,
+    executedAt: '2026-12-18T09:00:00Z',
+    navigateTo: '/calendar',
+  };
+
+  it('[CPL-009] saves a confirmed card from its stored proposal only', async () => {
+    confirmCopilotCommand.mockResolvedValue(saved);
+
+    const response = await post({
+      ...command,
+      platform: 'mobile',
+      payload: { title: 'Injected' },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ data: saved });
+    expect(confirmCopilotCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1', accountId: 'account-1' }),
+      {
+        actionId,
+        type: 'create_event',
+        platform: 'mobile',
+        decision: 'confirm',
+      }
+    );
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-009] cancels a card without saving anything', async () => {
+    cancelCopilotCommand.mockResolvedValue({
+      actionId,
+      type: 'create_task',
+      status: 'cancelled',
+    });
+
+    const response = await post({ type: 'create_task', decision: 'cancel' });
+
+    expect(response.status).toBe(200);
+    expect(confirmCopilotCommand).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-009] rejects a card with no decision or a malformed id', async () => {
+    expect((await post({ type: 'create_event' })).status).toBe(400);
+    expect((await post({ ...command, actionId: 'nope' })).status).toBe(400);
+    expect(confirmCopilotCommand).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-009] refuses read-only members before reaching the store', async () => {
+    requireOrgRole.mockResolvedValue({
+      userId: 'viewer-1',
+      accountId: 'account-1',
+      isReadOnly: true,
+      supabase: { rpc },
+    });
+
+    expect((await post(command)).status).toBe(403);
+    expect(confirmCopilotCommand).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-011] passes on the store refusal with its status', async () => {
+    confirmCopilotCommand.mockRejectedValue(
+      new CommandError('This card has expired. Ask again.', 410)
+    );
+
+    const response = await post(command);
+
+    expect(response.status).toBe(410);
+    expect(await response.json()).toEqual({
+      error: 'This card has expired. Ask again.',
+    });
+  });
+
+  it('[CPL-011] refuses every command while the switch is off', async () => {
+    flags.commands = false;
+
+    expect((await post(command)).status).toBe(503);
+    expect(confirmCopilotCommand).not.toHaveBeenCalled();
   });
 });

@@ -6918,6 +6918,95 @@
             "src/lib/copilot/tour-copy.ts",
             "src/lib/copilot/nudge-copy.ts"
           ]
+        },
+        {
+          "id": "CPL-008",
+          "rule": "A spoken or typed instruction to schedule something (a visit, meeting, call or reminder) is recognised without a model call and answered with a confirm card on web and mobile that lists what the Helper understood; preparing the card writes no calendar record, a how-to question keeps its tour, a name that was not found is shown as not linked rather than guessed, and a client that does not send commands: true gets the Helper's earlier behaviour.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-008]"
+            },
+            {
+              "file": "src/lib/copilot/command-drafts.test.ts",
+              "case": "[CPL-008]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-008]"
+            },
+            {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-008]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/commands.ts",
+            "src/lib/copilot/command-drafts.ts"
+          ]
+        },
+        {
+          "id": "CPL-009",
+          "rule": "A command card is saved only by its own member's confirm tap, from the proposal stored on the server and never from fields in the confirm request; a repeat confirm returns the first result without a second record, and a cancelled, expired, foreign or already-saving card is refused. Read-only and view-only members cannot confirm.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-009]"
+            },
+            {
+              "file": "src/lib/copilot/actions.test.ts",
+              "case": "[CPL-009]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/route.test.ts",
+              "case": "[CPL-009]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "supabase/migrations/20261218021536_copilot_commands.sql"
+          ]
+        },
+        {
+          "id": "CPL-010",
+          "rule": "Helper commands never charge credits. Each account has a monthly allowance by plan, counted per instruction from the 1st of the month in IST; an instruction that produced no card or failed is not counted, the reply states what is left, and once the allowance is used the Helper says so with the reset date and makes no model call.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-010]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/commands.ts",
+            "src/lib/copilot/command-store.ts"
+          ]
+        },
+        {
+          "id": "CPL-011",
+          "rule": "A command the member is not allowed to run is refused in words, not silently: a view-only member is told who can add it, a write the database refuses leaves the card confirmable and reports the refusal, and NEXT_PUBLIC_COPILOT_COMMANDS_ENABLED=false refuses every command while the rest of the Helper keeps working.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-011]"
+            },
+            {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-011]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/route.test.ts",
+              "case": "[CPL-011]"
+            }
+          ],
+          "guards": ["src/lib/copilot/config.ts"]
         }
       ]
     },

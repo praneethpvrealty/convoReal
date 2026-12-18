@@ -19,6 +19,8 @@ export interface ParsedChatRequest {
   history: ChatTurn[];
   platform: CopilotPlatform;
   entities: EntityReference[];
+  commands: boolean;
+  viaVoice: boolean;
 }
 
 function sanitizeHistory(raw: unknown): ChatTurn[] {
@@ -44,6 +46,8 @@ export function readChatRequest(
     history?: unknown;
     platform?: unknown;
     entities?: unknown;
+    commands?: unknown;
+    viaVoice?: unknown;
   };
   const message = typeof b.message === 'string' ? b.message.trim() : '';
   if (!message || message.length > MAX_MESSAGE_CHARS) {
@@ -58,5 +62,7 @@ export function readChatRequest(
     history: sanitizeHistory(b.history),
     platform: parsePlatform(b.platform),
     entities: readEntityReferences(b.entities),
+    commands: b.commands === true,
+    viaVoice: b.viaVoice === true,
   };
 }
