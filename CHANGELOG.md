@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Add a listing or contact by telling the Helper.** Say or type "Add a 3 BHK
+  flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar 98450 12345,
+  buyer" on web or mobile. The Helper shows what it understood on an "Add this
+  listing?" or "Add this contact?" card and saves only when you confirm, with
+  the same checks as the Add forms; listings are saved unpublished. If
+  something required is missing, or the number is already saved, it tells you
+  and the command is not counted.
 - **Show only listings with rental income.** Inventory has a "Rental income"
   filter on web and "Rental income only" in the mobile Filters sheet. It
   lists every listing with a monthly rental income or an ROI recorded, and

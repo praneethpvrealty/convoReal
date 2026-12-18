@@ -403,13 +403,13 @@ export function CopilotSheet({
   };
 
   const recordQueryInvalidations = (type: string) =>
-    type === 'update_property'
+    type === 'update_property' || type === 'create_property'
       ? [
           queryClient.invalidateQueries({ queryKey: ['properties'] }),
           queryClient.invalidateQueries({ queryKey: ['property'] }),
           queryClient.invalidateQueries({ queryKey: ['property-edit'] }),
         ]
-      : type === 'update_contact'
+      : type === 'update_contact' || type === 'create_contact'
         ? [
             queryClient.invalidateQueries({ queryKey: ['contacts'] }),
             queryClient.invalidateQueries({ queryKey: ['contact'] }),
@@ -740,9 +740,13 @@ export function CopilotSheet({
                             ? 'calendar-outline'
                             : a.action.type === 'create_task'
                               ? 'checkbox-outline'
-                              : isUpdateCommandType(a.action.type)
-                                ? 'create-outline'
-                                : 'share-social-outline'
+                              : a.action.type === 'create_property'
+                                ? 'business-outline'
+                                : a.action.type === 'create_contact'
+                                  ? 'person-add-outline'
+                                  : isUpdateCommandType(a.action.type)
+                                    ? 'create-outline'
+                                    : 'share-social-outline'
                         }
                         size={17}
                         color={colors.primary}
