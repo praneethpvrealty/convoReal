@@ -12,8 +12,10 @@ import {
 } from './record-reference';
 
 const PROPERTY_SCAN_LIMIT = 2000;
-const CONTACT_SCAN_LIMIT = 500;
-const CONTACT_NAME_WORDS = 10;
+const CONTACT_WORD_LIMIT = 200;
+const CONTACT_LOOSE_LIMIT = 500;
+const CONTACT_NAME_WORDS = 6;
+const LOOSE_STEM = 2;
 
 interface ReferenceContext {
   supabase: SupabaseClient;
@@ -35,14 +37,22 @@ async function loadProperties(
   return (data ?? []) as PropertyReferenceRow[];
 }
 
-export function contactNameFilter(message: string): string | null {
-  const stems = [
+export function contactNameWords(message: string): string[] {
+  return [
     ...new Set(
-      referenceWords(referenceSegment(message))
-        .filter((word) => /^\p{L}{3,}$/u.test(word))
-        .slice(0, CONTACT_NAME_WORDS)
-        .map((word) => word.slice(0, 4))
+      referenceWords(referenceSegment(message)).filter((word) =>
+        /^\p{L}{3,}$/u.test(word)
+      )
     ),
+  ].slice(0, CONTACT_NAME_WORDS);
+}
+
+export function contactNameFilter(
+  words: string[],
+  stemLength?: number
+): string | null {
+  const stems = [
+    ...new Set(words.map((word) => word.slice(0, stemLength ?? word.length))),
   ];
   if (!stems.length) return null;
   return stems
@@ -54,12 +64,11 @@ export function contactNameFilter(message: string): string | null {
     .join(',');
 }
 
-async function loadContacts(
+async function queryContacts(
   ctx: ReferenceContext,
-  message: string
+  filter: string,
+  limit: number
 ): Promise<ContactReferenceRow[]> {
-  const filter = contactNameFilter(message);
-  if (!filter) return [];
   const { data, error } = await ctx.supabase
     .from('contacts')
     .select('id, name, second_name, name_tag, classification')
@@ -69,9 +78,35 @@ async function loadContacts(
     .or('chain_only.is.null,chain_only.eq.false')
     .or(filter)
     .order('updated_at', { ascending: false })
-    .limit(CONTACT_SCAN_LIMIT);
+    .limit(limit);
   if (error) throw new Error(error.message);
   return (data ?? []) as ContactReferenceRow[];
+}
+
+function uniqueRows(rows: ContactReferenceRow[][]): ContactReferenceRow[] {
+  const seen = new Map<string, ContactReferenceRow>();
+  for (const row of rows.flat()) seen.set(row.id, row);
+  return [...seen.values()];
+}
+
+async function scoreContacts(ctx: ReferenceContext, message: string) {
+  const words = contactNameWords(message);
+  if (!words.length) return [];
+  const exact = uniqueRows(
+    await Promise.all(
+      words.map((word) =>
+        queryContacts(ctx, contactNameFilter([word])!, CONTACT_WORD_LIMIT)
+      )
+    )
+  );
+  const scored = scoreContactReferences(message, exact);
+  if (scored.length) return scored;
+  const loose = await queryContacts(
+    ctx,
+    contactNameFilter(words, LOOSE_STEM)!,
+    CONTACT_LOOSE_LIMIT
+  );
+  return scoreContactReferences(message, loose);
 }
 
 export async function findRecordReference(
@@ -82,10 +117,10 @@ export async function findRecordReference(
   const intent = recordIntent(message);
   const [properties, contacts] = await Promise.all([
     intent === 'contact' ? [] : loadProperties(ctx),
-    intent === 'property' ? [] : loadContacts(ctx, message),
+    intent === 'property' ? [] : scoreContacts(ctx, message),
   ]);
   return pickRecordReference([
     ...scorePropertyReferences(message, properties),
-    ...scoreContactReferences(message, contacts),
+    ...contacts,
   ]);
 }
