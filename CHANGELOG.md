@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Change a buyer's budget and areas by voice or on WhatsApp.** "Set
+  @Suresh budget to 2 crore" or "add BTM to @Suresh areas" now works in the
+  Helper and in a WhatsApp correction, with the before and after shown and
+  Undo available as for other fields.
 - **Tell the Helper to change a listing or contact.** Say or type "Change
   PROP-1018 price to 1.75 crore and mark it east facing", or pick a contact
   with @ and say "set as a Buyer". The Helper shows each field before and after;

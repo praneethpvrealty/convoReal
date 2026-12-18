@@ -336,7 +336,7 @@ async function runUpdateCommand(
     return {
       reply:
         target.entity === 'contact'
-          ? 'I could not find a change to make. I can change a contact\'s name, email, classification and notes, for example "Set @Suresh as a Buyer". This did not use a command.'
+          ? 'I could not find a change to make. I can change a contact\'s name, email, classification, notes, budget and areas wanted, for example "Set @Suresh as a Buyer" or "Suresh\'s budget is now 2 crore". This did not use a command.'
           : 'I could not find a change to make. Say the field and the new value, for example "Change #PROP-1018 price to 1.75 crore". This did not use a command.',
       actions: [],
       meter: refunded,

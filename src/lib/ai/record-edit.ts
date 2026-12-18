@@ -25,11 +25,21 @@ import {
 } from '@/lib/inventory/rental-yield';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { formatInrPlain } from '@/lib/format/currency';
+import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
+import { budgetRangeError } from '@/lib/contacts/budget-amount';
 
 export type EditableEntity = 'contact' | 'property';
 
 export const EDITABLE_FIELDS: Record<EditableEntity, string[]> = {
-  contact: ['name', 'email', 'classification', 'notes'],
+  contact: [
+    'name',
+    'email',
+    'classification',
+    'notes',
+    'min_budget',
+    'max_budget',
+    'areas_of_interest',
+  ],
   property: [
     'title',
     'description',
@@ -60,6 +70,8 @@ const NUMERIC_FIELDS = new Set([
   'maintenance',
   'advance',
   'gst',
+  'min_budget',
+  'max_budget',
 ]);
 
 /** Only the whitelisted keys, only when the model actually changed
@@ -85,6 +97,9 @@ export function buildRecordPatch(
       const tenancies = sanitizeFloorTenancies(raw);
       if (raw.length > 0 && tenancies.length === 0) continue;
       value = tenancies;
+    } else if (field === 'areas_of_interest') {
+      if (!Array.isArray(raw)) continue;
+      value = sanitizeAreaList(raw);
     } else if (NUMERIC_FIELDS.has(field)) {
       if (raw === null || raw === '') {
         value = null;
@@ -112,7 +127,14 @@ export function buildRecordPatch(
       field === 'floor_tenancies'
         ? JSON.stringify(value) ===
           JSON.stringify(sanitizeFloorTenancies(current[field]))
-        : value === current[field];
+        : field === 'areas_of_interest'
+          ? JSON.stringify(value) ===
+            JSON.stringify(
+              Array.isArray(current[field])
+                ? sanitizeAreaList(current[field] as unknown[])
+                : []
+            )
+          : value === current[field];
     if (!unchanged) patch[field] = value;
   }
   return patch;
@@ -135,8 +157,15 @@ export function formatTenancy(row: FloorTenancy): string {
 }
 
 export function formatRecordUpdateResult(
-  result: Record<string, unknown>
+  input: Record<string, unknown>
 ): Record<string, unknown> {
+  const result = Array.isArray(input.areas_of_interest)
+    ? {
+        ...input,
+        areas_of_interest:
+          (input.areas_of_interest as unknown[]).join(', ') || 'none',
+      }
+    : input;
   if (!Array.isArray(result.floor_tenancies)) return result;
   const rows = sanitizeFloorTenancies(result.floor_tenancies);
   const summary = [
@@ -195,7 +224,8 @@ export async function parseRecordUpdate(params: {
         'floor_tenancies is an array with one row per lease using exactly these keys: floor, area_sqft, tenant_name, monthly_rent, advance, lease_start, lease_end, lock_in_months, maintenance, notes. ' +
         'A tenant occupying several floors is one row whose floor label names all of them. Convert lock-in years to months. If the user gives elapsed or remaining lock-in time without exact dates, preserve that wording in notes and do not invent lease dates. ' +
         'When all floor rents are supplied, rental_income is their total monthly rent; when every floor states an advance or a maintenance amount, advance and maintenance are their totals. '
-      : '') +
+      : 'min_budget and max_budget are the rupee amounts the contact will spend; one figure with no range ("budget is 2 crore", "up to 2 crore") sets max_budget only. ' +
+        'areas_of_interest is the list of localities they want: adding an area keeps the ones already listed, removing one drops only that one, and only an instruction to replace the list replaces it. ') +
     'Change ONLY what the instruction or its attachment states. Never invent, infer or estimate a value, never build rows from figures already on the record, and never rewrite a text field that was not asked about. An instruction that names what to update but gives no new value changes nothing. ' +
     (params.media
       ? 'The attachment (a photo, screenshot or document) carries the new details; read every row of a table in it. ' +
@@ -240,7 +270,7 @@ export function completeRecordPatch(
   changes: Record<string, unknown>
 ): { patch: Record<string, unknown>; write: Record<string, unknown> } {
   const patch = { ...changes };
-  if (entityType !== 'property') return { patch, write: patch };
+  if (entityType === 'contact') return completeContactPatch(row, patch);
   if (Array.isArray(patch.floor_tenancies)) {
     const tenancies = patch.floor_tenancies as FloorTenancy[];
     if (
@@ -269,6 +299,30 @@ export function completeRecordPatch(
     isMonthlyPricedListing(String(row.listing_type ?? ''))
   ) {
     write.rent_per_month = patch.price;
+  }
+  return { patch, write };
+}
+
+function completeContactPatch(
+  row: Record<string, unknown>,
+  patch: Record<string, unknown>
+): { patch: Record<string, unknown>; write: Record<string, unknown> } {
+  if (!('min_budget' in patch) && !('max_budget' in patch)) {
+    return { patch, write: patch };
+  }
+  const min = ('min_budget' in patch ? patch.min_budget : row.min_budget) as
+    number | null;
+  const max = ('max_budget' in patch ? patch.max_budget : row.max_budget) as
+    number | null;
+  if (budgetRangeError(min ?? null, max ?? null)) {
+    const kept = { ...patch };
+    delete kept.min_budget;
+    delete kept.max_budget;
+    return { patch: kept, write: kept };
+  }
+  const write = { ...patch };
+  if (row.no_budget === true && (min !== null || max !== null)) {
+    write.no_budget = false;
   }
   return { patch, write };
 }

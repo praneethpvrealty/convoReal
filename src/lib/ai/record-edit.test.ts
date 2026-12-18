@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   applyRecordUpdate,
   buildRecordPatch,
+  completeRecordPatch,
   formatRecordUnchangedReply,
   formatRecordUpdateFailureReply,
   formatRecordUpdateResult,
@@ -373,5 +374,61 @@ describe('buildRecordPatch', () => {
     expect((result as Record<string, string>).floor_tenancies).toContain(
       '– Basement · Arista · ₹85,000/month · advance ₹5,00,000 · maintenance 4000'
     );
+  });
+});
+
+describe('contact budget and areas [CPL-015]', () => {
+  const contact = {
+    name: 'Suresh',
+    min_budget: 10000000,
+    max_budget: 15000000,
+    no_budget: false,
+    areas_of_interest: ['HSR Layout'],
+  };
+
+  it('[CPL-015] writes a new budget as rupee numbers and areas as a clean list', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        ...contact,
+        max_budget: '2,00,00,000',
+        areas_of_interest: ['HSR Layout', ' BTM Layout ', 'hsr layout'],
+      })
+    ).toEqual({
+      max_budget: 20000000,
+      areas_of_interest: ['HSR Layout', 'BTM Layout'],
+    });
+  });
+
+  it('[CPL-015] leaves areas alone when the list did not change', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        ...contact,
+        areas_of_interest: ['HSR Layout'],
+      })
+    ).toEqual({});
+  });
+
+  it('[CPL-015] drops a budget range whose minimum is above the maximum', () => {
+    const { patch } = completeRecordPatch('contact', contact, {
+      min_budget: 30000000,
+      notes: 'Wants a corner plot',
+    });
+    expect(patch).toEqual({ notes: 'Wants a corner plot' });
+  });
+
+  it('[CPL-015] clears the no-budget flag when a budget is set', () => {
+    const { patch, write } = completeRecordPatch(
+      'contact',
+      { ...contact, min_budget: null, max_budget: null, no_budget: true },
+      { max_budget: 20000000 }
+    );
+    expect(patch).toEqual({ max_budget: 20000000 });
+    expect(write).toEqual({ max_budget: 20000000, no_budget: false });
+  });
+
+  it('[CPL-015] lists areas in a WhatsApp reply as words, not an array', () => {
+    expect(
+      formatRecordUpdateResult({ areas_of_interest: ['HSR Layout', 'BTM'] })
+    ).toEqual({ areas_of_interest: 'HSR Layout, BTM' });
   });
 });

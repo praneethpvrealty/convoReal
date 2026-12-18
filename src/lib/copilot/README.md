@@ -186,8 +186,10 @@ and after (CPL-013).
   `buildRecordPatch()` in `src/lib/ai/record-edit.ts` decide the change against
   `EDITABLE_FIELDS`; `completeRecordPatch()` adds the derived rental yield, rent
   and lease total for both paths. A contact takes name, email, classification
-  (from the allowed list) and notes only; budget and areas stay on the contact
-  page for now. A stored card that names any other field is refused at confirm.
+  (from the allowed list), notes, budget (`min_budget` / `max_budget`) and
+  areas wanted (`areas_of_interest`) (CPL-015). An inverted budget range is
+  dropped, setting a budget clears `no_budget`, and the database triggers
+  re-derive the budget band. A stored card that names any other field is refused at confirm.
 - **Confirm writes only an unchanged record.** The card stores the record's
   `updated_at`; the write goes through the member's own RLS client and matches
   that value, so a record edited in between is refused with "changed after I
