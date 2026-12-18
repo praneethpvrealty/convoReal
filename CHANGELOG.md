@@ -24,6 +24,12 @@ than a written entry. Newest first.
   listings and those with a rental income or ROI, by the same rule as
   Inventory and the showcase. Direct-from-owner matches are hidden while it is
   on, because their masked details carry no rental income.
+- **A guided tour for telling the Helper what to do.** Ask "how do I use
+  voice commands" or "how can I talk to the helper", or pick "Tell the Helper
+  what to do" from the Helper's Guides. On web the tour opens the Helper and
+  points at the mic and the text box, with examples and the confirm card; in
+  the app it points at the Helper button and opens it on the last tap. Hindi
+  copy included. (CPL-019)
 - **Ask the Helper who is interested in a listing by its name.** "Show
   contacts interested in Duo City South", "audience for Duo South County" or
   "buyers for the Duo City South property" now list who enquired about, viewed,

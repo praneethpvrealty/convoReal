@@ -1211,6 +1211,7 @@ export function CopilotPanel() {
             placeholder="Ask anything… Use # properties, @ contacts, & events"
             maxLength={500}
             aria-label="Ask the helper"
+            data-tour="copilot-composer"
             className="focus:border-primary/50 h-10 flex-1 rounded-xl border border-slate-800 bg-slate-900/60 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none"
           />
           <button
@@ -1219,6 +1220,7 @@ export function CopilotPanel() {
               voicePhase === 'recording' ? stopVoice() : void startVoice()
             }
             disabled={busy || voicePhase === 'transcribing'}
+            data-tour="copilot-mic"
             aria-label={
               voicePhase === 'recording'
                 ? 'Stop voice instruction'

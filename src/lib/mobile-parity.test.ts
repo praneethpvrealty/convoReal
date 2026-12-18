@@ -2634,6 +2634,17 @@ describe("mobile/lib/copilot-tours.ts mirrors the tour registry's mobileSteps", 
   );
 });
 
+describe('the Helper commands tour runs on both surfaces', () => {
+  it('[CPL-019] tags the spotlit Helper controls on web and mobile', () => {
+    const panel = webSource('components/copilot/copilot-panel.tsx');
+    expect(panel).toContain('data-tour="copilot-mic"');
+    expect(panel).toContain('data-tour="copilot-composer"');
+    const widget = mobileSource('components/copilot-widget.tsx');
+    expect(widget).toContain('<TourTarget id="copilot-button"');
+    expect(widget).toContain("activeTargetId === 'copilot-button'");
+  });
+});
+
 describe('new-user onboarding exists on both surfaces', () => {
   // The web dashboard shell mounts the setup checklist and the helper
   // widget shows proactive nudges; the app mounts the same two on its
