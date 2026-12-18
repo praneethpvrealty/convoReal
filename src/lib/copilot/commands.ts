@@ -71,6 +71,8 @@ export function recognizeCommand(message: string): CopilotCommandKind | null {
   const core = text.replace(POLITE_PREFIX, '');
   if (!core) return null;
   const asked = core.length !== text.length;
+  if (QUESTION_START.test(core)) return null;
+  if (!asked && /\?\s*$/.test(core)) return null;
   if (REMIND_QUESTION.test(core)) return null;
   if (
     REMIND_ME.test(core) &&
@@ -78,8 +80,6 @@ export function recognizeCommand(message: string): CopilotCommandKind | null {
   ) {
     return 'schedule';
   }
-  if (QUESTION_START.test(core)) return null;
-  if (!asked && /\?\s*$/.test(core)) return null;
   if (!TIME_CUE.test(core)) return null;
   if (SCHEDULE_VERB.test(core) && EVENT_NOUN.test(core)) return 'schedule';
   if (LEADING_EVENT_NOUN.test(core)) return 'schedule';
