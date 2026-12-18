@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Land Documents instead of Land Sketches.** On a land listing, the section
+  in Edit property is now Land Documents: upload a PDF or photo and tag it as
+  E-Khata, Sale Deed, Sketch, Tippan, Layout Plan, RTC / Pahani, Encumbrance
+  Certificate, Mutation, Conversion Order, or Other with your own name. Area is
+  asked only for sketches and plans. Existing sketches keep their names. Same
+  on web and in the mobile app; no migration.
 - **Tell the Helper to schedule something.** Type or speak an instruction such
   as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me to call the owner
   on Friday" and the Helper shows a card with what it understood: what, when,

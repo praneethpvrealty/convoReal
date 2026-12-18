@@ -106,6 +106,7 @@ import {
   partitionMatchesByFeedback,
 } from '@/lib/match-feedback';
 import { PropertyEnquiriesTab } from '@/components/inventory/property-enquiries-tab';
+import { planMediaCopy } from '@/lib/inventory/plan-media-copy';
 import { ShareDocumentsDialog } from '@/components/inventory/share-documents-dialog';
 import { PropertyRequestsPanels } from '@/components/inventory/property-requests-panels';
 import { propertyFormSections } from '@/lib/inventory/property-form-sections';
@@ -1008,7 +1009,7 @@ export function PropertyForm({
       file.type
     );
     if (!isPdf && !isImage) {
-      toast.error('Sketches must be a PDF or image file.');
+      toast.error('Land documents must be a PDF or image file.');
       return null;
     }
     const sizeLimit = isPdf ? DOCUMENT_SIZE_LIMIT : 5 * 1024 * 1024;
@@ -1046,7 +1047,7 @@ export function PropertyForm({
       return `${bucket}/${path}`;
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Plan or sketch upload failed'
+        err instanceof Error ? err.message : 'Plan or document upload failed'
       );
       return null;
     } finally {
@@ -2340,7 +2341,7 @@ export function PropertyForm({
                   {floorPlans.some((fp) => fp.image) && (
                     <div className="space-y-2.5">
                       <h4 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-                        {isLand ? 'Land Sketches' : 'Floor Plans'}
+                        {planMediaCopy(isLand).heading}
                       </h4>
                       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
                         {floorPlans
@@ -2366,7 +2367,7 @@ export function PropertyForm({
                                     src={storagePublicUrl(fp.image)}
                                     alt={
                                       fp.floor ||
-                                      `${isLand ? 'Land sketch' : 'Floor plan'} ${idx + 1}`
+                                      `${isLand ? 'Land document' : 'Floor plan'} ${idx + 1}`
                                     }
                                     fill
                                     sizes="(max-width: 768px) 50vw, 33vw"
@@ -2377,7 +2378,7 @@ export function PropertyForm({
                               <div className="p-2">
                                 <p className="truncate text-xs font-bold text-white">
                                   {fp.floor ||
-                                    `${isLand ? 'Sketch' : 'Floor'} ${idx + 1}`}
+                                    `${planMediaCopy(isLand).itemLabel} ${idx + 1}`}
                                 </p>
                                 <p className="text-slate-450 truncate text-[10px]">
                                   {[
@@ -2388,7 +2389,7 @@ export function PropertyForm({
                                   ]
                                     .filter(Boolean)
                                     .join(' · ') ||
-                                    (isLand ? 'Sketch' : 'Plan')}
+                                    (isLand ? 'Document' : 'Plan')}
                                 </p>
                               </div>
                             </a>
