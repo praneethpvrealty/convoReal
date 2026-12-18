@@ -376,4 +376,15 @@ describe('update commands', () => {
     expect(tables.copilot_commands[0].undone_at).toBeNull();
     expect(tables.properties[0].price).toBe(17500000);
   });
+
+  it('[CPL-013] a losing undo that finds the earlier values back reports the undo, not a conflict', async () => {
+    const [card] = (await propose()).actions;
+    await decide(card.id);
+    await undo(card.id);
+    tables.copilot_commands[0].undone_at = null;
+    const result = await undo(card.id);
+    expect(result.replayed).toBe(true);
+    expect(tables.copilot_commands[0].undone_at).toBeTruthy();
+    expect(tables.properties[0].price).toBe(16500000);
+  });
 });

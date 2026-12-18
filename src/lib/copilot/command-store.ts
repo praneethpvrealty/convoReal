@@ -701,6 +701,41 @@ async function confirmUpdateCommand(
   };
 }
 
+async function holdsValues(
+  ctx: AccountContext,
+  payload: RecordCommandPayload,
+  values: Record<string, unknown>
+): Promise<boolean> {
+  const { data, error } = await ctx.supabase
+    .from(recordTable(payload.entity))
+    .select('*')
+    .eq('id', payload.entity_id)
+    .eq('account_id', ctx.accountId)
+    .maybeSingle();
+  if (error || !data) return false;
+  const current = data as Record<string, unknown>;
+  return Object.entries(values).every(
+    ([field, value]) =>
+      JSON.stringify(current[field] ?? null) === JSON.stringify(value ?? null)
+  );
+}
+
+async function markUndone(
+  ctx: AccountContext,
+  commandId: string,
+  undoneAt: string
+): Promise<void> {
+  const { error } = await supabaseAdmin()
+    .from('copilot_commands')
+    .update({ undone_at: undoneAt })
+    .eq('id', commandId)
+    .eq('account_id', ctx.accountId)
+    .is('undone_at', null);
+  if (error) {
+    console.error('[copilot/commands] undo mark failed:', error.message);
+  }
+}
+
 export async function undoCopilotCommand(
   ctx: AccountContext,
   request: CopilotCommandUndoRequest,
@@ -755,6 +790,10 @@ export async function undoCopilotCommand(
     if (settled.undone_at) {
       return { ...result, undoneAt: settled.undone_at, replayed: true };
     }
+    if (await holdsValues(ctx, payload, payload.before)) {
+      await markUndone(ctx, row.id, result.undoneAt);
+      return { ...result, replayed: true };
+    }
     throw await explainRefusedWrite(
       ctx,
       payload,
@@ -763,14 +802,6 @@ export async function undoCopilotCommand(
     );
   }
 
-  const { error: markError } = await supabaseAdmin()
-    .from('copilot_commands')
-    .update({ undone_at: result.undoneAt })
-    .eq('id', row.id)
-    .eq('account_id', ctx.accountId)
-    .is('undone_at', null);
-  if (markError) {
-    console.error('[copilot/commands] undo mark failed:', markError.message);
-  }
+  await markUndone(ctx, row.id, result.undoneAt);
   return result;
 }
