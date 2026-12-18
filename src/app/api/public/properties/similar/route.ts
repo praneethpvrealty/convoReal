@@ -6,6 +6,7 @@ import {
   isAgentViewMode,
   toPublicListingView,
 } from '@/lib/inventory/showcase-visibility';
+import { EARNS_RENT_FIELD } from '@/lib/inventory/earns-rent';
 import type { Property } from '@/types';
 
 /**
@@ -90,6 +91,7 @@ const CANDIDATE_COLUMNS = [
   'property_code',
   'rental_income',
   'roi',
+  EARNS_RENT_FIELD,
   'listing_source',
   'rent_per_month',
   'maintenance',

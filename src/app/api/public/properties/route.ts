@@ -180,7 +180,6 @@ export async function getPublicProperties(
       }
     }
     if (location) query = query.ilike('location', `%${location}%`);
-    if (rentalIncomeOnly) query = query.is(EARNS_RENT_FIELD, true);
     if (minPrice) {
       const min = Number(minPrice);
       if (!isNaN(min)) query = query.gte('price', min);
@@ -189,13 +188,13 @@ export async function getPublicProperties(
       const max = Number(maxPrice);
       if (!isNaN(max)) query = query.lte('price', max);
     }
+    let rentFilter = rentalIncomeOnly;
     if (search) {
       const parsed = parsePropertyQuery(search);
       if (parsed.minPrice !== null) query = query.gte('price', parsed.minPrice);
       if (parsed.maxPrice !== null) query = query.lte('price', parsed.maxPrice);
       if (parsed.types.length > 0) query = query.in('type', parsed.types);
-      if (parsed.rentYielding && !rentalIncomeOnly)
-        query = query.is(EARNS_RENT_FIELD, true);
+      if (parsed.rentYielding) rentFilter = true;
       if (parsed.listingSource)
         query = query.eq('listing_source', parsed.listingSource);
       if (parsed.remainingSearch) {
@@ -205,6 +204,12 @@ export async function getPublicProperties(
           `title.ilike.${term},location.ilike.${term},sublocality.ilike.${term},city.ilike.${term},project.ilike.${term},property_code.ilike.${term}`
         );
       }
+    }
+
+    if (rentFilter) {
+      query = query
+        .is(EARNS_RENT_FIELD, true)
+        .or('showcase_visibility.is.null,showcase_visibility.neq.teaser');
     }
 
     const { data, error, count } = await query;

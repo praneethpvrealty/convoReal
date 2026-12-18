@@ -4,6 +4,7 @@ import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 
 interface Row {
   id: string;
+  showcase_visibility?: string | null;
   title: string;
   type: string;
   listing_type: string;
@@ -52,6 +53,16 @@ const rows: Row[] = [
     ],
   },
   {
+    id: 'teaser-leased-building',
+    title: 'Confidential leased building',
+    type: 'Commercial Building',
+    listing_type: 'Sale',
+    showcase_visibility: 'teaser',
+    rental_income: null,
+    roi: null,
+    floor_tenancies: [{ floor: 'Ground', tenant_name: 'Acme Bank' }],
+  },
+  {
     id: 'vacant-roll-building',
     title: 'Vacant building',
     type: 'Commercial Building',
@@ -85,6 +96,11 @@ function serve(selected: string) {
       result = result.filter(
         (row) => row[column as keyof typeof row] === value
       );
+    if (
+      op === 'or' &&
+      column === 'showcase_visibility.is.null,showcase_visibility.neq.teaser'
+    )
+      result = result.filter((row) => row.showcase_visibility !== 'teaser');
     if (op === 'eq' && column === 'listing_type')
       result = result.filter((row) => row.listing_type === value);
   }
@@ -189,6 +205,19 @@ describe('public showcase rental income filter', () => {
         ([op, column]) => op === 'is' && column === 'earns_rent'
       )
     ).toHaveLength(1);
+  });
+
+  it('[PRP-094] a rent filter never matches a teaser-gated listing', async () => {
+    const all = await list('');
+    expect(all.map((row) => row.id)).toContain('teaser-leased-building');
+    const filtered = await list('rental_income_only=true');
+    expect(filtered.map((row) => row.id)).not.toContain(
+      'teaser-leased-building'
+    );
+    const searched = await list('search=pre-leased');
+    expect(searched.map((row) => row.id)).not.toContain(
+      'teaser-leased-building'
+    );
   });
 
   it('[PRP-094] without the toggle every listing comes back', async () => {
