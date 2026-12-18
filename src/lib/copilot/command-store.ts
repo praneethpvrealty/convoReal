@@ -1,3 +1,7 @@
+import {
+  parseContactFromImageOrText,
+  parseListingFromImageOrText,
+} from '@/lib/ai/gemini';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 import {
   buildRecordPatch,
@@ -12,7 +16,14 @@ import {
   loadEventDraftMembers,
   resolveEventDraft,
 } from '@/lib/calendar/resolve-event-draft';
+import { createContact } from '@/lib/contacts/create-contact';
+import {
+  duplicatePhoneMessage,
+  findContactByPhone,
+} from '@/lib/contacts/phone-duplicate';
+import { createProperty } from '@/lib/inventory/create-property';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
 import type {
   CopilotActionProposal,
   CopilotCommandCancelResult,
@@ -31,6 +42,8 @@ import {
   buildCommandMeter,
   COMMAND_CONFIRM_WINDOW_MS,
   commandMonthStart,
+  createRecordEntity,
+  isCreateRecordCommandType,
   isUpdateCommandType,
   meterExhaustedReply,
   namesRecordExplicitly,
@@ -39,6 +52,16 @@ import {
   type CopilotCommandKind,
   type CopilotCommandMeter,
 } from './commands';
+import {
+  buildCreateCommandProposal,
+  contactCreateDraft,
+  createCommandType,
+  listingCreateDraft,
+  missingFieldsReply,
+  readCreateCommandPayload,
+  type CreateCommandPayload,
+  type CreateDraft,
+} from './create-command-drafts';
 import { entityHref, type EntityReference } from './entities';
 import type { CopilotPlatform } from './platform';
 import {
@@ -168,11 +191,14 @@ export async function runCopilotCommand(
       reply:
         input.kind === 'update'
           ? 'I cannot read instructions on this server yet. You can make this change on the record itself.'
-          : 'I cannot read instructions on this server yet. You can add this from the Calendar.',
+          : input.kind === 'create'
+            ? 'I cannot read instructions on this server yet. You can add this from Inventory or Contacts.'
+            : 'I cannot read instructions on this server yet. You can add this from the Calendar.',
       actions: [],
     };
   }
   if (input.kind === 'update') return runUpdateCommand(ctx, input, now);
+  if (input.kind === 'create') return runCreateCommand(ctx, input, now);
 
   const reserved = await reserveCommand(ctx, input, now);
   if ('outcome' in reserved) return reserved.outcome;
@@ -397,7 +423,7 @@ async function runUpdateCommand(
     return {
       reply:
         target.entity === 'contact'
-          ? 'I could not find a change to make. I can change a contact\'s name, email, classification and notes, for example "Set @Suresh as a Buyer". This did not use a command.'
+          ? 'I could not find a change to make. I can change a contact\'s name, email, classification, notes, budget and areas wanted, for example "Set @Suresh as a Buyer" or "Suresh\'s budget is now 2 crore". This did not use a command.'
           : 'I could not find a change to make. Say the field and the new value, for example "Change #PROP-1018 price to 1.75 crore". This did not use a command.',
       actions: [],
       meter: refunded,
@@ -448,6 +474,116 @@ async function runUpdateCommand(
   };
 }
 
+async function draftCreate(message: string): Promise<CreateDraft> {
+  if (createRecordEntity(message) === 'contact') {
+    const parsed = await parseContactFromImageOrText(message);
+    return contactCreateDraft(
+      parsed.contacts?.[0],
+      message,
+      DEFAULT_COUNTRY_CODE
+    );
+  }
+  return listingCreateDraft(
+    await parseListingFromImageOrText(message),
+    message
+  );
+}
+
+async function runCreateCommand(
+  ctx: AccountContext,
+  input: CommandInput,
+  now: Date
+): Promise<CommandOutcome> {
+  const reserved = await reserveCommand(ctx, input, now);
+  if ('outcome' in reserved) return reserved.outcome;
+  const { reservationId, meter, refunded } = reserved;
+  const admin = supabaseAdmin();
+
+  let draft: CreateDraft;
+  try {
+    draft = await draftCreate(input.message);
+  } catch (parseError) {
+    console.error(
+      '[copilot/commands] create parse failed:',
+      parseError instanceof Error ? parseError.message : parseError
+    );
+    await releaseReservation(reservationId, ctx.accountId);
+    return {
+      reply:
+        'I could not read that just now. Please try again, or add it from Inventory or Contacts.',
+      actions: [],
+    };
+  }
+  if (draft.kind === 'missing') {
+    await releaseReservation(reservationId, ctx.accountId);
+    return {
+      reply: missingFieldsReply(draft.entity, draft.missing),
+      actions: [],
+      meter: refunded,
+    };
+  }
+
+  const payload: CreateCommandPayload = draft.payload;
+  if (payload.entity === 'contact' && typeof payload.body.phone === 'string') {
+    let owner;
+    try {
+      owner = await findContactByPhone(
+        ctx.supabase,
+        ctx.accountId,
+        payload.body.phone
+      );
+    } catch (lookupError) {
+      console.error(
+        '[copilot/commands] duplicate lookup failed:',
+        lookupError instanceof Error ? lookupError.message : lookupError
+      );
+      await releaseReservation(reservationId, ctx.accountId);
+      return {
+        reply:
+          'I could not check that number just now. Please try again, or add it from Contacts.',
+        actions: [],
+      };
+    }
+    if (owner) {
+      await releaseReservation(reservationId, ctx.accountId);
+      return {
+        reply: `${duplicatePhoneMessage(owner)} This did not use a command.`,
+        actions: [],
+        meter: refunded,
+      };
+    }
+  }
+
+  const { error: storeError } = await admin
+    .from('copilot_commands')
+    .update({
+      command_type: createCommandType(payload.entity),
+      status: 'proposed',
+      payload,
+    })
+    .eq('id', reservationId)
+    .eq('account_id', ctx.accountId);
+  if (storeError) {
+    console.error('[copilot/commands] store failed:', storeError.message);
+    await admin
+      .from('copilot_commands')
+      .update({ status: 'empty', metered: false })
+      .eq('id', reservationId)
+      .eq('account_id', ctx.accountId);
+    return {
+      reply:
+        'I understood that but could not prepare it just now. Please try again in a minute.',
+      actions: [],
+    };
+  }
+
+  return {
+    reply: `Here is what I understood. Review it before I save it.\n${meterNote(meter)}`,
+    actions: [buildCreateCommandProposal(reservationId, payload)],
+    meter,
+  };
+}
+
 async function loadCommand(
   ctx: AccountContext,
   request: Pick<CopilotCommandDecisionRequest, 'actionId' | 'type'>
@@ -474,6 +610,9 @@ function executionResult(
   replayed: boolean
 ): CopilotCommandExecutionResult {
   const update = isUpdateCommandType(request.type);
+  const record = update || isCreateRecordCommandType(request.type);
+  const contact =
+    request.type === 'update_contact' || request.type === 'create_contact';
   return {
     actionId: request.actionId,
     type: request.type,
@@ -482,11 +621,8 @@ function executionResult(
     outcome: 'applied',
     replayed,
     executedAt,
-    navigateTo: update
-      ? entityHref(
-          request.type === 'update_contact' ? 'contact' : 'property',
-          entityId
-        )
+    navigateTo: record
+      ? entityHref(contact ? 'contact' : 'property', entityId)
       : CALENDAR_ROUTE,
     undoable: update,
   };
@@ -572,6 +708,9 @@ export async function confirmCopilotCommand(
   if (isUpdateCommandType(row.command_type)) {
     return confirmUpdateCommand(ctx, request, row, now);
   }
+  if (isCreateRecordCommandType(row.command_type)) {
+    return confirmCreateCommand(ctx, request, row, now);
+  }
   const payload = readEventCommandPayload(row.payload);
   if (!payload) {
     throw new CommandError('This card can no longer be saved.', 409);
@@ -651,6 +790,85 @@ export async function confirmCopilotCommand(
     .update({
       status: 'confirmed',
       entity_type: entityType,
+      confirmed_at: confirmedAt,
+    })
+    .eq('id', row.id)
+    .eq('account_id', ctx.accountId);
+  if (confirmError) {
+    console.error(
+      '[copilot/commands] confirm mark failed:',
+      confirmError.message
+    );
+  }
+  return executionResult(request, entityId, confirmedAt, false);
+}
+
+async function confirmCreateCommand(
+  ctx: AccountContext,
+  request: CopilotCommandDecisionRequest,
+  row: CommandRow,
+  now: Date
+): Promise<CopilotCommandExecutionResult> {
+  const payload = readCreateCommandPayload(row.payload);
+  if (!payload || createCommandType(payload.entity) !== row.command_type) {
+    throw new CommandError('This card can no longer be saved.', 409);
+  }
+  const entityId = await claimCommand(ctx, row);
+  if (!entityId) {
+    throw new CommandError('This is already being saved.', 409);
+  }
+
+  const admin = supabaseAdmin();
+  const release = () =>
+    admin
+      .from('copilot_commands')
+      .update({ status: 'proposed' })
+      .eq('id', row.id)
+      .eq('account_id', ctx.accountId)
+      .eq('status', 'confirming');
+
+  const { data: existing, error: existingError } = await ctx.supabase
+    .from(recordTable(payload.entity))
+    .select('id')
+    .eq('id', entityId)
+    .eq('account_id', ctx.accountId)
+    .maybeSingle();
+  if (existingError) {
+    await release();
+    throw new Error(existingError.message);
+  }
+
+  if (!existing) {
+    let response: Response;
+    try {
+      response =
+        payload.entity === 'contact'
+          ? await createContact(ctx, payload.body, { id: entityId })
+          : await createProperty(ctx, payload.body, { id: entityId });
+    } catch (saveError) {
+      await release();
+      throw saveError;
+    }
+    if (!response.ok) {
+      await release();
+      const body = (await response.json().catch(() => null)) as {
+        error?: unknown;
+      } | null;
+      throw new CommandError(
+        typeof body?.error === 'string'
+          ? body.error
+          : `Could not save this. Please try again, or add the ${RECORD_NOUN[payload.entity]} directly.`,
+        response.status >= 400 ? response.status : 500
+      );
+    }
+  }
+
+  const confirmedAt = now.toISOString();
+  const { error: confirmError } = await admin
+    .from('copilot_commands')
+    .update({
+      status: 'confirmed',
+      entity_type: payload.entity,
       confirmed_at: confirmedAt,
     })
     .eq('id', row.id)

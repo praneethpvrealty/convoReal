@@ -162,3 +162,41 @@ describe('record command cards', () => {
     expect(spacing.value).not.toBe(spacing.previous);
   });
 });
+
+describe('contact budget and areas on the card [CPL-015]', () => {
+  it('[CPL-015] shows budget and areas before and after', () => {
+    expect(
+      buildRecordCommandFields(
+        {
+          max_budget: 20000000,
+          areas_of_interest: ['HSR Layout', 'BTM Layout'],
+          no_budget: false,
+        },
+        {
+          max_budget: 15000000,
+          areas_of_interest: ['HSR Layout'],
+          no_budget: true,
+        }
+      )
+    ).toEqual([
+      { label: 'Budget up to', value: '₹2 Cr', previous: '₹1.5 Cr' },
+      {
+        label: 'Areas wanted',
+        value: 'HSR Layout, BTM Layout',
+        previous: 'HSR Layout',
+      },
+    ]);
+  });
+
+  it('[CPL-015] accepts a stored contact update that writes budget, areas and the no-budget flag', () => {
+    expect(
+      readRecordCommandPayload({
+        ...base,
+        entity: 'contact',
+        write: { max_budget: 20000000, no_budget: false },
+        before: { max_budget: null, no_budget: true },
+      })
+    ).not.toBeNull();
+    expect(formatRecordValue('areas_of_interest', [])).toBe('None');
+  });
+});

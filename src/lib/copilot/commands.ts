@@ -1,16 +1,22 @@
 import type { EntityReference } from './entities';
-import { namesNaturalChange } from './record-reference';
+import { AREA_EDIT, namesNaturalChange } from './record-reference';
 
-export type CopilotCommandKind = 'schedule' | 'update';
+export type CopilotCommandKind = 'schedule' | 'update' | 'create';
 export type CopilotUpdateCommandType = 'update_property' | 'update_contact';
+export type CopilotCreateCommandType = 'create_property' | 'create_contact';
 export type CopilotCommandType =
-  'create_event' | 'create_task' | CopilotUpdateCommandType;
+  | 'create_event'
+  | 'create_task'
+  | CopilotUpdateCommandType
+  | CopilotCreateCommandType;
 
 export const COMMAND_TYPES: readonly CopilotCommandType[] = [
   'create_event',
   'create_task',
   'update_property',
   'update_contact',
+  'create_property',
+  'create_contact',
 ];
 
 export const MAX_COMMAND_PROPOSALS = 3;
@@ -48,6 +54,12 @@ export function isUpdateCommandType(
   return value === 'update_property' || value === 'update_contact';
 }
 
+export function isCreateRecordCommandType(
+  value: unknown
+): value is CopilotCreateCommandType {
+  return value === 'create_property' || value === 'create_contact';
+}
+
 export interface CommandCardCopy {
   saved: string;
   open: string;
@@ -68,6 +80,12 @@ export function commandCardCopy(type: CopilotCommandType): CommandCardCopy {
       open: 'Open contact',
       undone: 'Undone. The contact is back to its earlier values.',
     };
+  }
+  if (type === 'create_property') {
+    return { saved: 'Listing added.', open: 'Open listing', undone: '' };
+  }
+  if (type === 'create_contact') {
+    return { saved: 'Contact added.', open: 'Open contact', undone: '' };
   }
   return {
     saved: type === 'create_event' ? 'Saved to the calendar.' : 'To-do added.',
@@ -132,7 +150,34 @@ export function recognizeCommand(
 ): CopilotCommandKind | null {
   const schedule = recognizeSchedule(message);
   if (schedule) return schedule;
+  if (recognizeCreate(message)) return 'create';
   return recognizeUpdate(message, entities);
+}
+
+const CREATE_LEAD =
+  /^(?:add|create|save|register|enter|new)\s+(?:(?:a|an|this|my|one|the)\s+)?(?:new\s+)?(?:(?:\d\s*bhk|residential|commercial|industrial|agricultural|independent|corner)\s+)*(listing|property|flat|apartment|villa|plot|site(?!\s*visit)|land|house|office|shop|showroom|building|warehouse|penthouse|farm\s*house|contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)\b/i;
+
+const CONTACT_NOUN =
+  /^(?:contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)$/i;
+
+const CREATE_CONTACT_PHONE =
+  /^(?:add|save|create)\s+(?!(?:a|an|the|this|my)\s)(?!(?:reminder|remind|note|task|to-?do|call|meeting|visit|follow[\s-]?up|event|appointment)\b)[\p{L}.' ]{2,60}?[\s,:-]+\+?\d[\d\s-]{8,15}\d\b/iu;
+
+export function createRecordEntity(message: string): 'property' | 'contact' {
+  const core = message.trim().replace(POLITE_PREFIX, '');
+  const noun = CREATE_LEAD.exec(core)?.[1];
+  if (noun) return CONTACT_NOUN.test(noun) ? 'contact' : 'property';
+  return CREATE_CONTACT_PHONE.test(core) ? 'contact' : 'property';
+}
+
+function recognizeCreate(message: string): boolean {
+  const text = message.trim();
+  if (!text || text.length > 800) return false;
+  if (INSTRUCTIONAL.test(text)) return false;
+  const core = text.replace(POLITE_PREFIX, '');
+  if (!core || QUESTION_START.test(core)) return false;
+  if (/\?\s*$/.test(core) && core.length === text.length) return false;
+  return CREATE_LEAD.test(core) || CREATE_CONTACT_PHONE.test(core);
 }
 
 export function namesRecordExplicitly(
@@ -161,7 +206,11 @@ function recognizeUpdate(
   const named =
     namesRecordExplicitly(core, entities) || namesNaturalChange(core);
   if (!named) return null;
-  return UPDATE_VERB.test(core) || UPDATE_PHRASE.test(core) ? 'update' : null;
+  return UPDATE_VERB.test(core) ||
+    UPDATE_PHRASE.test(core) ||
+    AREA_EDIT.test(core)
+    ? 'update'
+    : null;
 }
 
 function recognizeSchedule(message: string): CopilotCommandKind | null {
@@ -236,7 +285,9 @@ export function meterExhaustedReply(
   const fallback =
     kind === 'update'
       ? 'You can still make this change on the record itself'
-      : 'You can still add this from the Calendar';
+      : kind === 'create'
+        ? 'You can still add it from Inventory or Contacts'
+        : 'You can still add this from the Calendar';
   return `You have used all ${meter.limit} Helper commands included in your plan this month. They reset on ${formatMeterResetDate(meter.resetsOn)}. ${fallback}, and questions and guides here stay unlimited.`;
 }
 

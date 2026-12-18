@@ -3,6 +3,7 @@ import {
   namesNaturalChange,
   pickRecordReference,
   recordIntent,
+  referenceSegment,
   referenceWords,
   scoreContactReferences,
   scorePropertyReferences,
@@ -341,5 +342,17 @@ describe('natural record references [CPL-014]', () => {
       expect(namesNaturalChange(message)).toBe(true);
     }
     expect(namesNaturalChange('Change my name')).toBe(false);
+  });
+});
+
+describe('contact areas wording [CPL-015]', () => {
+  it('[CPL-015] looks up the contact named after "to" or "from" in an area edit', () => {
+    expect(
+      referenceWords(referenceSegment("Add BTM Layout to Suresh's areas"))
+    ).toEqual(['suresh']);
+    expect(
+      referenceWords(referenceSegment("Remove HSR from Suresh's areas"))
+    ).toEqual(['suresh']);
+    expect(recordIntent("Add BTM Layout to Suresh's areas")).toBe('contact');
   });
 });

@@ -130,6 +130,31 @@ describe('Helper commands in the engine', () => {
     expect(commandExecutor).not.toHaveBeenCalled();
   });
 
+  it('[CPL-016] hands an add instruction to the executor', async () => {
+    const commandExecutor = vi.fn().mockResolvedValue({
+      reply: 'Check this before I save it.',
+      actions: [{ ...card, type: 'create_contact' as const }],
+      meter,
+    });
+    const answer = await ask('Save Suresh 98450 12345', { commandExecutor });
+    expect(commandExecutor).toHaveBeenCalledWith(
+      'create',
+      'Save Suresh 98450 12345',
+      []
+    );
+    expect(answer.actions?.[0].type).toBe('create_contact');
+  });
+
+  it('[CPL-016] tells a view-only member an add needs an agent', async () => {
+    const commandExecutor = vi.fn();
+    const answer = await ask('Save Suresh 98450 12345', {
+      canExecuteActions: false,
+      commandExecutor,
+    });
+    expect(answer.reply).toContain('can add this');
+    expect(commandExecutor).not.toHaveBeenCalled();
+  });
+
   it('[CPL-014] shows record choices and spends no model call', async () => {
     const choices = [
       {

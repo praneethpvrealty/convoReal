@@ -345,6 +345,7 @@ export async function answerQuestion(
       : null;
     const refuseViewOnly =
       commandKind === 'schedule' ||
+      commandKind === 'create' ||
       namesRecordExplicitly(message, req.entities ?? []) ||
       mentionsPropertyRecord(message) ||
       mentionsContactRecord(message);
