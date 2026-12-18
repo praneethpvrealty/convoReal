@@ -4040,7 +4040,7 @@
         },
         {
           "id": "PRP-094",
-          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps rows whose rental_income or roi is above zero, the same RENT_YIELDING_FILTER rule a rent-yielding search phrase (rental income, pre-leased, tenanted) applies, and it is applied once when both are present. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
+          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps a listing whose rental_income or roi is above zero, or whose rent roll (floor_tenancies) has a floor with a monthly rent above zero or a named tenant, so a pre-leased building whose rent lives only in its rent roll is found and a rent roll of vacant floors is not. The rule is the earns_rent(properties) database function, read as a PostgREST computed field, and propertyEarnsRent() mirrors it for client-side search; a rent-yielding search phrase (rental income, pre-leased, tenanted) applies the same rule, once when both are present. The public showcase catalog does not read the rent roll. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
           "tests": [
             {
               "file": "src/app/api/properties/route.rental-income.test.ts",
@@ -4057,11 +4057,20 @@
             {
               "file": "mobile/lib/property-filters.test.ts",
               "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/inventory/earns-rent.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/inventory/search-filter.test.ts",
+              "case": "[PRP-094]"
             }
           ],
           "guards": [
             "src/app/api/properties/route.ts",
             "src/lib/inventory/list-scope.ts",
+            "src/lib/inventory/earns-rent.ts",
             "mobile/lib/property-filters.ts"
           ]
         },
