@@ -12,6 +12,7 @@ import type {
   CopilotCommandField,
   CopilotCommandMeter,
   CopilotCommandType,
+  CopilotUpdateCommandType,
 } from '@shared/lib/copilot/commands';
 import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
 import type {
@@ -53,10 +54,21 @@ export interface CopilotCommandExecutionResult {
   actionId: string;
   type: CopilotCommandType;
   entityId: string;
-  status: 'created';
+  status: 'created' | 'updated';
   outcome: 'applied';
   replayed: boolean;
   executedAt: string;
+  navigateTo: string;
+  undoable: boolean;
+}
+
+export interface CopilotCommandUndoResult {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  entityId: string;
+  status: 'undone';
+  replayed: boolean;
+  undoneAt: string;
   navigateTo: string;
 }
 
@@ -220,6 +232,24 @@ export async function decideCopilotCommand(
     }
   );
   return decision === 'confirm' ? response.data : null;
+}
+
+export async function undoCopilotCommand(action: {
+  id: string;
+  type: CopilotUpdateCommandType;
+}): Promise<CopilotCommandUndoResult> {
+  const response = await apiFetch<{ data: CopilotCommandUndoResult }>(
+    '/api/copilot/actions/undo',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: action.id,
+        type: action.type,
+        platform: 'mobile',
+      }),
+    }
+  );
+  return response.data;
 }
 
 export function splitCopilotActions(

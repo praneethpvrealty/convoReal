@@ -28,7 +28,7 @@ import { formatInrPlain } from '@/lib/format/currency';
 
 export type EditableEntity = 'contact' | 'property';
 
-const EDITABLE_FIELDS: Record<EditableEntity, string[]> = {
+export const EDITABLE_FIELDS: Record<EditableEntity, string[]> = {
   contact: ['name', 'email', 'classification', 'notes'],
   property: [
     'title',
@@ -118,7 +118,7 @@ export function buildRecordPatch(
   return patch;
 }
 
-function formatTenancy(row: FloorTenancy): string {
+export function formatTenancy(row: FloorTenancy): string {
   return [
     row.floor || 'Unspecified floor',
     row.tenant_name,
@@ -234,6 +234,45 @@ export async function parseRecordUpdate(params: {
   }
 }
 
+export function completeRecordPatch(
+  entityType: EditableEntity,
+  row: Record<string, unknown>,
+  changes: Record<string, unknown>
+): { patch: Record<string, unknown>; write: Record<string, unknown> } {
+  const patch = { ...changes };
+  if (entityType !== 'property') return { patch, write: patch };
+  if (Array.isArray(patch.floor_tenancies)) {
+    const tenancies = patch.floor_tenancies as FloorTenancy[];
+    if (
+      tenancies.length > 0 &&
+      tenancies.every((tenancy) => tenancy.monthly_rent !== null)
+    ) {
+      const total = totalMonthlyRent(tenancies);
+      if (total !== null && total !== row.rental_income)
+        patch.rental_income = total;
+    }
+  }
+  if ('price' in patch || 'rental_income' in patch) {
+    patch.roi = rentalYieldPercent(
+      String(row.listing_type ?? ''),
+      'price' in patch
+        ? (patch.price as number | null)
+        : (row.price as number | null),
+      'rental_income' in patch
+        ? (patch.rental_income as number | null)
+        : (row.rental_income as number | null)
+    );
+  }
+  const write = { ...patch };
+  if (
+    'price' in patch &&
+    isMonthlyPricedListing(String(row.listing_type ?? ''))
+  ) {
+    write.rent_per_month = patch.price;
+  }
+  return { patch, write };
+}
+
 /** Returns the applied patch, 'stale' when the row is gone,
  *  'unchanged' when the requested values already match, or null on failure. */
 export async function applyRecordUpdate(params: {
@@ -270,53 +309,21 @@ export async function applyRecordUpdate(params: {
     proposed
   );
 
-  if (
-    params.entityType === 'property' &&
-    Array.isArray(patch.floor_tenancies)
-  ) {
-    const tenancies = patch.floor_tenancies as FloorTenancy[];
-    if (
-      tenancies.length > 0 &&
-      tenancies.every((tenancy) => tenancy.monthly_rent !== null)
-    ) {
-      const total = totalMonthlyRent(tenancies);
-      if (total !== null && total !== row.rental_income)
-        patch.rental_income = total;
-    }
-  }
-
-  if (
-    params.entityType === 'property' &&
-    ('price' in patch || 'rental_income' in patch)
-  ) {
-    patch.roi = rentalYieldPercent(
-      String(row.listing_type ?? ''),
-      'price' in patch
-        ? (patch.price as number | null)
-        : (row.price as number | null),
-      'rental_income' in patch
-        ? (patch.rental_income as number | null)
-        : (row.rental_income as number | null)
-    );
-  }
-  const mirrored: Record<string, unknown> = {};
-  if (
-    params.entityType === 'property' &&
-    'price' in patch &&
-    isMonthlyPricedListing(String(row.listing_type ?? ''))
-  ) {
-    mirrored.rent_per_month = patch.price;
-  }
-  if (Object.keys(patch).length === 0) return 'unchanged';
+  const completed = completeRecordPatch(
+    params.entityType,
+    row as Record<string, unknown>,
+    patch
+  );
+  if (Object.keys(completed.patch).length === 0) return 'unchanged';
 
   const { error: updErr } = await admin
     .from(table)
-    .update({ ...patch, ...mirrored })
+    .update(completed.write)
     .eq('id', params.entityId)
     .eq('account_id', params.accountId);
   if (updErr) {
     console.error('[record-edit] update failed:', updErr);
     return null;
   }
-  return formatRecordUpdateResult(patch);
+  return formatRecordUpdateResult(completed.patch);
 }

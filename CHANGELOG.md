@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Tell the Helper to change a listing or contact.** Say or type "Change
+  PROP-1018 price to 1.75 crore and mark it east facing", or pick a contact
+  with @ and say "set as a Buyer". The Helper shows each field before and after;
+  nothing changes until you confirm, and Undo puts the earlier values back for
+  24 hours if nobody has edited the record since. It changes the same fields a
+  WhatsApp correction can, uses one command from the monthly allowance, and
+  works the same on web and in the mobile app. **Migration required:**
+  `20261218045455_copilot_commands_undo.sql`.
 - **Buyers see which land papers a plot has.** On the public showcase and
   listing page, a land listing now shows Land Documents Available (for example
   E-Khata ✓ Sale Deed ✓) above Request Property Documents. Only the type names

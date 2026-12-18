@@ -55,7 +55,8 @@ describe('Helper commands in the engine', () => {
       });
       expect(commandExecutor).toHaveBeenCalledWith(
         'schedule',
-        'Site visit with Ramesh tomorrow at 5 pm'
+        'Site visit with Ramesh tomorrow at 5 pm',
+        []
       );
       expect(answer.actions).toEqual([card]);
       expect(answer.commandMeter).toEqual(meter);
@@ -92,6 +93,40 @@ describe('Helper commands in the engine', () => {
     });
     expect(answer.reply).toContain('view-only');
     expect(answer.actions).toBeUndefined();
+    expect(commandExecutor).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-013] hands a named record and its update to the executor', async () => {
+    const listing = {
+      kind: 'property' as const,
+      id: '11111111-1111-4111-8111-111111111111',
+      label: 'PROP-1018',
+    };
+    const commandExecutor = vi.fn().mockResolvedValue({
+      reply: 'Check this before I save it.',
+      actions: [{ ...card, type: 'update_property' as const }],
+      meter,
+    });
+    const answer = await ask('Change the price to 1.75 crore', {
+      entities: [listing],
+      commandExecutor,
+    });
+    expect(commandExecutor).toHaveBeenCalledWith(
+      'update',
+      'Change the price to 1.75 crore',
+      [listing]
+    );
+    expect(answer.actions?.[0].type).toBe('update_property');
+    expect(generateJson).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-013] tells a view-only member an update needs an agent', async () => {
+    const commandExecutor = vi.fn();
+    const answer = await ask('Mark PROP-1018 as sold', {
+      canExecuteActions: false,
+      commandExecutor,
+    });
+    expect(answer.reply).toContain('can change this');
     expect(commandExecutor).not.toHaveBeenCalled();
   });
 });

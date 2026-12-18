@@ -24,6 +24,10 @@ import { CopilotEntityPicker } from '@/components/copilot-entity-picker';
 import { TourBodyText } from '@/components/copilot-tour';
 import { useAuthStore } from '@/lib/auth-store';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
+import {
+  commandCardCopy,
+  isUpdateCommandType,
+} from '@shared/lib/copilot/commands';
 import { useT } from '@/lib/use-t';
 import {
   askCopilot,
@@ -31,6 +35,7 @@ import {
   createSupportTicket,
   decideCopilotCommand,
   executeCopilotAction,
+  undoCopilotCommand,
   splitCopilotActions,
   sendCopilotFeedback,
   transcribeCopilotAudio,
@@ -83,6 +88,9 @@ interface SheetTurn {
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
   actionLink?: string;
+  actionUndoable?: boolean;
+  undoState?: 'running' | 'done' | 'failed';
+  undoError?: string;
 }
 
 const SUGGESTIONS = [
@@ -363,7 +371,13 @@ export function CopilotSheet({
     update: Partial<
       Pick<
         SheetTurn,
-        'actionState' | 'actionOutcome' | 'actionError' | 'actionLink'
+        | 'actionState'
+        | 'actionOutcome'
+        | 'actionError'
+        | 'actionLink'
+        | 'actionUndoable'
+        | 'undoState'
+        | 'undoError'
       >
     >
   ) => {
@@ -385,6 +399,50 @@ export function CopilotSheet({
     });
     if (action && 'fields' in action) {
       void decideCopilotCommand(action, 'cancel').catch(() => {});
+    }
+  };
+
+  const recordQueryInvalidations = (type: string) =>
+    type === 'update_property'
+      ? [
+          queryClient.invalidateQueries({ queryKey: ['properties'] }),
+          queryClient.invalidateQueries({ queryKey: ['property'] }),
+          queryClient.invalidateQueries({ queryKey: ['property-edit'] }),
+        ]
+      : type === 'update_contact'
+        ? [
+            queryClient.invalidateQueries({ queryKey: ['contacts'] }),
+            queryClient.invalidateQueries({ queryKey: ['contact'] }),
+            queryClient.invalidateQueries({ queryKey: ['contact-counts'] }),
+          ]
+        : [];
+
+  const undoAction = async (actionId: string) => {
+    const turn = turns.find((item) => item.answer?.action?.id === actionId);
+    const action = turn?.answer?.action;
+    if (
+      !action ||
+      !isUpdateCommandType(action.type) ||
+      turn.undoState === 'running' ||
+      turn.undoState === 'done'
+    ) {
+      return;
+    }
+    haptic.tap();
+    updateActionTurn(actionId, { undoState: 'running', undoError: undefined });
+    try {
+      await undoCopilotCommand({ id: action.id, type: action.type });
+      updateActionTurn(actionId, { undoState: 'done' });
+      void Promise.all(recordQueryInvalidations(action.type));
+      haptic.success();
+    } catch (error) {
+      updateActionTurn(actionId, {
+        undoState: 'failed',
+        undoError: friendlyError(
+          error instanceof Error ? error.message : String(error)
+        ),
+      });
+      haptic.warn();
     }
   };
 
@@ -429,8 +487,10 @@ export function CopilotSheet({
         updateActionTurn(action.id, {
           actionState: 'completed',
           actionLink: result?.navigateTo,
+          actionUndoable: result?.undoable ?? false,
         });
         void Promise.all([
+          ...recordQueryInvalidations(action.type),
           queryClient.invalidateQueries({ queryKey: ['appointments'] }),
           queryClient.invalidateQueries({ queryKey: ['todos'] }),
           queryClient.invalidateQueries({ queryKey: ['overview'] }),
@@ -680,7 +740,9 @@ export function CopilotSheet({
                             ? 'calendar-outline'
                             : a.action.type === 'create_task'
                               ? 'checkbox-outline'
-                              : 'share-social-outline'
+                              : isUpdateCommandType(a.action.type)
+                                ? 'create-outline'
+                                : 'share-social-outline'
                         }
                         size={17}
                         color={colors.primary}
@@ -733,6 +795,17 @@ export function CopilotSheet({
                               { color: colors.text, fontFamily: f.medium },
                             ]}
                           >
+                            {field.previous !== undefined ? (
+                              <Text
+                                style={{
+                                  color: colors.textFaint,
+                                  textDecorationLine: 'line-through',
+                                }}
+                              >
+                                {field.previous}
+                              </Text>
+                            ) : null}
+                            {field.previous !== undefined ? ' → ' : null}
                             {field.value}
                           </Text>
                         </View>
@@ -753,9 +826,9 @@ export function CopilotSheet({
                           { color: colors.success, fontFamily: f.semibold },
                         ]}
                       >
-                        {a.action.type === 'create_event'
-                          ? 'Saved to the calendar.'
-                          : 'To-do added.'}
+                        {turn.undoState === 'done'
+                          ? commandCardCopy(a.action.type).undone
+                          : commandCardCopy(a.action.type).saved}
                       </Text>
                       {appHrefForWebRoute(turn.actionLink) ? (
                         <Pressable
@@ -778,12 +851,42 @@ export function CopilotSheet({
                               { color: colors.primary, fontFamily: f.bold },
                             ]}
                           >
-                            Open Calendar
+                            {commandCardCopy(a.action.type).open}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {turn.actionUndoable && turn.undoState !== 'done' ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={turn.undoState === 'running'}
+                          onPress={() => void undoAction(a.action!.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.actionResultText,
+                              { color: colors.text, fontFamily: f.bold },
+                            ]}
+                          >
+                            {turn.undoState === 'running' ? 'Undoing…' : 'Undo'}
                           </Text>
                         </Pressable>
                       ) : null}
                     </View>
-                  ) : turn.actionState === 'completed' ? (
+                  ) : null}
+                  {turn.actionState === 'completed' &&
+                  turn.undoState === 'failed' ? (
+                    <Text
+                      style={[
+                        styles.actionResultText,
+                        { color: colors.danger, fontFamily: f.semibold },
+                      ]}
+                    >
+                      {turn.undoError || 'Could not undo this.'}
+                    </Text>
+                  ) : null}
+                  {turn.actionState === 'completed' &&
+                  'fields' in a.action ? null : turn.actionState ===
+                    'completed' ? (
                     <View style={styles.actionResult}>
                       <Ionicons
                         name="checkmark-circle"

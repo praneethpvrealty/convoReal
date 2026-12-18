@@ -73,6 +73,60 @@ describe('recognizeCommand', () => {
   });
 });
 
+describe('recognizeCommand for record updates', () => {
+  const listing = {
+    kind: 'property' as const,
+    id: '11111111-1111-4111-8111-111111111111',
+    label: 'PROP-1018',
+  };
+  const contact = {
+    kind: 'contact' as const,
+    id: '22222222-2222-4222-8222-222222222222',
+    label: 'Suresh',
+  };
+
+  it.each([
+    'Change #PROP-1018 price to 1.75 crore and mark it east facing',
+    'change PROP 1018 price to 1.75 crore',
+    'Update PROP-1018 status to sold',
+    'Please mark PROP-1018 as sold',
+    'PROP-1018 price is now 1.6 crore',
+    'Can you set PROP-1018 rent to 45000?',
+    'Reduce the price of PROP-1018 to 1.5 cr',
+  ])('[CPL-013] reads "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBe('update');
+  });
+
+  it.each([
+    ['@Suresh is now a Buyer', contact],
+    ['Set @Suresh email to suresh@example.com', contact],
+    ['Change the price to 1.75 crore', listing],
+  ])(
+    '[CPL-013] reads "%s" with a picked record as an update',
+    (message, entity) => {
+      expect(recognizeCommand(message, [entity])).toBe('update');
+    }
+  );
+
+  it.each([
+    'What is the price of PROP-1018?',
+    'Who enquired about PROP-1018 this week?',
+    'Share #PROP-1018',
+    'How do I change the price of PROP-1018?',
+    'Change the price to 1.75 crore',
+    'PROP-1018 has a lift',
+    'Set up a meeting at PROP-1018',
+  ])('[CPL-013] leaves "%s" to the rest of the Helper', (message) => {
+    expect(recognizeCommand(message)).toBeNull();
+  });
+
+  it('[CPL-013] still schedules when a visit names a listing', () => {
+    expect(
+      recognizeCommand('Site visit at PROP-1018 tomorrow 5 pm', [listing])
+    ).toBe('schedule');
+  });
+});
+
 describe('command meter', () => {
   it('[CPL-010] starts the month at midnight IST', () => {
     expect(

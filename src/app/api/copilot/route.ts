@@ -67,12 +67,13 @@ export async function POST(req: NextRequest) {
       propertyInterest: (query) => findCopilotPropertyInterest(ctx, query),
       commandExecutor:
         COPILOT_COMMANDS_ENABLED && parsed.commands
-          ? (kind, message) =>
+          ? (kind, message, commandEntities) =>
               runCopilotCommand(ctx, {
                 kind,
                 message,
                 platform: parsed.platform,
                 viaVoice: parsed.viaVoice,
+                entities: commandEntities,
               })
           : undefined,
     });

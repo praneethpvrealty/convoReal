@@ -23,6 +23,8 @@ import {
   LifeBuoy,
   Lightbulb,
   ListTodo,
+  PencilLine,
+  Undo2,
   Loader2,
   Mic,
   Send,
@@ -53,8 +55,13 @@ import {
   type CopilotActionExecutionResult,
   type CopilotActionProposal,
   type CopilotCommandExecutionResult,
+  type CopilotCommandUndoResult,
 } from '@/lib/copilot/actions';
-import { isCommandType } from '@/lib/copilot/commands';
+import {
+  commandCardCopy,
+  isCommandType,
+  isUpdateCommandType,
+} from '@/lib/copilot/commands';
 import {
   heardCaption,
   type CopilotVoiceTranscript,
@@ -87,6 +94,9 @@ interface ChatTurn {
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
   actionLink?: string;
+  actionUndoable?: boolean;
+  undoState?: 'running' | 'done' | 'failed';
+  undoError?: string;
   links?: CopilotNavigationLink[];
 }
 
@@ -165,7 +175,13 @@ export function CopilotPanel() {
     update: Partial<
       Pick<
         ChatTurn,
-        'actionState' | 'actionOutcome' | 'actionError' | 'actionLink'
+        | 'actionState'
+        | 'actionOutcome'
+        | 'actionError'
+        | 'actionLink'
+        | 'actionUndoable'
+        | 'undoState'
+        | 'undoError'
       >
     >
   ) => {
@@ -194,6 +210,46 @@ export function CopilotPanel() {
           decision: 'cancel',
         }),
       }).catch(() => {});
+    }
+  };
+
+  const undoAction = async (actionId: string) => {
+    const turn = turns.find((item) => item.action?.id === actionId);
+    const action = turn?.action;
+    if (
+      !action ||
+      !isUpdateCommandType(action.type) ||
+      turn.undoState === 'running' ||
+      turn.undoState === 'done'
+    ) {
+      return;
+    }
+    updateActionTurn(actionId, { undoState: 'running', undoError: undefined });
+    try {
+      const response = await fetch('/api/copilot/actions/undo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actionId: action.id,
+          type: action.type,
+          platform: 'web',
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        data?: CopilotCommandUndoResult;
+        error?: string;
+      };
+      if (!response.ok || !payload.data) {
+        throw new Error(payload.error || 'Could not undo this');
+      }
+      updateActionTurn(actionId, { undoState: 'done' });
+      window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+    } catch (error) {
+      updateActionTurn(actionId, {
+        undoState: 'failed',
+        undoError:
+          error instanceof Error ? error.message : 'Could not undo this',
+      });
     }
   };
 
@@ -244,6 +300,7 @@ export function CopilotPanel() {
         updateActionTurn(action.id, {
           actionState: 'completed',
           actionLink: payload.data.navigateTo,
+          actionUndoable: payload.data.undoable,
         });
         window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
       } catch (error) {
@@ -722,6 +779,8 @@ export function CopilotPanel() {
                         <CalendarPlus className="h-4 w-4" />
                       ) : turn.action.type === 'create_task' ? (
                         <ListTodo className="h-4 w-4" />
+                      ) : isUpdateCommandType(turn.action.type) ? (
+                        <PencilLine className="h-4 w-4" />
                       ) : (
                         <Share2 className="h-4 w-4" />
                       )}
@@ -744,6 +803,14 @@ export function CopilotPanel() {
                             {field.label}
                           </dt>
                           <dd className="min-w-0 break-words text-slate-200">
+                            {field.previous !== undefined && (
+                              <>
+                                <span className="text-slate-500 line-through">
+                                  {field.previous}
+                                </span>
+                                <ArrowRight className="mx-1 inline h-3 w-3 text-slate-500" />
+                              </>
+                            )}
                             {field.value}
                           </dd>
                         </div>
@@ -756,9 +823,9 @@ export function CopilotPanel() {
                     <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-emerald-400">
                       <span className="flex items-center gap-1.5">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                        {turn.action.type === 'create_event'
-                          ? 'Saved to the calendar.'
-                          : 'To-do added.'}
+                        {turn.undoState === 'done'
+                          ? commandCardCopy(turn.action.type).undone
+                          : commandCardCopy(turn.action.type).saved}
                       </span>
                       {turn.actionLink && (
                         <Link
@@ -766,9 +833,30 @@ export function CopilotPanel() {
                           onClick={closePanel}
                           className="text-primary flex items-center gap-1 font-bold"
                         >
-                          Open Calendar
+                          {commandCardCopy(turn.action.type).open}
                           <ArrowRight className="h-3 w-3" />
                         </Link>
+                      )}
+                      {turn.actionUndoable && turn.undoState !== 'done' && (
+                        <button
+                          type="button"
+                          disabled={turn.undoState === 'running'}
+                          onClick={() => void undoAction(turn.action!.id)}
+                          className="flex items-center gap-1 font-bold text-slate-300 disabled:opacity-50"
+                        >
+                          {turn.undoState === 'running' ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Undo2 className="h-3 w-3" />
+                          )}
+                          Undo
+                        </button>
+                      )}
+                      {turn.undoState === 'failed' && (
+                        <span className="flex w-full items-start gap-1.5 text-rose-400">
+                          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          {turn.undoError || 'Could not undo this.'}
+                        </span>
                       )}
                     </p>
                   ) : turn.actionState === 'completed' ? (

@@ -1,7 +1,9 @@
 import {
   isCommandType,
+  isUpdateCommandType,
   type CopilotCommandField,
   type CopilotCommandType,
+  type CopilotUpdateCommandType,
 } from './commands';
 import type { EntityReference } from './entities';
 
@@ -69,10 +71,27 @@ export interface CopilotCommandExecutionResult {
   actionId: string;
   type: CopilotCommandType;
   entityId: string;
-  status: 'created';
+  status: 'created' | 'updated';
   outcome: 'applied';
   replayed: boolean;
   executedAt: string;
+  navigateTo: string;
+  undoable: boolean;
+}
+
+export interface CopilotCommandUndoRequest {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  platform: CopilotActionPlatform;
+}
+
+export interface CopilotCommandUndoResult {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  entityId: string;
+  status: 'undone';
+  replayed: boolean;
+  undoneAt: string;
   navigateTo: string;
 }
 
@@ -301,4 +320,24 @@ export function readCopilotCommandDecisionRequest(
     platform: body.platform,
     decision: body.decision,
   };
+}
+
+export function readCopilotCommandUndoRequest(
+  raw: unknown
+): CopilotCommandUndoRequest | { error: string } {
+  const body = (raw ?? {}) as {
+    actionId?: unknown;
+    type?: unknown;
+    platform?: unknown;
+  };
+  if (!isUpdateCommandType(body.type)) {
+    return { error: 'Only a record update can be undone' };
+  }
+  if (!isUuid(body.actionId)) {
+    return { error: 'actionId must be a valid UUID' };
+  }
+  if (body.platform !== 'web' && body.platform !== 'mobile') {
+    return { error: 'platform must be web or mobile' };
+  }
+  return { actionId: body.actionId, type: body.type, platform: body.platform };
 }
