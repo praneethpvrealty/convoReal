@@ -106,7 +106,10 @@ import {
   partitionMatchesByFeedback,
 } from '@/lib/match-feedback';
 import { PropertyEnquiriesTab } from '@/components/inventory/property-enquiries-tab';
-import { planMediaCopy } from '@/lib/inventory/plan-media-copy';
+import {
+  planMediaCopy,
+  publicLandDocumentTypes,
+} from '@/lib/inventory/plan-media-copy';
 import { ShareDocumentsDialog } from '@/components/inventory/share-documents-dialog';
 import { PropertyRequestsPanels } from '@/components/inventory/property-requests-panels';
 import { propertyFormSections } from '@/lib/inventory/property-form-sections';
@@ -2343,6 +2346,23 @@ export function PropertyForm({
                       <h4 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
                         {planMediaCopy(isLand).heading}
                       </h4>
+                      {isLand &&
+                        publicLandDocumentTypes(floorPlans).length > 0 && (
+                          <div
+                            className="flex flex-wrap gap-1.5"
+                            data-testid="land-document-type-chips"
+                          >
+                            {publicLandDocumentTypes(floorPlans).map((type) => (
+                              <span
+                                key={type}
+                                className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                              >
+                                <CheckCircle2 className="size-3" />
+                                {type}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
                         {floorPlans
                           .filter((fp) => fp.image)

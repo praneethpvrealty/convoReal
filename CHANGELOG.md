@@ -23,6 +23,14 @@ than a written entry. Newest first.
   @Suresh budget to 2 crore" or "add BTM to @Suresh areas" now works in the
   Helper and in a WhatsApp correction, with the before and after shown and
   Undo available as for other fields.
+- **Show only listings with rental income.** Inventory has a "Rental income"
+  filter on web and "Rental income only" in the mobile Filters sheet. It
+  lists every listing with a monthly rental income or an ROI recorded, and
+  works together with search and the other filters.
+- **Land document types on the property page.** In the mobile app and the web
+  listing view, a land listing's Land Documents section now starts with chips
+  for the papers on file (E-Khata, Sale Deed, ...), the same list buyers see on
+  the showcase.
 - **Tell the Helper to change a listing or contact.** Say or type "Change
   PROP-1018 price to 1.75 crore and mark it east facing", or pick a contact
   with @ and say "set as a Buyer". The Helper shows each field before and after;

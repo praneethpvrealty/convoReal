@@ -43,7 +43,7 @@ import { propertyMapPin } from '@/lib/map-links';
 import { nativeMapsAvailable } from '@/lib/maps-support';
 import { openInMaps } from '@/lib/open-maps';
 import { isPlanPdf, plansWithImages } from '@/lib/floor-plans';
-import { planMediaCopy } from '@/lib/plan-media-copy';
+import { planMediaCopy, publicLandDocumentTypes } from '@/lib/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { emptyPhotoLabel, internalPhotoSources } from '@/lib/photo-sources';
 import { usePhotoSources } from '@/lib/use-photo-source';
@@ -688,6 +688,41 @@ export default function PropertyDetailScreen() {
 
           {plansWithImages(property.floor_plans).length ? (
             <Section title={planMediaCopy(isLand).heading}>
+              {isLand &&
+              publicLandDocumentTypes(property.floor_plans).length ? (
+                <View
+                  style={styles.docTypeRow}
+                  accessibilityLabel={`Land documents: ${publicLandDocumentTypes(property.floor_plans).join(', ')}`}
+                >
+                  {publicLandDocumentTypes(property.floor_plans).map((type) => (
+                    <View
+                      key={type}
+                      style={[
+                        styles.docTypeChip,
+                        {
+                          backgroundColor: colors.primarySoft,
+                          borderColor: colors.primary,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontFamily: f.bold,
+                          color: colors.primary,
+                        }}
+                      >
+                        {type}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -2715,6 +2750,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
+  },
+  docTypeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  docTypeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
   notesCard: {
     borderRadius: radius.md,

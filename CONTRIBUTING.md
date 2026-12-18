@@ -66,8 +66,10 @@ logs will get to a fix fastest.
   the delta touches a sensitive path. Open a PR as a draft and mark it ready
   once CI is green, so the first review sees the code that will merge. A
   finding of any severity is fixed, or answered on its thread with the reason
-  it does not apply, and the thread resolved, before merging. Codex no longer
-  reviews this repository; do not comment `@codex review`.
+  it does not apply, and the thread resolved, before merging. Codex also
+  reviews a PR when it opens for review or leaves draft, as a second reader
+  rather than a gate: trace, fix or answer its findings and resolve them before
+  merging, and do not comment `@codex review` after every push.
   See `AGENTS.md` → Batched production releases.
 - Vercel previews are disabled. Only `main` automatically deploys; do not manually
   deploy feature or release branches. The mobile EAS channel named `preview` is separate.
