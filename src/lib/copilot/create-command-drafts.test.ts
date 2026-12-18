@@ -69,6 +69,25 @@ describe('create command drafts', () => {
     expect(ready.kind).toBe('ready');
   });
 
+  it('[CPL-016] saves the parsed notes with the requirement in the one note the form keeps', () => {
+    const draft = contactCreateDraft(
+      {
+        name: 'Priya',
+        phone: '98450 12345',
+        requirements: 'Wants a 2 BHK in Bellandur',
+        notes: 'From Magicbricks',
+      } as ParsedContactDraft,
+      'Add lead Priya 98450 12345 from Magicbricks',
+      '91'
+    );
+    expect(draft.kind).toBe('ready');
+    if (draft.kind !== 'ready') return;
+    expect(draft.payload.body.note_text).toBe(
+      'Wants a 2 BHK in Bellandur\nFrom Magicbricks'
+    );
+    expect(draft.payload.body).not.toHaveProperty('notes');
+  });
+
   it('[CPL-016] drops anything outside the form fields when a stored card is read back', () => {
     expect(
       readCreateCommandPayload({

@@ -212,6 +212,8 @@ describe('recognizeCommand for adding records (CPL-016)', () => {
     'Add a site visit with Ramesh tomorrow at 5 pm',
     'add a note to the HSR flat',
     'what is a lead',
+    'Add reminder to call Ramesh 98450 12345',
+    'Add task call Suresh 98450 12345',
   ])('[CPL-016] does not read "%s" as an add', (message) => {
     expect(recognizeCommand(message)).not.toBe('create');
   });
@@ -224,5 +226,32 @@ describe('recognizeCommand for adding records (CPL-016)', () => {
     expect(
       createRecordEntity('Add a 3 BHK flat in HSR Layout for 1.2 crore')
     ).toBe('property');
+    expect(
+      createRecordEntity('Add a 3 BHK flat in HSR, owner Ramesh 98450 12345')
+    ).toBe('property');
+    expect(createRecordEntity('Add a plot, seller wants 65 lakh')).toBe(
+      'property'
+    );
+    expect(createRecordEntity('Add a flat number 402 in Prestige')).toBe(
+      'property'
+    );
+  });
+});
+
+describe('recognizeCommand for contact areas [CPL-015]', () => {
+  it.each([
+    "Add BTM Layout to Suresh's areas",
+    'add BTM to @Suresh areas',
+    "Remove HSR from Suresh's areas",
+    "Set Suresh's areas to BTM and HSR",
+  ])('[CPL-015] reads "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBe('update');
+  });
+
+  it.each([
+    'Add the HSR flat photos to the album',
+    'Add Ramesh to the WhatsApp group',
+  ])('[CPL-015] does not read "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBeNull();
   });
 });

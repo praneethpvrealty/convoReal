@@ -60,6 +60,9 @@ const FIELD_LABELS: Record<string, string> = {
   email: 'Email',
   classification: 'Classification',
   notes: 'Notes',
+  min_budget: 'Budget from',
+  max_budget: 'Budget up to',
+  areas_of_interest: 'Areas wanted',
 };
 
 const MONEY_FIELDS = new Set([
@@ -67,12 +70,14 @@ const MONEY_FIELDS = new Set([
   'rental_income',
   'maintenance',
   'advance',
+  'min_budget',
+  'max_budget',
 ]);
 
 const MAX_VALUE_CHARS = 120;
 
 const DERIVED_FIELDS: Record<EditableEntity, readonly string[]> = {
-  contact: [],
+  contact: ['no_budget', 'pref_areas', 'pref_budget_min', 'pref_budget_max'],
   property: ['roi', 'rent_per_month'],
 };
 
@@ -146,6 +151,13 @@ export function formatRecordValue(
     if (rows.length === 0) return 'None';
     if (precise) return rows.map(describeTenancy).join('; ');
     return `${rows.length} lease${rows.length === 1 ? '' : 's'}`;
+  }
+  if (Array.isArray(value)) {
+    const items = value.filter(
+      (item): item is string => typeof item === 'string' && !!item.trim()
+    );
+    if (items.length === 0) return 'None';
+    return precise ? items.join(', ') : clip(items.join(', '));
   }
   const number = typeof value === 'number' ? value : Number(value);
   if (MONEY_FIELDS.has(field) && Number.isFinite(number)) {

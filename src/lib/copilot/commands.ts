@@ -1,5 +1,5 @@
 import type { EntityReference } from './entities';
-import { namesNaturalChange } from './record-reference';
+import { AREA_EDIT, namesNaturalChange } from './record-reference';
 
 export type CopilotCommandKind = 'schedule' | 'update' | 'create';
 export type CopilotUpdateCommandType = 'update_property' | 'update_contact';
@@ -155,17 +155,19 @@ export function recognizeCommand(
 }
 
 const CREATE_LEAD =
-  /^(?:add|create|save|register|enter|new)\s+(?:(?:a|an|this|my|one|the)\s+)?(?:new\s+)?(?:(?:\d\s*bhk|residential|commercial|industrial|agricultural|independent|corner)\s+)*(?:listing|property|flat|apartment|villa|plot|site(?!\s*visit)|land|house|office|shop|showroom|building|warehouse|penthouse|farm\s*house|contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)\b/i;
+  /^(?:add|create|save|register|enter|new)\s+(?:(?:a|an|this|my|one|the)\s+)?(?:new\s+)?(?:(?:\d\s*bhk|residential|commercial|industrial|agricultural|independent|corner)\s+)*(listing|property|flat|apartment|villa|plot|site(?!\s*visit)|land|house|office|shop|showroom|building|warehouse|penthouse|farm\s*house|contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)\b/i;
+
+const CONTACT_NOUN =
+  /^(?:contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)$/i;
 
 const CREATE_CONTACT_PHONE =
-  /^(?:add|save|create)\s+(?!(?:a|an|the|this)\s)[\p{L}.' ]{2,60}?[\s,:-]+\+?\d[\d\s-]{8,15}\d\b/iu;
+  /^(?:add|save|create)\s+(?!(?:a|an|the|this|my)\s)(?!(?:reminder|remind|note|task|to-?do|call|meeting|visit|follow[\s-]?up|event|appointment)\b)[\p{L}.' ]{2,60}?[\s,:-]+\+?\d[\d\s-]{8,15}\d\b/iu;
 
 export function createRecordEntity(message: string): 'property' | 'contact' {
-  return /\b(?:contact|lead|client|customer|buyer|seller|owner|landlord|tenant|number)\b/i.test(
-    message.slice(0, 40)
-  ) || CREATE_CONTACT_PHONE.test(message.replace(POLITE_PREFIX, ''))
-    ? 'contact'
-    : 'property';
+  const core = message.trim().replace(POLITE_PREFIX, '');
+  const noun = CREATE_LEAD.exec(core)?.[1];
+  if (noun) return CONTACT_NOUN.test(noun) ? 'contact' : 'property';
+  return CREATE_CONTACT_PHONE.test(core) ? 'contact' : 'property';
 }
 
 function recognizeCreate(message: string): boolean {
@@ -204,7 +206,11 @@ function recognizeUpdate(
   const named =
     namesRecordExplicitly(core, entities) || namesNaturalChange(core);
   if (!named) return null;
-  return UPDATE_VERB.test(core) || UPDATE_PHRASE.test(core) ? 'update' : null;
+  return UPDATE_VERB.test(core) ||
+    UPDATE_PHRASE.test(core) ||
+    AREA_EDIT.test(core)
+    ? 'update'
+    : null;
 }
 
 function recognizeSchedule(message: string): CopilotCommandKind | null {

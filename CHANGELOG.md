@@ -26,6 +26,10 @@ than a written entry. Newest first.
   the same checks as the Add forms; listings are saved unpublished. If
   something required is missing, or the number is already saved, it tells you
   and the command is not counted.
+- **Change a buyer's budget and areas by voice or on WhatsApp.** "Set
+  @Suresh budget to 2 crore" or "add BTM to @Suresh areas" now works in the
+  Helper and in a WhatsApp correction, with the before and after shown and
+  Undo available as for other fields.
 - **Name a listing the way you say it.** The Helper no longer needs a
   PROP code: "BTM property is now sold", "Change the Bilekahalli property price
   to 85 lakh" or "Mark Ramesh as buyer" finds the listing by its locality,

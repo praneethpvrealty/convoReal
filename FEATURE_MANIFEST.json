@@ -7193,6 +7193,32 @@
           ]
         },
         {
+          "id": "CPL-015",
+          "rule": "A contact's budget (min_budget, max_budget) and areas wanted (areas_of_interest) can be changed by a Helper update and by a WhatsApp correction, through the same whitelist as its other fields. Amounts are written as rupee numbers, a single figure sets only the maximum, areas are kept as a de-duplicated list where adding or removing one area keeps the rest, a range whose minimum is above its maximum is dropped rather than written, and setting a budget clears the contact's no-budget flag, which Undo restores along with the budget.",
+          "tests": [
+            {
+              "file": "src/lib/ai/record-edit.test.ts",
+              "case": "[CPL-015]"
+            },
+            {
+              "file": "src/lib/copilot/record-command-drafts.test.ts",
+              "case": "[CPL-015]"
+            },
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-015]"
+            },
+            {
+              "file": "src/lib/copilot/record-reference.test.ts",
+              "case": "[CPL-015]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/record-edit.ts",
+            "src/lib/copilot/record-command-drafts.ts"
+          ]
+        },
+        {
           "id": "CPL-014",
           "rule": "A Helper update can name its listing the way people speak (a locality, project, tag or title word, with residential/commercial/type/BHK/for rent qualifiers, tolerating small spelling slips such as Bilekelahalli for Bilekahalli) or its contact by spoken name, with no PROP code and no # or @ pick. The match reads only the member's own account through their own access, a listing tag works as its nickname, and only one clear best match becomes the card; when several match equally the Helper offers up to five as choices on web and mobile (never phone numbers) with no model call and no charge, and a tapped choice resends the same instruction with that record picked. A message that names neither a record nor a field or new state is never treated as an update, and one that names a field but no record the Helper can find goes back to the normal answer unless it names a listing or contact, which gets guidance instead.",
           "tests": [

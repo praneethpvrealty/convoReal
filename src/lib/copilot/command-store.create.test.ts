@@ -304,6 +304,28 @@ describe('Helper add-record commands (CPL-016)', () => {
     expect(metered()).toBe(0);
   });
 
+  it('[CPL-016] refunds the command when the duplicate-number check fails', async () => {
+    findContactByPhone.mockRejectedValue(new Error('rpc down'));
+    const outcome = await propose('Add contact Ramesh 98450 12345');
+    expect(outcome.actions).toEqual([]);
+    expect(outcome.reply).toContain('could not check that number');
+    expect(metered()).toBe(0);
+  });
+
+  it('[CPL-016] leaves the card confirmable when the save throws', async () => {
+    const outcome = await propose('Add a 3 BHK flat in HSR for 1.2 crore');
+    const id = outcome.actions[0].id;
+    createProperty.mockRejectedValueOnce(new Error('lookup failed'));
+    await expect(confirm(id, 'create_property')).rejects.toThrow(
+      'lookup failed'
+    );
+    expect(tables.copilot_commands.find((row) => row.id === id)?.status).toBe(
+      'proposed'
+    );
+    await confirm(id, 'create_property');
+    expect(tables.properties).toHaveLength(1);
+  });
+
   it('[CPL-016] passes the save error back and lets the card be confirmed again', async () => {
     const outcome = await propose('Add a 3 BHK flat in HSR for 1.2 crore');
     const id = outcome.actions[0].id;

@@ -423,7 +423,7 @@ async function runUpdateCommand(
     return {
       reply:
         target.entity === 'contact'
-          ? 'I could not find a change to make. I can change a contact\'s name, email, classification and notes, for example "Set @Suresh as a Buyer". This did not use a command.'
+          ? 'I could not find a change to make. I can change a contact\'s name, email, classification, notes, budget and areas wanted, for example "Set @Suresh as a Buyer" or "Suresh\'s budget is now 2 crore". This did not use a command.'
           : 'I could not find a change to make. Say the field and the new value, for example "Change #PROP-1018 price to 1.75 crore". This did not use a command.',
       actions: [],
       meter: refunded,
@@ -525,11 +525,25 @@ async function runCreateCommand(
 
   const payload: CreateCommandPayload = draft.payload;
   if (payload.entity === 'contact' && typeof payload.body.phone === 'string') {
-    const owner = await findContactByPhone(
-      ctx.supabase,
-      ctx.accountId,
-      payload.body.phone
-    );
+    let owner;
+    try {
+      owner = await findContactByPhone(
+        ctx.supabase,
+        ctx.accountId,
+        payload.body.phone
+      );
+    } catch (lookupError) {
+      console.error(
+        '[copilot/commands] duplicate lookup failed:',
+        lookupError instanceof Error ? lookupError.message : lookupError
+      );
+      await releaseReservation(reservationId, ctx.accountId);
+      return {
+        reply:
+          'I could not check that number just now. Please try again, or add it from Contacts.',
+        actions: [],
+      };
+    }
     if (owner) {
       await releaseReservation(reservationId, ctx.accountId);
       return {
@@ -825,10 +839,16 @@ async function confirmCreateCommand(
   }
 
   if (!existing) {
-    const response =
-      payload.entity === 'contact'
-        ? await createContact(ctx, payload.body, { id: entityId })
-        : await createProperty(ctx, payload.body, { id: entityId });
+    let response: Response;
+    try {
+      response =
+        payload.entity === 'contact'
+          ? await createContact(ctx, payload.body, { id: entityId })
+          : await createProperty(ctx, payload.body, { id: entityId });
+    } catch (saveError) {
+      await release();
+      throw saveError;
+    }
     if (!response.ok) {
       await release();
       const body = (await response.json().catch(() => null)) as {

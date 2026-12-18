@@ -46,7 +46,7 @@ const LISTING_KEYS = [
 
 const LISTING_ARRAY_KEYS = ['features', 'nearby_highlights'] as const;
 
-const CONTACT_KEYS = ['name', 'name_tag', 'email', 'company', 'notes'] as const;
+const CONTACT_KEYS = ['name', 'name_tag', 'email', 'company'] as const;
 
 const MAX_TEXT = 2000;
 
@@ -142,10 +142,10 @@ export function contactCreateDraft(
   }
   if (phone) body.phone = phone;
   body.classification = normalizeClassification(parsed.classification);
-  const requirements = clean(parsed.requirements);
-  if (requirements) {
-    body.note_text = requirements;
-  }
+  const note = [clean(parsed.requirements), clean(parsed.notes)]
+    .filter((part): part is string => typeof part === 'string')
+    .join('\n');
+  if (note) body.note_text = note.slice(0, MAX_TEXT);
   body.source = 'Helper';
   return { kind: 'ready', payload: { entity: 'contact', body, transcript } };
 }
@@ -179,8 +179,7 @@ export function createCommandFields(
       ['Email', text('email')],
       ['Classification', text('classification')],
       ['Company', text('company')],
-      ['Notes', text('notes')],
-      ['Requirement', text('note_text')],
+      ['Note', text('note_text')],
     ]);
   }
   const rent = b.listing_type === 'Rent';
