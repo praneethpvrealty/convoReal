@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Rental income filter on the public showcase.** Visitors can now tap
+  "Rental income" in the showcase filter bar, or on the Deal Floor design, to
+  see only pre-leased and tenanted listings and those with a rental income or
+  ROI. It uses the same rule as Inventory, rent roll included, but only a
+  yes/no reaches the browser: tenant names and floor rents stay private. The
+  toggle appears only when at least one published listing earns rent. The
+  public catalog API takes `rental_income_only=true`.
 - **See how the Helper's commands are used.** Admin → Demand now shows Helper
   commands for the last 30 days: instructions, cards, confirmed, cancelled and
   undone, how many were spoken or came from mobile, a breakdown by command,

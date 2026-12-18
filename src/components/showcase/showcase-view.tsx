@@ -21,6 +21,8 @@ import {
   filterPropertiesBySearch,
   selectPinnedProperties,
 } from '@/lib/inventory/search-filter';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
+import { RENTAL_INCOME_LABEL } from '@/lib/inventory/list-scope';
 import {
   Search,
   MapPin,
@@ -51,6 +53,7 @@ import {
   FolderInput,
   UserPlus,
   AlertTriangle,
+  IndianRupee,
 } from 'lucide-react';
 import type {
   Property,
@@ -395,6 +398,7 @@ export function ShowcaseView({
   const [selectedType, setSelectedType] = useState('All');
   const [maxBudget, setMaxBudget] = useState<number | null>(null);
   const [recentOnly, setRecentOnly] = useState(false);
+  const [rentalIncomeOnly, setRentalIncomeOnly] = useState(false);
   const [nearOpen, setNearOpen] = useState(false);
   const [deckMode, setDeckMode] = useState(false);
   const [shortlistOpenRequest, setShortlistOpenRequest] = useState(0);
@@ -1308,6 +1312,10 @@ export function ShowcaseView({
       result = result.filter((p) => listedThisWeek(p));
     }
 
+    if (rentalIncomeOnly) {
+      result = result.filter(propertyEarnsRent);
+    }
+
     // Filter by listing type
     if (selectedListingType !== 'All') {
       result = result.filter(
@@ -1366,6 +1374,7 @@ export function ShowcaseView({
     selectedType,
     maxBudget,
     recentOnly,
+    rentalIncomeOnly,
     selectedListingType,
     minBeds,
     searchQuery,
@@ -1394,6 +1403,9 @@ export function ShowcaseView({
     () => (dealFloor ? newThisWeekPreviews(properties) : []),
     [dealFloor, properties]
   );
+  const showRentalIncomeFilter =
+    rentalIncomeOnly ||
+    (pinnedIds.length === 0 && properties.some(propertyEarnsRent));
   const dealFloorChips: DealFloorChip[] = [];
   if (dealFloor) {
     const term = searchQuery.trim();
@@ -1421,6 +1433,13 @@ export function ShowcaseView({
           ),
       });
     });
+    if (rentalIncomeOnly) {
+      dealFloorChips.push({
+        key: 'rental-income',
+        label: RENTAL_INCOME_LABEL,
+        onRemove: () => setRentalIncomeOnly(false),
+      });
+    }
     if (recentOnly) {
       dealFloorChips.push({
         key: 'recent',
@@ -2756,6 +2775,22 @@ export function ShowcaseView({
                   {type}
                 </button>
               ))}
+              {showRentalIncomeFilter && (
+                <button
+                  type="button"
+                  aria-pressed={rentalIncomeOnly}
+                  onClick={() => setRentalIncomeOnly((on) => !on)}
+                  title="Pre-leased or tenanted listings, and listings with a rental income or ROI"
+                  className={`ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-all ${
+                    rentalIncomeOnly
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
+                      : 'border-slate-900 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <IndianRupee className="size-3.5" aria-hidden="true" />
+                  {RENTAL_INCOME_LABEL}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -2835,6 +2870,9 @@ export function ShowcaseView({
             }
             minBeds={minBeds}
             onMinBedsChange={setMinBeds}
+            showRentalIncome={showRentalIncomeFilter}
+            rentalIncomeOnly={rentalIncomeOnly}
+            onRentalIncomeChange={setRentalIncomeOnly}
             sortBy={sortBy}
             onSortChange={setSortBy}
             nearbyActive={!!nearbySearch}
@@ -2853,6 +2891,7 @@ export function ShowcaseView({
               setNearbySearch(null);
               setSelectedLocations((current) => current.slice(0, 1));
               setRecentOnly(false);
+              setRentalIncomeOnly(false);
             }}
           />
         )}
