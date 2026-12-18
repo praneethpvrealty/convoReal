@@ -138,4 +138,27 @@ describe('record command cards', () => {
     expect(row.value).toContain('Ravi Traders');
     expect(row.previous).toContain('Old Tenant');
   });
+
+  it('[CPL-013] marks a change no display form can tell apart instead of hiding it', () => {
+    const lease = (lease_end: string) => [
+      {
+        floor: 'First floor',
+        tenant_name: 'Ravi Traders',
+        monthly_rent: 45000,
+        lease_end,
+      },
+    ];
+    const [dates] = buildRecordCommandFields(
+      { floor_tenancies: lease('2027-03-31') },
+      { floor_tenancies: lease('2026-03-31') }
+    );
+    expect(dates.value).toContain('2027-03-31');
+    expect(dates.previous).toContain('2026-03-31');
+    const [spacing] = buildRecordCommandFields(
+      { notes: 'Wants  east facing' },
+      { notes: 'Wants east facing' }
+    );
+    expect(spacing.label).toBe('Notes');
+    expect(spacing.value).not.toBe(spacing.previous);
+  });
 });

@@ -4,7 +4,10 @@ import {
   type EditableEntity,
 } from '@/lib/ai/record-edit';
 import { formatInrCompact, formatInrPlain } from '@/lib/format/currency';
-import { sanitizeFloorTenancies } from '@/lib/inventory/floor-tenancies';
+import {
+  sanitizeFloorTenancies,
+  type FloorTenancy,
+} from '@/lib/inventory/floor-tenancies';
 import type { CopilotActionProposal } from './actions';
 import type { CopilotCommandField, CopilotUpdateCommandType } from './commands';
 import type { EntityReference } from './entities';
@@ -141,7 +144,7 @@ export function formatRecordValue(
   if (field === 'floor_tenancies') {
     const rows = sanitizeFloorTenancies(value);
     if (rows.length === 0) return 'None';
-    if (precise) return rows.map(formatTenancy).join('; ');
+    if (precise) return rows.map(describeTenancy).join('; ');
     return `${rows.length} lease${rows.length === 1 ? '' : 's'}`;
   }
   const number = typeof value === 'number' ? value : Number(value);
@@ -156,9 +159,20 @@ export function formatRecordValue(
   if (field === 'area_sqft' && Number.isFinite(number)) {
     return `${number.toLocaleString('en-IN')} sq ft`;
   }
-  return precise
-    ? String(value).replace(/\s+/g, ' ').trim()
-    : clip(String(value));
+  return precise ? String(value) : clip(String(value));
+}
+
+function describeTenancy(row: FloorTenancy): string {
+  return [
+    formatTenancy(row),
+    row.area_sqft !== null
+      ? `${row.area_sqft.toLocaleString('en-IN')} sq ft`
+      : null,
+    row.lease_start ? `from ${row.lease_start}` : null,
+    row.lease_end ? `to ${row.lease_end}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function sameValue(a: unknown, b: unknown): boolean {
@@ -174,15 +188,15 @@ export function buildRecordCommandFields(
       (field) => FIELD_LABELS[field] && !sameValue(write[field], before[field])
     )
     .map((field) => {
+      const label = FIELD_LABELS[field];
       const value = formatRecordValue(field, write[field]);
       const previous = formatRecordValue(field, before[field]);
-      return value === previous
-        ? {
-            label: FIELD_LABELS[field],
-            value: formatRecordValue(field, write[field], true),
-            previous: formatRecordValue(field, before[field], true),
-          }
-        : { label: FIELD_LABELS[field], value, previous };
+      if (value !== previous) return { label, value, previous };
+      const exact = formatRecordValue(field, write[field], true);
+      const exactPrevious = formatRecordValue(field, before[field], true);
+      return exact !== exactPrevious
+        ? { label, value: exact, previous: exactPrevious }
+        : { label, value: `${exact} (edited)`, previous: exactPrevious };
     });
 }
 
