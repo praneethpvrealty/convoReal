@@ -238,7 +238,14 @@ function cleanProbe(raw: string): string | null {
   if (
     !words.length ||
     words.every((word) => NOT_A_NAME.test(word)) ||
-    words.every((word) => PORTAL_WORD.test(word))
+    (words.some((word) => PORTAL_WORD.test(word)) &&
+      words.every(
+        (word) =>
+          PORTAL_WORD.test(word) ||
+          NOT_A_NAME.test(word) ||
+          LEADING_DETERMINER.test(word) ||
+          /^(?:or|and|&|\/|real\s*estate|property|properties)$/i.test(word)
+      ))
   ) {
     return null;
   }
@@ -395,7 +402,7 @@ export function parsePropertyInterestQuestion(
     !namesBuyerNeed(plain) &&
     !QUOTED_TITLE.test(text) &&
     !NAMED_TITLE.test(text) &&
-    !DESCRIBED_PROPERTY.test(text) &&
+    !DESCRIBED_PROPERTY.test(text.replace(/\bweb\s+site\b/gi, 'website')) &&
     !readBareProbe(plain)
   ) {
     return portalListingQuery(plain, now) ?? portalQuery(text, now);

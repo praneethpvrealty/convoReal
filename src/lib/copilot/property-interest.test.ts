@@ -705,6 +705,9 @@ describe('listing names and portal activity in plain words', () => {
   it.each([
     'Any activity from leads on our website today?',
     'Who visited on our showcase today',
+    'Any activity from leads on aryavartharealty.com or real.com today?',
+    'Any activity from leads on our web site today?',
+    'Any activity from leads on the property portal today?',
   ])('[CPL-004] reads "%s" as portal activity', (message) => {
     expect(parsePropertyInterestQuestion(message, [], NOW)).toMatchObject({
       portal: true,
