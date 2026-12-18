@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { PAST_ENQUIRY_STAGE_KINDS } from '@/components/journey/shared';
+import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
 import { writeJourneyEvent } from './events';
 
 export const REJECTED_FROM_WHATSAPP_REASON =
@@ -15,6 +16,26 @@ type Stage = { stage_kind: string | null };
  * and is left for the agent.
  */
 export async function dropRejectedJourneyBranches(
+  db: SupabaseClient,
+  input: {
+    accountId: string;
+    contactId: string;
+    propertyIds: string[];
+    reason?: string;
+  }
+): Promise<string[]> {
+  try {
+    return await dropBranches(db, input);
+  } catch (err) {
+    console.error(
+      '[journey/rejection-drop] failed:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return [];
+  }
+}
+
+async function dropBranches(
   db: SupabaseClient,
   {
     accountId,
@@ -87,6 +108,43 @@ export async function dropRejectedJourneyBranches(
     if (!event.ok) {
       console.error('[journey/rejection-drop] event failed:', event.error);
     }
+    await releaseDealListings(db, accountId, row.id);
   }
   return droppedIds;
+}
+
+async function releaseDealListings(
+  db: SupabaseClient,
+  accountId: string,
+  itemId: string
+): Promise<void> {
+  const { data, error } = await db
+    .from('deals')
+    .select('property_id')
+    .eq('account_id', accountId)
+    .eq('source_journey_item_id', itemId)
+    .not('property_id', 'is', null);
+  if (error) {
+    console.error(
+      '[journey/rejection-drop] Deals of a dropped branch could not be read; its listing was not re-synced:',
+      itemId,
+      error.message
+    );
+    return;
+  }
+  const propertyIds = new Set(
+    ((data ?? []) as { property_id: string | null }[])
+      .map((deal) => deal.property_id)
+      .filter((id): id is string => !!id)
+  );
+  for (const propertyId of propertyIds) {
+    if (
+      !(await setListingStatusFromDeal(db, accountId, propertyId, 'Available'))
+    ) {
+      console.warn(
+        '[journey/rejection-drop] Listing not re-synced after a WhatsApp rejection:',
+        propertyId
+      );
+    }
+  }
 }

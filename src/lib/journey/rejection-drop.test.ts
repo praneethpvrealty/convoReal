@@ -9,6 +9,12 @@ const events = vi.hoisted(() => ({
     error: null,
   })),
 }));
+const listing = vi.hoisted(() => ({
+  sync: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
+}));
+vi.mock('@/lib/inventory/listing-status-sync', () => ({
+  setListingStatusFromDeal: (...args: unknown[]) => listing.sync(...args),
+}));
 vi.mock('./events', () => ({
   writeJourneyEvent: (...args: unknown[]) => events.write(...args),
 }));
@@ -24,11 +30,25 @@ type Row = {
   stage: { stage_kind: string | null } | null;
 };
 
-function fakeDb(rows: Row[], updateError: { message: string } | null = null) {
+function fakeDb(
+  rows: Row[],
+  updateError: { message: string } | null = null,
+  deals: Array<{ property_id: string | null }> = []
+) {
   const filters: Array<[string, unknown]> = [];
   const updates: Array<{ id: unknown; patch: Record<string, unknown> }> = [];
   const db = {
     from: (table: string) => {
+      if (table === 'deals') {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          not: () => q,
+          then: (resolve: (v: unknown) => void) =>
+            resolve({ data: deals, error: null }),
+        };
+        return q;
+      }
       expect(table).toBe('journey_items');
       return {
         select: () => {
@@ -134,5 +154,36 @@ describe('dropRejectedJourneyBranches', () => {
         propertyIds: [],
       })
     ).toEqual([]);
+  });
+
+  it('[JRN-029] re-syncs the listing of a deal the dropped branch held', async () => {
+    listing.sync.mockClear();
+    const { db } = fakeDb(
+      [{ id: 'ji-1', stage_id: 'st-1', stage: { stage_kind: 'active' } }],
+      null,
+      [{ property_id: 'p-1' }, { property_id: 'p-1' }]
+    );
+    await dropRejectedJourneyBranches(db, {
+      accountId: 'acc-1',
+      contactId: 'c-1',
+      propertyIds: ['p-1'],
+    });
+    expect(listing.sync).toHaveBeenCalledTimes(1);
+    expect(listing.sync).toHaveBeenCalledWith(db, 'acc-1', 'p-1', 'Available');
+  });
+
+  it('[JRN-029] never throws, so the reply to the lead still goes out', async () => {
+    const db = {
+      from: () => {
+        throw new Error('db down');
+      },
+    } as unknown as SupabaseClient;
+    await expect(
+      dropRejectedJourneyBranches(db, {
+        accountId: 'acc-1',
+        contactId: 'c-1',
+        propertyIds: ['p-1'],
+      })
+    ).resolves.toEqual([]);
   });
 });

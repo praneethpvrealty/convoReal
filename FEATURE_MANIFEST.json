@@ -4921,10 +4921,18 @@
         },
         {
           "id": "JRN-029",
-          "rule": "A lead who turns a listing down on WhatsApp (the Not interested button or a typed rejection that goes to the factor prompt, including one that also asks for a call, and None of these fit / Not for me on a bot listing card) drops the contact\u00d7property journey branch once the rejection is on file: an active branch is set dropped with the reason \"Lead said not interested on WhatsApp\" and a dropped event, so its linked deal follows as lost through the journey\u2013deal sync (JRN-011); a branch at a closing or won stage is a transaction in flight and is left as it is; a failed listing_feedback write leaves the branch untouched, and a failed drop never blocks the reply to the lead.",
+          "rule": "A lead who turns a listing down on WhatsApp (the Not interested button or a typed rejection that goes to the factor prompt, including one that also asks for a call, and None of these fit / Not for me on a bot listing card) drops the contact\u00d7property journey branch once the rejection is on file: an active branch is set dropped with the reason \"Lead said not interested on WhatsApp\" and a dropped event, so its linked deal follows as lost through the journey\u2013deal sync (JRN-011) and the listing that deal held is re-synced as closePropertyEnquiry does; a branch at a closing or won stage is a transaction in flight and is left as it is; a failed listing_feedback write leaves the branch untouched, and a failed drop never blocks the reply to the lead.",
           "tests": [
             {
               "file": "src/lib/journey/rejection-drop.test.ts",
+              "case": "[JRN-029]"
+            },
+            {
+              "file": "src/lib/whatsapp/listing-feedback.test.ts",
+              "case": "[JRN-029]"
+            },
+            {
+              "file": "src/lib/whatsapp/property-disinterest.test.ts",
               "case": "[JRN-029]"
             }
           ],
