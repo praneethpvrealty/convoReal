@@ -16,10 +16,11 @@ AS $$
       WHEN jsonb_typeof(p.floor_tenancies) = 'array' THEN EXISTS (
         SELECT 1
         FROM jsonb_array_elements(p.floor_tenancies) AS floor
-        WHERE (
-            jsonb_typeof(floor -> 'monthly_rent') = 'number'
-            AND (floor ->> 'monthly_rent')::numeric > 0
-          )
+        WHERE CASE
+            WHEN jsonb_typeof(floor -> 'monthly_rent') = 'number'
+              THEN (floor ->> 'monthly_rent')::numeric > 0
+            ELSE false
+          END
           OR nullif(btrim(floor ->> 'tenant_name'), '') IS NOT NULL
       )
       ELSE false
