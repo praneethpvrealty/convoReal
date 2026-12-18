@@ -94,6 +94,8 @@ import {
   attentionSummary,
   NO_OWNER_CONTACT_LABEL,
   NO_OWNER_CONTACT_PARAM,
+  RENTAL_INCOME_LABEL,
+  RENTAL_INCOME_PARAM,
   type AttentionCountRow,
   type InventoryTile,
 } from '@/lib/inventory/list-scope';
@@ -283,6 +285,7 @@ export default function InventoryPage() {
     'All'
   );
   const [noOwnerContact, setNoOwnerContact] = useState(false);
+  const [rentalIncome, setRentalIncome] = useState(false);
   const [sort, setSort] = useState<PropertySort>(DEFAULT_PROPERTY_SORT);
   const locationSortLocked = Boolean(pickedPlace || nearMe);
 
@@ -353,6 +356,7 @@ export default function InventoryPage() {
     setLocationText('');
     setSourceFilter('All');
     setNoOwnerContact(false);
+    setRentalIncome(false);
     setTileFilter('all');
     setPage(0);
   }
@@ -464,6 +468,7 @@ export default function InventoryPage() {
         sourceFilter === 'Owner' ? 'owner' : 'agent'
       );
     if (noOwnerContact) params.set(NO_OWNER_CONTACT_PARAM, 'true');
+    if (rentalIncome) params.set(RENTAL_INCOME_PARAM, 'true');
     if (tileFilter === 'attention') params.set('needs_attention', 'true');
     params.set('sort', sort.field);
     params.set('order', sort.order);
@@ -479,6 +484,7 @@ export default function InventoryPage() {
     showcaseFilter,
     sourceFilter,
     noOwnerContact,
+    rentalIncome,
     sort,
     reviewTab,
     tileFilter,
@@ -549,7 +555,8 @@ export default function InventoryPage() {
       nearMe ||
       typeFilter !== 'All' ||
       sourceFilter !== 'All' ||
-      noOwnerContact
+      noOwnerContact ||
+      rentalIncome
     );
     if (!hasSearch) return { params: '', label: '' };
 
@@ -564,6 +571,7 @@ export default function InventoryPage() {
       debouncedSearch.trim(),
       pickedPlace ? `${pickedPlace.name} within ${radiusKm} km` : '',
       nearMe ? `Near me within ${radiusKm} km` : '',
+      rentalIncome ? RENTAL_INCOME_LABEL : '',
     ].filter(Boolean);
     return {
       params: params.toString(),
@@ -576,6 +584,7 @@ export default function InventoryPage() {
     noOwnerContact,
     pickedPlace,
     radiusKm,
+    rentalIncome,
     sourceFilter,
     typeFilter,
   ]);
@@ -1215,6 +1224,7 @@ export default function InventoryPage() {
     tile: tileFilter,
     party: sourceFilter,
     noOwnerContact,
+    rentalIncome,
     search: debouncedSearch,
     location: pickedPlace
       ? `${pickedPlace.name} within ${radiusKm} km`
@@ -1262,6 +1272,24 @@ export default function InventoryPage() {
       }`}
     >
       {NO_OWNER_CONTACT_LABEL}
+    </button>
+  );
+  const rentalIncomePill = (
+    <button
+      type="button"
+      aria-pressed={rentalIncome}
+      title="Listings that earn rent: a monthly rental income or an ROI is recorded"
+      onClick={() => {
+        setRentalIncome((current) => !current);
+        setPage(0);
+      }}
+      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+        rentalIncome
+          ? 'border-emerald-500 bg-emerald-500/10 text-emerald-400'
+          : 'border-slate-700 text-slate-400 hover:text-slate-200'
+      }`}
+    >
+      {RENTAL_INCOME_LABEL}
     </button>
   );
 
@@ -1517,6 +1545,7 @@ export default function InventoryPage() {
               </button>
             ))}
             {noOwnerContactPill}
+            {rentalIncomePill}
           </div>
 
           <div className="ml-auto flex items-center gap-1 pb-1.5">
@@ -1715,6 +1744,7 @@ export default function InventoryPage() {
           </button>
         ))}
         {noOwnerContactPill}
+        {rentalIncomePill}
       </div>
 
       {/* Mobile: active-filter summary chip row (visible while the

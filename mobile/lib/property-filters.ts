@@ -30,6 +30,8 @@ export interface PropertyFilters {
   /** No owner or agent contact linked (`owner_contact_id` is null),
    *  whatever `source` says — an unassigned listing defaults to owner. */
   noOwnerContact: boolean;
+  /** Earns rent: a monthly rental income or an ROI is recorded. */
+  rentalIncome: boolean;
   sort: PropertySort;
 }
 
@@ -42,6 +44,7 @@ export const EMPTY_PROPERTY_FILTERS: PropertyFilters = {
   maxPrice: null,
   needsAttention: false,
   noOwnerContact: false,
+  rentalIncome: false,
   sort: 'newest',
 };
 
@@ -88,7 +91,8 @@ export function activePropertyFilterCount(filters: PropertyFilters): number {
       filters.maxPrice,
     ].filter((v) => v !== null).length +
     (filters.needsAttention ? 1 : 0) +
-    (filters.noOwnerContact ? 1 : 0)
+    (filters.noOwnerContact ? 1 : 0) +
+    (filters.rentalIncome ? 1 : 0)
   );
 }
 
@@ -109,6 +113,7 @@ export function propertyFiltersKey(filters: PropertyFilters): string {
     filters.maxPrice ?? '',
     filters.needsAttention ? 'attention' : '',
     filters.noOwnerContact ? 'no-owner-contact' : '',
+    filters.rentalIncome ? 'rental-income' : '',
     filters.sort,
   ].join('|');
 }
@@ -147,6 +152,7 @@ export function applyPropertyFilterParams(
   if (filters.type) params.set('type', filters.type);
   if (filters.source) params.set('listing_source', filters.source);
   if (filters.noOwnerContact) params.set('no_owner_contact', 'true');
+  if (filters.rentalIncome) params.set('rental_income_only', 'true');
   if (filters.showcase) params.set('is_published', filters.showcase);
   if (filters.minPrice !== null)
     params.set('min_price', String(filters.minPrice));

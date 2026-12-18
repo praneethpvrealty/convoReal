@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Show only listings with rental income.** Inventory has a "Rental income"
+  filter on web and "Rental income only" in the mobile Filters sheet. It
+  lists every listing with a monthly rental income or an ROI recorded, and
+  works together with search and the other filters.
 - **Land document types on the property page.** In the mobile app and the web
   listing view, a land listing's Land Documents section now starts with chips
   for the papers on file (E-Khata, Sale Deed, ...), the same list buyers see on

@@ -28,6 +28,8 @@ import type { Property } from '@/types';
 import {
   NEEDS_ATTENTION_FILTER,
   NO_OWNER_CONTACT_PARAM,
+  RENTAL_INCOME_PARAM,
+  RENT_YIELDING_FILTER,
 } from '@/lib/inventory/list-scope';
 import { syncAgentSourceInventory } from '@/lib/agents/source-inventory-sync';
 import {
@@ -223,6 +225,7 @@ export async function GET(request: Request) {
     const listingType = searchParams.get('listing_type')?.trim() || '';
     const needsAttention = searchParams.get('needs_attention') === 'true';
     const noOwnerContact = searchParams.get(NO_OWNER_CONTACT_PARAM) === 'true';
+    const rentalIncomeOnly = searchParams.get(RENTAL_INCOME_PARAM) === 'true';
     const minPrice = searchParams.get('min_price');
     const maxPrice = searchParams.get('max_price');
     const sort = (
@@ -296,8 +299,8 @@ export async function GET(request: Request) {
           query = query.eq('listing_type', parsed.listingType);
         }
 
-        if (parsed.rentYielding) {
-          query = query.or('rental_income.gt.0,roi.gt.0');
+        if (parsed.rentYielding && !rentalIncomeOnly) {
+          query = query.or(RENT_YIELDING_FILTER);
         }
 
         // Apply listing source (owner vs agent) from NL query — the dropdown
@@ -374,6 +377,7 @@ export async function GET(request: Request) {
         query = query.neq('listing_source', 'agent');
       else if (listingSource) query = query.eq('listing_source', listingSource);
       if (noOwnerContact) query = query.is('owner_contact_id', null);
+      if (rentalIncomeOnly) query = query.or(RENT_YIELDING_FILTER);
       if (needsAttention)
         query = query.eq('status', 'Available').or(NEEDS_ATTENTION_FILTER);
       if (listingType) query = query.eq('listing_type', listingType);

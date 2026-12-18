@@ -783,6 +783,73 @@ describe('inventory no owner or agent contact filter', () => {
   });
 });
 
+describe('inventory rental income filter', () => {
+  it('[PRP-094] sends rental_income_only alongside the party pill, toggles off and is cleared by Clear filters', async () => {
+    const fetchMock = vi.fn();
+    mockPropertiesFetch(fetchMock);
+    const base = fetchMock.getMockImplementation() as (
+      url: string
+    ) => Promise<unknown>;
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/properties?')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [],
+            pagination: { total: 0, totalPages: 0 },
+          }),
+        };
+      }
+      return base(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderInventory();
+    const lastParams = () =>
+      new URLSearchParams(propertiesCalls(fetchMock).at(-1)!.split('?')[1]);
+
+    const pill = (
+      await screen.findAllByRole('button', { name: 'Rental income' })
+    )[0];
+    expect(pill.getAttribute('aria-pressed')).toBe('false');
+    await waitFor(() => {
+      expect(propertiesCalls(fetchMock).length).toBeGreaterThan(0);
+    });
+    expect(lastParams().get('rental_income_only')).toBeNull();
+
+    fireEvent.click(pill);
+    await waitFor(() => {
+      expect(lastParams().get('rental_income_only')).toBe('true');
+    });
+    expect(pill.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /^Direct( \(\d+\))?$/ })[0]
+    );
+    await waitFor(() => {
+      expect(lastParams().get('listing_source')).toBe('owner');
+    });
+    expect(lastParams().get('rental_income_only')).toBe('true');
+
+    fireEvent.click(pill);
+    await waitFor(() => {
+      expect(lastParams().get('rental_income_only')).toBeNull();
+    });
+    expect(lastParams().get('listing_source')).toBe('owner');
+
+    fireEvent.click(pill);
+    await waitFor(() => {
+      expect(lastParams().get('rental_income_only')).toBe('true');
+    });
+    const empty = await screen.findByTestId('inventory-empty-state');
+    expect(empty.textContent).toContain('Rental income');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(lastParams().get('rental_income_only')).toBeNull();
+    });
+    expect(lastParams().get('listing_source')).toBeNull();
+  });
+});
+
 describe('inventory needs attention tile', () => {
   const pillTexts = () =>
     screen

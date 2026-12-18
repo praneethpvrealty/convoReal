@@ -4039,6 +4039,33 @@
           ]
         },
         {
+          "id": "PRP-094",
+          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps rows whose rental_income or roi is above zero, the same RENT_YIELDING_FILTER rule a rent-yielding search phrase (rental income, pre-leased, tenanted) applies, and it is applied once when both are present. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/route.rental-income.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/app/(dashboard)/inventory/inventory-content.test.tsx",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/inventory/list-scope.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "mobile/lib/property-filters.test.ts",
+              "case": "[PRP-094]"
+            }
+          ],
+          "guards": [
+            "src/app/api/properties/route.ts",
+            "src/lib/inventory/list-scope.ts",
+            "mobile/lib/property-filters.ts"
+          ]
+        },
+        {
           "id": "PRP-091",
           "rule": "The Share with a listing's audience picker lists every listing with an engaged audience (enquiries or identified showcase views), newest engagement first, not just the most recent few: GET /api/properties/audiences and the web picker both read up to AUDIENCE_LISTINGS_LIMIT (1000) rows by default, so searching by title or code on web or mobile finds a listing whose last engagement is weeks old. An explicit smaller limit is honoured and a larger one is capped.",
           "tests": [
