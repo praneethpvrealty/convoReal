@@ -67,23 +67,22 @@ export function selectedLandDocumentType(
   return pickedOther ? OTHER_LAND_DOCUMENT_TYPE : landDocumentTypeOf(name);
 }
 
-export function customLandDocumentName(
-  name: string,
-  pickedOther = false
-): string {
-  if (name === OTHER_LAND_DOCUMENT_TYPE) return '';
-  if (pickedOther) return name;
+export function customLandDocumentName(name: string): string {
   return PRESET_TYPES.has(name.trim()) ? '' : name;
 }
 
+export function landDocumentNameFromDraft(draft: string): string {
+  return draft.trim() ? draft : OTHER_LAND_DOCUMENT_TYPE;
+}
+
 export function shiftPickedOther(
-  picked: ReadonlySet<number>,
+  picked: ReadonlyMap<number, string>,
   removedIdx: number
-): Set<number> {
-  const next = new Set<number>();
-  for (const idx of picked) {
-    if (idx < removedIdx) next.add(idx);
-    else if (idx > removedIdx) next.add(idx - 1);
+): Map<number, string> {
+  const next = new Map<number, string>();
+  for (const [idx, draft] of picked) {
+    if (idx < removedIdx) next.set(idx, draft);
+    else if (idx > removedIdx) next.set(idx - 1, draft);
   }
   return next;
 }

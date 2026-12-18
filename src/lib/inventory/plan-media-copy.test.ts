@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LAND_DOCUMENT_TYPES,
   customLandDocumentName,
+  landDocumentNameFromDraft,
   landDocumentShowsArea,
   landDocumentTypeOf,
   planMediaCopy,
@@ -53,15 +54,26 @@ describe('[MED-004] land document types', () => {
     for (const typed of ['S', 'Sketch', 'Sketch of plot', 'Other', ' ']) {
       expect(selectedLandDocumentType(typed, true)).toBe('Other');
     }
-    expect(customLandDocumentName('Sketch', true)).toBe('Sketch');
-    expect(customLandDocumentName('Other plan', true)).toBe('Other plan');
-    expect(customLandDocumentName(' ', true)).toBe(' ');
-    expect(customLandDocumentName('Other', true)).toBe('');
     expect(selectedLandDocumentType('Sale Deed', false)).toBe('Sale Deed');
   });
 
-  it('shifts picked-Other rows when a row above is removed', () => {
-    expect([...shiftPickedOther(new Set([0, 2, 3]), 2)]).toEqual([0, 2]);
+  it('stores the typed draft as the name, or Other while it is blank', () => {
+    expect(landDocumentNameFromDraft('Other plan')).toBe('Other plan');
+    expect(landDocumentNameFromDraft('Other')).toBe('Other');
+    expect(landDocumentNameFromDraft('')).toBe('Other');
+    expect(landDocumentNameFromDraft('  ')).toBe('Other');
+  });
+
+  it('shifts picked-Other drafts when a row above is removed', () => {
+    const picked = new Map([
+      [0, 'a'],
+      [2, 'b'],
+      [3, 'c'],
+    ]);
+    expect([...shiftPickedOther(picked, 2)]).toEqual([
+      [0, 'a'],
+      [2, 'c'],
+    ]);
   });
 
   it('shows area for sketches, untyped rows and filled-in areas only', () => {

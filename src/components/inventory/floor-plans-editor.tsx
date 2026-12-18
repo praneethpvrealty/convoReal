@@ -17,6 +17,7 @@ import {
   LAND_DOCUMENT_TYPES,
   OTHER_LAND_DOCUMENT_TYPE,
   customLandDocumentName,
+  landDocumentNameFromDraft,
   landDocumentShowsArea,
   planMediaCopy,
   selectedLandDocumentType,
@@ -57,7 +58,9 @@ export function FloorPlansEditor({
   isLand = false,
 }: FloorPlansEditorProps) {
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
-  const [pickedOther, setPickedOther] = useState<Set<number>>(() => new Set());
+  const [pickedOther, setPickedOther] = useState<Map<number, string>>(
+    () => new Map()
+  );
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const newInputRef = useRef<HTMLInputElement | null>(null);
   const copy = planMediaCopy(isLand);
@@ -72,17 +75,18 @@ export function FloorPlansEditor({
       selectedLandDocumentType(floor, pickedOther.has(idx)) ===
       OTHER_LAND_DOCUMENT_TYPE;
     setPickedOther((prev) => {
-      const next = new Set(prev);
-      if (isOther) next.add(idx);
-      else next.delete(idx);
+      const next = new Map(prev);
+      if (!isOther) next.delete(idx);
+      else if (!next.has(idx))
+        next.set(idx, wasOther ? customLandDocumentName(floor) : '');
       return next;
     });
     if (!(isOther && wasOther)) update(idx, 'floor', type);
   }
 
   function typeCustomName(idx: number, name: string) {
-    setPickedOther((prev) => new Set(prev).add(idx));
-    update(idx, 'floor', name || OTHER_LAND_DOCUMENT_TYPE);
+    setPickedOther((prev) => new Map(prev).set(idx, name));
+    update(idx, 'floor', landDocumentNameFromDraft(name));
   }
 
   function remove(idx: number) {
@@ -234,10 +238,10 @@ export function FloorPlansEditor({
                       pickedOther.has(idx)
                     ) === OTHER_LAND_DOCUMENT_TYPE && (
                       <Input
-                        value={customLandDocumentName(
-                          plan.floor,
-                          pickedOther.has(idx)
-                        )}
+                        value={
+                          pickedOther.get(idx) ??
+                          customLandDocumentName(plan.floor)
+                        }
                         onChange={(e) => typeCustomName(idx, e.target.value)}
                         placeholder={copy.namePlaceholder}
                         aria-label="Document name"

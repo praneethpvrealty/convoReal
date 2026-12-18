@@ -20,6 +20,7 @@ import {
   LAND_DOCUMENT_TYPES,
   OTHER_LAND_DOCUMENT_TYPE,
   customLandDocumentName,
+  landDocumentNameFromDraft,
   landDocumentShowsArea,
   planMediaCopy,
   selectedLandDocumentType,
@@ -59,7 +60,9 @@ export function PropertyFloorPlans({
 }) {
   const { colors, fonts: f } = useTheme();
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
-  const [pickedOther, setPickedOther] = useState<Set<number>>(() => new Set());
+  const [pickedOther, setPickedOther] = useState<Map<number, string>>(
+    () => new Map()
+  );
   const { show, dialogProps } = useAppDialog();
   const copy = planMediaCopy(isLand);
   const imageKind = isLand ? 'land-sketch' : 'floor-plan';
@@ -73,17 +76,18 @@ export function PropertyFloorPlans({
       selectedLandDocumentType(floor, pickedOther.has(idx)) ===
       OTHER_LAND_DOCUMENT_TYPE;
     setPickedOther((prev) => {
-      const next = new Set(prev);
-      if (isOther) next.add(idx);
-      else next.delete(idx);
+      const next = new Map(prev);
+      if (!isOther) next.delete(idx);
+      else if (!next.has(idx))
+        next.set(idx, wasOther ? customLandDocumentName(floor) : '');
       return next;
     });
     if (!(isOther && wasOther)) update(idx, 'floor', type);
   }
 
   function typeCustomName(idx: number, name: string) {
-    setPickedOther((prev) => new Set(prev).add(idx));
-    update(idx, 'floor', name || OTHER_LAND_DOCUMENT_TYPE);
+    setPickedOther((prev) => new Map(prev).set(idx, name));
+    update(idx, 'floor', landDocumentNameFromDraft(name));
   }
 
   async function attach(idx: number) {
@@ -264,10 +268,9 @@ export function PropertyFloorPlans({
                 {selectedLandDocumentType(plan.floor, pickedOther.has(i)) ===
                 OTHER_LAND_DOCUMENT_TYPE ? (
                   <TextInput
-                    value={customLandDocumentName(
-                      plan.floor,
-                      pickedOther.has(i)
-                    )}
+                    value={
+                      pickedOther.get(i) ?? customLandDocumentName(plan.floor)
+                    }
                     onChangeText={(v) => typeCustomName(i, v)}
                     placeholder={copy.namePlaceholder}
                     placeholderTextColor={colors.textMuted}
