@@ -23,6 +23,28 @@ export interface MobileTour {
 
 export const MOBILE_TOURS: MobileTour[] = [
   {
+    id: 'helper-commands',
+    title: 'Tell the Helper what to do',
+    description:
+      'Schedule a visit, change or add a listing or contact by speaking or typing to the Helper, then confirm the card',
+    steps: [
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Speak or type to the Helper',
+        body: 'Open the Helper, tap the **mic** and say what you want done, in English, Hindi, Kannada, Telugu or Tamil. Or type it, like **Site visit with Ramesh tomorrow 5 pm** or **Change the Whitefield villa price to 1.75 crore**. No property ID needed.',
+        advanceOn: 'next',
+      },
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Nothing is saved until you confirm',
+        body: 'The Helper shows a card with every field it understood. Check it and tap **Confirm**; tap **Undo** if a change was wrong. Tap the Helper to try it. \u{2705}',
+        advanceOn: 'press-target',
+      },
+    ],
+  },
+  {
     id: 'add-contact',
     title: 'Add a contact',
     description: 'Save a new lead or customer with their phone number',

@@ -196,6 +196,7 @@ export function CopilotProvider({
     if (step.requiresSidebar && window.innerWidth < 1024) {
       openSidebar();
     }
+    if (step.inHelper) setPanelOpen(true);
 
     // Poll for the target (150ms) + MutationObserver for instant
     // resolution when async page content lands.

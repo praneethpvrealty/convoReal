@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CopilotSheet } from '@/components/copilot-sheet';
-import { useCopilotTour } from '@/components/copilot-tour';
+import { TourTarget, useCopilotTour } from '@/components/copilot-tour';
 import {
   COPILOT_FAB_SIZE,
   clampCopilotFabBottom,
@@ -69,7 +69,7 @@ export function CopilotWidget() {
   const t = useT();
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
-  const { activeTour, startTour } = useCopilotTour();
+  const { activeTour, activeTargetId, startTour } = useCopilotTour();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const [open, setOpen] = useState(false);
   const { width, height } = useWindowDimensions();
@@ -149,7 +149,9 @@ export function CopilotWidget() {
     setTimeout(() => startTour(tourId), 250);
   };
 
-  const showButton = VISIBLE_PATHNAMES.has(pathname) && !activeTour && !open;
+  const tourOnButton = !!activeTour && activeTargetId === 'copilot-button';
+  const showButton =
+    VISIBLE_PATHNAMES.has(pathname) && (!activeTour || tourOnButton) && !open;
 
   useEffect(() => {
     if (!nudge || !showButton) return;
@@ -180,7 +182,7 @@ export function CopilotWidget() {
 
   return (
     <>
-      {showButton && nudge ? (
+      {showButton && !activeTour && nudge ? (
         <View
           testID="copilot-nudge"
           style={[
@@ -249,17 +251,19 @@ export function CopilotWidget() {
             },
           ]}
         >
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              setOpen(true);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={t('copilot.open')}
-            style={[styles.fabButton, { backgroundColor: colors.primary }]}
-          >
-            <Ionicons name="sparkles" size={22} color={colors.onPrimary} />
-          </Pressable>
+          <TourTarget id="copilot-button" style={styles.fabTarget}>
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                setOpen(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={t('copilot.open')}
+              style={[styles.fabButton, { backgroundColor: colors.primary }]}
+            >
+              <Ionicons name="sparkles" size={22} color={colors.onPrimary} />
+            </Pressable>
+          </TourTarget>
         </Animated.View>
       ) : null}
       <CopilotSheet
@@ -278,6 +282,9 @@ const styles = StyleSheet.create({
     height: COPILOT_FAB_SIZE,
     borderRadius: COPILOT_FAB_SIZE / 2,
     elevation: 8,
+  },
+  fabTarget: {
+    flex: 1,
   },
   fabButton: {
     flex: 1,

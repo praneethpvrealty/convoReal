@@ -30,6 +30,8 @@ export interface TourStep {
   skipIfNextRouteActive?: boolean;
   /** Target lives in the sidebar — open the mobile drawer first. */
   requiresSidebar?: boolean;
+  /** Target lives in the Helper panel — keep the panel open for it. */
+  inHelper?: boolean;
 }
 
 export type MobileAdvanceOn = 'press-target' | 'next';
@@ -70,6 +72,60 @@ export interface Tour {
 const ANYWHERE = { route: '/', routeMatch: 'prefix' as const };
 
 export const TOURS: Tour[] = [
+  {
+    id: 'helper-commands',
+    title: 'Tell the Helper what to do',
+    description:
+      'Schedule a visit, change or add a listing or contact by speaking or typing to the Helper, then confirm the card',
+    triggers: [
+      /\b(?:voice|spoken)\s+(?:commands?|instructions?)\b/i,
+      /\b(?:speak|talk|bol(?:o|kar|ke)?)\b.{0,20}\b(?:helper|assistant|copilot)\b/i,
+      /\b(?:helper|assistant|copilot)\b.{0,30}\b(?:by voice|with (?:my )?voice|mic|bol ?kar|bol ?ke|commands?)\b/i,
+      /\bhow\b.{0,25}\b(?:tell|ask)\b.{0,10}\b(?:the )?(?:helper|assistant|copilot)\b.{0,20}\bto\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-mic',
+        title: 'Speak to the Helper',
+        body: 'Tap the **mic** and say what you want done, in English, Hindi, Kannada, Telugu or Tamil. A clear instruction is sent as soon as you stop.',
+        advanceOn: 'next',
+      },
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-composer',
+        title: 'Or type it',
+        body: 'Type the same thing here, like **Site visit with Ramesh tomorrow 5 pm**, **Change the Whitefield villa price to 1.75 crore** or **Add a 3 BHK in HSR Layout, 1.8 crore**. Name a listing the way you say it; no property ID needed.',
+        advanceOn: 'next',
+      },
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-composer',
+        title: 'Nothing is saved until you confirm',
+        body: 'The Helper shows a card with every field it understood. Check it and tap **Confirm**. If a change was wrong, tap **Undo**. \u2705',
+        advanceOn: 'next',
+      },
+    ],
+    mobileSteps: [
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Speak or type to the Helper',
+        body: 'Open the Helper, tap the **mic** and say what you want done, in English, Hindi, Kannada, Telugu or Tamil. Or type it, like **Site visit with Ramesh tomorrow 5 pm** or **Change the Whitefield villa price to 1.75 crore**. No property ID needed.',
+        advanceOn: 'next',
+      },
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Nothing is saved until you confirm',
+        body: 'The Helper shows a card with every field it understood. Check it and tap **Confirm**; tap **Undo** if a change was wrong. Tap the Helper to try it. \u2705',
+        advanceOn: 'press-target',
+      },
+    ],
+  },
   {
     id: 'add-contact',
     title: 'Add a contact',

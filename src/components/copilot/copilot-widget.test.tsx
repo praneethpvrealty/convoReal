@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotWidget } from './copilot-widget';
 
 const openPanel = vi.fn();
+const copilotState: {
+  tourStatus: string;
+  activeTour: { steps: { inHelper?: boolean }[] } | null;
+  stepIndex: number;
+} = { tourStatus: 'idle', activeTour: null, stepIndex: 0 };
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -14,8 +19,8 @@ vi.mock('./copilot-context', () => ({
   useCopilot: () => ({
     panelOpen: false,
     openPanel,
-    tourStatus: 'idle',
     startTour: vi.fn(),
+    ...copilotState,
   }),
 }));
 
@@ -33,13 +38,16 @@ vi.mock('@/hooks/useLocale', () => ({
 }));
 
 vi.mock('./copilot-panel', () => ({
-  CopilotPanel: () => null,
+  CopilotPanel: () => <div data-testid="copilot-panel" />,
 }));
 
 describe('CopilotWidget', () => {
   beforeEach(() => {
     openPanel.mockClear();
     window.localStorage.clear();
+    copilotState.tourStatus = 'idle';
+    copilotState.activeTour = null;
+    copilotState.stepIndex = 0;
   });
   afterEach(cleanup);
 
@@ -52,6 +60,22 @@ describe('CopilotWidget', () => {
     expect(launcher.className).toContain('md:bottom-16');
     expect(launcher.className).toContain('right-4');
     expect(launcher.className).not.toContain('bottom-5');
+  });
+
+  it('[CPL-019] steps aside for a tour step on the page', () => {
+    copilotState.tourStatus = 'showing';
+    copilotState.activeTour = { steps: [{}] };
+    render(<CopilotWidget />);
+
+    expect(screen.queryByTestId('copilot-panel')).toBeNull();
+  });
+
+  it('[CPL-019] keeps the Helper on screen for a tour step inside it', () => {
+    copilotState.tourStatus = 'showing';
+    copilotState.activeTour = { steps: [{ inHelper: true }] };
+    render(<CopilotWidget />);
+
+    expect(screen.getByTestId('copilot-panel')).toBeTruthy();
   });
 
   it('opens the existing Copilot panel', () => {
