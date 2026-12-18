@@ -75,6 +75,7 @@ const CANDIDATE_COLUMNS = [
   'super_built_area',
   'project',
   'land_zone',
+  'floor_plans',
   'ideal_for',
   'dimensions',
   'road_width',

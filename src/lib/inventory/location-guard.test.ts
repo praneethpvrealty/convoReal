@@ -253,6 +253,34 @@ describe('toPublicPropertyView', () => {
     expect(view.location_guarded).toBe(true);
   });
 
+  it('[MED-005] a documents grant on a land listing carries its land papers too', () => {
+    const view = toPublicPropertyView(
+      {
+        ...guardedProperty,
+        type: 'Commercial Land',
+        floor_plans: [
+          { floor: 'Sale Deed', image: 'property-documents/a1/sale.pdf' },
+        ],
+      } as unknown as Property,
+      {
+        revealExact: false,
+        granted: {
+          location: false,
+          documents: true,
+          privateImages: false,
+          listing: false,
+        },
+      }
+    ) as unknown as Record<string, unknown>;
+    expect(view.documents).toEqual([
+      'property-documents/a1/deed.pdf',
+      JSON.stringify({
+        url: 'property-documents/a1/sale.pdf',
+        title: 'Sale Deed',
+      }),
+    ]);
+  });
+
   it('a grant never widens the private-image or owner fields', () => {
     const view = toPublicPropertyView(guardedProperty, {
       revealExact: true,

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { parsePropertyDocuments, documentDisplayName } from './documents';
+import {
+  deliverableDocumentEntries,
+  parsePropertyDocuments,
+  documentDisplayName,
+} from './documents';
 
 describe('parsePropertyDocuments', () => {
   it('returns an empty list for missing or non-array input', () => {
@@ -68,5 +72,36 @@ describe('documentDisplayName', () => {
 
   it('falls back to a numbered label when nothing readable remains', () => {
     expect(documentDisplayName('https://x.co/', 2)).toBe('Document 3');
+  });
+});
+
+describe('[MED-005] deliverableDocumentEntries', () => {
+  const land = {
+    type: 'Residential Land/ Plot',
+    documents: ['property-documents/a1/brochure.pdf'],
+    floor_plans: [
+      { floor: 'E-Khata', image: 'property-documents/a1/khata.pdf' },
+      { floor: 'Other', image: 'property-images/a1/sketch.jpg' },
+      { floor: 'Tippan', image: '' },
+    ],
+  };
+
+  it('delivers attached documents plus every uploaded land paper', () => {
+    const docs = parsePropertyDocuments(deliverableDocumentEntries(land));
+    expect(docs.map((d) => d.title)).toEqual(['', 'E-Khata', 'Land document']);
+    expect(docs[1].url).toContain('property-documents/a1/khata.pdf');
+    expect(docs[2].url).toContain('property-images/a1/sketch.jpg');
+  });
+
+  it('delivers land papers when nothing else is attached', () => {
+    expect(
+      deliverableDocumentEntries({ ...land, documents: null })
+    ).toHaveLength(2);
+  });
+
+  it('never adds floor plans of a built property', () => {
+    expect(deliverableDocumentEntries({ ...land, type: 'Villa' })).toEqual([
+      'property-documents/a1/brochure.pdf',
+    ]);
   });
 });

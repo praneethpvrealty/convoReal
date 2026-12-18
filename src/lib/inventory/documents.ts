@@ -7,6 +7,8 @@
 // documents has to cope with both.
 // ============================================================
 
+import { isLandType } from '@/lib/inventory/property-options';
+import { OTHER_LAND_DOCUMENT_TYPE } from '@/lib/inventory/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage/url';
 
 /**
@@ -65,4 +67,31 @@ export function parsePropertyDocuments(
       return { url: storagePublicUrl(doc), title: '' };
     })
     .filter((d) => d.url.length > 0);
+}
+
+export interface DeliverableDocumentSource {
+  documents?: unknown;
+  type?: string | null;
+  floor_plans?: unknown;
+}
+
+export function deliverableDocumentEntries(
+  p: DeliverableDocumentSource | null | undefined
+): string[] {
+  const attached = Array.isArray(p?.documents)
+    ? p.documents.filter((doc): doc is string => typeof doc === 'string')
+    : [];
+  if (!p?.type || !isLandType(p.type) || !Array.isArray(p.floor_plans)) {
+    return attached;
+  }
+  const land = p.floor_plans.flatMap((plan) => {
+    const row = plan as { floor?: unknown; image?: unknown } | null;
+    const image = typeof row?.image === 'string' ? row.image.trim() : '';
+    if (!image) return [];
+    const name = typeof row?.floor === 'string' ? row.floor.trim() : '';
+    const title =
+      name && name !== OTHER_LAND_DOCUMENT_TYPE ? name : 'Land document';
+    return [JSON.stringify({ url: image, title })];
+  });
+  return [...attached, ...land];
 }
