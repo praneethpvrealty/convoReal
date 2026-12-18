@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Name a listing the way you say it.** The Helper no longer needs a
+  PROP code: "BTM property is now sold", "Change the Bilekahalli property price
+  to 85 lakh" or "Mark Ramesh as buyer" finds the listing by its locality,
+  project or title, and the contact by name, even when a place name is slightly
+  misheard. Words like residential, commercial, villa or 3 BHK pick between
+  listings in one area, and a tag on a listing works as its nickname. When
+  several match, the Helper shows them to tap, on web and in the mobile app,
+  without using a command.
 - **Rental income filter reads the rent roll.** A pre-leased building whose
   rent is entered only floor by floor in its rent roll now shows under
   Rental income on web and mobile, and for searches such as "pre-leased". A

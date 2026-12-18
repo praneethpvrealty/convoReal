@@ -179,9 +179,24 @@ confirm.
 as a Buyer" with the contact picked, becomes a card that shows each field before
 and after (CPL-013).
 
-- **The record is named, never guessed.** The target is the one listing or
-  contact picked with `#` / `@`, or the PROP code in the message. With none, or
-  more than one, the Helper asks and nothing is charged.
+- **The record is named, never guessed by the model.** The target is the one
+  listing or contact picked with `#` / `@`, the PROP code in the message, or a
+  natural reference (CPL-014). More than one picked record gets guidance, and
+  nothing is charged.
+- **Natural references.** "BTM property is now sold", "Change the Bilekahalli
+  property price to 85 lakh", "Mark Ramesh as buyer": `record-reference.ts`
+  scores the account's listings on their tags (a tag is the listing's nickname),
+  project, locality, address parts and title words, with a one- or two-letter
+  slack on longer words for misheard place names, and uses residential,
+  commercial, type, BHK and for rent/sale words to separate listings in one
+  locality; contacts are matched on their spoken name. `record-reference-search.ts`
+  reads the rows through the member's own client. One clear best match becomes
+  the card. Equal matches come back as up to five `choices`, with no model call
+  and no charge; tapping one resends the instruction with that record picked.
+  Natural recognition needs a field or a new state ("price", "email", "sold",
+  "as buyer") and a word that could name a record, and a message with no match
+  that names no listing or contact goes back to the normal answer
+  (`passThrough`).
 - **Same fields as the WhatsApp edit path.** `parseRecordUpdate()` and
   `buildRecordPatch()` in `src/lib/ai/record-edit.ts` decide the change against
   `EDITABLE_FIELDS`; `completeRecordPatch()` adds the derived rental yield, rent

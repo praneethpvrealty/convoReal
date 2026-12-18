@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  Building2,
   BookOpen,
   CalendarCheck2,
   CalendarPlus,
@@ -33,6 +34,7 @@ import {
   Square,
   ThumbsDown,
   ThumbsUp,
+  UserRound,
   TriangleAlert,
   X,
 } from 'lucide-react';
@@ -67,6 +69,7 @@ import {
   type CopilotVoiceTranscript,
 } from '@/lib/copilot/voice-quality';
 import type { CopilotNavigationLink } from '@/lib/copilot/engine';
+import type { RecordChoice } from '@/lib/copilot/record-reference';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 
 type ActionState = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed';
@@ -98,6 +101,8 @@ interface ChatTurn {
   undoState?: 'running' | 'done' | 'failed';
   undoError?: string;
   links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
+  choiceMade?: string;
 }
 
 const SUGGESTIONS = [
@@ -395,15 +400,21 @@ export function CopilotPanel() {
     }
   };
 
-  const send = async (raw: string, heard?: string | null) => {
+  const send = async (
+    raw: string,
+    heard?: string | null,
+    chosen?: EntityReference[]
+  ) => {
     const message = raw.trim();
     if (!message || busy) return;
-    setInput('');
+    if (!chosen) setInput('');
     setVoiceNote(null);
-    const messageEntities = entities;
-    const viaVoice = voiceDraftRef.current;
-    voiceDraftRef.current = false;
-    setEntities([]);
+    const messageEntities = chosen ?? entities;
+    const viaVoice = chosen ? false : voiceDraftRef.current;
+    if (!chosen) {
+      voiceDraftRef.current = false;
+      setEntities([]);
+    }
     setShowGuides(false);
     setTurns((t) => [
       ...t,
@@ -443,6 +454,7 @@ export function CopilotPanel() {
         action?: CopilotActionProposal;
         actions?: CopilotActionProposal[];
         links?: CopilotNavigationLink[];
+        choices?: RecordChoice[];
       } = await res.json();
       const [firstAction, ...moreActions] = data.action
         ? [data.action]
@@ -458,6 +470,7 @@ export function CopilotPanel() {
           action: firstAction,
           actionState: firstAction ? 'pending' : undefined,
           links: data.links,
+          choices: data.choices,
         },
         ...moreActions.map((action, index): ChatTurn => ({
           role: 'assistant',
@@ -483,6 +496,19 @@ export function CopilotPanel() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const chooseRecord = (turnIndex: number, choice: RecordChoice) => {
+    const question = turns[turnIndex]?.question;
+    if (!question || busy) return;
+    setTurns((current) =>
+      current.map((turn, index) =>
+        index === turnIndex ? { ...turn, choiceMade: choice.id } : turn
+      )
+    );
+    void send(question, null, [
+      { kind: choice.kind, id: choice.id, label: choice.label },
+    ]);
   };
 
   const updateInput = (value: string) => {
@@ -767,6 +793,42 @@ export function CopilotPanel() {
                       </a>
                     ) : null
                   )}
+                </div>
+              ) : null}
+              {turn.role === 'assistant' &&
+              turn.choices?.length &&
+              turn.question ? (
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {turn.choices.map((choice) => (
+                    <button
+                      key={`${choice.kind}:${choice.id}`}
+                      type="button"
+                      disabled={busy || !!turn.choiceMade}
+                      onClick={() => chooseRecord(i, choice)}
+                      className={cn(
+                        'flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[11px] transition-colors disabled:cursor-default',
+                        turn.choiceMade === choice.id
+                          ? 'border-primary bg-primary/15 text-primary'
+                          : 'hover:border-primary/60 border-slate-700 bg-slate-900/60 text-slate-200 disabled:opacity-50'
+                      )}
+                    >
+                      {choice.kind === 'contact' ? (
+                        <UserRound className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Building2 className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-bold">
+                          {choice.label}
+                        </span>
+                        {choice.subtitle ? (
+                          <span className="truncate text-[10px] opacity-75">
+                            {choice.subtitle}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               ) : null}
               {turn.role === 'assistant' && turn.action && (
