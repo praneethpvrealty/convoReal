@@ -3422,10 +3422,9 @@ export function PropertyShareDialog({
                 <UserCheck className="text-primary mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-white">
-                    {appliedListingBuyers.ids.length} buyer
-                    {appliedListingBuyers.ids.length === 1 ? '' : 's'} from{' '}
-                    {appliedListingBuyers.listings} other listing
-                    {appliedListingBuyers.listings === 1 ? '' : 's'} selected
+                    {appliedListingBuyers.ids.length > 0
+                      ? `${appliedListingBuyers.ids.length} buyer${appliedListingBuyers.ids.length === 1 ? '' : 's'} from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} selected`
+                      : `None of the buyers from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} match this listing`}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">
                     Only buyers who match this listing are ticked, scored
