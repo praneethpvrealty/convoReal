@@ -12,8 +12,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowRight,
-  Building2,
   BookOpen,
+  Building2,
   CalendarCheck2,
   CalendarPlus,
   Check,
@@ -26,6 +26,7 @@ import {
   ListTodo,
   PencilLine,
   Undo2,
+  UserPlus,
   Loader2,
   Mic,
   Send,
@@ -841,6 +842,10 @@ export function CopilotPanel() {
                         <CalendarPlus className="h-4 w-4" />
                       ) : turn.action.type === 'create_task' ? (
                         <ListTodo className="h-4 w-4" />
+                      ) : turn.action.type === 'create_property' ? (
+                        <Building2 className="h-4 w-4" />
+                      ) : turn.action.type === 'create_contact' ? (
+                        <UserPlus className="h-4 w-4" />
                       ) : isUpdateCommandType(turn.action.type) ? (
                         <PencilLine className="h-4 w-4" />
                       ) : (

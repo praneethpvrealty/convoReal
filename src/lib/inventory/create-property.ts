@@ -15,7 +15,8 @@ import { toRoomCount } from '@/lib/inventory/room-count';
 export async function createProperty(
   ctx: AccountContext,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  body: any
+  body: any,
+  options: { id?: string } = {}
 ): Promise<Response> {
   const gate = await checkPlanLimit(ctx, 'properties');
   if (!gate.allowed) return gateResponse(gate);
@@ -157,6 +158,7 @@ export async function createProperty(
       : 'Available';
 
   const insertData = {
+    ...(options.id ? { id: options.id } : {}),
     account_id: ctx.accountId,
     user_id: ctx.userId,
     title: title.trim(),

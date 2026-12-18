@@ -201,8 +201,10 @@ and after (CPL-013).
   `buildRecordPatch()` in `src/lib/ai/record-edit.ts` decide the change against
   `EDITABLE_FIELDS`; `completeRecordPatch()` adds the derived rental yield, rent
   and lease total for both paths. A contact takes name, email, classification
-  (from the allowed list) and notes only; budget and areas stay on the contact
-  page for now. A stored card that names any other field is refused at confirm.
+  (from the allowed list), notes, budget (`min_budget` / `max_budget`) and
+  areas wanted (`areas_of_interest`) (CPL-015). An inverted budget range is
+  dropped, setting a budget clears `no_budget`, and the database triggers
+  re-derive the budget band. A stored card that names any other field is refused at confirm.
 - **Confirm writes only an unchanged record.** The card stores the record's
   `updated_at`; the write goes through the member's own RLS client and matches
   that value, so a record edited in between is refused with "changed after I
@@ -215,6 +217,30 @@ and after (CPL-013).
 - **The card shows every change it will write.** A row is kept when the stored
   values differ, and shows the exact amount, full text or lease lines when the
   short form would look the same on both sides.
+
+### Adding a listing or contact
+
+"Add a 3 BHK flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar
+98450 12345, buyer" becomes an "Add this listing?" or "Add this contact?" card
+(CPL-016). `recognizeCommand()` reads it as `create` before any update wording;
+`createRecordEntity()` picks contact or listing from the noun or a trailing
+phone number.
+
+- **Same parser and checks as the rest of the product.** The listing is read by
+  `parseListingFromImageOrText()` and checked with `validateDraft()` (title,
+  price or rent, location) plus a type; the contact by
+  `parseContactFromImageOrText()`, needing a name and a phone or email. What is
+  missing is named in the reply and the command is refunded, as is a number the
+  account already holds.
+- **Confirm uses the form's own save.** `createProperty()` and `createContact()`
+  in `src/lib/inventory/create-property.ts` and
+  `src/lib/contacts/create-contact.ts` are what `POST /api/properties` and
+  `POST /api/contacts` run, so plan limits, validation, duplicates, geocoding
+  and the follow-on jobs are identical. Only whitelisted form fields are stored
+  on the card and sent; a listing is saved unpublished.
+- **One record per card.** The record takes the id reserved when the card was
+  claimed, and confirm looks for it first, so a retried confirm returns the
+  first result. Adds have no Undo; the card opens the new record.
 
 ### Usage meter
 

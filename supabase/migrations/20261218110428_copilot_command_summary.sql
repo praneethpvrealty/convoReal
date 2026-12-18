@@ -2,8 +2,9 @@
 -- Helper command and voice rollups for the super-admin Demand tab.
 --
 -- copilot_command_summary: per command type, platform and voice/typed,
--- how many instructions arrived, how many became a card, and what
--- happened to the cards (confirmed, cancelled, undone, still open).
+-- how many instructions arrived (one reservation row each, where
+-- id = group_id, however many cards it produced), how many cards were
+-- shown, and what happened to them (confirmed, cancelled, undone, open).
 -- copilot_voice_summary: spoken instructions per language and clarity.
 --
 -- Aggregated in SQL so the route never pages raw rows; service-role
@@ -30,7 +31,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
     c.command_type,
     c.platform,
     c.via_voice,
-    count(*) AS requests,
+    count(*) FILTER (WHERE c.id = c.group_id) AS requests,
     count(*) FILTER (WHERE c.metered) AS metered,
     count(*) FILTER (WHERE c.status <> 'empty') AS cards,
     count(*) FILTER (WHERE c.status = 'confirmed') AS confirmed,

@@ -55,6 +55,17 @@ describe('Helper command metrics [CPL-018]', () => {
     ]);
   });
 
+  it('[CPL-018] counts an instruction once however many cards it made', () => {
+    const metrics = summarizeCommandMetrics(
+      [
+        row({ via_voice: true, requests: 1, cards: 3, confirmed: 3 }),
+        row({ requests: 1, cards: 1, confirmed: 1 }),
+      ],
+      []
+    );
+    expect(metrics).toMatchObject({ requests: 2, cards: 4, voiceShare: 50 });
+  });
+
   it('[CPL-018] counts spoken commands per language with the unclear ones', () => {
     const metrics = summarizeCommandMetrics(
       [],
