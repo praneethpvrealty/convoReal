@@ -15,6 +15,7 @@ import type {
   CopilotUpdateCommandType,
 } from '@shared/lib/copilot/commands';
 import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
+import type { RecordChoice } from '@shared/lib/copilot/record-reference';
 import type {
   CopilotEntityReference,
   CopilotEntitySuggestion,
@@ -95,7 +96,10 @@ export interface CopilotAnswer {
   actions?: CopilotActionProposal[];
   commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
+  choices?: CopilotRecordChoice[];
 }
+
+export type CopilotRecordChoice = RecordChoice;
 
 export interface CopilotNavigationLink {
   label: string;

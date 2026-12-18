@@ -2731,6 +2731,19 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileClient).toContain("'/api/copilot/actions/undo'");
   });
 
+  it('[CPL-014] offers matching records as choices that resend the message on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(mobileClient).toContain('@shared/lib/copilot/record-reference');
+    expect(mobileClient).toContain('choices?: CopilotRecordChoice[]');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('chooseRecord(');
+      expect(source).toContain('choiceMade');
+      expect(source).toMatch(/send\(\s*\w+(?:\.question)?,\s*null,\s*\[/);
+    }
+  });
+
   it('[CPL-007] renders tour copy through the shared translations', () => {
     expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
       'localizeTour('

@@ -74,6 +74,15 @@ function client(options: { readOnlyTables?: string[] } = {}) {
           filters.push((row) => row[column] === value);
           return query;
         },
+        order() {
+          return query;
+        },
+        limit() {
+          return query;
+        },
+        or() {
+          return query;
+        },
         is(column: string, value: unknown) {
           filters.push((row) => (row[column] ?? null) === value);
           return query;
@@ -169,6 +178,10 @@ beforeEach(() => {
       id: PROPERTY_ID,
       account_id: 'account-1',
       title: 'HSR 3 BHK',
+      sublocality: 'HSR Layout',
+      type: 'Flat/ Apartment',
+      bedrooms: 3,
+      tags: [],
       price: 16500000,
       facing_direction: 'North',
       listing_type: 'Sale',
@@ -386,5 +399,96 @@ describe('update commands', () => {
     expect(result.replayed).toBe(true);
     expect(tables.copilot_commands[0].undone_at).toBeTruthy();
     expect(tables.properties[0].price).toBe(16500000);
+  });
+});
+
+describe('natural references [CPL-014]', () => {
+  const OTHER_ID = '33333333-3333-4333-8333-333333333333';
+  const say = (message: string) => propose([], message);
+
+  it('[CPL-014] finds the listing a locality names and proposes the change', async () => {
+    const outcome = await say('Change the HSR property price to 1.75 crore');
+    expect(outcome.actions).toHaveLength(1);
+    expect(tables.copilot_commands[0]).toMatchObject({
+      command_type: 'update_property',
+      entity_id: PROPERTY_ID,
+    });
+  });
+
+  it('[CPL-014] offers choices for listings that match equally, before any model call or charge', async () => {
+    tables.properties.push({
+      id: OTHER_ID,
+      account_id: 'account-1',
+      title: 'Office in HSR',
+      sublocality: 'HSR Layout',
+      type: 'Commercial Office Space',
+      tags: [],
+      updated_at: stamp(),
+    });
+    const outcome = await say('Change the HSR property price to 1.75 crore');
+    expect(outcome.actions).toHaveLength(0);
+    expect(outcome.choices?.map((choice) => choice.id).sort()).toEqual(
+      [PROPERTY_ID, OTHER_ID].sort()
+    );
+    expect(outcome.reply).toContain('did not use a command');
+    expect(parseRecordUpdate).not.toHaveBeenCalled();
+    expect(tables.copilot_commands ?? []).toHaveLength(0);
+  });
+
+  it('[CPL-014] a qualifier separates two listings in one locality', async () => {
+    tables.properties.push({
+      id: OTHER_ID,
+      account_id: 'account-1',
+      title: 'Office in HSR',
+      sublocality: 'HSR Layout',
+      type: 'Commercial Office Space',
+      tags: [],
+      updated_at: stamp(),
+    });
+    const outcome = await say(
+      'Change the HSR residential property price to 1.75 crore'
+    );
+    expect(outcome.actions).toHaveLength(1);
+    expect(tables.copilot_commands[0].entity_id).toBe(PROPERTY_ID);
+  });
+
+  it('[CPL-014] a tag works as the listing nickname', async () => {
+    tables.properties[0].tags = ['Lake view'];
+    tables.properties.push({
+      id: OTHER_ID,
+      account_id: 'account-1',
+      title: 'Another HSR flat',
+      sublocality: 'HSR Layout',
+      type: 'Flat/ Apartment',
+      tags: [],
+      updated_at: stamp(),
+    });
+    const outcome = await say('Lake view price is now 1.75 crore');
+    expect(outcome.actions).toHaveLength(1);
+    expect(tables.copilot_commands[0].entity_id).toBe(PROPERTY_ID);
+  });
+
+  it('[CPL-014] finds a contact by spoken name', async () => {
+    parseRecordUpdate.mockResolvedValue({ classification: 'Buyer' });
+    const outcome = await say("Change Suresh's classification to buyer");
+    expect(outcome.actions).toHaveLength(1);
+    expect(tables.copilot_commands[0]).toMatchObject({
+      command_type: 'update_contact',
+      entity_id: CONTACT_ID,
+    });
+  });
+
+  it('[CPL-014] says so when a named listing is not found, without a charge', async () => {
+    const outcome = await say('Change the Whitefield villa price to 2 crore');
+    expect(outcome.reply).toContain('could not find');
+    expect(outcome.passThrough).toBeUndefined();
+    expect(tables.copilot_commands ?? []).toHaveLength(0);
+  });
+
+  it('[CPL-014] hands a message that names no record back to the normal answer', async () => {
+    const outcome = await say('Set price alerts for buyers in Whitefield');
+    expect(outcome.passThrough).toBe(true);
+    expect(parseRecordUpdate).not.toHaveBeenCalled();
+    expect(tables.copilot_commands ?? []).toHaveLength(0);
   });
 });

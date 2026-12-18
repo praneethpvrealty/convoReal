@@ -42,6 +42,7 @@ import {
   type CopilotAnswer,
   type CopilotActionExecutionResult,
   type CopilotCoverage,
+  type CopilotRecordChoice,
 } from '@/lib/copilot';
 import {
   activeCopilotEntityQuery,
@@ -91,6 +92,7 @@ interface SheetTurn {
   actionUndoable?: boolean;
   undoState?: 'running' | 'done' | 'failed';
   undoError?: string;
+  choiceMade?: string;
 }
 
 const SUGGESTIONS = [
@@ -211,10 +213,14 @@ export function CopilotSheet({
     }
   };
 
-  const send = async (raw: string, heard?: string | null) => {
+  const send = async (
+    raw: string,
+    heard?: string | null,
+    chosen?: CopilotEntityReference[]
+  ) => {
     const message = raw.trim();
     if (!message || busy) return;
-    setInput('');
+    if (!chosen) setInput('');
     setVoiceNote(null);
     setShowGuides(false);
     const history = turns
@@ -224,10 +230,12 @@ export function CopilotSheet({
       ...t,
       { role: 'user', text: message, ...(heard ? { heard } : {}) },
     ]);
-    const messageEntities = entities;
-    const viaVoice = voiceDraftRef.current;
-    voiceDraftRef.current = false;
-    setEntities([]);
+    const messageEntities = chosen ?? entities;
+    const viaVoice = chosen ? false : voiceDraftRef.current;
+    if (!chosen) {
+      voiceDraftRef.current = false;
+      setEntities([]);
+    }
     setBusy(true);
     try {
       const answer = await askCopilot({
@@ -267,6 +275,20 @@ export function CopilotSheet({
     } finally {
       setBusy(false);
     }
+  };
+
+  const chooseRecord = (turnIndex: number, choice: CopilotRecordChoice) => {
+    const turn = turns[turnIndex];
+    if (!turn?.question || turn.choiceMade || busy) return;
+    haptic.tap();
+    setTurns((current) =>
+      current.map((item, index) =>
+        index === turnIndex ? { ...item, choiceMade: choice.id } : item
+      )
+    );
+    void send(turn.question, null, [
+      { kind: choice.kind, id: choice.id, label: choice.label },
+    ]);
   };
 
   const updateInput = (value: string) => {
@@ -997,6 +1019,22 @@ export function CopilotSheet({
 
               {turn.role === 'assistant' && a ? (
                 <View style={styles.actions}>
+                  {(a.choices ?? [])
+                    .filter(
+                      (choice) =>
+                        !turn.choiceMade || turn.choiceMade === choice.id
+                    )
+                    .map((choice) =>
+                      actionChip(
+                        choice.label,
+                        choice.kind === 'contact'
+                          ? 'person-outline'
+                          : 'business-outline',
+                        () => chooseRecord(i, choice),
+                        `choice:${choice.kind}:${choice.id}`,
+                        choice.subtitle || undefined
+                      )
+                    )}
                   {(a.links ?? []).map((link) => {
                     const destination = appHrefForWebRoute(link.navigateTo);
                     return destination

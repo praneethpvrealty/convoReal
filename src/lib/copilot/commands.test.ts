@@ -120,6 +120,31 @@ describe('recognizeCommand for record updates', () => {
     expect(recognizeCommand(message)).toBeNull();
   });
 
+  it.each([
+    'Change the Bilekahalli property price to 85 lakh',
+    'BTM property is now sold',
+    'Mark the HSR residential property as sold',
+    "Change Ramesh's email to ramesh@example.com",
+    'Mark Ramesh as buyer',
+    'Sony corner rent should be 2 lakh',
+  ])(
+    '[CPL-014] reads "%s" as an update without a code or a pick',
+    (message) => {
+      expect(recognizeCommand(message)).toBe('update');
+    }
+  );
+
+  it.each([
+    'Make a flyer for the BTM property',
+    'Update me on the BTM property',
+    'What is the price of the BTM property?',
+    'Change my email address',
+    'Show me HSR listings',
+    'Site visit at the BTM property tomorrow 5 pm',
+  ])('[CPL-014] does not read "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).not.toBe('update');
+  });
+
   it('[CPL-013] still schedules when a visit names a listing', () => {
     expect(
       recognizeCommand('Site visit at PROP-1018 tomorrow 5 pm', [listing])

@@ -51,6 +51,7 @@ import {
   parsePropertyInterestQuestion,
   type PropertyInterestExecutor,
 } from './property-interest';
+import type { RecordChoice } from './record-reference';
 import { DEFAULT_LANGUAGE, type LanguageCode } from '@/lib/languages';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 import { extractContactPreferences } from '@/lib/ai/preference-extraction';
@@ -118,6 +119,8 @@ export type CopilotCommandExecutor = (
   reply: string;
   actions: CopilotActionProposal[];
   meter?: CopilotCommandMeter;
+  choices?: RecordChoice[];
+  passThrough?: true;
 }>;
 
 export interface AnswerResult {
@@ -135,6 +138,7 @@ export interface AnswerResult {
   actions?: CopilotActionProposal[];
   commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
 }
 
 export interface CopilotNavigationLink {
@@ -349,12 +353,15 @@ export async function answerQuestion(
         message,
         req.entities ?? []
       );
-      return {
-        reply: outcome.reply,
-        ...(outcome.actions.length ? { actions: outcome.actions } : {}),
-        ...(outcome.meter ? { commandMeter: outcome.meter } : {}),
-        ...(mobile ? { coverage: 'full' as const } : {}),
-      };
+      if (!outcome.passThrough) {
+        return {
+          reply: outcome.reply,
+          ...(outcome.actions.length ? { actions: outcome.actions } : {}),
+          ...(outcome.meter ? { commandMeter: outcome.meter } : {}),
+          ...(outcome.choices?.length ? { choices: outcome.choices } : {}),
+          ...(mobile ? { coverage: 'full' as const } : {}),
+        };
+      }
     }
     const interest = req.propertyInterest
       ? parsePropertyInterestQuestion(message, req.entities ?? [])
