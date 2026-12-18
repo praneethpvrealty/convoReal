@@ -127,6 +127,8 @@ describe('recognizeCommand for record updates', () => {
     "Change Ramesh's email to ramesh@example.com",
     'Mark Ramesh as buyer',
     'Sony corner rent should be 2 lakh',
+    "Change Ramesh's name to Suresh",
+    'Change the BTM property type to commercial',
   ])(
     '[CPL-014] reads "%s" as an update without a code or a pick',
     (message) => {
@@ -136,6 +138,8 @@ describe('recognizeCommand for record updates', () => {
 
   it.each([
     'Make a flyer for the BTM property',
+    'Make a new listing in BTM for rent',
+    'Make a flyer with the price for the BTM property',
     'Update me on the BTM property',
     'What is the price of the BTM property?',
     'Change my email address',

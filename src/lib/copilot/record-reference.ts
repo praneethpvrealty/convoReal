@@ -44,10 +44,16 @@ const PROPERTY_NOUN =
 const CONTACT_NOUN =
   /\b(?:contact|lead|client|customer|buyer|seller|owner|landlord|tenant|developer)\b/i;
 
-const PROPERTY_FIELD =
-  /\b(?:price|cost|rate|rent|rental|status|facing|bed\s*rooms?|bath\s*rooms?|area|sq\.?\s*ft|sqft|size|maintenance|advance|deposit|gst|tenan(?:t|ts|cy|cies)|rental\s+income|yield|roi|description|title)\b/i;
+const CONTACT_RECORD_NOUN = /\b(?:contact|lead|client|customer)\b/i;
 
-const CONTACT_FIELD = /\b(?:email|e-mail|mail\s+id|classification|notes?)\b/i;
+const VALUE_MARKER =
+  /\s(?:to|as|=|is\s+now|are\s+now|should\s+be|has\s+(?:changed|become)|changed\s+to|now)\s/i;
+
+const PROPERTY_FIELD =
+  /\b(?:price|cost|rate|rent|rental|status|facing|bed\s*rooms?|bath\s*rooms?|area|sq\.?\s*ft|sqft|size|maintenance|advance|deposit|gst|tenan(?:t|ts|cy|cies)|rental\s+income|yield|roi|description|title|type|location|locality|address|city)\b/i;
+
+const CONTACT_FIELD =
+  /\b(?:email|e-mail|mail\s+id|classification|notes?|name|budget|areas?\s+(?:wanted|of\s+interest)|preferred\s+areas?)\b/i;
 
 const PROPERTY_VALUE =
   /\b(?:sold|rented|leased|available|booked|on\s+hold|inactive|withdrawn|under\s+offer)\b/i;
@@ -56,7 +62,7 @@ const CONTACT_VALUE =
   /\b(?:as|an?|to)\s+(?:buyer|seller|owner|agent|developer|others)\b/i;
 
 const SELF_REFERENCE =
-  /\b(?:my|our)\s+(?:own\s+)?(?:e-?mail|name|password|phone|number|profile|account|language|plan|notes?|status)\b/i;
+  /\b(?:my|our)\s+(?:own\s+)?(?:e-?mail|name|password|phone|number|profile|account|language|plan|notes?|status|budget|type|location|city)\b/i;
 
 const GENERIC_WORDS = new Set([
   'layout',
@@ -331,6 +337,13 @@ function words(value: string | null | undefined): string[] {
   return normalizeReferenceText(value).split(' ').filter(Boolean);
 }
 
+export function referenceSegment(message: string): string {
+  const marker = VALUE_MARKER.exec(` ${message} `);
+  if (!marker) return message;
+  const head = ` ${message} `.slice(0, marker.index).trim();
+  return referenceWords(head).length ? head : message;
+}
+
 export function referenceWords(message: string): string[] {
   return [
     ...new Set(
@@ -491,7 +504,8 @@ export function scorePropertyReferences(
   message: string,
   rows: PropertyReferenceRow[]
 ): Scored[] {
-  const spoken = referenceWords(message);
+  const segment = referenceSegment(message);
+  const spoken = referenceWords(segment);
   if (!spoken.length) return [];
   return rows.flatMap((row) => {
     const base = scoreAnchors(propertyAnchors(row), spoken);
@@ -500,7 +514,7 @@ export function scorePropertyReferences(
       {
         choice: propertyChoice(row),
         base,
-        total: base + qualifierAdjustment(message, row),
+        total: base + qualifierAdjustment(segment, row),
         inactive: INACTIVE_STATUS.test(row.status ?? ''),
       },
     ];
@@ -511,7 +525,7 @@ export function scoreContactReferences(
   message: string,
   rows: ContactReferenceRow[]
 ): Scored[] {
-  const spoken = referenceWords(message);
+  const spoken = referenceWords(referenceSegment(message));
   if (!spoken.length) return [];
   return rows.flatMap((row) => {
     const nameWords = significant(
@@ -539,7 +553,8 @@ export function pickRecordReference(scored: Scored[]): RecordReferenceMatch {
       Number(a.inactive ?? false) - Number(b.inactive ?? false)
   );
   const [top, second] = ranked;
-  if (!second || top.total > second.total) {
+  const contradicted = top.total <= 0 || top.total < top.base;
+  if (!contradicted && (!second || top.total > second.total)) {
     return { kind: 'match', entity: top.choice };
   }
   const tied = ranked.filter((item) => item.total === top.total);
@@ -550,16 +565,25 @@ export function pickRecordReference(scored: Scored[]): RecordReferenceMatch {
   };
 }
 
-export function recordIntent(message: string): RecordIntent {
+function intentOf(text: string): RecordIntent {
   const property =
-    PROPERTY_NOUN.test(message) ||
-    PROPERTY_FIELD.test(message) ||
-    PROPERTY_VALUE.test(message);
-  const contact = CONTACT_FIELD.test(message) || CONTACT_VALUE.test(message);
+    PROPERTY_NOUN.test(text) ||
+    PROPERTY_FIELD.test(text) ||
+    PROPERTY_VALUE.test(text);
+  const contact =
+    CONTACT_RECORD_NOUN.test(text) ||
+    CONTACT_FIELD.test(text) ||
+    CONTACT_VALUE.test(text);
   if (property && !contact) return 'property';
   if (contact && !property) return 'contact';
-  if (contact && PROPERTY_NOUN.test(message)) return 'property';
+  if (CONTACT_RECORD_NOUN.test(text)) return 'contact';
+  if (contact && PROPERTY_NOUN.test(text)) return 'property';
   return 'either';
+}
+
+export function recordIntent(message: string): RecordIntent {
+  const head = intentOf(referenceSegment(message));
+  return head === 'either' ? intentOf(message) : head;
 }
 
 export function mentionsPropertyRecord(message: string): boolean {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   pickRecordReference,
   recordIntent,
+  referenceSegment,
   referenceWords,
   scoreContactReferences,
   scorePropertyReferences,
@@ -11,8 +12,8 @@ import {
 } from './record-reference';
 
 const PROPERTY_SCAN_LIMIT = 2000;
-const CONTACT_SCAN_LIMIT = 300;
-const CONTACT_NAME_WORDS = 6;
+const CONTACT_SCAN_LIMIT = 500;
+const CONTACT_NAME_WORDS = 10;
 
 interface ReferenceContext {
   supabase: SupabaseClient;
@@ -37,15 +38,19 @@ async function loadProperties(
 export function contactNameFilter(message: string): string | null {
   const stems = [
     ...new Set(
-      referenceWords(message)
+      referenceWords(referenceSegment(message))
         .filter((word) => /^\p{L}{3,}$/u.test(word))
         .slice(0, CONTACT_NAME_WORDS)
-        .map((word) => word.slice(0, 3))
+        .map((word) => word.slice(0, 4))
     ),
   ];
   if (!stems.length) return null;
   return stems
-    .flatMap((stem) => [`name.ilike.%${stem}%`, `second_name.ilike.${stem}%`])
+    .flatMap((stem) => [
+      `name.ilike.${stem}%`,
+      `name.ilike."% ${stem}%"`,
+      `second_name.ilike.${stem}%`,
+    ])
     .join(',');
 }
 

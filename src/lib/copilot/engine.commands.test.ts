@@ -181,4 +181,28 @@ describe('Helper commands in the engine', () => {
     expect(answer.reply).toBe('Price alerts live in Settings.');
     expect(answer.choices).toBeUndefined();
   });
+
+  it('[CPL-014] lets a view-only member ask a field question that names no record', async () => {
+    const commandExecutor = vi.fn();
+    embedText.mockResolvedValue(null);
+    generateJson.mockResolvedValue(
+      JSON.stringify({ reply: 'Prices show in lakhs and crores.' })
+    );
+    const answer = await ask('Change the price format to lakhs', {
+      canExecuteActions: false,
+      commandExecutor,
+    });
+    expect(commandExecutor).not.toHaveBeenCalled();
+    expect(answer.reply).toBe('Prices show in lakhs and crores.');
+  });
+
+  it('[CPL-014] still tells a view-only member a named listing needs an agent', async () => {
+    const commandExecutor = vi.fn();
+    const answer = await ask('Mark the BTM property as sold', {
+      canExecuteActions: false,
+      commandExecutor,
+    });
+    expect(answer.reply).toContain('can change this');
+    expect(commandExecutor).not.toHaveBeenCalled();
+  });
 });

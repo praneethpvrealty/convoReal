@@ -34,6 +34,7 @@ import {
   type CopilotActionProposal,
 } from './actions';
 import {
+  namesRecordExplicitly,
   recognizeCommand,
   type CopilotCommandKind,
   type CopilotCommandMeter,
@@ -51,7 +52,11 @@ import {
   parsePropertyInterestQuestion,
   type PropertyInterestExecutor,
 } from './property-interest';
-import type { RecordChoice } from './record-reference';
+import {
+  mentionsContactRecord,
+  mentionsPropertyRecord,
+  type RecordChoice,
+} from './record-reference';
 import { DEFAULT_LANGUAGE, type LanguageCode } from '@/lib/languages';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 import { extractContactPreferences } from '@/lib/ai/preference-extraction';
@@ -338,7 +343,16 @@ export async function answerQuestion(
     const commandKind = req.commandExecutor
       ? recognizeCommand(message, req.entities ?? [])
       : null;
-    if (commandKind && req.commandExecutor) {
+    const refuseViewOnly =
+      commandKind === 'schedule' ||
+      namesRecordExplicitly(message, req.entities ?? []) ||
+      mentionsPropertyRecord(message) ||
+      mentionsContactRecord(message);
+    if (
+      commandKind &&
+      req.commandExecutor &&
+      (req.canExecuteActions || refuseViewOnly)
+    ) {
       if (!req.canExecuteActions) {
         return {
           reply:

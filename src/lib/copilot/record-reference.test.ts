@@ -247,4 +247,99 @@ describe('natural record references [CPL-014]', () => {
     expect(namesNaturalChange('Make a flyer for the BTM property')).toBe(false);
     expect(namesNaturalChange('Change my email address')).toBe(false);
   });
+
+  it('reads qualifiers and record words only from the part before the new value', () => {
+    const twoBhk = property('p-hsr-2', {
+      title: '2 BHK flat',
+      sublocality: 'HSR Layout',
+      type: 'Flat/ Apartment',
+      bedrooms: 2,
+    });
+    const threeBhk = property('p-hsr-3', {
+      title: '3 BHK flat',
+      sublocality: 'HSR Layout',
+      type: 'Flat/ Apartment',
+      bedrooms: 3,
+    });
+    expect(
+      pickProperty('Change the HSR property bedrooms to 3 BHK', [
+        twoBhk,
+        threeBhk,
+      ]).kind
+    ).toBe('choices');
+    expect(
+      pickProperty('Change the BTM property location to HSR Layout', [
+        BTM,
+        HSR_RESIDENTIAL,
+      ])
+    ).toEqual(
+      expect.objectContaining({
+        kind: 'match',
+        entity: expect.objectContaining({ id: 'p-btm' }),
+      })
+    );
+  });
+
+  it('never makes a card from a listing the qualifiers ruled out', () => {
+    const result = pickProperty(
+      'Change the 3 BHK Bilekahalli villa price to 2 crore',
+      [BILEKAHALLI]
+    );
+    expect(result).toEqual({
+      kind: 'choices',
+      choices: [expect.objectContaining({ id: 'p-bilekahalli' })],
+      total: 1,
+    });
+  });
+
+  it('keeps a contact edit on the contact when the new note mentions a listing', () => {
+    expect(
+      recordIntent(
+        'Update contact Ramesh notes to interested in a villa in HSR'
+      )
+    ).toBe('contact');
+    expect(recordIntent("Change Ramesh's name to Suresh")).toBe('contact');
+    expect(recordIntent('Change the BTM property name to Lake view')).toBe(
+      'property'
+    );
+    const contacts: ContactReferenceRow[] = [
+      {
+        id: 'c-ramesh',
+        name: 'Ramesh',
+        second_name: null,
+        name_tag: null,
+        classification: 'Buyer',
+      },
+      {
+        id: 'c-suresh',
+        name: 'Suresh',
+        second_name: null,
+        name_tag: null,
+        classification: 'Owner',
+      },
+    ];
+    expect(
+      pickRecordReference(
+        scoreContactReferences("Change Ramesh's name to Suresh", contacts)
+      )
+    ).toEqual(
+      expect.objectContaining({
+        kind: 'match',
+        entity: expect.objectContaining({ id: 'c-ramesh' }),
+      })
+    );
+  });
+
+  it('recognises every editable field as a natural change', () => {
+    for (const message of [
+      "Change Ramesh's name to Suresh",
+      'Change the BTM property type to commercial',
+      'Set the HSR villa location to 27th Main',
+      'Change the Sony corner city to Bengaluru',
+      "Ramesh's budget is now 2 crore",
+    ]) {
+      expect(namesNaturalChange(message)).toBe(true);
+    }
+    expect(namesNaturalChange('Change my name')).toBe(false);
+  });
 });

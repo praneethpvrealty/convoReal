@@ -111,7 +111,7 @@ const LEADING_EVENT_NOUN =
   /^(?:site\s*visit|visit|meeting|meet|call|follow[\s-]?up|appointment)\b/i;
 
 const UPDATE_VERB =
-  /^(?:change|update(?!\s+(?:me|us)\b)|set(?!\s+up\b|\s+an?\s)|make|mark|edit|correct|fix(?!\s+an?\s)|rename|increase|reduce|lower|raise|drop|revise|move)\b/i;
+  /^(?:change|update(?!\s+(?:me|us)\b)|set(?!\s+up\b|\s+an?\s)|make(?!\s+(?:an?|new|some)\s)|mark|edit|correct|fix(?!\s+an?\s)|rename|increase|reduce|lower|raise|drop|revise|move(?!\s+(?:an?|new)\s))\b/i;
 
 const UPDATE_PHRASE =
   /\b(?:is\s+now|are\s+now|should\s+be|has\s+(?:changed|become)|changed\s+to|now\s+(?:at|costs?|wants?|is))\b/i;

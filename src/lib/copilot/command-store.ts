@@ -295,6 +295,10 @@ export function recordChoicesReply(
   const kinds = new Set(choices.map((choice) => choice.kind));
   const noun =
     kinds.size > 1 ? 'records' : kinds.has('contact') ? 'contacts' : 'listings';
+  if (choices.length === 1 && total === 1) {
+    const [only] = choices;
+    return `The closest ${only.kind === 'contact' ? 'contact' : 'listing'} I found does not quite match what you said. Tap it if it is the one, or say its code. This did not use a command.`;
+  }
   const shown =
     total > choices.length
       ? `${total} of your ${noun} match that; here are ${choices.length}. Say a little more, like the type, BHK or stage, or tap one`
