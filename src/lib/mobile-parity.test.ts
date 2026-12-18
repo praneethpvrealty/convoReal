@@ -2700,6 +2700,22 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSheet).toContain("decideCopilotCommand(action, 'cancel')");
   });
 
+  it('[CPL-012] sends a clear spoken instruction at once on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain("from '@/lib/copilot/voice-quality'");
+    expect(mobileSheet).toContain('@shared/lib/copilot/voice-quality');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('voice.autoSend === true');
+      expect(source).toContain('heardCaption(voice)');
+      expect(source).toContain('voice.reviewNote');
+      expect(source).toContain('turn.heard');
+    }
+    expect(webPanel).toContain("platform: 'web'");
+    expect(mobileClient).toContain("platform: 'mobile'");
+  });
+
   it('[CPL-007] renders tour copy through the shared translations', () => {
     expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
       'localizeTour('

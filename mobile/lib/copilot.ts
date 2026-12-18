@@ -13,6 +13,7 @@ import type {
   CopilotCommandMeter,
   CopilotCommandType,
 } from '@shared/lib/copilot/commands';
+import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
 import type {
   CopilotEntityReference,
   CopilotEntitySuggestion,
@@ -251,15 +252,14 @@ export async function askCopilot(args: {
 export async function transcribeCopilotAudio(audio: {
   base64: string;
   mimeType: string;
-}): Promise<string> {
-  const response = await apiFetch<{ data: { transcript: string } }>(
-    '/api/copilot/transcribe',
-    {
-      method: 'POST',
-      body: JSON.stringify({ audio }),
-    }
-  );
-  return response.data.transcript;
+}): Promise<Partial<CopilotVoiceTranscript> & { transcript: string }> {
+  const response = await apiFetch<{
+    data: Partial<CopilotVoiceTranscript> & { transcript: string };
+  }>('/api/copilot/transcribe', {
+    method: 'POST',
+    body: JSON.stringify({ audio, platform: 'mobile' }),
+  });
+  return response.data;
 }
 
 export async function searchCopilotEntities(

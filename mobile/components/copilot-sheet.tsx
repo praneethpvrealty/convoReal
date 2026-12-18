@@ -53,6 +53,7 @@ import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { localizeMobileTour } from '@shared/lib/copilot/tour-copy';
+import { heardCaption } from '@shared/lib/copilot/voice-quality';
 
 type ActionState = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed';
 type VoicePhase = 'idle' | 'recording' | 'transcribing';
@@ -72,6 +73,7 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 interface SheetTurn {
   role: 'user' | 'assistant';
   text: string;
+  heard?: string;
   answer?: CopilotAnswer;
   question?: string;
   supportRef?: string;
@@ -121,6 +123,11 @@ export function CopilotSheet({
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const latestSendRef = useRef<{
+    send: (raw: string, heard?: string | null) => Promise<void>;
+    busy: boolean;
+  } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const voicePrefixRef = useRef('');
@@ -196,15 +203,19 @@ export function CopilotSheet({
     }
   };
 
-  const send = async (raw: string) => {
+  const send = async (raw: string, heard?: string | null) => {
     const message = raw.trim();
     if (!message || busy) return;
     setInput('');
+    setVoiceNote(null);
     setShowGuides(false);
     const history = turns
       .slice(-6)
       .map((t) => ({ role: t.role, text: t.text }));
-    setTurns((t) => [...t, { role: 'user', text: message }]);
+    setTurns((t) => [
+      ...t,
+      { role: 'user', text: message, ...(heard ? { heard } : {}) },
+    ]);
     const messageEntities = entities;
     const viaVoice = voiceDraftRef.current;
     voiceDraftRef.current = false;
@@ -275,8 +286,13 @@ export function CopilotSheet({
     ]);
   };
 
+  useEffect(() => {
+    latestSendRef.current = { send, busy };
+  });
+
   const startVoice = async () => {
     setVoiceError(null);
+    setVoiceNote(null);
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) {
@@ -317,14 +333,21 @@ export function CopilotSheet({
           'That recording was too short. Tap the mic and try again.'
         );
       }
-      const transcript = await transcribeCopilotAudio({
+      const voice = await transcribeCopilotAudio({
         base64,
         mimeType: 'audio/mp4',
       });
       const prefix = voicePrefixRef.current;
+      const text = prefix ? `${prefix} ${voice.transcript}` : voice.transcript;
+      const latest = latestSendRef.current;
       voiceDraftRef.current = true;
-      updateInput(prefix ? `${prefix} ${transcript}` : transcript);
       haptic.success();
+      if (voice.autoSend === true && latest && !latest.busy) {
+        void latest.send(text, heardCaption(voice));
+      } else {
+        updateInput(text);
+        setVoiceNote(voice.reviewNote ?? 'Check the text below and tap send.');
+      }
     } catch (error) {
       haptic.warn();
       setVoiceError(
@@ -593,6 +616,17 @@ export function CopilotSheet({
                   }
                   selectable
                 />
+                {turn.heard ? (
+                  <Text
+                    selectable
+                    style={[
+                      styles.heardCaption,
+                      { color: colors.onPrimary, fontFamily: f.regular },
+                    ]}
+                  >
+                    {turn.heard}
+                  </Text>
+                ) : null}
               </View>
 
               <Pressable
@@ -1396,6 +1430,15 @@ export function CopilotSheet({
           >
             {voiceError}
           </Text>
+        ) : voiceNote ? (
+          <Text
+            style={[
+              styles.voiceStatus,
+              { color: colors.warning, fontFamily: f.medium },
+            ]}
+          >
+            {voiceNote}
+          </Text>
         ) : null}
       </View>
     </BottomSheet>
@@ -1591,6 +1634,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   voiceStatus: { fontSize: 11.5 },
+  heardCaption: { fontSize: 11.5, marginTop: 4, opacity: 0.85 },
   sendBtn: {
     width: 40,
     height: 40,

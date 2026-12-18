@@ -7008,6 +7008,37 @@
             }
           ],
           "guards": ["src/lib/copilot/config.ts"]
+        },
+        {
+          "id": "CPL-012",
+          "rule": "A spoken Helper instruction in English, Hindi, Kannada, Telugu or Tamil is transcribed once into the words as heard and an English translation with a language and clarity verdict; a clear one in those languages is sent straight away in English on web and mobile with the original words shown under the message, while an unsure or partly heard transcript, or one in another language, waits in the composer with a note until the member taps send. Every transcript's language, clarity and text are recorded in copilot_voice_transcripts for quality review, readable only by the member who spoke.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/voice-quality.test.ts",
+              "case": "[CPL-012]"
+            },
+            {
+              "file": "src/lib/copilot/voice-transcribe.test.ts",
+              "case": "[CPL-012]"
+            },
+            {
+              "file": "src/app/api/copilot/transcribe/route.test.ts",
+              "case": "[CPL-012]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-012]"
+            },
+            {
+              "file": "mobile/lib/copilot.test.ts",
+              "case": "[CPL-012]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/voice-quality.ts",
+            "src/lib/copilot/voice-transcribe.ts",
+            "supabase/migrations/20261218040139_copilot_voice_transcripts.sql"
+          ]
         }
       ]
     },

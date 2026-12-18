@@ -55,6 +55,10 @@ import {
   type CopilotCommandExecutionResult,
 } from '@/lib/copilot/actions';
 import { isCommandType } from '@/lib/copilot/commands';
+import {
+  heardCaption,
+  type CopilotVoiceTranscript,
+} from '@/lib/copilot/voice-quality';
 import type { CopilotNavigationLink } from '@/lib/copilot/engine';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 
@@ -64,6 +68,7 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 interface ChatTurn {
   role: 'user' | 'assistant';
   text: string;
+  heard?: string;
   /** Present when the answer lives in the shared learning cache —
    *  enables the 👍/👎 feedback row under the bubble. */
   cacheId?: string;
@@ -111,6 +116,7 @@ export function CopilotPanel() {
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -119,6 +125,10 @@ export function CopilotPanel() {
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const discardVoiceRef = useRef(false);
   const voicePrefixRef = useRef('');
+  const latestSendRef = useRef<{
+    send: (raw: string, heard?: string | null) => Promise<void>;
+    busy: boolean;
+  } | null>(null);
   const activeEntity = activeEntityQuery(input, entities);
 
   useEffect(() => {
@@ -328,16 +338,20 @@ export function CopilotPanel() {
     }
   };
 
-  const send = async (raw: string) => {
+  const send = async (raw: string, heard?: string | null) => {
     const message = raw.trim();
     if (!message || busy) return;
     setInput('');
+    setVoiceNote(null);
     const messageEntities = entities;
     const viaVoice = voiceDraftRef.current;
     voiceDraftRef.current = false;
     setEntities([]);
     setShowGuides(false);
-    setTurns((t) => [...t, { role: 'user', text: message }]);
+    setTurns((t) => [
+      ...t,
+      { role: 'user', text: message, ...(heard ? { heard } : {}) },
+    ]);
     setBusy(true);
     try {
       const res = await fetch('/api/copilot', {
@@ -457,6 +471,8 @@ export function CopilotPanel() {
     ]);
   };
 
+  latestSendRef.current = { send, busy };
+
   const transcribeVoice = async (blob: Blob) => {
     if (blob.size < 1000) {
       setVoiceError('That recording was too short. Tap the mic and try again.');
@@ -477,23 +493,28 @@ export function CopilotPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           audio: { base64, mimeType: blob.type || 'audio/webm' },
+          platform: 'web',
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
-        data?: { transcript?: string };
+        data?: Partial<CopilotVoiceTranscript>;
         error?: string;
       };
-      if (!response.ok || !payload.data?.transcript) {
+      const voice = payload.data;
+      if (!response.ok || !voice?.transcript) {
         throw new Error(payload.error || 'Could not understand the recording.');
       }
       const prefix = voicePrefixRef.current;
+      const text = prefix ? `${prefix} ${voice.transcript}` : voice.transcript;
+      const latest = latestSendRef.current;
       voiceDraftRef.current = true;
-      updateInput(
-        prefix
-          ? `${prefix} ${payload.data.transcript}`
-          : payload.data.transcript
-      );
       setVoiceError(null);
+      if (voice.autoSend === true && latest && !latest.busy) {
+        void latest.send(text, heardCaption(voice));
+      } else {
+        updateInput(text);
+        setVoiceNote(voice.reviewNote ?? 'Check the text below and tap send.');
+      }
     } catch (error) {
       setVoiceError(
         error instanceof Error
@@ -507,6 +528,7 @@ export function CopilotPanel() {
 
   const startVoice = async () => {
     setVoiceError(null);
+    setVoiceNote(null);
     if (
       typeof MediaRecorder === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
@@ -630,6 +652,11 @@ export function CopilotPanel() {
                 )}
               >
                 {turn.text}
+                {turn.heard ? (
+                  <span className="mt-1 block text-[11px] opacity-80">
+                    {turn.heard}
+                  </span>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -1057,6 +1084,10 @@ export function CopilotPanel() {
         ) : voiceError ? (
           <p className="mt-1.5 text-[11px] font-medium text-rose-400">
             {voiceError}
+          </p>
+        ) : voiceNote ? (
+          <p className="mt-1.5 text-[11px] font-medium text-amber-400">
+            {voiceNote}
           </p>
         ) : null}
       </div>
