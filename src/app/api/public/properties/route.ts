@@ -11,6 +11,8 @@ import { toPublicListingView } from '@/lib/inventory/showcase-visibility';
 import { isLocationGuarded } from '@/lib/inventory/location-guard';
 import { propertySlug } from '@/lib/showcase/property-slug';
 import { publicRequestOrigin } from '@/lib/agent/public-interface';
+import { EARNS_RENT_FIELD } from '@/lib/inventory/earns-rent';
+import { RENTAL_INCOME_PARAM } from '@/lib/inventory/list-scope';
 import type { Property } from '@/types';
 
 const MAX_LIMIT = 50;
@@ -90,6 +92,7 @@ export async function getPublicProperties(
     const maxPrice = searchParams.get('max_price');
     const location = searchParams.get('location')?.trim() || '';
     const search = searchParams.get('search')?.trim() || '';
+    const rentalIncomeOnly = searchParams.get(RENTAL_INCOME_PARAM) === 'true';
 
     // 6. Fetch properties bypassing RLS using supabaseAdmin client
     const client = supabaseAdmin();
@@ -140,6 +143,7 @@ export async function getPublicProperties(
       'property_code',
       'rental_income',
       'roi',
+      EARNS_RENT_FIELD,
       'listing_source',
       'rent_per_month',
       'maintenance',
@@ -184,12 +188,13 @@ export async function getPublicProperties(
       const max = Number(maxPrice);
       if (!isNaN(max)) query = query.lte('price', max);
     }
+    let rentFilter = rentalIncomeOnly;
     if (search) {
       const parsed = parsePropertyQuery(search);
       if (parsed.minPrice !== null) query = query.gte('price', parsed.minPrice);
       if (parsed.maxPrice !== null) query = query.lte('price', parsed.maxPrice);
       if (parsed.types.length > 0) query = query.in('type', parsed.types);
-      if (parsed.rentYielding) query = query.or('rental_income.gt.0,roi.gt.0');
+      if (parsed.rentYielding) rentFilter = true;
       if (parsed.listingSource)
         query = query.eq('listing_source', parsed.listingSource);
       if (parsed.remainingSearch) {
@@ -199,6 +204,12 @@ export async function getPublicProperties(
           `title.ilike.${term},location.ilike.${term},sublocality.ilike.${term},city.ilike.${term},project.ilike.${term},property_code.ilike.${term}`
         );
       }
+    }
+
+    if (rentFilter) {
+      query = query
+        .is(EARNS_RENT_FIELD, true)
+        .or('showcase_visibility.is.null,showcase_visibility.neq.teaser');
     }
 
     const { data, error, count } = await query;

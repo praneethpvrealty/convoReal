@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  IndianRupee,
   Loader2,
   LocateFixed,
   MapPin,
@@ -519,6 +520,9 @@ interface DealFloorRefineProps {
   onListingTypeChange: (value: string) => void;
   minBeds: string;
   onMinBedsChange: (value: string) => void;
+  showRentalIncome: boolean;
+  rentalIncomeOnly: boolean;
+  onRentalIncomeChange: (on: boolean) => void;
   sortBy: string;
   onSortChange: (value: string) => void;
   nearbyActive: boolean;
@@ -538,6 +542,9 @@ export function DealFloorRefine({
   onListingTypeChange,
   minBeds,
   onMinBedsChange,
+  showRentalIncome,
+  rentalIncomeOnly,
+  onRentalIncomeChange,
   sortBy,
   onSortChange,
   nearbyActive,
@@ -570,6 +577,18 @@ export function DealFloorRefine({
           onChange={onMinBedsChange}
           fontClassName={fontClassName}
         />
+        {showRentalIncome && (
+          <button
+            type="button"
+            className="df-pill"
+            aria-pressed={rentalIncomeOnly}
+            data-active={rentalIncomeOnly ? 'true' : undefined}
+            onClick={() => onRentalIncomeChange(!rentalIncomeOnly)}
+          >
+            <IndianRupee className="size-4" aria-hidden="true" />
+            Rental income
+          </button>
+        )}
         <Pill
           label="Sort"
           value={nearbyActive ? 'nearest' : sortBy}

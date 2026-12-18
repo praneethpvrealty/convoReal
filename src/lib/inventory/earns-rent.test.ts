@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { EARNS_RENT_FIELD, propertyEarnsRent } from './earns-rent';
+import { toPublicPropertyView } from './location-guard';
+import type { Property } from '@/types';
 
 describe('propertyEarnsRent', () => {
   it('[PRP-094] counts a rental income or an ROI above zero', () => {
@@ -54,5 +56,27 @@ describe('propertyEarnsRent', () => {
     expect(sql).toContain('p.roi');
     expect(sql).toContain("floor -> 'monthly_rent'");
     expect(sql).toContain("floor ->> 'tenant_name'");
+  });
+
+  it('[PRP-094] trusts an earns_rent flag already computed for the row', () => {
+    expect(propertyEarnsRent({ earns_rent: true })).toBe(true);
+    expect(propertyEarnsRent({ earns_rent: false, roi: 5 })).toBe(true);
+  });
+
+  it('[PRP-094] the public view says whether a listing earns rent without the rent roll', () => {
+    const view = toPublicPropertyView(
+      {
+        id: 'p1',
+        type: 'Commercial Building',
+        rental_income: null,
+        roi: null,
+        floor_tenancies: [
+          { floor: 'Ground', tenant_name: 'Acme Bank', monthly_rent: 180000 },
+        ],
+      } as unknown as Property,
+      { revealExact: false }
+    );
+    expect(view.earns_rent).toBe(true);
+    expect(view).not.toHaveProperty('floor_tenancies');
   });
 });

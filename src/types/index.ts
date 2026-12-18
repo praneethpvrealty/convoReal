@@ -1336,6 +1336,7 @@ export interface Property {
    *  paths still never travel — they fetch each one through
    *  /api/public/share-grant/[token]/image/[index]. */
   private_images_revealed?: boolean;
+  earns_rent?: boolean;
   /** Set by the public serializer, never stored: which land paper types
    *  a land listing holds, without the files or custom names. */
   land_document_types?: string[];

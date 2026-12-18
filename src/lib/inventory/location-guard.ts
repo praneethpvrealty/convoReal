@@ -26,6 +26,7 @@ import {
   localityLabel,
   type PrivacyFields,
 } from '@/lib/inventory/location-privacy';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 
 export {
   effectiveLocationPrivacy,
@@ -139,6 +140,7 @@ export function toPublicPropertyView(
   if (opts.granted?.documents) {
     view.documents = deliverableDocumentEntries(p);
   }
+  view.earns_rent = propertyEarnsRent(p);
   view.land_document_types = isLandType(p.type ?? '')
     ? publicLandDocumentTypes(p.floor_plans)
     : [];
