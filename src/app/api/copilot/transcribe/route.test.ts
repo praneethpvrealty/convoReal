@@ -1,14 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { checkRateLimit, getCurrentAccount, transcribeVoiceNote } = vi.hoisted(
-  () => ({
-    checkRateLimit: vi.fn(),
-    getCurrentAccount: vi.fn(),
-    transcribeVoiceNote: vi.fn(),
-  })
-);
+const {
+  checkRateLimit,
+  getCurrentAccount,
+  transcribeCopilotVoice,
+  logCopilotVoice,
+} = vi.hoisted(() => ({
+  checkRateLimit: vi.fn(),
+  getCurrentAccount: vi.fn(),
+  transcribeCopilotVoice: vi.fn(),
+  logCopilotVoice: vi.fn(),
+}));
 
-vi.mock('@/lib/ai/gemini', () => ({ transcribeVoiceNote }));
+vi.mock('@/lib/copilot/voice-transcribe', () => ({ transcribeCopilotVoice }));
+vi.mock('@/lib/copilot/voice-log', () => ({ logCopilotVoice }));
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount,
   toErrorResponse: (error: unknown) =>
@@ -27,15 +32,19 @@ vi.mock('@/lib/rate-limit', () => ({
   },
 }));
 
+import { readVoiceTranscript } from '@/lib/copilot/voice-quality';
 import { POST } from './route';
 
 const recording = Buffer.alloc(300, 1);
 
-function post(base64 = recording.toString('base64')) {
+function post(base64 = recording.toString('base64'), platform?: string) {
   return POST(
     new Request('http://test/api/copilot/transcribe', {
       method: 'POST',
-      body: JSON.stringify({ audio: { base64, mimeType: 'audio/webm' } }),
+      body: JSON.stringify({
+        audio: { base64, mimeType: 'audio/webm' },
+        ...(platform ? { platform } : {}),
+      }),
     })
   );
 }
@@ -44,7 +53,8 @@ beforeEach(() => {
   vi.stubEnv('GEMINI_API_KEY', 'test-key');
   checkRateLimit.mockReset();
   getCurrentAccount.mockReset();
-  transcribeVoiceNote.mockReset();
+  transcribeCopilotVoice.mockReset();
+  logCopilotVoice.mockReset();
   checkRateLimit.mockResolvedValue({ success: true });
   getCurrentAccount.mockResolvedValue({
     userId: 'user-1',
@@ -53,27 +63,60 @@ beforeEach(() => {
 });
 
 describe('POST /api/copilot/transcribe', () => {
-  it('returns an editable transcript for web or mobile', async () => {
-    transcribeVoiceNote.mockResolvedValue('Open PROP-1633 audience sharing');
+  it('[CPL-012] returns the transcript with its quality verdict', async () => {
+    const voice = readVoiceTranscript({
+      heard: 'ನಾಳೆ ಸಂಜೆ 5 ಗಂಟೆಗೆ ರಮೇಶ್ ಜೊತೆ ಸೈಟ್ ವಿಸಿಟ್',
+      english: 'Site visit with Ramesh tomorrow at 5 pm',
+      language: 'kn',
+      clarity: 'clear',
+    });
+    transcribeCopilotVoice.mockResolvedValue(voice);
 
-    const response = await post();
+    const response = await post(undefined, 'mobile');
 
     expect(response.status).toBe(200);
-    expect(transcribeVoiceNote).toHaveBeenCalledWith(recording, 'audio/webm');
-    expect(await response.json()).toEqual({
-      data: { transcript: 'Open PROP-1633 audience sharing' },
+    expect(transcribeCopilotVoice).toHaveBeenCalledWith(
+      recording,
+      'audio/webm'
+    );
+    expect(await response.json()).toEqual({ data: voice });
+    expect(logCopilotVoice).toHaveBeenCalledWith({
+      accountId: 'account-1',
+      userId: 'user-1',
+      platform: 'mobile',
+      voice,
     });
+  });
+
+  it('[CPL-012] returns an unsure transcript for review rather than refusing it', async () => {
+    transcribeCopilotVoice.mockResolvedValue(
+      readVoiceTranscript({
+        english: 'Call Suresh at 4',
+        language: 'hi',
+        clarity: 'unsure',
+      })
+    );
+
+    const response = await post();
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.data.autoSend).toBe(false);
+    expect(payload.data.reviewNote).toBeTruthy();
+    expect(logCopilotVoice).toHaveBeenCalledWith(
+      expect.objectContaining({ platform: 'web' })
+    );
   });
 
   it('rejects malformed audio before transcription', async () => {
     const response = await post('not-base64');
 
     expect(response.status).toBe(400);
-    expect(transcribeVoiceNote).not.toHaveBeenCalled();
+    expect(transcribeCopilotVoice).not.toHaveBeenCalled();
   });
 
   it('returns a useful retry when no speech was understood', async () => {
-    transcribeVoiceNote.mockResolvedValue('');
+    transcribeCopilotVoice.mockResolvedValue(readVoiceTranscript(null));
 
     const response = await post();
 

@@ -120,11 +120,28 @@ mobile app locations; web shows separate web and app links, while the app shows 
 native link. View-only users receive role guidance without the link. Mentioning an
 already-added property does not start the Add Property tour.
 
-The Helper composer also accepts voice instructions on web and mobile. Audio is
-sent to `POST /api/copilot/transcribe`, converted to text with the existing Gemini
-voice transcriber, and placed back in the composer for review; it is never sent as
-a Helper question automatically. The endpoint accepts only bounded audio payloads
-and has its own per-minute and daily rate limits.
+The Helper composer also accepts voice instructions on web and mobile, spoken in
+English, Hindi, Kannada, Telugu or Tamil (mixed with English words is fine). Audio
+is sent to `POST /api/copilot/transcribe`, where `transcribeCopilotVoice()`
+(`voice-transcribe.ts`) returns, in one Gemini call, the words as heard in the
+original language and script, an English translation, the language and a
+clarity verdict (`clear`, `unsure` or `unclear`). `readVoiceTranscript()` in
+`voice-quality.ts`, shared by web and mobile, decides what happens next:
+
+- A `clear` transcript in one of the five languages is sent as a Helper message at
+  once, in English, so command recognition and answers work the same for every
+  language. The original words are shown under the message ("Heard in Kannada:
+  …") so the member can see what was understood.
+- An `unsure` or partly `unclear` transcript, or speech in another language, is
+  placed in the composer with a note to check it; nothing is sent until the member
+  taps send.
+- Nothing intelligible returns 422 and asks the member to try again.
+
+Every transcript is recorded in `copilot_voice_transcripts` (language, clarity,
+whether it was sent at once, the heard text and the English) so transcript quality
+can be checked by language. A member can read only their own rows. The endpoint
+accepts only bounded audio payloads and has its own per-minute and daily rate
+limits. Typed commands are recognised in English and Hinglish only.
 
 ## Commands (schedule by voice or text)
 

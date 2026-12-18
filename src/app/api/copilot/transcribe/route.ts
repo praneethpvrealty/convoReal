@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { transcribeVoiceNote } from '@/lib/ai/gemini';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
@@ -7,6 +6,8 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { readCopilotVoiceRequest } from '@/lib/copilot/voice';
+import { logCopilotVoice } from '@/lib/copilot/voice-log';
+import { transcribeCopilotVoice } from '@/lib/copilot/voice-transcribe';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 
 export async function POST(request: Request) {
@@ -30,9 +31,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const parsed = readCopilotVoiceRequest(
-      await request.json().catch(() => null)
-    );
+    const body = await request.json().catch(() => null);
+    const parsed = readCopilotVoiceRequest(body);
     if ('error' in parsed) {
       return NextResponse.json(
         { error: parsed.error },
@@ -40,16 +40,23 @@ export async function POST(request: Request) {
       );
     }
 
-    const transcript = await transcribeVoiceNote(parsed.audio, parsed.mimeType);
-    if (!transcript) {
+    const voice = await transcribeCopilotVoice(parsed.audio, parsed.mimeType);
+    logCopilotVoice({
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      platform:
+        (body as { platform?: unknown } | null)?.platform === 'mobile'
+          ? 'mobile'
+          : 'web',
+      voice,
+    });
+    if (!voice.transcript) {
       return NextResponse.json(
         { error: "I couldn't hear a clear instruction. Please try again." },
         { status: 422 }
       );
     }
-    return NextResponse.json({
-      data: { transcript: transcript.slice(0, 500) },
-    });
+    return NextResponse.json({ data: voice });
   } catch (error) {
     return toErrorResponse(error);
   }

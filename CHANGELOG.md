@@ -29,6 +29,11 @@ than a written entry. Newest first.
   when the count resets. **Migrations required:**
   `20261218021536_copilot_commands.sql` and
   `20261218024329_reserve_copilot_command.sql`.
+- **Speak to the Helper in English, Hindi, Kannada, Telugu or Tamil.** A clear
+  spoken instruction is now sent straight away, with the words the Helper heard
+  shown under your message. If it was not sure of a word, or you spoke another
+  language, the text waits in the box for you to check and send. **Migration
+  required:** `20261218040139_copilot_voice_transcripts.sql`.
 
 #### 17 December 2026
 

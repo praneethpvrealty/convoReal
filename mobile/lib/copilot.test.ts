@@ -103,16 +103,26 @@ describe('mobile Copilot actions', () => {
     });
   });
 
-  it('transcribes a voice instruction without sending it', async () => {
-    apiFetch.mockResolvedValue({ data: { transcript: 'Open PROP-1633' } });
+  it('[CPL-012] transcribes a voice instruction with its quality verdict', async () => {
+    const voice = {
+      transcript: 'Site visit with Ramesh tomorrow at 5 pm',
+      heard: 'రేపు సాయంత్రం 5 గంటలకు రమేష్ తో సైట్ విజిట్',
+      language: 'te',
+      languageName: 'Telugu',
+      clarity: 'clear',
+      autoSend: true,
+      reviewNote: null,
+    };
+    apiFetch.mockResolvedValue({ data: voice });
 
     await expect(
       transcribeCopilotAudio({ base64: 'AAAA', mimeType: 'audio/mp4' })
-    ).resolves.toBe('Open PROP-1633');
+    ).resolves.toEqual(voice);
     expect(apiFetch).toHaveBeenCalledWith('/api/copilot/transcribe', {
       method: 'POST',
       body: JSON.stringify({
         audio: { base64: 'AAAA', mimeType: 'audio/mp4' },
+        platform: 'mobile',
       }),
     });
   });
