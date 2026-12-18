@@ -33,7 +33,6 @@ export const NO_OWNER_CONTACT_LABEL = 'No owner/agent contact';
 
 export const RENTAL_INCOME_PARAM = 'rental_income_only';
 export const RENTAL_INCOME_LABEL = 'Rental income';
-export const RENT_YIELDING_FILTER = 'rental_income.gt.0,roi.gt.0';
 
 export interface PartyCounts {
   All: number;

@@ -7,7 +7,10 @@
 // template outside it — mirroring Match Radar. Only a missing or
 // unapproved template comes back unsent.
 
-import { postShareLog } from '@shared/lib/inventory/share-log-request';
+import {
+  postShareLog,
+  type ShareLogResponse,
+} from '@shared/lib/inventory/share-log-request';
 import {
   lastSharedAt,
   recentShareFilter,
@@ -44,13 +47,22 @@ export async function logExternalShare(
   // The caller hands off to WhatsApp straight after this starts, and the
   // OS suspends the app with the request in flight: the server records
   // the share but the answer never arrives. A failed round is posted
-  // again once the app is back in front; the write is idempotent.
+  // again once the app is back in front; the write is idempotent. The
+  // agent can leave again before that answer lands too, so when no
+  // round got any answer the share is settled against the database once
+  // the app is in front again: it counts as recorded only when the ledger
+  // has a row written since this share began and the pair is on the
+  // contact's journey. An answer that names the share as failed stands.
+  let answered = false;
   const postLedger = () =>
     postShareLog(
       (body) =>
         apiFetch('/api/properties/share-log', {
           method: 'POST',
           body,
+        }).then((res) => {
+          answered = true;
+          return res as ShareLogResponse;
         }),
       {
         property_id: property.id,
@@ -63,10 +75,20 @@ export async function logExternalShare(
         channel: 'whatsapp',
       }
     );
+  const startedAt = new Date(Date.now() - 5000).toISOString();
   const ledger = postLedger().then(async (first) => {
     if (first.complete) return first;
     await whenAppActive();
-    return postLedger();
+    const second = await postLedger();
+    if (second.complete || answered) return second;
+    await whenAppActive();
+    const [confirmed, captured] = await Promise.all([
+      recentlyConfirmedShares(property.id, [contact.id], startedAt),
+      journeyHasPair(contact.id, property.id),
+    ]);
+    return confirmed.has(contact.id) && captured
+      ? { ...second, recorded: 1, complete: true, error: null }
+      : second;
   });
   const [profile, userId] = await Promise.all([
     ensureProfile(),
@@ -241,6 +263,23 @@ async function attemptShare(
         e instanceof ApiError ? e.message : 'Failed to send WhatsApp message',
     };
   }
+}
+
+async function journeyHasPair(
+  contactId: string,
+  propertyId: string
+): Promise<boolean> {
+  const accountId = (await ensureProfile())?.account_id;
+  if (!accountId) return false;
+  const { data, error } = await supabase
+    .from('journey_items')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('property_id', propertyId)
+    .limit(1)
+    .maybeSingle();
+  return !error && Boolean(data);
 }
 
 async function recentlyConfirmedShares(

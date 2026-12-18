@@ -26,6 +26,11 @@ than a written entry. Newest first.
   the same checks as the Add forms; listings are saved unpublished. If
   something required is missing, or the number is already saved, it tells you
   and the command is not counted.
+- **Rental income filter reads the rent roll.** A pre-leased building whose
+  rent is entered only floor by floor in its rent roll now shows under
+  Rental income on web and mobile, and for searches such as "pre-leased". A
+  floor counts when it has a monthly rent or a tenant. **Migration required:**
+  `20261218102042_property_earns_rent.sql`.
 - **Show only listings with rental income.** Inventory has a "Rental income"
   filter on web and "Rental income only" in the mobile Filters sheet. It
   lists every listing with a monthly rental income or an ROI recorded, and

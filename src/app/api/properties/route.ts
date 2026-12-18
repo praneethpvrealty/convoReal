@@ -22,8 +22,8 @@ import {
   NEEDS_ATTENTION_FILTER,
   NO_OWNER_CONTACT_PARAM,
   RENTAL_INCOME_PARAM,
-  RENT_YIELDING_FILTER,
 } from '@/lib/inventory/list-scope';
+import { EARNS_RENT_FIELD } from '@/lib/inventory/earns-rent';
 import { syncAgentSourceInventory } from '@/lib/agents/source-inventory-sync';
 import {
   INVENTORY_SYNC_HEADER,
@@ -293,7 +293,7 @@ export async function GET(request: Request) {
         }
 
         if (parsed.rentYielding && !rentalIncomeOnly) {
-          query = query.or(RENT_YIELDING_FILTER);
+          query = query.is(EARNS_RENT_FIELD, true);
         }
 
         // Apply listing source (owner vs agent) from NL query — the dropdown
@@ -370,7 +370,7 @@ export async function GET(request: Request) {
         query = query.neq('listing_source', 'agent');
       else if (listingSource) query = query.eq('listing_source', listingSource);
       if (noOwnerContact) query = query.is('owner_contact_id', null);
-      if (rentalIncomeOnly) query = query.or(RENT_YIELDING_FILTER);
+      if (rentalIncomeOnly) query = query.is(EARNS_RENT_FIELD, true);
       if (needsAttention)
         query = query.eq('status', 'Available').or(NEEDS_ATTENTION_FILTER);
       if (listingType) query = query.eq('listing_type', listingType);
