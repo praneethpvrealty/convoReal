@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const writes: Array<{ table: string; row: Record<string, unknown> }> = [];
 const ledgerReads: Array<Array<[string, unknown]>> = [];
 let ledgerRows: Array<{ contact_id: string }> = [];
+let journeyRow: { id: string } | null = null;
 
 vi.mock('./api', () => ({
   apiFetch: vi.fn(),
@@ -31,9 +32,11 @@ vi.mock('./supabase', () => ({
   supabase: {
     from: (table: string) => ({
       select: () => {
-        const filters: Array<[string, unknown]> = [];
+        const filters: Array<[string, unknown]> = [['table', table]];
         ledgerReads.push(filters);
         const query = {
+          limit: () => query,
+          maybeSingle: async () => ({ data: journeyRow, error: null }),
           eq: (column: string, value: unknown) => {
             filters.push([column, value]);
             return query;
@@ -82,6 +85,7 @@ beforeEach(() => {
   writes.length = 0;
   ledgerReads.length = 0;
   ledgerRows = [];
+  journeyRow = null;
   vi.mocked(apiFetch).mockReset();
   vi.mocked(ensureProfile).mockReset();
   vi.mocked(currentUserId).mockReset();
@@ -144,7 +148,7 @@ describe('[JRN-021] logExternalShare', () => {
 
     await expect(logExternalShare(contact, property)).resolves.toBe(false);
     expect(apiFetch).toHaveBeenCalledTimes(6);
-    expect(whenAppActive).toHaveBeenCalledTimes(2);
+    expect(whenAppActive).toHaveBeenCalledTimes(1);
   });
 
   it('settles a share whose answers were lost in both rounds against the ledger', async () => {
@@ -155,20 +159,58 @@ describe('[JRN-021] logExternalShare', () => {
     vi.mocked(currentUserId).mockResolvedValue('u1');
     vi.mocked(apiFetch).mockRejectedValue(new Error('Network request failed'));
     ledgerRows = [{ contact_id: 'c1' }];
+    journeyRow = { id: 'ji1' };
 
     await expect(logExternalShare(contact, property)).resolves.toBe(true);
     expect(apiFetch).toHaveBeenCalledTimes(6);
     expect(whenAppActive).toHaveBeenCalledTimes(2);
-    expect(ledgerReads).toHaveLength(1);
-    const filters = Object.fromEntries(ledgerReads[0]);
-    expect(filters).toMatchObject({
+    const reads = Object.fromEntries(
+      ledgerReads.map((filters) => {
+        const entries = Object.fromEntries(filters);
+        return [entries.table as string, entries];
+      })
+    );
+    expect(reads.property_shares).toMatchObject({
       account_id: 'acc-1',
       property_id: 'p1',
       contact_id: ['c1'],
     });
-    expect(String(filters.or)).toMatch(
+    expect(String(reads.property_shares.or)).toMatch(
       /^last_shared_at\.gte\..+,created_at\.gte\..+$/
     );
+    expect(reads.journey_items).toMatchObject({
+      account_id: 'acc-1',
+      contact_id: 'c1',
+      property_id: 'p1',
+    });
+  });
+
+  it('keeps an unanswered share unrecorded when the pair never reached the journey', async () => {
+    vi.mocked(ensureProfile).mockResolvedValue({
+      account_id: 'acc-1',
+      account_role: 'owner',
+    });
+    vi.mocked(currentUserId).mockResolvedValue('u1');
+    vi.mocked(apiFetch).mockRejectedValue(new Error('Network request failed'));
+    ledgerRows = [{ contact_id: 'c1' }];
+
+    await expect(logExternalShare(contact, property)).resolves.toBe(false);
+  });
+
+  it('never overrides a round the server answered as failed', async () => {
+    vi.mocked(ensureProfile).mockResolvedValue({
+      account_id: 'acc-1',
+      account_role: 'owner',
+    });
+    vi.mocked(currentUserId).mockResolvedValue('u1');
+    vi.mocked(apiFetch).mockResolvedValue({
+      data: { recorded: 0, failed: ['c1'] },
+    });
+    ledgerRows = [{ contact_id: 'c1' }];
+    journeyRow = { id: 'ji1' };
+
+    await expect(logExternalShare(contact, property)).resolves.toBe(false);
+    expect(ledgerReads).toEqual([]);
   });
 
   it('still reports the share unrecorded when the ledger has no row for it', async () => {
@@ -179,8 +221,10 @@ describe('[JRN-021] logExternalShare', () => {
     vi.mocked(currentUserId).mockResolvedValue('u1');
     vi.mocked(apiFetch).mockRejectedValue(new Error('Network request failed'));
 
+    journeyRow = { id: 'ji1' };
+
     await expect(logExternalShare(contact, property)).resolves.toBe(false);
-    expect(ledgerReads).toHaveLength(1);
+    expect(ledgerReads).toHaveLength(2);
   });
 
   it('posts the ledger again once the app returns from the WhatsApp hand-off', async () => {
