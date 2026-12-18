@@ -2469,6 +2469,17 @@
               "case": "[MED-005]"
             }
           ]
+        },
+        {
+          "id": "MED-006",
+          "rule": "The agent's property detail on web (listing view) and mobile (property page) shows a land listing's document types as chips above its Land Documents cards, from the same publicLandDocumentTypes rule the public pages use; mobile/lib/plan-media-copy.ts stays an identical copy of src/lib/inventory/plan-media-copy.ts.",
+          "tests": [
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[MED-006]" },
+            {
+              "file": "mobile/lib/plan-media-copy.test.ts",
+              "case": "[MED-005]"
+            }
+          ]
         }
       ]
     },
