@@ -24,6 +24,7 @@ import { CopilotEntityPicker } from '@/components/copilot-entity-picker';
 import { TourBodyText } from '@/components/copilot-tour';
 import { useAuthStore } from '@/lib/auth-store';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
+import { commandHints } from '@shared/lib/copilot/command-hints';
 import {
   commandCardCopy,
   isUpdateCommandType,
@@ -118,6 +119,7 @@ export function CopilotSheet({
     normalizeUiLanguage(s.profile?.active_ui_language)
   );
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const hint = commandHints(pathname, language);
 
   const [turns, setTurns] = useState<SheetTurn[]>([]);
   const [input, setInput] = useState('');
@@ -658,6 +660,49 @@ export function CopilotSheet({
                 </Text>
               </Pressable>
             ))}
+          </View>
+        ) : null}
+
+        {turns.length === 0 ? (
+          <View
+            style={[
+              styles.hintBox,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceSunken,
+              },
+            ]}
+          >
+            <View style={styles.hintHeading}>
+              <Ionicons name="mic-outline" size={14} color={colors.primary} />
+              <Text
+                style={[
+                  styles.chipLabel,
+                  { fontFamily: f.semibold, color: colors.text },
+                ]}
+              >
+                {hint.heading}
+              </Text>
+            </View>
+            {hint.hints.map((text) => (
+              <Text
+                key={text}
+                style={[
+                  styles.chipLabel,
+                  { fontFamily: f.regular, color: colors.textMuted },
+                ]}
+              >
+                “{text}”
+              </Text>
+            ))}
+            <Text
+              style={[
+                styles.hintNote,
+                { fontFamily: f.regular, color: colors.textMuted },
+              ]}
+            >
+              {hint.note}
+            </Text>
           </View>
         ) : null}
 
@@ -1625,6 +1670,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   chipLabel: { fontSize: 12 },
+  hintBox: {
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 6,
+  },
+  hintHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hintNote: { fontSize: 11, marginTop: 2 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

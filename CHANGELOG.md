@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **See what you can say to the Helper.** The Helper on web and mobile now
+  opens with a "Try saying" box of three example commands for the screen you
+  are on, in Hindi if that is your language. The Help Centre has a new guide,
+  "Tell the Helper what to do", and asking the Helper "what can you do?"
+  explains its commands.
 - **Name a listing the way you say it.** The Helper no longer needs a
   PROP code: "BTM property is now sold", "Change the Bilekahalli property price
   to 85 lakh" or "Mark Ramesh as buyer" finds the listing by its locality,

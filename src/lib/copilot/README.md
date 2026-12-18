@@ -216,6 +216,17 @@ and after (CPL-013).
   values differ, and shows the exact amount, full text or lease lines when the
   short form would look the same on both sides.
 
+### Try saying
+
+Before the first message the Helper shows three example commands for the
+current screen (CPL-017): `commandHints(pathname, language)` in
+`command-hints.ts`, shared with the mobile sheet through `@shared`. They are in
+Hindi for a Hindi member and English otherwise, and they are not tappable, since
+a tap would spend a command on made-up names. A test runs every English example
+through `recognizeCommand()`. The `helper.commands` knowledge chunk answers
+"what can you do", and the Help Centre guide `helper-voice-commands` is the
+printable version.
+
 ### Usage meter
 
 Commands are free: no credits are charged. Each account has a monthly allowance

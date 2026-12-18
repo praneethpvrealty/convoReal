@@ -59,6 +59,8 @@ import {
   type CopilotCommandExecutionResult,
   type CopilotCommandUndoResult,
 } from '@/lib/copilot/actions';
+import { commandHints } from '@/lib/copilot/command-hints';
+import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
 import {
   commandCardCopy,
   isCommandType,
@@ -110,6 +112,25 @@ const SUGGESTIONS = [
   'Send message to many people',
   'Property views kaise dekhu?',
 ];
+
+function CommandHintList({ hint }: { hint: ReturnType<typeof commandHints> }) {
+  return (
+    <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+        <Mic className="text-primary h-3.5 w-3.5" />
+        {hint.heading}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {hint.hints.map((text) => (
+          <li key={text} className="text-xs text-slate-400">
+            “{text}”
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[11px] text-slate-500">{hint.note}</p>
+    </div>
+  );
+}
 
 export function CopilotPanel() {
   const { panelOpen, closePanel, startTour } = useCopilot();
@@ -714,6 +735,10 @@ export function CopilotPanel() {
               </button>
             ))}
           </div>
+        )}
+
+        {turns.length === 0 && COPILOT_COMMANDS_ENABLED && (
+          <CommandHintList hint={commandHints(pathname, language)} />
         )}
 
         {/* Chat turns */}

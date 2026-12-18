@@ -131,6 +131,7 @@ jobs:
               - 'src/lib/copilot/tours.ts'
               - 'src/lib/copilot/commands.ts'
               - 'src/lib/copilot/record-reference.ts'
+              - 'src/lib/copilot/command-hints.ts'
               - 'src/lib/copilot/voice-quality.ts'
               - 'src/lib/dashboard/approval-order.ts'
               - 'src/lib/dashboard/document-approvals.ts'
