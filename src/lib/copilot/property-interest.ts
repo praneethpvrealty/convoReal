@@ -202,6 +202,8 @@ const SINCE_FORMS: Array<{
 const PORTAL_ACTIVITY =
   /\b(?:active|actively|activity|activities|brows(?:e|ed|ing)|looking|visit(?:ed|ing|s)?|came|engag(?:ed|ing)|online)\b[\s\S]{0,80}?\b(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
 const PORTAL_DEFAULT_HOURS = 24;
+const PORTAL_TARGET =
+  /\b(?:visit(?:ed|ing|s)?|view(?:ed|ing|s)?|brows(?:e|ed|ing)|checked(?:\s+out)?|opened|saw|seen)\s+(.{2,80}?)\s+(?:on|at|in|via|through|from)\s+(?:the\s+|our\s+|my\s+)?(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
 
 const AUDIENCE_ASK =
   /\baudience\b|\b(?:buyers?|leads?|contacts?|clients?|customers?|people|enquir(?:y|ies)|inquir(?:y|ies))\s+(?:for|of|on)\b/i;
@@ -383,9 +385,14 @@ export function parsePropertyInterestQuestion(
     !entities.length &&
     !propertyCodeFromMessage(text) &&
     !HASH_TOKEN.test(text) &&
-    !readOwnerName(plain)
+    !readOwnerName(plain) &&
+    !namesBuyerNeed(plain) &&
+    !QUOTED_TITLE.test(text) &&
+    !NAMED_TITLE.test(text) &&
+    !DESCRIBED_PROPERTY.test(text) &&
+    !readBareProbe(plain)
   ) {
-    return portalQuery(text, now);
+    return portalListingQuery(plain, now) ?? portalQuery(text, now);
   }
   const engaged = ENGAGEMENT.test(text);
   if (OWNER_QUESTION.test(text)) return null;
@@ -525,6 +532,28 @@ function portalQuery(text: string, now: Date): PropertyInterestQuery {
         }),
     across: true,
     portal: true,
+  };
+}
+
+function portalListingQuery(
+  text: string,
+  now: Date
+): PropertyInterestQuery | null {
+  const match = PORTAL_TARGET.exec(text);
+  const propertyProbe = match ? cleanProbe(match[1]) : null;
+  if (!propertyProbe || isKnownLocality(propertyProbe)) return null;
+  return {
+    direction: 'contacts',
+    propertyIds: [],
+    ownerContactIds: [],
+    ownerName: null,
+    propertyProbe,
+    contactIds: [],
+    contactName: null,
+    signal: 'viewed',
+    ...readInterestWindow(text, now),
+    across: false,
+    loose: true,
   };
 }
 

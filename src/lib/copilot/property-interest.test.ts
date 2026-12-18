@@ -675,6 +675,33 @@ describe('listing names and portal activity in plain words', () => {
     expect(parsePropertyInterestQuestion(message, [], NOW)?.portal).toBeFalsy();
   });
 
+  it.each([
+    ['Which contacts visited PROP-123 on my portal today?', 'PROP-123'],
+    [
+      'Which buyers visited "Duo City South" on the showcase this week?',
+      'Duo City South',
+    ],
+    ['contacts who visited Duo City South on our website', 'Duo City South'],
+  ])(
+    '[CPL-004] keeps the listing named in portal question "%s"',
+    (message, probe) => {
+      const parsed = parsePropertyInterestQuestion(message, [], NOW);
+      expect(parsed?.portal).toBeFalsy();
+      expect(parsed?.across).toBe(false);
+      expect(parsed?.propertyProbe).toBe(probe);
+    }
+  );
+
+  it('[CPL-004] leaves a buyer need on the website to the preference search', () => {
+    expect(
+      parsePropertyInterestQuestion(
+        'leads looking for 3 BHK in HSR on our website',
+        [],
+        NOW
+      )?.portal
+    ).toBeFalsy();
+  });
+
   it('[CPL-004] keeps the window the member gave for portal activity', () => {
     expect(
       parsePropertyInterestQuestion('who visited my website today', [], NOW)
