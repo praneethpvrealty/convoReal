@@ -56,14 +56,14 @@ export async function logExternalShare(
   let answered = false;
   const postLedger = () =>
     postShareLog(
-      async (body) => {
-        const res = await apiFetch<ShareLogResponse>(
-          '/api/properties/share-log',
-          { method: 'POST', body }
-        );
-        answered = true;
-        return res;
-      },
+      (body) =>
+        apiFetch('/api/properties/share-log', {
+          method: 'POST',
+          body,
+        }).then((res) => {
+          answered = true;
+          return res as ShareLogResponse;
+        }),
       {
         property_id: property.id,
         recipients: [
