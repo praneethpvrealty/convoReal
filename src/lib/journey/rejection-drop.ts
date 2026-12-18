@@ -75,7 +75,7 @@ async function dropBranches(
     const stage = Array.isArray(row.stage) ? (row.stage[0] ?? null) : row.stage;
     if (stage?.stage_kind && past.includes(stage.stage_kind)) continue;
     const now = new Date().toISOString();
-    const { error: dropError } = await db
+    const { data: updated, error: dropError } = await db
       .from('journey_items')
       .update({
         status: 'dropped',
@@ -85,7 +85,9 @@ async function dropBranches(
       })
       .eq('id', row.id)
       .eq('account_id', accountId)
-      .eq('status', 'active');
+      .eq('status', 'active')
+      .eq('stage_id', row.stage_id)
+      .select('id');
     if (dropError) {
       console.error(
         '[journey/rejection-drop] drop failed:',
@@ -94,6 +96,7 @@ async function dropBranches(
       );
       continue;
     }
+    if (!updated || updated.length === 0) continue;
     droppedIds.push(row.id);
     const event = await writeJourneyEvent({
       db,

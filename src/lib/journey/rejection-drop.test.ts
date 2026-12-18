@@ -33,10 +33,15 @@ type Row = {
 function fakeDb(
   rows: Row[],
   updateError: { message: string } | null = null,
-  deals: Array<{ property_id: string | null }> = []
+  deals: Array<{ property_id: string | null }> = [],
+  movedTo: Record<string, string> = {}
 ) {
   const filters: Array<[string, unknown]> = [];
-  const updates: Array<{ id: unknown; patch: Record<string, unknown> }> = [];
+  const updates: Array<{
+    id: unknown;
+    patch: Record<string, unknown>;
+    where: Record<string, unknown>;
+  }> = [];
   const db = {
     from: (table: string) => {
       if (table === 'deals') {
@@ -67,15 +72,24 @@ function fakeDb(
           return q;
         },
         update: (patch: Record<string, unknown>) => {
-          let id: unknown = null;
+          const where: Record<string, unknown> = {};
           const q = {
             eq: (col: string, val: unknown) => {
-              if (col === 'id') id = val;
+              where[col] = val;
               return q;
             },
+            select: () => q,
             then: (resolve: (v: unknown) => void) => {
-              updates.push({ id, patch });
-              resolve({ error: updateError });
+              updates.push({ id: where.id, patch, where });
+              const current = rows.find((r) => r.id === where.id);
+              const matched =
+                !updateError &&
+                current &&
+                (movedTo[current.id] ?? current.stage_id) === where.stage_id;
+              resolve({
+                data: matched ? [{ id: where.id }] : [],
+                error: updateError,
+              });
             },
           };
           return q;
@@ -185,5 +199,34 @@ describe('dropRejectedJourneyBranches', () => {
         propertyIds: ['p-1'],
       })
     ).resolves.toEqual([]);
+  });
+
+  it('[JRN-029] does not drop a branch whose deal moved to a closing stage after the read', async () => {
+    events.write.mockClear();
+    listing.sync.mockClear();
+    const { db, updates } = fakeDb(
+      [
+        {
+          id: 'ji-1',
+          stage_id: 'st-shortlist',
+          stage: { stage_kind: 'active' },
+        },
+      ],
+      null,
+      [],
+      { 'ji-1': 'st-token' }
+    );
+    const dropped = await dropRejectedJourneyBranches(db, {
+      accountId: 'acc-1',
+      contactId: 'c-1',
+      propertyIds: ['p-1'],
+    });
+    expect(updates[0].where).toMatchObject({
+      status: 'active',
+      stage_id: 'st-shortlist',
+    });
+    expect(dropped).toEqual([]);
+    expect(events.write).not.toHaveBeenCalled();
+    expect(listing.sync).not.toHaveBeenCalled();
   });
 });
