@@ -1,5 +1,5 @@
 import type { EntityReference } from './entities';
-import { namesNaturalChange } from './record-reference';
+import { AREA_EDIT, namesNaturalChange } from './record-reference';
 
 export type CopilotCommandKind = 'schedule' | 'update';
 export type CopilotUpdateCommandType = 'update_property' | 'update_contact';
@@ -161,7 +161,11 @@ function recognizeUpdate(
   const named =
     namesRecordExplicitly(core, entities) || namesNaturalChange(core);
   if (!named) return null;
-  return UPDATE_VERB.test(core) || UPDATE_PHRASE.test(core) ? 'update' : null;
+  return UPDATE_VERB.test(core) ||
+    UPDATE_PHRASE.test(core) ||
+    AREA_EDIT.test(core)
+    ? 'update'
+    : null;
 }
 
 function recognizeSchedule(message: string): CopilotCommandKind | null {

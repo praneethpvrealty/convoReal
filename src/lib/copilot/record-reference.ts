@@ -53,7 +53,10 @@ const PROPERTY_FIELD =
   /\b(?:price|cost|rate|rent|rental|status|facing|bed\s*rooms?|bath\s*rooms?|area|sq\.?\s*ft|sqft|size|maintenance|advance|deposit|gst|tenan(?:t|ts|cy|cies)|rental\s+income|yield|roi|description|title|type|location|locality|address|city)\b/i;
 
 const CONTACT_FIELD =
-  /\b(?:email|e-mail|mail\s+id|classification|notes?|name|budget|areas?\s+(?:wanted|of\s+interest)|preferred\s+areas?)\b/i;
+  /\b(?:email|e-mail|mail\s+id|classification|notes?|name|budget|areas|area\s+(?:wanted|of\s+interest)|preferred\s+areas?)\b/i;
+
+export const AREA_EDIT =
+  /^(?:add|remove|delete|drop|include|exclude)\s+(.{1,80}?)\s+(?:to|from|in|into)\s+(.{1,80}?['’]?s?\s*(?:preferred\s+)?areas?(?:\s+(?:wanted|of\s+interest|list))?)\s*\.?$/i;
 
 const PROPERTY_VALUE =
   /\b(?:sold|rented|leased|available|booked|on\s+hold|inactive|withdrawn|under\s+offer)\b/i;
@@ -184,6 +187,7 @@ const STOP_WORDS = new Set([
   'bathrooms',
   'bathroom',
   'area',
+  'areas',
   'sqft',
   'sq',
   'ft',
@@ -338,6 +342,8 @@ function words(value: string | null | undefined): string[] {
 }
 
 export function referenceSegment(message: string): string {
+  const areaEdit = AREA_EDIT.exec(message.trim());
+  if (areaEdit && referenceWords(areaEdit[2]).length) return areaEdit[2];
   const marker = VALUE_MARKER.exec(` ${message} `);
   if (!marker) return message;
   const head = ` ${message} `.slice(0, marker.index).trim();

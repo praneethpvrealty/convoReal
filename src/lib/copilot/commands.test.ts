@@ -192,3 +192,21 @@ describe('command meter', () => {
     expect(reply).not.toMatch(/credit/i);
   });
 });
+
+describe('recognizeCommand for contact areas [CPL-015]', () => {
+  it.each([
+    "Add BTM Layout to Suresh's areas",
+    'add BTM to @Suresh areas',
+    "Remove HSR from Suresh's areas",
+    "Set Suresh's areas to BTM and HSR",
+  ])('[CPL-015] reads "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBe('update');
+  });
+
+  it.each([
+    'Add the HSR flat photos to the album',
+    'Add Ramesh to the WhatsApp group',
+  ])('[CPL-015] does not read "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBeNull();
+  });
+});
