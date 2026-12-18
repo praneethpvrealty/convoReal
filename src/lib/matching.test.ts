@@ -2617,6 +2617,29 @@ describe('Named locality', () => {
     expect(match?.details.location).toBe('match');
   });
 
+  it('[INB-004] does not treat the city as a named locality', () => {
+    const elsewhere = plotSeeker({ pref_areas: ['Whitefield', 'Bangalore'] });
+    expect(getMatchingContacts(layoutPlot, [elsewhere])).toHaveLength(0);
+  });
+
+  it('[INB-004] counts a city-only area as a partial location match', () => {
+    const cityBuyer = plotSeeker({ pref_areas: ['Bengaluru'] });
+    const unpinned = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijayanbank layout, Bangalore, Karnataka',
+      sublocality: 'Vijayanbank layout',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    const [match] = getMatchingContacts(unpinned, [cityBuyer]);
+    expect(match?.details.location).toBe('partial');
+    expect(match?.details.named_area).toBe('unknown');
+    const [pinned] = getMatchingContacts(layoutPlot, [cityBuyer]);
+    expect(pinned?.details.location).toBe('partial');
+    expect(pinned?.details.named_area).toBe('unknown');
+  });
+
   it('does not treat a market zone as a named locality', () => {
     const zoneBuyer = plotSeeker({
       pref_areas: ['South Bengaluru'],

@@ -112,7 +112,7 @@ export function ContactPickerSheet({
    *  other-listings source of a broadcast. Hidden while searching. */
   suggestedHeader?: React.ReactNode;
   /** A second ranked section under the suggestions. With `autoSelect`,
-   *  every row is picked as it arrives. */
+   *  every row that scores above zero is picked as it arrives. */
   extraSuggested?: {
     label: string;
     rows: SuggestedRecipient[];
@@ -170,6 +170,7 @@ export function ContactPickerSheet({
     // however often the ranking drops and offers them.
     const added = extraSuggested?.autoSelect
       ? extraRows
+          .filter((row) => row.score > 0)
           .map((row) => row.contact)
           .filter((c) => !untickedIds.current.has(c.id))
       : [];
@@ -404,7 +405,7 @@ export function ContactPickerSheet({
         accessibilityState={multiSelect ? { checked: isPicked } : undefined}
         accessibilityLabel={
           match
-            ? `${c.name || contactHandle(c)}, ${match.score}% match${match.sharedAt ? ', already shared' : ''}`
+            ? `${c.name || contactHandle(c)}, ${match.score > 0 ? `${match.score}% match` : 'not a match'}${match.sharedAt ? ', already shared' : ''}`
             : c.name || contactHandle(c)
         }
         style={[
@@ -467,7 +468,9 @@ export function ContactPickerSheet({
             ) : null}
             {match ? (
               <Tag
-                label={`${match.score}% match`}
+                label={
+                  match.score > 0 ? `${match.score}% match` : 'Not a match'
+                }
                 color={scoreColor(match.score)}
               />
             ) : null}

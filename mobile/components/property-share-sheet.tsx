@@ -24,6 +24,7 @@ import { SHARE_UNRECORDED_NOTICE } from '@shared/lib/inventory/share-log-request
 import {
   broadcastSuggestions,
   mergeListingSuggestions,
+  scoreForListing,
 } from '@shared/lib/inventory/share-recipients';
 import {
   MATCH_CRITERIA,
@@ -225,19 +226,17 @@ export function PropertyShareSheet({
       };
     },
   });
-  // Every buyer the chosen listings suggest is selected, including one
-  // this listing suggests too; the picker shows that one once, above.
-  // A buyer ruled out for this listing stays out whichever listing
-  // suggests them, so nobody is added until this listing's own marks
-  // have loaded.
   const ownMatchesLoaded = matchesQuery.isSuccess;
   const otherBuyers = useMemo(
     () =>
       buyerListings.length === 0 || !ownMatchesLoaded
         ? []
-        : mergeListingSuggestions(
-            otherBuyersQuery.data?.lists ?? [],
-            (matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)
+        : scoreForListing(
+            mergeListingSuggestions(
+              otherBuyersQuery.data?.lists ?? [],
+              (matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)
+            ),
+            matchesQuery.data?.matches ?? []
           ),
     [
       buyerListings.length,
