@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   ForbiddenError,
+  getCurrentAccount,
   requireOrgRole,
   toErrorResponse,
 } from '@/lib/auth/account';
@@ -52,6 +53,17 @@ function normalizeResult(raw: unknown): CopilotActionExecutionResult | null {
     replayed: result.replayed,
     executedAt: result.executed_at,
   };
+}
+
+export async function GET() {
+  try {
+    await getCurrentAccount();
+    return NextResponse.json({
+      data: { commandsEnabled: COPILOT_COMMANDS_ENABLED },
+    });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
 }
 
 export async function POST(request: Request) {

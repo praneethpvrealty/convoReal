@@ -2757,6 +2757,20 @@ describe('new-user onboarding exists on both surfaces', () => {
     }
   });
 
+  it('[CPL-017] shows the shared "Try saying" examples on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain("from '@/lib/copilot/command-hints'");
+    expect(mobileSheet).toContain("from '@shared/lib/copilot/command-hints'");
+    expect(webPanel).toContain('commandHints(pathname, language)');
+    expect(mobileSheet).toContain('commandHints(pathname, language)');
+    expect(webPanel).toContain('COPILOT_COMMANDS_ENABLED && (');
+    expect(mobileSheet).toContain('commandsEnabled === true ?');
+    expect(mobileSource('lib/copilot.ts')).toContain(
+      "'/api/copilot/actions'\n  );"
+    );
+  });
+
   it('[CPL-007] renders tour copy through the shared translations', () => {
     expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
       'localizeTour('
