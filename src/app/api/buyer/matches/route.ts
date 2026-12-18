@@ -9,8 +9,12 @@ import { NextResponse } from 'next/server';
 
 import { withBuyerAuth } from '@/lib/buyer/auth';
 import { getBuyerMatchFeed } from '@/lib/buyer/matches';
+import { RENTAL_INCOME_PARAM } from '@/lib/inventory/list-scope';
 
-export const GET = withBuyerAuth(async (ctx) => {
-  const feed = await getBuyerMatchFeed(ctx);
+export const GET = withBuyerAuth(async (ctx, req) => {
+  const feed = await getBuyerMatchFeed(ctx, {
+    rentalIncomeOnly:
+      req.nextUrl.searchParams.get(RENTAL_INCOME_PARAM) === 'true',
+  });
   return NextResponse.json(feed);
 });

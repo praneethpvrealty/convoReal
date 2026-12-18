@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Rental income filter in the buyer portal.** My Matches has a "Rental
+  income" toggle that narrows a buyer's matches to pre-leased and tenanted
+  listings and those with a rental income or ROI, by the same rule as
+  Inventory and the showcase. Direct-from-owner matches are hidden while it is
+  on, because their masked details carry no rental income.
 - **A guided tour for telling the Helper what to do.** Ask "how do I use
   voice commands" or "how can I talk to the helper", or pick "Tell the Helper
   what to do" from the Helper's Guides. On web the tour opens the Helper and

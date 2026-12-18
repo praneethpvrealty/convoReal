@@ -1,5 +1,7 @@
 import type { Property } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
+import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import {
   isLocationGuarded,
   localityLabel,
@@ -20,6 +22,8 @@ export function buyerCardProperty(property: Property) {
     location_privacy: undefined,
     notes: undefined,
     tags: undefined,
+    earns_rent: !isTeaserGated(property) && propertyEarnsRent(property),
+    showcase_visibility: undefined,
     floor_tenancies: undefined,
     tower: undefined,
     floor_number: undefined,
