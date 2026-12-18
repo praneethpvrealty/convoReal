@@ -7308,7 +7308,7 @@
         },
         {
           "id": "CPL-019",
-          "rule": "\"How do I use voice commands\", \"how can I talk to the helper\" and their Hindi forms start the \"Tell the Helper what to do\" guided tour, also listed in the Helper's Guides. On web it opens the Helper and spotlights the mic, then the text box, with the five spoken languages, example instructions that name a listing without its ID, and the confirm card with Undo; the Helper stays on screen for those steps, while every other tour still hides it. On mobile it spotlights the Helper button with the same copy and ends when the member taps it, which opens the Helper. A voice campaign, a site visit or an add-contact question keeps its own tour. Hindi copy comes from the shared tour copy module.",
+          "rule": "\"How do I use voice commands\", \"how can I talk to the helper\" and their Hindi forms start the \"Tell the Helper what to do\" guided tour, also listed in the Helper's Guides. On web it opens the Helper and spotlights the mic, then the text box, with the five spoken languages, example instructions that name a listing without its ID, and the confirm card with Undo; the Helper stays on screen for those steps, while every other tour still hides it, and on a narrow screen the step card docks at the top whenever its target sits in the lower half, so it never covers the mic or text box. On mobile it spotlights the Helper button with the same copy and ends when the member taps it, which opens the Helper. A voice campaign, a site visit or an add-contact question keeps its own tour. Hindi copy comes from the shared tour copy module.",
           "tests": [
             {
               "file": "src/lib/copilot/tours.test.ts",
@@ -7316,6 +7316,10 @@
             },
             {
               "file": "src/components/copilot/copilot-widget.test.tsx",
+              "case": "[CPL-019]"
+            },
+            {
+              "file": "src/components/copilot/tour-overlay.test.tsx",
               "case": "[CPL-019]"
             },
             {
