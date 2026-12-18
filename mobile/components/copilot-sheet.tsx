@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import {
   RecordingPresets,
@@ -36,6 +37,7 @@ import {
   createSupportTicket,
   decideCopilotCommand,
   executeCopilotAction,
+  fetchCommandsEnabled,
   undoCopilotCommand,
   splitCopilotActions,
   sendCopilotFeedback,
@@ -120,6 +122,11 @@ export function CopilotSheet({
   );
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const hint = commandHints(pathname, language);
+  const { data: commandsEnabled } = useQuery({
+    queryKey: ['copilot', 'commands-enabled'],
+    queryFn: fetchCommandsEnabled,
+    staleTime: 10 * 60_000,
+  });
 
   const [turns, setTurns] = useState<SheetTurn[]>([]);
   const [input, setInput] = useState('');
@@ -663,7 +670,7 @@ export function CopilotSheet({
           </View>
         ) : null}
 
-        {turns.length === 0 ? (
+        {turns.length === 0 && commandsEnabled === true ? (
           <View
             style={[
               styles.hintBox,

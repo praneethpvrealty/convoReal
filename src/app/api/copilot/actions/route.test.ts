@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+  getCurrentAccount,
   requireOrgRole,
   rpc,
   checkRateLimit,
@@ -9,6 +10,7 @@ const {
   CommandError,
   flags,
 } = vi.hoisted(() => ({
+  getCurrentAccount: vi.fn(),
   requireOrgRole: vi.fn(),
   rpc: vi.fn(),
   checkRateLimit: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock('@/lib/copilot/config', () => ({
 
 vi.mock('@/lib/auth/account', () => ({
   ForbiddenError: class ForbiddenError extends Error {},
+  getCurrentAccount,
   requireOrgRole,
   toErrorResponse: (error: unknown) =>
     Response.json(
@@ -54,7 +57,7 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { copilotAction: { limit: 12, windowMs: 60_000 } },
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 const actionId = '33333333-3333-4333-8333-333333333333';
 const entityId = '11111111-1111-4111-8111-111111111111';
@@ -77,6 +80,8 @@ function post(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   rpc.mockReset();
   requireOrgRole.mockReset();
+  getCurrentAccount.mockReset();
+  getCurrentAccount.mockResolvedValue({ userId: 'user-1' });
   checkRateLimit.mockReset();
   confirmCopilotCommand.mockReset();
   cancelCopilotCommand.mockReset();
@@ -298,5 +303,24 @@ describe('POST /api/copilot/actions for Helper commands', () => {
 
     expect((await post(command)).status).toBe(503);
     expect(confirmCopilotCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/copilot/actions', () => {
+  it('[CPL-017] tells a signed-in client whether commands are on', async () => {
+    expect(await (await GET()).json()).toEqual({
+      data: { commandsEnabled: true },
+    });
+
+    flags.commands = false;
+    expect(await (await GET()).json()).toEqual({
+      data: { commandsEnabled: false },
+    });
+  });
+
+  it('[CPL-017] refuses a caller without an account', async () => {
+    getCurrentAccount.mockRejectedValue(new Error('Unauthorized'));
+
+    expect((await GET()).status).toBe(403);
   });
 });

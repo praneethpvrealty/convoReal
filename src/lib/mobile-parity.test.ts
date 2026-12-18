@@ -2764,6 +2764,11 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileSheet).toContain("from '@shared/lib/copilot/command-hints'");
     expect(webPanel).toContain('commandHints(pathname, language)');
     expect(mobileSheet).toContain('commandHints(pathname, language)');
+    expect(webPanel).toContain('COPILOT_COMMANDS_ENABLED && (');
+    expect(mobileSheet).toContain('commandsEnabled === true ?');
+    expect(mobileSource('lib/copilot.ts')).toContain(
+      "'/api/copilot/actions'\n  );"
+    );
   });
 
   it('[CPL-007] renders tour copy through the shared translations', () => {
