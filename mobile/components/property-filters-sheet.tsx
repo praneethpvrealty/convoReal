@@ -196,7 +196,7 @@ export function PropertyFiltersSheet({
 
         <FilterGroup
           label="Rental income"
-          hint="Listings that earn rent: a monthly rental income or an ROI is recorded."
+          hint="Listings that earn rent: a monthly rental income or an ROI is recorded, or a rent-roll floor has a rent or a tenant."
         >
           <PillWrap>
             <FilterPill

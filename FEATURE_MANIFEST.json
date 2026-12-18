@@ -4040,7 +4040,7 @@
         },
         {
           "id": "PRP-094",
-          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps rows whose rental_income or roi is above zero, the same RENT_YIELDING_FILTER rule a rent-yielding search phrase (rental income, pre-leased, tenanted) applies, and it is applied once when both are present. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
+          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps a listing whose rental_income or roi is above zero, or whose rent roll (floor_tenancies) has a floor with a monthly rent above zero or a named tenant, so a pre-leased building whose rent lives only in its rent roll is found and a rent roll of vacant floors is not. The rule is the earns_rent(properties) database function, read as a PostgREST computed field, and propertyEarnsRent() mirrors it for client-side search; a rent-yielding search phrase (rental income, pre-leased, tenanted) applies the same rule, once when both are present. The public showcase catalog does not read the rent roll. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
           "tests": [
             {
               "file": "src/app/api/properties/route.rental-income.test.ts",
@@ -4057,11 +4057,20 @@
             {
               "file": "mobile/lib/property-filters.test.ts",
               "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/inventory/earns-rent.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/inventory/search-filter.test.ts",
+              "case": "[PRP-094]"
             }
           ],
           "guards": [
             "src/app/api/properties/route.ts",
             "src/lib/inventory/list-scope.ts",
+            "src/lib/inventory/earns-rent.ts",
             "mobile/lib/property-filters.ts"
           ]
         },
@@ -4842,7 +4851,7 @@
         },
         {
           "id": "JRN-021",
-          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. That share hands off to WhatsApp while its request is in flight, and the OS can suspend the app before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground, and only that second round's verdict is reported.",
+          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. That share hands off to WhatsApp while its request is in flight, and the OS can suspend the app before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground. The agent can leave the app again before that answer arrives too, so when neither round got any answer from the server the share is settled against the database once the app is back in front: it counts as recorded only when `property_shares` has a row for that contact and listing written or re-shared since the share began and the pair is on the contact's journey (`journey_items`). A round the server answered with the share as failed is never overridden.",
           "tests": [
             {
               "file": "src/lib/whatsapp/share-property-send.test.ts",
