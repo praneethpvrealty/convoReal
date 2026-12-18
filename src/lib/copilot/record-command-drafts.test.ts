@@ -102,4 +102,40 @@ describe('record command cards', () => {
     expect(formatRecordValue('gst', 18)).toBe('18%');
     expect(formatRecordValue('notes', '')).toBe('Not set');
   });
+
+  it('[CPL-013] never hides a change that only looks the same in short form', () => {
+    expect(
+      buildRecordCommandFields(
+        {
+          price: 17510000,
+          notes: `${'a'.repeat(130)} new ending`,
+        },
+        {
+          price: 17500000,
+          notes: `${'a'.repeat(130)} old ending`,
+        }
+      )
+    ).toEqual([
+      { label: 'Price', value: '₹1,75,10,000', previous: '₹1,75,00,000' },
+      {
+        label: 'Notes',
+        value: `${'a'.repeat(130)} new ending`,
+        previous: `${'a'.repeat(130)} old ending`,
+      },
+    ]);
+    const lease = (tenant: string) => [
+      {
+        floor: 'First floor',
+        tenant_name: tenant,
+        monthly_rent: 45000,
+      },
+    ];
+    const [row] = buildRecordCommandFields(
+      { floor_tenancies: lease('Ravi Traders') },
+      { floor_tenancies: lease('Old Tenant') }
+    );
+    expect(row.label).toBe('Leases');
+    expect(row.value).toContain('Ravi Traders');
+    expect(row.previous).toContain('Old Tenant');
+  });
 });

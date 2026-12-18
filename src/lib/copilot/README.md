@@ -194,7 +194,12 @@ and after (CPL-013).
   read it", and a contact the member may not edit is refused as such.
 - **Undo.** `POST /api/copilot/actions/undo` restores the stored earlier values
   for 24 hours, only while the record still carries the `updated_at` the
-  confirm left, and stamps `copilot_commands.undone_at` so it runs once.
+  confirm left. The restore changes that value, so only one tap can win;
+  `copilot_commands.undone_at` is stamped after it, so a retry reports the
+  finished undo and never one still in flight.
+- **The card shows every change it will write.** A row is kept when the stored
+  values differ, and shows the exact amount, full text or lease lines when the
+  short form would look the same on both sides.
 
 ### Usage meter
 

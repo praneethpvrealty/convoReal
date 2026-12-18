@@ -79,7 +79,11 @@ function client(options: { readOnlyTables?: string[] } = {}) {
           return query;
         },
         maybeSingle() {
-          return Promise.resolve({ data: run()[0] ?? null, error: null });
+          const hit = run()[0];
+          return Promise.resolve({
+            data: hit ? { ...hit } : null,
+            error: null,
+          });
         },
         then(resolve: (value: unknown) => void) {
           resolve({ data: run().map((row) => ({ ...row })), error: null });
@@ -348,6 +352,28 @@ describe('update commands', () => {
         later
       )
     ).rejects.toMatchObject({ status: 410 });
+    expect(tables.properties[0].price).toBe(17500000);
+  });
+
+  it('[CPL-013] a losing undo reports the finished one, never one in flight', async () => {
+    const [card] = (await propose()).actions;
+    await decide(card.id);
+    await undo(card.id);
+    tables.copilot_commands[0].undone_at = null;
+    const restoredAt = tables.properties[0].updated_at;
+    const pending = undo(card.id);
+    tables.copilot_commands[0].undone_at = '2026-12-18T05:30:00.000Z';
+    await expect(pending).resolves.toMatchObject({ replayed: true });
+    expect(tables.properties[0].updated_at).toBe(restoredAt);
+  });
+
+  it('[CPL-013] undo leaves no mark when the restore is refused', async () => {
+    const [card] = (await propose()).actions;
+    await decide(card.id);
+    await expect(
+      undo(card.id, ctx({ readOnlyTables: ['properties'] }))
+    ).rejects.toMatchObject({ status: 403 });
+    expect(tables.copilot_commands[0].undone_at).toBeNull();
     expect(tables.properties[0].price).toBe(17500000);
   });
 });

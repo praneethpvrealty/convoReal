@@ -118,7 +118,7 @@ export function buildRecordPatch(
   return patch;
 }
 
-function formatTenancy(row: FloorTenancy): string {
+export function formatTenancy(row: FloorTenancy): string {
   return [
     row.floor || 'Unspecified floor',
     row.tenant_name,

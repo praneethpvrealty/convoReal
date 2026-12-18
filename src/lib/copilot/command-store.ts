@@ -736,26 +736,6 @@ export async function undoCopilotCommand(
     );
   }
 
-  const admin = supabaseAdmin();
-  const { data: claim, error: claimError } = await admin
-    .from('copilot_commands')
-    .update({ undone_at: result.undoneAt })
-    .eq('id', row.id)
-    .eq('account_id', ctx.accountId)
-    .is('undone_at', null)
-    .select('id');
-  if (claimError) throw new Error(claimError.message);
-  if (!claim || claim.length === 0) {
-    throw new CommandError('This change is already being undone.', 409);
-  }
-  const unclaim = () =>
-    admin
-      .from('copilot_commands')
-      .update({ undone_at: null })
-      .eq('id', row.id)
-      .eq('account_id', ctx.accountId)
-      .eq('undone_at', result.undoneAt);
-
   const { data, error } = await ctx.supabase
     .from(recordTable(payload.entity))
     .update(payload.before)
@@ -764,7 +744,6 @@ export async function undoCopilotCommand(
     .eq('updated_at', payload.after_updated_at)
     .select('updated_at');
   if (error) {
-    await unclaim();
     console.error('[copilot/commands] undo failed:', error.code);
     throw new CommandError(
       'Could not undo this. Please try again.',
@@ -772,13 +751,26 @@ export async function undoCopilotCommand(
     );
   }
   if (!data || data.length === 0) {
-    await unclaim();
+    const settled = await loadCommand(ctx, request);
+    if (settled.undone_at) {
+      return { ...result, undoneAt: settled.undone_at, replayed: true };
+    }
     throw await explainRefusedWrite(
       ctx,
       payload,
       payload.after_updated_at,
       `This ${RECORD_NOUN[payload.entity]} was edited after your change, so I left it as it is. Open it to change it by hand.`
     );
+  }
+
+  const { error: markError } = await supabaseAdmin()
+    .from('copilot_commands')
+    .update({ undone_at: result.undoneAt })
+    .eq('id', row.id)
+    .eq('account_id', ctx.accountId)
+    .is('undone_at', null);
+  if (markError) {
+    console.error('[copilot/commands] undo mark failed:', markError.message);
   }
   return result;
 }

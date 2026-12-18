@@ -1,5 +1,9 @@
-import { EDITABLE_FIELDS, type EditableEntity } from '@/lib/ai/record-edit';
-import { formatInrCompact } from '@/lib/format/currency';
+import {
+  EDITABLE_FIELDS,
+  formatTenancy,
+  type EditableEntity,
+} from '@/lib/ai/record-edit';
+import { formatInrCompact, formatInrPlain } from '@/lib/format/currency';
 import { sanitizeFloorTenancies } from '@/lib/inventory/floor-tenancies';
 import type { CopilotActionProposal } from './actions';
 import type { CopilotCommandField, CopilotUpdateCommandType } from './commands';
@@ -128,24 +132,37 @@ function clip(text: string): string {
     : single;
 }
 
-export function formatRecordValue(field: string, value: unknown): string {
+export function formatRecordValue(
+  field: string,
+  value: unknown,
+  precise = false
+): string {
   if (value === null || value === undefined || value === '') return 'Not set';
   if (field === 'floor_tenancies') {
-    const count = sanitizeFloorTenancies(value).length;
-    return count ? `${count} lease${count === 1 ? '' : 's'}` : 'None';
+    const rows = sanitizeFloorTenancies(value);
+    if (rows.length === 0) return 'None';
+    if (precise) return rows.map(formatTenancy).join('; ');
+    return `${rows.length} lease${rows.length === 1 ? '' : 's'}`;
   }
   const number = typeof value === 'number' ? value : Number(value);
   if (MONEY_FIELDS.has(field) && Number.isFinite(number)) {
-    return formatInrCompact(number);
+    return precise ? formatInrPlain(number, 2) : formatInrCompact(number);
   }
   if (field === 'gst' && Number.isFinite(number)) {
-    return number <= 100 ? `${number}%` : formatInrCompact(number);
+    if (number <= 100) return `${number}%`;
+    return precise ? formatInrPlain(number, 2) : formatInrCompact(number);
   }
   if (field === 'roi' && Number.isFinite(number)) return `${number}%`;
   if (field === 'area_sqft' && Number.isFinite(number)) {
     return `${number.toLocaleString('en-IN')} sq ft`;
   }
-  return clip(String(value));
+  return precise
+    ? String(value).replace(/\s+/g, ' ').trim()
+    : clip(String(value));
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
 export function buildRecordCommandFields(
@@ -153,13 +170,20 @@ export function buildRecordCommandFields(
   before: Record<string, unknown>
 ): CopilotCommandField[] {
   return Object.keys(write)
-    .filter((field) => FIELD_LABELS[field])
-    .map((field) => ({
-      label: FIELD_LABELS[field],
-      value: formatRecordValue(field, write[field]),
-      previous: formatRecordValue(field, before[field]),
-    }))
-    .filter((field) => field.value !== field.previous);
+    .filter(
+      (field) => FIELD_LABELS[field] && !sameValue(write[field], before[field])
+    )
+    .map((field) => {
+      const value = formatRecordValue(field, write[field]);
+      const previous = formatRecordValue(field, before[field]);
+      return value === previous
+        ? {
+            label: FIELD_LABELS[field],
+            value: formatRecordValue(field, write[field], true),
+            previous: formatRecordValue(field, before[field], true),
+          }
+        : { label: FIELD_LABELS[field], value, previous };
+    });
 }
 
 export function recordCommandType(
