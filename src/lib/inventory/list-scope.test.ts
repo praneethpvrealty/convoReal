@@ -176,6 +176,17 @@ describe('inventoryEmptyState', () => {
     expect(inventoryEmptyState(base).filtered).toBe(false);
   });
 
+  it('[PRP-094] names the rental income filter in the filtered empty state', () => {
+    const copy = inventoryEmptyState({
+      ...base,
+      party: 'Agent',
+      rentalIncome: true,
+    });
+    expect(copy.filtered).toBe(true);
+    expect(copy.body).toContain('Agent referred');
+    expect(copy.body).toContain('Rental income');
+  });
+
   it('[PRP-027] names the search and location filters in the body', () => {
     const copy = inventoryEmptyState({
       ...base,

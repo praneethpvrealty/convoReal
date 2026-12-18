@@ -194,6 +194,19 @@ export function PropertyFiltersSheet({
           </PillWrap>
         </FilterGroup>
 
+        <FilterGroup
+          label="Rental income"
+          hint="Listings that earn rent: a monthly rental income or an ROI is recorded."
+        >
+          <PillWrap>
+            <FilterPill
+              label="Rental income only"
+              active={filters.rentalIncome}
+              onPress={() => set({ rentalIncome: !filters.rentalIncome })}
+            />
+          </PillWrap>
+        </FilterGroup>
+
         <FilterGroup label="Showcase">
           <PillWrap>
             <FilterPill

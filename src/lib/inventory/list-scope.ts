@@ -31,6 +31,10 @@ export const NEEDS_ATTENTION_FILTER =
 export const NO_OWNER_CONTACT_PARAM = 'no_owner_contact';
 export const NO_OWNER_CONTACT_LABEL = 'No owner/agent contact';
 
+export const RENTAL_INCOME_PARAM = 'rental_income_only';
+export const RENTAL_INCOME_LABEL = 'Rental income';
+export const RENT_YIELDING_FILTER = 'rental_income.gt.0,roi.gt.0';
+
 export interface PartyCounts {
   All: number;
   Owner: number;
@@ -130,6 +134,7 @@ export interface InventoryEmptyStateInput {
   tile: InventoryTile;
   party: ListingParty;
   noOwnerContact?: boolean;
+  rentalIncome?: boolean;
   search: string;
   location: string | null;
 }
@@ -145,6 +150,7 @@ export function inventoryEmptyState({
   tile,
   party,
   noOwnerContact = false,
+  rentalIncome = false,
   search,
   location,
 }: InventoryEmptyStateInput): InventoryEmptyState {
@@ -152,6 +158,7 @@ export function inventoryEmptyState({
   if (tab === 'all' && tile !== 'all') filters.push(TILE_LABELS[tile]);
   if (party !== 'All') filters.push(PARTY_LABELS[party]);
   if (noOwnerContact) filters.push(NO_OWNER_CONTACT_LABEL);
+  if (rentalIncome) filters.push(RENTAL_INCOME_LABEL);
   if (search.trim()) filters.push(`“${search.trim()}”`);
   if (location) filters.push(location);
 
