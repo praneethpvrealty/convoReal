@@ -943,6 +943,7 @@ function cleanArea(area: string): string {
 
 const CITY_AREA_PATTERN =
   /^(?:bangalore|bengaluru)(?:\s+(?:city|urban|rural|district))?$/;
+const CITY_NAME_PATTERN = /\b(?:bangalore|bengaluru)\b/;
 
 function isCityArea(area: string): boolean {
   return CITY_AREA_PATTERN.test(cleanArea(area));
@@ -1480,11 +1481,7 @@ function matchContactsSingleProfile(
         } else if (
           (propCity && wantedAreas.some((a) => propCity.includes(a))) ||
           (localAreas.length < wantedAreas.length &&
-            (propCity
-              ? isCityArea(propCity)
-              : localityFields.some((field) =>
-                  /\b(?:bangalore|bengaluru)\b/i.test(field)
-                )))
+            (!propCity || CITY_NAME_PATTERN.test(propCity)))
         ) {
           locationVerdict = 'partial';
         } else {

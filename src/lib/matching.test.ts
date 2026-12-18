@@ -2638,6 +2638,29 @@ describe('Named locality', () => {
     const [pinned] = getMatchingContacts(layoutPlot, [cityBuyer]);
     expect(pinned?.details.location).toBe('partial');
     expect(pinned?.details.named_area).toBe('unknown');
+    for (const city of ['', 'Bangalore, Karnataka', 'Bengaluru Urban']) {
+      const [listed] = getMatchingContacts(
+        createTestProperty({
+          type: 'Residential Plot',
+          listing_type: 'Sale',
+          location: 'Whitefield',
+          city,
+          land_area: 2400,
+          land_area_unit: 'Sq.Ft.',
+        }),
+        [cityBuyer]
+      );
+      expect(listed?.details.location).toBe('partial');
+    }
+    const mysore = createTestProperty({
+      type: 'Residential Plot',
+      listing_type: 'Sale',
+      location: 'Vijayanagar',
+      city: 'Mysuru',
+      land_area: 2400,
+      land_area_unit: 'Sq.Ft.',
+    });
+    expect(getMatchingContacts(mysore, [cityBuyer])).toHaveLength(0);
   });
 
   it('does not treat a market zone as a named locality', () => {

@@ -1333,6 +1333,28 @@ export function PropertyShareDialog({
     [contacts, matchFeedbackQuery, matchedContacts, selectedContactIds]
   );
 
+  useEffect(() => {
+    if (!appliedListingBuyers || !property || contacts.length === 0) return;
+    const fits = new Set(matchedContacts.map((m) => m.contact.id));
+    const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));
+    const nowFit = appliedListingBuyers.offered.filter((id) => fits.has(id));
+    if (lapsed.length === 0 && nowFit.length === 0) return;
+    setSelectedContactIds((prev) => [
+      ...new Set([...prev.filter((id) => !lapsed.includes(id)), ...nowFit]),
+    ]);
+    setAppliedListingBuyers({
+      ...appliedListingBuyers,
+      ids: [
+        ...appliedListingBuyers.ids.filter((id) => fits.has(id)),
+        ...nowFit,
+      ],
+      offered: [
+        ...appliedListingBuyers.offered.filter((id) => !fits.has(id)),
+        ...lapsed,
+      ],
+    });
+  }, [appliedListingBuyers, contacts.length, matchedContacts, property]);
+
   const undoAppliedListingBuyers = useCallback(() => {
     setAppliedListingBuyers((applied) => {
       if (applied) {

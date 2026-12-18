@@ -7312,6 +7312,17 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     );
   });
 
+  it('unticks an added buyer who stops matching the listing when the criteria change, unless ticked by hand', () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '!unmatchedExtra.has(c.id) ||'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain(
+      'const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));'
+    );
+  });
+
   it('caps the listings at the shared limit and selects every buyer found', () => {
     for (const source of [mobileChooser, webPicker]) {
       expect(source).toContain('SUGGESTION_LISTING_LIMIT');

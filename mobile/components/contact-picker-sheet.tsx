@@ -135,6 +135,7 @@ export function ContactPickerSheet({
   const tickedIds = useRef<Set<string>>(new Set());
   const searchedIds = useRef<Set<string>>(new Set());
   const extraIds = useRef<Set<string>>(new Set());
+  const autoPickedIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!visible) {
       setSearch('');
@@ -143,6 +144,7 @@ export function ContactPickerSheet({
       tickedIds.current = new Set();
       searchedIds.current = new Set();
       extraIds.current = new Set();
+      autoPickedIds.current = new Set();
     }
   }, [visible]);
 
@@ -166,6 +168,10 @@ export function ContactPickerSheet({
     const nextExtra = new Set(extraRows.map((row) => row.contact.id));
     const previousExtra = extraIds.current;
     extraIds.current = nextExtra;
+    const unmatchedExtra = new Set(
+      extraRows.filter((row) => row.score <= 0).map((row) => row.contact.id)
+    );
+    const autoPicked = autoPickedIds.current;
     // A buyer the agent unticked is never ticked again by a re-rank,
     // however often the ranking drops and offers them.
     const added = extraSuggested?.autoSelect
@@ -182,10 +188,14 @@ export function ContactPickerSheet({
             searchedIds.current.has(c.id)) &&
           (!previousExtra.has(c.id) ||
             nextExtra.has(c.id) ||
+            tickedIds.current.has(c.id)) &&
+          (!autoPicked.has(c.id) ||
+            !unmatchedExtra.has(c.id) ||
             tickedIds.current.has(c.id))
       );
       const keptIds = new Set(kept.map((c) => c.id));
       const fresh = added.filter((c) => !keptIds.has(c.id));
+      fresh.forEach((c) => autoPicked.add(c.id));
       if (kept.length === prev.length && fresh.length === 0) return prev;
       return [...kept, ...fresh].slice(0, maxSelections);
     });
