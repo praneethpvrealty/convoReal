@@ -115,6 +115,16 @@ describe('POST /api/copilot/transcribe', () => {
     expect(transcribeCopilotVoice).not.toHaveBeenCalled();
   });
 
+  it('[CPL-012] logs no quality row when the transcriber failed', async () => {
+    transcribeCopilotVoice.mockResolvedValue(null);
+
+    const response = await post();
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toHaveProperty('error');
+    expect(logCopilotVoice).not.toHaveBeenCalled();
+  });
+
   it('returns a useful retry when no speech was understood', async () => {
     transcribeCopilotVoice.mockResolvedValue(readVoiceTranscript(null));
 

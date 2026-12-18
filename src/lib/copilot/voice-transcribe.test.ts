@@ -36,14 +36,20 @@ describe('transcribeCopilotVoice', () => {
     });
   });
 
-  it('[CPL-012] never auto-sends when the model reply cannot be read', async () => {
+  it('[CPL-012] reports a failed transcription instead of a verdict', async () => {
     generateJsonFromParts.mockResolvedValue('Sure! Here is the transcript');
+    expect(await transcribeCopilotVoice(audio, 'audio/mp4')).toBeNull();
+    generateJsonFromParts.mockRejectedValue(new Error('quota'));
+    expect(await transcribeCopilotVoice(audio, 'audio/mp4')).toBeNull();
+  });
+
+  it('[CPL-012] keeps a real silent verdict as unclear', async () => {
+    generateJsonFromParts.mockResolvedValue(
+      '{"heard":"","english":"","language":"en","clarity":"unclear"}'
+    );
     expect(await transcribeCopilotVoice(audio, 'audio/mp4')).toMatchObject({
       transcript: '',
-      autoSend: false,
-    });
-    generateJsonFromParts.mockRejectedValue(new Error('quota'));
-    expect(await transcribeCopilotVoice(audio, 'audio/mp4')).toMatchObject({
+      clarity: 'unclear',
       autoSend: false,
     });
   });

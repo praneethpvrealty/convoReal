@@ -41,6 +41,12 @@ export async function POST(request: Request) {
     }
 
     const voice = await transcribeCopilotVoice(parsed.audio, parsed.mimeType);
+    if (!voice) {
+      return NextResponse.json(
+        { error: 'Voice input is not available just now. Please try again.' },
+        { status: 503 }
+      );
+    }
     logCopilotVoice({
       accountId: ctx.accountId,
       userId: ctx.userId,

@@ -19,7 +19,7 @@ const SYSTEM_INSTRUCTION = [
 export async function transcribeCopilotVoice(
   audio: Buffer,
   mimeType: string
-): Promise<CopilotVoiceTranscript> {
+): Promise<CopilotVoiceTranscript | null> {
   try {
     const raw = await generateJsonFromParts(
       [
@@ -36,6 +36,6 @@ export async function transcribeCopilotVoice(
       '[copilot/voice] transcription failed:',
       error instanceof Error ? error.message : error
     );
-    return readVoiceTranscript(null);
+    return null;
   }
 }

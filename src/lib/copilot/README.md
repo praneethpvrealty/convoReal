@@ -135,7 +135,9 @@ clarity verdict (`clear`, `unsure` or `unclear`). `readVoiceTranscript()` in
 - An `unsure` or partly `unclear` transcript, or speech in another language, is
   placed in the composer with a note to check it; nothing is sent until the member
   taps send.
-- Nothing intelligible returns 422 and asks the member to try again.
+- Nothing intelligible returns 422 and asks the member to try again. A transcriber
+  failure (quota, network, an unreadable reply) returns 503 and is not logged, so
+  an outage does not look like poor hearing.
 
 Every transcript is recorded in `copilot_voice_transcripts` (language, clarity,
 whether it was sent at once, the heard text and the English) so transcript quality
