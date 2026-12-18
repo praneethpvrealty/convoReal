@@ -13,7 +13,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { planMediaCopy } from '@/lib/inventory/plan-media-copy';
+import {
+  LAND_DOCUMENT_TYPES,
+  OTHER_LAND_DOCUMENT_TYPE,
+  customLandDocumentName,
+  landDocumentShowsArea,
+  landDocumentTypeOf,
+  planMediaCopy,
+} from '@/lib/inventory/plan-media-copy';
+import { cn } from '@/lib/utils';
 import { storagePublicUrl } from '@/lib/storage/url';
 import { isPlanPdf, planMediaAccept } from '@/lib/inventory/floor-plans';
 
@@ -91,7 +99,7 @@ export function FloorPlansEditor({
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
             {isLand
-              ? 'Survey sketches, Tippans, layout plans and site plans.'
+              ? 'E-Khata, sale deed, sketch, Tippan and other land papers. PDF or image.'
               : 'One plan per floor. Plans found in an uploaded brochure are pinned here automatically.'}
           </p>
         </div>
@@ -164,31 +172,100 @@ export function FloorPlansEditor({
             </div>
 
             <div className="flex-1 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
+              {isLand ? (
+                <div className="space-y-2">
                   <Label className="text-[11px] text-slate-400">
                     {copy.nameLabel}
                   </Label>
-                  <Input
-                    value={plan.floor}
-                    onChange={(e) => update(idx, 'floor', e.target.value)}
-                    placeholder={copy.namePlaceholder}
-                    className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
-                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {LAND_DOCUMENT_TYPES.map((type) => {
+                      const active = landDocumentTypeOf(plan.floor) === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            update(
+                              idx,
+                              'floor',
+                              type === OTHER_LAND_DOCUMENT_TYPE &&
+                                landDocumentTypeOf(plan.floor) ===
+                                  OTHER_LAND_DOCUMENT_TYPE
+                                ? plan.floor
+                                : type
+                            )
+                          }
+                          className={cn(
+                            'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                            active
+                              ? 'border-primary bg-primary/15 text-primary'
+                              : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                          )}
+                        >
+                          {type}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {landDocumentTypeOf(plan.floor) ===
+                      OTHER_LAND_DOCUMENT_TYPE && (
+                      <Input
+                        value={customLandDocumentName(plan.floor)}
+                        onChange={(e) =>
+                          update(
+                            idx,
+                            'floor',
+                            e.target.value || OTHER_LAND_DOCUMENT_TYPE
+                          )
+                        }
+                        placeholder={copy.namePlaceholder}
+                        aria-label="Document name"
+                        className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                      />
+                    )}
+                    {landDocumentShowsArea(plan.floor, plan.area_sqft) && (
+                      <Input
+                        type="number"
+                        value={plan.area_sqft}
+                        onChange={(e) =>
+                          update(idx, 'area_sqft', e.target.value)
+                        }
+                        placeholder="Area (Sq.Ft.)"
+                        aria-label="Area (Sq.Ft.)"
+                        className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-slate-400">
-                    Area (Sq.Ft.)
-                  </Label>
-                  <Input
-                    type="number"
-                    value={plan.area_sqft}
-                    onChange={(e) => update(idx, 'area_sqft', e.target.value)}
-                    placeholder="2400"
-                    className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
-                  />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-slate-400">
+                      {copy.nameLabel}
+                    </Label>
+                    <Input
+                      value={plan.floor}
+                      onChange={(e) => update(idx, 'floor', e.target.value)}
+                      placeholder={copy.namePlaceholder}
+                      className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-slate-400">
+                      Area (Sq.Ft.)
+                    </Label>
+                    <Input
+                      type="number"
+                      value={plan.area_sqft}
+                      onChange={(e) => update(idx, 'area_sqft', e.target.value)}
+                      placeholder="2400"
+                      className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex gap-2">
                 <Input

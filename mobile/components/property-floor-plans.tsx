@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,7 +16,14 @@ import { SectionLabel } from '@/components/ui';
 import { pickAndUploadFloorPlan } from '@/lib/floor-plan-upload';
 import { isPlanPdf } from '@/lib/floor-plans';
 import { haptic } from '@/lib/haptics';
-import { planMediaCopy } from '@/lib/plan-media-copy';
+import {
+  LAND_DOCUMENT_TYPES,
+  OTHER_LAND_DOCUMENT_TYPE,
+  customLandDocumentName,
+  landDocumentShowsArea,
+  landDocumentTypeOf,
+  planMediaCopy,
+} from '@/lib/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
@@ -174,25 +182,113 @@ export function PropertyFloorPlans({
               )}
             </Pressable>
 
-            <View style={{ flex: 1, gap: spacing.xs }}>
-              <TextInput
-                value={plan.floor}
-                onChangeText={(v) => update(i, 'floor', v)}
-                placeholder={copy.namePlaceholder}
-                placeholderTextColor={colors.textMuted}
-                style={[styles.input, field]}
-              />
-              <TextInput
-                value={plan.area_sqft}
-                onChangeText={(v) =>
-                  update(i, 'area_sqft', v.replace(/[^0-9]/g, ''))
-                }
-                placeholder="Area (Sq.Ft.)"
-                placeholderTextColor={colors.textMuted}
-                keyboardType="number-pad"
-                style={[styles.input, field]}
-              />
-            </View>
+            {isLand ? (
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontFamily: f.bold,
+                    color: colors.textMuted,
+                  }}
+                >
+                  {copy.nameLabel}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 6 }}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {LAND_DOCUMENT_TYPES.map((type) => {
+                    const active = landDocumentTypeOf(plan.floor) === type;
+                    return (
+                      <Pressable
+                        key={type}
+                        onPress={() => {
+                          haptic.tap();
+                          update(
+                            i,
+                            'floor',
+                            type === OTHER_LAND_DOCUMENT_TYPE &&
+                              landDocumentTypeOf(plan.floor) ===
+                                OTHER_LAND_DOCUMENT_TYPE
+                              ? plan.floor
+                              : type
+                          );
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={`${type} for document ${i + 1}`}
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: active
+                              ? colors.primary
+                              : colors.glassBorder,
+                            backgroundColor: active
+                              ? colors.primarySoft
+                              : 'transparent',
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontFamily: active ? f.bold : f.regular,
+                            color: active ? colors.primary : colors.text,
+                          }}
+                        >
+                          {type}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                {landDocumentTypeOf(plan.floor) === OTHER_LAND_DOCUMENT_TYPE ? (
+                  <TextInput
+                    value={customLandDocumentName(plan.floor)}
+                    onChangeText={(v) =>
+                      update(i, 'floor', v || OTHER_LAND_DOCUMENT_TYPE)
+                    }
+                    placeholder={copy.namePlaceholder}
+                    placeholderTextColor={colors.textMuted}
+                    style={[styles.input, field]}
+                  />
+                ) : null}
+                {landDocumentShowsArea(plan.floor, plan.area_sqft) ? (
+                  <TextInput
+                    value={plan.area_sqft}
+                    onChangeText={(v) =>
+                      update(i, 'area_sqft', v.replace(/[^0-9]/g, ''))
+                    }
+                    placeholder="Area (Sq.Ft.)"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    style={[styles.input, field]}
+                  />
+                ) : null}
+              </View>
+            ) : (
+              <View style={{ flex: 1, gap: spacing.xs }}>
+                <TextInput
+                  value={plan.floor}
+                  onChangeText={(v) => update(i, 'floor', v)}
+                  placeholder={copy.namePlaceholder}
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, field]}
+                />
+                <TextInput
+                  value={plan.area_sqft}
+                  onChangeText={(v) =>
+                    update(i, 'area_sqft', v.replace(/[^0-9]/g, ''))
+                  }
+                  placeholder="Area (Sq.Ft.)"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="number-pad"
+                  style={[styles.input, field]}
+                />
+              </View>
+            )}
 
             <Pressable
               onPress={() => {
@@ -263,6 +359,12 @@ const styles = StyleSheet.create({
   },
   thumbImg: { width: '100%', height: '100%' },
   pdfThumb: { alignItems: 'center', gap: 2 },
+  chip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
   input: {
     borderWidth: 1,
     borderRadius: radius.sm,

@@ -2437,6 +2437,20 @@
             }
           ],
           "guards": ["src/lib/inventory/property-video.ts"]
+        },
+        {
+          "id": "MED-004",
+          "rule": "A land listing's plan media is Land Documents on web and mobile: each uploaded PDF or image is tagged with a type chip (E-Khata, Sale Deed, Sketch, Tippan, Layout Plan, RTC / Pahani, Encumbrance Certificate, Mutation, Conversion Order or Other with a typed name), stored as the floor_plans row's name so no schema changes, an older free-text sketch name opens under Other with its name intact, and the area field shows only for sketch-type documents, an untyped row or one whose area is already filled.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/plan-media-copy.test.ts",
+              "case": "[MED-004]"
+            },
+            {
+              "file": "mobile/lib/plan-media-copy.test.ts",
+              "case": "[MED-004]"
+            }
+          ]
         }
       ]
     },

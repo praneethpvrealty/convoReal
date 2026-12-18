@@ -43,6 +43,7 @@ import { propertyMapPin } from '@/lib/map-links';
 import { nativeMapsAvailable } from '@/lib/maps-support';
 import { openInMaps } from '@/lib/open-maps';
 import { isPlanPdf, plansWithImages } from '@/lib/floor-plans';
+import { planMediaCopy } from '@/lib/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { emptyPhotoLabel, internalPhotoSources } from '@/lib/photo-sources';
 import { usePhotoSources } from '@/lib/use-photo-source';
@@ -686,7 +687,7 @@ export default function PropertyDetailScreen() {
           ) : null}
 
           {plansWithImages(property.floor_plans).length ? (
-            <Section title={isLand ? 'Land Sketches' : 'Floor Plans'}>
+            <Section title={planMediaCopy(isLand).heading}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -704,7 +705,7 @@ export default function PropertyDetailScreen() {
                       accessibilityRole={isPdf ? 'link' : undefined}
                       accessibilityLabel={
                         isPdf
-                          ? `Open ${fp.floor || `sketch ${i + 1}`} PDF`
+                          ? `Open ${fp.floor || `document ${i + 1}`} PDF`
                           : undefined
                       }
                       style={[
@@ -753,7 +754,8 @@ export default function PropertyDetailScreen() {
                           color: colors.text,
                         }}
                       >
-                        {fp.floor || `${isLand ? 'Sketch' : 'Floor'} ${i + 1}`}
+                        {fp.floor ||
+                          `${planMediaCopy(isLand).itemLabel} ${i + 1}`}
                       </Text>
                       {fp.area_sqft || fp.notes ? (
                         <Text
