@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
 import {
   keepPreviousData,
   queryOptions,
@@ -231,6 +232,17 @@ export default function ContactsPage() {
   const t = useT();
   const supabase = createClient();
   const queryClient = useQueryClient();
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      void queryClient.invalidateQueries({
+        queryKey: ['contacts', 'tab-counts'],
+      });
+    };
+    window.addEventListener(COPILOT_COMMAND_SAVED_EVENT, refresh);
+    return () =>
+      window.removeEventListener(COPILOT_COMMAND_SAVED_EVENT, refresh);
+  }, [queryClient]);
   const router = useRouter();
   const { user, profile, accountId, profileLoading, profileError } = useAuth();
 

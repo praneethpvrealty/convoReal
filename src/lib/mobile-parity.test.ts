@@ -2716,6 +2716,21 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileClient).toContain("platform: 'mobile'");
   });
 
+  it('[CPL-013] shows before and after, saves and undoes record updates on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(mobileSheet).toContain('@shared/lib/copilot/commands');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('field.previous');
+      expect(source).toContain('commandCardCopy(');
+      expect(source).toContain('isUpdateCommandType(');
+      expect(source).toContain('turn.actionUndoable');
+    }
+    expect(webPanel).toContain("'/api/copilot/actions/undo'");
+    expect(mobileClient).toContain("'/api/copilot/actions/undo'");
+  });
+
   it('[CPL-007] renders tour copy through the shared translations', () => {
     expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
       'localizeTour('

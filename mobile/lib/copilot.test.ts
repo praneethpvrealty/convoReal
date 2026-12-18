@@ -8,6 +8,7 @@ import {
   appHrefForWebRoute,
   executeCopilotAction,
   transcribeCopilotAudio,
+  undoCopilotCommand,
 } from './copilot';
 
 const action = {
@@ -125,5 +126,35 @@ describe('mobile Copilot actions', () => {
         platform: 'mobile',
       }),
     });
+  });
+});
+
+describe('mobile Helper record updates', () => {
+  it('[CPL-013] undoes a record update through the shared undo route', async () => {
+    apiFetch.mockResolvedValue({
+      data: { status: 'undone', navigateTo: '/contacts?contactId=c-1' },
+    });
+    const result = await undoCopilotCommand({
+      id: '33333333-3333-4333-8333-333333333333',
+      type: 'update_contact',
+    });
+    expect(apiFetch).toHaveBeenCalledWith('/api/copilot/actions/undo', {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: '33333333-3333-4333-8333-333333333333',
+        type: 'update_contact',
+        platform: 'mobile',
+      }),
+    });
+    expect(result.status).toBe('undone');
+  });
+
+  it('[CPL-013] opens an updated record natively', () => {
+    expect(appHrefForWebRoute('/contacts?contactId=c-1')).toBe(
+      '/(app)/contact/c-1'
+    );
+    expect(appHrefForWebRoute('/inventory?propertyId=p-1')).toBe(
+      '/(app)/property/p-1'
+    );
   });
 });

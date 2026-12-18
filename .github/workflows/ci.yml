@@ -128,6 +128,7 @@ jobs:
               - 'src/lib/copilot/nudge-pick.ts'
               - 'src/lib/copilot/tour-copy.ts'
               - 'src/lib/copilot/tours.ts'
+              - 'src/lib/copilot/commands.ts'
               - 'src/lib/copilot/voice-quality.ts'
               - 'src/lib/dashboard/approval-order.ts'
               - 'src/lib/dashboard/document-approvals.ts'

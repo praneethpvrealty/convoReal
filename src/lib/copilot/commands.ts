@@ -1,9 +1,15 @@
-export type CopilotCommandKind = 'schedule';
-export type CopilotCommandType = 'create_event' | 'create_task';
+import type { EntityReference } from './entities';
+
+export type CopilotCommandKind = 'schedule' | 'update';
+export type CopilotUpdateCommandType = 'update_property' | 'update_contact';
+export type CopilotCommandType =
+  'create_event' | 'create_task' | CopilotUpdateCommandType;
 
 export const COMMAND_TYPES: readonly CopilotCommandType[] = [
   'create_event',
   'create_task',
+  'update_property',
+  'update_contact',
 ];
 
 export const MAX_COMMAND_PROPOSALS = 3;
@@ -21,6 +27,7 @@ export const MONTHLY_COMMAND_ALLOWANCE: Record<CommandPlan, number> = {
 export interface CopilotCommandField {
   label: string;
   value: string;
+  previous?: string;
 }
 
 export interface CopilotCommandMeter {
@@ -32,6 +39,40 @@ export interface CopilotCommandMeter {
 
 export function isCommandType(value: unknown): value is CopilotCommandType {
   return COMMAND_TYPES.includes(value as CopilotCommandType);
+}
+
+export function isUpdateCommandType(
+  value: unknown
+): value is CopilotUpdateCommandType {
+  return value === 'update_property' || value === 'update_contact';
+}
+
+export interface CommandCardCopy {
+  saved: string;
+  open: string;
+  undone: string;
+}
+
+export function commandCardCopy(type: CopilotCommandType): CommandCardCopy {
+  if (type === 'update_property') {
+    return {
+      saved: 'Listing updated.',
+      open: 'Open listing',
+      undone: 'Undone. The listing is back to its earlier values.',
+    };
+  }
+  if (type === 'update_contact') {
+    return {
+      saved: 'Contact updated.',
+      open: 'Open contact',
+      undone: 'Undone. The contact is back to its earlier values.',
+    };
+  }
+  return {
+    saved: type === 'create_event' ? 'Saved to the calendar.' : 'To-do added.',
+    open: 'Open Calendar',
+    undone: '',
+  };
 }
 
 const INSTRUCTIONAL =
@@ -68,6 +109,14 @@ const TIME_CUE =
 const LEADING_EVENT_NOUN =
   /^(?:site\s*visit|visit|meeting|meet|call|follow[\s-]?up|appointment)\b/i;
 
+const UPDATE_VERB =
+  /^(?:change|update|set(?!\s+up\b|\s+an?\s)|make|mark|edit|correct|fix(?!\s+an?\s)|rename|increase|reduce|lower|raise|drop|revise|move)\b/i;
+
+const UPDATE_PHRASE =
+  /\b(?:is\s+now|are\s+now|should\s+be|has\s+(?:changed|become)|changed\s+to|now\s+(?:at|costs?|wants?|is))\b/i;
+
+const RECORD_TOKEN = /(?:^|\s)[#@][^\s#@&]|\bprop[\s_-]*\d{1,6}\b/i;
+
 function remindsAtTime(text: string): boolean {
   const lead = REMIND_LEAD.exec(text);
   if (!lead) return false;
@@ -76,7 +125,36 @@ function remindsAtTime(text: string): boolean {
   return time?.index === 0 && !/^['’]s\b/i.test(rest.slice(time[0].length));
 }
 
-export function recognizeCommand(message: string): CopilotCommandKind | null {
+export function recognizeCommand(
+  message: string,
+  entities: readonly EntityReference[] = []
+): CopilotCommandKind | null {
+  const schedule = recognizeSchedule(message);
+  if (schedule) return schedule;
+  return recognizeUpdate(message, entities);
+}
+
+function recognizeUpdate(
+  message: string,
+  entities: readonly EntityReference[]
+): CopilotCommandKind | null {
+  const text = message.trim();
+  if (!text || text.length > 500) return null;
+  if (INSTRUCTIONAL.test(text)) return null;
+  const core = text.replace(POLITE_PREFIX, '');
+  if (!core) return null;
+  const asked = core.length !== text.length;
+  if (QUESTION_START.test(core)) return null;
+  if (!asked && /\?\s*$/.test(core)) return null;
+  const named =
+    entities.some(
+      (entity) => entity.kind === 'property' || entity.kind === 'contact'
+    ) || RECORD_TOKEN.test(core);
+  if (!named) return null;
+  return UPDATE_VERB.test(core) || UPDATE_PHRASE.test(core) ? 'update' : null;
+}
+
+function recognizeSchedule(message: string): CopilotCommandKind | null {
   const text = message.trim();
   if (!text || text.length > 500) return null;
   if (INSTRUCTIONAL.test(text)) return null;
@@ -141,8 +219,15 @@ export function formatMeterResetDate(resetsOn: string): string {
   });
 }
 
-export function meterExhaustedReply(meter: CopilotCommandMeter): string {
-  return `You have used all ${meter.limit} Helper commands included in your plan this month. They reset on ${formatMeterResetDate(meter.resetsOn)}. You can still add this from the Calendar, and questions and guides here stay unlimited.`;
+export function meterExhaustedReply(
+  meter: CopilotCommandMeter,
+  kind: CopilotCommandKind = 'schedule'
+): string {
+  const fallback =
+    kind === 'update'
+      ? 'You can still make this change on the record itself'
+      : 'You can still add this from the Calendar';
+  return `You have used all ${meter.limit} Helper commands included in your plan this month. They reset on ${formatMeterResetDate(meter.resetsOn)}. ${fallback}, and questions and guides here stay unlimited.`;
 }
 
 export function meterNote(meter: CopilotCommandMeter): string {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
 import dynamic from 'next/dynamic';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { GateStatsMap } from '@/lib/inventory/gate-stats';
@@ -359,6 +360,12 @@ export default function InventoryPage() {
   const refreshInventory = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }, [queryClient]);
+
+  useEffect(() => {
+    window.addEventListener(COPILOT_COMMAND_SAVED_EVENT, refreshInventory);
+    return () =>
+      window.removeEventListener(COPILOT_COMMAND_SAVED_EVENT, refreshInventory);
+  }, [refreshInventory]);
 
   const showcaseSettingsQuery = useQuery({
     queryKey: ['inventory', 'showcase-settings', accountId],

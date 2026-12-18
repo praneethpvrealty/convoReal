@@ -145,7 +145,7 @@ can be checked by language. A member can read only their own rows. The endpoint
 accepts only bounded audio payloads and has its own per-minute and daily rate
 limits. Typed commands are recognised in English and Hinglish only.
 
-## Commands (schedule by voice or text)
+## Commands (schedule and update by voice or text)
 
 An instruction such as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me
 to call the owner on Friday" becomes a confirm card instead of a guide. The same
@@ -172,6 +172,29 @@ confirm.
   sheet send.
 - **Kill switch:** `NEXT_PUBLIC_COPILOT_COMMANDS_ENABLED=false` turns commands
   off and leaves the rest of the Helper running.
+
+### Updating a listing or contact
+
+"Change PROP-1018 price to 1.75 crore and mark it east facing", or "Set @Suresh
+as a Buyer" with the contact picked, becomes a card that shows each field before
+and after (CPL-013).
+
+- **The record is named, never guessed.** The target is the one listing or
+  contact picked with `#` / `@`, or the PROP code in the message. With none, or
+  more than one, the Helper asks and nothing is charged.
+- **Same fields as the WhatsApp edit path.** `parseRecordUpdate()` and
+  `buildRecordPatch()` in `src/lib/ai/record-edit.ts` decide the change against
+  `EDITABLE_FIELDS`; `completeRecordPatch()` adds the derived rental yield, rent
+  and lease total for both paths. A contact takes name, email, classification
+  (from the allowed list) and notes only; budget and areas stay on the contact
+  page for now. A stored card that names any other field is refused at confirm.
+- **Confirm writes only an unchanged record.** The card stores the record's
+  `updated_at`; the write goes through the member's own RLS client and matches
+  that value, so a record edited in between is refused with "changed after I
+  read it", and a contact the member may not edit is refused as such.
+- **Undo.** `POST /api/copilot/actions/undo` restores the stored earlier values
+  for 24 hours, only while the record still carries the `updated_at` the
+  confirm left, and stamps `copilot_commands.undone_at` so it runs once.
 
 ### Usage meter
 

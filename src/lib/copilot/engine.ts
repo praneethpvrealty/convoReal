@@ -112,7 +112,8 @@ export interface AnswerRequest {
 
 export type CopilotCommandExecutor = (
   kind: CopilotCommandKind,
-  message: string
+  message: string,
+  entities: EntityReference[]
 ) => Promise<{
   reply: string;
   actions: CopilotActionProposal[];
@@ -330,16 +331,24 @@ export async function answerQuestion(
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }
-    const commandKind = req.commandExecutor ? recognizeCommand(message) : null;
+    const commandKind = req.commandExecutor
+      ? recognizeCommand(message, req.entities ?? [])
+      : null;
     if (commandKind && req.commandExecutor) {
       if (!req.canExecuteActions) {
         return {
           reply:
-            'You have view-only access. An agent, coordinator, leader, or manager can add this.',
+            commandKind === 'update'
+              ? 'You have view-only access. An agent, coordinator, leader, or manager can change this.'
+              : 'You have view-only access. An agent, coordinator, leader, or manager can add this.',
           ...(mobile ? { coverage: 'full' as const } : {}),
         };
       }
-      const outcome = await req.commandExecutor(commandKind, message);
+      const outcome = await req.commandExecutor(
+        commandKind,
+        message,
+        req.entities ?? []
+      );
       return {
         reply: outcome.reply,
         ...(outcome.actions.length ? { actions: outcome.actions } : {}),

@@ -7053,6 +7053,47 @@
             "src/lib/copilot/voice-transcribe.ts",
             "supabase/migrations/20261218040139_copilot_voice_transcripts.sql"
           ]
+        },
+        {
+          "id": "CPL-013",
+          "rule": "A spoken or typed Helper instruction that changes one listing or contact, named with #, @ or a PROP code and never chosen by the model, becomes a before and after card on web and mobile and costs one command from the monthly allowance; an instruction that names no record, or more than one, gets guidance with no model call and no charge, and one that changes nothing is refunded. Only the fields the WhatsApp edit path may change are written (for contacts, a classification from the allowed list), never account_id, ids, ownership or publication state, and only through the member's own access after the record is checked to be unchanged since the card was made. Confirm records the earlier values; Undo, for 24 hours, restores them only if the record has not changed since, and runs at most once.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "src/lib/copilot/record-command-drafts.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "src/lib/copilot/command-store.update.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/undo/route.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-013]"
+            },
+            {
+              "file": "mobile/lib/copilot.test.ts",
+              "case": "[CPL-013]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/record-command-drafts.ts",
+            "src/lib/copilot/command-store.ts",
+            "src/lib/ai/record-edit.ts",
+            "src/app/api/copilot/actions/undo/route.ts",
+            "supabase/migrations/20261218045455_copilot_commands_undo.sql"
+          ]
         }
       ]
     },
