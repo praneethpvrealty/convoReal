@@ -44,7 +44,11 @@ export async function logExternalShare(
   // The caller hands off to WhatsApp straight after this starts, and the
   // OS suspends the app with the request in flight: the server records
   // the share but the answer never arrives. A failed round is posted
-  // again once the app is back in front; the write is idempotent.
+  // again once the app is back in front; the write is idempotent. The
+  // agent can leave again before that answer lands too, so a second
+  // unanswered round is settled against the ledger itself once the app
+  // is in front again: a row written since this share began means the
+  // server recorded it, whatever reached the device.
   const postLedger = () =>
     postShareLog(
       (body) =>
@@ -63,10 +67,21 @@ export async function logExternalShare(
         channel: 'whatsapp',
       }
     );
+  const startedAt = new Date(Date.now() - 5000).toISOString();
   const ledger = postLedger().then(async (first) => {
     if (first.complete) return first;
     await whenAppActive();
-    return postLedger();
+    const second = await postLedger();
+    if (second.complete) return second;
+    await whenAppActive();
+    const confirmed = await recentlyConfirmedShares(
+      property.id,
+      [contact.id],
+      startedAt
+    );
+    return confirmed.has(contact.id)
+      ? { ...second, recorded: 1, complete: true, error: null }
+      : second;
   });
   const [profile, userId] = await Promise.all([
     ensureProfile(),
