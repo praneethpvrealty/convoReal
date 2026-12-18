@@ -29,7 +29,9 @@ import {
   askCopilot,
   appHrefForWebRoute,
   createSupportTicket,
+  decideCopilotCommand,
   executeCopilotAction,
+  splitCopilotActions,
   sendCopilotFeedback,
   transcribeCopilotAudio,
   type CopilotAnswer,
@@ -78,6 +80,7 @@ interface SheetTurn {
   actionState?: ActionState;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
+  actionLink?: string;
 }
 
 const SUGGESTIONS = [
@@ -121,6 +124,7 @@ export function CopilotSheet({
   const scrollRef = useRef<ScrollView>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const voicePrefixRef = useRef('');
+  const voiceDraftRef = useRef(false);
   const activeEntity = activeCopilotEntityQuery(input, entities);
 
   useEffect(() => {
@@ -202,6 +206,8 @@ export function CopilotSheet({
       .map((t) => ({ role: t.role, text: t.text }));
     setTurns((t) => [...t, { role: 'user', text: message }]);
     const messageEntities = entities;
+    const viaVoice = voiceDraftRef.current;
+    voiceDraftRef.current = false;
     setEntities([]);
     setBusy(true);
     try {
@@ -210,10 +216,25 @@ export function CopilotSheet({
         pathname,
         history,
         entities: messageEntities,
+        viaVoice,
       });
+      const [firstAction, ...moreActions] = splitCopilotActions(answer);
       setTurns((t) => [
         ...t,
-        { role: 'assistant', text: answer.reply, answer, question: message },
+        {
+          role: 'assistant',
+          text: answer.reply,
+          answer: { ...answer, action: firstAction },
+          question: message,
+        },
+        ...moreActions.map((action, index): SheetTurn => {
+          const text = `Item ${index + 2} of ${moreActions.length + 1}`;
+          return {
+            role: 'assistant',
+            text,
+            answer: { reply: text, coverage: 'full', action },
+          };
+        }),
       ]);
     } catch (err) {
       setTurns((t) => [
@@ -301,6 +322,7 @@ export function CopilotSheet({
         mimeType: 'audio/mp4',
       });
       const prefix = voicePrefixRef.current;
+      voiceDraftRef.current = true;
       updateInput(prefix ? `${prefix} ${transcript}` : transcript);
       haptic.success();
     } catch (error) {
@@ -316,7 +338,10 @@ export function CopilotSheet({
   const updateActionTurn = (
     actionId: string,
     update: Partial<
-      Pick<SheetTurn, 'actionState' | 'actionOutcome' | 'actionError'>
+      Pick<
+        SheetTurn,
+        'actionState' | 'actionOutcome' | 'actionError' | 'actionLink'
+      >
     >
   ) => {
     setTurns((current) =>
@@ -329,10 +354,15 @@ export function CopilotSheet({
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
     haptic.tap();
+    const action = turns.find((item) => item.answer?.action?.id === actionId)
+      ?.answer?.action;
     updateActionTurn(actionId, {
       actionState: 'cancelled',
       actionError: undefined,
     });
+    if (action && 'fields' in action) {
+      void decideCopilotCommand(action, 'cancel').catch(() => {});
+    }
   };
 
   const confirmAction = async (actionId: string) => {
@@ -370,6 +400,35 @@ export function CopilotSheet({
       actionState: 'running',
       actionError: undefined,
     });
+    if (action.type !== 'complete_event') {
+      try {
+        const result = await decideCopilotCommand(action, 'confirm');
+        updateActionTurn(action.id, {
+          actionState: 'completed',
+          actionLink: result?.navigateTo,
+        });
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['appointments'] }),
+          queryClient.invalidateQueries({ queryKey: ['todos'] }),
+          queryClient.invalidateQueries({ queryKey: ['overview'] }),
+          queryClient.invalidateQueries({ queryKey: ['focus'] }),
+          queryClient.invalidateQueries({ queryKey: ['contact-appointments'] }),
+          queryClient.invalidateQueries({ queryKey: ['home-widget'] }),
+        ]);
+        haptic.success();
+      } catch (error) {
+        updateActionTurn(action.id, {
+          actionState: 'failed',
+          actionError: friendlyError(
+            error instanceof Error ? error.message : String(error)
+          ),
+        });
+        haptic.warn();
+      } finally {
+        executingActionIdsRef.current.delete(action.id);
+      }
+      return;
+    }
     try {
       const result = await executeCopilotAction(action);
       updateActionTurn(action.id, {
@@ -582,9 +641,12 @@ export function CopilotSheet({
                     >
                       <Ionicons
                         name={
-                          a.action.type === 'complete_event'
+                          a.action.type === 'complete_event' ||
+                          a.action.type === 'create_event'
                             ? 'calendar-outline'
-                            : 'share-social-outline'
+                            : a.action.type === 'create_task'
+                              ? 'checkbox-outline'
+                              : 'share-social-outline'
                         }
                         size={17}
                         color={colors.primary}
@@ -610,7 +672,84 @@ export function CopilotSheet({
                     </View>
                   </View>
 
-                  {turn.actionState === 'completed' ? (
+                  {'fields' in a.action ? (
+                    <View
+                      style={[
+                        styles.commandFields,
+                        { backgroundColor: colors.background },
+                      ]}
+                    >
+                      {a.action.fields.map((field) => (
+                        <View key={field.label} style={styles.commandField}>
+                          <Text
+                            style={[
+                              styles.commandFieldLabel,
+                              {
+                                color: colors.textFaint,
+                                fontFamily: f.semibold,
+                              },
+                            ]}
+                          >
+                            {field.label}
+                          </Text>
+                          <Text
+                            selectable
+                            style={[
+                              styles.commandFieldValue,
+                              { color: colors.text, fontFamily: f.medium },
+                            ]}
+                          >
+                            {field.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {turn.actionState === 'completed' && 'fields' in a.action ? (
+                    <View style={styles.actionResult}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={16}
+                        color={colors.success}
+                      />
+                      <Text
+                        style={[
+                          styles.actionResultText,
+                          { color: colors.success, fontFamily: f.semibold },
+                        ]}
+                      >
+                        {a.action.type === 'create_event'
+                          ? 'Saved to the calendar.'
+                          : 'To-do added.'}
+                      </Text>
+                      {appHrefForWebRoute(turn.actionLink) ? (
+                        <Pressable
+                          accessibilityRole="link"
+                          onPress={() => {
+                            const destination = appHrefForWebRoute(
+                              turn.actionLink
+                            );
+                            if (!destination) return;
+                            onClose();
+                            setTimeout(
+                              () => router.push(destination as Href),
+                              200
+                            );
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.actionResultText,
+                              { color: colors.primary, fontFamily: f.bold },
+                            ]}
+                          >
+                            Open Calendar
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : turn.actionState === 'completed' ? (
                     <View style={styles.actionResult}>
                       <Ionicons
                         name="checkmark-circle"
@@ -1380,6 +1519,10 @@ const styles = StyleSheet.create({
   actionTitle: { fontSize: 13.5 },
   actionDescription: { marginTop: 3, fontSize: 11.5, lineHeight: 16 },
   actionResult: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  commandFields: { borderRadius: radius.sm, padding: spacing.sm, gap: 6 },
+  commandField: { flexDirection: 'row', gap: spacing.sm },
+  commandFieldLabel: { width: 78, fontSize: 11.5, lineHeight: 16 },
+  commandFieldValue: { flex: 1, fontSize: 12, lineHeight: 16 },
   actionResultText: { flex: 1, fontSize: 11.5, lineHeight: 16 },
   actionButtons: { flexDirection: 'row', gap: spacing.sm },
   actionConfirm: {

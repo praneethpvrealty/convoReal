@@ -12,6 +12,8 @@ import { resolveMessageEntityReferences } from '@/lib/copilot/entity-search';
 import { findCopilotContacts } from '@/lib/copilot/contact-search-query';
 import { findCopilotPropertyInterest } from '@/lib/copilot/property-interest-query';
 import { hasMinOrgRole } from '@/lib/auth/roles';
+import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
+import { runCopilotCommand } from '@/lib/copilot/command-store';
 
 /**
  * POST /api/copilot — in-app helper chat for agency staff.
@@ -24,7 +26,9 @@ import { hasMinOrgRole } from '@/lib/auth/roles';
  * operator pays for Gemini), so cost control is structural: the
  * engine's tour matcher and semantic cache absorb most questions, and
  * two rate limits bound what's left (per-user burst + per-account
- * daily backstop).
+ * daily backstop). Commands ("site visit with Ramesh tomorrow 5 pm")
+ * are metered separately against a monthly allowance per plan
+ * (src/lib/copilot/command-store.ts) and never burn credits either.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -61,6 +65,16 @@ export async function POST(req: NextRequest) {
         !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent'),
       contactSearch: (query) => findCopilotContacts(ctx, query),
       propertyInterest: (query) => findCopilotPropertyInterest(ctx, query),
+      commandExecutor:
+        COPILOT_COMMANDS_ENABLED && parsed.commands
+          ? (kind, message) =>
+              runCopilotCommand(ctx, {
+                kind,
+                message,
+                platform: parsed.platform,
+                viaVoice: parsed.viaVoice,
+              })
+          : undefined,
     });
     logCopilotEvent({
       accountId: ctx.accountId,

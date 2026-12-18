@@ -1,9 +1,15 @@
+import {
+  isCommandType,
+  type CopilotCommandField,
+  type CopilotCommandType,
+} from './commands';
 import type { EntityReference } from './entities';
 
 export type CopilotActionType = 'complete_event' | 'share_property';
 export type CopilotActionPlatform = 'web' | 'mobile';
 export const COPILOT_APPOINTMENT_COMPLETED_EVENT =
   'copilot:appointment-completed';
+export const COPILOT_COMMAND_SAVED_EVENT = 'copilot:command-saved';
 
 interface CopilotActionBase {
   id: string;
@@ -21,6 +27,10 @@ export type CopilotActionProposal =
       type: 'share_property';
       entity: EntityReference & { kind: 'property' };
       navigateTo: string;
+    })
+  | (CopilotActionBase & {
+      type: CopilotCommandType;
+      fields: CopilotCommandField[];
     });
 
 export type CopilotActionResolution =
@@ -46,6 +56,30 @@ export interface CopilotActionExecutionResult {
   outcome: 'applied' | 'already_completed';
   replayed: boolean;
   executedAt: string;
+}
+
+export interface CopilotCommandDecisionRequest {
+  actionId: string;
+  type: CopilotCommandType;
+  platform: CopilotActionPlatform;
+  decision: 'confirm' | 'cancel';
+}
+
+export interface CopilotCommandExecutionResult {
+  actionId: string;
+  type: CopilotCommandType;
+  entityId: string;
+  status: 'created';
+  outcome: 'applied';
+  replayed: boolean;
+  executedAt: string;
+  navigateTo: string;
+}
+
+export interface CopilotCommandCancelResult {
+  actionId: string;
+  type: CopilotCommandType;
+  status: 'cancelled';
 }
 
 const UUID_PATTERN =
@@ -239,5 +273,32 @@ export function readCopilotActionExecutionRequest(
     type: body.type,
     entityId: body.entityId,
     platform: body.platform,
+  };
+}
+
+export function readCopilotCommandDecisionRequest(
+  raw: unknown
+): CopilotCommandDecisionRequest | { error: string } | null {
+  const body = (raw ?? {}) as {
+    actionId?: unknown;
+    type?: unknown;
+    platform?: unknown;
+    decision?: unknown;
+  };
+  if (!isCommandType(body.type)) return null;
+  if (!isUuid(body.actionId)) {
+    return { error: 'actionId must be a valid UUID' };
+  }
+  if (body.platform !== 'web' && body.platform !== 'mobile') {
+    return { error: 'platform must be web or mobile' };
+  }
+  if (body.decision !== 'confirm' && body.decision !== 'cancel') {
+    return { error: 'decision must be confirm or cancel' };
+  }
+  return {
+    actionId: body.actionId,
+    type: body.type,
+    platform: body.platform,
+    decision: body.decision,
   };
 }

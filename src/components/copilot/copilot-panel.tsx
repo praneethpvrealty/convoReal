@@ -14,6 +14,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarCheck2,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Compass,
@@ -21,6 +22,7 @@ import {
   ExternalLink,
   LifeBuoy,
   Lightbulb,
+  ListTodo,
   Loader2,
   Mic,
   Send,
@@ -47,9 +49,12 @@ import {
 import { CopilotEntityPicker } from './copilot-entity-picker';
 import {
   COPILOT_APPOINTMENT_COMPLETED_EVENT,
+  COPILOT_COMMAND_SAVED_EVENT,
   type CopilotActionExecutionResult,
   type CopilotActionProposal,
+  type CopilotCommandExecutionResult,
 } from '@/lib/copilot/actions';
+import { isCommandType } from '@/lib/copilot/commands';
 import type { CopilotNavigationLink } from '@/lib/copilot/engine';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 
@@ -76,6 +81,7 @@ interface ChatTurn {
   actionState?: ActionState;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
+  actionLink?: string;
   links?: CopilotNavigationLink[];
 }
 
@@ -108,6 +114,7 @@ export function CopilotPanel() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const voiceDraftRef = useRef(false);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const discardVoiceRef = useRef(false);
@@ -146,7 +153,10 @@ export function CopilotPanel() {
   const updateActionTurn = (
     actionId: string,
     update: Partial<
-      Pick<ChatTurn, 'actionState' | 'actionOutcome' | 'actionError'>
+      Pick<
+        ChatTurn,
+        'actionState' | 'actionOutcome' | 'actionError' | 'actionLink'
+      >
     >
   ) => {
     setTurns((current) =>
@@ -158,10 +168,23 @@ export function CopilotPanel() {
 
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
+    const action = turns.find((item) => item.action?.id === actionId)?.action;
     updateActionTurn(actionId, {
       actionState: 'cancelled',
       actionError: undefined,
     });
+    if (action && isCommandType(action.type)) {
+      void fetch('/api/copilot/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actionId: action.id,
+          type: action.type,
+          platform: 'web',
+          decision: 'cancel',
+        }),
+      }).catch(() => {});
+    }
   };
 
   const confirmAction = async (actionId: string) => {
@@ -189,6 +212,41 @@ export function CopilotPanel() {
       actionState: 'running',
       actionError: undefined,
     });
+    if (action.type !== 'complete_event') {
+      try {
+        const response = await fetch('/api/copilot/actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actionId: action.id,
+            type: action.type,
+            platform: 'web',
+            decision: 'confirm',
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          data?: CopilotCommandExecutionResult;
+          error?: string;
+        };
+        if (!response.ok || !payload.data) {
+          throw new Error(payload.error || 'Could not save this');
+        }
+        updateActionTurn(action.id, {
+          actionState: 'completed',
+          actionLink: payload.data.navigateTo,
+        });
+        window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+      } catch (error) {
+        updateActionTurn(action.id, {
+          actionState: 'failed',
+          actionError:
+            error instanceof Error ? error.message : 'Could not save this',
+        });
+      } finally {
+        executingActionIdsRef.current.delete(action.id);
+      }
+      return;
+    }
     try {
       const response = await fetch('/api/copilot/actions', {
         method: 'POST',
@@ -275,6 +333,8 @@ export function CopilotPanel() {
     if (!message || busy) return;
     setInput('');
     const messageEntities = entities;
+    const viaVoice = voiceDraftRef.current;
+    voiceDraftRef.current = false;
     setEntities([]);
     setShowGuides(false);
     setTurns((t) => [...t, { role: 'user', text: message }]);
@@ -288,6 +348,8 @@ export function CopilotPanel() {
           pathname,
           history: turns.slice(-6),
           entities: messageEntities,
+          commands: true,
+          viaVoice,
         }),
       });
       if (res.status === 429) {
@@ -308,8 +370,12 @@ export function CopilotPanel() {
         cacheId?: string;
         unsupported?: boolean;
         action?: CopilotActionProposal;
+        actions?: CopilotActionProposal[];
         links?: CopilotNavigationLink[];
       } = await res.json();
+      const [firstAction, ...moreActions] = data.action
+        ? [data.action]
+        : (data.actions ?? []);
       setTurns((t) => [
         ...t,
         {
@@ -318,10 +384,16 @@ export function CopilotPanel() {
           cacheId: data.cacheId,
           unsupported: data.unsupported,
           question: message,
-          action: data.action,
-          actionState: data.action ? 'pending' : undefined,
+          action: firstAction,
+          actionState: firstAction ? 'pending' : undefined,
           links: data.links,
         },
+        ...moreActions.map((action, index): ChatTurn => ({
+          role: 'assistant',
+          text: `Item ${index + 2} of ${moreActions.length + 1}`,
+          action,
+          actionState: 'pending',
+        })),
       ]);
       if (data.tourId) {
         startTour(data.tourId); // closes the panel via startTour
@@ -415,6 +487,7 @@ export function CopilotPanel() {
         throw new Error(payload.error || 'Could not understand the recording.');
       }
       const prefix = voicePrefixRef.current;
+      voiceDraftRef.current = true;
       updateInput(
         prefix
           ? `${prefix} ${payload.data.transcript}`
@@ -618,6 +691,10 @@ export function CopilotPanel() {
                     <span className="bg-primary/15 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
                       {turn.action.type === 'complete_event' ? (
                         <CalendarCheck2 className="h-4 w-4" />
+                      ) : turn.action.type === 'create_event' ? (
+                        <CalendarPlus className="h-4 w-4" />
+                      ) : turn.action.type === 'create_task' ? (
+                        <ListTodo className="h-4 w-4" />
                       ) : (
                         <Share2 className="h-4 w-4" />
                       )}
@@ -632,7 +709,42 @@ export function CopilotPanel() {
                     </span>
                   </div>
 
-                  {turn.actionState === 'completed' ? (
+                  {'fields' in turn.action && (
+                    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-slate-950/60 p-2.5 text-[11px]">
+                      {turn.action.fields.map((field) => (
+                        <div key={field.label} className="contents">
+                          <dt className="font-semibold text-slate-500">
+                            {field.label}
+                          </dt>
+                          <dd className="min-w-0 break-words text-slate-200">
+                            {field.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+
+                  {turn.actionState === 'completed' &&
+                  'fields' in turn.action ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-emerald-400">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        {turn.action.type === 'create_event'
+                          ? 'Saved to the calendar.'
+                          : 'To-do added.'}
+                      </span>
+                      {turn.actionLink && (
+                        <Link
+                          href={turn.actionLink}
+                          onClick={closePanel}
+                          className="text-primary flex items-center gap-1 font-bold"
+                        >
+                          Open Calendar
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      )}
+                    </p>
+                  ) : turn.actionState === 'completed' ? (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-emerald-400">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       {turn.action.type === 'share_property'

@@ -6,8 +6,15 @@ import {
 } from '@/lib/auth/account';
 import {
   readCopilotActionExecutionRequest,
+  readCopilotCommandDecisionRequest,
   type CopilotActionExecutionResult,
 } from '@/lib/copilot/actions';
+import {
+  cancelCopilotCommand,
+  CommandError,
+  confirmCopilotCommand,
+} from '@/lib/copilot/command-store';
+import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -61,9 +68,36 @@ export async function POST(request: Request) {
     );
     if (!limit.success) return rateLimitResponse(limit);
 
-    const parsed = readCopilotActionExecutionRequest(
-      await request.json().catch(() => null)
-    );
+    const body = await request.json().catch(() => null);
+    const command = readCopilotCommandDecisionRequest(body);
+    if (command) {
+      if ('error' in command) {
+        return NextResponse.json({ error: command.error }, { status: 400 });
+      }
+      if (!COPILOT_COMMANDS_ENABLED) {
+        return NextResponse.json(
+          { error: 'Helper commands are switched off.' },
+          { status: 503 }
+        );
+      }
+      try {
+        const data =
+          command.decision === 'cancel'
+            ? await cancelCopilotCommand(ctx, command)
+            : await confirmCopilotCommand(ctx, command);
+        return NextResponse.json({ data });
+      } catch (error) {
+        if (error instanceof CommandError) {
+          return NextResponse.json(
+            { error: error.message },
+            { status: error.status }
+          );
+        }
+        throw error;
+      }
+    }
+
+    const parsed = readCopilotActionExecutionRequest(body);
     if ('error' in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }

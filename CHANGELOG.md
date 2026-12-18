@@ -17,6 +17,19 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 18 December 2026
+
+- **Tell the Helper to schedule something.** Type or speak an instruction such
+  as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me to call the owner
+  on Friday" and the Helper shows a card with what it understood: what, when,
+  who, which property. Nothing is saved until you tap confirm, and the card
+  says when a name was not found in Contacts. Works the same on web and in the
+  mobile app. It is free, with a monthly allowance per plan (Starter 20, Solo
+  Pro 100, Team 300, Agency 1000); the Helper tells you how many are left and
+  when the count resets. **Migrations required:**
+  `20261218021536_copilot_commands.sql` and
+  `20261218024329_reserve_copilot_command.sql`.
+
 #### 17 December 2026
 
 - **A requirement is saved while the bot is paused.** When a buyer states

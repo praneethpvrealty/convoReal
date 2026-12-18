@@ -9,6 +9,11 @@
 
 import { apiFetch } from './api';
 import type {
+  CopilotCommandField,
+  CopilotCommandMeter,
+  CopilotCommandType,
+} from '@shared/lib/copilot/commands';
+import type {
   CopilotEntityReference,
   CopilotEntitySuggestion,
   CopilotEntitySymbol,
@@ -37,7 +42,22 @@ export type CopilotActionProposal =
       type: 'share_property';
       entity: CopilotEntityReference & { kind: 'property' };
       navigateTo: string;
+    })
+  | (CopilotActionBase & {
+      type: CopilotCommandType;
+      fields: CopilotCommandField[];
     });
+
+export interface CopilotCommandExecutionResult {
+  actionId: string;
+  type: CopilotCommandType;
+  entityId: string;
+  status: 'created';
+  outcome: 'applied';
+  replayed: boolean;
+  executedAt: string;
+  navigateTo: string;
+}
 
 export interface CopilotActionExecutionResult {
   actionId: string;
@@ -59,6 +79,8 @@ export interface CopilotAnswer {
   coverage?: CopilotCoverage;
   webUrl?: string;
   action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
 }
 
@@ -180,11 +202,37 @@ export async function executeCopilotAction(
   return response.data;
 }
 
+export async function decideCopilotCommand(
+  action: Extract<CopilotActionProposal, { type: CopilotCommandType }>,
+  decision: 'confirm' | 'cancel'
+): Promise<CopilotCommandExecutionResult | null> {
+  const response = await apiFetch<{ data: CopilotCommandExecutionResult }>(
+    '/api/copilot/actions',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: action.id,
+        type: action.type,
+        platform: 'mobile',
+        decision,
+      }),
+    }
+  );
+  return decision === 'confirm' ? response.data : null;
+}
+
+export function splitCopilotActions(
+  answer: CopilotAnswer
+): CopilotActionProposal[] {
+  return answer.action ? [answer.action] : (answer.actions ?? []);
+}
+
 export async function askCopilot(args: {
   message: string;
   pathname: string;
   history: CopilotTurn[];
   entities?: CopilotEntityReference[];
+  viaVoice?: boolean;
 }): Promise<CopilotAnswer> {
   return apiFetch<CopilotAnswer>('/api/copilot', {
     method: 'POST',
@@ -194,6 +242,8 @@ export async function askCopilot(args: {
       history: args.history.slice(-6),
       platform: 'mobile',
       entities: args.entities ?? [],
+      commands: true,
+      viaVoice: args.viaVoice === true,
     }),
   });
 }
