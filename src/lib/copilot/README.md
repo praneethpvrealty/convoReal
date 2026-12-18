@@ -223,8 +223,8 @@ and after (CPL-013).
 "Add a 3 BHK flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar
 98450 12345, buyer" becomes an "Add this listing?" or "Add this contact?" card
 (CPL-016). `recognizeCommand()` reads it as `create` before any update wording;
-`createRecordEntity()` picks contact or listing from the noun or a trailing
-phone number.
+`createRecordEntity()` picks contact or listing from the noun the add phrase
+named, or a name followed by a phone number.
 
 - **Same parser and checks as the rest of the product.** The listing is read by
   `parseListingFromImageOrText()` and checked with `validateDraft()` (title,
@@ -241,6 +241,17 @@ phone number.
 - **One record per card.** The record takes the id reserved when the card was
   claimed, and confirm looks for it first, so a retried confirm returns the
   first result. Adds have no Undo; the card opens the new record.
+
+### Try saying
+
+Before the first message the Helper shows three example commands for the
+current screen (CPL-017): `commandHints(pathname, language)` in
+`command-hints.ts`, shared with the mobile sheet through `@shared`. They are in
+Hindi for a Hindi member and English otherwise, and they are not tappable, since
+a tap would spend a command on made-up names. A test runs every English example
+through `recognizeCommand()`. The `helper.commands` knowledge chunk answers
+"what can you do", and the Help Centre guide `helper-voice-commands` is the
+printable version.
 
 ### Usage meter
 

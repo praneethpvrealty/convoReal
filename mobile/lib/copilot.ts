@@ -219,6 +219,13 @@ export async function executeCopilotAction(
   return response.data;
 }
 
+export async function fetchCommandsEnabled(): Promise<boolean> {
+  const response = await apiFetch<{ data: { commandsEnabled: boolean } }>(
+    '/api/copilot/actions'
+  );
+  return response.data.commandsEnabled === true;
+}
+
 export async function decideCopilotCommand(
   action: Extract<CopilotActionProposal, { type: CopilotCommandType }>,
   decision: 'confirm' | 'cancel'

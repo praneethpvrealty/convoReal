@@ -26,6 +26,11 @@ than a written entry. Newest first.
   yes/no reaches the browser: tenant names and floor rents stay private. The
   toggle appears only when at least one published listing earns rent. The
   public catalog API takes `rental_income_only=true`.
+- **See what you can say to the Helper.** The Helper on web and mobile now
+  opens with a "Try saying" box of three example commands for the screen you
+  are on, in Hindi if that is your language. The Help Centre has a new guide,
+  "Tell the Helper what to do", and asking the Helper "what can you do?"
+  explains its commands.
 - **See how the Helper's commands are used.** Admin → Demand now shows Helper
   commands for the last 30 days: instructions, cards, confirmed, cancelled and
   undone, how many were spoken or came from mobile, a breakdown by command,

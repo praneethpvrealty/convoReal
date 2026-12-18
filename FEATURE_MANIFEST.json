@@ -7264,6 +7264,30 @@
           ]
         },
         {
+          "id": "CPL-017",
+          "rule": "Before the first message, the Helper on web and mobile shows a \"Try saying\" box with three example commands for the screen the member is on (listings, contacts, calendar, or a mix elsewhere), in Hindi for a member whose language is Hindi and in English otherwise, with a note that nothing is saved before they confirm a card. The box shows only while Helper commands are switched on: web reads the switch directly and mobile asks GET /api/copilot/actions, hiding the box until the answer is yes. The examples come from one shared module, are not tappable (tapping would spend a command on made-up names), and every English example is wording the Helper acts on. The Help Centre has a \"Tell the Helper what to do\" guide, and the Helper answers \"what can you do\" from its knowledge base.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-hints.test.ts",
+              "case": "[CPL-017]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-017]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/route.test.ts",
+              "case": "[CPL-017]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-hints.ts",
+            "src/app/api/copilot/actions/route.ts",
+            "src/app/help/guides.ts",
+            "src/lib/copilot/chunks.ts"
+          ]
+        },
+        {
           "id": "CPL-018",
           "rule": "Admin → Demand shows Helper commands for the last 30 days next to Copilot usage: instructions received, cards shown, confirmed, cancelled and undone, the confirm rate of decided cards, the spoken and mobile shares, a per-command-type table, and spoken commands per language with how many were unclear. The numbers are aggregated in SQL by copilot_command_summary() and copilot_voice_summary(), which only the service role may call, through the platform-admin route; no raw command or transcript rows leave the database, and a missing rollup shows as empty rather than failing the tab. Admin tooling, so web only.",
           "tests": [

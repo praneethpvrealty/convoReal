@@ -300,6 +300,21 @@ export const CHUNKS: KnowledgeChunk[] = [
     keywords: ['bot commands', 'voice note', 'draft', 'self chat', 'intake'],
   },
   {
+    id: 'helper.commands',
+    title: 'Helper commands by voice or text',
+    kind: 'concept',
+    body: 'Tap the mic in the Helper, or type, to act: "Site visit with Ramesh tomorrow at 5 pm", "Change the BTM property price to 85 lakh", "Add contact Ramesh 98450 12345, buyer". Name a listing by its area, project or tag. You confirm a card before anything is saved; changes can be undone for 24 hours. Your plan includes a monthly number of commands.',
+    keywords: [
+      'what can you do',
+      'voice command',
+      'mic',
+      'bolkar',
+      'add listing by voice',
+      'update by voice',
+      'allowance',
+    ],
+  },
+  {
     id: 'whatsapp.update-sessions',
     title: 'Updating records over WhatsApp',
     kind: 'concept',
