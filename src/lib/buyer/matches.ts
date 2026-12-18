@@ -158,7 +158,8 @@ function showcasePath(property: Property, link: BuyerContactLink): string {
 async function curatedForLink(
   db: SupabaseClient,
   link: BuyerContactLink,
-  contact: Contact
+  contact: Contact,
+  rentalIncomeOnly: boolean
 ): Promise<{ matches: CuratedMatch[]; capped: boolean }> {
   const { data, error } = await db
     .from('properties')
@@ -174,7 +175,10 @@ async function curatedForLink(
   }
   const pool = (data || []) as unknown as Property[];
   return {
-    matches: curateForBuyer(pool, contact, { limit: CURATED_LIMIT }),
+    matches: curateForBuyer(pool, contact, {
+      limit: CURATED_LIMIT,
+      rentalIncomeOnly,
+    }),
     capped: pool.length >= POOL_PER_ACCOUNT,
   };
 }
@@ -237,8 +241,10 @@ async function dealModeForLink(
 }
 
 export async function getBuyerMatchFeed(
-  ctx: BuyerContext
+  ctx: BuyerContext,
+  opts: { rentalIncomeOnly?: boolean } = {}
 ): Promise<BuyerMatchFeed> {
+  const rentalIncomeOnly = opts.rentalIncomeOnly === true;
   const empty: BuyerMatchFeed = {
     curated: [],
     deal_mode: [],
@@ -257,9 +263,13 @@ export async function getBuyerMatchFeed(
 
   const [curatedResults, dealModeResults] = await Promise.all([
     Promise.all(
-      briefed.map(({ link, contact }) => curatedForLink(db, link, contact))
+      briefed.map(({ link, contact }) =>
+        curatedForLink(db, link, contact, rentalIncomeOnly)
+      )
     ),
-    Promise.all(ctx.links.map((link) => dealModeForLink(db, link))),
+    rentalIncomeOnly
+      ? Promise.resolve([] as BuyerDealModeCard[][])
+      : Promise.all(ctx.links.map((link) => dealModeForLink(db, link))),
   ]);
 
   const linkByAccount = new Map(ctx.links.map((l) => [l.accountId, l]));

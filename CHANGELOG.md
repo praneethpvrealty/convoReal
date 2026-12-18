@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **Rental income filter in the buyer portal.** My Matches has a "Rental
+  income" toggle that narrows a buyer's matches to pre-leased and tenanted
+  listings and those with a rental income or ROI, by the same rule as
+  Inventory and the showcase. Direct-from-owner matches are hidden while it is
+  on, because their masked details carry no rental income.
 - **Ask the Helper who is interested in a listing by its name.** "Show
   contacts interested in Duo City South", "audience for Duo South County" or
   "buyers for the Duo City South property" now list who enquired about, viewed,

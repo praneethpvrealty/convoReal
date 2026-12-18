@@ -59,6 +59,32 @@ describe('curateForBuyer', () => {
     expect(matches[0].reasons.length).toBeGreaterThan(0);
   });
 
+  it('[PRP-094] keeps only matches that earn rent when asked, rent roll included', () => {
+    const base = { sublocality: 'Whitefield', price: 9_500_000, bedrooms: 3 };
+    const leased = property({ ...base, id: 'leased', rental_income: 30_000 });
+    const rolled = property({
+      ...base,
+      id: 'rolled',
+      floor_tenancies: [
+        { floor: 'Ground', tenant_name: 'Acme Bank' },
+      ] as Property['floor_tenancies'],
+    });
+    const vacant = property({ ...base, id: 'vacant' });
+    const all = curateForBuyer([leased, rolled, vacant], contact);
+    expect(all.map((m) => m.property.id).sort()).toEqual([
+      'leased',
+      'rolled',
+      'vacant',
+    ]);
+    const earning = curateForBuyer([leased, rolled, vacant], contact, {
+      rentalIncomeOnly: true,
+    });
+    expect(earning.map((m) => m.property.id).sort()).toEqual([
+      'leased',
+      'rolled',
+    ]);
+  });
+
   it('drops listings that score below the floor', () => {
     const wrong = property({
       id: 'wrong',

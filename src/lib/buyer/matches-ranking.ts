@@ -11,6 +11,7 @@
 // ============================================================
 
 import type { Contact, Property } from '@/types';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 import {
   compareForBuyer,
   getMatchingContacts,
@@ -103,12 +104,13 @@ export function matchReasons(details: MatchDetails): string[] {
 export function curateForBuyer(
   properties: Property[],
   contact: Contact,
-  opts: { limit?: number; minScore?: number } = {}
+  opts: { limit?: number; minScore?: number; rentalIncomeOnly?: boolean } = {}
 ): CuratedMatch[] {
   const minScore = opts.minScore ?? MIN_BUYER_MATCH_SCORE;
   const matches: CuratedMatch[] = [];
 
   for (const property of properties) {
+    if (opts.rentalIncomeOnly && !propertyEarnsRent(property)) continue;
     let result;
     try {
       result = getMatchingContacts(property, [contact])[0];

@@ -4040,7 +4040,7 @@
         },
         {
           "id": "PRP-094",
-          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps a listing whose rental_income or roi is above zero, or whose rent roll (floor_tenancies) has a floor with a monthly rent above zero or a named tenant, so a pre-leased building whose rent lives only in its rent roll is found and a rent roll of vacant floors is not. The rule is the earns_rent(properties) database function, read as a PostgREST computed field, and propertyEarnsRent() mirrors it for client-side search; a rent-yielding search phrase (rental income, pre-leased, tenanted) applies the same rule, once when both are present. The public showcase has the same Rental income toggle, in its filter bar and on the Deal Floor design, shown only when a published listing earns rent; each public row carries the earns_rent yes/no, computed server-side, and never the rent roll itself, and GET /api/public/properties takes rental_income_only=true and applies the same rule to its rent-yielding search phrases; a rent filter there never matches a teaser-gated listing, so it cannot reveal that a confidential listing is tenanted, and the similar-listings route reads earns_rent from the database too. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
+          "rule": "Inventory can be narrowed to listings that earn rent, on web (a Rental income pill beside the listing-party pills) and mobile (Rental income only in the Filters sheet). The filter is rental_income_only=true on GET /api/properties and keeps a listing whose rental_income or roi is above zero, or whose rent roll (floor_tenancies) has a floor with a monthly rent above zero or a named tenant, so a pre-leased building whose rent lives only in its rent roll is found and a rent roll of vacant floors is not. The rule is the earns_rent(properties) database function, read as a PostgREST computed field, and propertyEarnsRent() mirrors it for client-side search; a rent-yielding search phrase (rental income, pre-leased, tenanted) applies the same rule, once when both are present. The public showcase has the same Rental income toggle, in its filter bar and on the Deal Floor design, shown only when a published listing earns rent; each public row carries the earns_rent yes/no, computed server-side, and never the rent roll itself, and GET /api/public/properties takes rental_income_only=true and applies the same rule to its rent-yielding search phrases; a rent filter there never matches a teaser-gated listing, so it cannot reveal that a confidential listing is tenanted, and the similar-listings route reads earns_rent from the database too. The buyer portal's My Matches page has the same Rental income toggle once the buyer has a brief: GET /api/buyer/matches?rental_income_only=true curates only matches that earn rent by the same rule, hides the masked direct-from-owner matches (whose snapshots carry no rental income) and says so, names the filter when nothing qualifies, and each buyer card carries the earns_rent yes/no without the rent roll. It narrows alongside search, location, type, status, showcase, listing-party and price filters rather than replacing any of them, carries into a Share Showcase search-results link, is named in the filtered empty state, is cleared by Clear filters, and changes no listing.",
           "tests": [
             {
               "file": "src/app/api/properties/route.rental-income.test.ts",
@@ -4073,6 +4073,18 @@
             {
               "file": "src/components/showcase/showcase-view.rental-income.test.tsx",
               "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/buyer/matches-ranking.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/lib/buyer/feed-card.test.ts",
+              "case": "[PRP-094]"
+            },
+            {
+              "file": "src/components/buyer/matches-content.test.tsx",
+              "case": "[PRP-094]"
             }
           ],
           "guards": [
@@ -4081,7 +4093,11 @@
             "src/lib/inventory/earns-rent.ts",
             "mobile/lib/property-filters.ts",
             "src/app/api/public/properties/route.ts",
-            "src/lib/inventory/location-guard.ts"
+            "src/lib/inventory/location-guard.ts",
+            "src/app/api/buyer/matches/route.ts",
+            "src/lib/buyer/matches.ts",
+            "src/lib/buyer/matches-ranking.ts",
+            "src/lib/buyer/feed-card.ts"
           ]
         },
         {

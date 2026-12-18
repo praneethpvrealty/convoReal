@@ -1,5 +1,6 @@
 import type { Property } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 import {
   isLocationGuarded,
   localityLabel,
@@ -20,6 +21,7 @@ export function buyerCardProperty(property: Property) {
     location_privacy: undefined,
     notes: undefined,
     tags: undefined,
+    earns_rent: propertyEarnsRent(property),
     floor_tenancies: undefined,
     tower: undefined,
     floor_number: undefined,
