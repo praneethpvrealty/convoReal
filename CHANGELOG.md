@@ -27,6 +27,11 @@ than a written entry. Newest first.
   WhatsApp correction can, uses one command from the monthly allowance, and
   works the same on web and in the mobile app. **Migration required:**
   `20261218045455_copilot_commands_undo.sql`.
+- **Buyers see which land papers a plot has.** On the public showcase and
+  listing page, a land listing now shows Land Documents Available (for example
+  E-Khata ✓ Sale Deed ✓) above Request Property Documents. Only the type names
+  are public: the files, custom names and notes stay private until you approve
+  a request. Web only, since these pages are public web pages.
 - **Land Documents instead of Land Sketches.** On a land listing, the section
   in Edit property is now Land Documents: upload a PDF or photo and tag it as
   E-Khata, Sale Deed, Sketch, Tippan, Layout Plan, RTC / Pahani, Encumbrance

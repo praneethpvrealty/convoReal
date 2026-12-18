@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { countPropertyDocuments } from '@/lib/dashboard/document-approvals';
+import { deliverableDocumentEntries } from '@/lib/inventory/documents';
 import { createNotification } from '@/lib/notifications/create';
 import { resolveChannels } from '@/lib/notifications/preferences';
 import { isReengagementError } from '@/lib/whatsapp/customer-window';
@@ -40,6 +41,8 @@ interface DocumentProperty {
   title: string;
   property_code: string | null;
   documents: unknown;
+  type?: string | null;
+  floor_plans?: unknown;
   user_id?: string | null;
 }
 
@@ -64,7 +67,7 @@ async function loadProperty(
 ): Promise<DocumentProperty | null> {
   const { data } = await admin
     .from('properties')
-    .select('id, title, property_code, documents, user_id')
+    .select('id, title, property_code, documents, type, floor_plans, user_id')
     .eq('id', request.property_id)
     .eq('account_id', request.account_id)
     .maybeSingle();
@@ -128,7 +131,8 @@ export async function decideDocumentRequest(args: {
   const phone = normalizePhoneWithCountryCode(args.request.requester_phone);
   if (!phone) return { shareLink, delivered: false };
 
-  const hasDocuments = countPropertyDocuments(property.documents) > 0;
+  const hasDocuments =
+    countPropertyDocuments(deliverableDocumentEntries(property)) > 0;
   const text = hasDocuments
     ? args.accessPassword
       ? `Hi ${args.request.requester_name},\n\nYour request for the documents of *${property.title}* has been approved. Use password *${args.accessPassword}* to open them.\n\n📂 ${shareLink}\n\n_This link expires in 48 hours._`

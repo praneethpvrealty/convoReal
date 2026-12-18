@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { countPropertyDocuments } from '@/lib/dashboard/document-approvals';
+import { deliverableDocumentEntries } from '@/lib/inventory/documents';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
@@ -150,7 +151,7 @@ export async function POST(
     const admin = supabaseAdmin();
     const { data: property } = await admin
       .from('properties')
-      .select('id, title, property_code, documents')
+      .select('id, title, property_code, documents, type, floor_plans')
       .eq('id', propertyId)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -208,7 +209,8 @@ export async function POST(
         const normalizedPhone = normalizePhoneWithCountryCode(requester_phone);
         if (!normalizedPhone) return;
 
-        const hasDocuments = countPropertyDocuments(property.documents) > 0;
+        const hasDocuments =
+          countPropertyDocuments(deliverableDocumentEntries(property)) > 0;
 
         const waText = hasDocuments
           ? access_password

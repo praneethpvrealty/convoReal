@@ -18,6 +18,9 @@
 import type { Property } from '@/types';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import type { GrantedReveals } from '@/lib/inventory/share-grants';
+import { deliverableDocumentEntries } from '@/lib/inventory/documents';
+import { publicLandDocumentTypes } from '@/lib/inventory/plan-media-copy';
+import { isLandType } from '@/lib/inventory/property-options';
 import {
   isLocationGuarded,
   localityLabel,
@@ -134,8 +137,11 @@ export function toPublicPropertyView(
   // photo back through the grant-token proxy.
   view.private_images_revealed = opts.granted?.privateImages === true;
   if (opts.granted?.documents) {
-    view.documents = p.documents ?? [];
+    view.documents = deliverableDocumentEntries(p);
   }
+  view.land_document_types = isLandType(p.type ?? '')
+    ? publicLandDocumentTypes(p.floor_plans)
+    : [];
   return view as unknown as Property;
 }
 

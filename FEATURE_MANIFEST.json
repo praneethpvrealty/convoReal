@@ -2451,6 +2451,24 @@
               "case": "[MED-004]"
             }
           ]
+        },
+        {
+          "id": "MED-005",
+          "rule": "The public showcase and SEO listing page show a land listing's uploaded document types under Land Documents Available (preset types in fixed order, any custom name as Other) next to the existing Request Property Documents flow. The public payload carries only land_document_types, built in toPublicPropertyView: never floor_plans, a file path, a custom document name or its notes. Built properties and teaser-gated listings carry none. Approving a request (WhatsApp message, /docs/[token], its password check, the approvals count) or a documents share grant delivers the land papers alongside the attached documents, through deliverableDocumentEntries.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/plan-media-copy.test.ts",
+              "case": "[MED-005]"
+            },
+            {
+              "file": "src/lib/inventory/location-guard.test.ts",
+              "case": "[MED-005]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.land-documents.test.tsx",
+              "case": "[MED-005]"
+            }
+          ]
         }
       ]
     },

@@ -135,6 +135,7 @@ export async function getPublicProperties(
       // the payload.
       'images',
       'private_images',
+      'floor_plans',
       'google_map_link',
       'property_code',
       'rental_income',
