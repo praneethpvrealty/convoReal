@@ -2731,6 +2731,19 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileClient).toContain("'/api/copilot/actions/undo'");
   });
 
+  it('[CPL-016] shows add-listing and add-contact cards and refreshes the lists on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain("'create_property'");
+      expect(source).toContain("'create_contact'");
+    }
+    expect(webPanel).toContain('COPILOT_COMMAND_SAVED_EVENT');
+    expect(mobileSheet).toMatch(
+      /type === 'update_contact' \|\| type === 'create_contact'/
+    );
+  });
+
   it('[CPL-014] offers matching records as choices that resend the message on both surfaces', () => {
     const webPanel = webSource('components/copilot/copilot-panel.tsx');
     const mobileClient = mobileSource('lib/copilot.ts');

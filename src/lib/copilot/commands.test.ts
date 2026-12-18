@@ -5,6 +5,7 @@ import {
   commandMonthStart,
   meterExhaustedReply,
   MONTHLY_COMMAND_ALLOWANCE,
+  createRecordEntity,
   recognizeCommand,
 } from './commands';
 import { matchTourIntent } from './intent';
@@ -190,6 +191,50 @@ describe('command meter', () => {
     expect(reply).toContain('all 20');
     expect(reply).toContain('1 January');
     expect(reply).not.toMatch(/credit/i);
+  });
+});
+
+describe('recognizeCommand for adding records (CPL-016)', () => {
+  it.each([
+    'Add a 3 BHK flat in HSR Layout for 1.2 crore',
+    'please add new listing: villa in Whitefield, 4.5 crore',
+    'Create a residential plot in Devanahalli 30x40 for 65 lakh',
+    'New property commercial shop in BTM for rent 40k',
+    'Add contact Ramesh Kumar 98450 12345 buyer',
+    'add lead Priya, 9845012345, wants 2 BHK in Bellandur',
+    'Save Suresh 98450 12345',
+  ])('[CPL-016] reads "%s" as an add', (message) => {
+    expect(recognizeCommand(message)).toBe('create');
+  });
+
+  it.each([
+    'how do I add a listing?',
+    'Add a site visit with Ramesh tomorrow at 5 pm',
+    'add a note to the HSR flat',
+    'what is a lead',
+    'Add reminder to call Ramesh 98450 12345',
+    'Add task call Suresh 98450 12345',
+  ])('[CPL-016] does not read "%s" as an add', (message) => {
+    expect(recognizeCommand(message)).not.toBe('create');
+  });
+
+  it('[CPL-016] tells a contact from a listing', () => {
+    expect(createRecordEntity('Add contact Ramesh 98450 12345')).toBe(
+      'contact'
+    );
+    expect(createRecordEntity('Save Suresh 98450 12345')).toBe('contact');
+    expect(
+      createRecordEntity('Add a 3 BHK flat in HSR Layout for 1.2 crore')
+    ).toBe('property');
+    expect(
+      createRecordEntity('Add a 3 BHK flat in HSR, owner Ramesh 98450 12345')
+    ).toBe('property');
+    expect(createRecordEntity('Add a plot, seller wants 65 lakh')).toBe(
+      'property'
+    );
+    expect(createRecordEntity('Add a flat number 402 in Prestige')).toBe(
+      'property'
+    );
   });
 });
 

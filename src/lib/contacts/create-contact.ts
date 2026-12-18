@@ -14,7 +14,8 @@ import {
 export async function createContact(
   ctx: AccountContext,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  body: any
+  body: any,
+  options: { id?: string } = {}
 ): Promise<Response> {
   const gate = await checkPlanLimit(ctx, 'contacts');
   if (!gate.allowed) return gateResponse(gate);
@@ -93,6 +94,7 @@ export async function createContact(
   }
 
   const contactData = {
+    ...(options.id ? { id: options.id } : {}),
     user_id: ctx.userId,
     account_id: ctx.accountId,
     name: typeof name === 'string' ? name.trim() || null : null,
