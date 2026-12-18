@@ -71,7 +71,9 @@ const LEADING_EVENT_NOUN =
 function remindsAtTime(text: string): boolean {
   const lead = REMIND_LEAD.exec(text);
   if (!lead) return false;
-  return TIME_CUE.exec(text.slice(lead.index + lead[0].length))?.index === 0;
+  const rest = text.slice(lead.index + lead[0].length);
+  const time = TIME_CUE.exec(rest);
+  return time?.index === 0 && !/^['’]s\b/i.test(rest.slice(time[0].length));
 }
 
 export function recognizeCommand(message: string): CopilotCommandKind | null {

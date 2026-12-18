@@ -51,6 +51,8 @@ describe('recognizeCommand', () => {
     'remind me on what date the registration is',
     'remind me this is the second visit',
     'Remind me to whom I sent the brochure',
+    "remind me today's visits",
+    'Remind me tomorrow’s agenda',
     'remind me about the meeting tomorrow?',
     'Site visit kaise schedule karu kal ke liye',
     'Can I book a visit for tomorrow at 5?',
