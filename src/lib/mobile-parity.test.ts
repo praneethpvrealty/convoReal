@@ -7575,9 +7575,9 @@ describe('[CTM-024] the mobile quick add can be filled from the phone book', () 
 });
 
 describe('land document types read the same on web and mobile', () => {
-  it('[MED-006] keeps the mobile copy of the plan-media rules identical to web', () => {
-    expect(mobileSource('lib/plan-media-copy.ts')).toBe(
-      webSource('lib/inventory/plan-media-copy.ts')
+  it('[MED-006] runs the web plan-media rules on mobile instead of a copy', () => {
+    expect(mobileSource('lib/plan-media-copy.ts').trim()).toBe(
+      "export * from '@shared/lib/inventory/plan-media-copy';"
     );
   });
 
