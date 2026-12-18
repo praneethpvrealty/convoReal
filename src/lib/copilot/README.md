@@ -343,6 +343,14 @@ against `knowledge-index.gen.ts`, reusing the question embedding the cache
 already paid for) with automatic lexical fallback per chunk when the index is
 missing or stale, so the helper works before the index is ever generated.
 
+### Measuring commands
+
+Admin → Demand reads `copilot_command_summary()` and `copilot_voice_summary()`
+through `/api/admin/copilot-usage` (CPL-018). They count `copilot_commands` rows
+per type, platform and voice (instructions, cards, confirmed, cancelled, undone,
+still open) and `copilot_voice_transcripts` per language and clarity.
+`summarizeCommandMetrics()` in `command-metrics.ts` turns them into the tiles.
+
 ### How to add / edit knowledge
 
 1. Edit `chunks.ts` (2–4 plain sentences per chunk, ≤400 chars).

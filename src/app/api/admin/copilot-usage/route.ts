@@ -1,9 +1,10 @@
 // ============================================================
 // /api/admin/copilot-usage — platform-wide copilot adoption.
 //
-// GET: last-30-day rollup of copilot_events, aggregated in SQL by
-// copilot_usage_summary() (migration 245) so no raw event rows ever
-// travel. Super-admin only, service-role client — same posture as
+// GET: last-30-day rollups aggregated in SQL so no raw rows ever
+// travel: copilot_events by copilot_usage_summary() (migration 245),
+// Helper commands by copilot_command_summary() and spoken commands by
+// copilot_voice_summary(). Super-admin only, service-role client — same posture as
 // /api/admin/copilot-demand.
 // ============================================================
 
@@ -11,6 +12,10 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 
+import type {
+  CommandSummaryRow,
+  VoiceSummaryRow,
+} from '@/lib/copilot/command-metrics';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const WINDOW_DAYS = 30;
@@ -35,22 +40,32 @@ export async function GET() {
     Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  const { data, error } = await supabaseAdmin().rpc('copilot_usage_summary', {
-    p_since: since,
-  });
+  const admin = supabaseAdmin();
+  const [usage, commands, voice] = await Promise.all([
+    admin.rpc('copilot_usage_summary', { p_since: since }),
+    admin.rpc('copilot_command_summary', { p_since: since }),
+    admin.rpc('copilot_voice_summary', { p_since: since }),
+  ]);
 
-  if (error) {
-    // Pre-migration deployments report an empty rollup, not a 500 —
-    // the tab renders its zero state with a hint instead of an error.
-    console.warn(
-      '[GET /api/admin/copilot-usage] rollup failed:',
-      error.message
-    );
-    return NextResponse.json({ usage: [], windowDays: WINDOW_DAYS });
+  for (const [name, result] of [
+    ['usage', usage],
+    ['commands', commands],
+    ['voice', voice],
+  ] as const) {
+    if (result.error) {
+      console.warn(
+        `[GET /api/admin/copilot-usage] ${name} rollup failed:`,
+        result.error.message
+      );
+    }
   }
 
   return NextResponse.json({
-    usage: (data ?? []) as CopilotUsageRow[],
+    usage: (usage.error ? [] : (usage.data ?? [])) as CopilotUsageRow[],
+    commands: (commands.error
+      ? []
+      : (commands.data ?? [])) as CommandSummaryRow[],
+    voice: (voice.error ? [] : (voice.data ?? [])) as VoiceSummaryRow[],
     windowDays: WINDOW_DAYS,
   });
 }

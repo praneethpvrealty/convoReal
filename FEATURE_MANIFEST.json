@@ -7252,6 +7252,25 @@
             "src/lib/copilot/record-reference-search.ts",
             "src/lib/copilot/command-store.ts"
           ]
+        },
+        {
+          "id": "CPL-018",
+          "rule": "Admin → Demand shows Helper commands for the last 30 days next to Copilot usage: instructions received, cards shown, confirmed, cancelled and undone, the confirm rate of decided cards, the spoken and mobile shares, a per-command-type table, and spoken commands per language with how many were unclear. The numbers are aggregated in SQL by copilot_command_summary() and copilot_voice_summary(), which only the service role may call, through the platform-admin route; no raw command or transcript rows leave the database, and a missing rollup shows as empty rather than failing the tab. Admin tooling, so web only.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-metrics.test.ts",
+              "case": "[CPL-018]"
+            },
+            {
+              "file": "src/app/api/admin/copilot-usage/route.test.ts",
+              "case": "[CPL-018]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-metrics.ts",
+            "src/app/api/admin/copilot-usage/route.ts",
+            "supabase/migrations/20261218110428_copilot_command_summary.sql"
+          ]
         }
       ]
     },

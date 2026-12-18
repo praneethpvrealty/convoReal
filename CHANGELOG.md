@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 18 December 2026
 
+- **See how the Helper's commands are used.** Admin → Demand now shows Helper
+  commands for the last 30 days: instructions, cards, confirmed, cancelled and
+  undone, how many were spoken or came from mobile, a breakdown by command,
+  and spoken commands per language with the unclear ones. **Migration
+  required:** `20261218110428_copilot_command_summary.sql`.
 - **Add a listing or contact by telling the Helper.** Say or type "Add a 3 BHK
   flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar 98450 12345,
   buyer" on web or mobile. The Helper shows what it understood on an "Add this
