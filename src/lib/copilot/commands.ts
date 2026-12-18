@@ -1,4 +1,5 @@
 import type { EntityReference } from './entities';
+import { AREA_EDIT, namesNaturalChange } from './record-reference';
 
 export type CopilotCommandKind = 'schedule' | 'update';
 export type CopilotUpdateCommandType = 'update_property' | 'update_contact';
@@ -110,7 +111,7 @@ const LEADING_EVENT_NOUN =
   /^(?:site\s*visit|visit|meeting|meet|call|follow[\s-]?up|appointment)\b/i;
 
 const UPDATE_VERB =
-  /^(?:change|update|set(?!\s+up\b|\s+an?\s)|make|mark|edit|correct|fix(?!\s+an?\s)|rename|increase|reduce|lower|raise|drop|revise|move)\b/i;
+  /^(?:change|update(?!\s+(?:me|us)\b)|set(?!\s+up\b|\s+an?\s)|make(?!\s+(?:an?|new|some)\s)|mark|edit|correct|fix(?!\s+an?\s)|rename|increase|reduce|lower|raise|drop|revise|move(?!\s+(?:an?|new)\s))\b/i;
 
 const UPDATE_PHRASE =
   /\b(?:is\s+now|are\s+now|should\s+be|has\s+(?:changed|become)|changed\s+to|now\s+(?:at|costs?|wants?|is))\b/i;
@@ -134,6 +135,17 @@ export function recognizeCommand(
   return recognizeUpdate(message, entities);
 }
 
+export function namesRecordExplicitly(
+  message: string,
+  entities: readonly EntityReference[]
+): boolean {
+  return (
+    entities.some(
+      (entity) => entity.kind === 'property' || entity.kind === 'contact'
+    ) || RECORD_TOKEN.test(message)
+  );
+}
+
 function recognizeUpdate(
   message: string,
   entities: readonly EntityReference[]
@@ -147,11 +159,13 @@ function recognizeUpdate(
   if (QUESTION_START.test(core)) return null;
   if (!asked && /\?\s*$/.test(core)) return null;
   const named =
-    entities.some(
-      (entity) => entity.kind === 'property' || entity.kind === 'contact'
-    ) || RECORD_TOKEN.test(core);
+    namesRecordExplicitly(core, entities) || namesNaturalChange(core);
   if (!named) return null;
-  return UPDATE_VERB.test(core) || UPDATE_PHRASE.test(core) ? 'update' : null;
+  return UPDATE_VERB.test(core) ||
+    UPDATE_PHRASE.test(core) ||
+    AREA_EDIT.test(core)
+    ? 'update'
+    : null;
 }
 
 function recognizeSchedule(message: string): CopilotCommandKind | null {

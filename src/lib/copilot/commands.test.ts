@@ -120,6 +120,35 @@ describe('recognizeCommand for record updates', () => {
     expect(recognizeCommand(message)).toBeNull();
   });
 
+  it.each([
+    'Change the Bilekahalli property price to 85 lakh',
+    'BTM property is now sold',
+    'Mark the HSR residential property as sold',
+    "Change Ramesh's email to ramesh@example.com",
+    'Mark Ramesh as buyer',
+    'Sony corner rent should be 2 lakh',
+    "Change Ramesh's name to Suresh",
+    'Change the BTM property type to commercial',
+  ])(
+    '[CPL-014] reads "%s" as an update without a code or a pick',
+    (message) => {
+      expect(recognizeCommand(message)).toBe('update');
+    }
+  );
+
+  it.each([
+    'Make a flyer for the BTM property',
+    'Make a new listing in BTM for rent',
+    'Make a flyer with the price for the BTM property',
+    'Update me on the BTM property',
+    'What is the price of the BTM property?',
+    'Change my email address',
+    'Show me HSR listings',
+    'Site visit at the BTM property tomorrow 5 pm',
+  ])('[CPL-014] does not read "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).not.toBe('update');
+  });
+
   it('[CPL-013] still schedules when a visit names a listing', () => {
     expect(
       recognizeCommand('Site visit at PROP-1018 tomorrow 5 pm', [listing])
@@ -161,5 +190,23 @@ describe('command meter', () => {
     expect(reply).toContain('all 20');
     expect(reply).toContain('1 January');
     expect(reply).not.toMatch(/credit/i);
+  });
+});
+
+describe('recognizeCommand for contact areas [CPL-015]', () => {
+  it.each([
+    "Add BTM Layout to Suresh's areas",
+    'add BTM to @Suresh areas',
+    "Remove HSR from Suresh's areas",
+    "Set Suresh's areas to BTM and HSR",
+  ])('[CPL-015] reads "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBe('update');
+  });
+
+  it.each([
+    'Add the HSR flat photos to the album',
+    'Add Ramesh to the WhatsApp group',
+  ])('[CPL-015] does not read "%s" as an update', (message) => {
+    expect(recognizeCommand(message)).toBeNull();
   });
 });
