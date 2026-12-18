@@ -112,7 +112,7 @@ export function ContactPickerSheet({
    *  other-listings source of a broadcast. Hidden while searching. */
   suggestedHeader?: React.ReactNode;
   /** A second ranked section under the suggestions. With `autoSelect`,
-   *  every row is picked as it arrives. */
+   *  every row that scores above zero is picked as it arrives. */
   extraSuggested?: {
     label: string;
     rows: SuggestedRecipient[];
@@ -135,6 +135,7 @@ export function ContactPickerSheet({
   const tickedIds = useRef<Set<string>>(new Set());
   const searchedIds = useRef<Set<string>>(new Set());
   const extraIds = useRef<Set<string>>(new Set());
+  const autoPickedIds = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!visible) {
       setSearch('');
@@ -143,6 +144,7 @@ export function ContactPickerSheet({
       tickedIds.current = new Set();
       searchedIds.current = new Set();
       extraIds.current = new Set();
+      autoPickedIds.current = new Set();
     }
   }, [visible]);
 
@@ -166,10 +168,15 @@ export function ContactPickerSheet({
     const nextExtra = new Set(extraRows.map((row) => row.contact.id));
     const previousExtra = extraIds.current;
     extraIds.current = nextExtra;
+    const unmatchedExtra = new Set(
+      extraRows.filter((row) => row.score <= 0).map((row) => row.contact.id)
+    );
+    const autoPicked = autoPickedIds.current;
     // A buyer the agent unticked is never ticked again by a re-rank,
     // however often the ranking drops and offers them.
     const added = extraSuggested?.autoSelect
       ? extraRows
+          .filter((row) => row.score > 0)
           .map((row) => row.contact)
           .filter((c) => !untickedIds.current.has(c.id))
       : [];
@@ -181,10 +188,14 @@ export function ContactPickerSheet({
             searchedIds.current.has(c.id)) &&
           (!previousExtra.has(c.id) ||
             nextExtra.has(c.id) ||
+            tickedIds.current.has(c.id)) &&
+          (!autoPicked.has(c.id) ||
+            !unmatchedExtra.has(c.id) ||
             tickedIds.current.has(c.id))
       );
       const keptIds = new Set(kept.map((c) => c.id));
       const fresh = added.filter((c) => !keptIds.has(c.id));
+      fresh.forEach((c) => autoPicked.add(c.id));
       if (kept.length === prev.length && fresh.length === 0) return prev;
       return [...kept, ...fresh].slice(0, maxSelections);
     });
@@ -404,7 +415,7 @@ export function ContactPickerSheet({
         accessibilityState={multiSelect ? { checked: isPicked } : undefined}
         accessibilityLabel={
           match
-            ? `${c.name || contactHandle(c)}, ${match.score}% match${match.sharedAt ? ', already shared' : ''}`
+            ? `${c.name || contactHandle(c)}, ${match.score > 0 ? `${match.score}% match` : 'not a match'}${match.sharedAt ? ', already shared' : ''}`
             : c.name || contactHandle(c)
         }
         style={[
@@ -467,7 +478,9 @@ export function ContactPickerSheet({
             ) : null}
             {match ? (
               <Tag
-                label={`${match.score}% match`}
+                label={
+                  match.score > 0 ? `${match.score}% match` : 'Not a match'
+                }
                 color={scoreColor(match.score)}
               />
             ) : null}

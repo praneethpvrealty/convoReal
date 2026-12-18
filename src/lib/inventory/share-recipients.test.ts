@@ -6,6 +6,7 @@ import {
   defaultShareRecipients,
   hasRealName,
   mergeListingSuggestions,
+  scoreForListing,
 } from './share-recipients';
 
 function contact(
@@ -227,5 +228,20 @@ describe('[PRP-087] mergeListingSuggestions', () => {
       [ranked('a', 90, { sharedAt: '2026-12-01T00:00:00Z' })],
     ]);
     expect(row.sharedAt).toBeNull();
+  });
+
+  it('scores the merged buyers against the listing being sent, a stranger to it at zero', () => {
+    const merged = mergeListingSuggestions([
+      [ranked('a', 100), ranked('b', 100), ranked('c', 60)],
+    ]);
+    const rescored = scoreForListing(merged, [
+      ranked('c', 45, { sharedAt: '2026-12-01T00:00:00Z' }),
+      ranked('b', 30),
+    ]);
+    expect(rescored.map((r) => [r.contact.id, r.score, r.sharedAt])).toEqual([
+      ['c', 45, '2026-12-01T00:00:00Z'],
+      ['b', 30, null],
+      ['a', 0, null],
+    ]);
   });
 });

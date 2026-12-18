@@ -7297,6 +7297,32 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     expect(webPicker).toContain('`/api/properties/${id}/matches${criteria');
   });
 
+  it('scores the added buyers against the listing being broadcast and ticks only those who match it', () => {
+    expect(mobileSheet).toContain('scoreForListing(');
+    expect(mobileSheet).toContain('matchesQuery.data?.matches ?? []');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '.filter((row) => row.score > 0)'
+    );
+    const dialog = webSource('components/inventory/property-share-dialog.tsx');
+    expect(dialog).toContain(
+      'const fresh = unpicked.filter((id) => fitsListing.has(id));'
+    );
+    expect(dialog).toContain(
+      'const offeredIds = new Set(appliedListingBuyers?.offered ?? []);'
+    );
+  });
+
+  it('unticks an added buyer who stops matching the listing when the criteria change, unless ticked by hand', () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '!unmatchedExtra.has(c.id) ||'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain(
+      'const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));'
+    );
+  });
+
   it('caps the listings at the shared limit and selects every buyer found', () => {
     for (const source of [mobileChooser, webPicker]) {
       expect(source).toContain('SUGGESTION_LISTING_LIMIT');

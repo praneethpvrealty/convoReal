@@ -941,6 +941,14 @@ function cleanArea(area: string): string {
   return area.toLowerCase().replace(/\./g, '').trim();
 }
 
+const CITY_AREA_PATTERN =
+  /^(?:bangalore|bengaluru)(?:\s+(?:city|urban|rural|district))?$/;
+const CITY_NAME_PATTERN = /\b(?:bangalore|bengaluru)\b/;
+
+function isCityArea(area: string): boolean {
+  return CITY_AREA_PATTERN.test(cleanArea(area));
+}
+
 function coordinatesForArea(area: string): { lat: number; lng: number } | null {
   const clean = cleanArea(area);
   if (!clean) return null;
@@ -1203,7 +1211,8 @@ function matchContactsSingleProfile(
     // it keeps a listing in past the type gate below: a plot seeker
     // who asked for Vijaya Bank Layout reads the houses in that layout
     // after its plots, not a plot five kilometres away instead.
-    const namedAreaHit = wantedAreas.some(
+    const localAreas = wantedAreas.filter((area) => !isCityArea(area));
+    const namedAreaHit = localAreas.some(
       (area) => !canonicalBengaluruZone(area) && propertyNamesArea(area)
     );
 
@@ -1435,7 +1444,7 @@ function matchContactsSingleProfile(
       if (pLat !== null && pLng !== null) {
         const maxAllowedDistance = sourceContact.strict_area_match ? 5 : 20;
 
-        for (const area of wantedAreas) {
+        for (const area of localAreas) {
           // The same lookup the property side uses: a contact filed under
           // "JP Nagar 4th Phase" sits where JP Nagar is, and an exact-key
           // miss here used to drop the radius check altogether.
@@ -1467,9 +1476,13 @@ function matchContactsSingleProfile(
         }
       } else {
         // 3.2 Fallback to traditional substring matching
-        if (wantedAreas.some(areaHitsProperty)) {
+        if (localAreas.some(areaHitsProperty)) {
           locationVerdict = 'match';
-        } else if (propCity && wantedAreas.some((a) => propCity.includes(a))) {
+        } else if (
+          (propCity && wantedAreas.some((a) => propCity.includes(a))) ||
+          (localAreas.length < wantedAreas.length &&
+            (!propCity || CITY_NAME_PATTERN.test(propCity)))
+        ) {
           locationVerdict = 'partial';
         } else {
           locationVerdict = 'mismatch';
