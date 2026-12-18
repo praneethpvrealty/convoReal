@@ -3610,7 +3610,7 @@
         },
         {
           "id": "PRP-087",
-          "rule": "A broadcast can add the buyers suggested for other listings: Add buyers from other listings, on the web share dialog and the mobile broadcast picker, lets the agent pick up to 10 other Available listings, and every buyer suggested for them (the PRP-055 suggestion rules applied per listing to the server's ranking on the criteria currently selected, so a Not a fit mark on that listing holds) is selected for the send, except a buyer marked Not a fit for the listing being broadcast, who is never added: neither surface adds anyone until that listing's own marks have loaded. A buyer suggested for several listings is added once at their best score, a buyer already suggested for the listing being broadcast is selected too and shown once, under that listing's suggestions, and the other listing's shared date is not shown. Mobile lists them under their own heading with Select all on the listing's own suggestions, and a buyer the agent unticked stays unticked however the ranking refreshes or the criteria change; web ticks them in the list with a banner and Undo, which unticks the buyers it added and none the agent had ticked already. A listing whose buyers could not be loaded is named as failed instead of silently adding nobody, as is a failure to load the broadcast listing's own matches on mobile, and when the chosen listings change on mobile the previous listings' buyers leave the selection until the new answer arrives, including one the listing being broadcast also suggests unless the agent ticked them. The send stays a batch share (JRN-005).",
+          "rule": "A broadcast can add the buyers suggested for other listings: Add buyers from other listings, on the web share dialog and the mobile broadcast picker, lets the agent pick up to 10 other Available listings, and every buyer suggested for them (the PRP-055 suggestion rules applied per listing to the server's ranking on the criteria currently selected, so a Not a fit mark on that listing holds) is selected for the send, except a buyer marked Not a fit for the listing being broadcast, who is never added: neither surface adds anyone until that listing's own marks have loaded. A buyer suggested for several listings is added once at their best score, a buyer already suggested for the listing being broadcast is selected too and shown once, under that listing's suggestions, and the other listing's shared date is not shown. Mobile lists them under their own heading with Select all on the listing's own suggestions, and a buyer the agent unticked stays unticked however the ranking refreshes or the criteria change; web ticks them in the list with a banner and Undo, which unticks the buyers it added and none the agent had ticked already. A listing whose buyers could not be loaded is named as failed instead of silently adding nobody, as is a failure to load the broadcast listing's own matches on mobile, and when the chosen listings change on mobile the previous listings' buyers leave the selection until the new answer arrives, including one the listing being broadcast also suggests unless the agent ticked them. The chosen listings belong to one broadcast of one listing: closing the share sheet or dialog, or opening it for another listing, clears them, so a later broadcast never opens with \"buyers selected from\" a listing chosen earlier. The send stays a batch share (JRN-005).",
           "tests": [
             {
               "file": "src/lib/inventory/share-recipients.test.ts",
@@ -3628,6 +3628,27 @@
             "mobile/components/listing-buyers-sheet.tsx",
             "mobile/components/property-share-sheet.tsx",
             "mobile/components/contact-picker-sheet.tsx"
+          ]
+        },
+        {
+          "id": "PRP-093",
+          "rule": "In a broadcast's recipient list, a buyer this listing already went to is greyed and labelled with when it was last sent (the newest send in the share ledger, not the first), on the web share dialog and the mobile broadcast picker alike, until the agent ticks them; they stay selectable, so a resend is still a deliberate tick. The contacts the agent has ticked stay at the top: web sorts them above the rest, and mobile lists them under Selected at the top of the picker and nowhere else, contacts picked through search included, with a Clear on that heading that unticks every one of them; while the agent is searching, the search results replace that list so a further contact can always be found and ticked.",
+          "tests": [
+            {
+              "file": "mobile/lib/picker-sections.test.ts",
+              "case": "[PRP-093]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-093]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/picker-sections.ts",
+            "mobile/components/contact-picker-sheet.tsx",
+            "src/components/matching/match-target-row.tsx",
+            "src/components/inventory/property-share-dialog.tsx",
+            "src/app/api/properties/[id]/matches/route.ts"
           ]
         },
         {

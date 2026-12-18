@@ -7284,6 +7284,50 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
       webSource('components/inventory/property-share-dialog.tsx')
     ).toContain('`Those buyers are already selected.${failedNote}`');
   });
+
+  it('never carries the chosen listings into a later broadcast or another listing', () => {
+    expect(mobileSheet).toContain(
+      'if (!visible || broadcastFor.id !== property.id) {'
+    );
+    expect(mobileSheet).toMatch(
+      /if \(!visible \|\| broadcastFor\.id !== property\.id\) \{\s*setPicker\(null\);\s*setBuyerListings\(\[\]\);/
+    );
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    expect(web).toContain(
+      '}, [open, openListingAudience, preSelectedContactId, propertyId]);'
+    );
+    expect(web).toContain('setAppliedListingBuyers(null);');
+  });
+});
+
+describe('[PRP-093] a broadcast greys buyers already sent and keeps picks on top', () => {
+  it('greys an already-sent buyer until ticked on both surfaces', () => {
+    const picker = mobileSource('components/contact-picker-sheet.tsx');
+    expect(picker).toContain(
+      'const alreadySent = isAlreadySent(match?.sharedAt, isPicked);'
+    );
+    const row = webSource('components/matching/match-target-row.tsx');
+    expect(row).toContain("sharedLabel && !selected && 'opacity-50");
+    const dialog = webSource('components/inventory/property-share-dialog.tsx');
+    expect(dialog).toContain('sharedContactsQuery.data?.get(c.id)');
+    expect(dialog).toContain('const at = lastSharedAt(row);');
+    expect(webSource('app/api/properties/[id]/matches/route.ts')).toContain(
+      'const at = lastSharedAt(row);'
+    );
+  });
+
+  it('keeps the ticked contacts at the top on both surfaces', () => {
+    const picker = mobileSource('components/contact-picker-sheet.tsx');
+    expect(picker).toContain('const sections = pickerSections(');
+    expect(picker).toMatch(/const showDefaultRows =\s*showDefault &&/);
+    expect(picker).toContain('onPress={clearPicked}');
+    expect(picker).toContain(
+      'sectionLabel(`Selected · ${sections.selected.length}`)'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('if (aSelected && !bSelected) return -1;');
+  });
 });
 
 describe('the deal card messages the contact for its stage on both surfaces', () => {
