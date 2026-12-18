@@ -702,6 +702,17 @@ describe('listing names and portal activity in plain words', () => {
     ).toBeFalsy();
   });
 
+  it.each([
+    'Any activity from leads on our website today?',
+    'Who visited on our showcase today',
+  ])('[CPL-004] reads "%s" as portal activity', (message) => {
+    expect(parsePropertyInterestQuestion(message, [], NOW)).toMatchObject({
+      portal: true,
+      across: true,
+      propertyProbe: null,
+    });
+  });
+
   it('[CPL-004] keeps the window the member gave for portal activity', () => {
     expect(
       parsePropertyInterestQuestion('who visited my website today', [], NOW)

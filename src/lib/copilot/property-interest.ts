@@ -202,6 +202,8 @@ const SINCE_FORMS: Array<{
 const PORTAL_ACTIVITY =
   /\b(?:active|actively|activity|activities|brows(?:e|ed|ing)|looking|visit(?:ed|ing|s)?|came|engag(?:ed|ing)|online)\b[\s\S]{0,80}?\b(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
 const PORTAL_DEFAULT_HOURS = 24;
+const PORTAL_WORD =
+  /^(?:portal|showcase|website|web|site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))$/i;
 const PORTAL_TARGET =
   /\b(?:visit(?:ed|ing|s)?|view(?:ed|ing|s)?|brows(?:e|ed|ing)|checked(?:\s+out)?|opened|saw|seen)\s+(.{2,80}?)\s+(?:on|at|in|via|through|from)\s+(?:the\s+|our\s+|my\s+)?(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
 
@@ -233,7 +235,11 @@ function cleanProbe(raw: string): string | null {
   while (words.length && PROBE_TAIL.test(words[words.length - 1])) {
     words.pop();
   }
-  if (!words.length || words.every((word) => NOT_A_NAME.test(word))) {
+  if (
+    !words.length ||
+    words.every((word) => NOT_A_NAME.test(word)) ||
+    words.every((word) => PORTAL_WORD.test(word))
+  ) {
     return null;
   }
   const probe = words.join(' ').slice(0, 80);
