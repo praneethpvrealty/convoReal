@@ -1336,6 +1336,9 @@ export interface Property {
    *  paths still never travel — they fetch each one through
    *  /api/public/share-grant/[token]/image/[index]. */
   private_images_revealed?: boolean;
+  /** Set by the public serializer, never stored: which land paper types
+   *  a land listing holds, without the files or custom names. */
+  land_document_types?: string[];
   /** Transient fields attached by the tiered location search
    *  (GET /api/properties?near_lat=...), not stored columns. */
   distance_km?: number | null;

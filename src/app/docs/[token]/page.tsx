@@ -12,6 +12,7 @@ import { DocAccessGate } from '@/components/documents/doc-access-gate';
 import { trackDocumentView } from '@/lib/documents/track-view';
 import {
   documentDisplayName,
+  deliverableDocumentEntries,
   parsePropertyDocuments,
 } from '@/lib/inventory/documents';
 
@@ -37,7 +38,9 @@ export default async function DocumentsPage({ params }: PageProps) {
   // Look up the request by share token
   const { data: docRequest, error } = await admin
     .from('property_document_requests')
-    .select('*, property:properties(id, title, property_code, documents)')
+    .select(
+      '*, property:properties(id, title, property_code, documents, type, floor_plans)'
+    )
     .eq('share_token', token)
     .maybeSingle();
 
@@ -98,7 +101,9 @@ export default async function DocumentsPage({ params }: PageProps) {
     last_viewed_at: docRequest.last_viewed_at,
   });
 
-  const parsedDocuments = parsePropertyDocuments(property?.documents);
+  const parsedDocuments = parsePropertyDocuments(
+    deliverableDocumentEntries(property)
+  );
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 py-16 font-sans text-slate-100">

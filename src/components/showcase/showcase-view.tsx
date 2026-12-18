@@ -4339,6 +4339,27 @@ export function ShowcaseView({
 
                 {/* ─── Documents — a share grant (?g=) delivers the files
                    inline; otherwise buyers ask and the agent approves ─── */}
+                {grantedDocuments.length === 0 &&
+                  (selectedProperty.land_document_types?.length ?? 0) > 0 && (
+                    <div className="mt-4" data-testid="land-document-types">
+                      <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                        <FileText className="text-slate-650 size-3.5" />
+                        Land Documents Available
+                      </h4>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {selectedProperty.land_document_types!.map((type) => (
+                          <span
+                            key={type}
+                            className="border-slate-850 inline-flex items-center gap-1 rounded border bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
+                          >
+                            <CheckCircle className="size-3 text-emerald-400" />
+                            {type}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                 {grantedDocuments.length > 0 ? (
                   <div className="mt-4 space-y-2">
                     <h4 className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
