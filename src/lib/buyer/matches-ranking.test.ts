@@ -85,6 +85,22 @@ describe('curateForBuyer', () => {
     ]);
   });
 
+  it('[PRP-094] never lets the rent filter reveal a teaser-gated listing', () => {
+    const teaser = property({
+      id: 'teaser',
+      sublocality: 'Whitefield',
+      price: 9_500_000,
+      showcase_visibility: 'teaser',
+      floor_tenancies: [
+        { floor: 'Ground', tenant_name: 'Acme Bank' },
+      ] as Property['floor_tenancies'],
+    } as Partial<Property>);
+    expect(curateForBuyer([teaser], contact)).toHaveLength(1);
+    expect(
+      curateForBuyer([teaser], contact, { rentalIncomeOnly: true })
+    ).toHaveLength(0);
+  });
+
   it('drops listings that score below the floor', () => {
     const wrong = property({
       id: 'wrong',

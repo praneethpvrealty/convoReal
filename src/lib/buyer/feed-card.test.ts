@@ -45,4 +45,17 @@ describe('buyerCardProperty', () => {
         .earns_rent
     ).toBe(false);
   });
+
+  it('[PRP-094] never marks a teaser-gated listing as earning rent', () => {
+    const card = buyerCardProperty({
+      id: 'p4',
+      showcase_visibility: 'teaser',
+      rental_income: 50000,
+      images: [],
+    } as unknown as Property);
+    expect(card.earns_rent).toBe(false);
+    expect(JSON.parse(JSON.stringify(card))).not.toHaveProperty(
+      'showcase_visibility'
+    );
+  });
 });

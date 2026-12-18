@@ -77,6 +77,7 @@ const MATCH_PROPERTY_COLUMNS = [
   'notes',
   'tags',
   'floor_tenancies',
+  'showcase_visibility',
 ].join(', ');
 
 export interface BuyerMatchCard {

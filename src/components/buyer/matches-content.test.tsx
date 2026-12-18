@@ -1,13 +1,9 @@
 // @vitest-environment happy-dom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
@@ -56,10 +52,21 @@ const ownerCard = {
   },
 };
 
+function renderMatches() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <BuyerMatchesContent />
+    </QueryClientProvider>
+  );
+}
+
 function mockFeed(responses: Record<string, unknown>) {
   const fetchMock = vi.fn((url: string) =>
     Promise.resolve({
-      ok: true,
+      ok: url in responses,
       json: () => Promise.resolve(responses[url]),
     })
   );
@@ -91,7 +98,7 @@ describe('buyer portal rental income filter', () => {
         has_preferences: true,
       },
     });
-    render(<BuyerMatchesContent />);
+    renderMatches();
     await screen.findByText('Vacant Lake Villa');
     expect(screen.getByText('Direct from owners')).toBeTruthy();
 
@@ -99,13 +106,16 @@ describe('buyer portal rental income filter', () => {
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(toggle);
 
-    await waitFor(() =>
-      expect(screen.queryByText('Vacant Lake Villa')).toBeNull()
-    );
+    await screen.findByText(/hidden while Rental income is on/);
+    expect(screen.queryByText('Vacant Lake Villa')).toBeNull();
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/buyer/matches?rental_income_only=true'
     );
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      screen
+        .getByRole('button', { name: 'Rental income' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
     expect(screen.getByText('Leased Office Tower')).toBeTruthy();
     expect(screen.queryByText('Direct from owners')).toBeNull();
     expect(screen.getByText(/hidden while Rental income is on/)).toBeTruthy();
@@ -126,7 +136,7 @@ describe('buyer portal rental income filter', () => {
         has_preferences: true,
       },
     });
-    render(<BuyerMatchesContent />);
+    renderMatches();
     await screen.findByText('Vacant Lake Villa');
     fireEvent.click(screen.getByRole('button', { name: 'Rental income' }));
     await screen.findByText('None of your matches earn rent yet');
@@ -143,8 +153,32 @@ describe('buyer portal rental income filter', () => {
         has_preferences: false,
       },
     });
-    render(<BuyerMatchesContent />);
+    renderMatches();
     await screen.findByText(/Tell us what you/);
     expect(screen.queryByRole('button', { name: 'Rental income' })).toBeNull();
+  });
+
+  it('[PRP-094] never shows the unfiltered feed as filtered when the filtered load fails', async () => {
+    mockFeed({
+      '/api/buyer/matches': {
+        curated: [card('vacant', 'Vacant Lake Villa')],
+        deal_mode: [ownerCard],
+        pool_capped: false,
+        has_preferences: true,
+      },
+    });
+    renderMatches();
+    await screen.findByText('Vacant Lake Villa');
+    fireEvent.click(screen.getByRole('button', { name: 'Rental income' }));
+    await screen.findByText('Could not load your rental income matches.');
+    expect(screen.queryByText('Vacant Lake Villa')).toBeNull();
+    expect(screen.queryByText('Direct from owners')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show all matches' }));
+    await screen.findByText('Vacant Lake Villa');
+    expect(
+      screen
+        .getByRole('button', { name: 'Rental income' })
+        .getAttribute('aria-pressed')
+    ).toBe('false');
   });
 });

@@ -12,6 +12,7 @@
 
 import type { Contact, Property } from '@/types';
 import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
+import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import {
   compareForBuyer,
   getMatchingContacts,
@@ -110,7 +111,11 @@ export function curateForBuyer(
   const matches: CuratedMatch[] = [];
 
   for (const property of properties) {
-    if (opts.rentalIncomeOnly && !propertyEarnsRent(property)) continue;
+    if (
+      opts.rentalIncomeOnly &&
+      (isTeaserGated(property) || !propertyEarnsRent(property))
+    )
+      continue;
     let result;
     try {
       result = getMatchingContacts(property, [contact])[0];

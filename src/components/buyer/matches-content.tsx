@@ -11,6 +11,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
@@ -91,33 +92,64 @@ function formatPrice(value: number | null): string | null {
 }
 
 export function BuyerMatchesContent() {
-  const [feed, setFeed] = useState<MatchFeed | null>(null);
   const [rentalIncome, setRentalIncome] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  const matches = useQuery({
+    queryKey: ['buyer-matches', { rentalIncome }],
+    queryFn: async () => {
       const res = await fetch(
         rentalIncome
           ? `/api/buyer/matches?${RENTAL_INCOME_PARAM}=true`
           : '/api/buyer/matches'
       );
-      if (cancelled) return;
-      if (!res.ok) {
-        toast.error('Could not load your matches');
-        return;
-      }
-      const next = (await res.json()) as MatchFeed;
-      if (!cancelled) setFeed(next);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [rentalIncome]);
+      if (!res.ok) throw new Error('Could not load your matches');
+      return (await res.json()) as MatchFeed;
+    },
+  });
+  const failed = matches.isError;
 
-  if (feed === null) {
+  useEffect(() => {
+    if (failed) toast.error('Could not load your matches');
+  }, [failed]);
+
+  const feed = matches.data;
+  if (!feed) {
+    if (!failed) {
+      return (
+        <p className="text-muted-foreground text-sm">Finding your matches…</p>
+      );
+    }
     return (
-      <p className="text-muted-foreground text-sm">Finding your matches…</p>
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-muted-foreground text-sm">
+          {rentalIncome
+            ? `Could not load your ${RENTAL_INCOME_LABEL.toLowerCase()} matches.`
+            : 'Could not load your matches.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void matches.refetch()}
+            className={cn(
+              buttonVariants({ size: 'sm', variant: 'outline' }),
+              'text-xs font-bold'
+            )}
+          >
+            Try again
+          </button>
+          {rentalIncome && (
+            <button
+              type="button"
+              onClick={() => setRentalIncome(false)}
+              className={cn(
+                buttonVariants({ size: 'sm' }),
+                'text-xs font-bold'
+              )}
+            >
+              Show all matches
+            </button>
+          )}
+        </div>
+      </div>
     );
   }
 
