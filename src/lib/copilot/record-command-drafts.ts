@@ -77,7 +77,7 @@ const MONEY_FIELDS = new Set([
 const MAX_VALUE_CHARS = 120;
 
 const DERIVED_FIELDS: Record<EditableEntity, readonly string[]> = {
-  contact: ['no_budget'],
+  contact: ['no_budget', 'pref_areas', 'pref_budget_min', 'pref_budget_max'],
   property: ['roi', 'rent_per_month'],
 };
 

@@ -99,7 +99,9 @@ export function buildRecordPatch(
       value = tenancies;
     } else if (field === 'areas_of_interest') {
       if (!Array.isArray(raw)) continue;
-      value = sanitizeAreaList(raw);
+      const areas = sanitizeAreaList(raw);
+      if (raw.length > 0 && areas.length === 0) continue;
+      value = areas;
     } else if (NUMERIC_FIELDS.has(field)) {
       if (raw === null || raw === '') {
         value = null;
@@ -303,26 +305,52 @@ export function completeRecordPatch(
   return { patch, write };
 }
 
+const areaKey = (area: unknown) =>
+  typeof area === 'string' ? area.trim().toLowerCase() : '';
+
+function textArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
 function completeContactPatch(
   row: Record<string, unknown>,
-  patch: Record<string, unknown>
+  changes: Record<string, unknown>
 ): { patch: Record<string, unknown>; write: Record<string, unknown> } {
-  if (!('min_budget' in patch) && !('max_budget' in patch)) {
-    return { patch, write: patch };
-  }
+  const patch = { ...changes };
   const min = ('min_budget' in patch ? patch.min_budget : row.min_budget) as
     number | null;
   const max = ('max_budget' in patch ? patch.max_budget : row.max_budget) as
     number | null;
   if (budgetRangeError(min ?? null, max ?? null)) {
-    const kept = { ...patch };
-    delete kept.min_budget;
-    delete kept.max_budget;
-    return { patch: kept, write: kept };
+    delete patch.min_budget;
+    delete patch.max_budget;
   }
   const write = { ...patch };
-  if (row.no_budget === true && (min !== null || max !== null)) {
+  if (
+    ('min_budget' in patch || 'max_budget' in patch) &&
+    row.no_budget === true &&
+    (min !== null || max !== null)
+  ) {
     write.no_budget = false;
+  }
+  for (const [field, pref] of [
+    ['min_budget', 'pref_budget_min'],
+    ['max_budget', 'pref_budget_max'],
+  ] as const) {
+    if (field in patch && Number(row[pref] ?? 0) > 0) write[pref] = null;
+  }
+  if (Array.isArray(patch.areas_of_interest)) {
+    const kept = new Set(patch.areas_of_interest.map(areaKey));
+    const removed = new Set(
+      textArray(row.areas_of_interest)
+        .map(areaKey)
+        .filter((key) => key && !kept.has(key))
+    );
+    const prefAreas = textArray(row.pref_areas);
+    const keptPref = prefAreas.filter((area) => !removed.has(areaKey(area)));
+    if (keptPref.length !== prefAreas.length) write.pref_areas = keptPref;
   }
   return { patch, write };
 }

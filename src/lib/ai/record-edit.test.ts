@@ -426,6 +426,40 @@ describe('contact budget and areas [CPL-015]', () => {
     expect(write).toEqual({ max_budget: 20000000, no_budget: false });
   });
 
+  it('[CPL-015] keeps the areas when every new entry is an address fragment', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        areas_of_interest: ['Phase 2', '#365'],
+      })
+    ).toEqual({});
+  });
+
+  it('[CPL-015] removes a dropped area from the areas read out of chats too', () => {
+    const { patch, write } = completeRecordPatch(
+      'contact',
+      {
+        ...contact,
+        areas_of_interest: ['HSR Layout', 'BTM Layout'],
+        pref_areas: ['btm layout', 'Bellandur'],
+      },
+      { areas_of_interest: ['HSR Layout'] }
+    );
+    expect(patch).toEqual({ areas_of_interest: ['HSR Layout'] });
+    expect(write).toEqual({
+      areas_of_interest: ['HSR Layout'],
+      pref_areas: ['Bellandur'],
+    });
+  });
+
+  it('[CPL-015] clears a budget read out of chats when that bound is changed', () => {
+    const { write } = completeRecordPatch(
+      'contact',
+      { ...contact, pref_budget_min: 9000000, pref_budget_max: 14000000 },
+      { max_budget: 20000000 }
+    );
+    expect(write).toEqual({ max_budget: 20000000, pref_budget_max: null });
+  });
+
   it('[CPL-015] lists areas in a WhatsApp reply as words, not an array', () => {
     expect(
       formatRecordUpdateResult({ areas_of_interest: ['HSR Layout', 'BTM'] })
