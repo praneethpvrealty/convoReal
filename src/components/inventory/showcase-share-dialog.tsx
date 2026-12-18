@@ -259,7 +259,7 @@ Best regards`;
       void db
         .from('properties')
         .select(
-          'id, title, type, listing_type, price, rent_per_month, rental_income, roi, area_sqft, area_unit, land_area, land_area_unit, bedrooms, location, sublocality, city, project, property_code, listing_source'
+          'id, title, type, listing_type, price, rent_per_month, rental_income, roi, floor_tenancies, area_sqft, area_unit, land_area, land_area_unit, bedrooms, location, sublocality, city, project, property_code, listing_source'
         )
         .eq('account_id', accountId)
         .eq('is_published', true)

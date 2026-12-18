@@ -30,7 +30,7 @@ export interface PropertyFilters {
   /** No owner or agent contact linked (`owner_contact_id` is null),
    *  whatever `source` says — an unassigned listing defaults to owner. */
   noOwnerContact: boolean;
-  /** Earns rent: a monthly rental income or an ROI is recorded. */
+  /** Earns rent: a rental income or ROI, or a rent-roll floor with a rent or tenant. */
   rentalIncome: boolean;
   sort: PropertySort;
 }

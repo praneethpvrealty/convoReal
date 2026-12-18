@@ -54,6 +54,22 @@ describe('filterPropertiesBySearch', () => {
     ).toEqual(['Yielding']);
   });
 
+  it('[PRP-094] counts a rent-roll floor as rent-yielding', () => {
+    const list = [
+      property({
+        title: 'Rent roll',
+        floor_tenancies: [{ floor: '1st', monthly_rent: 90000 } as never],
+      }),
+      property({
+        title: 'Empty roll',
+        floor_tenancies: [{ floor: '2nd', monthly_rent: null } as never],
+      }),
+    ];
+    expect(
+      filterPropertiesBySearch(list, 'pre-leased').map((p) => p.title)
+    ).toEqual(['Rent roll']);
+  });
+
   it('matches the Commercial share-link category across its subtypes', () => {
     const list = [
       property({ title: 'Office', type: 'Commercial Office Space' }),

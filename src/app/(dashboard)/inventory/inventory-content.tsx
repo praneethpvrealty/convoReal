@@ -1278,7 +1278,7 @@ export default function InventoryPage() {
     <button
       type="button"
       aria-pressed={rentalIncome}
-      title="Listings that earn rent: a monthly rental income or an ROI is recorded"
+      title="Listings that earn rent: a monthly rental income or an ROI is recorded, or a rent-roll floor has a rent or a tenant"
       onClick={() => {
         setRentalIncome((current) => !current);
         setPage(0);

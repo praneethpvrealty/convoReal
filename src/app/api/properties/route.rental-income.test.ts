@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FloorTenancy } from '@/lib/inventory/floor-tenancies';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 
 interface Row {
   id: string;
@@ -9,6 +11,7 @@ interface Row {
   listing_source: string | null;
   rental_income: number | null;
   roi: number | null;
+  floor_tenancies: Partial<FloorTenancy>[];
 }
 
 const rows: Row[] = [
@@ -21,6 +24,7 @@ const rows: Row[] = [
     listing_source: 'owner',
     rental_income: 250000,
     roi: null,
+    floor_tenancies: [],
   },
   {
     id: 'roi-only-shop',
@@ -31,6 +35,7 @@ const rows: Row[] = [
     listing_source: 'agent',
     rental_income: null,
     roi: 6.5,
+    floor_tenancies: [],
   },
   {
     id: 'vacant-villa',
@@ -41,6 +46,7 @@ const rows: Row[] = [
     listing_source: 'owner',
     rental_income: null,
     roi: null,
+    floor_tenancies: [],
   },
   {
     id: 'zero-income-plot',
@@ -51,6 +57,7 @@ const rows: Row[] = [
     listing_source: 'owner',
     rental_income: 0,
     roi: 0,
+    floor_tenancies: [{ floor: 'Ground Floor', monthly_rent: 0 }],
   },
   {
     id: 'archived-leased',
@@ -61,20 +68,55 @@ const rows: Row[] = [
     listing_source: 'owner',
     rental_income: 90000,
     roi: 5,
+    floor_tenancies: [],
+  },
+  {
+    id: 'rent-roll-building',
+    title: 'Pre-leased building',
+    type: 'Commercial Building',
+    listing_type: 'Sale',
+    status: 'Available',
+    listing_source: 'owner',
+    rental_income: null,
+    roi: null,
+    floor_tenancies: [
+      { floor: 'Ground Floor', monthly_rent: null, tenant_name: null },
+      { floor: '1st Floor', monthly_rent: 180000, tenant_name: null },
+    ],
+  },
+  {
+    id: 'tenant-only-building',
+    title: 'Hotel building',
+    type: 'Commercial Building',
+    listing_type: 'Sale',
+    status: 'Available',
+    listing_source: 'agent',
+    rental_income: null,
+    roi: null,
+    floor_tenancies: [{ floor: 'All floors', tenant_name: 'Lemon Tree' }],
+  },
+  {
+    id: 'vacant-roll-building',
+    title: 'Vacant office building',
+    type: 'Commercial Building',
+    listing_type: 'Sale',
+    status: 'Available',
+    listing_source: 'owner',
+    rental_income: null,
+    roi: null,
+    floor_tenancies: [
+      { floor: '2nd Floor', tenant_name: '  ', area_sqft: 4000 },
+    ],
   },
 ];
 
 const writes: string[] = [];
-const orFilters: string[] = [];
+const earnsRentFilters: unknown[] = [];
 
 function matchesOr(row: Row, filter: string): boolean {
   const term = /title\.ilike\."%(.*?)%"/.exec(filter)?.[1];
   if (term) return row.title.toLowerCase().includes(term.toLowerCase());
-  return filter.split(',').some((clause) => {
-    const [column, op, raw] = clause.split('.');
-    const value = (row as unknown as Record<string, unknown>)[column];
-    return op === 'gt' && typeof value === 'number' && value > Number(raw);
-  });
+  return true;
 }
 
 function propertiesQuery() {
@@ -102,11 +144,20 @@ function propertiesQuery() {
       return query;
     },
     is: (column: string, expected: unknown) => {
-      tests.push((row) => (value(row, column) ?? null) === expected);
+      if (column === 'earns_rent') {
+        earnsRentFilters.push(expected);
+        tests.push(
+          (row) =>
+            propertyEarnsRent(
+              row as unknown as Parameters<typeof propertyEarnsRent>[0]
+            ) === expected
+        );
+      } else {
+        tests.push((row) => (value(row, column) ?? null) === expected);
+      }
       return query;
     },
     or: (filter: string) => {
-      orFilters.push(filter);
       tests.push((row) => matchesOr(row, filter));
       return query;
     },
@@ -159,16 +210,30 @@ async function listedIds(queryString: string): Promise<string[]> {
 
 beforeEach(() => {
   writes.length = 0;
-  orFilters.length = 0;
+  earnsRentFilters.length = 0;
 });
 
 describe('GET /api/properties rental_income_only filter', () => {
-  it('[PRP-094] keeps listings with a rental income or an ROI and drops the rest', async () => {
+  it('[PRP-094] keeps listings with a rental income, an ROI or an earning rent-roll floor', async () => {
     expect(await listedIds('rental_income_only=true')).toEqual([
       'archived-leased',
       'leased-office',
+      'rent-roll-building',
       'roi-only-shop',
+      'tenant-only-building',
     ]);
+  });
+
+  it('[PRP-094] drops a rent roll whose floors carry no rent and no tenant', async () => {
+    const ids = await listedIds('rental_income_only=true');
+    expect(ids).not.toContain('vacant-roll-building');
+    expect(ids).not.toContain('zero-income-plot');
+    expect(ids).not.toContain('vacant-villa');
+  });
+
+  it('[PRP-094] filters on the earns_rent computed field', async () => {
+    await listedIds('rental_income_only=true');
+    expect(earnsRentFilters).toEqual([true]);
   });
 
   it('[PRP-094] narrows together with the party, status and search filters', async () => {
@@ -176,7 +241,7 @@ describe('GET /api/properties rental_income_only filter', () => {
       await listedIds(
         'rental_income_only=true&listing_source=owner&exclude_archived=true'
       )
-    ).toEqual(['leased-office']);
+    ).toEqual(['leased-office', 'rent-roll-building']);
     expect(await listedIds('rental_income_only=true&search=street')).toEqual([
       'roi-only-shop',
     ]);
@@ -186,11 +251,9 @@ describe('GET /api/properties rental_income_only filter', () => {
     expect(await listedIds('search=pre-leased')).toEqual(
       await listedIds('rental_income_only=true')
     );
-    orFilters.length = 0;
+    earnsRentFilters.length = 0;
     await listedIds('rental_income_only=true&search=pre-leased');
-    expect(
-      orFilters.filter((f) => f === 'rental_income.gt.0,roi.gt.0')
-    ).toHaveLength(1);
+    expect(earnsRentFilters).toEqual([true]);
   });
 
   it('[PRP-094] leaves the list unfiltered without the param or with any other value', async () => {
