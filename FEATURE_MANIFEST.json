@@ -58,7 +58,7 @@
         },
         {
           "id": "INB-004",
-          "rule": "A buyer's stated locality matches inventory across spelling variants, listings in that locality lead every buyer-facing shortlist ordered by property-type fit before nearby listings, a stated plot type ranks plot listings above houses, and a locality the buyer types is saved in the spelling they typed (or the curated locality) rather than a misspelt inventory variant.",
+          "rule": "A buyer's stated locality matches inventory across spelling variants, listings in that locality lead every buyer-facing shortlist ordered by property-type fit before nearby listings, a stated plot type ranks plot listings above houses, and a locality the buyer types is saved in the spelling they typed (or the curated locality) rather than a misspelt inventory variant. The city itself (Bangalore, Bengaluru) is never a named locality: a buyer who lists it gets no locality or radius match from it, only a city-level partial location match.",
           "tests": [
             {
               "file": "src/lib/locality-match.test.ts",
@@ -2469,6 +2469,17 @@
               "case": "[MED-005]"
             }
           ]
+        },
+        {
+          "id": "MED-006",
+          "rule": "The agent's property detail on web (listing view) and mobile (property page) shows a land listing's document types as chips above its Land Documents cards, from the same publicLandDocumentTypes rule the public pages use; mobile/lib/plan-media-copy.ts re-exports src/lib/inventory/plan-media-copy.ts through @shared/ rather than copying it.",
+          "tests": [
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[MED-006]" },
+            {
+              "file": "mobile/lib/plan-media-copy.test.ts",
+              "case": "[MED-005]"
+            }
+          ]
         }
       ]
     },
@@ -3642,7 +3653,7 @@
         },
         {
           "id": "PRP-087",
-          "rule": "A broadcast can add the buyers suggested for other listings: Add buyers from other listings, on the web share dialog and the mobile broadcast picker, lets the agent pick up to 10 other Available listings, and every buyer suggested for them (the PRP-055 suggestion rules applied per listing to the server's ranking on the criteria currently selected, so a Not a fit mark on that listing holds) is selected for the send, except a buyer marked Not a fit for the listing being broadcast, who is never added: neither surface adds anyone until that listing's own marks have loaded. A buyer suggested for several listings is added once at their best score, a buyer already suggested for the listing being broadcast is selected too and shown once, under that listing's suggestions, and the other listing's shared date is not shown. Mobile lists them under their own heading with Select all on the listing's own suggestions, and a buyer the agent unticked stays unticked however the ranking refreshes or the criteria change; web ticks them in the list with a banner and Undo, which unticks the buyers it added and none the agent had ticked already. A listing whose buyers could not be loaded is named as failed instead of silently adding nobody, as is a failure to load the broadcast listing's own matches on mobile, and when the chosen listings change on mobile the previous listings' buyers leave the selection until the new answer arrives, including one the listing being broadcast also suggests unless the agent ticked them. The chosen listings belong to one broadcast of one listing: closing the share sheet or dialog, or opening it for another listing, clears them, so a later broadcast never opens with \"buyers selected from\" a listing chosen earlier. The send stays a batch share (JRN-005).",
+          "rule": "A broadcast can add the buyers suggested for other listings: Add buyers from other listings, on the web share dialog and the mobile broadcast picker, lets the agent pick up to 10 other Available listings, and every buyer suggested for them (the PRP-055 suggestion rules applied per listing to the server's ranking on the criteria currently selected, so a Not a fit mark on that listing holds) is offered for the send, scored against the listing being broadcast rather than the listing that suggested them: a buyer who matches the listing being broadcast is selected with that score, and one who does not is listed unticked as Not a match, for the agent to tick by hand; when a change of criteria moves an added buyer across that line, the tick follows, except a buyer the agent ticked by hand on mobile. A buyer marked Not a fit for the listing being broadcast is never added or offered: neither surface adds anyone until that listing's own marks have loaded. A buyer suggested for several listings is offered once, a buyer already suggested for the listing being broadcast is selected too and shown once, under that listing's suggestions, and the shared date shown is the listing being broadcast's own, never the other listing's. Mobile lists them under their own heading with Select all on the listing's own suggestions, and a buyer the agent unticked stays unticked however the ranking refreshes or the criteria change; web ticks the matching ones in the list and lists the rest unticked, with a banner and Undo, which unticks the buyers it added and none the agent had ticked already. A listing whose buyers could not be loaded is named as failed instead of silently adding nobody, as is a failure to load the broadcast listing's own matches on mobile, and when the chosen listings change on mobile the previous listings' buyers leave the selection until the new answer arrives, including one the listing being broadcast also suggests unless the agent ticked them. The chosen listings belong to one broadcast of one listing: closing the share sheet or dialog, or opening it for another listing, clears them, so a later broadcast never opens with \"buyers selected from\" a listing chosen earlier. The send stays a batch share (JRN-005).",
           "tests": [
             {
               "file": "src/lib/inventory/share-recipients.test.ts",

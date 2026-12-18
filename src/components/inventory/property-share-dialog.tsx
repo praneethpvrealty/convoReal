@@ -1090,6 +1090,13 @@ export function PropertyShareDialog({
     },
   });
 
+  const [appliedListingBuyers, setAppliedListingBuyers] = useState<{
+    ids: string[];
+    offered: string[];
+    listings: number;
+    failed: number;
+  } | null>(null);
+
   // Get matching contacts from list
   const matchedContacts = useMemo(() => {
     if (!property || contacts.length === 0) return [];
@@ -1148,10 +1155,32 @@ export function PropertyShareDialog({
         }
       }
 
+      const offeredIds = new Set(appliedListingBuyers?.offered ?? []);
+      for (const c of contacts) {
+        if (
+          offeredIds.has(c.id) &&
+          !result.some((r) => r.contact.id === c.id)
+        ) {
+          result.push({
+            contact: c,
+            score: 0,
+            details: {
+              type: 'unknown',
+              location: 'unknown',
+              budget: 'unknown',
+              bhk: 'unknown',
+              roi: 'unknown',
+            },
+            matchedFields: { budget: false, area: false, interest: false },
+          });
+        }
+      }
+
       // Exclude contacts who were already contacted in the last 14 days,
       // except for contacts that are pre-selected or explicitly searched.
       result = result.filter(({ contact: c }) => {
-        if (selectedContactIds.includes(c.id)) return true;
+        if (selectedContactIds.includes(c.id) || offeredIds.has(c.id))
+          return true;
         if (
           c.last_contacted_at &&
           new Date(c.last_contacted_at).getTime() > recentCutoff
@@ -1204,6 +1233,7 @@ export function PropertyShareDialog({
     matchedContacts,
     matchAudience,
     selectedContactIds,
+    appliedListingBuyers,
   ]);
 
   // Switching audience drops selections outside it (except the
@@ -1246,12 +1276,6 @@ export function PropertyShareDialog({
     []
   );
 
-  const [appliedListingBuyers, setAppliedListingBuyers] = useState<{
-    ids: string[];
-    listings: number;
-    failed: number;
-  } | null>(null);
-
   const addListingBuyersToSelection = useCallback(
     (ids: string[], applied: { listings: number; failed: number }) => {
       if (!matchFeedbackQuery.isSuccess) {
@@ -1274,6 +1298,7 @@ export function PropertyShareDialog({
           ? ` ${applied.failed} listing${applied.failed === 1 ? '' : 's'} could not be loaded.`
           : '';
       const reachable = ids.filter((id) => loaded.has(id) && !ruledOut.has(id));
+      const fitsListing = new Set(matchedContacts.map((m) => m.contact.id));
       if (reachable.length === 0) {
         toast.error(
           `None of those buyers can be messaged on WhatsApp.${failedNote}`
@@ -1282,8 +1307,12 @@ export function PropertyShareDialog({
       }
       // Undo removes this batch and any earlier one still on the banner,
       // never a buyer the agent had ticked already.
-      const fresh = reachable.filter((id) => !selectedContactIds.includes(id));
-      if (fresh.length === 0) {
+      const unpicked = reachable.filter(
+        (id) => !selectedContactIds.includes(id)
+      );
+      const fresh = unpicked.filter((id) => fitsListing.has(id));
+      const offered = unpicked.filter((id) => !fitsListing.has(id));
+      if (unpicked.length === 0) {
         toast.info(`Those buyers are already selected.${failedNote}`);
         return true;
       }
@@ -1292,11 +1321,39 @@ export function PropertyShareDialog({
         listings: applied.listings + (earlier?.listings ?? 0),
         failed: applied.failed + (earlier?.failed ?? 0),
         ids: [...(earlier?.ids ?? []), ...fresh],
+        offered: [
+          ...new Set([
+            ...(earlier?.offered ?? []).filter((id) => !fresh.includes(id)),
+            ...offered,
+          ]),
+        ],
       }));
       return true;
     },
-    [contacts, matchFeedbackQuery, selectedContactIds]
+    [contacts, matchFeedbackQuery, matchedContacts, selectedContactIds]
   );
+
+  useEffect(() => {
+    if (!appliedListingBuyers || !property || contacts.length === 0) return;
+    const fits = new Set(matchedContacts.map((m) => m.contact.id));
+    const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));
+    const nowFit = appliedListingBuyers.offered.filter((id) => fits.has(id));
+    if (lapsed.length === 0 && nowFit.length === 0) return;
+    setSelectedContactIds((prev) => [
+      ...new Set([...prev.filter((id) => !lapsed.includes(id)), ...nowFit]),
+    ]);
+    setAppliedListingBuyers({
+      ...appliedListingBuyers,
+      ids: [
+        ...appliedListingBuyers.ids.filter((id) => fits.has(id)),
+        ...nowFit,
+      ],
+      offered: [
+        ...appliedListingBuyers.offered.filter((id) => !fits.has(id)),
+        ...lapsed,
+      ],
+    });
+  }, [appliedListingBuyers, contacts.length, matchedContacts, property]);
 
   const undoAppliedListingBuyers = useCallback(() => {
     setAppliedListingBuyers((applied) => {
@@ -3365,13 +3422,15 @@ export function PropertyShareDialog({
                 <UserCheck className="text-primary mt-0.5 size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-white">
-                    {appliedListingBuyers.ids.length} buyer
-                    {appliedListingBuyers.ids.length === 1 ? '' : 's'} from{' '}
-                    {appliedListingBuyers.listings} other listing
-                    {appliedListingBuyers.listings === 1 ? '' : 's'} selected
+                    {appliedListingBuyers.ids.length > 0
+                      ? `${appliedListingBuyers.ids.length} buyer${appliedListingBuyers.ids.length === 1 ? '' : 's'} from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} selected`
+                      : `None of the buyers from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} match this listing`}
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Every buyer suggested for those listings is ticked below.
+                    Only buyers who match this listing are ticked, scored
+                    against it.
+                    {appliedListingBuyers.offered.length > 0 &&
+                      ` ${appliedListingBuyers.offered.length} who don't match it are listed below, unticked.`}
                     {appliedListingBuyers.failed > 0 &&
                       ` ${appliedListingBuyers.failed} listing${appliedListingBuyers.failed === 1 ? '' : 's'} could not be loaded.`}
                   </p>
@@ -3634,7 +3693,7 @@ export function PropertyShareDialog({
                     inquiries={(inquiriesByContact.get(c.id) ?? []).map(
                       inquiredPropertyLabel
                     )}
-                    scoreLabel={`${score}% Match`}
+                    scoreLabel={score > 0 ? `${score}% Match` : 'Not a match'}
                     tone={
                       score >= 70 ? 'strong' : score >= 30 ? 'fair' : 'weak'
                     }

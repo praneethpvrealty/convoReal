@@ -89,3 +89,22 @@ export function mergeListingSuggestions<
   }
   return [...best.values()].sort((a, b) => b.score - a.score);
 }
+
+export function scoreForListing<
+  T extends RankedRecipient & { contact: { id: string } },
+>(
+  rows: T[],
+  listingRanked: (RankedRecipient & { contact: { id: string } })[]
+): T[] {
+  const own = new Map(listingRanked.map((row) => [row.contact.id, row]));
+  return rows
+    .map((row) => {
+      const mine = own.get(row.contact.id);
+      return {
+        ...row,
+        score: mine?.score ?? 0,
+        sharedAt: mine?.sharedAt ?? null,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}

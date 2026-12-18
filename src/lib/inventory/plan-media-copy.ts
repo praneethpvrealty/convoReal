@@ -95,7 +95,7 @@ export function landDocumentShowsArea(name: string, areaSqft: string): boolean {
 
 export function publicLandDocumentTypes(
   plans:
-    | ReadonlyArray<{ floor?: string | null; image?: string | null }>
+    | readonly { floor?: string | null; image?: string | null }[]
     | null
     | undefined
 ): string[] {
