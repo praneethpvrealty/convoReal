@@ -192,9 +192,12 @@ const SINCE_FORMS: Array<{
     label: (match) => `in the last ${match[1]} days`,
   },
   {
-    pattern: /\b(?:last|past)\s+(\d{1,3})\s+(?:hours|hrs?)\b/i,
+    pattern: /\b(?:last|past)\s+(\d{1,3})\s+(?:hours?|hrs?)\b/i,
     hours: (match) => Number(match[1]),
-    label: (match) => `in the last ${match[1]} hours`,
+    label: (match) =>
+      Number(match[1]) === 1
+        ? 'in the last hour'
+        : `in the last ${match[1]} hours`,
   },
   { pattern: /\brecently\b|\blately\b/i, days: 14, label: 'recently' },
 ];
@@ -222,11 +225,15 @@ function joinSpelledLetters(text: string): string {
   );
 }
 
+function withoutWindow(text: string): string {
+  return SINCE_FORMS.reduce(
+    (rest, form) => rest.replace(form.pattern, ' '),
+    text
+  ).replace(/\b(?:in|for|during|over|within)\s+(?:the\s+)?(?=\s|$)/gi, ' ');
+}
+
 function cleanProbe(raw: string): string | null {
-  const unwindowed = SINCE_FORMS.reduce(
-    (text, form) => text.replace(form.pattern, ' '),
-    raw
-  );
+  const unwindowed = withoutWindow(raw);
   const words = joinSpelledLetters(unwindowed)
     .replace(/[.\s]+$/u, '')
     .split(/\s+/)
@@ -571,7 +578,7 @@ function portalListingQuery(
 }
 
 function namesBuyerNeed(text: string): boolean {
-  const need = parseContactSearchQuery(text);
+  const need = parseContactSearchQuery(withoutWindow(text));
   return (
     need.areaProbes.length > 0 ||
     need.bhkMin != null ||

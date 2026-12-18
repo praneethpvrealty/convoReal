@@ -716,6 +716,20 @@ describe('listing names and portal activity in plain words', () => {
     });
   });
 
+  it('[CPL-004] reads a one-hour window for portal activity', () => {
+    expect(
+      parsePropertyInterestQuestion(
+        'contacts active on my portal in the last 1 hour',
+        [],
+        NOW
+      )
+    ).toMatchObject({
+      sinceLabel: 'in the last hour',
+      since: new Date(NOW.getTime() - 60 * 60 * 1000).toISOString(),
+      portal: true,
+    });
+  });
+
   it('[CPL-004] keeps the window the member gave for portal activity', () => {
     expect(
       parsePropertyInterestQuestion('who visited my website today', [], NOW)
