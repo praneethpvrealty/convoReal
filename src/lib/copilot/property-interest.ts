@@ -200,7 +200,7 @@ const SINCE_FORMS: Array<{
 ];
 
 const PORTAL_ACTIVITY =
-  /\b(?:active|actively|activity|activities|brows(?:e|ed|ing)|looking|visit(?:ed|ing|s)?|came|engag(?:ed|ing)|online)\b[\s\S]{0,80}?\b(?:portal|showcase|website|web\s*site|site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
+  /\b(?:active|actively|activity|activities|brows(?:e|ed|ing)|looking|visit(?:ed|ing|s)?|came|engag(?:ed|ing)|online)\b[\s\S]{0,80}?\b(?:portal|showcase|website|web\s*site|catalog(?:ue)?|[a-z0-9-]+\.(?:com|in|co|net|org|realty))\b/i;
 const PORTAL_DEFAULT_HOURS = 24;
 
 const AUDIENCE_ASK =
@@ -377,10 +377,16 @@ export function parsePropertyInterestQuestion(
   if (!text || text.length > 500) return null;
   if (looksLikeNonSearchRequest(text)) return null;
   if (!SUBJECT_WORDS.test(text) || NAVIGATION_COMMAND.test(text)) return null;
-  if (PORTAL_ACTIVITY.test(text) && !entities.length) {
+  const plain = text.replace(MENTION_SYMBOL, '$1');
+  if (
+    PORTAL_ACTIVITY.test(text) &&
+    !entities.length &&
+    !propertyCodeFromMessage(text) &&
+    !HASH_TOKEN.test(text) &&
+    !readOwnerName(plain)
+  ) {
     return portalQuery(text, now);
   }
-  const plain = text.replace(MENTION_SYMBOL, '$1');
   const engaged = ENGAGEMENT.test(text);
   if (OWNER_QUESTION.test(text)) return null;
   if (!engaged && !(SUBJECT_WORDS.test(text) && readOwnerName(plain))) {
@@ -586,7 +592,7 @@ export function parsePropertyInterestRetry(
       ownerName: null,
       propertyProbe,
       across: false,
-      loose: false,
+      loose: true,
     };
   }
   return null;

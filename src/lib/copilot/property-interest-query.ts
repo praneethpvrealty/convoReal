@@ -52,7 +52,6 @@ interface ContactRow {
 }
 
 const SUBJECT_LIMIT = 5;
-const CLOSEST_SCAN_LIMIT = 200;
 
 function toNumber(value: number | string | null): number {
   if (value == null) return 0;
@@ -198,23 +197,35 @@ async function closestProperties(
 ): Promise<InterestProperty[]> {
   const words = tokens.filter((token) => token.length >= 3);
   if (words.length < 2) return [];
-  const { data, error } = await ctx.supabase
-    .from('properties')
-    .select(`${PROPERTY_SELECT}, copilot_search_text`)
-    .eq('account_id', ctx.accountId)
-    .or(words.map((word) => `copilot_search_text.ilike.%${word}%`).join(','))
-    .order('updated_at', { ascending: false })
-    .limit(CLOSEST_SCAN_LIMIT);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as (PropertyRow & {
-    copilot_search_text: string | null;
-  })[];
+  const groups =
+    words.length === 2
+      ? [words]
+      : [words, ...words.map((_, skip) => words.filter((__, i) => i !== skip))];
+  const found = await Promise.all(
+    groups.map(async (group) => {
+      let request = ctx.supabase
+        .from('properties')
+        .select(`${PROPERTY_SELECT}, copilot_search_text`)
+        .eq('account_id', ctx.accountId)
+        .order('updated_at', { ascending: false })
+        .limit(SUBJECT_LIMIT);
+      for (const word of group) {
+        request = request.ilike('copilot_search_text', `%${word}%`);
+      }
+      const { data, error } = await request;
+      if (error) throw new Error(error.message);
+      return (data ?? []) as unknown as (PropertyRow & {
+        copilot_search_text: string | null;
+      })[];
+    })
+  );
+  const rows = [...new Map(found.flat().map((row) => [row.id, row])).values()];
   const scored = rows.map((row) => {
     const text = (row.copilot_search_text ?? '').toLowerCase();
     return { row, score: words.filter((word) => text.includes(word)).length };
   });
   const best = Math.max(0, ...scored.map((entry) => entry.score));
-  if (best < Math.max(2, words.length - 1)) return [];
+  if (best < words.length - 1 || best < 2) return [];
   return scored
     .filter((entry) => entry.score === best)
     .slice(0, SUBJECT_LIMIT)

@@ -249,7 +249,7 @@ describe('findCopilotPropertyInterest', () => {
   });
 
   it('[CPL-004] falls back to the listing that matches all but one spoken word', async () => {
-    const calls: Array<[string, unknown[]]> = [];
+    const groups: string[][] = [];
     const closestRow = {
       id: PROPERTY_ID,
       title: '1200 sqft plot in Duo South County Layout',
@@ -263,35 +263,28 @@ describe('findCopilotPropertyInterest', () => {
       title: 'Flat in Electronic City',
       property_code: 'PROP-9',
       owner: null,
-      copilot_search_text: 'prop-9 flat in electronic city',
+      copilot_search_text: 'prop-9 flat in electronic city south',
     };
+    const rows = [otherRow, closestRow];
     const from = vi.fn(() => {
-      let widened = false;
+      const words: string[] = [];
       const builder: Record<string, unknown> = {};
-      for (const name of [
-        'select',
-        'eq',
-        'is',
-        'in',
-        'ilike',
-        'order',
-        'limit',
-      ]) {
-        builder[name] = vi.fn((...args: unknown[]) => {
-          calls.push([name, args]);
-          return builder;
-        });
+      for (const name of ['select', 'eq', 'is', 'in', 'or', 'order', 'limit']) {
+        builder[name] = vi.fn(() => builder);
       }
-      builder.or = vi.fn((...args: unknown[]) => {
-        calls.push(['or', args]);
-        widened = true;
+      builder.ilike = vi.fn((_column: string, pattern: string) => {
+        words.push(pattern.replace(/%/g, ''));
         return builder;
       });
-      builder.then = (resolve: (value: unknown) => unknown) =>
-        Promise.resolve({
-          data: widened ? [otherRow, closestRow] : [],
+      builder.then = (resolve: (value: unknown) => unknown) => {
+        groups.push([...words]);
+        return Promise.resolve({
+          data: rows.filter((row) =>
+            words.every((word) => row.copilot_search_text.includes(word))
+          ),
           error: null,
         }).then(resolve);
+      };
       return builder;
     });
     const rpc = vi.fn().mockResolvedValue({ data: [interestRow], error: null });
@@ -300,18 +293,14 @@ describe('findCopilotPropertyInterest', () => {
     const result = await findCopilotPropertyInterest(
       { supabase: client, accountId: 'acct-1' },
       parsePropertyInterestQuestion(
-        'Which contacts are interested in DLF City South?',
+        'Which contacts are interested in Duo DLF City South?',
         [],
         NOW
       )!
     );
 
-    expect(calls).toContainEqual([
-      'or',
-      [
-        'copilot_search_text.ilike.%dlf%,copilot_search_text.ilike.%city%,copilot_search_text.ilike.%south%',
-      ],
-    ]);
+    expect(groups).toContainEqual(['duo', 'city', 'south']);
+    expect(groups).not.toContainEqual(['dlf']);
     expect(result.closest).toBe(true);
     expect(result.properties.map((property) => property.id)).toEqual([
       PROPERTY_ID,
@@ -320,5 +309,41 @@ describe('findCopilotPropertyInterest', () => {
       'copilot_property_interest_v3',
       expect.objectContaining({ p_property_ids: [PROPERTY_ID] })
     );
+  });
+
+  it('[CPL-004] finds no closest listing when two or more spoken words are missing', async () => {
+    const from = vi.fn(() => {
+      const builder: Record<string, unknown> = {};
+      for (const name of [
+        'select',
+        'eq',
+        'is',
+        'in',
+        'or',
+        'ilike',
+        'order',
+        'limit',
+      ]) {
+        builder[name] = vi.fn(() => builder);
+      }
+      builder.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: [], error: null }).then(resolve);
+      return builder;
+    });
+    const rpc = vi.fn();
+    const result = await findCopilotPropertyInterest(
+      {
+        supabase: { from, rpc } as unknown as SupabaseClient,
+        accountId: 'acct-1',
+      },
+      parsePropertyInterestQuestion(
+        'Which contacts are interested in Zara Gardens Phase?',
+        [],
+        NOW
+      )!
+    );
+    expect(result.properties).toEqual([]);
+    expect(result.closest).toBeUndefined();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

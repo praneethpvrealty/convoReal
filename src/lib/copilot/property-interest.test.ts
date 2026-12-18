@@ -666,6 +666,15 @@ describe('listing names and portal activity in plain words', () => {
     }
   );
 
+  it.each([
+    "Which leads visited Adithi's site this week?",
+    'Which contacts came for a site visit this week',
+    'Who visited the site PROP-0042',
+    'Buyers looking for a site in Whitefield',
+  ])('[CPL-004] does not read "%s" as portal activity', (message) => {
+    expect(parsePropertyInterestQuestion(message, [], NOW)?.portal).toBeFalsy();
+  });
+
   it('[CPL-004] keeps the window the member gave for portal activity', () => {
     expect(
       parsePropertyInterestQuestion('who visited my website today', [], NOW)
@@ -690,7 +699,7 @@ describe('listing names and portal activity in plain words', () => {
         propertyProbe: probe,
         signal: 'enquired',
         sinceLabel: 'this week',
-        loose: false,
+        loose: true,
       });
     }
   );

@@ -255,7 +255,7 @@ describe('Copilot property interest intent', () => {
       });
       const query = propertyInterest.mock.calls[0][0] as PropertyInterestQuery;
       expect(query.propertyProbe).toBe('DO City South');
-      expect(query.loose).toBe(false);
+      expect(query.loose).toBe(true);
     }
   );
 });
