@@ -9,6 +9,7 @@ import {
   OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
   buildOwnerDigestIntroConsentTemplatePayload,
   buildOwnerDigestIntroConsentParams,
+  buildOwnerDigestConsentGreeting,
   buildOwnerListingUpdateConsentTemplatePayload,
   OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
   OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
@@ -217,5 +218,24 @@ describe('buildOwnerListingUpdateConsentTemplatePayload', () => {
       OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
       OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
     ]);
+  });
+});
+
+describe('buildOwnerDigestConsentGreeting', () => {
+  it('[INB-064] carries whichever of agent and agency is known', () => {
+    expect(
+      buildOwnerDigestConsentGreeting('Tarun Meridian', {
+        agentName: 'Praneeth',
+        agencyName: 'Aryavarta Ventures',
+      })
+    ).toBe('Tarun, this is Praneeth from Aryavarta Ventures');
+    expect(
+      buildOwnerDigestConsentGreeting('Tarun', {
+        agencyName: 'Aryavarta Ventures',
+      })
+    ).toBe('Tarun, this is Aryavarta Ventures');
+    expect(buildOwnerDigestConsentGreeting(null, { agentName: ' ' })).toBe(
+      'there'
+    );
   });
 });
