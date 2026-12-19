@@ -1216,7 +1216,7 @@
         },
         {
           "id": "INB-064",
-          "rule": "The one-time owner update consent ask introduces the sender by name: the owner's assigned agent (else the WhatsApp number's owner) from the account's agency name, says the message comes from their business number, and names the listing before asking. Free-form, it introduces whichever of the two names is known and keeps the plain ask when neither is. As a template it uses owner_digest_intro_consent only when that template is approved, categorised Utility, in the same language as the plain consent template picked for the owner (or there is none) and both names are known; otherwise it sends the existing owner_digest_consent template, so a Marketing categorisation or a missing name never stops the ask.",
+          "rule": "The one-time owner update consent ask introduces the sender by name: the owner's assigned agent (else the WhatsApp number's owner) from the account's agency name, says the message comes from their business number, and names the listing before asking. Free-form, it introduces whichever of the two names is known and keeps the plain ask when neither is. As a template it uses the first of owner_listing_update_consent and owner_digest_intro_consent (both categorised Marketing by Meta on 19 December 2026, so neither is offered for submission) that is approved, categorised Utility, in the same language as the plain consent template picked for the owner (or there is none) and both names are known; otherwise it sends the existing owner_digest_consent template, so a Marketing categorisation or a missing name never stops the ask.",
           "tests": [
             {
               "file": "src/lib/owners/owner-digest.test.ts",

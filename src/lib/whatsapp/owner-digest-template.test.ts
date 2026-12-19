@@ -9,6 +9,9 @@ import {
   OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
   buildOwnerDigestIntroConsentTemplatePayload,
   buildOwnerDigestIntroConsentParams,
+  buildOwnerListingUpdateConsentTemplatePayload,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
+  OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
   CONSENT_YES_TEXT,
   CONSENT_NO_TEXT,
 } from './owner-digest-template';
@@ -187,5 +190,32 @@ describe('buildOwnerDigestIntroConsentParams', () => {
         agencyName: 'Arivartha Realty',
       })
     ).toBeNull();
+  });
+});
+
+describe('buildOwnerListingUpdateConsentTemplatePayload', () => {
+  it('[INB-064] is a valid Utility retry under a new name with the same four params', () => {
+    const payload = buildOwnerListingUpdateConsentTemplatePayload();
+    expect(() => validateTemplatePayload(payload)).not.toThrow();
+    expect(payload.name).toBe(OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME);
+    expect(payload.category).toBe('Utility');
+    expect(payload.body_text).toMatch(
+      /^Hi \{\{1\}\}, this is \{\{2\}\} from \{\{3\}\} about \{\{4\}\}\./
+    );
+    expect(payload.body_text).not.toMatch(
+      /save|business number|keep you informed/i
+    );
+    expect(new Set(payload.body_text.match(/\{\{\d+\}\}/g)).size).toBe(4);
+    expect(payload.sample_values?.body?.length).toBe(4);
+    expect(
+      (payload.buttons ?? []).map((b) => ('text' in b ? b.text : ''))
+    ).toEqual([CONSENT_YES_TEXT, CONSENT_NO_TEXT]);
+  });
+
+  it('[INB-064] is tried before the original introduction', () => {
+    expect(OWNER_INTRO_CONSENT_TEMPLATE_NAMES).toEqual([
+      OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+      OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+    ]);
   });
 });
