@@ -675,6 +675,22 @@ describe('chooseOwnerConsentTemplate', () => {
     ).toBe(plain);
   });
 
+  it('[INB-064] keeps the plain ask when it matches the owner language and the introduction does not', () => {
+    const telugu = { ...plain, language: 'te' } as MessageTemplate;
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplate: {
+          ...intro,
+          language: 'en_US',
+        } as MessageTemplate,
+        consentTemplate: telugu,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(telugu);
+  });
+
   it('[INB-064] has nothing to send without an approved template', () => {
     expect(
       chooseOwnerConsentTemplate({

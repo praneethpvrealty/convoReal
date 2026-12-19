@@ -556,7 +556,12 @@ export function chooseOwnerConsentTemplate(args: {
   sender: OwnerConsentSender;
 }): { template: MessageTemplate; params: string[] } | null {
   const intro = args.introConsentTemplate;
-  if (intro && isUtilityTemplate(intro)) {
+  const plain = args.consentTemplate;
+  if (
+    intro &&
+    isUtilityTemplate(intro) &&
+    (!plain || (intro.language ?? '') === (plain.language ?? ''))
+  ) {
     const params = buildOwnerDigestIntroConsentParams(
       args.ownerName,
       args.propertyTitles,
