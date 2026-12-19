@@ -1,3 +1,4 @@
+import type { MessageTemplate } from '@/types';
 import { describe, it, expect, vi } from 'vitest';
 import {
   isDigestDueToday,
@@ -6,6 +7,7 @@ import {
   buildOwnerDigestSummaryLine,
   buildOwnerDigestMessage,
   buildConsentRequestMessage,
+  chooseOwnerConsentTemplate,
   gatherOwnerDigests,
   parseOwnerDigestCommand,
   isBareOptOut,
@@ -253,6 +255,38 @@ describe('parseOwnerDigestCommand', () => {
 });
 
 describe('buildConsentRequestMessage', () => {
+  it('[INB-064] introduces the agent and agency by name before the ask', () => {
+    const msg = buildConsentRequestMessage(digest(), {
+      agentName: 'Praneeth',
+      agencyName: 'Arivartha Realty',
+    });
+    expect(msg).toMatch(
+      /^Hi Gopi, this is Praneeth from Arivartha Realty, and this is my business number\./
+    );
+    expect(msg).toContain(
+      "I'm getting in touch about your listings *Premium Commercial Property, Hoodi* and *Vacant Plot, JP Nagar*. Buyers have been showing interest in them"
+    );
+    expect(msg).toContain('STOP UPDATES');
+  });
+
+  it('introduces whichever of agent or agency is known', () => {
+    expect(
+      buildConsentRequestMessage(digest(), { agencyName: 'Arivartha Realty' })
+    ).toContain('this is Arivartha Realty, and this is my business number');
+    expect(
+      buildConsentRequestMessage(digest(), { agentName: 'Praneeth' })
+    ).toContain('this is Praneeth, and this is my business number');
+  });
+
+  it('keeps the plain ask when no sender is known', () => {
+    const msg = buildConsentRequestMessage(digest(), {
+      agentName: '  ',
+      agencyName: null,
+    });
+    expect(msg).not.toContain('business number');
+    expect(msg).toMatch(/^Hi Gopi, buyers have been showing interest/);
+  });
+
   it('greets by first name and asks for consent with the control hint', () => {
     const msg = buildConsentRequestMessage(digest());
     expect(msg).toContain('Hi Gopi');
@@ -581,5 +615,75 @@ describe('[CNV-007] per-recipient digest coverage', () => {
         period
       )
     ).rejects.toThrow('statement timeout');
+  });
+});
+
+describe('chooseOwnerConsentTemplate', () => {
+  const template = (name: string, category: string) =>
+    ({
+      id: name,
+      name,
+      category,
+      body_text: 'x',
+      status: 'APPROVED',
+    }) as unknown as MessageTemplate;
+  const intro = template('owner_digest_intro_consent', 'UTILITY');
+  const plain = template('owner_digest_consent', 'UTILITY');
+  const sender = { agentName: 'Praneeth', agencyName: 'Arivartha Realty' };
+
+  it('[INB-064] sends the introduction when it is Utility and both names are known', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplate: intro,
+        consentTemplate: plain,
+        ownerName: 'Tarun Meridian',
+        propertyTitles: ['3 BHK Flat for Sale in Prestige Meridian Park'],
+        sender,
+      })
+    ).toEqual({
+      template: intro,
+      params: [
+        'Tarun',
+        'Praneeth',
+        'Arivartha Realty',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    });
+  });
+
+  it('[INB-064] falls back to the plain ask when the introduction is Marketing', () => {
+    const pick = chooseOwnerConsentTemplate({
+      introConsentTemplate: template('owner_digest_intro_consent', 'MARKETING'),
+      consentTemplate: plain,
+      ownerName: 'Tarun',
+      propertyTitles: ['A'],
+      sender,
+    });
+    expect(pick?.template).toBe(plain);
+    expect(pick?.params).toEqual(['Tarun', 'your listing "A"']);
+  });
+
+  it('[INB-064] falls back to the plain ask when a name is missing', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplate: intro,
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender: { agencyName: 'Arivartha Realty' },
+      })?.template
+    ).toBe(plain);
+  });
+
+  it('[INB-064] has nothing to send without an approved template', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplate: null,
+        consentTemplate: null,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })
+    ).toBeNull();
   });
 });

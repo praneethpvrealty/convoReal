@@ -56,6 +56,7 @@ import { buildLocationRevealTemplatePayload } from '@/lib/whatsapp/location-reve
 import {
   buildOwnerDigestTemplatePayload,
   buildOwnerDigestConsentTemplatePayload,
+  buildOwnerDigestIntroConsentTemplatePayload,
 } from '@/lib/whatsapp/owner-digest-template';
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators';
 import type { MessageTemplate } from '@/types';
@@ -266,6 +267,7 @@ function StarterTemplates() {
     setSubmitting(true);
     const builtins = [
       buildPropertyAlertTemplatePayload(window.location.origin),
+      buildOwnerDigestIntroConsentTemplatePayload(),
       buildOwnerDigestConsentTemplatePayload(),
       buildOwnerDigestTemplatePayload(),
       buildLocationRevealTemplatePayload(window.location.origin),

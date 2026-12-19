@@ -77,6 +77,58 @@ export function buildOwnerDigestConsentTemplatePayload(): TemplatePayload {
   };
 }
 
+export const OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME =
+  'owner_digest_intro_consent';
+
+export function buildOwnerDigestIntroConsentTemplatePayload(): TemplatePayload {
+  return {
+    name: OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+    category: 'Utility',
+    language: 'en_US',
+    body_text: [
+      'Hi {{1}}, this is {{2}} from {{3}}, and this is my business number. Please save it so you can easily reach me.',
+      '',
+      "I'm getting in touch about {{4}}, where there has been fresh interest, and I'd like to keep you informed.",
+      '',
+      "Would you like a short WhatsApp status update whenever there's new activity on your property? It would cover new enquiries, shortlists and scheduled site visits.",
+      '',
+      'You can change your mind anytime by replying STOP UPDATES or START UPDATES.',
+    ].join('\n'),
+    buttons: [
+      { type: 'QUICK_REPLY', text: CONSENT_YES_TEXT },
+      { type: 'QUICK_REPLY', text: CONSENT_NO_TEXT },
+    ],
+    sample_values: {
+      body: [
+        'Tarun',
+        'Praneeth',
+        'Arivartha Realty',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    },
+  };
+}
+
+export interface OwnerConsentSender {
+  agentName?: string | null;
+  agencyName?: string | null;
+}
+
+export function buildOwnerDigestIntroConsentParams(
+  contactName: string | null | undefined,
+  propertyTitles: string[],
+  sender: OwnerConsentSender
+): [name: string, agent: string, agency: string, listings: string] | null {
+  const agent = sanitizeTemplateParam(sender.agentName?.trim() || '');
+  const agency = sanitizeTemplateParam(sender.agencyName?.trim() || '');
+  if (!agent || !agency) return null;
+  const [firstName, listings] = buildOwnerDigestConsentParams(
+    contactName,
+    propertyTitles
+  );
+  return [firstName, agent, agency, listings];
+}
+
 /**
  * "your listing" reads as spam when the owner has no idea which
  * property triggered the message ("Which land are you talking about?").
