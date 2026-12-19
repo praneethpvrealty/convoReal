@@ -17,6 +17,12 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 19 December 2026
+
+- **"Try saying" hints in Kannada, Telugu and Tamil.** The Helper's example
+  instructions and note now show in the member's language for Kannada, Telugu
+  and Tamil as well as Hindi, on web and in the app. (CPL-017)
+
 #### 18 December 2026
 
 - **Rental income filter in the buyer portal.** My Matches has a "Rental
