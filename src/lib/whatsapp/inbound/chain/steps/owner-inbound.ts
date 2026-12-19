@@ -56,7 +56,7 @@ export async function ownerInbound(
           accountId,
           contactRecord as unknown as OwnerConsentFields,
           ownedListings,
-          assignedAgentUserId
+          contactRecord.assigned_agent_id || configOwnerUserId
         );
         if (ownerAsk) {
           await sendWhatsAppMessageAndPersist({

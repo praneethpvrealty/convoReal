@@ -614,6 +614,7 @@ export async function resolveOwnerConsentSender(
           .from('profiles')
           .select('full_name')
           .eq('user_id', agentUserId)
+          .eq('account_id', accountId)
           .maybeSingle()
           .then(
             ({ data }) =>

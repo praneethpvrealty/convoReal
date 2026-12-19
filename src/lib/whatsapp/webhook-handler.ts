@@ -1308,6 +1308,7 @@ export interface ContactRow {
   phone: string;
   secondary_phones?: string[] | null;
   name: string;
+  assigned_agent_id?: string | null;
   classification?: string;
   last_inquired_property_id?: string | null;
   owner_digest_consent?: string | null;
