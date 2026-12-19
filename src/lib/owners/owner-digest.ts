@@ -16,6 +16,9 @@ import {
   CONSENT_NO_TEXT,
   buildOwnerDigestParams,
   buildOwnerDigestConsentParams,
+  buildOwnerDigestIntroConsentParams,
+  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+  type OwnerConsentSender,
 } from '@/lib/whatsapp/owner-digest-template';
 import type { MessageTemplate } from '@/types';
 import { CLOSED_LISTING_STATUS_FILTER } from '@/lib/inventory/listing-status';
@@ -508,10 +511,13 @@ interface AccountRunSummary {
 /** Freeform consent request (open 24h window). Pure — unit tested.
  *  Takes only the fields it reads, so the inbound ask can pass an
  *  owner's listings without gathering a full activity digest. */
-export function buildConsentRequestMessage(digest: {
-  name: string | null;
-  properties: { title: string; listing_type?: string | null }[];
-}): string {
+export function buildConsentRequestMessage(
+  digest: {
+    name: string | null;
+    properties: { title: string; listing_type?: string | null }[];
+  },
+  sender: OwnerConsentSender = {}
+): string {
   const firstName = digest.name?.trim().split(/\s+/)[0] || 'there';
   const words = ownerActivityWords(
     resolveOwnerActivityAudience(digest.properties.map((p) => p.listing_type))
@@ -523,13 +529,101 @@ export function buildConsentRequestMessage(digest: {
       : titles.length === 2
         ? `your listings *${titles[0]}* and *${titles[1]}*`
         : `your ${digest.properties.length} listings`;
+  const intro = buildConsentIntroLine(sender);
+  const opening = intro
+    ? [
+        `Hi ${firstName}, ${intro}`,
+        '',
+        `I'm getting in touch about ${listingPhrase}. ${capitalize(words.interestSubject)} have been showing interest in ${digest.properties.length === 1 ? 'it' : 'them'}, and I'd like to keep you informed.`,
+      ]
+    : [
+        `Hi ${firstName}, ${words.interestSubject} have been showing interest in ${listingPhrase}. 👀`,
+      ];
   return [
-    `Hi ${firstName}, ${words.interestSubject} have been showing interest in ${listingPhrase}. 👀`,
+    ...opening,
     '',
     `Would you like to receive a short WhatsApp status update (new enquiries, shortlists and scheduled site visits) whenever there is fresh ${words.activity} activity on your property?`,
     '',
     '_You can change your mind anytime by replying STOP UPDATES or START UPDATES._',
   ].join('\n');
+}
+
+export function chooseOwnerConsentTemplate(args: {
+  introConsentTemplate: MessageTemplate | null;
+  consentTemplate: MessageTemplate | null;
+  ownerName: string | null;
+  propertyTitles: string[];
+  sender: OwnerConsentSender;
+}): { template: MessageTemplate; params: string[] } | null {
+  const intro = args.introConsentTemplate;
+  const plain = args.consentTemplate;
+  if (
+    intro &&
+    isUtilityTemplate(intro) &&
+    (!plain || (intro.language ?? '') === (plain.language ?? ''))
+  ) {
+    const params = buildOwnerDigestIntroConsentParams(
+      args.ownerName,
+      args.propertyTitles,
+      args.sender
+    );
+    if (params) return { template: intro, params: [...params] };
+  }
+  if (!args.consentTemplate) return null;
+  return {
+    template: args.consentTemplate,
+    params: [
+      ...buildOwnerDigestConsentParams(args.ownerName, args.propertyTitles),
+    ],
+  };
+}
+
+export function isUtilityTemplate(template: { category?: string | null }) {
+  return (template.category ?? '').toUpperCase() === 'UTILITY';
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function buildConsentIntroLine(sender: OwnerConsentSender): string | null {
+  const agent = sender.agentName?.trim();
+  const agency = sender.agencyName?.trim();
+  if (!agent && !agency) return null;
+  const who = agent && agency ? `${agent} from ${agency}` : agent || agency;
+  return `this is ${who}, and this is my business number. Please save it so you can easily reach me.`;
+}
+
+export async function resolveOwnerConsentSender(
+  db: SupabaseClient,
+  accountId: string,
+  agentUserId: string | null
+): Promise<OwnerConsentSender> {
+  const [agencyName, agentName] = await Promise.all([
+    db
+      .from('accounts')
+      .select('name')
+      .eq('id', accountId)
+      .maybeSingle()
+      .then(
+        ({ data }) => (data?.name as string | undefined)?.trim() || null,
+        () => null
+      ),
+    agentUserId
+      ? db
+          .from('profiles')
+          .select('full_name')
+          .eq('user_id', agentUserId)
+          .eq('account_id', accountId)
+          .maybeSingle()
+          .then(
+            ({ data }) =>
+              (data?.full_name as string | undefined)?.trim() || null,
+            () => null
+          )
+      : Promise.resolve(null),
+  ]);
+  return { agencyName, agentName };
 }
 
 /** Interactive button ids for the freeform consent request. The reply
@@ -549,9 +643,19 @@ async function sendConsentRequest(
     digest: OwnerDigest;
     period: DigestPeriod;
     consentTemplate: MessageTemplate | null;
+    introConsentTemplate?: MessageTemplate | null;
+    sender?: OwnerConsentSender;
   }
 ): Promise<ConsentOutcome> {
   const { accountId, digest, period, consentTemplate } = args;
+  const sender = args.sender ?? {};
+  const pick = chooseOwnerConsentTemplate({
+    introConsentTemplate: args.introConsentTemplate ?? null,
+    consentTemplate,
+    ownerName: digest.name,
+    propertyTitles: digest.properties.map((p) => p.title),
+    sender,
+  });
 
   // The consent request claims the owner's day slot too — one message
   // per owner per day, whichever kind it is.
@@ -590,7 +694,7 @@ async function sendConsentRequest(
       kind: 'interactive',
       interactiveType: 'buttons',
       senderType: 'bot',
-      interactiveBody: buildConsentRequestMessage(digest),
+      interactiveBody: buildConsentRequestMessage(digest, sender),
       interactiveButtons: CONSENT_BUTTONS,
     });
     if (!res.success) {
@@ -604,7 +708,7 @@ async function sendConsentRequest(
     return 'sent';
   }
 
-  if (!consentTemplate) {
+  if (!pick) {
     await db
       .from('owner_digest_log')
       .update({ channel: 'skipped_no_template' })
@@ -612,24 +716,22 @@ async function sendConsentRequest(
     return 'no_template';
   }
 
-  const params = buildOwnerDigestConsentParams(
-    digest.name,
-    digest.properties.map((p) => p.title)
+  const consentTemplateRow = pick.template;
+  const bodyParams = truncateParametersToBudget(
+    consentTemplateRow.body_text,
+    pick.params
   );
-  const bodyParams = truncateParametersToBudget(consentTemplate.body_text, [
-    ...params,
-  ]);
   const res = await sendWhatsAppMessageAndPersist({
     accountId,
     contactId: digest.contactId,
     kind: 'template',
     senderType: 'bot',
-    templateName: consentTemplate.name,
-    templateLanguage: consentTemplate.language || 'en_US',
+    templateName: consentTemplateRow.name,
+    templateLanguage: consentTemplateRow.language || 'en_US',
     templateParams: bodyParams,
     messageParams: { body: bodyParams },
-    templateRow: consentTemplate,
-    text: resolveTemplateBodyText(consentTemplate.body_text, bodyParams),
+    templateRow: consentTemplateRow,
+    text: resolveTemplateBodyText(consentTemplateRow.body_text, bodyParams),
   });
   if (!res.success) {
     await db
@@ -882,7 +984,7 @@ export async function sendOwnerStatusDigests(options?: {
       const { data: ownerRows } = await db
         .from('contacts')
         .select(
-          'id, name, phone, preferred_language, owner_digest_consent, owner_digest_consent_requested_at'
+          'id, name, phone, preferred_language, owner_digest_consent, owner_digest_consent_requested_at, assigned_agent_id'
         )
         .eq('account_id', accountId)
         .eq('do_not_contact', false)
@@ -910,10 +1012,28 @@ export async function sendOwnerStatusDigests(options?: {
           .order('last_submitted_at', { ascending: false, nullsFirst: false });
         return (rows || []) as MessageTemplate[];
       };
-      const [digestVariants, consentVariants] = await Promise.all([
-        templateVariants(OWNER_DIGEST_TEMPLATE_NAME),
-        templateVariants(OWNER_DIGEST_CONSENT_TEMPLATE_NAME),
-      ]);
+      const [digestVariants, consentVariants, introConsentVariants] =
+        await Promise.all([
+          templateVariants(OWNER_DIGEST_TEMPLATE_NAME),
+          templateVariants(OWNER_DIGEST_CONSENT_TEMPLATE_NAME),
+          templateVariants(OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME),
+        ]);
+      const { data: waConfig } = await db
+        .from('whatsapp_config')
+        .select('user_id')
+        .eq('account_id', accountId)
+        .maybeSingle();
+      const fallbackAgentUserId = (waConfig?.user_id as string | null) ?? null;
+      const senders = new Map<string, Promise<OwnerConsentSender>>();
+      const senderFor = (agentUserId: string | null) => {
+        const key = agentUserId ?? '';
+        let sender = senders.get(key);
+        if (!sender) {
+          sender = resolveOwnerConsentSender(db, accountId, agentUserId);
+          senders.set(key, sender);
+        }
+        return sender;
+      };
       const accountLanguage = await accountDefaultLanguage(db, accountId);
       const forOwner = (
         variants: MessageTemplate[],
@@ -979,6 +1099,11 @@ export async function sendOwnerStatusDigests(options?: {
             digest,
             period,
             consentTemplate: consentPick.template,
+            introConsentTemplate: forOwner(introConsentVariants, owner)
+              .template,
+            sender: await senderFor(
+              (owner.assigned_agent_id as string | null) ?? fallbackAgentUserId
+            ),
           });
           if (outcome === 'sent') {
             summary.consentRequested++;

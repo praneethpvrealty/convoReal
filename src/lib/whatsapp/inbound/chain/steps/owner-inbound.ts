@@ -55,7 +55,8 @@ export async function ownerInbound(
           supabaseAdmin(),
           accountId,
           contactRecord as unknown as OwnerConsentFields,
-          ownedListings
+          ownedListings,
+          contactRecord.assigned_agent_id || configOwnerUserId
         );
         if (ownerAsk) {
           await sendWhatsAppMessageAndPersist({
