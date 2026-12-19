@@ -634,7 +634,7 @@ describe('chooseOwnerConsentTemplate', () => {
   it('[INB-064] sends the introduction when it is Utility and both names are known', () => {
     expect(
       chooseOwnerConsentTemplate({
-        introConsentTemplate: intro,
+        introConsentTemplates: [intro],
         consentTemplate: plain,
         ownerName: 'Tarun Meridian',
         propertyTitles: ['3 BHK Flat for Sale in Prestige Meridian Park'],
@@ -653,7 +653,9 @@ describe('chooseOwnerConsentTemplate', () => {
 
   it('[INB-064] falls back to the plain ask when the introduction is Marketing', () => {
     const pick = chooseOwnerConsentTemplate({
-      introConsentTemplate: template('owner_digest_intro_consent', 'MARKETING'),
+      introConsentTemplates: [
+        template('owner_digest_intro_consent', 'MARKETING'),
+      ],
       consentTemplate: plain,
       ownerName: 'Tarun',
       propertyTitles: ['A'],
@@ -666,7 +668,7 @@ describe('chooseOwnerConsentTemplate', () => {
   it('[INB-064] falls back to the plain ask when a name is missing', () => {
     expect(
       chooseOwnerConsentTemplate({
-        introConsentTemplate: intro,
+        introConsentTemplates: [intro],
         consentTemplate: plain,
         ownerName: 'Tarun',
         propertyTitles: ['A'],
@@ -679,10 +681,9 @@ describe('chooseOwnerConsentTemplate', () => {
     const telugu = { ...plain, language: 'te' } as MessageTemplate;
     expect(
       chooseOwnerConsentTemplate({
-        introConsentTemplate: {
-          ...intro,
-          language: 'en_US',
-        } as MessageTemplate,
+        introConsentTemplates: [
+          { ...intro, language: 'en_US' } as MessageTemplate,
+        ],
         consentTemplate: telugu,
         ownerName: 'Tarun',
         propertyTitles: ['A'],
@@ -691,10 +692,36 @@ describe('chooseOwnerConsentTemplate', () => {
     ).toBe(telugu);
   });
 
+  it('[INB-064] prefers the retried Utility introduction over a Marketing one', () => {
+    const retry = template('owner_listing_update_consent', 'UTILITY');
+    const marketing = template('owner_digest_intro_consent', 'Marketing');
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [retry, marketing],
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(retry);
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [
+          template('owner_listing_update_consent', 'MARKETING'),
+          marketing,
+        ],
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(plain);
+  });
+
   it('[INB-064] has nothing to send without an approved template', () => {
     expect(
       chooseOwnerConsentTemplate({
-        introConsentTemplate: null,
+        introConsentTemplates: [null],
         consentTemplate: null,
         ownerName: 'Tarun',
         propertyTitles: ['A'],

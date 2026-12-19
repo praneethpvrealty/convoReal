@@ -17,7 +17,7 @@ import {
   buildOwnerDigestParams,
   buildOwnerDigestConsentParams,
   buildOwnerDigestIntroConsentParams,
-  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
   type OwnerConsentSender,
 } from '@/lib/whatsapp/owner-digest-template';
 import type { MessageTemplate } from '@/types';
@@ -549,19 +549,20 @@ export function buildConsentRequestMessage(
 }
 
 export function chooseOwnerConsentTemplate(args: {
-  introConsentTemplate: MessageTemplate | null;
+  introConsentTemplates: (MessageTemplate | null)[];
   consentTemplate: MessageTemplate | null;
   ownerName: string | null;
   propertyTitles: string[];
   sender: OwnerConsentSender;
 }): { template: MessageTemplate; params: string[] } | null {
-  const intro = args.introConsentTemplate;
   const plain = args.consentTemplate;
-  if (
-    intro &&
-    isUtilityTemplate(intro) &&
-    (!plain || (intro.language ?? '') === (plain.language ?? ''))
-  ) {
+  const intro = args.introConsentTemplates.find(
+    (template): template is MessageTemplate =>
+      !!template &&
+      isUtilityTemplate(template) &&
+      (!plain || (template.language ?? '') === (plain.language ?? ''))
+  );
+  if (intro) {
     const params = buildOwnerDigestIntroConsentParams(
       args.ownerName,
       args.propertyTitles,
@@ -643,14 +644,14 @@ async function sendConsentRequest(
     digest: OwnerDigest;
     period: DigestPeriod;
     consentTemplate: MessageTemplate | null;
-    introConsentTemplate?: MessageTemplate | null;
+    introConsentTemplates?: (MessageTemplate | null)[];
     sender?: OwnerConsentSender;
   }
 ): Promise<ConsentOutcome> {
   const { accountId, digest, period, consentTemplate } = args;
   const sender = args.sender ?? {};
   const pick = chooseOwnerConsentTemplate({
-    introConsentTemplate: args.introConsentTemplate ?? null,
+    introConsentTemplates: args.introConsentTemplates ?? [],
     consentTemplate,
     ownerName: digest.name,
     propertyTitles: digest.properties.map((p) => p.title),
@@ -1016,7 +1017,7 @@ export async function sendOwnerStatusDigests(options?: {
         await Promise.all([
           templateVariants(OWNER_DIGEST_TEMPLATE_NAME),
           templateVariants(OWNER_DIGEST_CONSENT_TEMPLATE_NAME),
-          templateVariants(OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME),
+          Promise.all(OWNER_INTRO_CONSENT_TEMPLATE_NAMES.map(templateVariants)),
         ]);
       const { data: waConfig } = await db
         .from('whatsapp_config')
@@ -1099,8 +1100,9 @@ export async function sendOwnerStatusDigests(options?: {
             digest,
             period,
             consentTemplate: consentPick.template,
-            introConsentTemplate: forOwner(introConsentVariants, owner)
-              .template,
+            introConsentTemplates: introConsentVariants.map(
+              (variants) => forOwner(variants, owner).template
+            ),
             sender: await senderFor(
               (owner.assigned_agent_id as string | null) ?? fallbackAgentUserId
             ),

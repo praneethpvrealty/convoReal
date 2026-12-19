@@ -25,10 +25,10 @@ import { BellRing, Loader2 } from 'lucide-react';
 import {
   OWNER_DIGEST_TEMPLATE_NAME,
   OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
-  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+  OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
   buildOwnerDigestTemplatePayload,
   buildOwnerDigestConsentTemplatePayload,
-  buildOwnerDigestIntroConsentTemplatePayload,
+  buildOwnerListingUpdateConsentTemplatePayload,
 } from '@/lib/whatsapp/owner-digest-template';
 import type { TemplatePayload } from '@/lib/whatsapp/template-validators';
 
@@ -54,11 +54,11 @@ interface TemplateSlot {
 
 const TEMPLATE_SLOTS: TemplateSlot[] = [
   {
-    name: OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+    name: OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
     label: 'Consent request with introduction',
     description:
-      "Introduces the owner's agent and your agency by name, then asks whether they want updates. Used instead of the plain request once approved as Utility.",
-    buildPayload: buildOwnerDigestIntroConsentTemplatePayload,
+      "Names the owner's agent and your agency, then asks whether they want updates. Used instead of the plain request once approved as Utility.",
+    buildPayload: buildOwnerListingUpdateConsentTemplatePayload,
   },
   {
     name: OWNER_DIGEST_CONSENT_TEMPLATE_NAME,

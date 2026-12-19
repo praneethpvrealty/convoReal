@@ -26,8 +26,8 @@ import {
 } from '@/lib/learning/subject';
 import {
   OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
-  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
   OWNER_DIGEST_TEMPLATE_NAME,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
 } from '@/lib/whatsapp/owner-digest-template';
 import {
   asksForContactNumber,
@@ -158,7 +158,7 @@ export function speaksAsBuyer(
 export const OWNER_TEMPLATE_NAMES = [
   OWNER_DIGEST_TEMPLATE_NAME,
   OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
-  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+  ...OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
 ];
 
 /** When the conversation last carried an owner digest or consent ask. */

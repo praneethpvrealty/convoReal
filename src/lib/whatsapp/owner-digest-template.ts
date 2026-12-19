@@ -109,6 +109,41 @@ export function buildOwnerDigestIntroConsentTemplatePayload(): TemplatePayload {
   };
 }
 
+export const OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME =
+  'owner_listing_update_consent';
+
+export const OWNER_INTRO_CONSENT_TEMPLATE_NAMES = [
+  OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+];
+
+export function buildOwnerListingUpdateConsentTemplatePayload(): TemplatePayload {
+  return {
+    name: OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+    category: 'Utility',
+    language: 'en_US',
+    body_text: [
+      'Hi {{1}}, this is {{2}} from {{3}} about {{4}}.',
+      '',
+      'Would you like a WhatsApp status update whenever there is a new enquiry, shortlist or scheduled site visit on it?',
+      '',
+      'You can change your mind anytime by replying STOP UPDATES or START UPDATES.',
+    ].join('\n'),
+    buttons: [
+      { type: 'QUICK_REPLY', text: CONSENT_YES_TEXT },
+      { type: 'QUICK_REPLY', text: CONSENT_NO_TEXT },
+    ],
+    sample_values: {
+      body: [
+        'Tarun',
+        'Praneeth',
+        'Aryavarta Ventures',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    },
+  };
+}
+
 export interface OwnerConsentSender {
   agentName?: string | null;
   agencyName?: string | null;
