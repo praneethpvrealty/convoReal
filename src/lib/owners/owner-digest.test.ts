@@ -1,3 +1,4 @@
+import { buildOwnerDigestConsentTemplatePayload } from '@/lib/whatsapp/owner-digest-template';
 import type { MessageTemplate } from '@/types';
 import { describe, it, expect, vi } from 'vitest';
 import {
@@ -716,6 +717,55 @@ describe('chooseOwnerConsentTemplate', () => {
         sender,
       })?.template
     ).toBe(plain);
+  });
+
+  it('[INB-064] introduces the sender inside the approved Utility template when no introduction template is Utility', () => {
+    const approved = {
+      ...plain,
+      language: 'en_US',
+      body_text: buildOwnerDigestConsentTemplatePayload().body_text,
+    } as MessageTemplate;
+    const pick = chooseOwnerConsentTemplate({
+      introConsentTemplates: [
+        template('owner_listing_update_consent', 'Marketing'),
+        template('owner_digest_intro_consent', 'Marketing'),
+      ],
+      consentTemplate: approved,
+      ownerName: 'Tarun Meridian',
+      propertyTitles: ['3 BHK Flat for Sale in Prestige Meridian Park'],
+      sender: { agentName: 'Praneeth', agencyName: 'Aryavarta Ventures' },
+    });
+    expect(pick?.template).toBe(approved);
+    expect(pick?.params).toEqual([
+      'Tarun, this is Praneeth from Aryavarta Ventures',
+      'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+    ]);
+    expect(
+      approved.body_text
+        .replace('{{1}}', pick!.params[0])
+        .replace('{{2}}', pick!.params[1])
+        .split('\n')[0]
+    ).toBe(
+      'Hi Tarun, this is Praneeth from Aryavarta Ventures, there has been interest in your listing "3 BHK Flat for Sale in Prestige Meridian Park".'
+    );
+  });
+
+  it('[INB-064] keeps the plain name in a translated or reworded consent template', () => {
+    const body = buildOwnerDigestConsentTemplatePayload().body_text;
+    for (const other of [
+      { ...plain, language: 'te', body_text: body },
+      { ...plain, language: 'en_US', body_text: 'Hello {{1}}, about {{2}}.' },
+    ] as MessageTemplate[]) {
+      expect(
+        chooseOwnerConsentTemplate({
+          introConsentTemplates: [],
+          consentTemplate: other,
+          ownerName: 'Tarun',
+          propertyTitles: ['A'],
+          sender,
+        })?.params[0]
+      ).toBe('Tarun');
+    }
   });
 
   it('[INB-064] has nothing to send without an approved template', () => {

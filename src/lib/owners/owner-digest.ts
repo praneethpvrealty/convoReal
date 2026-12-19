@@ -17,6 +17,8 @@ import {
   buildOwnerDigestParams,
   buildOwnerDigestConsentParams,
   buildOwnerDigestIntroConsentParams,
+  buildOwnerDigestConsentGreeting,
+  canCarryConsentIntro,
   OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
   type OwnerConsentSender,
 } from '@/lib/whatsapp/owner-digest-template';
@@ -570,11 +572,18 @@ export function chooseOwnerConsentTemplate(args: {
     );
     if (params) return { template: intro, params: [...params] };
   }
-  if (!args.consentTemplate) return null;
+  if (!plain) return null;
+  const [greeting, listings] = buildOwnerDigestConsentParams(
+    args.ownerName,
+    args.propertyTitles
+  );
   return {
-    template: args.consentTemplate,
+    template: plain,
     params: [
-      ...buildOwnerDigestConsentParams(args.ownerName, args.propertyTitles),
+      canCarryConsentIntro(plain)
+        ? buildOwnerDigestConsentGreeting(args.ownerName, args.sender)
+        : greeting,
+      listings,
     ],
   };
 }

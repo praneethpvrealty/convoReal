@@ -191,6 +191,29 @@ export function buildOwnerDigestConsentParams(
   ];
 }
 
+export function canCarryConsentIntro(template: {
+  language?: string | null;
+  body_text?: string | null;
+}): boolean {
+  return (
+    /^en(_|$)/i.test(template.language ?? '') &&
+    /^Hi \{\{1\}\},/.test((template.body_text ?? '').trim())
+  );
+}
+
+export function buildOwnerDigestConsentGreeting(
+  contactName: string | null | undefined,
+  sender: OwnerConsentSender
+): string {
+  const firstName = contactName?.trim().split(/\s+/)[0] || 'there';
+  const agent = sender.agentName?.trim();
+  const agency = sender.agencyName?.trim();
+  const who = agent && agency ? `${agent} from ${agency}` : agent || agency;
+  return sanitizeTemplateParam(
+    who ? `${firstName}, this is ${who}` : firstName
+  );
+}
+
 /**
  * Body params {{1}}..{{3}}: first name, listings phrase (with period),
  * compact activity summary. Every param is guaranteed non-empty (Meta
