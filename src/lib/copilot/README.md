@@ -246,10 +246,10 @@ named, or a name followed by a phone number.
 
 Before the first message the Helper shows three example commands for the
 current screen (CPL-017): `commandHints(pathname, language)` in
+`command-hints.ts`, shared with the mobile sheet through `@shared`. They are in
 Hindi, Kannada, Telugu or Tamil for a member using that language and English
-otherwise, and they are not tappable, since
-Hindi for a Hindi member and English otherwise, and they are not tappable, since
-a tap would spend a command on made-up names. A test runs every English example
+otherwise, and they are not tappable, since a tap would spend a command on
+made-up names. A test runs every English example
 through `recognizeCommand()`. The `helper.commands` knowledge chunk answers
 "what can you do", and the Help Centre guide `helper-voice-commands` is the
 printable version.
