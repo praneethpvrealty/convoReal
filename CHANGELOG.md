@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 21 December 2026
 
+- **The Helper lists a project's buyers.** "List me out all the buyers of the
+  project Meridian Park. Thank you." now answers with the contacts who
+  enquired about, viewed, shortlisted or visited the project's listings,
+  instead of a general tip. The closing "thank you" and the word "project" are
+  no longer read as part of the name, a project's listings are read together
+  (up to twelve), and asking for all of them returns the ten latest contacts.
+  (CPL-004)
 - **Clearer AI key alerts.** The alert now says in plain words why a key
   stopped (for example, its prepaid credits are used up) instead of Google's
   cut-off error text, and says the next key is being tried only when there is

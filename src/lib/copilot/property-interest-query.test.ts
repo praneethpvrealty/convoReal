@@ -127,7 +127,7 @@ describe('findCopilotPropertyInterest', () => {
       p_contact_ids: [],
       p_since: null,
       p_signal: 'any',
-      p_limit: 6,
+      p_limit: 10,
     });
     expect(result.properties).toEqual([
       {
@@ -345,5 +345,43 @@ describe('findCopilotPropertyInterest', () => {
     expect(result.properties).toEqual([]);
     expect(result.closest).toBeUndefined();
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-004] reads a whole project and returns the longer list when asked for everyone', async () => {
+    const query = parsePropertyInterestQuestion(
+      'List me out all the buyers of the project Meridian Park. Thank you.',
+      [],
+      NOW
+    )!;
+    const { client, rpc, stubs } = clientWith(
+      {
+        properties: [
+          {
+            id: PROPERTY_ID,
+            title: '3 BHK Flat in Meridian Park',
+            property_code: 'PROP-2987',
+            owner: null,
+          },
+        ],
+        conversations: [],
+      },
+      [interestRow]
+    );
+
+    await findCopilotPropertyInterest(
+      { supabase: client, accountId: 'acct-1' },
+      query
+    );
+
+    const calls = stubs.get('properties')?.calls ?? [];
+    expect(calls.filter(([name]) => name === 'ilike')).toEqual([
+      ['ilike', ['copilot_search_text', '%meridian%']],
+      ['ilike', ['copilot_search_text', '%park%']],
+    ]);
+    expect(calls).toContainEqual(['limit', [12]]);
+    expect(rpc).toHaveBeenCalledWith(
+      'copilot_property_interest_v3',
+      expect.objectContaining({ p_limit: 10 })
+    );
   });
 });

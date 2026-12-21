@@ -12,6 +12,7 @@ import type { CopilotNavigationLink } from './engine';
 import { getMajorAreas } from '@/lib/data/bengaluru-localities';
 
 export const PROPERTY_INTEREST_LIMIT = 6;
+export const PROPERTY_INTEREST_FULL_LIMIT = 10;
 
 export type InterestSignal =
   | 'any'
@@ -39,6 +40,8 @@ export interface PropertyInterestQuery {
   loose?: boolean;
   /** Activity on the public showcase, not one listing. */
   portal?: boolean;
+  /** The member asked for everyone, so the longer list is returned. */
+  full?: boolean;
 }
 
 export interface InterestProperty {
@@ -218,6 +221,21 @@ const RETRY_NAME =
   /^(?:(?:no|nope|wrong)[,.!]?\s+)?(?:(?:it(?:['’]s|\s+is)\s+)?not\s+[^,.!?]{1,60}?[,.!]?\s+)?(?:i\s+(?:asked|meant|said|wanted)(?:\s+(?:for|about))?|i\s+mean|(?:(?:can|could)\s+you\s+)?(?:please\s+)?(?:try|search|check|look)\s+(?:again|once\s+more)(?:\s+(?:for|with|on))?|(?:what|how)\s+about|same\s+for|now\s+for|and\s+for)\s+(.{2,80}?)\s*[?.!]*$/iu;
 const LEADING_DETERMINER =
   /^(?:the|this|that|these|those|our|my|a|an|all|any)$/i;
+const LEADING_GENERIC_NOUN = /^(?:projects?|propert(?:y|ies)|listings?)$/i;
+const COURTESY_TAIL =
+  /[\s.,!]*\b(?:thank\s*(?:you|u)|thanks|thx|please|pls|plz|kindly)\b(?:\s+(?:so|very)\s+much|\s+a\s+lot)?[\s.!]*$/iu;
+const FULL_LIST =
+  /\b(?:all|every|everyone|everybody|(?:full|complete|entire|whole)\s+list)\b/i;
+
+function withoutCourtesy(text: string): string {
+  let rest = text;
+  while (COURTESY_TAIL.test(rest)) rest = rest.replace(COURTESY_TAIL, '');
+  return rest;
+}
+
+function readFull(text: string): { full?: boolean } {
+  return FULL_LIST.test(text) ? { full: true } : {};
+}
 
 function joinSpelledLetters(text: string): string {
   return text.replace(/\b(?:\p{L}\s+){1,}\p{L}\b/gu, (run) =>
@@ -233,12 +251,13 @@ function withoutWindow(text: string): string {
 }
 
 function cleanProbe(raw: string): string | null {
-  const unwindowed = withoutWindow(raw);
+  const unwindowed = withoutWindow(withoutCourtesy(raw));
   const words = joinSpelledLetters(unwindowed)
     .replace(/[.\s]+$/u, '')
     .split(/\s+/)
     .filter(Boolean);
   while (words.length && LEADING_DETERMINER.test(words[0])) words.shift();
+  while (words.length > 1 && LEADING_GENERIC_NOUN.test(words[0])) words.shift();
   while (words.length && PROBE_TAIL.test(words[words.length - 1])) {
     words.pop();
   }
@@ -430,6 +449,7 @@ export function parsePropertyInterestQuestion(
     signal: readSignal(text),
     ...readInterestWindow(text, now),
     across: false,
+    ...readFull(text),
   };
 
   const contactSubject = readContactSubject(plain);
@@ -619,6 +639,7 @@ function looseQuery(text: string, now: Date): PropertyInterestQuery | null {
     ...readInterestWindow(text, now),
     across: false,
     loose: true,
+    ...readFull(text),
   };
 }
 
@@ -744,6 +765,9 @@ function describeTarget(
   if (properties.length === 1) {
     const owner = properties[0].ownerName?.trim();
     return `${propertyLabel(properties[0])}${owner ? ` (${owner}'s listing)` : ''}`;
+  }
+  if (query.propertyProbe) {
+    return `the ${properties.length} listings matching "${query.propertyProbe}"`;
   }
   const owner = query.ownerName ?? properties[0]?.ownerName?.trim();
   return owner

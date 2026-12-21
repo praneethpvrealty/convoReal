@@ -84,6 +84,10 @@ cache. The contact and thread links are how staff act on the answer
 without leaving the Helper's context: tap the name for the card, Message
 to reply on WhatsApp. A question that names no
 listing ("who viewed my property") asks for one rather than guessing.
+A name that matches several listings — a project such as "all the buyers of
+the project Meridian Park. Thank you." — reads up to twelve of them, ignores
+the courtesy closing and the leading "project", and returns the ten latest
+contacts when the member asked for all of them (six otherwise).
 
 ## Confirmed actions
 

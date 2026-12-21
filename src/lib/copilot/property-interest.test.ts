@@ -770,6 +770,48 @@ describe('listing names and portal activity in plain words', () => {
     ).toBeNull();
   });
 
+  it.each([
+    'List me out all the buyers of the project Meridian Park. Thank you.',
+    'Show all buyers of Meridian Park. Thanks',
+    'list every lead for the Meridian Park project please',
+    'All buyers for the property Meridian Park, thank you so much!',
+  ])(
+    '[CPL-004] reads the project named in "%s" and asks for the full list',
+    (message) => {
+      expect(parsePropertyInterestQuestion(message, [], NOW)).toMatchObject({
+        direction: 'contacts',
+        propertyProbe: 'Meridian Park',
+        loose: true,
+        full: true,
+      });
+    }
+  );
+
+  it('[CPL-004] keeps the short list when the member did not ask for everyone', () => {
+    expect(
+      parsePropertyInterestQuestion('Buyers for Meridian Park', [], NOW)?.full
+    ).toBeUndefined();
+  });
+
+  it('[CPL-004] names the project, not the first owner, when a name matches several listings', () => {
+    const query = parsePropertyInterestQuestion(
+      'List all the buyers of the project Meridian Park',
+      [],
+      NOW
+    )!;
+    const { reply } = buildPropertyInterestAnswer(query, {
+      properties: [
+        { id: 'p1', title: 'Flat A', code: 'PROP-1', ownerName: 'Ramesh' },
+        { id: 'p2', title: 'Flat B', code: 'PROP-2', ownerName: 'Suresh' },
+      ],
+      contacts: [],
+      matches: [],
+      total: 0,
+    });
+    expect(reply).toContain('the 2 listings matching "Meridian Park"');
+    expect(reply).not.toContain('Ramesh');
+  });
+
   it('[CPL-004] says when it used the closest listing', () => {
     const { reply } = buildPropertyInterestAnswer(
       query({ ownerName: null, propertyProbe: 'DLF City South' }),
