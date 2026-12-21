@@ -1,0 +1,277 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  liveEntity,
+  type LiveEntity,
+  type LiveFilter,
+  type LiveRow,
+} from './catalog';
+
+export const LIVE_RECORD_LIMIT = 25;
+const TEXT_MATCH_LIMIT = 100;
+const MAX_TERMS = 6;
+
+export interface LiveRecordQuery {
+  entity: string;
+  text?: string;
+  filters?: Record<string, unknown>;
+  sort?: string;
+  ascending?: boolean;
+  limit?: number;
+}
+
+export interface LiveRecord {
+  id: string;
+  title: string;
+  subtitle: string;
+  navigateTo: string;
+  matched: string[];
+}
+
+export interface LiveRecordResult {
+  entity: LiveEntity;
+  records: LiveRecord[];
+  total: number;
+  /** Filters the model named that this kind of record does not have. */
+  ignored: string[];
+  /** More records matched the words than were filtered or sorted. */
+  partial: boolean;
+}
+
+interface RecordContext {
+  supabase: SupabaseClient;
+  accountId: string;
+}
+
+const STOP_WORDS =
+  /^(?:the|a|an|of|in|at|on|for|to|and|or|with|from|by|all|any|my|our|is|are)$/i;
+
+export function liveSearchTerms(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  const words = value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s.-]+/gu, ' ')
+    .split(/\s+/)
+    .map((word) => word.replace(/^[.-]+|[.-]+$/g, ''))
+    .filter((word) => word.length >= 2 && !STOP_WORDS.test(word));
+  return [...new Set(words)].slice(0, MAX_TERMS);
+}
+
+function likeValue(value: string): string {
+  return value
+    .replace(/[%_\\,()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function toDateBound(
+  value: unknown,
+  endOfDay: boolean,
+  calendarDay = false
+): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const raw = value.trim();
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  if (calendarDay) {
+    if (dateOnly) return raw;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime())
+      ? null
+      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+          parsed
+        );
+  }
+  const date = new Date(
+    dateOnly ? `${raw}T${endOfDay ? '23:59:59' : '00:00:00'}+05:30` : raw
+  );
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function toNumber(value: unknown): number | null {
+  const parsed = typeof value === 'string' ? Number(value) : value;
+  return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : null;
+}
+
+type Query = {
+  eq: (column: string, value: unknown) => Query;
+  is: (column: string, value: null) => Query;
+  or: (filter: string) => Query;
+  ilike: (column: string, pattern: string) => Query;
+  gte: (column: string, value: unknown) => Query;
+  lte: (column: string, value: unknown) => Query;
+  in: (column: string, values: string[]) => Query;
+};
+
+function applyFilter<Q extends Query>(
+  query: Q,
+  filter: LiveFilter,
+  value: unknown
+): { query: Q; applied: boolean } {
+  const range =
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as {
+          min?: unknown;
+          max?: unknown;
+          from?: unknown;
+          to?: unknown;
+        })
+      : null;
+  if (filter.kind === 'boolean') {
+    const flag =
+      value === true || value === 'true'
+        ? true
+        : value === false || value === 'false'
+          ? false
+          : null;
+    if (flag == null) return { query, applied: false };
+    return { query: query.eq(filter.column, flag) as Q, applied: true };
+  }
+  if (filter.kind === 'text') {
+    if (typeof value !== 'string' || !likeValue(value)) {
+      return { query, applied: false };
+    }
+    return {
+      query: query.ilike(filter.column, `%${likeValue(value)}%`) as Q,
+      applied: true,
+    };
+  }
+  if (filter.kind === 'number') {
+    const exact = toNumber(value);
+    if (exact != null) {
+      return { query: query.eq(filter.column, exact) as Q, applied: true };
+    }
+    const min = toNumber(range?.min);
+    const max = toNumber(range?.max);
+    let next = query;
+    if (min != null) next = next.gte(filter.column, min) as Q;
+    if (max != null) next = next.lte(filter.column, max) as Q;
+    return { query: next, applied: min != null || max != null };
+  }
+  const from = toDateBound(
+    range?.from ?? range?.min ?? value,
+    false,
+    filter.dateOnly
+  );
+  const to = toDateBound(
+    range?.to ?? range?.max ?? value,
+    true,
+    filter.dateOnly
+  );
+  let next = query;
+  if (from) next = next.gte(filter.column, from) as Q;
+  if (to) next = next.lte(filter.column, to) as Q;
+  return { query: next, applied: !!from || !!to };
+}
+
+function toRecord(
+  entity: LiveEntity,
+  row: LiveRow,
+  matched: string[]
+): LiveRecord {
+  return {
+    id: String(row.id),
+    title: entity.title(row),
+    subtitle: entity
+      .facts(row)
+      .filter((fact): fact is string => !!fact)
+      .join(' · '),
+    navigateTo: entity.href(row),
+    matched,
+  };
+}
+
+export async function findLiveRecords(
+  ctx: RecordContext,
+  input: LiveRecordQuery
+): Promise<LiveRecordResult | { error: string }> {
+  const entity = liveEntity(input.entity);
+  if (!entity) return { error: `There is no record kind "${input.entity}".` };
+
+  const limit = Math.min(
+    Math.max(Math.trunc(toNumber(input.limit) ?? LIVE_RECORD_LIMIT), 1),
+    LIVE_RECORD_LIMIT
+  );
+  const terms = liveSearchTerms(input.text);
+  const filterEntries = Object.entries(input.filters ?? {}).filter(
+    ([, value]) => value != null && value !== ''
+  );
+
+  const matchedById = new Map<string, string[]>();
+  let textTotal: number | null = null;
+  if (terms.length) {
+    const { data, error } = await ctx.supabase.rpc('copilot_live_text_search', {
+      p_account_id: ctx.accountId,
+      p_entity: entity.key,
+      p_terms: terms,
+      p_limit: TEXT_MATCH_LIMIT,
+    });
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as Array<{
+      id: string;
+      matched: string[] | null;
+      total: number | string | null;
+    }>;
+    for (const row of rows) matchedById.set(row.id, row.matched ?? []);
+    textTotal = Number(rows[0]?.total ?? 0);
+    if (!rows.length) {
+      return { entity, records: [], total: 0, ignored: [], partial: false };
+    }
+  }
+
+  let query = ctx.supabase
+    .from(entity.table)
+    .select(entity.select, { count: 'exact' })
+    .eq('account_id', ctx.accountId);
+  for (const rule of entity.scope ?? []) {
+    if ('is' in rule) query = query.is(rule.column, null);
+    else if ('notTrue' in rule) {
+      query = query.or(`${rule.column}.is.null,${rule.column}.eq.false`);
+    } else query = query.eq(rule.column, rule.eq);
+  }
+  if (matchedById.size) query = query.in('id', [...matchedById.keys()]);
+
+  const ignored: string[] = [];
+  let filtered = false;
+  for (const [name, value] of filterEntries) {
+    const filter = entity.filters[name];
+    if (!filter) {
+      ignored.push(name);
+      continue;
+    }
+    const next = applyFilter(query as unknown as Query, filter, value);
+    query = next.query as unknown as typeof query;
+    if (next.applied) filtered = true;
+    else ignored.push(name);
+  }
+
+  const sortColumn =
+    typeof input.sort === 'string' ? entity.sorts[input.sort] : undefined;
+  const ascending =
+    typeof input.ascending === 'boolean'
+      ? input.ascending
+      : sortColumn
+        ? input.sort === 'soonest' ||
+          input.sort === 'due' ||
+          input.sort === 'name'
+        : entity.defaultSort.ascending;
+  const { data, error, count } = await query
+    .order(sortColumn ?? entity.defaultSort.column, {
+      ascending,
+      nullsFirst: false,
+    })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+
+  const rows = (data ?? []) as unknown as LiveRow[];
+  const records = rows.map((row) =>
+    toRecord(entity, row, matchedById.get(String(row.id)) ?? [])
+  );
+  const capped = textTotal != null && textTotal > TEXT_MATCH_LIMIT;
+  const scopedOut =
+    capped && !filtered ? Math.max(matchedById.size - (count ?? 0), 0) : 0;
+  const total =
+    capped && !filtered
+      ? Math.max((textTotal ?? 0) - scopedOut, records.length)
+      : (count ?? records.length);
+  const partial = capped && (filtered || !!sortColumn || scopedOut > 0);
+  return { entity, records, total, ignored, partial };
+}

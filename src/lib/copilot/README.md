@@ -89,6 +89,40 @@ the project Meridian Park. Thank you." — reads up to twelve of them, ignores
 the courtesy closing and the leading "project", and returns the ten latest
 contacts when the member asked for all of them (six otherwise).
 
+## Helper Live (talk to it, watch it work)
+
+`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps **Live**
+in the Helper, then speaks or types a task ("list the buyers of Meridian
+Park", "deals above 2 crore", "what visits do I have this week"). The Helper
+shows the task with a Stop button, opens the screens it reads, and ends with a
+result card of tappable records and honest caveats (CPL-020 to CPL-022).
+
+- **Turn-based over HTTP, not a streaming voice provider.** One utterance is
+  one request; the route streams newline-delimited `LiveEvent`s
+  (`protocol.ts`): `task`, `status`, `navigate`, `result`, `answer`, `error`,
+  `done`. It uses the existing Gemini key and transcription route, so there is
+  no new provider, token broker or CSP host.
+- **Feature-agnostic by catalogue.** `catalog.ts` describes each record kind
+  once (table, safe columns, filters, sorts, page, how to title a row).
+  `records.ts` reads any of them; text search goes through the
+  `copilot_live_text_search` SQL function (SECURITY INVOKER, so RLS decides),
+  which also searches tags, notes, areas and requirement profiles. A new
+  feature joins Live by adding one catalogue entry and one branch in that
+  function.
+- **The model never writes names.** `agent.ts` runs at most three rounds of
+  tool calls (`find_records`, `who_engaged`) and a final step that points at
+  rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
+- **Reads only.** Instructions and how-to questions go to `answerQuestion`
+  and come back as an `answer` event, which the client hands to the normal
+  Helper so confirm cards, tours and the command meter behave as before.
+- **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
+  `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
+  reader) and `voice-activity.ts` (pause detection). Mobile has no
+  text-to-speech module, so it shows the result without reading it aloud.
+- **Limits.** `RATE_LIMITS.copilotLive` (8 a minute per member) and
+  `copilotLiveDaily` (120 a day per account). Kill switch:
+  `NEXT_PUBLIC_COPILOT_LIVE_ENABLED=false`.
+
 ## Confirmed actions
 
 Staff with agent-or-higher access can ask to mark one selected `&` calendar

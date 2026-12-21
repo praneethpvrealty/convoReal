@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 21 December 2026
 
+- **Helper Live: say what you need and watch the Helper do it.** Tap **Live**
+  in the Helper, then speak or type a task, such as "list the buyers of
+  Meridian Park", "show deals above 2 crore" or "which hot buyers want a villa
+  in Whitefield". The Helper names the task, opens the screens it reads
+  (Contacts with the search filled in, Pipelines, Calendar and so on) and
+  finishes with a card of the matching records to tap, the full count, and a
+  plain note when a match is weak. It works across contacts, listings, deals,
+  calendar, to-dos, chats, broadcasts, liaisons and automations, on web and in
+  the mobile app. A request to change something still opens the usual confirm
+  card. **Migration required:** `20261221151017_copilot_live_text_search.sql`
+  (a new function; nothing existing changes).
 - **The Helper lists a project's buyers.** "List me out all the buyers of the
   project Meridian Park. Thank you." now answers with the contacts who
   enquired about, viewed, shortlisted or visited the project's listings,

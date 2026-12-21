@@ -21,9 +21,10 @@ import { useRouter } from 'next/navigation';
 import { Sparkles, X } from 'lucide-react';
 import { useCopilot } from './copilot-context';
 import { CopilotPanel } from './copilot-panel';
+import { CopilotLive } from './copilot-live';
 import { useCopilotNudges } from '@/hooks/useCopilotNudges';
 import { useT } from '@/hooks/useLocale';
-import { COPILOT_ENABLED } from '@/lib/copilot/config';
+import { COPILOT_ENABLED, COPILOT_LIVE_ENABLED } from '@/lib/copilot/config';
 import { readStored, writeStored } from '@/lib/safe-storage';
 import {
   LAUNCHER_EDGE_PX,
@@ -90,8 +91,15 @@ function sideStyle(
 }
 
 export function CopilotWidget() {
-  const { panelOpen, openPanel, tourStatus, startTour, activeTour, stepIndex } =
-    useCopilot();
+  const {
+    panelOpen,
+    openPanel,
+    tourStatus,
+    startTour,
+    activeTour,
+    stepIndex,
+    liveActive,
+  } = useCopilot();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const router = useRouter();
   const t = useT();
@@ -226,7 +234,7 @@ export function CopilotWidget() {
       )}
 
       {/* Floating helper button */}
-      {!panelOpen && (
+      {!panelOpen && !liveActive && (
         <button
           type="button"
           onClick={onLauncherClick}
@@ -256,6 +264,7 @@ export function CopilotWidget() {
       )}
 
       <CopilotPanel />
+      {COPILOT_LIVE_ENABLED && liveActive && <CopilotLive />}
     </>
   );
 }

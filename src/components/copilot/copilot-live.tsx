@@ -1,0 +1,680 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  AudioLines,
+  ChevronRight,
+  Keyboard,
+  Loader2,
+  MousePointer2,
+  Send,
+  Square,
+  TriangleAlert,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { microphoneErrorMessage } from '@/components/calendar/mic-error';
+import { useCopilot } from './copilot-context';
+import { streamLiveTurn } from '@/lib/copilot/live/client';
+import {
+  liveResultToText,
+  LIVE_MAX_MESSAGE_CHARS,
+  type LiveEvent,
+  type LiveResult,
+} from '@/lib/copilot/live/protocol';
+import {
+  audioLevel,
+  createVoiceActivity,
+} from '@/lib/copilot/live/voice-activity';
+import type { CopilotVoiceTranscript } from '@/lib/copilot/voice-quality';
+import type { AnswerResult } from '@/lib/copilot/engine';
+
+type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
+
+const MUTE_KEY = 'convoreal:helper-live-muted';
+const IDLE_SEGMENT_MS = 6000;
+const TICK_MS = 50;
+const POINTER_TRAVEL_MS = 650;
+const POINTER_PRESS_MS = 350;
+const PAGE_SETTLE_MS = 700;
+
+const wait = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+function readMuted(): boolean {
+  try {
+    return window.localStorage.getItem(MUTE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function navTarget(navigateTo: string): HTMLElement | null {
+  const segment = navigateTo.split('?')[0].split('/')[1];
+  if (!segment) return null;
+  const el = document.querySelector<HTMLElement>(
+    `[data-tour="nav-${segment}"]`
+  );
+  if (!el) return null;
+  const box = el.getBoundingClientRect();
+  return box.width > 0 && box.height > 0 ? el : null;
+}
+
+export function CopilotLive() {
+  const { stopLive, handAnswer } = useCopilot();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [task, setTask] = useState<string | null>(null);
+  const [caption, setCaption] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<LiveResult | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [micReady, setMicReady] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [pointer, setPointer] = useState<{
+    x: number;
+    y: number;
+    pressed: boolean;
+  } | null>(null);
+
+  const pathnameRef = useRef(pathname);
+  const mutedRef = useRef(false);
+  const turnRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const historyRef = useRef<
+    Array<{ role: 'user' | 'assistant'; text: string }>
+  >([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef(new WeakMap<MediaRecorder, Blob[]>());
+  const turnActiveRef = useRef(false);
+  const segmentAtRef = useRef(0);
+  const activityRef = useRef(createVoiceActivity());
+  const aliveRef = useRef(true);
+  const runTurnRef = useRef<(message: string, viaVoice: boolean) => void>(
+    () => {}
+  );
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
+
+  const endSegment = useCallback((onBlob?: (blob: Blob) => void) => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (!recorder || recorder.state !== 'recording') return;
+    const chunks = chunksRef.current.get(recorder) ?? [];
+    recorder.onstop = () => {
+      if (!onBlob) return;
+      onBlob(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+    };
+    recorder.stop();
+  }, []);
+
+  const beginSegment = useCallback(() => {
+    const stream = streamRef.current;
+    if (!stream || !aliveRef.current || turnActiveRef.current) return;
+    endSegment();
+    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(
+      (type) => MediaRecorder.isTypeSupported(type)
+    );
+    const recorder = new MediaRecorder(
+      stream,
+      mimeType ? { mimeType } : undefined
+    );
+    const chunks: Blob[] = [];
+    chunksRef.current.set(recorder, chunks);
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.start();
+    recorderRef.current = recorder;
+    segmentAtRef.current = performance.now();
+    activityRef.current.reset();
+    setPhase('listening');
+  }, [endSegment]);
+
+  const resumeListening = useCallback(() => {
+    if (!aliveRef.current || turnActiveRef.current) return;
+    if (streamRef.current) beginSegment();
+    else setPhase('idle');
+  }, [beginSegment]);
+
+  const speak = useCallback(
+    (text: string) => {
+      const synth =
+        typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+      if (!synth || mutedRef.current || !text) {
+        resumeListening();
+        return;
+      }
+      synth.cancel();
+      const turn = turnRef.current;
+      const utterance = new SpeechSynthesisUtterance(text);
+      const finished = () => {
+        if (turn === turnRef.current) resumeListening();
+      };
+      utterance.onend = finished;
+      utterance.onerror = finished;
+      setPhase('idle');
+      synth.speak(utterance);
+    },
+    [resumeListening]
+  );
+
+  const play = useCallback(
+    async (turn: number, message: string, event: LiveEvent) => {
+      if (turn !== turnRef.current || !aliveRef.current) return;
+      if (event.type === 'task') setTask(event.title);
+      else if (event.type === 'status') setCaption(event.text);
+      else if (event.type === 'navigate') {
+        setCaption(`Opening ${event.label}`);
+        const target = navTarget(event.navigateTo);
+        if (target) {
+          const box = target.getBoundingClientRect();
+          setPointer({
+            x: box.left + Math.min(box.width / 2, 40),
+            y: box.top + box.height / 2,
+            pressed: false,
+          });
+          await wait(POINTER_TRAVEL_MS);
+          setPointer((current) => current && { ...current, pressed: true });
+          await wait(POINTER_PRESS_MS);
+        }
+        if (turn !== turnRef.current) return;
+        router.push(event.navigateTo);
+        await wait(PAGE_SETTLE_MS);
+        setPointer(null);
+      } else if (event.type === 'result') {
+        setResult(event.result);
+        historyRef.current.push({
+          role: 'assistant',
+          text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
+        });
+      } else if (event.type === 'answer') {
+        handAnswer({ message, answer: event.answer as AnswerResult });
+      } else if (event.type === 'error') {
+        setError(event.message);
+      } else if (event.type === 'done') {
+        setTask(null);
+        setCaption(null);
+        abortRef.current = null;
+      }
+    },
+    [handAnswer, router]
+  );
+
+  const runTurn = useCallback(
+    (raw: string, viaVoice: boolean) => {
+      const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
+      if (!message) {
+        resumeListening();
+        return;
+      }
+      const turn = turnRef.current + 1;
+      turnRef.current = turn;
+      turnActiveRef.current = true;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      queueRef.current = Promise.resolve();
+      window.speechSynthesis?.cancel();
+      endSegment();
+      setResult(null);
+      setError(null);
+      setTask(message);
+      setCaption('Thinking');
+      setTyping(false);
+      setDraft('');
+      setPhase('working');
+      const history = historyRef.current.slice(-6);
+      historyRef.current.push({ role: 'user', text: message });
+
+      let spoken: string | null = null;
+      let handedOver = false;
+      const onEvent = (event: LiveEvent) => {
+        if (event.type === 'result') {
+          spoken = event.result.summary || event.result.title;
+        }
+        if (event.type === 'error') spoken = event.message;
+        if (event.type === 'answer') handedOver = true;
+        queueRef.current = queueRef.current.then(() =>
+          play(turn, message, event)
+        );
+        if (event.type === 'done') {
+          void queueRef.current.then(() => {
+            if (turn !== turnRef.current || handedOver) return;
+            turnActiveRef.current = false;
+            if (spoken) speak(spoken);
+            else resumeListening();
+          });
+        }
+      };
+
+      streamLiveTurn(
+        (body) =>
+          fetch('/api/copilot/live', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+            signal: controller.signal,
+          }),
+        {
+          message,
+          pathname: pathnameRef.current,
+          history,
+          platform: 'web',
+          viaVoice,
+        },
+        onEvent
+      ).catch(() => {
+        if (controller.signal.aborted) return;
+        onEvent({
+          type: 'error',
+          message: 'That did not work. Please try again.',
+        });
+        onEvent({ type: 'done' });
+      });
+    },
+    [endSegment, play, resumeListening, speak]
+  );
+
+  useEffect(() => {
+    runTurnRef.current = runTurn;
+  }, [runTurn]);
+
+  const transcribe = useCallback(
+    async (blob: Blob) => {
+      if (!aliveRef.current || turnActiveRef.current) return;
+      if (blob.size < 1000) {
+        resumeListening();
+        return;
+      }
+      setPhase('understanding');
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve(String(reader.result).split(',')[1] ?? '');
+          reader.onerror = () => reject(new Error('unreadable'));
+          reader.readAsDataURL(blob);
+        });
+        const response = await fetch('/api/copilot/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audio: { base64, mimeType: blob.type || 'audio/webm' },
+            platform: 'web',
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          data?: Partial<CopilotVoiceTranscript>;
+          error?: string;
+        };
+        if (!aliveRef.current || turnActiveRef.current) return;
+        const voice = payload.data;
+        if (response.status === 429) {
+          setError('You are speaking to me very fast. Give me a minute.');
+          resumeListening();
+        } else if (!voice?.transcript) {
+          setCaption('I did not catch that. Say it again.');
+          resumeListening();
+        } else if (voice.autoSend === true) {
+          runTurnRef.current(voice.transcript, true);
+        } else {
+          setDraft(voice.transcript);
+          setTyping(true);
+          setCaption('Is this what you said? Edit it and send.');
+          resumeListening();
+        }
+      } catch {
+        if (!aliveRef.current || turnActiveRef.current) return;
+        setCaption('I did not catch that. Say it again.');
+        resumeListening();
+      }
+    },
+    [resumeListening]
+  );
+
+  useEffect(() => {
+    aliveRef.current = true;
+    const startMuted = readMuted();
+    mutedRef.current = startMuted;
+    let timer: number | null = null;
+    const boot = async () => {
+      setMuted(startMuted);
+      if (
+        typeof MediaRecorder === 'undefined' ||
+        !navigator.mediaDevices?.getUserMedia
+      ) {
+        setTyping(true);
+        setError('Voice is not supported in this browser. Type your task.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+        });
+        if (!aliveRef.current) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const audio = new AudioContext();
+        const analyser = audio.createAnalyser();
+        analyser.fftSize = 1024;
+        audio.createMediaStreamSource(stream).connect(analyser);
+        streamRef.current = stream;
+        audioRef.current = audio;
+        analyserRef.current = analyser;
+        setMicReady(true);
+        beginSegment();
+        const samples = new Uint8Array(analyser.fftSize);
+        timer = window.setInterval(() => {
+          const recorder = recorderRef.current;
+          if (!recorder || recorder.state !== 'recording') return;
+          analyser.getByteTimeDomainData(samples);
+          const now = performance.now();
+          const signal = activityRef.current.push(audioLevel(samples), now);
+          if (signal === 'speech-start') {
+            setCaption(null);
+            setError(null);
+            setPhase('hearing');
+          } else if (signal === 'speech-end') {
+            endSegment((blob) => void transcribe(blob));
+          } else if (
+            !activityRef.current.speaking() &&
+            now - segmentAtRef.current > IDLE_SEGMENT_MS
+          ) {
+            beginSegment();
+          }
+        }, TICK_MS);
+      } catch (err) {
+        if (!aliveRef.current) return;
+        setTyping(true);
+        setError(microphoneErrorMessage(err));
+      }
+    };
+    void boot();
+    return () => {
+      aliveRef.current = false;
+      if (timer != null) window.clearInterval(timer);
+      abortRef.current?.abort();
+      turnRef.current += 1;
+      window.speechSynthesis?.cancel();
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      if (recorder && recorder.state === 'recording') {
+        recorder.onstop = null;
+        recorder.stop();
+      }
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      void audioRef.current?.close().catch(() => {});
+      audioRef.current = null;
+    };
+  }, [beginSegment, endSegment, transcribe]);
+
+  const stopTurn = useCallback(() => {
+    turnRef.current += 1;
+    turnActiveRef.current = false;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    window.speechSynthesis?.cancel();
+    setTask(null);
+    setCaption(null);
+    setPointer(null);
+    resumeListening();
+  }, [resumeListening]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (result) setResult(null);
+      else stopLive();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [result, stopLive]);
+
+  const toggleMuted = () => {
+    const next = !muted;
+    mutedRef.current = next;
+    setMuted(next);
+    if (next) window.speechSynthesis?.cancel();
+    try {
+      window.localStorage.setItem(MUTE_KEY, next ? '1' : '0');
+    } catch {}
+  };
+
+  const working = phase === 'working';
+  const label = working
+    ? (task ?? 'Working')
+    : phase === 'hearing'
+      ? 'Hearing you'
+      : phase === 'understanding'
+        ? 'Understanding'
+        : phase === 'listening'
+          ? 'Listening'
+          : micReady
+            ? 'One moment'
+            : 'Type a task';
+
+  return (
+    <>
+      {pointer && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed top-0 left-0 z-[80] transition-transform duration-[650ms] ease-out motion-reduce:transition-none"
+          style={{ transform: `translate(${pointer.x}px, ${pointer.y}px)` }}
+        >
+          <span
+            className={cn(
+              'border-primary absolute -top-4 -left-4 h-8 w-8 rounded-full border-2 transition-all duration-300',
+              pointer.pressed
+                ? 'bg-primary/30 scale-125 opacity-100'
+                : 'scale-50 opacity-0'
+            )}
+          />
+          <MousePointer2 className="fill-primary h-6 w-6 text-white drop-shadow-lg" />
+        </div>
+      )}
+
+      {result && (
+        <div
+          role="dialog"
+          aria-label="Helper result"
+          className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-h-[70vh] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/95 shadow-2xl shadow-black/60 backdrop-blur-xl"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 px-5 py-4">
+            <div>
+              <p className="text-base font-bold text-white">{result.title}</p>
+              {result.summary && (
+                <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                  {result.summary}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setResult(null)}
+              aria-label="Close result"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            {result.groups.map((group, groupIndex) => (
+              <div key={groupIndex} className={groupIndex ? 'mt-5' : undefined}>
+                {group.heading && (
+                  <p className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
+                    {group.heading}
+                  </p>
+                )}
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  {group.items.map((item, itemIndex) => (
+                    <button
+                      key={itemIndex}
+                      type="button"
+                      disabled={!item.navigateTo}
+                      onClick={() => {
+                        if (!item.navigateTo) return;
+                        setResult(null);
+                        router.push(item.navigateTo);
+                      }}
+                      className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-white">
+                          {item.label}
+                        </span>
+                        {item.subtitle && (
+                          <span className="block truncate text-xs text-slate-400">
+                            {item.subtitle}
+                          </span>
+                        )}
+                      </span>
+                      {item.navigateTo && (
+                        <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+                {group.total != null && group.total > group.items.length && (
+                  <p className="mt-2 text-xs text-slate-400">
+                    Showing {group.items.length} of {group.total}.
+                  </p>
+                )}
+              </div>
+            ))}
+            {result.notes.length > 0 && (
+              <div className="mt-4 flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div>
+                  {result.notes.map((note, index) => (
+                    <p key={index}>{note}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="fixed inset-x-3 bottom-5 z-[70] mx-auto flex max-w-md flex-col items-stretch gap-2">
+        {error && (
+          <p className="rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
+            {error}
+          </p>
+        )}
+        {typing && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              runTurn(draft, false);
+            }}
+            className="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-950/95 p-2 shadow-xl backdrop-blur-xl"
+          >
+            <input
+              autoFocus
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              maxLength={LIVE_MAX_MESSAGE_CHARS}
+              placeholder="Type what you want done"
+              aria-label="Task for the Helper"
+              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-white placeholder:text-slate-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!draft.trim()}
+              aria-label="Send task"
+              className="bg-primary text-primary-foreground flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          </form>
+        )}
+        <div
+          data-tour="copilot-live-bar"
+          className="border-primary/40 flex items-center gap-2 rounded-full border bg-slate-950/95 py-1.5 pr-1.5 pl-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
+        >
+          <span
+            className={cn(
+              'bg-primary/15 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
+              phase === 'hearing' && 'bg-primary text-primary-foreground'
+            )}
+          >
+            {working || phase === 'understanding' ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <AudioLines
+                className={cn(
+                  'h-4 w-4',
+                  (phase === 'listening' || phase === 'hearing') &&
+                    'animate-pulse'
+                )}
+              />
+            )}
+          </span>
+          <div className="min-w-0 flex-1" aria-live="polite">
+            <p className="truncate text-sm font-bold text-white">{label}</p>
+            {caption && (
+              <p className="truncate text-xs text-slate-400">{caption}</p>
+            )}
+          </div>
+          {working ? (
+            <button
+              type="button"
+              onClick={stopTurn}
+              className="flex h-8 items-center gap-1.5 rounded-full bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
+            >
+              <Square className="h-3 w-3 fill-current" />
+              Stop
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setTyping((open) => !open)}
+                aria-label="Type instead"
+                aria-pressed={typing}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <Keyboard className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleMuted}
+                aria-label={muted ? 'Read results aloud' : 'Stop reading aloud'}
+                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                {muted ? (
+                  <VolumeX className="h-4 w-4" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={stopLive}
+            aria-label="End Helper Live"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}

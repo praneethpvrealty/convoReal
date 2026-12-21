@@ -37,6 +37,10 @@ vi.mock('@/hooks/useLocale', () => ({
     key === 'copilot.assistant' ? 'AI Assistant' : 'Open the helper',
 }));
 
+vi.mock('./copilot-live', () => ({
+  CopilotLive: () => <div data-testid="copilot-live" />,
+}));
+
 vi.mock('./copilot-panel', () => ({
   CopilotPanel: () => <div data-testid="copilot-panel" />,
 }));

@@ -263,6 +263,15 @@ step leaves behind:
 - **Still out of scope until asked for:** operating third-party portals through the Chrome
   extension.
 
+### 11.1 What shipped on 21 December 2026
+
+The founder asked for the live experience ahead of the §8 usage gate. The first
+version is **turn-based**: one utterance, one streamed HTTP response, using the
+existing Gemini key and transcription route. It reads and navigates; every
+write still goes through the confirm cards above. A full-duplex streaming voice
+provider (interrupting mid-sentence, sub-second replies) remains future work
+behind the same event protocol. See "Helper Live" in `src/lib/copilot/README.md`.
+
 ## 12. Alternatives considered
 
 1. **Build Copilot Live now.** Rejected for now: no evidence of demand for the surface it

@@ -7362,6 +7362,85 @@
             "src/components/copilot/copilot-context.tsx",
             "mobile/lib/copilot-tours.ts"
           ]
+        },
+        {
+          "id": "CPL-020",
+          "rule": "Helper Live carries out a spoken or typed task by reading the member's own records and operating the app's screens. It reads contacts, listings, deals, calendar events, to-dos, WhatsApp chats, broadcasts, liaisons and automations through one catalogue, always scoped to the account and under the member's own row-level access, and never selects a phone number or an email address. While it works it shows the task name with an always-visible Stop, opens the screen it is reading (web moves a pointer to the sidebar first; mobile opens the native screen) and ends with a result card: a headline, tappable records, the full count when more matched than are listed, and plain caveats. Every name and link on the card comes from a record a tool returned in that turn; the model only points at rows by handle. It opens only pages in the Helper's page catalogue with that page's known filters. A turn makes at most three rounds of reads, is rate-limited per member and per account per day, and Stop ends it at once.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-020]"
+            },
+            {
+              "file": "src/lib/copilot/live/records.test.ts",
+              "case": "[CPL-020]"
+            },
+            {
+              "file": "src/lib/copilot/live/protocol.test.ts",
+              "case": "[CPL-020]"
+            },
+            {
+              "file": "src/lib/copilot/live/client.test.ts",
+              "case": "[CPL-020]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-020]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-020]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/catalog.ts",
+            "src/lib/copilot/live/records.ts",
+            "src/app/api/copilot/live/route.ts",
+            "supabase/migrations/20261221151017_copilot_live_text_search.sql"
+          ]
+        },
+        {
+          "id": "CPL-021",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update, complete or share, and any question about how to do something, is handed to the existing Helper with its answer already computed: Live closes and the Helper opens showing the same confirm card, guide or tour the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-021]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-021]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/components/copilot/copilot-panel.tsx",
+            "mobile/components/copilot-sheet.tsx"
+          ]
+        },
+        {
+          "id": "CPL-022",
+          "rule": "Helper Live listens without a button press: an utterance starts after sustained speech, ends after a pause of about 1.3 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. On web the result's summary is read aloud unless muted, and the choice is remembered; mobile does not speak. Closing Live releases the microphone.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/client.test.ts",
+              "case": "[CPL-022]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-022]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-022]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/voice-activity.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx"
+          ]
         }
       ]
     },

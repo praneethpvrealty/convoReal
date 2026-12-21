@@ -226,6 +226,13 @@ export async function fetchCommandsEnabled(): Promise<boolean> {
   return response.data.commandsEnabled === true;
 }
 
+export async function fetchLiveEnabled(): Promise<boolean> {
+  const response = await apiFetch<{ data: { liveEnabled?: boolean } }>(
+    '/api/copilot/actions'
+  );
+  return response.data.liveEnabled === true;
+}
+
 export async function decideCopilotCommand(
   action: Extract<CopilotActionProposal, { type: CopilotCommandType }>,
   decision: 'confirm' | 'cancel'

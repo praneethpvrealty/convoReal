@@ -37,6 +37,7 @@ vi.mock('@/lib/copilot/config', () => ({
   get COPILOT_COMMANDS_ENABLED() {
     return flags.commands;
   },
+  COPILOT_LIVE_ENABLED: true,
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -309,12 +310,12 @@ describe('POST /api/copilot/actions for Helper commands', () => {
 describe('GET /api/copilot/actions', () => {
   it('[CPL-017] tells a signed-in client whether commands are on', async () => {
     expect(await (await GET()).json()).toEqual({
-      data: { commandsEnabled: true },
+      data: { commandsEnabled: true, liveEnabled: true },
     });
 
     flags.commands = false;
     expect(await (await GET()).json()).toEqual({
-      data: { commandsEnabled: false },
+      data: { commandsEnabled: false, liveEnabled: true },
     });
   });
 
