@@ -662,8 +662,7 @@ export default function AiKeysTab() {
   }
 
   const managed = data.keys.filter((k) => k.managed);
-  const envSpares =
-    (data.envFallback.primary ? 1 : 0) + data.envFallback.fallbacks;
+  const envSpares = data.envFallback.spares;
   const totalToday = data.keys.reduce((sum, k) => sum + k.today.costUsd, 0);
   const totalMonth = data.keys.reduce((sum, k) => sum + k.month.costUsd, 0);
   const activeCount = managed.filter((k) => k.status === 'active').length;
@@ -692,7 +691,7 @@ export default function AiKeysTab() {
               here.
             </>
           )}
-          {managed.length > 0 && envSpares > 0 && (
+          {envSpares > 0 && (
             <>
               {' '}
               {envSpares} environment key{envSpares > 1 ? 's' : ''} (

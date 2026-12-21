@@ -59,6 +59,7 @@ import {
   markModelRetired,
   parseEnvKeys,
   resolveGeminiKeys,
+  countEnvSpareKeys,
   usableModels,
 } from './gemini-keys';
 
@@ -187,6 +188,31 @@ describe('key pool', () => {
     store.rows = [managedRow('first', 'db-a')];
     resetGeminiKeyState();
     expect(await hasGeminiKey()).toBe(true);
+  });
+
+  it('[AIK-001] relabels an environment key whose label a managed key already carries', async () => {
+    store.rows = [managedRow('primary', 'db-a'), managedRow('spare', 'db-b')];
+    const keys = await resolveGeminiKeys({});
+    expect(keys.map((k) => [k.label, k.key])).toEqual([
+      ['primary', 'db-a'],
+      ['spare', 'db-b'],
+      ['env:primary', 'env-a'],
+      ['env:spare', 'env-b'],
+      ['fallback-2', 'env-c'],
+    ]);
+  });
+
+  it('[AIK-001] counts as spares only environment keys that differ from the managed general keys', async () => {
+    expect(await countEnvSpareKeys()).toBe(0);
+    store.rows = [managedRow('imports', 'db-imp', { scope: 'import' })];
+    resetGeminiKeyState();
+    expect(await countEnvSpareKeys()).toBe(0);
+    store.rows = [managedRow('main', 'env-a')];
+    resetGeminiKeyState();
+    expect(await countEnvSpareKeys()).toBe(2);
+    store.rows = [managedRow('main', 'db-a')];
+    resetGeminiKeyState();
+    expect(await countEnvSpareKeys()).toBe(3);
   });
 
   it('[AIK-001] uses environment keys with their labels when none are managed', async () => {
