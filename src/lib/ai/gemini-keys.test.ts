@@ -176,8 +176,8 @@ describe('key pool', () => {
     const keys = await resolveGeminiKeys({});
     expect(keys.map((k) => [k.label, k.key])).toEqual([
       ['main', 'env-a'],
-      ['spare', 'env-b'],
-      ['fallback-2', 'env-c'],
+      ['env:spare', 'env-b'],
+      ['env:fallback-2', 'env-c'],
     ]);
   });
 
@@ -190,15 +190,14 @@ describe('key pool', () => {
     expect(await hasGeminiKey()).toBe(true);
   });
 
-  it('[AIK-001] relabels an environment key whose label a managed key already carries', async () => {
-    store.rows = [managedRow('primary', 'db-a'), managedRow('spare', 'db-b')];
+  it('[AIK-001] labels every environment spare env:<label> so it never shares a managed label', async () => {
+    store.rows = [managedRow('primary', 'db-a')];
     const keys = await resolveGeminiKeys({});
     expect(keys.map((k) => [k.label, k.key])).toEqual([
       ['primary', 'db-a'],
-      ['spare', 'db-b'],
       ['env:primary', 'env-a'],
       ['env:spare', 'env-b'],
-      ['fallback-2', 'env-c'],
+      ['env:fallback-2', 'env-c'],
     ]);
   });
 
