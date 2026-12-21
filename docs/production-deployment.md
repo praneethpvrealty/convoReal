@@ -61,7 +61,7 @@ The Queue Worker is deployed as a background daemon container (no public web end
    - `SUPABASE_SERVICE_ROLE_KEY`: _(Your Supabase service role API key)_
    - `ENCRYPTION_KEY`: _(Your 64 hex characters encryption key)_
    - `GEMINI_API_KEY`: _(Your Google Gemini API key)_
-   - `GEMINI_FALLBACK_API_KEYS`: _(Optional, and only a fallback: once keys are added in Admin → AI keys, both this worker and Vercel read them from the database and the environment keys are ignored. Comma-separated spares, `label=key` allowed. Image generation still uses `GEMINI_API_KEY` alone.)_
+   - `GEMINI_FALLBACK_API_KEYS`: _(Optional spares: once keys are added in Admin → AI keys, both this worker and Vercel read them from the database first and try the environment keys only when those are resting. Comma-separated spares, `label=key` allowed. Image generation still uses `GEMINI_API_KEY` alone.)_
    - `NEXT_PUBLIC_SITE_URL`: `https://your-nextjs-app.com`
    - `NEXT_PUBLIC_DEFAULT_WEBSITE_NAME`: `ConvoReal`
    - `NEXT_PUBLIC_DEFAULT_WEBSITE_URL`: `https://www.convoreal.com`

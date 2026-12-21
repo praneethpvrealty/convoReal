@@ -203,8 +203,18 @@ export async function resolveGeminiKeys(opts: {
     if (envImport.length) return dedupe(envImport);
   }
   const managedGeneral = managed.filter((entry) => entry.scope === 'general');
-  if (managedGeneral.length) return dedupe(managedGeneral);
-  return dedupe(envGeneralKeys());
+  if (!managedGeneral.length) return dedupe(envGeneralKeys());
+  const envSpares = envGeneralKeys().map((entry) => ({
+    ...entry,
+    label: `env:${entry.label}`,
+  }));
+  return dedupe([...managedGeneral, ...envSpares]);
+}
+
+export async function countEnvSpareKeys(): Promise<number> {
+  const keys = await resolveGeminiKeys({});
+  if (!keys.some((entry) => entry.id !== null)) return 0;
+  return keys.filter((entry) => entry.id === null).length;
 }
 
 export async function hasGeminiKey(scope?: GeminiKeyScope): Promise<boolean> {
