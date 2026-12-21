@@ -1402,6 +1402,12 @@ describe('findBatchKey', () => {
       })?.id
     ).toBeNull();
     expect(
+      findBatchKey([key('k1', 'primary'), key(null, 'env:primary')], {
+        key_id: null,
+        key_label: 'primary',
+      })?.id
+    ).toBeNull();
+    expect(
       findBatchKey([key('k1', 'primary')], {
         key_id: null,
         key_label: 'env:primary',

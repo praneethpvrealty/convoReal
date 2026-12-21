@@ -630,15 +630,17 @@ export function findBatchKey(
   pool: GeminiKey[],
   row: { key_id: string | null; key_label: string }
 ): GeminiKey | null {
+  if (!row.key_id) {
+    return (
+      pool.find(
+        (key) =>
+          key.id === null && envLabel(key.label) === envLabel(row.key_label)
+      ) ?? null
+    );
+  }
   return (
-    pool.find((key) => row.key_id && key.id === row.key_id) ??
+    pool.find((key) => key.id === row.key_id) ??
     pool.find((key) => key.label === row.key_label) ??
-    (row.key_id
-      ? undefined
-      : pool.find(
-          (key) =>
-            key.id === null && envLabel(key.label) === envLabel(row.key_label)
-        )) ??
     null
   );
 }
