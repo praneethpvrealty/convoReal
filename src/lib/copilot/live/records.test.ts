@@ -155,6 +155,26 @@ describe('Helper Live records', () => {
     ]);
   });
 
+  it('[CPL-020] does not count records the list hides when the search matched more than it read', async () => {
+    const fake = fakeSupabase([{ id: 'v1' }], 60);
+    fake.rpc.mockResolvedValueOnce({
+      data: Array.from({ length: 100 }, (_, index) => ({
+        id: `v${index + 1}`,
+        matched: ['last message'],
+        total: 240,
+      })),
+      error: null,
+    });
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'a' },
+      { entity: 'conversations', text: '3bhk' }
+    );
+    expect('error' in result ? null : [result.total, result.partial]).toEqual([
+      200,
+      true,
+    ]);
+  });
+
   it('[CPL-020] describes every record kind to the model', () => {
     const text = describeLiveEntities();
     for (const entity of LIVE_ENTITIES)

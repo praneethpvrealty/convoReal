@@ -265,13 +265,13 @@ export async function findLiveRecords(
   const records = rows.map((row) =>
     toRecord(entity, row, matchedById.get(String(row.id)) ?? [])
   );
+  const capped = textTotal != null && textTotal > TEXT_MATCH_LIMIT;
+  const scopedOut =
+    capped && !filtered ? Math.max(matchedById.size - (count ?? 0), 0) : 0;
   const total =
-    textTotal != null && !filtered && textTotal > TEXT_MATCH_LIMIT
-      ? textTotal
+    capped && !filtered
+      ? Math.max((textTotal ?? 0) - scopedOut, records.length)
       : (count ?? records.length);
-  const partial =
-    textTotal != null &&
-    textTotal > TEXT_MATCH_LIMIT &&
-    (filtered || !!sortColumn);
+  const partial = capped && (filtered || !!sortColumn || scopedOut > 0);
   return { entity, records, total, ignored, partial };
 }
