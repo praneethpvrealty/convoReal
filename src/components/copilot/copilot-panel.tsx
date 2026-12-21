@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  AudioLines,
   BookOpen,
   Building2,
   CalendarCheck2,
@@ -61,7 +62,10 @@ import {
   type CopilotCommandUndoResult,
 } from '@/lib/copilot/actions';
 import { commandHints } from '@/lib/copilot/command-hints';
-import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
+import {
+  COPILOT_COMMANDS_ENABLED,
+  COPILOT_LIVE_ENABLED,
+} from '@/lib/copilot/config';
 import {
   commandCardCopy,
   isCommandType,
@@ -108,6 +112,18 @@ interface ChatTurn {
   choiceMade?: string;
 }
 
+interface HelperAnswer {
+  reply: string;
+  tourId?: string;
+  navigateTo?: string;
+  cacheId?: string;
+  unsupported?: boolean;
+  action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
+}
+
 const SUGGESTIONS = [
   'How do I add a contact?',
   'Send message to many people',
@@ -134,7 +150,8 @@ function CommandHintList({ hint }: { hint: ReturnType<typeof commandHints> }) {
 }
 
 export function CopilotPanel() {
-  const { panelOpen, closePanel, startTour } = useCopilot();
+  const { panelOpen, closePanel, startTour, startLive, handoff, clearHandoff } =
+    useCopilot();
   const pathname = usePathname();
   const router = useRouter();
   const { language, t } = useLocale();
@@ -162,6 +179,10 @@ export function CopilotPanel() {
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const discardVoiceRef = useRef(false);
   const voicePrefixRef = useRef('');
+  const handledHandoffRef = useRef<unknown>(null);
+  const applyAnswerRef = useRef<
+    ((message: string, data: HelperAnswer) => void) | null
+  >(null);
   const latestSendRef = useRef<{
     send: (raw: string, heard?: string | null) => Promise<void>;
     busy: boolean;
@@ -180,6 +201,15 @@ export function CopilotPanel() {
     voiceStreamRef.current = null;
     setVoicePhase('idle');
   }, [panelOpen]);
+
+  useEffect(() => {
+    if (!handoff || handledHandoffRef.current === handoff) return;
+    handledHandoffRef.current = handoff;
+    clearHandoff();
+    setShowGuides(false);
+    setTurns((t) => [...t, { role: 'user', text: handoff.message }]);
+    applyAnswerRef.current?.(handoff.message, handoff.answer as HelperAnswer);
+  }, [handoff, clearHandoff]);
 
   if (!panelOpen) return null;
 
@@ -422,6 +452,37 @@ export function CopilotPanel() {
     }
   };
 
+  const applyAnswer = (message: string, data: HelperAnswer) => {
+    const [firstAction, ...moreActions] = data.action
+      ? [data.action]
+      : (data.actions ?? []);
+    setTurns((t) => [
+      ...t,
+      {
+        role: 'assistant',
+        text: data.reply,
+        cacheId: data.cacheId,
+        unsupported: data.unsupported,
+        question: message,
+        action: firstAction,
+        actionState: firstAction ? 'pending' : undefined,
+        links: data.links,
+        choices: data.choices,
+      },
+      ...moreActions.map((action, index): ChatTurn => ({
+        role: 'assistant',
+        text: `Item ${index + 2} of ${moreActions.length + 1}`,
+        action,
+        actionState: 'pending',
+      })),
+    ]);
+    if (data.tourId) {
+      startTour(data.tourId); // closes the panel via startTour
+    } else if (data.navigateTo) {
+      router.push(data.navigateTo);
+    }
+  };
+
   const send = async (
     raw: string,
     heard?: string | null,
@@ -467,45 +528,7 @@ export function CopilotPanel() {
         return;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: {
-        reply: string;
-        tourId?: string;
-        navigateTo?: string;
-        cacheId?: string;
-        unsupported?: boolean;
-        action?: CopilotActionProposal;
-        actions?: CopilotActionProposal[];
-        links?: CopilotNavigationLink[];
-        choices?: RecordChoice[];
-      } = await res.json();
-      const [firstAction, ...moreActions] = data.action
-        ? [data.action]
-        : (data.actions ?? []);
-      setTurns((t) => [
-        ...t,
-        {
-          role: 'assistant',
-          text: data.reply,
-          cacheId: data.cacheId,
-          unsupported: data.unsupported,
-          question: message,
-          action: firstAction,
-          actionState: firstAction ? 'pending' : undefined,
-          links: data.links,
-          choices: data.choices,
-        },
-        ...moreActions.map((action, index): ChatTurn => ({
-          role: 'assistant',
-          text: `Item ${index + 2} of ${moreActions.length + 1}`,
-          action,
-          actionState: 'pending',
-        })),
-      ]);
-      if (data.tourId) {
-        startTour(data.tourId); // closes the panel via startTour
-      } else if (data.navigateTo) {
-        router.push(data.navigateTo);
-      }
+      applyAnswer(message, (await res.json()) as HelperAnswer);
     } catch {
       setTurns((t) => [
         ...t,
@@ -577,6 +600,7 @@ export function CopilotPanel() {
   };
 
   latestSendRef.current = { send, busy };
+  applyAnswerRef.current = applyAnswer;
 
   const transcribeVoice = async (blob: Blob) => {
     if (blob.size < 1000) {
@@ -704,6 +728,17 @@ export function CopilotPanel() {
           </div>
           <p className="text-sm font-bold text-white">{t('copilot.title')}</p>
         </div>
+        {COPILOT_LIVE_ENABLED && (
+          <button
+            type="button"
+            onClick={startLive}
+            data-tour="copilot-live"
+            className="border-primary/40 text-primary hover:bg-primary/10 ml-auto flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold"
+          >
+            <AudioLines className="h-3.5 w-3.5" />
+            Live
+          </button>
+        )}
         <button
           type="button"
           onClick={closePanel}

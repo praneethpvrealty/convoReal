@@ -179,6 +179,7 @@ export function buildLiveSystemPrompt(input: {
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
     '- A question about how to do something in the app, a request to change, create, send or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself.',
+    '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
     'REPLY WITH JSON ONLY, one of:',
@@ -534,6 +535,14 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     .join('\n');
   const handles: Handle[] = [];
   let taskSent = false;
+  let lastScreen = '';
+  const tools: LiveAgentInput = {
+    ...input,
+    emit: (event) => {
+      if (event.type === 'navigate') lastScreen = event.navigateTo;
+      input.emit(event);
+    },
+  };
 
   for (let step = 0; step <= LIVE_MAX_STEPS; step += 1) {
     if (input.signal?.aborted) return;
@@ -578,7 +587,9 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
         await delegate(input);
         return;
       }
-      if (open) input.emit({ type: 'navigate', ...open });
+      if (open && open.navigateTo !== lastScreen) {
+        input.emit({ type: 'navigate', ...open });
+      }
       input.emit({ type: 'result', result });
       input.emit({ type: 'done' });
       return;
@@ -593,7 +604,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     if (!calls.length || last) break;
     for (const call of calls) {
       if (input.signal?.aborted) return;
-      handles.push(await runCall(input, call, `r${handles.length + 1}`, now));
+      handles.push(await runCall(tools, call, `r${handles.length + 1}`, now));
     }
   }
 

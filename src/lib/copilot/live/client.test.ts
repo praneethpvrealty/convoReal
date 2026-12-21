@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import {
+  LIVE_BUSY_MESSAGE,
+  LIVE_FAILED_MESSAGE,
+  streamLiveTurn,
+} from './client';
+import { encodeLiveEvent, type LiveEvent } from './protocol';
+import { audioLevel, createVoiceActivity } from './voice-activity';
+
+const request = {
+  message: 'Find buyers',
+  pathname: '/contacts',
+  history: [],
+  platform: 'web' as const,
+  viaVoice: true,
+};
+
+function chunked(parts: string[]) {
+  const encoder = new TextEncoder();
+  let index = 0;
+  return {
+    getReader: () => ({
+      read: async () =>
+        index < parts.length
+          ? { done: false, value: encoder.encode(parts[index++]) }
+          : { done: true },
+    }),
+  };
+}
+
+describe('Helper Live client', () => {
+  it('[CPL-020] delivers streamed events in order and stops at done', async () => {
+    const events: LiveEvent[] = [];
+    const wire =
+      encodeLiveEvent({ type: 'task', title: 'Find buyers' }) +
+      encodeLiveEvent({ type: 'done' }) +
+      encodeLiveEvent({ type: 'status', text: 'late' });
+    let sent = '';
+    await streamLiveTurn(
+      async (body) => {
+        sent = body;
+        return {
+          ok: true,
+          status: 200,
+          body: chunked([wire.slice(0, 9), wire.slice(9)]),
+          text: async () => '',
+        };
+      },
+      request,
+      (event) => events.push(event)
+    );
+    expect(events.map((event) => event.type)).toEqual(['task', 'done']);
+    expect(JSON.parse(sent)).toMatchObject({
+      message: 'Find buyers',
+      commands: true,
+      viaVoice: true,
+    });
+  });
+
+  it('[CPL-020] reads a whole body when the platform cannot stream', async () => {
+    const events: LiveEvent[] = [];
+    await streamLiveTurn(
+      async () => ({
+        ok: true,
+        status: 200,
+        body: null,
+        text: async () =>
+          encodeLiveEvent({ type: 'task', title: 'A' }) +
+          encodeLiveEvent({ type: 'done' }),
+      }),
+      request,
+      (event) => events.push(event)
+    );
+    expect(events.map((event) => event.type)).toEqual(['task', 'done']);
+  });
+
+  it('[CPL-020] always ends a turn, on a rate limit, a failure or a cut-off stream', async () => {
+    const run = async (status: number, text = '') => {
+      const events: LiveEvent[] = [];
+      await streamLiveTurn(
+        async () => ({
+          ok: status === 200,
+          status,
+          body: null,
+          text: async () => text,
+        }),
+        request,
+        (event) => events.push(event)
+      );
+      return events;
+    };
+    expect(await run(429)).toEqual([
+      { type: 'error', message: LIVE_BUSY_MESSAGE },
+      { type: 'done' },
+    ]);
+    expect(await run(500)).toEqual([
+      { type: 'error', message: LIVE_FAILED_MESSAGE },
+      { type: 'done' },
+    ]);
+    expect(
+      (await run(200, encodeLiveEvent({ type: 'task', title: 'A' }))).at(-1)
+    ).toEqual({ type: 'done' });
+  });
+});
+
+describe('Helper Live voice activity', () => {
+  it('[CPL-022] starts on sustained speech and ends after a pause', () => {
+    const activity = createVoiceActivity();
+    expect(activity.push(0.2, 0)).toBe('none');
+    expect(activity.push(0.2, 100)).toBe('none');
+    expect(activity.push(0.2, 200)).toBe('speech-start');
+    expect(activity.push(0.0, 400)).toBe('none');
+    expect(activity.push(0.3, 900)).toBe('none');
+    expect(activity.push(0.0, 1000)).toBe('none');
+    expect(activity.push(0.0, 2200)).toBe('none');
+    expect(activity.push(0.0, 2400)).toBe('speech-end');
+    expect(activity.speaking()).toBe(false);
+  });
+
+  it('[CPL-022] ignores a short click and caps a very long utterance', () => {
+    const activity = createVoiceActivity();
+    expect(activity.push(0.5, 0)).toBe('none');
+    expect(activity.push(0.0, 50)).toBe('none');
+    expect(activity.push(0.5, 1000)).toBe('none');
+    expect(activity.push(0.5, 1200)).toBe('speech-start');
+    expect(activity.push(0.5, 21_100)).toBe('speech-end');
+  });
+
+  it('[CPL-022] measures level from unsigned byte samples', () => {
+    expect(audioLevel([128, 128, 128])).toBe(0);
+    expect(audioLevel([255, 1])).toBeCloseTo(0.992, 2);
+  });
+});
