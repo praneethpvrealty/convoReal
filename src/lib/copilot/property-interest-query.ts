@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sanitizeEntitySearchQuery } from './entities';
 import {
+  PROPERTY_INTEREST_FULL_LIMIT,
   PROPERTY_INTEREST_LIMIT,
   type InterestContact,
   type InterestProperty,
@@ -52,6 +53,7 @@ interface ContactRow {
 }
 
 const SUBJECT_LIMIT = 5;
+const PROBE_LIMIT = 12;
 
 function toNumber(value: number | string | null): number {
   if (value == null) return 0;
@@ -179,7 +181,7 @@ async function propertiesMatching(
     .select(PROPERTY_SELECT)
     .eq('account_id', ctx.accountId)
     .order('updated_at', { ascending: false })
-    .limit(SUBJECT_LIMIT);
+    .limit(PROBE_LIMIT);
   for (const token of tokens) {
     request = request.ilike('copilot_search_text', `%${token}%`);
   }
@@ -208,7 +210,7 @@ async function closestProperties(
         .select(`${PROPERTY_SELECT}, copilot_search_text`)
         .eq('account_id', ctx.accountId)
         .order('updated_at', { ascending: false })
-        .limit(SUBJECT_LIMIT);
+        .limit(PROBE_LIMIT);
       for (const word of group) {
         request = request.ilike('copilot_search_text', `%${word}%`);
       }
@@ -228,7 +230,7 @@ async function closestProperties(
   if (best < words.length - 1 || best < 2) return [];
   return scored
     .filter((entry) => entry.score === best)
-    .slice(0, SUBJECT_LIMIT)
+    .slice(0, PROBE_LIMIT)
     .map((entry) => mapProperty(entry.row));
 }
 
@@ -284,7 +286,8 @@ async function resolveContacts(
 
 async function visibleConversationIds(
   ctx: SearchContext,
-  ids: Array<string | null>
+  ids: Array<string | null>,
+  limit: number
 ): Promise<Set<string>> {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))];
   if (!wanted.length) return new Set();
@@ -292,7 +295,7 @@ async function visibleConversationIds(
     .from('conversations')
     .select('id')
     .eq('account_id', ctx.accountId)
-    .in('id', wanted.slice(0, PROPERTY_INTEREST_LIMIT));
+    .in('id', wanted.slice(0, limit));
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => row.id as string));
 }
@@ -314,6 +317,9 @@ export async function findCopilotPropertyInterest(
   }
   if (query.direction === 'properties' && !contacts.length) return empty;
 
+  const limit = query.full
+    ? PROPERTY_INTEREST_FULL_LIMIT
+    : PROPERTY_INTEREST_LIMIT;
   const { data, error } = await ctx.supabase.rpc(
     'copilot_property_interest_v3',
     {
@@ -322,14 +328,15 @@ export async function findCopilotPropertyInterest(
       p_contact_ids: contacts.map((contact) => contact.id),
       p_since: query.since,
       p_signal: query.signal,
-      p_limit: PROPERTY_INTEREST_LIMIT,
+      p_limit: limit,
     }
   );
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as InterestRow[];
   const visibleThreads = await visibleConversationIds(
     ctx,
-    rows.map((row) => row.conversation_id)
+    rows.map((row) => row.conversation_id),
+    limit
   );
   const matches: PropertyInterestMatch[] = rows.map((row) => ({
     propertyId: row.property_id,
