@@ -150,6 +150,7 @@ describe('alert wording', () => {
     const long = alertReason(`${'word '.repeat(60)}end`);
     expect(long.endsWith('word…')).toBe(true);
     expect(long.length).toBeLessThanOrEqual(161);
+    expect(alertReason('x'.repeat(300))).toBe(`${'x'.repeat(160)}…`);
     expect(alertReason('  ')).toBe('Google refused the key.');
   });
 

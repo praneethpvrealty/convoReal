@@ -111,7 +111,8 @@ export function alertReason(message: string): string {
   const sentence = text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
   if (sentence.length <= REASON_LIMIT) return sentence;
   const cut = sentence.slice(0, REASON_LIMIT);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 1)).trimEnd()}…`;
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : cut).trimEnd()}…`;
 }
 
 function nextStep(hasNextKey: boolean | undefined): string {
