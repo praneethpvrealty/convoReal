@@ -622,13 +622,29 @@ interface BatchRow {
   updated_at: string;
 }
 
-async function keyFor(row: BatchRow): Promise<GeminiKey | null> {
-  const pool = await resolveGeminiKeys({ scope: 'import' });
+function envLabel(label: string): string {
+  return label.replace(/^env:/, '');
+}
+
+export function findBatchKey(
+  pool: GeminiKey[],
+  row: { key_id: string | null; key_label: string }
+): GeminiKey | null {
   return (
     pool.find((key) => row.key_id && key.id === row.key_id) ??
     pool.find((key) => key.label === row.key_label) ??
+    (row.key_id
+      ? undefined
+      : pool.find(
+          (key) =>
+            key.id === null && envLabel(key.label) === envLabel(row.key_label)
+        )) ??
     null
   );
+}
+
+async function keyFor(row: BatchRow): Promise<GeminiKey | null> {
+  return findBatchKey(await resolveGeminiKeys({ scope: 'import' }), row);
 }
 
 async function fetchBatchStatus(
