@@ -1,0 +1,146 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+import { hasMinOrgRole } from '@/lib/auth/roles';
+import { generateJson } from '@/lib/ai/gemini';
+import { hasGeminiKey } from '@/lib/ai/gemini-keys';
+import { languageLabel } from '@/lib/languages';
+import { answerQuestion } from '@/lib/copilot/engine';
+import { logCopilotEvent } from '@/lib/copilot/events';
+import { readChatRequest } from '@/lib/copilot/request';
+import { resolveMessageEntityReferences } from '@/lib/copilot/entity-search';
+import { findCopilotContacts } from '@/lib/copilot/contact-search-query';
+import { findCopilotPropertyInterest } from '@/lib/copilot/property-interest-query';
+import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
+import { runCopilotCommand } from '@/lib/copilot/command-store';
+import { isLiveDelegated, runLiveTurn } from '@/lib/copilot/live/agent';
+import { findLiveRecords } from '@/lib/copilot/live/records';
+import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
+
+export const maxDuration = 60;
+
+export async function POST(req: NextRequest) {
+  try {
+    const ctx = await getCurrentAccount();
+
+    const userLimit = await checkRateLimit(
+      `copilot-live:u:${ctx.userId}`,
+      RATE_LIMITS.copilotLive
+    );
+    if (!userLimit.success) return rateLimitResponse(userLimit);
+    const accountLimit = await checkRateLimit(
+      `copilot-live:a:${ctx.accountId}`,
+      RATE_LIMITS.copilotLiveDaily
+    );
+    if (!accountLimit.success) return rateLimitResponse(accountLimit);
+
+    const parsed = readChatRequest(await req.json().catch(() => ({})));
+    if ('error' in parsed) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    const entities = await resolveMessageEntityReferences(
+      ctx,
+      parsed.message,
+      parsed.entities
+    );
+    const helper = () =>
+      answerQuestion({
+        audience: 'agent',
+        accountId: ctx.accountId,
+        ...parsed,
+        language: ctx.activeUiLanguage,
+        entities,
+        canExecuteActions:
+          !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent'),
+        contactSearch: (query) => findCopilotContacts(ctx, query),
+        propertyInterest: (query) => findCopilotPropertyInterest(ctx, query),
+        commandExecutor:
+          COPILOT_COMMANDS_ENABLED && parsed.commands
+            ? (kind, message, commandEntities) =>
+                runCopilotCommand(ctx, {
+                  kind,
+                  message,
+                  platform: parsed.platform,
+                  viaVoice: parsed.viaVoice,
+                  entities: commandEntities,
+                })
+            : undefined,
+      });
+    const agentReady =
+      isLiveDelegated(parsed.message, entities) || (await hasGeminiKey());
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        let open = true;
+        const emit = (event: LiveEvent) => {
+          if (!open) return;
+          try {
+            controller.enqueue(encoder.encode(encodeLiveEvent(event)));
+          } catch {
+            open = false;
+          }
+        };
+        try {
+          if (!agentReady) {
+            emit({ type: 'answer', answer: await helper() });
+            emit({ type: 'done' });
+          } else {
+            await runLiveTurn({
+              message: parsed.message,
+              pathname: parsed.pathname,
+              history: parsed.history,
+              entities,
+              languageName: languageLabel(ctx.activeUiLanguage),
+              signal: req.signal,
+              emit,
+              model: (prompt, system) =>
+                generateJson(prompt, system, {
+                  tier: 'standard',
+                  feature: 'copilot_live',
+                  signal: req.signal,
+                  maxOutputTokens: 2000,
+                }),
+              records: (query) => findLiveRecords(ctx, query),
+              interest: (query) => findCopilotPropertyInterest(ctx, query),
+              helper,
+            });
+          }
+        } catch (err) {
+          console.error('[copilot-live] turn failed', err);
+          emit({
+            type: 'error',
+            message: 'That did not work. Please try again.',
+          });
+          emit({ type: 'done' });
+        } finally {
+          open = false;
+          try {
+            controller.close();
+          } catch {}
+        }
+      },
+    });
+
+    logCopilotEvent({
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      platform: parsed.platform,
+      event: 'chat',
+    });
+    return new Response(stream, {
+      headers: {
+        'Content-Type': 'application/x-ndjson; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Accel-Buffering': 'no',
+      },
+    });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}

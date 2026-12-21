@@ -1,0 +1,100 @@
+import type { AnswerResult } from '../engine';
+
+export const LIVE_MAX_MESSAGE_CHARS = 500;
+
+export interface LiveResultItem {
+  label: string;
+  subtitle?: string;
+  navigateTo?: string;
+}
+
+export interface LiveResultGroup {
+  heading?: string;
+  items: LiveResultItem[];
+  /** Records that matched, when more matched than are listed. */
+  total?: number;
+}
+
+export interface LiveResult {
+  title: string;
+  summary?: string;
+  groups: LiveResultGroup[];
+  notes: string[];
+}
+
+export type LiveEvent =
+  | { type: 'task'; title: string }
+  | { type: 'status'; text: string }
+  | { type: 'navigate'; navigateTo: string; label: string }
+  | { type: 'result'; result: LiveResult }
+  | { type: 'answer'; answer: AnswerResult }
+  | { type: 'error'; message: string }
+  | { type: 'done' };
+
+export function encodeLiveEvent(event: LiveEvent): string {
+  return `${JSON.stringify(event)}\n`;
+}
+
+const EVENT_TYPES = new Set([
+  'task',
+  'status',
+  'navigate',
+  'result',
+  'answer',
+  'error',
+  'done',
+]);
+
+export function parseLiveEventLine(line: string): LiveEvent | null {
+  const text = line.trim();
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as { type?: unknown };
+    return parsed &&
+      typeof parsed === 'object' &&
+      EVENT_TYPES.has(String(parsed.type))
+      ? (parsed as LiveEvent)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createLiveEventReader(onEvent: (event: LiveEvent) => void): {
+  push: (chunk: string) => void;
+  end: () => void;
+} {
+  let buffer = '';
+  const flush = (final: boolean) => {
+    const lines = buffer.split('\n');
+    buffer = final ? '' : (lines.pop() ?? '');
+    for (const line of lines) {
+      const event = parseLiveEventLine(line);
+      if (event) onEvent(event);
+    }
+  };
+  return {
+    push: (chunk) => {
+      buffer += chunk;
+      flush(false);
+    },
+    end: () => flush(true),
+  };
+}
+
+export function liveResultToText(result: LiveResult): string {
+  const lines: string[] = [result.title];
+  for (const group of result.groups) {
+    if (group.heading) lines.push('', group.heading);
+    for (const item of group.items) {
+      lines.push(
+        `• ${item.label}${item.subtitle ? ` — ${item.subtitle}` : ''}`
+      );
+    }
+    if (group.total != null && group.total > group.items.length) {
+      lines.push(`…and ${group.total - group.items.length} more`);
+    }
+  }
+  if (result.notes.length) lines.push('', ...result.notes);
+  return lines.join('\n');
+}

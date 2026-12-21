@@ -288,6 +288,10 @@ export const RATE_LIMITS = {
   copilotChatDaily: { limit: 150, windowMs: 86_400_000 },
   copilotVoice: { limit: 10, windowMs: 60_000 },
   copilotVoiceDaily: { limit: 60, windowMs: 86_400_000 },
+  /** Helper Live turns. One turn makes up to four model calls, so the
+   *  burst and the daily backstop sit below the chat's. */
+  copilotLive: { limit: 8, windowMs: 60_000 },
+  copilotLiveDaily: { limit: 120, windowMs: 86_400_000 },
   /** Entity autocomplete in the Copilot composer. Debounced clients
    *  normally use a handful of reads per search; this ceiling bounds
    *  scripted contact/inventory enumeration without slowing typing. */
