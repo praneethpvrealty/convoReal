@@ -572,6 +572,7 @@ function portalQuery(text: string, now: Date): PropertyInterestQuery {
         }),
     across: true,
     portal: true,
+    ...readFull(text),
   };
 }
 
@@ -594,6 +595,7 @@ function portalListingQuery(
     ...readInterestWindow(text, now),
     across: false,
     loose: true,
+    ...readFull(text),
   };
 }
 

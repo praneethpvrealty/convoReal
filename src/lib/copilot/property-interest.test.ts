@@ -787,6 +787,20 @@ describe('listing names and portal activity in plain words', () => {
     }
   );
 
+  it.each([
+    'List all contacts active on my website this week',
+    'List every contact who visited Duo City South on our website',
+  ])(
+    '[CPL-004] asks for the full list on the showcase question "%s"',
+    (message) => {
+      expect(parsePropertyInterestQuestion(message, [], NOW)).toMatchObject({
+        direction: 'contacts',
+        signal: 'viewed',
+        full: true,
+      });
+    }
+  );
+
   it('[CPL-004] keeps the short list when the member did not ask for everyone', () => {
     expect(
       parsePropertyInterestQuestion('Buyers for Meridian Park', [], NOW)?.full
