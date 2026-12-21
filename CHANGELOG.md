@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 21 December 2026
 
+- **Clearer AI key alerts.** The alert now says in plain words why a key
+  stopped (for example, its prepaid credits are used up) instead of Google's
+  cut-off error text, and says the next key is being tried only when there is
+  one; on the last key it says AI features are failing. (AIK-005)
 - **Environment AI keys now back up the managed keys.** When every key saved
   in Admin → AI keys is out of credits or rate-limited, AI calls move on to
   `GEMINI_API_KEY` and `GEMINI_FALLBACK_API_KEYS` instead of failing. Before,
