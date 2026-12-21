@@ -7441,6 +7441,21 @@
             "src/components/copilot/copilot-live.tsx",
             "mobile/components/copilot-live.tsx"
           ]
+        },
+        {
+          "id": "CPL-023",
+          "rule": "A scheduling instruction that names what to schedule and for whom or what, but no day or time (\"Add a calendar event for following up with Varun Somani\", \"Schedule a follow-up with Ramesh\"), is never answered with a guide telling the member to retype it. The Helper asks when, on web and mobile and in Helper Live, with no model call and no command charged, and never guesses a date. A reply that gives a day or time straight after that question is joined to the instruction and becomes the usual confirm card. A bare ask with no detail (\"schedule a site visit\") keeps its guided tour, a how-to question keeps its answer, and a view-only member is told an agent must add it.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/commands.test.ts",
+              "case": "[CPL-023]"
+            },
+            {
+              "file": "src/lib/copilot/engine.commands.test.ts",
+              "case": "[CPL-023]"
+            }
+          ],
+          "guards": ["src/lib/copilot/commands.ts", "src/lib/copilot/engine.ts"]
         }
       ]
     },

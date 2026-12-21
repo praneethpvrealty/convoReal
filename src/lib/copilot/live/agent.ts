@@ -1,5 +1,5 @@
 import { CHUNKS } from '../chunks';
-import { recognizeCommand } from '../commands';
+import { needsScheduleTime, recognizeCommand } from '../commands';
 import { resolveCopilotAction } from '../actions';
 import { entityHref, type EntityReference } from '../entities';
 import { isListingAudienceShare } from '../intent';
@@ -115,6 +115,7 @@ export function isLiveDelegated(
       entities.some((entity) => entity.kind === 'property')
     ) ||
     recognizeCommand(message, entities) != null ||
+    needsScheduleTime(message) ||
     resolveCopilotAction(message, [...entities]) != null
   );
 }

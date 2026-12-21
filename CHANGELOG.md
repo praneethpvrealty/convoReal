@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 21 December 2026
 
+- **The Helper asks "when?" instead of telling you to retype.** "Add a calendar
+  event for following up with Varun Somani" has no day or time, and the Helper
+  used to answer with a guide. It now asks when, and your next reply ("tomorrow
+  at 5 pm") becomes the usual confirm card. Asking costs no command. Web,
+  mobile and Helper Live.
 - **Helper Live: say what you need and watch the Helper do it.** Tap **Live**
   in the Helper, then speak or type a task, such as "list the buyers of
   Meridian Park", "show deals above 2 crore" or "which hot buyers want a villa

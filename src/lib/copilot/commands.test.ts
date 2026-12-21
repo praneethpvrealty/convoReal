@@ -5,8 +5,11 @@ import {
   commandMonthStart,
   meterExhaustedReply,
   MONTHLY_COMMAND_ALLOWANCE,
+  completeScheduleTime,
   createRecordEntity,
+  needsScheduleTime,
   recognizeCommand,
+  SCHEDULE_TIME_REPLY,
 } from './commands';
 import { matchTourIntent } from './intent';
 
@@ -67,6 +70,60 @@ describe('recognizeCommand', () => {
   it('[CPL-006] keeps the bare site-visit ask on its guided tour', () => {
     expect(recognizeCommand('schedule a site visit')).toBeNull();
     expect(matchTourIntent('schedule a site visit')).toBe('schedule-visit');
+  });
+
+  it('[CPL-008] reads a calendar event and "following up" as scheduling', () => {
+    expect(
+      recognizeCommand(
+        'Add a calendar event for following up with Varun Somani tomorrow at 5 pm'
+      )
+    ).toBe('schedule');
+  });
+
+  it.each([
+    'Add a calendar event for following up with Varun Somani regarding a property opposite to Mini Forest in JP Nagar.',
+    'Schedule a follow-up with Varun Somani',
+    'Please book a site visit for the Meridian Park flat',
+    'Add a reminder about the token cheque',
+  ])('[CPL-023] sees that "%s" lacks a day and time', (message) => {
+    expect(recognizeCommand(message)).toBeNull();
+    expect(needsScheduleTime(message)).toBe(true);
+  });
+
+  it.each([
+    'schedule a site visit',
+    'How do I add a calendar event for a client?',
+    'Add call notes for Ramesh',
+    'Schedule a meeting with Suresh on Friday at 3pm',
+    'Remind me to carry the keys',
+    'Can I book a visit for Ramesh?',
+    'Add a 3 BHK flat in HSR Layout for 1.2 crore',
+  ])('[CPL-023] does not ask "%s" for a time', (message) => {
+    expect(needsScheduleTime(message)).toBe(false);
+  });
+
+  it('[CPL-023] joins the answered time to the instruction it was asked about', () => {
+    const history = [
+      {
+        role: 'user' as const,
+        text: 'Schedule a follow-up with Varun Somani.',
+      },
+      { role: 'assistant' as const, text: SCHEDULE_TIME_REPLY },
+    ];
+    expect(completeScheduleTime('Tomorrow at 5 pm', history)).toBe(
+      'Schedule a follow-up with Varun Somani Tomorrow at 5 pm'
+    );
+    expect(completeScheduleTime('Thanks', history)).toBeNull();
+    expect(
+      completeScheduleTime('Site visit with Ramesh tomorrow 5 pm', history)
+    ).toBeNull();
+    expect(completeScheduleTime('Tomorrow at 5 pm', [])).toBeNull();
+    expect(
+      completeScheduleTime('Tomorrow at 5 pm', [
+        history[0],
+        { role: 'assistant', text: 'Open Calendar and tap Add.' },
+      ])
+    ).toBeNull();
   });
 
   it('ignores oversized messages', () => {

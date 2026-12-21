@@ -193,6 +193,12 @@ confirm.
 - **Recognition is lexical.** `recognizeCommand()` in `commands.ts` decides
   whether a message is an instruction without a model call. Questions and
   how-to phrasing ("how do I schedule a site visit?") keep their tour or answer.
+- **No day or time, so it asks.** "Schedule a follow-up with Ramesh" names
+  what and who but not when. `needsScheduleTime()` spots it and the engine
+  replies with `SCHEDULE_TIME_REPLY`, with no model call and no charge. When
+  the next message is a day or time, `completeScheduleTime()` joins it to the
+  instruction from the request history and the card is prepared as usual
+  (CPL-023). A bare "schedule a site visit" still starts its tour.
 - **The model only fills fields.** `runCopilotCommand()` in `command-store.ts`
   passes the message to the calendar's existing parser
   (`parseEventsFromInput`), resolves names against the account's contacts,

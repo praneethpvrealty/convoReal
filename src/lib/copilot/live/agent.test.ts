@@ -251,6 +251,9 @@ describe('Helper Live agent', () => {
       isLiveDelegated('Remind me to call Asha tomorrow at 10 am', [])
     ).toBe(true);
     expect(isLiveDelegated('List the buyers of Meridian Park', [])).toBe(false);
+    expect(isLiveDelegated('Schedule a follow-up with Varun Somani', [])).toBe(
+      true
+    );
   });
 
   it('[CPL-020] opens one row by its handle', () => {

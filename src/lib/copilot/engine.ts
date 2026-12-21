@@ -35,6 +35,9 @@ import {
 } from './actions';
 import {
   namesRecordExplicitly,
+  SCHEDULE_TIME_REPLY,
+  completeScheduleTime,
+  needsScheduleTime,
   recognizeCommand,
   type CopilotCommandKind,
   type CopilotCommandMeter,
@@ -340,9 +343,23 @@ export async function answerQuestion(
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }
-    const commandKind = req.commandExecutor
-      ? recognizeCommand(message, req.entities ?? [])
+    const timedInstruction = req.commandExecutor
+      ? completeScheduleTime(message, history)
       : null;
+    const commandMessage = timedInstruction ?? message;
+    const commandKind = !req.commandExecutor
+      ? null
+      : timedInstruction
+        ? 'schedule'
+        : recognizeCommand(message, req.entities ?? []);
+    if (!commandKind && req.commandExecutor && needsScheduleTime(message)) {
+      return {
+        reply: req.canExecuteActions
+          ? SCHEDULE_TIME_REPLY
+          : 'You have view-only access. An agent, coordinator, leader, or manager can add this.',
+        ...(mobile ? { coverage: 'full' as const } : {}),
+      };
+    }
     const refuseViewOnly =
       commandKind === 'schedule' ||
       commandKind === 'create' ||
@@ -365,7 +382,7 @@ export async function answerQuestion(
       }
       const outcome = await req.commandExecutor(
         commandKind,
-        message,
+        commandMessage,
         req.entities ?? []
       );
       if (!outcome.passThrough) {
