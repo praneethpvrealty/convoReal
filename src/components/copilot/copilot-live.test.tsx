@@ -105,7 +105,11 @@ describe('CopilotLive', () => {
     expect(push).toHaveBeenCalledWith('/contacts?search=Meridian');
     expect(screen.getByText('Showing 2 of 9.')).toBeTruthy();
     expect(screen.getByText('Some matches are only a tag.')).toBeTruthy();
-    const sent = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      { body: string },
+    ];
+    const sent = JSON.parse(init.body);
     expect(sent).toMatchObject({
       message: 'List the buyers of Meridian Park',
       pathname: '/pipelines',

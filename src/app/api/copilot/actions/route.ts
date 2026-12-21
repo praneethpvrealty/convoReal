@@ -15,7 +15,10 @@ import {
   CommandError,
   confirmCopilotCommand,
 } from '@/lib/copilot/command-store';
-import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
+import {
+  COPILOT_COMMANDS_ENABLED,
+  COPILOT_LIVE_ENABLED,
+} from '@/lib/copilot/config';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -59,7 +62,10 @@ export async function GET() {
   try {
     await getCurrentAccount();
     return NextResponse.json({
-      data: { commandsEnabled: COPILOT_COMMANDS_ENABLED },
+      data: {
+        commandsEnabled: COPILOT_COMMANDS_ENABLED,
+        liveEnabled: COPILOT_LIVE_ENABLED,
+      },
     });
   } catch (error) {
     return toErrorResponse(error);

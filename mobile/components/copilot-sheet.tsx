@@ -38,6 +38,7 @@ import {
   decideCopilotCommand,
   executeCopilotAction,
   fetchCommandsEnabled,
+  fetchLiveEnabled,
   undoCopilotCommand,
   splitCopilotActions,
   sendCopilotFeedback,
@@ -108,10 +109,16 @@ export function CopilotSheet({
   visible,
   onClose,
   onStartTour,
+  onStartLive,
+  handoff,
+  onHandoffTaken,
 }: {
   visible: boolean;
   onClose: () => void;
   onStartTour: (tourId: string) => void;
+  onStartLive: () => void;
+  handoff: { message: string; answer: CopilotAnswer } | null;
+  onHandoffTaken: () => void;
 }) {
   const { colors, fonts: f, type } = useTheme();
   const t = useT();
@@ -222,6 +229,42 @@ export function CopilotSheet({
     }
   };
 
+  const appendAnswer = (message: string, answer: CopilotAnswer) => {
+    const [firstAction, ...moreActions] = splitCopilotActions(answer);
+    setTurns((t) => [
+      ...t,
+      {
+        role: 'assistant',
+        text: answer.reply,
+        answer: { ...answer, action: firstAction },
+        question: message,
+      },
+      ...moreActions.map((action, index): SheetTurn => {
+        const text = `Item ${index + 2} of ${moreActions.length + 1}`;
+        return {
+          role: 'assistant',
+          text,
+          answer: { reply: text, coverage: 'full', action },
+        };
+      }),
+    ]);
+  };
+
+  useEffect(() => {
+    if (!handoff) return;
+    onHandoffTaken();
+    setShowGuides(false);
+    setTurns((t) => [...t, { role: 'user', text: handoff.message }]);
+    appendAnswer(handoff.message, handoff.answer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoff]);
+
+  const { data: liveEnabled } = useQuery({
+    queryKey: ['copilot', 'live-enabled'],
+    queryFn: fetchLiveEnabled,
+    staleTime: 10 * 60_000,
+  });
+
   const send = async (
     raw: string,
     heard?: string | null,
@@ -254,24 +297,7 @@ export function CopilotSheet({
         entities: messageEntities,
         viaVoice,
       });
-      const [firstAction, ...moreActions] = splitCopilotActions(answer);
-      setTurns((t) => [
-        ...t,
-        {
-          role: 'assistant',
-          text: answer.reply,
-          answer: { ...answer, action: firstAction },
-          question: message,
-        },
-        ...moreActions.map((action, index): SheetTurn => {
-          const text = `Item ${index + 2} of ${moreActions.length + 1}`;
-          return {
-            role: 'assistant',
-            text,
-            answer: { reply: text, coverage: 'full', action },
-          };
-        }),
-      ]);
+      appendAnswer(message, answer);
     } catch (err) {
       setTurns((t) => [
         ...t,
@@ -647,6 +673,35 @@ export function CopilotSheet({
             {t('copilot.greeting')}
           </Text>
         </View>
+
+        {liveEnabled === true ? (
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              onStartLive();
+            }}
+            accessibilityRole="button"
+            testID="copilot-live-start"
+            style={[styles.liveStart, { borderColor: colors.primary }]}
+          >
+            <Ionicons name="mic" size={16} color={colors.primary} />
+            <View style={styles.liveStartText}>
+              <Text
+                style={{
+                  color: colors.text,
+                  fontFamily: f.bold,
+                  fontSize: 13.5,
+                }}
+              >
+                Helper Live
+              </Text>
+              <Text style={[type.caption, { color: colors.textMuted }]}>
+                Say what you need and watch it happen
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </Pressable>
+        ) : null}
 
         {turns.length === 0 ? (
           <View style={styles.chips}>
@@ -1643,6 +1698,17 @@ export function CopilotSheet({
 }
 
 const styles = StyleSheet.create({
+  liveStart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  liveStartText: { flex: 1 },
   body: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,

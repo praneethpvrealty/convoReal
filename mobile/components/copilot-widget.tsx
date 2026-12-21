@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CopilotLive } from '@/components/copilot-live';
 import { CopilotSheet } from '@/components/copilot-sheet';
 import { TourTarget, useCopilotTour } from '@/components/copilot-tour';
 import {
@@ -26,7 +27,7 @@ import {
   type CopilotFabFrame,
   type CopilotFabPlacement,
 } from '@/lib/copilot-fab';
-import { appHrefForWebRoute } from '@/lib/copilot';
+import { appHrefForWebRoute, type CopilotAnswer } from '@/lib/copilot';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
 import { nudgeCtaTarget } from '@/lib/copilot-nudges';
 import { ENV } from '@/lib/env';
@@ -72,6 +73,11 @@ export function CopilotWidget() {
   const { activeTour, activeTargetId, startTour } = useCopilotTour();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const [open, setOpen] = useState(false);
+  const [live, setLive] = useState(false);
+  const [handoff, setHandoff] = useState<{
+    message: string;
+    answer: CopilotAnswer;
+  } | null>(null);
   const { width, height } = useWindowDimensions();
   const [saved, setSaved] = useState<CopilotFabPlacement>(() =>
     defaultCopilotFabPlacement(insets.bottom)
@@ -151,7 +157,10 @@ export function CopilotWidget() {
 
   const tourOnButton = !!activeTour && activeTargetId === 'copilot-button';
   const showButton =
-    VISIBLE_PATHNAMES.has(pathname) && (!activeTour || tourOnButton) && !open;
+    VISIBLE_PATHNAMES.has(pathname) &&
+    (!activeTour || tourOnButton) &&
+    !open &&
+    !live;
 
   useEffect(() => {
     if (!nudge || !showButton) return;
@@ -270,7 +279,23 @@ export function CopilotWidget() {
         visible={open}
         onClose={() => setOpen(false)}
         onStartTour={handleStartTour}
+        onStartLive={() => {
+          setOpen(false);
+          setLive(true);
+        }}
+        handoff={handoff}
+        onHandoffTaken={() => setHandoff(null)}
       />
+      {live ? (
+        <CopilotLive
+          onClose={() => setLive(false)}
+          onAnswer={(message, answer) => {
+            setLive(false);
+            setHandoff({ message, answer });
+            setOpen(true);
+          }}
+        />
+      ) : null}
     </>
   );
 }

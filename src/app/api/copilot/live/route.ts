@@ -15,7 +15,10 @@ import { readChatRequest } from '@/lib/copilot/request';
 import { resolveMessageEntityReferences } from '@/lib/copilot/entity-search';
 import { findCopilotContacts } from '@/lib/copilot/contact-search-query';
 import { findCopilotPropertyInterest } from '@/lib/copilot/property-interest-query';
-import { COPILOT_COMMANDS_ENABLED } from '@/lib/copilot/config';
+import {
+  COPILOT_COMMANDS_ENABLED,
+  COPILOT_LIVE_ENABLED,
+} from '@/lib/copilot/config';
 import { runCopilotCommand } from '@/lib/copilot/command-store';
 import { isLiveDelegated, runLiveTurn } from '@/lib/copilot/live/agent';
 import { findLiveRecords } from '@/lib/copilot/live/records';
@@ -26,6 +29,12 @@ export const maxDuration = 60;
 export async function POST(req: NextRequest) {
   try {
     const ctx = await getCurrentAccount();
+    if (!COPILOT_LIVE_ENABLED) {
+      return NextResponse.json(
+        { error: 'Helper Live is switched off.' },
+        { status: 404 }
+      );
+    }
 
     const userLimit = await checkRateLimit(
       `copilot-live:u:${ctx.userId}`,

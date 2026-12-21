@@ -1,5 +1,3 @@
-import type { AnswerResult } from '../engine';
-
 export const LIVE_MAX_MESSAGE_CHARS = 500;
 
 export interface LiveResultItem {
@@ -22,12 +20,17 @@ export interface LiveResult {
   notes: string[];
 }
 
+/** The existing Helper's answer, passed through for its own panel to render. */
+export interface LiveAnswer {
+  reply: string;
+}
+
 export type LiveEvent =
   | { type: 'task'; title: string }
   | { type: 'status'; text: string }
   | { type: 'navigate'; navigateTo: string; label: string }
   | { type: 'result'; result: LiveResult }
-  | { type: 'answer'; answer: AnswerResult }
+  | { type: 'answer'; answer: LiveAnswer }
   | { type: 'error'; message: string }
   | { type: 'done' };
 

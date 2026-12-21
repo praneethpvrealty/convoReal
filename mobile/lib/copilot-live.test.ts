@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('./api', () => ({ apiFetch: vi.fn() }));
+
+import { liveAppHref, meteringLevel } from './copilot-live';
+
+describe('mobile Helper Live', () => {
+  it('[CPL-020] opens the native screen for a record or a searched list', () => {
+    expect(liveAppHref('/contacts?contactId=c1')).toBe('/(app)/contact/c1');
+    expect(liveAppHref('/contacts?search=Meridian+Park')).toBe(
+      '/(app)/(tabs)/contacts?search=Meridian%20Park'
+    );
+    expect(liveAppHref('/pipelines?dealId=d1')).toBe('/(app)/deal/d1');
+    expect(liveAppHref('/inventory?propertyId=p1')).toBe('/(app)/property/p1');
+  });
+
+  it('[CPL-020] falls back to the list screen, and to nothing for a page the app lacks', () => {
+    expect(liveAppHref('/contacts?tab=requirements')).toBe(
+      '/(app)/(tabs)/contacts'
+    );
+    expect(liveAppHref('/broadcasts')).toBe('/(app)/broadcasts');
+    expect(liveAppHref('/settings?tab=team')).toBeNull();
+    expect(liveAppHref(undefined)).toBeNull();
+  });
+
+  it('[CPL-022] turns a decibel reading into a 0 to 1 level', () => {
+    expect(meteringLevel(0)).toBe(1);
+    expect(meteringLevel(-20)).toBeCloseTo(0.1, 5);
+    expect(meteringLevel(-160)).toBeLessThan(0.001);
+    expect(meteringLevel(undefined)).toBe(0);
+  });
+});

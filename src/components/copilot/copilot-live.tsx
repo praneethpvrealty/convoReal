@@ -30,6 +30,7 @@ import {
   createVoiceActivity,
 } from '@/lib/copilot/live/voice-activity';
 import type { CopilotVoiceTranscript } from '@/lib/copilot/voice-quality';
+import type { AnswerResult } from '@/lib/copilot/engine';
 
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
@@ -195,7 +196,7 @@ export function CopilotLive() {
           text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
         });
       } else if (event.type === 'answer') {
-        handAnswer({ message, answer: event.answer });
+        handAnswer({ message, answer: event.answer as AnswerResult });
       } else if (event.type === 'error') {
         setError(event.message);
       } else if (event.type === 'done') {
