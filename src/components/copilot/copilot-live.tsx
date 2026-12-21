@@ -95,7 +95,8 @@ export function CopilotLive() {
   const audioRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const chunksRef = useRef(new WeakMap<MediaRecorder, Blob[]>());
+  const turnActiveRef = useRef(false);
   const segmentAtRef = useRef(0);
   const activityRef = useRef(createVoiceActivity());
   const aliveRef = useRef(true);
@@ -111,18 +112,17 @@ export function CopilotLive() {
     const recorder = recorderRef.current;
     recorderRef.current = null;
     if (!recorder || recorder.state !== 'recording') return;
+    const chunks = chunksRef.current.get(recorder) ?? [];
     recorder.onstop = () => {
       if (!onBlob) return;
-      onBlob(
-        new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-      );
+      onBlob(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
     };
     recorder.stop();
   }, []);
 
   const beginSegment = useCallback(() => {
     const stream = streamRef.current;
-    if (!stream || !aliveRef.current) return;
+    if (!stream || !aliveRef.current || turnActiveRef.current) return;
     endSegment();
     const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(
       (type) => MediaRecorder.isTypeSupported(type)
@@ -131,9 +131,10 @@ export function CopilotLive() {
       stream,
       mimeType ? { mimeType } : undefined
     );
-    chunksRef.current = [];
+    const chunks: Blob[] = [];
+    chunksRef.current.set(recorder, chunks);
     recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunksRef.current.push(event.data);
+      if (event.data.size > 0) chunks.push(event.data);
     };
     recorder.start();
     recorderRef.current = recorder;
@@ -143,7 +144,7 @@ export function CopilotLive() {
   }, [endSegment]);
 
   const resumeListening = useCallback(() => {
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || turnActiveRef.current) return;
     if (streamRef.current) beginSegment();
     else setPhase('idle');
   }, [beginSegment]);
@@ -157,9 +158,13 @@ export function CopilotLive() {
         return;
       }
       synth.cancel();
+      const turn = turnRef.current;
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.onend = resumeListening;
-      utterance.onerror = resumeListening;
+      const finished = () => {
+        if (turn === turnRef.current) resumeListening();
+      };
+      utterance.onend = finished;
+      utterance.onerror = finished;
       setPhase('idle');
       synth.speak(utterance);
     },
@@ -217,6 +222,7 @@ export function CopilotLive() {
       }
       const turn = turnRef.current + 1;
       turnRef.current = turn;
+      turnActiveRef.current = true;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -247,6 +253,7 @@ export function CopilotLive() {
         if (event.type === 'done') {
           void queueRef.current.then(() => {
             if (turn !== turnRef.current || handedOver) return;
+            turnActiveRef.current = false;
             if (spoken) speak(spoken);
             else resumeListening();
           });
@@ -287,7 +294,7 @@ export function CopilotLive() {
 
   const transcribe = useCallback(
     async (blob: Blob) => {
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || turnActiveRef.current) return;
       if (blob.size < 1000) {
         resumeListening();
         return;
@@ -313,7 +320,7 @@ export function CopilotLive() {
           data?: Partial<CopilotVoiceTranscript>;
           error?: string;
         };
-        if (!aliveRef.current) return;
+        if (!aliveRef.current || turnActiveRef.current) return;
         const voice = payload.data;
         if (response.status === 429) {
           setError('You are speaking to me very fast. Give me a minute.');
@@ -330,7 +337,7 @@ export function CopilotLive() {
           resumeListening();
         }
       } catch {
-        if (!aliveRef.current) return;
+        if (!aliveRef.current || turnActiveRef.current) return;
         setCaption('I did not catch that. Say it again.');
         resumeListening();
       }
@@ -418,6 +425,7 @@ export function CopilotLive() {
 
   const stopTurn = useCallback(() => {
     turnRef.current += 1;
+    turnActiveRef.current = false;
     abortRef.current?.abort();
     abortRef.current = null;
     window.speechSynthesis?.cancel();

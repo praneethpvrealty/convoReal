@@ -83,6 +83,8 @@ export function CopilotLive({
   const activityRef = useRef(createVoiceActivity());
   const segmentAtRef = useRef(0);
   const busyRecorderRef = useRef(false);
+  const opsRef = useRef<Promise<void>>(Promise.resolve());
+  const turnActiveRef = useRef(false);
 
   const enter = useCallback((next: Phase) => {
     phaseRef.current = next;
@@ -93,46 +95,59 @@ export function CopilotLive({
     pathnameRef.current = pathname;
   }, [pathname]);
 
-  const beginSegment = useCallback(async () => {
-    if (!aliveRef.current || !micReadyRef.current || busyRecorderRef.current) {
-      return;
-    }
-    busyRecorderRef.current = true;
-    try {
-      if (recorder.isRecording) await recorder.stop();
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-      });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      activityRef.current.reset();
-      segmentAtRef.current = Date.now();
-      enter('listening');
-    } catch {
-      micReadyRef.current = false;
-      setMicReady(false);
-      setTyping(true);
-      setError("Couldn't start the microphone. Type your task instead.");
-      enter('idle');
-    } finally {
-      busyRecorderRef.current = false;
-    }
-  }, [enter, recorder]);
+  const recorderOp = useCallback((op: () => Promise<void>) => {
+    const next = opsRef.current.then(async () => {
+      busyRecorderRef.current = true;
+      try {
+        await op();
+      } finally {
+        busyRecorderRef.current = false;
+      }
+    });
+    opsRef.current = next.catch(() => {});
+    return next;
+  }, []);
 
-  const pauseRecorder = useCallback(async () => {
-    if (busyRecorderRef.current) return;
-    busyRecorderRef.current = true;
-    try {
-      if (recorder.isRecording) await recorder.stop();
-    } catch {
-    } finally {
-      busyRecorderRef.current = false;
-    }
-  }, [recorder]);
+  const beginSegment = useCallback(
+    () =>
+      recorderOp(async () => {
+        if (!aliveRef.current || !micReadyRef.current) return;
+        try {
+          if (recorder.isRecording) await recorder.stop();
+          if (turnActiveRef.current) return;
+          await setAudioModeAsync({
+            allowsRecording: true,
+            playsInSilentMode: true,
+          });
+          await recorder.prepareToRecordAsync();
+          if (turnActiveRef.current || !aliveRef.current) return;
+          recorder.record();
+          activityRef.current.reset();
+          segmentAtRef.current = Date.now();
+          enter('listening');
+        } catch {
+          micReadyRef.current = false;
+          setMicReady(false);
+          setTyping(true);
+          setError("Couldn't start the microphone. Type your task instead.");
+          if (!turnActiveRef.current) enter('idle');
+        }
+      }),
+    [enter, recorder, recorderOp]
+  );
+
+  const pauseRecorder = useCallback(
+    () =>
+      recorderOp(async () => {
+        try {
+          if (recorder.isRecording) await recorder.stop();
+        } catch {}
+      }),
+    [recorder, recorderOp]
+  );
 
   const resumeListening = useCallback(() => {
-    if (!aliveRef.current) return;
+    if (!aliveRef.current || turnActiveRef.current) return;
     if (micReadyRef.current) void beginSegment();
     else enter('idle');
   }, [beginSegment, enter]);
@@ -179,6 +194,7 @@ export function CopilotLive({
       }
       const turn = turnRef.current + 1;
       turnRef.current = turn;
+      turnActiveRef.current = true;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -202,7 +218,9 @@ export function CopilotLive({
         );
         if (event.type === 'done') {
           void queueRef.current.then(() => {
-            if (turn === turnRef.current && !handedOver) resumeListening();
+            if (turn !== turnRef.current || handedOver) return;
+            turnActiveRef.current = false;
+            resumeListening();
           });
         }
       };
@@ -226,15 +244,16 @@ export function CopilotLive({
   );
 
   const finishUtterance = useCallback(async () => {
-    if (busyRecorderRef.current) return;
-    busyRecorderRef.current = true;
+    if (turnActiveRef.current) return;
     enter('understanding');
+    let base64 = '';
     try {
-      await recorder.stop();
-      if (!recorder.uri) throw new Error('unavailable');
-      const base64 = await new File(recorder.uri).base64();
-      busyRecorderRef.current = false;
-      if (!aliveRef.current) return;
+      await recorderOp(async () => {
+        if (!recorder.isRecording) return;
+        await recorder.stop();
+        if (recorder.uri) base64 = await new File(recorder.uri).base64();
+      });
+      if (!aliveRef.current || turnActiveRef.current) return;
       if (base64.length < 2000) {
         resumeListening();
         return;
@@ -243,7 +262,7 @@ export function CopilotLive({
         base64,
         mimeType: 'audio/mp4',
       });
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || turnActiveRef.current) return;
       if (!voice.transcript) {
         setCaption('I did not catch that. Say it again.');
         resumeListening();
@@ -256,12 +275,11 @@ export function CopilotLive({
         resumeListening();
       }
     } catch {
-      busyRecorderRef.current = false;
-      if (!aliveRef.current) return;
+      if (!aliveRef.current || turnActiveRef.current) return;
       setCaption('I did not catch that. Say it again.');
       resumeListening();
     }
-  }, [enter, recorder, resumeListening, runTurn]);
+  }, [enter, recorder, recorderOp, resumeListening, runTurn]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -337,6 +355,7 @@ export function CopilotLive({
   const stopTurn = () => {
     haptic.tap();
     turnRef.current += 1;
+    turnActiveRef.current = false;
     abortRef.current?.abort();
     abortRef.current = null;
     setTask(null);

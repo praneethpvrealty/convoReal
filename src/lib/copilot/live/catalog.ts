@@ -8,6 +8,8 @@ export interface LiveFilter {
   kind: LiveFilterKind;
   /** Known values, shown to the model so it does not invent one. */
   values?: readonly string[];
+  /** A SQL DATE column: bounds stay calendar days, with no time zone shift. */
+  dateOnly?: true;
 }
 
 export type LiveRow = Record<string, unknown>;
@@ -200,8 +202,12 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
         values: ['open', 'won', 'lost'],
       },
       value: { column: 'value', kind: 'number' },
-      expected_close: { column: 'expected_close_date', kind: 'date' },
-      closed: { column: 'actual_close_date', kind: 'date' },
+      expected_close: {
+        column: 'expected_close_date',
+        kind: 'date',
+        dateOnly: true,
+      },
+      closed: { column: 'actual_close_date', kind: 'date', dateOnly: true },
       created: { column: 'created_at', kind: 'date' },
       updated: { column: 'updated_at', kind: 'date' },
     },

@@ -52,7 +52,12 @@ interface Handle {
   rows: LiveRecord[];
   total: number;
   note?: string;
+  /** The rows come from a capped set, so the list may miss older records. */
+  partial?: boolean;
 }
+
+export const LIVE_PARTIAL_NOTE =
+  'Only the 100 most recent matches were checked, so this list may be incomplete. Add a detail to narrow it.';
 
 const PAGE_PARAMS: Record<string, readonly string[]> = {
   '/contacts': [
@@ -335,9 +340,18 @@ async function runCall(
       label,
       rows: found.records,
       total: found.total,
-      note: found.ignored.length
-        ? `ignored unknown filters: ${found.ignored.join(', ')}`
-        : undefined,
+      note:
+        [
+          found.ignored.length
+            ? `ignored unknown filters: ${found.ignored.join(', ')}`
+            : '',
+          found.partial
+            ? 'only the 100 most recent text matches were filtered and sorted, so the count is a minimum'
+            : '',
+        ]
+          .filter(Boolean)
+          .join('; ') || undefined,
+      partial: found.partial,
     };
   }
   if (call.tool === 'who_engaged') {
@@ -448,6 +462,7 @@ export function buildLiveResult(
   handles: Handle[]
 ): { result: LiveResult; open: { navigateTo: string; label: string } | null } {
   const groups: LiveResultGroup[] = [];
+  let partial = false;
   const rawGroups = Array.isArray(final.groups) ? final.groups : [];
   for (const raw of rawGroups.slice(0, MAX_GROUPS)) {
     if (!raw || typeof raw !== 'object') continue;
@@ -474,6 +489,7 @@ export function buildLiveResult(
       navigateTo: row.navigateTo,
     }));
     const total = picked ? picked.length : handle.total;
+    if (handle.partial) partial = true;
     groups.push({
       ...(short(group.heading, 80)
         ? { heading: short(group.heading, 80) }
@@ -482,10 +498,13 @@ export function buildLiveResult(
       ...(total > items.length ? { total } : {}),
     });
   }
-  const notes = (Array.isArray(final.notes) ? final.notes : [])
-    .map((note) => short(note, 200))
-    .filter(Boolean)
-    .slice(0, MAX_NOTES);
+  const notes = [
+    ...(Array.isArray(final.notes) ? final.notes : [])
+      .map((note) => short(note, 200))
+      .filter(Boolean)
+      .slice(0, MAX_NOTES),
+    ...(partial ? [LIVE_PARTIAL_NOTE] : []),
+  ];
   const openRaw =
     final.open && typeof final.open === 'object'
       ? (final.open as Record<string, unknown>)
@@ -626,7 +645,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
         })),
         ...(handle.total > handle.rows.length ? { total: handle.total } : {}),
       })),
-      notes: [],
+      notes: found.some((handle) => handle.partial) ? [LIVE_PARTIAL_NOTE] : [],
     },
   });
   input.emit({ type: 'done' });

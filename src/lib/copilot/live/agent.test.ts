@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildLivePagePath,
   buildLiveResult,
+  LIVE_PARTIAL_NOTE,
   isLiveDelegated,
   runLiveTurn,
   type LiveAgentInput,
@@ -24,6 +25,7 @@ function found(names: string[], total = names.length): LiveRecordResult {
     })),
     total,
     ignored: [],
+    partial: false,
   };
 }
 
@@ -144,6 +146,26 @@ describe('Helper Live agent', () => {
     await runLiveTurn(input);
     const result = events.find((event) => event.type === 'result');
     expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
+  });
+
+  it('[CPL-020] adds its own caveat when a list came from a capped set', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Hot leads","calls":[{"tool":"find_records","args":{"entity":"contacts","text":"whitefield","filters":{"temperature":"hot"}}}]}',
+        '{"final":{"title":"2 hot leads","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        records: vi.fn(async () => ({
+          ...found(['Asha', 'Bala']),
+          partial: true,
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.type === 'result' && result.result.notes).toEqual([
+      LIVE_PARTIAL_NOTE,
+    ]);
   });
 
   it('[CPL-021] hands an instruction to the existing Helper without calling the model', async () => {

@@ -96,6 +96,65 @@ describe('Helper Live records', () => {
     expect(fake.calls).toContainEqual(['limit', 25]);
   });
 
+  it('[CPL-020] keeps a calendar-day filter on a date column free of a time zone shift', async () => {
+    const fake = fakeSupabase([]);
+    await findLiveRecords(
+      { supabase: fake.client, accountId: 'a' },
+      {
+        entity: 'deals',
+        filters: {
+          expected_close: { from: '2026-12-21', to: '2026-12-31' },
+          created: { from: '2026-12-21' },
+        },
+      }
+    );
+    expect(fake.calls).toContainEqual([
+      'gte',
+      'expected_close_date',
+      '2026-12-21',
+    ]);
+    expect(fake.calls).toContainEqual([
+      'lte',
+      'expected_close_date',
+      '2026-12-31',
+    ]);
+    expect(fake.calls).toContainEqual([
+      'gte',
+      'created_at',
+      '2026-12-20T18:30:00.000Z',
+    ]);
+  });
+
+  it('[CPL-020] says so when a filter ran over only the newest 100 text matches', async () => {
+    const fake = fakeSupabase([{ id: 'c1', name: 'Asha' }]);
+    fake.rpc.mockResolvedValueOnce({
+      data: [{ id: 'c1', matched: ['area'], total: 240 }],
+      error: null,
+    });
+    const filtered = await findLiveRecords(
+      { supabase: fake.client, accountId: 'a' },
+      {
+        entity: 'contacts',
+        text: 'whitefield',
+        filters: { temperature: 'hot' },
+      }
+    );
+    expect('error' in filtered ? null : filtered.partial).toBe(true);
+
+    fake.rpc.mockResolvedValueOnce({
+      data: [{ id: 'c1', matched: ['area'], total: 240 }],
+      error: null,
+    });
+    const plain = await findLiveRecords(
+      { supabase: fake.client, accountId: 'a' },
+      { entity: 'contacts', text: 'whitefield' }
+    );
+    expect('error' in plain ? null : [plain.partial, plain.total]).toEqual([
+      false,
+      240,
+    ]);
+  });
+
   it('[CPL-020] describes every record kind to the model', () => {
     const text = describeLiveEntities();
     for (const entity of LIVE_ENTITIES)

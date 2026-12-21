@@ -33,6 +33,8 @@ export interface LiveRecordResult {
   total: number;
   /** Filters the model named that this kind of record does not have. */
   ignored: string[];
+  /** More records matched the words than were filtered or sorted. */
+  partial: boolean;
 }
 
 interface RecordContext {
@@ -61,10 +63,23 @@ function likeValue(value: string): string {
     .trim();
 }
 
-function toDateBound(value: unknown, endOfDay: boolean): string | null {
+function toDateBound(
+  value: unknown,
+  endOfDay: boolean,
+  calendarDay = false
+): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const raw = value.trim();
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
+  if (calendarDay) {
+    if (dateOnly) return raw;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime())
+      ? null
+      : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+          parsed
+        );
+  }
   const date = new Date(
     dateOnly ? `${raw}T${endOfDay ? '23:59:59' : '00:00:00'}+05:30` : raw
   );
@@ -131,8 +146,16 @@ function applyFilter<Q extends Query>(
     if (max != null) next = next.lte(filter.column, max) as Q;
     return { query: next, applied: min != null || max != null };
   }
-  const from = toDateBound(range?.from ?? range?.min ?? value, false);
-  const to = toDateBound(range?.to ?? range?.max ?? value, true);
+  const from = toDateBound(
+    range?.from ?? range?.min ?? value,
+    false,
+    filter.dateOnly
+  );
+  const to = toDateBound(
+    range?.to ?? range?.max ?? value,
+    true,
+    filter.dateOnly
+  );
   let next = query;
   if (from) next = next.gte(filter.column, from) as Q;
   if (to) next = next.lte(filter.column, to) as Q;
@@ -189,7 +212,9 @@ export async function findLiveRecords(
     }>;
     for (const row of rows) matchedById.set(row.id, row.matched ?? []);
     textTotal = Number(rows[0]?.total ?? 0);
-    if (!rows.length) return { entity, records: [], total: 0, ignored: [] };
+    if (!rows.length) {
+      return { entity, records: [], total: 0, ignored: [], partial: false };
+    }
   }
 
   let query = ctx.supabase
@@ -244,5 +269,9 @@ export async function findLiveRecords(
     textTotal != null && !filtered && textTotal > TEXT_MATCH_LIMIT
       ? textTotal
       : (count ?? records.length);
-  return { entity, records, total, ignored };
+  const partial =
+    textTotal != null &&
+    textTotal > TEXT_MATCH_LIMIT &&
+    (filtered || !!sortColumn);
+  return { entity, records, total, ignored, partial };
 }
