@@ -110,7 +110,7 @@ const SCHEDULE_VERB =
   /^(?:schedule|book|arrange|fix|plan|set\s+up|set|add|create|log|put|block|note)\b/i;
 
 const UNTIMED_SCHEDULE =
-  /^(?:schedule|book|arrange|plan|set\s+up|add|create|put|block)\s+(?:(?:a|an|the|one|new|another|calendar)\s+)*(?:site\s*visit|visit|meeting|call\s*back|callback|call|follow[\s-]?up|appointment|reminder|event|inspection|handover)\b(?!\s+(?:notes?|logs?|summary|recording|feedback|types?|templates?)\b)(?=.*\b(?:with|for|to|regarding|about)\s+\S)/i;
+  /^(?:schedule|book|arrange|plan|set\s+up|add|create|put|block)\s+(?:(?:a|an|the|one|new|another|calendar)\s+)*(?:site\s*visit|visit|meeting|call\s*back|callback|call|follow[\s-]?up|appointment|reminder|event|inspection|handover)\s+(?:with|for|to|regarding|about)\s+\S/i;
 
 export const SCHEDULE_TIME_ASK = 'When should I put this on the calendar?';
 
@@ -178,6 +178,13 @@ export function completeScheduleTime(
 ): string | null {
   const answer = message.trim();
   if (!answer || answer.length > 120 || !TIME_CUE.test(answer)) return null;
+  if (
+    INSTRUCTIONAL.test(answer) ||
+    QUESTION_START.test(answer) ||
+    /\?\s*$/.test(answer)
+  ) {
+    return null;
+  }
   const asked = history[history.length - 1];
   const instruction = history[history.length - 2];
   if (asked?.role !== 'assistant' || instruction?.role !== 'user') return null;

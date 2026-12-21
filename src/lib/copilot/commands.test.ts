@@ -94,6 +94,9 @@ describe('recognizeCommand', () => {
     'schedule a site visit',
     'How do I add a calendar event for a client?',
     'Add call notes for Ramesh',
+    'Create a call script for new leads',
+    'Add a visit report for Asha',
+    'Add a meeting agenda for the team',
     'Schedule a meeting with Suresh on Friday at 3pm',
     'Remind me to carry the keys',
     'Can I book a visit for Ramesh?',
@@ -114,6 +117,13 @@ describe('recognizeCommand', () => {
       'Schedule a follow-up with Varun Somani Tomorrow at 5 pm'
     );
     expect(completeScheduleTime('Thanks', history)).toBeNull();
+    expect(
+      completeScheduleTime("How do I see tomorrow's appointments?", history)
+    ).toBeNull();
+    expect(
+      completeScheduleTime('What is on my calendar tomorrow', history)
+    ).toBeNull();
+    expect(completeScheduleTime('tomorrow?', history)).toBeNull();
     expect(
       completeScheduleTime('Site visit with Ramesh tomorrow 5 pm', history)
     ).toBeNull();
