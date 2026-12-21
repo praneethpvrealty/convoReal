@@ -203,8 +203,7 @@ export async function resolveGeminiKeys(opts: {
     if (envImport.length) return dedupe(envImport);
   }
   const managedGeneral = managed.filter((entry) => entry.scope === 'general');
-  if (managedGeneral.length) return dedupe(managedGeneral);
-  return dedupe(envGeneralKeys());
+  return dedupe([...managedGeneral, ...envGeneralKeys()]);
 }
 
 export async function hasGeminiKey(scope?: GeminiKeyScope): Promise<boolean> {

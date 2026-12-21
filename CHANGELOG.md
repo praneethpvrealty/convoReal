@@ -17,6 +17,13 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 21 December 2026
+
+- **Environment AI keys now back up the managed keys.** When every key saved
+  in Admin → AI keys is out of credits or rate-limited, AI calls move on to
+  `GEMINI_API_KEY` and `GEMINI_FALLBACK_API_KEYS` instead of failing. Before,
+  those were ignored as soon as one key was managed. (AIK-001)
+
 #### 19 December 2026
 
 - **"Try saying" hints in Kannada, Telugu and Tamil.** The Helper's example
