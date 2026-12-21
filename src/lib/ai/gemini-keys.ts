@@ -259,7 +259,8 @@ function persist(id: string | null, patch: Record<string, unknown>): void {
 export function markKeyFailure(
   entry: GeminiKey,
   failure: GeminiKeyFailure,
-  message: string
+  message: string,
+  hasNextKey?: boolean
 ): void {
   const until = Date.now() + KEY_COOLDOWN_MS[failure];
   cooldowns.set(entry.key, { until, message });
@@ -272,7 +273,7 @@ export function markKeyFailure(
   });
   if (failure === 'exhausted') {
     void import('./key-alerts')
-      .then((alerts) => alerts.alertKeyExhausted(entry, message))
+      .then((alerts) => alerts.alertKeyExhausted(entry, message, hasNextKey))
       .catch(() => undefined);
   }
 }
@@ -356,9 +357,10 @@ export async function withGeminiKeys<T>(
       }
       const failure = classifyGeminiKeyFailure(message);
       if (!failure) throw err;
-      markKeyFailure(entry, failure, message);
+      const hasNextKey = index < keys.length - 1;
+      markKeyFailure(entry, failure, message, hasNextKey);
       lastError = err;
-      if (index < keys.length - 1) {
+      if (hasNextKey) {
         console.warn(
           `[Gemini AI] Key "${entry.label}" unavailable (${failure}); trying the next key.`
         );

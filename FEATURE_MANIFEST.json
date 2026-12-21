@@ -6548,7 +6548,7 @@
         },
         {
           "id": "AIK-005",
-          "rule": "When a key is refused for depleted credits, billing or an invalid key, and when every key in the pool is resting, every super_admin profile gets an in-app, push and WhatsApp notification (type ai_key_alert) naming the key and pointing at Admin → AI keys. A rate limit never alerts. Each key alerts at most once per six hours, recorded on the key row (last_alert_at) or, for environment keys and the all-resting case, in system_settings.ai_key_alerts, so several instances do not repeat it; alerting never blocks or fails the AI call.",
+          "rule": "When a key is refused for depleted credits, billing or an invalid key, and when every key in the pool is resting, every super_admin profile gets an in-app, push and WhatsApp notification (type ai_key_alert) naming the key and pointing at Admin → AI keys. The alert states the cause in plain words (credits used up, key not valid, billing problem; otherwise Google's first sentence, shortened only at a word boundary), and says the next key is being tried only when another key was ready, otherwise that AI features are failing. A rate limit never alerts. Each key alerts at most once per six hours, recorded on the key row (last_alert_at) or, for environment keys and the all-resting case, in system_settings.ai_key_alerts, so several instances do not repeat it; alerting never blocks or fails the AI call.",
           "tests": [
             {
               "file": "src/lib/ai/key-alerts.test.ts",

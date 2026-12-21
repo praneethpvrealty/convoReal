@@ -63,6 +63,7 @@ import {
   ALERT_COOLDOWN_MS,
   alertAllKeysResting,
   alertKeyExhausted,
+  alertReason,
   resetKeyAlertState,
   shouldAlert,
 } from './key-alerts';
@@ -121,6 +122,62 @@ describe('alertKeyExhausted', () => {
     expect(store.settings?.['key:primary']).toBeTruthy();
     resetKeyAlertState();
     expect(await alertKeyExhausted(entry, 'depleted')).toBe(false);
+  });
+});
+
+const GOOGLE_DEPLETED =
+  'Your prepayment credits are depleted. Please go to AI Studio at https://aistudio.google.com/projects to manage your project and billing. Adding funds can also move you to a higher tier with higher rate limits.';
+
+function lastBody(): string {
+  const calls = notify.mock.calls as unknown as Array<[{ body: string }]>;
+  return calls[0][0].body;
+}
+
+describe('alert wording', () => {
+  it('[AIK-005] states the cause in plain words and never cuts a word in half', () => {
+    expect(alertReason(GOOGLE_DEPLETED)).toBe(
+      'Its prepaid credits are used up.'
+    );
+    expect(alertReason('API key not valid. Please pass a valid API key.')).toBe(
+      'Google says the key is not valid or has expired.'
+    );
+    expect(alertReason('Billing account is closed')).toBe(
+      'Google refused it for a billing problem.'
+    );
+    expect(alertReason('Something odd happened. More detail here.')).toBe(
+      'Something odd happened.'
+    );
+    const long = alertReason(`${'word '.repeat(60)}end`);
+    expect(long.endsWith('word…')).toBe(true);
+    expect(long.length).toBeLessThanOrEqual(161);
+    expect(alertReason('  ')).toBe('Google refused the key.');
+  });
+
+  it('[AIK-005] says the next key is being tried only when one is ready', async () => {
+    const body = async (label: string, hasNextKey?: boolean) => {
+      notify.mockClear();
+      await alertKeyExhausted(
+        { id: null, label, scope: 'general' },
+        GOOGLE_DEPLETED,
+        hasNextKey
+      );
+      return lastBody();
+    };
+    const withNext = await body('first', true);
+    expect(withNext).toContain('Its prepaid credits are used up.');
+    expect(withNext).toContain('The next key is being tried');
+    expect(withNext).not.toContain('higher rat');
+    const last = await body('last', false);
+    expect(last).toContain('No other key is ready');
+    expect(last).not.toContain('next key');
+    expect(await body('unknown')).not.toContain('next key');
+  });
+
+  it('[AIK-005] gives the all-resting alert the same plain cause', async () => {
+    await alertAllKeysResting(['a', 'b'], GOOGLE_DEPLETED);
+    expect(lastBody()).toContain(
+      'Last error: Its prepaid credits are used up.'
+    );
   });
 });
 

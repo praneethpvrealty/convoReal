@@ -341,7 +341,20 @@ describe('failover', () => {
     expect(alerts.alertKeyExhausted).toHaveBeenCalledTimes(1);
     expect(alerts.alertKeyExhausted).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'primary' }),
-      'Your prepayment credits are depleted.'
+      'Your prepayment credits are depleted.',
+      true
+    );
+  });
+
+  it('[AIK-005] tells the alert when the key that ran out was the last one ready', async () => {
+    vi.stubEnv('GEMINI_FALLBACK_API_KEYS', '');
+    failures['env-a'] = 'Your prepayment credits are depleted.';
+    await expect(generateText('hi')).rejects.toThrow(/depleted/);
+    await tick();
+    expect(alerts.alertKeyExhausted).toHaveBeenCalledWith(
+      expect.objectContaining({ label: 'primary' }),
+      'Your prepayment credits are depleted.',
+      false
     );
   });
 
