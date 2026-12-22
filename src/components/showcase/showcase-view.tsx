@@ -12,6 +12,7 @@ import { createShowcaseTracker } from '@/lib/pulse/tracker';
 import {
   startShowcasePixel,
   stopShowcasePixel,
+  trackShowcasePageChange,
   trackShowcasePixel,
 } from '@/lib/marketing/meta-pixel';
 import { getShowcaseSessionKey } from '@/lib/pulse/session-key';
@@ -2094,6 +2095,7 @@ export function ShowcaseView({
         property.property_code || property.id
       );
       window.history.pushState({}, '', url.toString());
+      trackShowcasePageChange();
 
       // Track Meta Pixel ViewContent event
       trackPixelEvent('ViewContent', {
@@ -2132,6 +2134,7 @@ export function ShowcaseView({
       const url = new URL(window.location.href);
       url.searchParams.delete('property_id');
       window.history.pushState({}, '', url.toString());
+      trackShowcasePageChange();
     }
   };
 
