@@ -35,6 +35,8 @@ interface PropertySearchState {
    *  behind the Filters chip. */
   filters: PropertyFilters;
   setSearch: (v: string) => void;
+  /** Replaces the whole query, as a link that promises a full list must. */
+  openSearch: (v: string) => void;
   setListing: (v: ListingFilter) => void;
   setNear: (v: NearAnchor | null) => void;
   addLocation: (label: string) => void;
@@ -44,18 +46,23 @@ interface PropertySearchState {
   setFilters: (v: PropertyFilters) => void;
 }
 
+const EMPTY_SEARCH = {
+  search: '',
+  listing: 'All' as ListingFilter,
+  near: null,
+  locations: [],
+  includeUnavailable: true,
+  filters: EMPTY_PROPERTY_FILTERS,
+};
+
 /**
  * Shared between the Properties list and the map screen so both render
  * the same result set (and share one React Query cache entry).
  */
 export const usePropertySearch = create<PropertySearchState>((set) => ({
-  search: '',
-  listing: 'All',
-  near: null,
-  locations: [],
-  includeUnavailable: true,
-  filters: EMPTY_PROPERTY_FILTERS,
+  ...EMPTY_SEARCH,
   setSearch: (search) => set({ search }),
+  openSearch: (search) => set({ ...EMPTY_SEARCH, search }),
   setListing: (listing) => set({ listing }),
   setNear: (near) => set(near ? { near, locations: [] } : { near: null }),
   addLocation: (label) =>

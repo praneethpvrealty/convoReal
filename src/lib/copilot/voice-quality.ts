@@ -19,6 +19,9 @@ export interface CopilotVoiceTranscript {
   languageName: string | null;
   clarity: CopilotVoiceClarity;
   autoSend: boolean;
+  /** Said to the Helper, not picked up from around the member. Only Live,
+   *  which decides by itself when speech ended, needs it to run a task. */
+  direct: boolean;
   reviewNote: string | null;
 }
 
@@ -48,9 +51,11 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
     english?: unknown;
     language?: unknown;
     clarity?: unknown;
+    source?: unknown;
   };
-  const transcript = clean(body.english);
-  const heard = clean(body.heard) || transcript;
+  const silent = body.source === 'none';
+  const transcript = silent ? '' : clean(body.english);
+  const heard = silent ? '' : clean(body.heard) || transcript;
   const language = isVoiceLanguage(body.language) ? body.language : 'other';
   const clarity: CopilotVoiceClarity = !transcript
     ? 'unclear'
@@ -75,6 +80,7 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
     languageName: language === 'other' ? null : VOICE_LANGUAGE_NAMES[language],
     clarity,
     autoSend,
+    direct: Boolean(transcript) && body.source === 'direct',
     reviewNote,
   };
 }

@@ -6,9 +6,12 @@ import {
   AudioLines,
   ChevronLeft,
   ChevronRight,
+  Copy,
   History,
   Keyboard,
   Loader2,
+  MessageSquareText,
+  Mic,
   MousePointer2,
   Send,
   Square,
@@ -26,10 +29,14 @@ import {
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
 } from '@/lib/copilot/live/protocol';
-import { liveResultPosition } from '@/lib/copilot/live/results';
+import {
+  liveResultPosition,
+  liveScreenGroups,
+} from '@/lib/copilot/live/results';
 import {
   audioLevel,
   createVoiceActivity,
+  LISTEN_WINDOW_MS,
 } from '@/lib/copilot/live/voice-activity';
 import type { CopilotVoiceTranscript } from '@/lib/copilot/voice-quality';
 import type { AnswerResult } from '@/lib/copilot/engine';
@@ -37,8 +44,8 @@ import type { AnswerResult } from '@/lib/copilot/engine';
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
 const MUTE_KEY = 'convoreal:helper-live-muted';
-const IDLE_SEGMENT_MS = 6000;
 const TICK_MS = 50;
+const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
 const POINTER_TRAVEL_MS = 650;
 const POINTER_PRESS_MS = 350;
 const PAGE_SETTLE_MS = 700;
@@ -79,7 +86,8 @@ export function CopilotLive() {
   const result = entry?.result ?? null;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
-  const [micReady, setMicReady] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [muted, setMuted] = useState(false);
   const [pointer, setPointer] = useState<{
     x: number;
@@ -95,85 +103,61 @@ export function CopilotLive() {
   const historyRef = useRef<
     Array<{ role: 'user' | 'assistant'; text: string }>
   >([]);
+  const captureRef = useRef(0);
+  const tickRef = useRef<number | null>(null);
+  const finishListeningRef = useRef<() => void>(() => {});
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef(new WeakMap<MediaRecorder, Blob[]>());
   const turnActiveRef = useRef(false);
-  const segmentAtRef = useRef(0);
   const activityRef = useRef(createVoiceActivity());
   const aliveRef = useRef(true);
   const runTurnRef = useRef<(message: string, viaVoice: boolean) => void>(
     () => {}
   );
 
-  useEffect(() => {
-    pathnameRef.current = pathname;
-  }, [pathname]);
-
-  const endSegment = useCallback((onBlob?: (blob: Blob) => void) => {
-    const recorder = recorderRef.current;
-    recorderRef.current = null;
-    if (!recorder || recorder.state !== 'recording') return;
-    const chunks = chunksRef.current.get(recorder) ?? [];
-    recorder.onstop = () => {
-      if (!onBlob) return;
-      onBlob(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
-    };
-    recorder.stop();
+  const releaseMic = useCallback(() => {
+    if (tickRef.current != null) window.clearInterval(tickRef.current);
+    tickRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    void audioRef.current?.close().catch(() => {});
+    audioRef.current = null;
   }, []);
 
-  const beginSegment = useCallback(() => {
-    const stream = streamRef.current;
-    if (!stream || !aliveRef.current || turnActiveRef.current) return;
-    endSegment();
-    const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(
-      (type) => MediaRecorder.isTypeSupported(type)
-    );
-    const recorder = new MediaRecorder(
-      stream,
-      mimeType ? { mimeType } : undefined
-    );
-    const chunks: Blob[] = [];
-    chunksRef.current.set(recorder, chunks);
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    };
-    recorder.start();
-    recorderRef.current = recorder;
-    segmentAtRef.current = performance.now();
-    activityRef.current.reset();
-    setPhase('listening');
-  }, [endSegment]);
+  const stopListening = useCallback(() => {
+    captureRef.current += 1;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state === 'recording') {
+      recorder.onstop = null;
+      recorder.stop();
+    }
+    releaseMic();
+    if (aliveRef.current && !turnActiveRef.current) setPhase('idle');
+  }, [releaseMic]);
 
-  const resumeListening = useCallback(() => {
-    if (!aliveRef.current || turnActiveRef.current) return;
-    if (streamRef.current) beginSegment();
-    else setPhase('idle');
-  }, [beginSegment]);
+  useEffect(() => {
+    if (pathnameRef.current === pathname) return;
+    pathnameRef.current = pathname;
+    if (!turnActiveRef.current) queueMicrotask(stopListening);
+  }, [pathname, stopListening]);
 
-  const speak = useCallback(
-    (text: string) => {
-      const synth =
-        typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-      if (!synth || mutedRef.current || !text) {
-        resumeListening();
-        return;
-      }
-      synth.cancel();
-      const turn = turnRef.current;
-      const utterance = new SpeechSynthesisUtterance(text);
-      const finished = () => {
-        if (turn === turnRef.current) resumeListening();
-      };
-      utterance.onend = finished;
-      utterance.onerror = finished;
-      setPhase('idle');
-      synth.speak(utterance);
-    },
-    [resumeListening]
-  );
+  const openResult = (index: number) => {
+    stopListening();
+    setCopied(false);
+    setShown(index);
+  };
+
+  const speak = useCallback((text: string) => {
+    const synth =
+      typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+    if (!synth || mutedRef.current || !text) {
+      return;
+    }
+    synth.cancel();
+    synth.speak(new SpeechSynthesisUtterance(text));
+  }, []);
 
   const play = useCallback(
     async (turn: number, message: string, event: LiveEvent) => {
@@ -200,6 +184,7 @@ export function CopilotLive() {
         setPointer(null);
       } else if (event.type === 'result') {
         addLiveResult({ task: message, result: event.result });
+        setCopied(false);
         setShown(0);
         historyRef.current.push({
           role: 'assistant',
@@ -221,10 +206,8 @@ export function CopilotLive() {
   const runTurn = useCallback(
     (raw: string, viaVoice: boolean) => {
       const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
-      if (!message) {
-        resumeListening();
-        return;
-      }
+      if (!message) return;
+      const screen = result ? liveScreenGroups(result) : [];
       const turn = turnRef.current + 1;
       turnRef.current = turn;
       turnActiveRef.current = true;
@@ -233,7 +216,7 @@ export function CopilotLive() {
       abortRef.current = controller;
       queueRef.current = Promise.resolve();
       window.speechSynthesis?.cancel();
-      endSegment();
+      stopListening();
       setShown(null);
       setError(null);
       setTask(message);
@@ -259,8 +242,8 @@ export function CopilotLive() {
           void queueRef.current.then(() => {
             if (turn !== turnRef.current || handedOver) return;
             turnActiveRef.current = false;
+            setPhase('idle');
             if (spoken) speak(spoken);
-            else resumeListening();
           });
         }
       };
@@ -279,6 +262,7 @@ export function CopilotLive() {
           history,
           platform: 'web',
           viaVoice,
+          ...(screen.length ? { screen } : {}),
         },
         onEvent
       ).catch(() => {
@@ -290,143 +274,187 @@ export function CopilotLive() {
         onEvent({ type: 'done' });
       });
     },
-    [endSegment, play, resumeListening, speak]
+    [play, result, speak, stopListening]
   );
 
   useEffect(() => {
     runTurnRef.current = runTurn;
   }, [runTurn]);
 
-  const transcribe = useCallback(
-    async (blob: Blob) => {
-      if (!aliveRef.current || turnActiveRef.current) return;
-      if (blob.size < 1000) {
-        resumeListening();
+  const transcribe = useCallback(async (blob: Blob, capture: number) => {
+    const stale = () =>
+      !aliveRef.current ||
+      turnActiveRef.current ||
+      capture !== captureRef.current;
+    if (stale()) return;
+    if (blob.size < 1000) {
+      setPhase('idle');
+      return;
+    }
+    setPhase('understanding');
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(String(reader.result).split(',')[1] ?? '');
+        reader.onerror = () => reject(new Error('unreadable'));
+        reader.readAsDataURL(blob);
+      });
+      const response = await fetch('/api/copilot/transcribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audio: { base64, mimeType: blob.type || 'audio/webm' },
+          platform: 'web',
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        data?: Partial<CopilotVoiceTranscript>;
+        error?: string;
+      };
+      if (stale()) return;
+      const voice = payload.data;
+      if (response.status === 429) {
+        setError('You are speaking to me very fast. Give me a minute.');
+        setPhase('idle');
+      } else if (!voice?.transcript) {
+        setCaption(NOT_HEARD);
+        setPhase('idle');
+      } else if (voice.autoSend === true && voice.direct === true) {
+        runTurnRef.current(voice.transcript, true);
+      } else {
+        setDraft(voice.transcript);
+        setTyping(true);
+        setCaption('Is this what you said? Edit it and send.');
+        setPhase('idle');
+      }
+    } catch {
+      if (stale()) return;
+      setCaption(NOT_HEARD);
+      setPhase('idle');
+    }
+  }, []);
+
+  const startListening = useCallback(async () => {
+    if (turnActiveRef.current) return;
+    stopListening();
+    window.speechSynthesis?.cancel();
+    const capture = captureRef.current;
+    const current = () => aliveRef.current && capture === captureRef.current;
+    if (
+      typeof MediaRecorder === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setMicBlocked(true);
+      setTyping(true);
+      setError('Voice is not supported in this browser. Type your task.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (!current()) {
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      setPhase('understanding');
-      try {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () =>
-            resolve(String(reader.result).split(',')[1] ?? '');
-          reader.onerror = () => reject(new Error('unreadable'));
-          reader.readAsDataURL(blob);
-        });
-        const response = await fetch('/api/copilot/transcribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            audio: { base64, mimeType: blob.type || 'audio/webm' },
-            platform: 'web',
-          }),
-        });
-        const payload = (await response.json().catch(() => ({}))) as {
-          data?: Partial<CopilotVoiceTranscript>;
-          error?: string;
-        };
-        if (!aliveRef.current || turnActiveRef.current) return;
-        const voice = payload.data;
-        if (response.status === 429) {
-          setError('You are speaking to me very fast. Give me a minute.');
-          resumeListening();
-        } else if (!voice?.transcript) {
-          setCaption('I did not catch that. Say it again.');
-          resumeListening();
-        } else if (voice.autoSend === true) {
-          runTurnRef.current(voice.transcript, true);
-        } else {
-          setDraft(voice.transcript);
-          setTyping(true);
-          setCaption('Is this what you said? Edit it and send.');
-          resumeListening();
+      streamRef.current = stream;
+      const audio = new AudioContext();
+      audioRef.current = audio;
+      const analyser = audio.createAnalyser();
+      analyser.fftSize = 1024;
+      audio.createMediaStreamSource(stream).connect(analyser);
+      const mimeType = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+      ].find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(
+        stream,
+        mimeType ? { mimeType } : undefined
+      );
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        releaseMic();
+        void transcribe(
+          new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }),
+          capture
+        );
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      activityRef.current.reset();
+      setMicBlocked(false);
+      setTyping(false);
+      setError(null);
+      setCaption(null);
+      setPhase('listening');
+      const samples = new Uint8Array(analyser.fftSize);
+      const openedAt = performance.now();
+      tickRef.current = window.setInterval(() => {
+        analyser.getByteTimeDomainData(samples);
+        const now = performance.now();
+        const signal = activityRef.current.push(audioLevel(samples), now);
+        if (signal === 'speech-start') setPhase('hearing');
+        else if (signal === 'speech-end') finishListeningRef.current();
+        else if (
+          !activityRef.current.speaking() &&
+          now - openedAt > LISTEN_WINDOW_MS
+        ) {
+          stopListening();
         }
-      } catch {
-        if (!aliveRef.current || turnActiveRef.current) return;
-        setCaption('I did not catch that. Say it again.');
-        resumeListening();
-      }
-    },
-    [resumeListening]
-  );
+      }, TICK_MS);
+    } catch (err) {
+      if (!current()) return;
+      stopListening();
+      setMicBlocked(true);
+      setTyping(true);
+      setError(microphoneErrorMessage(err));
+    }
+  }, [releaseMic, stopListening, transcribe]);
+
+  const finishListening = useCallback(() => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (!recorder || recorder.state !== 'recording') return;
+    if (tickRef.current != null) window.clearInterval(tickRef.current);
+    tickRef.current = null;
+    setPhase('understanding');
+    recorder.stop();
+  }, []);
+
+  useEffect(() => {
+    finishListeningRef.current = finishListening;
+  }, [finishListening]);
 
   useEffect(() => {
     aliveRef.current = true;
-    const startMuted = readMuted();
-    mutedRef.current = startMuted;
-    let timer: number | null = null;
     const boot = async () => {
+      const startMuted = readMuted();
+      mutedRef.current = startMuted;
       setMuted(startMuted);
-      if (
-        typeof MediaRecorder === 'undefined' ||
-        !navigator.mediaDevices?.getUserMedia
-      ) {
-        setTyping(true);
-        setError('Voice is not supported in this browser. Type your task.');
-        return;
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true },
-        });
-        if (!aliveRef.current) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        const audio = new AudioContext();
-        const analyser = audio.createAnalyser();
-        analyser.fftSize = 1024;
-        audio.createMediaStreamSource(stream).connect(analyser);
-        streamRef.current = stream;
-        audioRef.current = audio;
-        analyserRef.current = analyser;
-        setMicReady(true);
-        beginSegment();
-        const samples = new Uint8Array(analyser.fftSize);
-        timer = window.setInterval(() => {
-          const recorder = recorderRef.current;
-          if (!recorder || recorder.state !== 'recording') return;
-          analyser.getByteTimeDomainData(samples);
-          const now = performance.now();
-          const signal = activityRef.current.push(audioLevel(samples), now);
-          if (signal === 'speech-start') {
-            setCaption(null);
-            setError(null);
-            setPhase('hearing');
-          } else if (signal === 'speech-end') {
-            endSegment((blob) => void transcribe(blob));
-          } else if (
-            !activityRef.current.speaking() &&
-            now - segmentAtRef.current > IDLE_SEGMENT_MS
-          ) {
-            beginSegment();
-          }
-        }, TICK_MS);
-      } catch (err) {
-        if (!aliveRef.current) return;
-        setTyping(true);
-        setError(microphoneErrorMessage(err));
-      }
+      await startListening();
     };
     void boot();
     return () => {
       aliveRef.current = false;
-      if (timer != null) window.clearInterval(timer);
       abortRef.current?.abort();
       turnRef.current += 1;
       window.speechSynthesis?.cancel();
-      const recorder = recorderRef.current;
-      recorderRef.current = null;
-      if (recorder && recorder.state === 'recording') {
-        recorder.onstop = null;
-        recorder.stop();
-      }
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      void audioRef.current?.close().catch(() => {});
-      audioRef.current = null;
+      stopListening();
     };
-  }, [beginSegment, endSegment, transcribe]);
+  }, [startListening, stopListening]);
+
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') stopListening();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [stopListening]);
 
   const stopTurn = useCallback(() => {
     turnRef.current += 1;
@@ -437,8 +465,8 @@ export function CopilotLive() {
     setTask(null);
     setCaption(null);
     setPointer(null);
-    resumeListening();
-  }, [resumeListening]);
+    setPhase('idle');
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -469,9 +497,36 @@ export function CopilotLive() {
         ? 'Understanding'
         : phase === 'listening'
           ? 'Listening'
-          : micReady
-            ? 'One moment'
-            : 'Type a task';
+          : micBlocked
+            ? 'Type a task'
+            : 'Tap the mic to speak';
+  const micLabel =
+    phase === 'hearing'
+      ? 'Finish speaking'
+      : phase === 'listening'
+        ? 'Stop listening'
+        : 'Speak a task';
+  const onMic = () => {
+    if (phase === 'hearing') finishListening();
+    else if (phase === 'listening') stopListening();
+    else void startListening();
+  };
+  const copyResult = async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(liveResultToText(result));
+      setCopied(true);
+    } catch {
+      setError('Could not copy. Select the text instead.');
+    }
+  };
+  const sendResultToChat = () => {
+    if (!entry) return;
+    handAnswer({
+      message: entry.task,
+      answer: { reply: liveResultToText(entry.result) },
+    });
+  };
 
   return (
     <>
@@ -518,7 +573,7 @@ export function CopilotLive() {
                 <button
                   type="button"
                   disabled={shown >= liveResults.length - 1}
-                  onClick={() => setShown(shown + 1)}
+                  onClick={() => openResult(shown + 1)}
                   aria-label="Earlier result"
                   className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
                 >
@@ -528,7 +583,7 @@ export function CopilotLive() {
                 <button
                   type="button"
                   disabled={shown === 0}
-                  onClick={() => setShown(shown - 1)}
+                  onClick={() => openResult(shown - 1)}
                   aria-label="Later result"
                   className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
                 >
@@ -587,6 +642,20 @@ export function CopilotLive() {
                     Showing {group.items.length} of {group.total}.
                   </p>
                 )}
+                {group.seeAll && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { navigateTo } = group.seeAll!;
+                      setShown(null);
+                      router.push(navigateTo);
+                    }}
+                    className="text-primary mt-1 flex items-center gap-1 text-xs font-bold hover:underline"
+                  >
+                    {group.seeAll.label}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             ))}
             {result.notes.length > 0 && (
@@ -599,6 +668,24 @@ export function CopilotLive() {
                 </div>
               </div>
             )}
+          </div>
+          <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
+            <button
+              type="button"
+              onClick={() => void copyResult()}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={sendResultToChat}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+            >
+              <MessageSquareText className="h-3.5 w-3.5" />
+              Send to Helper chat
+            </button>
           </div>
         </div>
       )}
@@ -640,7 +727,11 @@ export function CopilotLive() {
           data-tour="copilot-live-bar"
           className="border-primary/40 flex items-center gap-2 rounded-3xl border bg-slate-950/95 py-1.5 pr-1.5 pl-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
         >
-          <span
+          <button
+            type="button"
+            onClick={onMic}
+            disabled={working || phase === 'understanding'}
+            aria-label={micLabel}
             className={cn(
               'bg-primary/15 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
               phase === 'hearing' && 'bg-primary text-primary-foreground'
@@ -648,6 +739,8 @@ export function CopilotLive() {
           >
             {working || phase === 'understanding' ? (
               <Loader2 className="h-4 w-4 animate-spin" />
+            ) : phase === 'idle' ? (
+              <Mic className="h-4 w-4" />
             ) : (
               <AudioLines
                 className={cn(
@@ -657,7 +750,7 @@ export function CopilotLive() {
                 )}
               />
             )}
-          </span>
+          </button>
           <div className="min-w-0 flex-1" aria-live="polite">
             <p
               className={cn(
@@ -685,7 +778,7 @@ export function CopilotLive() {
               {liveResults.length > 0 && shown == null && (
                 <button
                   type="button"
-                  onClick={() => setShown(0)}
+                  onClick={() => openResult(0)}
                   aria-label="Show earlier results"
                   className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
                 >
@@ -694,7 +787,10 @@ export function CopilotLive() {
               )}
               <button
                 type="button"
-                onClick={() => setTyping((open) => !open)}
+                onClick={() => {
+                  stopListening();
+                  setTyping((open) => !open);
+                }}
                 aria-label="Type instead"
                 aria-pressed={typing}
                 className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"

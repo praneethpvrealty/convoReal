@@ -560,34 +560,51 @@ export default function ContactsScreen() {
   const accountId = useAuthStore((state) => state.profile?.account_id);
   const params = useLocalSearchParams<{
     search?: string | string[];
+    classification?: string | string[];
+    list?: string | string[];
     budgetMin?: string | string[];
     budgetMax?: string | string[];
   }>();
   const searchParam = firstParam(params.search);
+  const classificationParam = firstParam(params.classification) ?? null;
+  const wholeList = firstParam(params.list) === 'all';
   const budgetMinParam = paramNumber(params.budgetMin);
   const budgetMaxParam = paramNumber(params.budgetMax);
-  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}`;
+  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}|${classificationParam ?? ''}|${wholeList}`;
   const [search, setSearch] = useState(searchParam ?? '');
   const [segment, setSegment] = useState<SegmentKey>('active');
   const [interests, setInterests] = useState<InterestFilter[]>([]);
   const [interestOpen, setInterestOpen] = useState(false);
   const [filters, setFilters] = useState<ContactFilters>(() => ({
     ...EMPTY_FILTERS,
+    classification: classificationParam,
     minBudget: budgetMinParam,
     maxBudget: budgetMaxParam,
   }));
   const [seeded, setSeeded] = useState(seedKey);
   if (seedKey !== seeded) {
     setSeeded(seedKey);
-    if (searchParam?.trim()) setSearch(searchParam);
-    if (budgetMinParam !== null || budgetMaxParam !== null) {
-      setFilters((prev) => ({
-        ...prev,
+    if (
+      wholeList ||
+      searchParam?.trim() ||
+      classificationParam ||
+      budgetMinParam !== null ||
+      budgetMaxParam !== null
+    ) {
+      setSearch(searchParam ?? '');
+      setSegment('active');
+      setInterests([]);
+      setFilters({
+        ...EMPTY_FILTERS,
+        classification: classificationParam,
         minBudget: budgetMinParam,
         maxBudget: budgetMaxParam,
-      }));
+      });
     }
   }
+  useEffect(() => {
+    if (wholeList) router.setParams({ list: undefined });
+  }, [wholeList]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [favoritingIds, setFavoritingIds] = useState<Set<string>>(new Set());

@@ -170,6 +170,13 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     }
     const propertyId = params.get('propertyId');
     if (propertyId) return `/(app)/property/${encodeURIComponent(propertyId)}`;
+    const listParams = ['search', 'list'].flatMap((key) => {
+      const value = params.get(key);
+      return value ? [`${key}=${encodeURIComponent(value)}`] : [];
+    });
+    if (listParams.length) {
+      return `/(app)/(tabs)/properties?${listParams.join('&')}`;
+    }
   }
   if (route?.startsWith('/contacts?')) {
     const params = new URLSearchParams(route.split('?')[1]);
@@ -177,6 +184,8 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     if (contactId) return `/(app)/contact/${encodeURIComponent(contactId)}`;
     const listParams = [
       ['search', params.get('search')],
+      ['classification', params.get('classification')],
+      ['list', params.get('list')],
       ['budgetMin', params.get('budget_min')],
       ['budgetMax', params.get('budget_max')],
     ].filter((entry): entry is [string, string] => !!entry[1]);
@@ -187,9 +196,13 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     }
   }
   if (route?.startsWith('/inbox?')) {
-    const conversationId = new URLSearchParams(route.split('?')[1]).get('c');
+    const params = new URLSearchParams(route.split('?')[1]);
+    const conversationId = params.get('c');
     if (conversationId) {
-      return `/(app)/conversation/${encodeURIComponent(conversationId)}`;
+      const draft = params.get('draft');
+      return `/(app)/conversation/${encodeURIComponent(conversationId)}${
+        draft ? `?draftText=${encodeURIComponent(draft)}` : ''
+      }`;
     }
   }
   if (route?.startsWith('/calendar?')) {

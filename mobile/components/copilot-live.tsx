@@ -6,13 +6,16 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
+import * as Clipboard from 'expo-clipboard';
 import { File } from 'expo-file-system';
 import { router, usePathname, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -27,6 +30,12 @@ import {
 } from '@/lib/copilot';
 import { liveAppHref, meteringLevel } from '@/lib/copilot-live';
 import { runCopilotLiveTurn } from '@/lib/copilot-live-transport';
+import {
+  readLiveMuted,
+  saveLiveMuted,
+  speakAloud,
+  stopSpeaking,
+} from '@/lib/copilot-speech';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -37,15 +46,19 @@ import {
 } from '@shared/lib/copilot/live/protocol';
 import {
   liveResultPosition,
+  liveScreenGroups,
   type LiveResultEntry,
 } from '@shared/lib/copilot/live/results';
-import { createVoiceActivity } from '@shared/lib/copilot/live/voice-activity';
+import {
+  createVoiceActivity,
+  LISTEN_WINDOW_MS,
+} from '@shared/lib/copilot/live/voice-activity';
 
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
 const METER_INTERVAL_MS = 100;
-const IDLE_SEGMENT_MS = 8000;
 const SCREEN_SETTLE_MS = 700;
+const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -79,12 +92,16 @@ export function CopilotLive({
   const result = entry?.result ?? null;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
-  const [micReady, setMicReady] = useState(false);
+  const [micBlocked, setMicBlocked] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const phaseRef = useRef<Phase>('idle');
   const pathnameRef = useRef(pathname);
   const aliveRef = useRef(true);
-  const micReadyRef = useRef(false);
+  const captureRef = useRef(0);
+  const askingRef = useRef(false);
+  const mutedRef = useRef(false);
   const turnRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -100,10 +117,6 @@ export function CopilotLive({
     setPhase(next);
   }, []);
 
-  useEffect(() => {
-    pathnameRef.current = pathname;
-  }, [pathname]);
-
   const recorderOp = useCallback((op: () => Promise<void>) => {
     const next = opsRef.current.then(async () => {
       busyRecorderRef.current = true;
@@ -117,49 +130,83 @@ export function CopilotLive({
     return next;
   }, []);
 
-  const beginSegment = useCallback(
-    () =>
-      recorderOp(async () => {
-        if (!aliveRef.current || !micReadyRef.current) return;
-        try {
-          if (recorder.isRecording) await recorder.stop();
-          if (turnActiveRef.current) return;
-          await setAudioModeAsync({
-            allowsRecording: true,
-            playsInSilentMode: true,
-          });
-          await recorder.prepareToRecordAsync();
-          if (turnActiveRef.current || !aliveRef.current) return;
-          recorder.record();
-          activityRef.current.reset();
-          segmentAtRef.current = Date.now();
-          enter('listening');
-        } catch {
-          micReadyRef.current = false;
-          setMicReady(false);
-          setTyping(true);
-          setError("Couldn't start the microphone. Type your task instead.");
-          if (!turnActiveRef.current) enter('idle');
+  const stopListening = useCallback(() => {
+    captureRef.current += 1;
+    void recorderOp(async () => {
+      await recorder.stop().catch(() => {});
+      await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+    });
+    if (aliveRef.current && !turnActiveRef.current) enter('idle');
+  }, [enter, recorder, recorderOp]);
+
+  const startListening = useCallback(async () => {
+    if (turnActiveRef.current) return;
+    stopListening();
+    stopSpeaking();
+    const capture = captureRef.current;
+    const current = () => aliveRef.current && capture === captureRef.current;
+    const blocked = (message: string) => {
+      if (!current()) return;
+      setMicBlocked(true);
+      setTyping(true);
+      setError(message);
+      enter('idle');
+    };
+    try {
+      askingRef.current = true;
+      const { granted } = await requestRecordingPermissionsAsync().finally(
+        () => {
+          askingRef.current = false;
         }
-      }),
-    [enter, recorder, recorderOp]
-  );
+      );
+      if (!granted) {
+        blocked(
+          'Microphone access is off. Enable it in Settings, or type your task.'
+        );
+        return;
+      }
+      await recorderOp(async () => {
+        if (!current()) return;
+        await setAudioModeAsync({
+          allowsRecording: true,
+          playsInSilentMode: true,
+        });
+        await recorder.prepareToRecordAsync();
+        if (!current()) return;
+        recorder.record();
+        activityRef.current.reset();
+        segmentAtRef.current = Date.now();
+        setMicBlocked(false);
+        setTyping(false);
+        setError(null);
+        setCaption(null);
+        enter('listening');
+      });
+    } catch {
+      blocked("Couldn't start the microphone. Type your task instead.");
+    }
+  }, [enter, recorder, recorderOp, stopListening]);
 
-  const pauseRecorder = useCallback(
-    () =>
-      recorderOp(async () => {
-        try {
-          if (recorder.isRecording) await recorder.stop();
-        } catch {}
-      }),
-    [recorder, recorderOp]
-  );
+  useEffect(() => {
+    if (pathnameRef.current === pathname) return;
+    pathnameRef.current = pathname;
+    if (!turnActiveRef.current) queueMicrotask(stopListening);
+  }, [pathname, stopListening]);
 
-  const resumeListening = useCallback(() => {
-    if (!aliveRef.current || turnActiveRef.current) return;
-    if (micReadyRef.current) void beginSegment();
-    else enter('idle');
-  }, [beginSegment, enter]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'background' || askingRef.current) return;
+      stopListening();
+      stopSpeaking();
+    });
+    return () => subscription.remove();
+  }, [stopListening]);
+
+  const openResult = (index: number) => {
+    stopListening();
+    setCopied(false);
+    setShown(index);
+  };
 
   const play = useCallback(
     async (turn: number, message: string, event: LiveEvent) => {
@@ -176,6 +223,7 @@ export function CopilotLive({
       } else if (event.type === 'result') {
         haptic.success();
         onResult({ task: message, result: event.result });
+        setCopied(false);
         setShown(0);
         historyRef.current.push({
           role: 'assistant',
@@ -198,10 +246,8 @@ export function CopilotLive({
   const runTurn = useCallback(
     (raw: string, viaVoice: boolean) => {
       const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
-      if (!message) {
-        resumeListening();
-        return;
-      }
+      if (!message) return;
+      const screen = result ? liveScreenGroups(result) : [];
       const turn = turnRef.current + 1;
       turnRef.current = turn;
       turnActiveRef.current = true;
@@ -209,7 +255,8 @@ export function CopilotLive({
       const controller = new AbortController();
       abortRef.current = controller;
       queueRef.current = Promise.resolve();
-      void pauseRecorder();
+      stopListening();
+      stopSpeaking();
       setShown(null);
       setError(null);
       setTask(message);
@@ -221,7 +268,11 @@ export function CopilotLive({
       historyRef.current.push({ role: 'user', text: message });
 
       let handedOver = false;
+      let spoken: string | null = null;
       const onEvent = (event: LiveEvent) => {
+        if (event.type === 'result') {
+          spoken = event.result.summary || event.result.title;
+        }
         if (event.type === 'answer') handedOver = true;
         queueRef.current = queueRef.current.then(() =>
           play(turn, message, event)
@@ -230,13 +281,22 @@ export function CopilotLive({
           void queueRef.current.then(() => {
             if (turn !== turnRef.current || handedOver) return;
             turnActiveRef.current = false;
-            resumeListening();
+            enter('idle');
+            if (spoken && !mutedRef.current && aliveRef.current) {
+              void speakAloud(spoken);
+            }
           });
         }
       };
 
       runCopilotLiveTurn(
-        { message, pathname: pathnameRef.current, history, viaVoice },
+        {
+          message,
+          pathname: pathnameRef.current,
+          history,
+          viaVoice,
+          ...(screen.length ? { screen } : {}),
+        },
         onEvent,
         controller.signal
       ).catch((err) => {
@@ -250,82 +310,70 @@ export function CopilotLive({
         onEvent({ type: 'done' });
       });
     },
-    [enter, pauseRecorder, play, resumeListening]
+    [enter, play, result, stopListening]
   );
 
   const finishUtterance = useCallback(async () => {
     if (turnActiveRef.current) return;
+    const capture = captureRef.current;
+    const stale = () =>
+      !aliveRef.current ||
+      turnActiveRef.current ||
+      capture !== captureRef.current;
     enter('understanding');
     let base64 = '';
     try {
       await recorderOp(async () => {
-        if (!recorder.isRecording) return;
         await recorder.stop();
+        await setAudioModeAsync({ allowsRecording: false });
         if (recorder.uri) base64 = await new File(recorder.uri).base64();
       });
-      if (!aliveRef.current || turnActiveRef.current) return;
+      if (stale()) return;
       if (base64.length < 2000) {
-        resumeListening();
+        enter('idle');
         return;
       }
       const voice = await transcribeCopilotAudio({
         base64,
         mimeType: 'audio/mp4',
       });
-      if (!aliveRef.current || turnActiveRef.current) return;
+      if (stale()) return;
       if (!voice.transcript) {
-        setCaption('I did not catch that. Say it again.');
-        resumeListening();
-      } else if (voice.autoSend === true) {
+        setCaption(NOT_HEARD);
+        enter('idle');
+      } else if (voice.autoSend === true && voice.direct === true) {
         runTurn(voice.transcript, true);
       } else {
         setDraft(voice.transcript);
         setTyping(true);
         setCaption('Is this what you said? Edit it and send.');
-        resumeListening();
+        enter('idle');
       }
     } catch {
-      if (!aliveRef.current || turnActiveRef.current) return;
-      setCaption('I did not catch that. Say it again.');
-      resumeListening();
+      if (stale()) return;
+      setCaption(NOT_HEARD);
+      enter('idle');
     }
-  }, [enter, recorder, recorderOp, resumeListening, runTurn]);
+  }, [enter, recorder, recorderOp, runTurn]);
 
   useEffect(() => {
     aliveRef.current = true;
     const boot = async () => {
-      try {
-        const { granted } = await requestRecordingPermissionsAsync();
-        if (!aliveRef.current) return;
-        if (!granted) {
-          setTyping(true);
-          setError(
-            'Microphone access is off. Enable it in Settings, or type your task.'
-          );
-          return;
-        }
-        micReadyRef.current = true;
-        setMicReady(true);
-        await beginSegment();
-      } catch {
-        if (!aliveRef.current) return;
-        setTyping(true);
-        setError("Couldn't start the microphone. Type your task instead.");
-      }
+      const startMuted = await readLiveMuted();
+      if (!aliveRef.current) return;
+      mutedRef.current = startMuted;
+      setMuted(startMuted);
+      await startListening();
     };
     void boot();
     return () => {
       aliveRef.current = false;
       turnRef.current += 1;
       abortRef.current?.abort();
-      void (async () => {
-        try {
-          if (recorder.isRecording) await recorder.stop();
-          await setAudioModeAsync({ allowsRecording: false });
-        } catch {}
-      })();
+      stopListening();
+      stopSpeaking();
     };
-  }, [beginSegment, recorder]);
+  }, [startListening, stopListening]);
 
   useEffect(() => {
     const current = phaseRef.current;
@@ -349,17 +397,17 @@ export function CopilotLive({
       void finishUtterance();
     } else if (
       !activityRef.current.speaking() &&
-      now - segmentAtRef.current > IDLE_SEGMENT_MS
+      now - segmentAtRef.current > LISTEN_WINDOW_MS
     ) {
-      void beginSegment();
+      stopListening();
     }
   }, [
     recorderState.metering,
     recorderState.durationMillis,
     recorderState.isRecording,
-    beginSegment,
     enter,
     finishUtterance,
+    stopListening,
   ]);
 
   const stopTurn = () => {
@@ -370,7 +418,7 @@ export function CopilotLive({
     abortRef.current = null;
     setTask(null);
     setCaption(null);
-    resumeListening();
+    enter('idle');
   };
 
   const working = phase === 'working';
@@ -382,10 +430,49 @@ export function CopilotLive({
         ? 'Understanding'
         : phase === 'listening'
           ? 'Listening'
-          : micReady
-            ? 'One moment'
-            : 'Type a task';
-  const canFinish = phase === 'listening' || phase === 'hearing';
+          : micBlocked
+            ? 'Type a task'
+            : 'Tap the mic to speak';
+  const micLabel =
+    phase === 'hearing'
+      ? 'Finish speaking'
+      : phase === 'listening'
+        ? 'Stop listening'
+        : 'Speak a task';
+  const onMic = () => {
+    haptic.tap();
+    if (phase === 'hearing') void finishUtterance();
+    else if (phase === 'listening') stopListening();
+    else void startListening();
+  };
+  const toggleMuted = () => {
+    haptic.tap();
+    const next = !muted;
+    mutedRef.current = next;
+    setMuted(next);
+    saveLiveMuted(next);
+    if (next) stopSpeaking();
+  };
+  const copyResult = async () => {
+    if (!result) return;
+    haptic.tap();
+    try {
+      await Clipboard.setStringAsync(liveResultToText(result));
+      setCopied(true);
+    } catch {
+      setError('Could not copy the result.');
+    }
+  };
+  const shareResult = () => {
+    if (!result) return;
+    haptic.tap();
+    Share.share({ message: liveResultToText(result) }).catch(() => {});
+  };
+  const sendResultToChat = () => {
+    if (!entry) return;
+    haptic.tap();
+    onAnswer(entry.task, { reply: liveResultToText(entry.result) });
+  };
 
   return (
     <View
@@ -444,7 +531,7 @@ export function CopilotLive({
           {shown != null && results.length > 1 ? (
             <View style={styles.pager}>
               <Pressable
-                onPress={() => setShown(shown + 1)}
+                onPress={() => openResult(shown + 1)}
                 disabled={shown >= results.length - 1}
                 hitSlop={8}
                 accessibilityRole="button"
@@ -461,7 +548,7 @@ export function CopilotLive({
                 {liveResultPosition(shown, results.length)}
               </Text>
               <Pressable
-                onPress={() => setShown(shown - 1)}
+                onPress={() => openResult(shown - 1)}
                 disabled={shown === 0}
                 hitSlop={8}
                 accessibilityRole="button"
@@ -549,6 +636,35 @@ export function CopilotLive({
                     Showing {group.items.length} of {group.total}.
                   </Text>
                 ) : null}
+                {group.seeAll && liveAppHref(group.seeAll.navigateTo) ? (
+                  <Pressable
+                    onPress={() => {
+                      const href = liveAppHref(group.seeAll?.navigateTo);
+                      if (!href) return;
+                      haptic.tap();
+                      setShown(null);
+                      router.push(href as Href);
+                    }}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    style={styles.seeAll}
+                  >
+                    <Text
+                      style={{
+                        color: colors.primary,
+                        fontFamily: f.bold,
+                        fontSize: 13,
+                      }}
+                    >
+                      {group.seeAll.label}
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={14}
+                      color={colors.primary}
+                    />
+                  </Pressable>
+                ) : null}
               </View>
             ))}
             {result.notes.length ? (
@@ -566,6 +682,36 @@ export function CopilotLive({
               </View>
             ) : null}
           </ScrollView>
+          <View style={[styles.actions, { borderTopColor: colors.border }]}>
+            {(
+              [
+                [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],
+                ['Share', 'share-outline', shareResult],
+                ['Helper chat', 'chatbubble-outline', sendResultToChat],
+              ] as const
+            ).map(([text, icon, onPress]) => (
+              <Pressable
+                key={icon}
+                onPress={() => void onPress()}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  icon === 'chatbubble-outline' ? 'Send to Helper chat' : text
+                }
+                style={[styles.action, { borderColor: colors.border }]}
+              >
+                <Ionicons name={icon} size={14} color={colors.textMuted} />
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: f.semibold,
+                    fontSize: 12.5,
+                  }}
+                >
+                  {text}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
         </View>
       ) : null}
 
@@ -636,14 +782,10 @@ export function CopilotLive({
           ]}
         >
           <Pressable
-            onPress={() => {
-              if (!canFinish) return;
-              haptic.send();
-              void finishUtterance();
-            }}
-            disabled={!canFinish}
+            onPress={onMic}
+            disabled={working || phase === 'understanding'}
             accessibilityRole="button"
-            accessibilityLabel="Finish speaking"
+            accessibilityLabel={micLabel}
             style={[
               styles.round,
               {
@@ -656,7 +798,7 @@ export function CopilotLive({
               <ActivityIndicator size="small" color={colors.primary} />
             ) : (
               <Ionicons
-                name="mic"
+                name={phase === 'idle' ? 'mic-outline' : 'mic'}
                 size={16}
                 color={phase === 'hearing' ? colors.onPrimary : colors.primary}
               />
@@ -676,12 +818,14 @@ export function CopilotLive({
               >
                 {caption}
               </Text>
-            ) : canFinish ? (
+            ) : phase === 'listening' || phase === 'hearing' ? (
               <Text
                 numberOfLines={1}
                 style={[type.caption, { color: colors.textMuted }]}
               >
-                Say what you need. Tap the mic when done.
+                {phase === 'hearing'
+                  ? 'Tap the mic when done.'
+                  : 'Say what you need. Tap the mic to stop.'}
               </Text>
             ) : null}
           </View>
@@ -708,7 +852,7 @@ export function CopilotLive({
                 <Pressable
                   onPress={() => {
                     haptic.tap();
-                    setShown(0);
+                    openResult(0);
                   }}
                   hitSlop={8}
                   accessibilityRole="button"
@@ -723,7 +867,10 @@ export function CopilotLive({
                 </Pressable>
               ) : null}
               <Pressable
-                onPress={() => setTyping((open) => !open)}
+                onPress={() => {
+                  stopListening();
+                  setTyping((open) => !open);
+                }}
                 hitSlop={8}
                 accessibilityRole="button"
                 accessibilityLabel="Type instead"
@@ -731,6 +878,21 @@ export function CopilotLive({
               >
                 <Ionicons
                   name="keypad-outline"
+                  size={18}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+              <Pressable
+                onPress={toggleMuted}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  muted ? 'Read results aloud' : 'Stop reading aloud'
+                }
+                style={styles.icon}
+              >
+                <Ionicons
+                  name={muted ? 'volume-mute-outline' : 'volume-high-outline'}
                   size={18}
                   color={colors.textMuted}
                 />
@@ -852,6 +1014,24 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
+  },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: 10,
+    height: 32,
   },
   notes: {
     borderRadius: radius.md,

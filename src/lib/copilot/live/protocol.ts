@@ -4,12 +4,27 @@ export interface LiveResultItem {
   label: string;
   subtitle?: string;
   navigateTo?: string;
+  /** The record behind the row, so a follow-up can act on it. */
+  ref?: { entity: string; id: string };
 }
 
 export interface LiveResultGroup {
   heading?: string;
   items: LiveResultItem[];
   /** Records that matched, when more matched than are listed. */
+  total?: number;
+  /** The read that produced the list, repeated to the model on a follow-up. */
+  source?: string;
+  /** The screen that lists the rest. */
+  seeAll?: { navigateTo: string; label: string };
+}
+
+/** The result the member is looking at when they ask a follow-up. */
+export interface LiveScreenGroup {
+  entity: string;
+  ids: string[];
+  heading?: string;
+  source?: string;
   total?: number;
 }
 

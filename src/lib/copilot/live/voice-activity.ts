@@ -1,3 +1,6 @@
+/** How long the microphone stays open for a first word after a tap. */
+export const LISTEN_WINDOW_MS = 8000;
+
 export interface VoiceActivityOptions {
   /** Level, 0 to 1, above which a frame counts as speech. */
   threshold?: number;

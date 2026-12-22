@@ -24,6 +24,7 @@ describe('Helper voice transcript quality', () => {
         english: 'Site visit with Ramesh tomorrow at 5 pm',
         language,
         clarity: 'clear',
+        source: 'direct',
       });
       expect(voice).toMatchObject({
         transcript: 'Site visit with Ramesh tomorrow at 5 pm',
@@ -64,12 +65,42 @@ describe('Helper voice transcript quality', () => {
       english: 'Visit tomorrow evening',
       language: 'mr',
       clarity: 'clear',
+      source: 'direct',
     });
     expect(voice.language).toBe('other');
     expect(voice.autoSend).toBe(false);
     expect(voice.reviewNote).toContain(
       'English, Hindi, Kannada, Telugu, Tamil'
     );
+  });
+
+  it('[CPL-025] marks speech that was not said to the Helper, for Live to hold', () => {
+    const said = {
+      heard: 'Add lead name Prajwal Kumar',
+      english: 'Add lead name Prajwal Kumar',
+      language: 'en',
+      clarity: 'clear',
+    };
+    expect(readVoiceTranscript({ ...said, source: 'direct' }).direct).toBe(
+      true
+    );
+    for (const source of ['background', undefined, 'maybe']) {
+      const voice = readVoiceTranscript({ ...said, source });
+      expect(voice.direct).toBe(false);
+      expect(voice.autoSend).toBe(true);
+    }
+  });
+
+  it('[CPL-025] drops words invented for a recording with no speech', () => {
+    expect(
+      readVoiceTranscript({
+        heard: '10 am to 5 pm available',
+        english: '10 am to 5 pm available',
+        language: 'en',
+        clarity: 'clear',
+        source: 'none',
+      })
+    ).toMatchObject({ transcript: '', heard: '', autoSend: false });
   });
 
   it('[CPL-012] treats silence or a malformed reply as unclear', () => {
@@ -95,6 +126,7 @@ describe('Helper voice transcript quality', () => {
       english: 'a'.repeat(900),
       language: 'en',
       clarity: 'clear',
+      source: 'direct',
     });
     expect(voice.transcript).toHaveLength(500);
   });

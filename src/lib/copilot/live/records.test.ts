@@ -191,4 +191,22 @@ describe('Helper Live records', () => {
       'automations',
     ]);
   });
+
+  it('[CPL-027] re-reads the list on screen by id inside the account, in its order', async () => {
+    const fake = fakeSupabase([
+      { id: 'c2', name: 'Bala' },
+      { id: 'c1', name: 'Asha' },
+    ]);
+    const result = await findLiveRecords(
+      { supabase: fake.client, accountId: 'acct-1' },
+      { entity: 'contacts', ids: ['c1', 'c2', 'gone'] }
+    );
+    if ('error' in result) throw new Error(result.error);
+    expect(fake.calls).toContainEqual(['eq', 'account_id', 'acct-1']);
+    expect(fake.calls).toContainEqual(['in', 'id', ['c1', 'c2', 'gone']]);
+    expect(result.records.map((record) => record.title)).toEqual([
+      'Asha',
+      'Bala',
+    ]);
+  });
 });

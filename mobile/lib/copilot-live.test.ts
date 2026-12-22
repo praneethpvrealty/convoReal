@@ -23,6 +23,30 @@ describe('mobile Helper Live', () => {
     expect(liveAppHref(undefined)).toBeNull();
   });
 
+  it('[CPL-026] carries the filter of a capped list to the native screen', () => {
+    expect(liveAppHref('/contacts?search=Meridian&classification=Buyer')).toBe(
+      '/(app)/(tabs)/contacts?search=Meridian&classification=Buyer'
+    );
+    expect(liveAppHref('/inventory?search=3+BHK+Whitefield')).toBe(
+      '/(app)/(tabs)/properties?search=3%20BHK%20Whitefield'
+    );
+  });
+
+  it('[CPL-026] keeps the reset on a list link with no filter', () => {
+    expect(liveAppHref('/contacts?list=all')).toBe(
+      '/(app)/(tabs)/contacts?list=all'
+    );
+    expect(liveAppHref('/inventory?list=all')).toBe(
+      '/(app)/(tabs)/properties?list=all'
+    );
+  });
+
+  it('[CPL-027] opens a chat with the draft waiting', () => {
+    expect(liveAppHref('/inbox?c=v1&draft=See%20you%20Sunday')).toBe(
+      '/(app)/conversation/v1?draftText=See%20you%20Sunday'
+    );
+  });
+
   it('[CPL-022] turns a decibel reading into a 0 to 1 level', () => {
     expect(meteringLevel(0)).toBe(1);
     expect(meteringLevel(-20)).toBeCloseTo(0.1, 5);

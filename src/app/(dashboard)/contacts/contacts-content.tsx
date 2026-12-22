@@ -920,6 +920,23 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
 
   useEffect(() => {
     const searchParam = searchParams?.get('search');
+    // The link promises a whole list, so filters left on the screen must
+    // not narrow it. Dropped once applied, so the same link works again.
+    if (searchParams?.get('list') === 'all') {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('list');
+      const qs = params.toString();
+      replaceUrl(router, qs ? `/contacts?${qs}` : '/contacts');
+      setSearch('');
+      setFilterClassification('All');
+      setFilterTag('All');
+      setFilterMinBudget('All');
+      setFilterMaxBudget('All');
+      setFilterAreas([]);
+      setFilterInterestProperties([]);
+      setFilterInterestProjects([]);
+      setActiveTab('active');
+    }
     if (searchParam !== null && searchParam !== undefined) {
       setSearch(searchParam);
     }
@@ -942,7 +959,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     ) {
       setActiveTab(filterParam);
     }
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);

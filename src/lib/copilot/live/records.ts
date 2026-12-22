@@ -8,6 +8,7 @@ import {
 
 export const LIVE_RECORD_LIMIT = 25;
 const TEXT_MATCH_LIMIT = 100;
+export const LIVE_ID_LIMIT = 100;
 const MAX_TERMS = 6;
 
 export interface LiveRecordQuery {
@@ -17,6 +18,8 @@ export interface LiveRecordQuery {
   sort?: string;
   ascending?: boolean;
   limit?: number;
+  /** Only these records, in this order unless a sort is named. */
+  ids?: string[];
 }
 
 export interface LiveRecord {
@@ -186,9 +189,14 @@ export async function findLiveRecords(
   const entity = liveEntity(input.entity);
   if (!entity) return { error: `There is no record kind "${input.entity}".` };
 
+  const ids = input.ids?.slice(0, LIVE_ID_LIMIT);
+  if (ids && !ids.length) {
+    return { entity, records: [], total: 0, ignored: [], partial: false };
+  }
+  const ceiling = ids ? LIVE_ID_LIMIT : LIVE_RECORD_LIMIT;
   const limit = Math.min(
-    Math.max(Math.trunc(toNumber(input.limit) ?? LIVE_RECORD_LIMIT), 1),
-    LIVE_RECORD_LIMIT
+    Math.max(Math.trunc(toNumber(input.limit) ?? ceiling), 1),
+    ceiling
   );
   const terms = liveSearchTerms(input.text);
   const filterEntries = Object.entries(input.filters ?? {}).filter(
@@ -228,6 +236,7 @@ export async function findLiveRecords(
     } else query = query.eq(rule.column, rule.eq);
   }
   if (matchedById.size) query = query.in('id', [...matchedById.keys()]);
+  if (ids) query = query.in('id', ids);
 
   const ignored: string[] = [];
   let filtered = false;
@@ -265,13 +274,36 @@ export async function findLiveRecords(
   const records = rows.map((row) =>
     toRecord(entity, row, matchedById.get(String(row.id)) ?? [])
   );
+  if (ids && !sortColumn) {
+    records.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  }
   const capped = textTotal != null && textTotal > TEXT_MATCH_LIMIT;
   const scopedOut =
     capped && !filtered ? Math.max(matchedById.size - (count ?? 0), 0) : 0;
   const total =
-    capped && !filtered
+    capped && !filtered && !ids
       ? Math.max((textTotal ?? 0) - scopedOut, records.length)
       : (count ?? records.length);
-  const partial = capped && (filtered || !!sortColumn || scopedOut > 0);
+  const partial =
+    capped && (filtered || !!sortColumn || !!ids || scopedOut > 0);
   return { entity, records, total, ignored, partial };
+}
+
+export async function findLiveChats(
+  ctx: RecordContext,
+  contactIds: string[]
+): Promise<Map<string, string>> {
+  const chats = new Map<string, string>();
+  if (!contactIds.length) return chats;
+  const { data, error } = await ctx.supabase
+    .from('conversations')
+    .select('id, contact_id')
+    .eq('account_id', ctx.accountId)
+    .in('contact_id', contactIds)
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  for (const row of (data ?? []) as Array<{ id: string; contact_id: string }>) {
+    if (!chats.has(row.contact_id)) chats.set(row.contact_id, row.id);
+  }
+  return chats;
 }

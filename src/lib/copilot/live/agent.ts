@@ -11,20 +11,25 @@ import {
   type PropertyInterestQuery,
   type PropertyInterestResult,
 } from '../property-interest';
-import { describeLiveEntities, liveEntity } from './catalog';
+import { describeLiveEntities, liveEntity, type LiveEntity } from './catalog';
+import { liveListLink } from './list-link';
+import { pointsAtScreen } from './screen';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
   LiveResult,
   LiveResultGroup,
   LiveResultItem,
+  LiveScreenGroup,
 } from './protocol';
 
 export const LIVE_MAX_STEPS = 3;
 const MAX_CALLS_PER_STEP = 4;
 const MAX_GROUPS = 4;
 const MAX_NOTES = 3;
-const MAX_ITEMS = 25;
+const MAX_ITEMS = 100;
+const MAX_MESSAGE_PEOPLE = 10;
+const MAX_ABOUT = 5;
 const ROWS_SHOWN_TO_MODEL = 25;
 
 export interface LiveAgentInput {
@@ -42,8 +47,18 @@ export interface LiveAgentInput {
     query: LiveRecordQuery
   ) => Promise<LiveRecordResult | { error: string }>;
   interest: (query: PropertyInterestQuery) => Promise<PropertyInterestResult>;
+  /** The result card open when the member asked, re-read by id. */
+  screen?: LiveScreenGroup[];
+  /** Existing WhatsApp chats by contact. Never starts one. */
+  chats: (contactIds: string[]) => Promise<Map<string, string>>;
   /** The existing Helper: guides, tours and confirmable instructions. */
-  helper: () => Promise<AnswerResult>;
+  helper: (about?: LiveHelperSubject) => Promise<AnswerResult>;
+}
+
+/** The records on screen an instruction was about. */
+export interface LiveHelperSubject {
+  message: string;
+  entities: EntityReference[];
 }
 
 interface Handle {
@@ -53,11 +68,16 @@ interface Handle {
   total: number;
   note?: string;
   /** The rows come from a capped set, so the list may miss older records. */
-  partial?: boolean;
+  partial?: string;
+  entity?: string;
+  seeAll?: { navigateTo: string; label: string };
 }
 
 export const LIVE_PARTIAL_NOTE =
   'Only the 100 most recent matches were checked, so this list may be incomplete. Add a detail to narrow it.';
+
+/** Screens that drop their current filters when a link carries `list=all`. */
+const RESETTABLE_LISTS = ['/contacts', '/inventory'];
 
 const PAGE_PARAMS: Record<string, readonly string[]> = {
   '/contacts': [
@@ -178,8 +198,14 @@ export function buildLiveSystemPrompt(input: {
     pages,
     '',
     'TOOLS',
-    '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
+    '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
     '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. With neither, activity across all listings in the last "days".',
+    '',
+    'THE LIST ON SCREEN',
+    '- When the member asks while looking at a result, its lists come first as s1, s2. "The first three", "them", "only the ones from this week" mean those rows, in that order.',
+    '- To narrow a list on screen, call find_records with "within": "s1" plus the extra filters. When the list says it shows only the first part of its total, repeat its own search with the extra filters added instead, without "within", so the rest is not missed.',
+    '- To message people on screen, reply {"task": "...", "message": {"rows": ["s1.1", "s1.2"], "text"?: "the message, written to the customer, only if the member said what to say"}}. It opens a draft in each chat; the member sends it.',
+    '- When the member wants any other change to records on screen, reply {"helper": true, "about": ["s1.1"]} naming the rows meant.',
     '',
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
@@ -191,7 +217,8 @@ export function buildLiveSystemPrompt(input: {
     'REPLY WITH JSON ONLY, one of:',
     '{"task": "3-6 word name of the task", "calls": [{"tool": "...", "args": {...}}]}',
     '{"task": "...", "final": {"title": "short headline with the count, e.g. 16 contacts match Meridian Park", "summary": "one or two sentences to read aloud", "groups": [{"heading": "what this list is", "from": "r1", "pick"?: [row numbers to keep]}], "notes": ["honest caveat, e.g. some matches are only a tag"], "open"?: {"page": "/contacts", "params": {"search": "meridian"}} or {"row": "r1.3"}}}',
-    '{"helper": true}',
+    '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
+    '{"helper": true, "about"?: ["s1.1"]}',
     '',
     'RULES FOR final',
     '- groups point at tool results by handle (r1, r2...). Omit "pick" to list them all. Use "pick" only to drop rows that do not answer the question.',
@@ -278,11 +305,36 @@ function interestRows(
   });
 }
 
+function seeAllLink(
+  entity: LiveEntity,
+  text: string,
+  filters: Record<string, unknown> | undefined,
+  ignored: string[]
+): Handle['seeAll'] {
+  const applied = Object.fromEntries(
+    Object.entries(filters ?? {}).filter(([name]) => !ignored.includes(name))
+  );
+  const link = liveListLink(entity, { text, filters: applied });
+  const path = buildLivePagePath(entity.page, link.params);
+  if (!path) return undefined;
+  const navigateTo = RESETTABLE_LISTS.includes(entity.page)
+    ? `${path}${path.includes('?') ? '&' : '?'}list=all`
+    : path;
+  const title = pageTitle(entity.page);
+  return {
+    navigateTo,
+    label: link.exact
+      ? `See all in ${title}`
+      : `Open ${title} (not every filter carries over)`,
+  };
+}
+
 async function runCall(
   input: LiveAgentInput,
   call: { tool?: unknown; args?: unknown },
   id: string,
-  now: Date
+  now: Date,
+  handles: Handle[]
 ): Promise<Handle> {
   const args =
     call.args && typeof call.args === 'object'
@@ -300,6 +352,19 @@ async function runCall(
         note: 'no such record kind',
       };
     }
+    const within =
+      args.within == null
+        ? null
+        : handles.find((handle) => handle.id === args.within);
+    if (within === undefined || (within && within.entity !== entity.key)) {
+      return {
+        id,
+        label: `find_records ${entity.key} within=${String(args.within)}`,
+        rows: [],
+        total: 0,
+        note: 'that list is not on screen or holds another kind of record',
+      };
+    }
     input.emit({
       type: 'status',
       text: text
@@ -311,20 +376,22 @@ async function runCall(
       entity.page,
       text && param ? { [param]: text } : undefined
     );
-    if (screen) {
+    if (screen && !within) {
       input.emit({
         type: 'navigate',
         navigateTo: screen,
         label: pageTitle(entity.page),
       });
     }
+    const filters =
+      args.filters && typeof args.filters === 'object'
+        ? (args.filters as Record<string, unknown>)
+        : undefined;
     const found = await input.records({
       entity: entity.key,
       text: text || undefined,
-      filters:
-        args.filters && typeof args.filters === 'object'
-          ? (args.filters as Record<string, unknown>)
-          : undefined,
+      filters,
+      ...(within ? { ids: within.rows.map((row) => row.id) } : {}),
       sort: typeof args.sort === 'string' ? args.sort : undefined,
       limit: typeof args.limit === 'number' ? args.limit : undefined,
     });
@@ -332,7 +399,7 @@ async function runCall(
       args.filters
         ? ` filters=${JSON.stringify(args.filters).slice(0, 200)}`
         : ''
-    }`;
+    }${within ? ` within=${within.id}` : ''}`;
     if ('error' in found) {
       return { id, label, rows: [], total: 0, note: found.error };
     }
@@ -349,10 +416,21 @@ async function runCall(
           found.partial
             ? 'only the 100 most recent text matches were filtered and sorted, so the count is a minimum'
             : '',
+          within && within.total > within.rows.length
+            ? `only the ${within.rows.length} rows on screen of ${within.total} were checked, so the count is a minimum`
+            : '',
         ]
           .filter(Boolean)
           .join('; ') || undefined,
-      partial: found.partial,
+      partial: found.partial
+        ? LIVE_PARTIAL_NOTE
+        : within && within.total > within.rows.length
+          ? `Only the ${within.rows.length} on screen were checked, out of ${within.total}.`
+          : undefined,
+      entity: entity.key,
+      seeAll: within
+        ? undefined
+        : seeAllLink(entity, text, filters, found.ignored),
     };
   }
   if (call.tool === 'who_engaged') {
@@ -439,6 +517,7 @@ async function runCall(
       rows: interestRows(direction, result),
       total: result.total,
       note: notes.join('; ') || undefined,
+      entity: direction,
     };
   }
   return {
@@ -452,10 +531,113 @@ async function runCall(
 
 function resolveRow(handles: Handle[], ref: unknown): LiveRecord | null {
   const match =
-    typeof ref === 'string' ? /^(r\d+)\.(\d+)$/.exec(ref.trim()) : null;
+    typeof ref === 'string' ? /^([rs]\d+)\.(\d+)$/.exec(ref.trim()) : null;
   if (!match) return null;
   const handle = handles.find((entry) => entry.id === match[1]);
   return handle?.rows[Number(match[2]) - 1] ?? null;
+}
+
+function resultItem(row: LiveRecord, entity?: string): LiveResultItem {
+  return {
+    label: row.title,
+    ...(row.subtitle ? { subtitle: row.subtitle } : {}),
+    navigateTo: row.navigateTo,
+    ...(entity ? { ref: { entity, id: row.id } } : {}),
+  };
+}
+
+async function loadScreen(input: LiveAgentInput): Promise<Handle[]> {
+  const groups = input.screen ?? [];
+  return Promise.all(
+    groups.map(async (group, index) => {
+      const found = await input.records({
+        entity: group.entity,
+        ids: group.ids,
+      });
+      const rows = 'error' in found ? [] : found.records;
+      return {
+        id: `s${index + 1}`,
+        label: `on screen: ${group.heading ?? group.entity}${
+          group.source ? ` (from ${group.source})` : ''
+        }`,
+        rows,
+        total: Math.max(group.total ?? 0, rows.length),
+        entity: group.entity,
+      };
+    })
+  );
+}
+
+function resolveRefs(
+  handles: Handle[],
+  refs: unknown,
+  max: number
+): Array<{ row: LiveRecord; entity?: string }> {
+  if (!Array.isArray(refs)) return [];
+  const seen = new Set<string>();
+  const found: Array<{ row: LiveRecord; entity?: string }> = [];
+  for (const ref of refs) {
+    const row = resolveRow(handles, ref);
+    if (!row || seen.has(row.id) || found.length >= max) continue;
+    seen.add(row.id);
+    const handle = handles.find((entry) => entry.rows.includes(row));
+    found.push({ row, entity: handle?.entity });
+  }
+  return found;
+}
+
+const REFERENCE_KIND: Record<string, EntityReference['kind']> = {
+  contacts: 'contact',
+  properties: 'property',
+  events: 'event',
+};
+
+async function buildMessageResult(
+  input: LiveAgentInput,
+  message: Record<string, unknown>,
+  handles: Handle[]
+): Promise<LiveResult | null> {
+  const asked = Array.isArray(message.rows) ? message.rows.length : 0;
+  const people = resolveRefs(handles, message.rows, MAX_MESSAGE_PEOPLE).filter(
+    ({ entity }) => entity === 'contacts' || entity === 'conversations'
+  );
+  if (!people.length) return null;
+  const text = short(message.text, 500);
+  const chats = await input.chats(
+    people.flatMap(({ row, entity }) => (entity === 'contacts' ? [row.id] : []))
+  );
+  let without = 0;
+  const items = people.map(({ row, entity }): LiveResultItem => {
+    const chat = entity === 'conversations' ? row.id : chats.get(row.id);
+    if (!chat) without += 1;
+    return {
+      ...resultItem(row, entity),
+      subtitle: chat ? 'Open the chat' : 'No chat yet. Opens the contact',
+      navigateTo: chat
+        ? `/inbox?c=${encodeURIComponent(chat)}${
+            text ? `&draft=${encodeURIComponent(text)}` : ''
+          }`
+        : row.navigateTo,
+    };
+  });
+  return {
+    title: `Message ${items.length} ${items.length === 1 ? 'person' : 'people'}`,
+    ...(text ? { summary: `Draft: “${text}”` } : {}),
+    groups: [{ items }],
+    notes: [
+      'Nothing has been sent. Tap a name, check the message and press send in the chat.',
+      ...(without
+        ? [
+            `${without} of them ${without === 1 ? 'has' : 'have'} no WhatsApp chat yet.`,
+          ]
+        : []),
+      ...(asked > MAX_MESSAGE_PEOPLE
+        ? [
+            `Only the first ${MAX_MESSAGE_PEOPLE} are listed. Use a broadcast to reach more people.`,
+          ]
+        : []),
+    ],
+  };
 }
 
 export function buildLiveResult(
@@ -463,7 +645,7 @@ export function buildLiveResult(
   handles: Handle[]
 ): { result: LiveResult; open: { navigateTo: string; label: string } | null } {
   const groups: LiveResultGroup[] = [];
-  let partial = false;
+  const partial = new Set<string>();
   const rawGroups = Array.isArray(final.groups) ? final.groups : [];
   for (const raw of rawGroups.slice(0, MAX_GROUPS)) {
     if (!raw || typeof raw !== 'object') continue;
@@ -484,19 +666,18 @@ export function buildLiveResult(
       : null;
     const rows = (picked ?? handle.rows).slice(0, MAX_ITEMS);
     if (!rows.length) continue;
-    const items: LiveResultItem[] = rows.map((row) => ({
-      label: row.title,
-      ...(row.subtitle ? { subtitle: row.subtitle } : {}),
-      navigateTo: row.navigateTo,
-    }));
+    const items = rows.map((row) => resultItem(row, handle.entity));
     const total = picked ? picked.length : handle.total;
-    if (handle.partial) partial = true;
+    if (handle.partial) partial.add(handle.partial);
     groups.push({
       ...(short(group.heading, 80)
         ? { heading: short(group.heading, 80) }
         : {}),
       items,
-      ...(total > items.length ? { total } : {}),
+      source: handle.label,
+      ...(total > items.length
+        ? { total, ...(handle.seeAll ? { seeAll: handle.seeAll } : {}) }
+        : {}),
     });
   }
   const notes = [
@@ -504,7 +685,7 @@ export function buildLiveResult(
       .map((note) => short(note, 200))
       .filter(Boolean)
       .slice(0, MAX_NOTES),
-    ...(partial ? [LIVE_PARTIAL_NOTE] : []),
+    ...partial,
   ];
   const openRaw =
     final.open && typeof final.open === 'object'
@@ -531,13 +712,27 @@ export function buildLiveResult(
   };
 }
 
-async function delegate(input: LiveAgentInput): Promise<void> {
-  input.emit({ type: 'answer', answer: await input.helper() });
+async function delegate(
+  input: LiveAgentInput,
+  about: Array<{ row: LiveRecord; entity?: string }> = []
+): Promise<void> {
+  const names = about.map(({ row }) => row.title).join(', ');
+  const subject = names
+    ? {
+        message: `${input.message.replace(/[.\s]+$/, '')} (${names})`,
+        entities: about.flatMap(({ row, entity }) => {
+          const kind = entity ? REFERENCE_KIND[entity] : undefined;
+          return kind ? [{ kind, id: row.id, label: row.title }] : [];
+        }),
+      }
+    : undefined;
+  input.emit({ type: 'answer', answer: await input.helper(subject) });
   input.emit({ type: 'done' });
 }
 
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
-  if (isLiveDelegated(input.message, input.entities)) {
+  const aboutScreen = !!input.screen?.length && pointsAtScreen(input.message);
+  if (!aboutScreen && isLiveDelegated(input.message, input.entities)) {
     await delegate(input);
     return;
   }
@@ -553,7 +748,8 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       (turn) => `${turn.role === 'user' ? 'Member' : 'Helper'}: ${turn.text}`
     )
     .join('\n');
-  const handles: Handle[] = [];
+  const handles: Handle[] = await loadScreen(input);
+  const screenCount = handles.length;
   let taskSent = false;
   let lastScreen = '';
   const tools: LiveAgentInput = {
@@ -570,12 +766,15 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     const prompt = [
       history ? `EARLIER IN THIS CONVERSATION\n${history}\n` : '',
       `TASK: ${input.message}`,
-      handles.length
-        ? `\nTOOL RESULTS SO FAR\n${handles.map(describeHandle).join('\n')}`
+      screenCount
+        ? `\nLIST ON SCREEN\n${handles.slice(0, screenCount).map(describeHandle).join('\n')}`
+        : '',
+      handles.length > screenCount
+        ? `\nTOOL RESULTS SO FAR\n${handles.slice(screenCount).map(describeHandle).join('\n')}`
         : '',
       last
         ? '\nYou have used all your steps. Reply with "final" now, using the results above.'
-        : handles.length
+        : handles.length > screenCount
           ? '\nReply with "final" if these results answer the task, otherwise with more "calls".'
           : '',
     ].join('\n');
@@ -588,14 +787,29 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     }
     if (input.signal?.aborted) return;
     if (!parsed || parsed.helper === true) {
-      if (handles.length && !parsed) break;
-      await delegate(input);
+      if (handles.length > screenCount && !parsed) break;
+      await delegate(input, resolveRefs(handles, parsed?.about, MAX_ABOUT));
       return;
     }
     const task = short(parsed.task, 60);
     if (task && !taskSent) {
       input.emit({ type: 'task', title: task });
       taskSent = true;
+    }
+
+    if (parsed.message && typeof parsed.message === 'object') {
+      const result = await buildMessageResult(
+        input,
+        parsed.message as Record<string, unknown>,
+        handles
+      );
+      if (!result) {
+        await delegate(input);
+        return;
+      }
+      input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
     }
 
     if (parsed.final && typeof parsed.final === 'object') {
@@ -624,11 +838,21 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     if (!calls.length || last) break;
     for (const call of calls) {
       if (input.signal?.aborted) return;
-      handles.push(await runCall(tools, call, `r${handles.length + 1}`, now));
+      handles.push(
+        await runCall(
+          tools,
+          call,
+          `r${handles.length - screenCount + 1}`,
+          now,
+          handles
+        )
+      );
     }
   }
 
-  const found = handles.filter((handle) => handle.rows.length);
+  const found = handles
+    .slice(screenCount)
+    .filter((handle) => handle.rows.length);
   if (!found.length) {
     await delegate(input);
     return;
@@ -639,14 +863,22 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       title: 'Here is what I found',
       groups: found.slice(0, MAX_GROUPS).map((handle) => ({
         heading: handle.label,
-        items: handle.rows.slice(0, MAX_ITEMS).map((row) => ({
-          label: row.title,
-          ...(row.subtitle ? { subtitle: row.subtitle } : {}),
-          navigateTo: row.navigateTo,
-        })),
-        ...(handle.total > handle.rows.length ? { total: handle.total } : {}),
+        items: handle.rows
+          .slice(0, MAX_ITEMS)
+          .map((row) => resultItem(row, handle.entity)),
+        source: handle.label,
+        ...(handle.total > Math.min(handle.rows.length, MAX_ITEMS)
+          ? {
+              total: handle.total,
+              ...(handle.seeAll ? { seeAll: handle.seeAll } : {}),
+            }
+          : {}),
       })),
-      notes: found.some((handle) => handle.partial) ? [LIVE_PARTIAL_NOTE] : [],
+      notes: [
+        ...new Set(
+          found.flatMap((handle) => (handle.partial ? [handle.partial] : []))
+        ),
+      ],
     },
   });
   input.emit({ type: 'done' });

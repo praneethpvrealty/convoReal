@@ -117,8 +117,22 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Helper so confirm cards, tours and the command meter behave as before.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
-  reader) and `voice-activity.ts` (pause detection). Mobile has no
-  text-to-speech module, so it shows the result without reading it aloud.
+  reader) and `voice-activity.ts` (pause detection, listening window).
+- **One tap, one utterance (CPL-025).** Nothing reopens the microphone except
+  the member. Every stop bumps a capture counter, so a recording or transcript
+  that finishes late is ignored. Live runs a transcript only when it is both
+  `autoSend` and `direct`; the Helper chat mic, held on purpose, needs only
+  `autoSend` (CPL-012).
+- **Follow-ups (CPL-027).** While a card is open the client sends `screen`
+  (record kinds and ids). `screen.ts` validates it, the agent re-reads the rows
+  as handles `s1`, `s2`, and the model narrows them (`within`), drafts messages
+  to them (`message`) or names them for the Helper (`about`).
+- **See all (CPL-026).** `list-link.ts` maps a query to the list screen's link
+  and says whether every filter carried over.
+- **Reading aloud (CPL-028).** Web uses the browser's voice. Mobile calls
+  `POST /api/copilot/speak` and plays the file with `expo-audio`; adding a
+  native speech module would change the app fingerprint and stop over-the-air
+  updates to installed apps. `GEMINI_TTS_MODEL` overrides the voice model.
 - **Results stay for the session.** `results.ts` keeps the last five results
   with the task that produced them (CPL-024): in the Copilot context on web
   and in the widget on mobile, in memory only. The Live bar's history button
