@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   render,
   cleanup,
+  screen,
   fireEvent,
   waitFor,
   within,
@@ -239,5 +240,89 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
+  });
+});
+
+describe('[PRP-095] share gate on the public showcase', () => {
+  const shareMock = vi.fn(() => Promise.resolve());
+  const shareGate = () => document.querySelector('[data-share-gate]');
+  const tapShare = () =>
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Share this property' })
+    );
+
+  beforeEach(() => {
+    shareMock.mockClear();
+    vi.stubGlobal('navigator', { ...navigator, share: shareMock });
+  });
+
+  it('asks an organic visitor who taps Share to sign up as an agent, or to add their details before forwarding as a buyer', async () => {
+    renderShowcase();
+    await waitFor(() => expect(detail()).not.toBeNull());
+    tapShare();
+    await waitFor(() => expect(shareGate()).not.toBeNull());
+    expect(shareMock).not.toHaveBeenCalled();
+
+    const dialog = within(shareGate() as HTMLElement);
+    expect(
+      dialog
+        .getByRole('link', { name: /sign up to share listings/i })
+        .getAttribute('href')
+    ).toMatch(/\/signup$/);
+    fireEvent.click(
+      dialog.getByRole('button', { name: /share with family or a friend/i })
+    );
+    expect(inquiries()).toHaveLength(0);
+    expect(shareMock).not.toHaveBeenCalled();
+
+    fireEvent.change(dialog.getByLabelText('Your name'), {
+      target: { value: 'Asha Rao' },
+    });
+    fireEvent.change(dialog.getByLabelText('WhatsApp number'), {
+      target: { value: '9845012345' },
+    });
+    fireEvent.click(
+      dialog.getByRole('button', { name: /share with family or a friend/i })
+    );
+    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(1));
+    expect(inquiries()).toHaveLength(1);
+    expect(inquiries()[0]).toMatchObject({
+      name: 'Asha Rao',
+      propertyId: first.id,
+    });
+    expect(inquiries()[0].message).toMatch(/shared this listing/i);
+    expect(shareGate()).toBeNull();
+  });
+
+  it('still asks a known buyer, without a form, and shares straight away for a shared-link visitor or a workspace with the gate off', async () => {
+    localStorage.setItem('visitor_name', 'Asha Rao');
+    localStorage.setItem('visitor_phone', '9845012345');
+    renderShowcase();
+    await waitFor(() => expect(detail()).not.toBeNull());
+    tapShare();
+    await waitFor(() => expect(shareGate()).not.toBeNull());
+    const dialog = within(shareGate() as HTMLElement);
+    expect(dialog.queryByLabelText('Your name')).toBeNull();
+    fireEvent.click(
+      dialog.getByRole('button', { name: /share with family or a friend/i })
+    );
+    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(1));
+    expect(inquiries()).toHaveLength(0);
+
+    cleanup();
+    localStorage.clear();
+    renderShowcase({ shareId: 'share-1' });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    tapShare();
+    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(2));
+    expect(shareGate()).toBeNull();
+
+    cleanup();
+    localStorage.clear();
+    renderShowcase({}, false);
+    await waitFor(() => expect(detail()).not.toBeNull());
+    tapShare();
+    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(3));
+    expect(shareGate()).toBeNull();
   });
 });

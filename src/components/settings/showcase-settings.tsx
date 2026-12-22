@@ -837,8 +837,10 @@ export function ShowcaseSettingsPanel() {
               freely, then shares their details to open more. The lead lands in
               Contacts and their visit is named in Showcase Pulse. Visitors who
               came through a shared link, a seller page or an agent&apos;s
-              personal link are never asked, and agents are pointed to sign up
-              and share from their own inventory.
+              personal link are never asked. The Share button on a listing asks
+              the same visitors whether they are an agent, who signs up and
+              shares from their own inventory, or a buyer, who adds their
+              details before forwarding it.
             </p>
           </div>
           <Switch

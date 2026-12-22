@@ -4,6 +4,7 @@ import {
   arrivedOnSharedLink,
   hasVisitorIdentity,
   isListingGated,
+  isShareGated,
   parseGateViews,
   recordGateView,
   shouldOfferBrowsingCapture,
@@ -125,5 +126,25 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
 
   it('tells the agent the lead came from search or a direct visit', () => {
     expect(visitorInquiryMessage('viewing_gate')).toMatch(/search/i);
+  });
+
+  it('gates Share for the same organic visitors, known or not, and for nobody else', () => {
+    const organicShare = {
+      enabled: true,
+      agentMode: false,
+      sharedArrival: false,
+      internalView: false,
+      signedInMember: false,
+    };
+    expect(isShareGated(organicShare)).toBe(true);
+    for (const exempt of [
+      { enabled: false },
+      { agentMode: true },
+      { sharedArrival: true },
+      { internalView: true },
+      { signedInMember: true },
+    ])
+      expect(isShareGated({ ...organicShare, ...exempt })).toBe(false);
+    expect(visitorInquiryMessage('share_capture')).toMatch(/shared/i);
   });
 });
