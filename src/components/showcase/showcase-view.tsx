@@ -10,6 +10,7 @@ import {
 } from '@/lib/inventory/documents';
 import { createShowcaseTracker } from '@/lib/pulse/tracker';
 import { getShowcaseSessionKey } from '@/lib/pulse/session-key';
+import { INTERNAL_VIEW_STORAGE } from '@/lib/pulse/internal-view';
 import {
   REFERRAL_CLOSED_MESSAGE,
   enquiryRefSuffix,
@@ -74,6 +75,7 @@ import { AskPropertyChat } from '@/components/showcase/ask-property-chat';
 import { ShowcaseLeadBot } from '@/components/showcase/showcase-lead-bot';
 import { SimilarProperties } from '@/components/showcase/similar-properties';
 import { TeaserGate } from '@/components/showcase/teaser-gate';
+import { VisitorGate } from '@/components/showcase/visitor-gate';
 import {
   AddToInventory,
   useShowcaseImportViewers,
@@ -110,8 +112,14 @@ import { ListingStatusStamp } from '@/components/showcase/listing-status-stamp';
 import { ShowcaseShortlist } from '@/components/showcase/showcase-shortlist';
 import { VisitorCapturePrompt } from '@/components/showcase/visitor-capture-prompt';
 import {
+  GATE_VIEWS_KEY,
+  SHARED_ARRIVAL_KEY,
   VISITOR_CAPTURE_DISMISSED_KEY,
+  arrivedOnSharedLink,
   hasVisitorIdentity,
+  isListingGated,
+  parseGateViews,
+  recordGateView,
   shouldOfferBrowsingCapture,
   visitorInquiryMessage,
   type VisitorInquiryIntent,
@@ -502,7 +510,7 @@ export function ShowcaseView({
   );
   const catalogIds = useMemo(() => properties.map((p) => p.id), [properties]);
   const catalogIdSet = useMemo(() => new Set(catalogIds), [catalogIds]);
-  const { offersImport } = useShowcaseImportViewers(
+  const { offersImport, signedIn: signedInMember } = useShowcaseImportViewers(
     catalogIds,
     importViewerSignedOut,
     markImportViewerSignedOut
@@ -604,6 +612,9 @@ export function ShowcaseView({
   const [showViewCapture, setShowViewCapture] = useState(false);
   const [ratingCaptureFor, setRatingCaptureFor] = useState<string | null>(null);
   const [captureSubmitting, setCaptureSubmitting] = useState(false);
+  const [gateViewOrder, setGateViewOrder] = useState<string[]>([]);
+  const [sharedArrival, setSharedArrival] = useState(true);
+  const [internalView, setInternalView] = useState(false);
 
   // Co-broker re-share link states (agent mode)
   const [reshareOpen, setReshareOpen] = useState(false);
@@ -888,6 +899,16 @@ export function ShowcaseView({
       setVisitorEmail(storedEmail);
       setCaptureDismissed(readStored(VISITOR_CAPTURE_DISMISSED_KEY) === '1');
 
+      const stored = parseGateViews(readStored(GATE_VIEWS_KEY));
+      setGateViewOrder((current) => current.reduce(recordGateView, stored));
+      try {
+        setInternalView(
+          window.sessionStorage.getItem(INTERNAL_VIEW_STORAGE) === '1'
+        );
+      } catch {
+        setInternalView(false);
+      }
+
       // Pre-fill inquiry form inputs if stored
       if (storedName) setInquiryName(storedName);
       if (storedPhone) setInquiryPhone(storedPhone);
@@ -902,6 +923,18 @@ export function ShowcaseView({
       }
     }
   }, []);
+
+  useEffect(() => {
+    const shared = arrivedOnSharedLink({
+      visitorRef,
+      shareId,
+      shareGrantToken,
+      referrerContactId,
+      sellerPageSlug,
+    });
+    if (shared) writeStored(SHARED_ARRIVAL_KEY, '1');
+    setSharedArrival(shared || readStored(SHARED_ARRIVAL_KEY) === '1');
+  }, [visitorRef, shareId, shareGrantToken, referrerContactId, sellerPageSlug]);
 
   // Dynamically inject Meta Pixel script if configured for this showcase/account
   useEffect(() => {
@@ -1987,6 +2020,11 @@ export function ShowcaseView({
   useEffect(() => {
     if (!selectedPropertyId) return;
     viewedIdsRef.current.add(selectedPropertyId);
+    setGateViewOrder((current) => {
+      const next = recordGateView(current, selectedPropertyId);
+      if (next !== current) writeStored(GATE_VIEWS_KEY, JSON.stringify(next));
+      return next;
+    });
     if (
       shouldOfferBrowsingCapture({
         distinctViews: viewedIdsRef.current.size,
@@ -2003,6 +2041,20 @@ export function ShowcaseView({
     captureDismissed,
     isAgentMode,
   ]);
+
+  const viewingGated =
+    !!selectedProperty &&
+    !selectedProperty.teaser_gated &&
+    isListingGated({
+      enabled: settings?.visitor_gate_enabled === true,
+      propertyId: selectedProperty.id,
+      viewOrder: gateViewOrder,
+      identified: hasVisitorIdentity(visitorName, visitorPhone),
+      agentMode: agentLookups,
+      sharedArrival,
+      internalView,
+      signedInMember,
+    });
 
   // Deep-linking mount logic
   useEffect(() => {
@@ -3512,7 +3564,21 @@ export function ShowcaseView({
         />
       )}
 
-      {selectedProperty && !selectedProperty.teaser_gated && (
+      {selectedProperty && viewingGated && (
+        <VisitorGate
+          property={selectedProperty}
+          siteName={siteName}
+          initialName={visitorName}
+          initialPhone={visitorPhone}
+          submitting={captureSubmitting}
+          onSubmit={(name, phone) =>
+            handleCaptureSubmit(selectedProperty, name, phone, 'viewing_gate')
+          }
+          onBack={closePropertyModal}
+        />
+      )}
+
+      {selectedProperty && !selectedProperty.teaser_gated && !viewingGated && (
         <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80 backdrop-blur-md">
           <div className="sticky top-0 z-20 h-0 lg:hidden">
             <button

@@ -11706,6 +11706,7 @@ export type Database = {
           public_business_description: string | null;
           public_property_expertise: string[] | null;
           showcase_3d_enabled: boolean;
+          visitor_gate_enabled: boolean;
           showcase_style: string;
           subdomain: string | null;
           theme: string;
@@ -11727,6 +11728,7 @@ export type Database = {
           public_business_description?: string | null;
           public_property_expertise?: string[] | null;
           showcase_3d_enabled?: boolean;
+          visitor_gate_enabled?: boolean;
           showcase_style?: string;
           subdomain?: string | null;
           theme?: string;
@@ -11748,6 +11750,7 @@ export type Database = {
           public_business_description?: string | null;
           public_property_expertise?: string[] | null;
           showcase_3d_enabled?: boolean;
+          visitor_gate_enabled?: boolean;
           showcase_style?: string;
           subdomain?: string | null;
           theme?: string;

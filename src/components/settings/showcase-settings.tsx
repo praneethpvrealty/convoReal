@@ -14,12 +14,14 @@ import {
   BarChart3,
   Image as ImageIcon,
   Palette,
+  UserCheck,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   Card,
   CardContent,
@@ -74,6 +76,7 @@ interface ShowcaseForm {
   theme: string;
   showcaseStyle: ShowcaseStyle;
   showcase3dEnabled: boolean;
+  visitorGateEnabled: boolean;
   businessDescription: string;
   areasServed: string;
   propertyExpertise: string;
@@ -90,6 +93,7 @@ const BLANK: ShowcaseForm = {
   theme: 'violet',
   showcaseStyle: DEFAULT_SHOWCASE_STYLE,
   showcase3dEnabled: true,
+  visitorGateEnabled: false,
   businessDescription: '',
   areasServed: '',
   propertyExpertise: '',
@@ -277,6 +281,7 @@ export function ShowcaseSettingsPanel() {
             theme: data.theme || 'violet',
             showcaseStyle: toShowcaseStyle(data.showcase_style),
             showcase3dEnabled: data.showcase_3d_enabled ?? true,
+            visitorGateEnabled: data.visitor_gate_enabled ?? false,
             businessDescription: data.public_business_description || '',
             areasServed: (data.public_areas_served || []).join(', '),
             propertyExpertise: (data.public_property_expertise || []).join(
@@ -353,6 +358,7 @@ export function ShowcaseSettingsPanel() {
         theme: form.theme,
         showcase_style: form.showcaseStyle,
         showcase_3d_enabled: form.showcase3dEnabled,
+        visitor_gate_enabled: form.visitorGateEnabled,
         updated_at: new Date().toISOString(),
       };
 
@@ -810,6 +816,37 @@ export function ShowcaseSettingsPanel() {
             uploaded yet, or a match digest. Landscape works best; WhatsApp
             crops tall images. Save to apply.
           </p>
+        </div>
+      </Section>
+
+      <Section
+        icon={<UserCheck className="text-primary size-5" />}
+        title="Visitor details"
+        description="Turn search and direct visitors into leads before they browse further."
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label
+              htmlFor="visitorGateEnabled"
+              className="text-slate-350 font-medium"
+            >
+              Ask for name and WhatsApp number to keep viewing
+            </Label>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              A visitor who found the showcase on their own opens one listing
+              freely, then shares their details to open more. The lead lands in
+              Contacts and their visit is named in Showcase Pulse. Visitors who
+              came through a shared link, a seller page or an agent&apos;s
+              personal link are never asked, and agents are pointed to sign up
+              and share from their own inventory.
+            </p>
+          </div>
+          <Switch
+            id="visitorGateEnabled"
+            checked={form.visitorGateEnabled}
+            disabled={saving || !canEditSettings}
+            onCheckedChange={(checked) => set('visitorGateEnabled', checked)}
+          />
         </div>
       </Section>
 

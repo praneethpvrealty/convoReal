@@ -1,0 +1,177 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options { "settings": { "disableIframePageLoading": true, "disableJavaScriptFileLoading": true, "disableCSSFileLoading": true } }
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  render,
+  cleanup,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import type { Property, ShowcaseSettings } from '@/types';
+
+const fetchMock = vi.fn();
+
+vi.mock('@/lib/pulse/tracker', () => ({
+  createShowcaseTracker: () => ({ track: vi.fn(), flush: vi.fn() }),
+}));
+vi.mock('@/components/showcase/ask-property-chat', () => ({
+  AskPropertyChat: () => null,
+}));
+vi.mock('@/components/showcase/showcase-lead-bot', () => ({
+  ShowcaseLeadBot: () => null,
+}));
+vi.mock('@/components/showcase/similar-properties', () => ({
+  SimilarProperties: () => null,
+}));
+vi.mock('@/components/showcase/add-to-inventory', () => ({
+  AddToInventory: () => null,
+  useShowcaseImportViewers: () => ({ offersImport: false, signedIn: false }),
+}));
+
+import { ShowcaseView } from './showcase-view';
+
+function makeProperty(id: string, title: string, code: string): Property {
+  return {
+    id,
+    account_id: 'acct-1',
+    title,
+    price: 95000000,
+    location: 'JP Nagar, Bengaluru',
+    sublocality: 'JP Nagar',
+    city: 'Bengaluru',
+    type: 'Residential Land/ Plot',
+    status: 'Available',
+    listing_type: 'Sale',
+    is_published: true,
+    features: [],
+    images: [`property-images/acct-1/${id}.jpg`],
+    property_code: code,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  } as unknown as Property;
+}
+
+const first = makeProperty('prop-1', 'Plot in JP Nagar 3rd Phase', 'PROP-1');
+const second = makeProperty('prop-2', 'Plot in Jayanagar East', 'PROP-2');
+
+function renderShowcase(
+  props: Partial<React.ComponentProps<typeof ShowcaseView>> = {},
+  gate = true
+) {
+  render(
+    <ShowcaseView
+      properties={[first, second]}
+      settings={
+        {
+          id: 's1',
+          account_id: 'acct-1',
+          contact_phone: '+919900277111',
+          visitor_gate_enabled: gate,
+        } as unknown as ShowcaseSettings
+      }
+      accountId="acct-1"
+      initialPropertyId={first.id}
+      disableSavedState
+      {...props}
+    />
+  );
+}
+
+function inquiries() {
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).includes('/api/public/inquiry'))
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+}
+
+const gate = () => document.querySelector('[data-visitor-gate]');
+const detail = () => document.querySelector('[data-showcase-detail-actions]');
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(() =>
+    Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve({ success: true, data: [], ratings: {} }),
+    })
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  window.history.replaceState({}, '', '/');
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe('[PRP-095] viewing gate on the public showcase', () => {
+  it('opens the first listing freely, then asks an organic visitor for details and files the lead before opening the second', async () => {
+    renderShowcase();
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    cleanup();
+    renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(gate()).not.toBeNull());
+    expect(detail()).toBeNull();
+
+    const form = within(gate() as HTMLElement);
+    expect(
+      form.getByRole('link', { name: /sign up to share listings/i })
+    ).toBeTruthy();
+    fireEvent.change(form.getByLabelText('Your name'), {
+      target: { value: 'Asha Rao' },
+    });
+    fireEvent.change(form.getByLabelText('WhatsApp number'), {
+      target: { value: '98450' },
+    });
+    fireEvent.click(form.getByRole('button', { name: /continue viewing/i }));
+    expect(inquiries()).toHaveLength(0);
+
+    fireEvent.change(form.getByLabelText('WhatsApp number'), {
+      target: { value: '9845012345' },
+    });
+    fireEvent.click(form.getByRole('button', { name: /continue viewing/i }));
+    await waitFor(() => expect(inquiries()).toHaveLength(1));
+    expect(inquiries()[0]).toMatchObject({
+      name: 'Asha Rao',
+      phone: '9845012345',
+      propertyId: second.id,
+      accountId: 'acct-1',
+    });
+    expect(inquiries()[0].sessionKey).toBeTruthy();
+    expect(inquiries()[0].message).toMatch(/search or a direct visit/i);
+    await waitFor(() => expect(gate()).toBeNull());
+    expect(detail()).not.toBeNull();
+  });
+
+  it('never asks a visitor who came on a shared link, now or on a later organic visit from the same browser', async () => {
+    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    renderShowcase({ initialPropertyId: second.id, shareId: 'share-1' });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    cleanup();
+    renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+  });
+
+  it('stays out of the way when the workspace has not turned it on, and for a visitor it already knows', async () => {
+    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    renderShowcase({ initialPropertyId: second.id }, false);
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    cleanup();
+    localStorage.setItem('visitor_name', 'Asha Rao');
+    localStorage.setItem('visitor_phone', '9845012345');
+    renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+  });
+});

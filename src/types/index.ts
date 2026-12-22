@@ -1474,6 +1474,7 @@ export interface ShowcaseSettings {
   theme?: string;
   showcase_style?: ShowcaseStyle;
   showcase_3d_enabled?: boolean;
+  visitor_gate_enabled?: boolean;
   public_business_description?: string | null;
   public_areas_served?: string[] | null;
   public_property_expertise?: string[] | null;

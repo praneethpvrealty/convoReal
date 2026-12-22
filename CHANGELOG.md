@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Turn search visitors into leads before they browse further.** A new
+  switch in Settings → Showcase (and in the mobile app's Public business
+  profile) asks a visitor who found your showcase on their own for a name and
+  WhatsApp number once they open a second listing. They become a contact and
+  Showcase Pulse names their whole visit. Anyone who came through a shared
+  link, a seller page or an agent's personal link is never asked, and an agent
+  is pointed to sign up and share from their own inventory. Off by default.
+  **Migration required:** `20261222093000_showcase_visitor_gate.sql`.
 - **Helper Live no longer listens on its own.** The microphone opens when you
   open Live or tap the mic, for one thing at a time. It used to start again
   after every result and pick up other people talking, or turn noise into

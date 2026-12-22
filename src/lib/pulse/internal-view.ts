@@ -1,4 +1,5 @@
 export const INTERNAL_VIEW_PARAM = 'internal';
+export const INTERNAL_VIEW_STORAGE = 'showcase_internal_view';
 
 export function markInternalView(url: string): string {
   const sep = url.includes('?') ? '&' : '?';

@@ -7,6 +7,7 @@ export const PUBLIC_PROFILE_ITEM_MAX = 80;
 export type PublicProfilePatch = {
   showcaseStyle?: ShowcaseStyle;
   showcase3dEnabled?: boolean;
+  visitorGateEnabled?: boolean;
   description?: string | null;
   areasServed?: string[] | null;
   propertyExpertise?: string[] | null;
@@ -85,6 +86,11 @@ export function parsePublicProfilePatch(body: unknown): ParseResult {
     if (typeof input.showcase3dEnabled !== 'boolean')
       return { ok: false, error: 'Invalid showcase motion setting' };
     value.showcase3dEnabled = input.showcase3dEnabled;
+  }
+  if (Object.hasOwn(input, 'visitorGateEnabled')) {
+    if (typeof input.visitorGateEnabled !== 'boolean')
+      return { ok: false, error: 'Invalid visitor details setting' };
+    value.visitorGateEnabled = input.visitorGateEnabled;
   }
 
   if (Object.keys(value).length === 0) {

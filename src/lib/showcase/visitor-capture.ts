@@ -12,8 +12,81 @@
 export const CAPTURE_AFTER_DISTINCT_VIEWS = 2;
 export const VISITOR_CAPTURE_DISMISSED_KEY = 'visitor_capture_dismissed';
 
+export const GATE_FREE_LISTINGS = 1;
+export const GATE_VIEWS_KEY = 'showcase_gate_views';
+export const SHARED_ARRIVAL_KEY = 'showcase_shared_arrival';
+const GATE_VIEWS_KEPT = 5;
+
 export type VisitorInquiryIntent =
-  'quick_interest' | 'high_rating' | 'browsing_capture';
+  'quick_interest' | 'high_rating' | 'browsing_capture' | 'viewing_gate';
+
+/**
+ * A visit that came through somebody's link: a per-contact share, a
+ * generic share, a share grant, an agent's or seller's own page. Its
+ * leads belong to whoever shared it, so the viewing gate never asks.
+ */
+export function arrivedOnSharedLink(args: {
+  visitorRef?: string | null;
+  shareId?: string | null;
+  shareGrantToken?: string | null;
+  referrerContactId?: string | null;
+  sellerPageSlug?: string | null;
+}): boolean {
+  return Boolean(
+    args.visitorRef ||
+    args.shareId ||
+    args.shareGrantToken ||
+    args.referrerContactId ||
+    args.sellerPageSlug
+  );
+}
+
+export function parseGateViews(stored: string | null): string[] {
+  if (!stored) return [];
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordGateView(viewOrder: string[], propertyId: string) {
+  if (viewOrder.includes(propertyId) || viewOrder.length >= GATE_VIEWS_KEPT)
+    return viewOrder;
+  return [...viewOrder, propertyId];
+}
+
+/**
+ * The viewing gate: an organic visitor opens the first listing freely
+ * and is asked who they are before any other. A listing already opened
+ * for free stays open.
+ */
+export function isListingGated(args: {
+  enabled: boolean;
+  propertyId: string;
+  viewOrder: string[];
+  identified: boolean;
+  agentMode: boolean;
+  sharedArrival: boolean;
+  internalView: boolean;
+  signedInMember: boolean;
+}): boolean {
+  if (
+    !args.enabled ||
+    args.identified ||
+    args.agentMode ||
+    args.sharedArrival ||
+    args.internalView ||
+    args.signedInMember
+  )
+    return false;
+  const position = args.viewOrder.indexOf(args.propertyId);
+  if (position === -1) return args.viewOrder.length >= GATE_FREE_LISTINGS;
+  return position >= GATE_FREE_LISTINGS;
+}
 
 export function shouldOfferBrowsingCapture(args: {
   distinctViews: number;
@@ -36,6 +109,8 @@ export function visitorInquiryMessage(
       return `Visitor rated this property ${rating ?? ''}/10 — high interest.`;
     case 'browsing_capture':
       return 'Shared their WhatsApp number while browsing the showcase — wants exact locations and updates.';
+    case 'viewing_gate':
+      return 'Found the showcase through search or a direct visit and shared their details to keep viewing listings.';
   }
 }
 
