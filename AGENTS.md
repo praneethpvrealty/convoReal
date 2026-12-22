@@ -257,7 +257,8 @@ convoReal/
 │   │   ├── verify-phone/         # Phone verification
 │   │   ├── profile-setup/        # Post-signup onboarding
 │   │   ├── .well-known/          # apple-app-site-association, assetlinks.json
-│   │   ├── (showcase)/           # Landing / showcase page and its loading skeleton
+│   │   ├── (showcase)/           # Tenant showcase at `/` and its loading skeleton
+│   │   ├── marketing-home/       # Prerendered ConvoReal home; next.config.ts rewrites a bare `/` here
 │   │   ├── seller/[slug]/        # Public seller page (renders the showcase for one seller)
 │   │   ├── layout.tsx            # Root layout + theme boot script
 │   │   └── globals.css           # Tailwind v4 + theme tokens

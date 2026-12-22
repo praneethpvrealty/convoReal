@@ -40,6 +40,42 @@ function currentAppHostMatch() {
 }
 
 /**
+ * `/` answers two different things: the marketing home, which is the same
+ * for everyone, and a tenant's live showcase, which needs the host and the
+ * query. Sharing one dynamic route made every marketing visitor wait on a
+ * function and download the showcase bundle. The marketing home therefore
+ * has its own prerendered route, and only a bare visit to the main site
+ * reaches it; any parameter src/app/(showcase)/page.tsx resolves a
+ * showcase or an auth redirect from keeps the request on that page.
+ */
+const SHOWCASE_QUERY_KEYS = [
+  'account_id',
+  'agent_id',
+  'code',
+  'property_id',
+  'ref',
+  '__seller',
+  '__tenant',
+];
+
+function marketingHomeRewrite(baseDomain: string) {
+  return {
+    source: '/',
+    has: [
+      {
+        type: 'host' as const,
+        value: `(?:www\\.)?${escapeRegExp(baseDomain)}`,
+      },
+    ],
+    missing: SHOWCASE_QUERY_KEYS.map((key) => ({
+      type: 'query' as const,
+      key,
+    })),
+    destination: '/marketing-home',
+  };
+}
+
+/**
  * Baseline security headers applied to every response.
  *
  * CSP ships as `Content-Security-Policy-Report-Only` so the browser
@@ -242,6 +278,18 @@ const nextConfig: NextConfig = {
         headers: [...SECURITY_HEADERS],
       },
     ];
+  },
+
+  async rewrites() {
+    return {
+      beforeFiles: [
+        marketingHomeRewrite(
+          process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com'
+        ),
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 
   async redirects() {

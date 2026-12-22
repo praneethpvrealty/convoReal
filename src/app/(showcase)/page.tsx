@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { ShowcaseView } from '@/components/showcase/showcase-view';
 import { AuthorityLinks } from '@/components/showcase/authority-links';
 import { MarketingLanding } from '@/components/landing/marketing-landing';
+import { MARKETING_HOME_METADATA } from '@/lib/marketing/home-metadata';
 import {
   cachedFetchFallbackAccount,
   cachedFetchShowcaseData,
@@ -51,16 +52,6 @@ import {
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
 import { dealFloorFontClassName } from '@/lib/showcase/deal-floor-fonts';
-
-const DEFAULT_METADATA: Metadata = {
-  title: `${BRANDING.name} — AI-Powered WhatsApp Deal Engine & Property Portals`,
-  description:
-    'ConvoReal is a WhatsApp-first, AI-powered real estate CRM and deal engine connecting buyers, property owners, and agents. Auto-capture leads, manage inventories, match properties, and run campaigns.',
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
 
 interface PageProps {
   searchParams: Promise<{
@@ -142,7 +133,7 @@ export async function generateMetadata({
       resolvedParams.account_id ||
       resolvedParams.agent_id;
 
-    if (!subdomain && !ref) return DEFAULT_METADATA;
+    if (!subdomain && !ref) return MARKETING_HOME_METADATA;
 
     let accountId = subdomain
       ? await cachedResolveAccountFromSubdomain(subdomain)
@@ -152,7 +143,7 @@ export async function generateMetadata({
     }
     if (!accountId)
       accountId = process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID || null;
-    if (!accountId) return DEFAULT_METADATA;
+    if (!accountId) return MARKETING_HOME_METADATA;
 
     const data = await cachedFetchShowcaseData(accountId, false);
     const siteName = data.accountName || BRANDING.name;
@@ -185,12 +176,13 @@ export async function generateMetadata({
 
   const accountId = process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID || null;
   const property = await cachedResolvePropertyById(propertyId, accountId);
-  if (!property || !opensByDirectLink(property, false)) return DEFAULT_METADATA;
+  if (!property || !opensByDirectLink(property, false))
+    return MARKETING_HOME_METADATA;
 
   // A buyers-only listing does not exist for the co-broker view, so a
   // mode=view link to it unfurls as the agency, not the listing.
   if (isAgentViewMode(resolvedParams.mode) && isBuyersOnly(property)) {
-    return DEFAULT_METADATA;
+    return MARKETING_HOME_METADATA;
   }
 
   // Gated without consulting ?g=: this is the unfurl a forwarded link

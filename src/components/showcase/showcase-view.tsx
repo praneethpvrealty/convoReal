@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
@@ -91,7 +92,6 @@ import {
   PropertyRatingBar,
   HIGH_INTEREST_RATING,
 } from '@/components/showcase/property-rating-bar';
-import { ServicesSection } from '@/components/showcase/services-section';
 import { ArticlesSection } from '@/components/showcase/articles-section';
 import { readStored, removeStored, writeStored } from '@/lib/safe-storage';
 import { buildPublicBusinessProfile } from '@/lib/seo/business-profile';
@@ -109,6 +109,7 @@ import {
   isAgencyShowcaseDesign,
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
+import { useBatchedList } from '@/hooks/useBatchedList';
 import { useShowcaseShortlist } from '@/hooks/useShowcaseShortlist';
 import { MAX_SHORTLIST_PROPERTIES } from '@/lib/showcase/shortlist';
 import {
@@ -154,6 +155,14 @@ import {
 } from '@/lib/showcase/deal-floor';
 import './showcase-designs.css';
 import { formatCurrency } from '@/lib/format/currency';
+
+const ServicesSection = dynamic(() =>
+  import('@/components/showcase/services-section').then(
+    (module) => module.ServicesSection
+  )
+);
+
+const LISTINGS_PER_BATCH = 12;
 
 // Dwell-time cap for Pulse view_property events — a tab left open in the
 // background must not report hours of "viewing".
@@ -506,6 +515,14 @@ export function ShowcaseView({
   if (initialHeroUrl) {
     ReactDOM.preload(initialHeroUrl, { as: 'image', fetchPriority: 'high' });
   }
+  const heroImageRef = useRef<HTMLImageElement>(null);
+  const [heroSettled, setHeroSettled] = useState(!initialHeroUrl);
+  const settleHero = useCallback(() => setHeroSettled(true), []);
+  const awaitingHero = Boolean(selectedProperty) && activeImageIdx === 0;
+  useEffect(() => {
+    const hero = heroImageRef.current;
+    if (!awaitingHero || !hero || hero.complete) settleHero();
+  }, [awaitingHero, settleHero]);
 
   // Form states
   const [inquiryName, setInquiryName] = useState('');
@@ -1369,6 +1386,13 @@ export function ShowcaseView({
     sortBy,
   ]);
 
+  const {
+    visible: gridListings,
+    hasMore: hasMoreListings,
+    showMore: showMoreListings,
+    sentinelRef: moreListingsRef,
+  } = useBatchedList(filteredProperties, LISTINGS_PER_BATCH);
+
   const dealFloorKinds = useMemo(
     () => (dealFloor ? dealFloorKindCounts(properties) : []),
     [dealFloor, properties]
@@ -1554,7 +1578,7 @@ export function ShowcaseView({
       mobile.removeEventListener('change', scheduleUpdate);
       reducedMotion.removeEventListener('change', scheduleUpdate);
     };
-  }, [filteredProperties, interestStatus, motionEnabled]);
+  }, [gridListings, interestStatus, motionEnabled]);
 
   const addLocation = (location: string) => {
     setSelectedLocations((current) =>
@@ -2415,6 +2439,8 @@ export function ShowcaseView({
             {!isAgentMode && (
               <DealFloorBoard
                 featured={dealFloorFeatured}
+                prioritizeFeatured={!initialPropertyId}
+                photosReady={heroSettled}
                 formatPrice={formatPrice}
                 onOpen={openPropertyModal}
                 newCount={dealFloorNewCount}
@@ -3039,7 +3065,7 @@ export function ShowcaseView({
                 aria-label="Property listings"
                 className="showcase-listing-grid animate-fade-in-up grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
               >
-                {filteredProperties.map((property, propertyIndex) => {
+                {gridListings.map((property, propertyIndex) => {
                   const hasImages =
                     property.images && property.images.length > 0;
                   const mainImage = hasImages
@@ -3106,7 +3132,7 @@ export function ShowcaseView({
                         {mainImage ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={mainImage}
+                            src={heroSettled ? mainImage : undefined}
                             alt={property.title}
                             loading="lazy"
                             decoding="async"
@@ -3435,6 +3461,18 @@ export function ShowcaseView({
                   );
                 })}
               </div>
+              {hasMoreListings && (
+                <div ref={moreListingsRef} className="flex justify-center pt-8">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={showMoreListings}
+                    className="min-h-11 px-6"
+                  >
+                    Show more listings
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
@@ -3518,7 +3556,7 @@ export function ShowcaseView({
         {/* Agency Services & Articles (only visible on main showcase, not in agent mode or destinations) */}
         {!isAgentMode && !projectInfo && !initialCategory && (
           <>
-            <ServicesSection services={services} />
+            {services.length > 0 && <ServicesSection services={services} />}
             <ArticlesSection articles={articles} />
           </>
         )}
@@ -3716,9 +3754,12 @@ export function ShowcaseView({
                       ) : (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
+                          ref={heroImageRef}
                           src={detailImages[activeImageIdx]}
                           alt={selectedProperty.title}
                           fetchPriority="high"
+                          onLoad={settleHero}
+                          onError={settleHero}
                           className="h-full w-full object-contain"
                         />
                       )}
@@ -3781,7 +3822,7 @@ export function ShowcaseView({
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
-                              src={imgUrl}
+                              src={heroSettled ? imgUrl : undefined}
                               alt=""
                               loading="lazy"
                               decoding="async"
