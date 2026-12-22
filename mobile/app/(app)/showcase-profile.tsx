@@ -270,8 +270,9 @@ function PublicProfileForm({
           </Text>
           <Text style={[styles.hint, { color: colors.textMuted }]}>
             A visitor who found the showcase on their own opens one listing
-            freely, then shares their details to open more. Visitors who came
-            through a shared link are never asked.
+            freely, then shares their details to open more, and Share asks
+            agents to sign up. Visitors who came through a shared link are never
+            asked.
           </Text>
         </View>
         <Switch

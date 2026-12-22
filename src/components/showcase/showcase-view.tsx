@@ -76,6 +76,7 @@ import { ShowcaseLeadBot } from '@/components/showcase/showcase-lead-bot';
 import { SimilarProperties } from '@/components/showcase/similar-properties';
 import { TeaserGate } from '@/components/showcase/teaser-gate';
 import { VisitorGate } from '@/components/showcase/visitor-gate';
+import { ShareGate } from '@/components/showcase/share-gate';
 import {
   AddToInventory,
   useShowcaseImportViewers,
@@ -118,6 +119,7 @@ import {
   arrivedOnSharedLink,
   hasVisitorIdentity,
   isListingGated,
+  isShareGated,
   parseGateViews,
   recordGateView,
   shouldOfferBrowsingCapture,
@@ -598,6 +600,8 @@ export function ShowcaseView({
   const [ratingCaptureFor, setRatingCaptureFor] = useState<string | null>(null);
   const [captureSubmitting, setCaptureSubmitting] = useState(false);
   const [gateViewOrder, setGateViewOrder] = useState<string[]>([]);
+  const [shareGateFor, setShareGateFor] = useState<Property | null>(null);
+  const [shareGateSubmitting, setShareGateSubmitting] = useState(false);
   const [sharedArrival, setSharedArrival] = useState(true);
   const [internalView, setInternalView] = useState(false);
 
@@ -2175,12 +2179,48 @@ export function ShowcaseView({
     return url.toString();
   };
 
-  const handleShareListing = async (
-    property: Property,
-    e: React.MouseEvent
-  ) => {
-    e.stopPropagation();
+  const shareGated = isShareGated({
+    enabled: settings?.visitor_gate_enabled === true,
+    agentMode: agentLookups,
+    sharedArrival,
+    internalView,
+    signedInMember: !importViewerSignedOut,
+  });
 
+  const handleShareListing = (property: Property, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (shareGated) {
+      setShareGateFor(property);
+      return;
+    }
+    void shareListing(property);
+  };
+
+  const handleShareGateShare = async (
+    property: Property,
+    identity: { name: string; phone: string } | null
+  ) => {
+    if (shareGateSubmitting) return;
+    if (!identity) {
+      setShareGateFor(null);
+      await shareListing(property);
+      return;
+    }
+    setShareGateSubmitting(true);
+    try {
+      await submitVisitorInquiry(property, {
+        ...identity,
+        intent: 'share_capture',
+      });
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not save your number. Please try again.');
+    } finally {
+      setShareGateSubmitting(false);
+    }
+  };
+
+  const shareListing = async (property: Property) => {
     trackPixelEvent('ShareProperty', {
       content_name: property.title,
       content_ids: [property.property_code || property.id],
@@ -3580,6 +3620,18 @@ export function ShowcaseView({
           shareId={shareId}
           onSaveVisitorInfo={saveVisitorInfo}
           onClose={closePropertyModal}
+        />
+      )}
+
+      {shareGateFor && (
+        <ShareGate
+          propertyTitle={shareGateFor.title}
+          identified={hasVisitorIdentity(visitorName, visitorPhone)}
+          initialName={visitorName}
+          initialPhone={visitorPhone}
+          submitting={shareGateSubmitting}
+          onShare={(identity) => handleShareGateShare(shareGateFor, identity)}
+          onClose={() => setShareGateFor(null)}
         />
       )}
 

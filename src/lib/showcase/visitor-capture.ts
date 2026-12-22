@@ -18,7 +18,11 @@ export const SHARED_ARRIVAL_KEY = 'showcase_shared_arrival';
 const GATE_VIEWS_KEPT = 5;
 
 export type VisitorInquiryIntent =
-  'quick_interest' | 'high_rating' | 'browsing_capture' | 'viewing_gate';
+  | 'quick_interest'
+  | 'high_rating'
+  | 'browsing_capture'
+  | 'viewing_gate'
+  | 'share_capture';
 
 /**
  * A visit that came through somebody's link: a per-contact share, a
@@ -110,6 +114,8 @@ export function visitorInquiryMessage(
       return `Visitor rated this property ${rating ?? ''}/10 — high interest.`;
     case 'browsing_capture':
       return 'Shared their WhatsApp number while browsing the showcase — wants exact locations and updates.';
+    case 'share_capture':
+      return 'Shared this listing from the showcase with someone they know — gave their details to forward it.';
     case 'viewing_gate':
       return 'Found the showcase through search or a direct visit and shared their details to keep viewing listings.';
   }
@@ -117,4 +123,27 @@ export function visitorInquiryMessage(
 
 export function hasVisitorIdentity(name: string, phone: string): boolean {
   return name.trim().length > 0 && phone.replace(/\D/g, '').length >= 10;
+}
+
+/**
+ * The share gate: with the viewing gate on, Share asks an organic
+ * visitor whether they are an agent, who signs up and shares from their
+ * own inventory, or a buyer forwarding to someone they know, who is
+ * identified first. A known buyer still passes through the question,
+ * because a name and number do not say they are not an agent.
+ */
+export function isShareGated(args: {
+  enabled: boolean;
+  agentMode: boolean;
+  sharedArrival: boolean;
+  internalView: boolean;
+  signedInMember: boolean;
+}): boolean {
+  return (
+    args.enabled &&
+    !args.agentMode &&
+    !args.sharedArrival &&
+    !args.internalView &&
+    !args.signedInMember
+  );
 }

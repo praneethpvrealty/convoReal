@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Share asks agents to sign up.** With the visitor details switch on, the
+  Share button on your showcase asks a search or direct visitor who they are.
+  An agent is sent to sign up and share from their own inventory. A buyer adds
+  a name and WhatsApp number once, becomes a contact, and forwards the listing
+  as before. Visitors who came through a shared link share as before.
 - **Turn search visitors into leads before they browse further.** A new
   switch in Settings → Showcase (and in the mobile app's Public business
   profile) asks a visitor who found your showcase on their own for a name and
