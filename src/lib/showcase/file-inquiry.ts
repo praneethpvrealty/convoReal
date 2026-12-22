@@ -40,15 +40,16 @@ function shortlistSummaryOf(properties: ShowcaseInquiryProperty[]): string {
     .join('\n');
 }
 
-const GATE_LEAD_FRESH_MS = 60_000;
-
 /**
- * Names the gate as the source of the enquiry row this lead just
- * produced, so Pulse lists it apart. Creating the contact has already
- * recorded the listing as a 'Stated interest' through the contacts
- * trigger; only that fresh row is renamed, so an enquiry the contact
- * made on the same listing some other way keeps its source.
- * Best-effort: the lead is filed either way.
+ * Records a gate lead's enquiry on its listing under the gate's own
+ * source, so Pulse lists it apart. The caller leaves the listing off the
+ * contact write, so the contacts trigger has not filed it as a 'Stated
+ * interest' yet: this insert comes first, only for a listing of this
+ * account, and never touches a row that already exists, so an enquiry
+ * the contact made on the same listing some other way keeps its source.
+ * Setting the contact's last-enquired listing afterwards runs the
+ * trigger, which finds the row in place — or, had the insert failed,
+ * files the ordinary enquiry. Best-effort: the lead is filed either way.
  */
 export async function markGateLead(
   admin: SupabaseClient,
@@ -59,32 +60,40 @@ export async function markGateLead(
     source: GateInquirySource;
   }
 ): Promise<void> {
-  const { error: insertError } = await admin
-    .from('contact_property_inquiries')
-    .upsert(
-      {
-        account_id: args.accountId,
-        contact_id: args.contactId,
-        property_id: args.propertyId,
-        inquiry_source: args.source,
-      },
-      { onConflict: 'contact_id,property_id', ignoreDuplicates: true }
-    );
-  const { error: updateError } = await admin
-    .from('contact_property_inquiries')
-    .update({ inquiry_source: args.source })
-    .eq('account_id', args.accountId)
-    .eq('contact_id', args.contactId)
-    .eq('property_id', args.propertyId)
-    .eq('inquiry_source', 'Stated interest')
-    .gte(
-      'inquiry_date',
-      new Date(Date.now() - GATE_LEAD_FRESH_MS).toISOString()
-    );
-  if (insertError || updateError)
+  try {
+    const { data: listing } = await admin
+      .from('properties')
+      .select('id')
+      .eq('id', args.propertyId)
+      .eq('account_id', args.accountId)
+      .maybeSingle();
+    if (listing) {
+      const { error } = await admin.from('contact_property_inquiries').upsert(
+        {
+          account_id: args.accountId,
+          contact_id: args.contactId,
+          property_id: args.propertyId,
+          inquiry_source: args.source,
+        },
+        { onConflict: 'contact_id,property_id', ignoreDuplicates: true }
+      );
+      if (error) throw error;
+    }
+  } catch (err) {
     console.error(
       '[POST /api/public/inquiry] Gate lead marking failed (non-fatal):',
-      insertError || updateError
+      err
+    );
+  }
+  const { error: contactError } = await admin
+    .from('contacts')
+    .update({ last_inquired_property_id: args.propertyId })
+    .eq('id', args.contactId)
+    .eq('account_id', args.accountId);
+  if (contactError)
+    console.error(
+      '[POST /api/public/inquiry] Last-enquired listing update failed (non-fatal):',
+      contactError
     );
 }
 
@@ -118,6 +127,8 @@ export async function fileShowcaseInquiry(
   const channelLabel = isAiAgent ? 'AI Agent' : 'Website';
   const shortlistSummary = shortlistSummaryOf(shortlistProperties);
 
+  const gateLeadPropertyId = input.gateSource && propertyId ? propertyId : null;
+
   let contactId: string;
   try {
     const result = await findOrCreateContact(admin, {
@@ -129,7 +140,7 @@ export async function fileShowcaseInquiry(
       classification: 'Buyer',
       referrer: isAiAgent ? 'AI Agent' : 'Website Showcase',
       referrerContactId: input.referrerContactId,
-      lastInquiredPropertyId: propertyId || null,
+      lastInquiredPropertyId: gateLeadPropertyId ? null : propertyId || null,
     });
     contactId = result.contactId;
   } catch (err) {
@@ -138,11 +149,11 @@ export async function fileShowcaseInquiry(
     );
   }
 
-  if (input.gateSource && propertyId) {
+  if (input.gateSource && gateLeadPropertyId) {
     await markGateLead(admin, {
       accountId,
       contactId,
-      propertyId,
+      propertyId: gateLeadPropertyId,
       source: input.gateSource,
     });
   }
