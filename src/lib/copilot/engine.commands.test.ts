@@ -7,6 +7,7 @@ const { embedText, generateJson } = vi.hoisted(() => ({
 
 vi.mock('@/lib/ai/gemini', () => ({ embedText, generateJson }));
 
+import { SCHEDULE_TIME_REPLY } from './commands';
 import { answerQuestion } from './engine';
 
 const card = {
@@ -65,6 +66,51 @@ describe('Helper commands in the engine', () => {
       expect(generateJson).not.toHaveBeenCalled();
     }
   );
+
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-023] asks for the day and time on %s and spends nothing',
+    async (platform) => {
+      const commandExecutor = vi.fn();
+      const answer = await ask(
+        'Add a calendar event for following up with Varun Somani regarding a property opposite to Mini Forest in JP Nagar.',
+        { platform, commandExecutor }
+      );
+      expect(answer.reply).toBe(SCHEDULE_TIME_REPLY);
+      expect(answer.tourId).toBeUndefined();
+      expect(commandExecutor).not.toHaveBeenCalled();
+      expect(embedText).not.toHaveBeenCalled();
+      expect(generateJson).not.toHaveBeenCalled();
+    }
+  );
+
+  it('[CPL-023] prepares the card once the member answers with a time', async () => {
+    const commandExecutor = vi.fn().mockResolvedValue({
+      reply: 'Check this before I save it.',
+      actions: [card],
+      meter,
+    });
+    const answer = await ask('Tomorrow at 5 pm', {
+      commandExecutor,
+      history: [
+        { role: 'user', text: 'Schedule a follow-up with Varun Somani' },
+        { role: 'assistant', text: SCHEDULE_TIME_REPLY },
+      ],
+    });
+    expect(commandExecutor).toHaveBeenCalledWith(
+      'schedule',
+      'Schedule a follow-up with Varun Somani Tomorrow at 5 pm',
+      []
+    );
+    expect(answer.actions).toEqual([card]);
+  });
+
+  it('[CPL-023] tells a view-only member instead of asking for a time', async () => {
+    const answer = await ask('Schedule a follow-up with Varun Somani', {
+      commandExecutor: vi.fn(),
+      canExecuteActions: false,
+    });
+    expect(answer.reply).toContain('view-only');
+  });
 
   it('[CPL-008] never runs a command for a client that did not ask for them', async () => {
     embedText.mockRejectedValue(new Error('offline'));

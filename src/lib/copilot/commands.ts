@@ -104,10 +104,17 @@ const QUESTION_START =
   /^(?:who|whom|whose|which|what|when|where|why|how|do|does|did|is|are|was|were|am|can|could|would|should|will|have|has|show|list|find|tell|open|kya|kaun|kab|kahan)\b/i;
 
 const EVENT_NOUN =
-  /\b(?:site\s*visits?|visits?|meetings?|meet|calls?|call\s*backs?|callbacks?|follow[\s-]?ups?|appointments?|reminders?|tasks?|to[\s-]?dos?|registration|agreement\s+signing|inspection|handover|token\s+payment)\b/i;
+  /\b(?:site\s*visits?|visits?|meetings?|meet|calls?|call\s*backs?|callbacks?|follow[\s-]?ups?|following\s+up|appointments?|(?:calendar\s+)?events?|reminders?|tasks?|to[\s-]?dos?|registration|agreement\s+signing|inspection|handover|token\s+payment)\b/i;
 
 const SCHEDULE_VERB =
   /^(?:schedule|book|arrange|fix|plan|set\s+up|set|add|create|log|put|block|note)\b/i;
+
+const UNTIMED_SCHEDULE =
+  /^(?:schedule|book|arrange|plan|set\s+up|add|create|put|block)\s+(?:(?:a|an|the|one|new|another|calendar)\s+)*(?:site\s*visit|visit|meeting|call\s*back|callback|call|follow[\s-]?up|appointment|reminder|event|inspection|handover)\s+(?:with|for|to|regarding|about)\s+\S/i;
+
+export const SCHEDULE_TIME_ASK = 'When should I put this on the calendar?';
+
+export const SCHEDULE_TIME_REPLY = `${SCHEDULE_TIME_ASK} Reply with the day and time, for example "tomorrow at 5 pm". Nothing is saved until you confirm.`;
 
 const REMIND_ME =
   /\b(?:remind\s+(?:me|us)\b|set\s+(?:a\s+)?reminder\b|yaad\s+dila)/i;
@@ -152,6 +159,39 @@ export function recognizeCommand(
   if (schedule) return schedule;
   if (recognizeCreate(message)) return 'create';
   return recognizeUpdate(message, entities);
+}
+
+export function needsScheduleTime(message: string): boolean {
+  const text = message.trim();
+  if (!text || text.length > 500) return false;
+  if (INSTRUCTIONAL.test(text)) return false;
+  const core = text.replace(POLITE_PREFIX, '');
+  if (!core || QUESTION_START.test(core)) return false;
+  if (/\?\s*$/.test(core) && core.length === text.length) return false;
+  if (TIME_CUE.test(core) || REMIND_ME.test(core)) return false;
+  return UNTIMED_SCHEDULE.test(core);
+}
+
+export function completeScheduleTime(
+  message: string,
+  history: readonly { role: 'user' | 'assistant'; text: string }[]
+): string | null {
+  const answer = message.trim();
+  if (!answer || answer.length > 120 || !TIME_CUE.test(answer)) return null;
+  if (
+    INSTRUCTIONAL.test(answer) ||
+    QUESTION_START.test(answer) ||
+    /\?\s*$/.test(answer)
+  ) {
+    return null;
+  }
+  const asked = history[history.length - 1];
+  const instruction = history[history.length - 2];
+  if (asked?.role !== 'assistant' || instruction?.role !== 'user') return null;
+  if (!asked.text.startsWith(SCHEDULE_TIME_ASK)) return null;
+  if (!needsScheduleTime(instruction.text)) return null;
+  if (recognizeCommand(answer)) return null;
+  return `${instruction.text.trim().replace(/[.!\s]+$/, '')} ${answer}`;
 }
 
 const CREATE_LEAD =
