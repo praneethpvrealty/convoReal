@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PULSE_ENQUIRY_FILTERS,
+  PULSE_ENQUIRY_KINDS,
+  PULSE_ENQUIRY_KIND_LABELS,
   PULSE_ENQUIRY_PAGE_SIZE,
   describePulseEnquiry,
   filterPulseEnquiries,
@@ -190,6 +193,53 @@ describe('[PLS-009] Pulse enquiries feed', () => {
     expect(counts.enquiry).toBe(4);
     expect(counts.rating).toBe(2);
     expect(counts.shortlist).toBe(0);
-    expect(Object.keys(counts)).toHaveLength(7);
+    expect(Object.keys(counts)).toHaveLength(8);
+  });
+});
+
+describe('[PLS-013] gate leads are their own kind in the Pulse enquiries feed', () => {
+  const lead = (source: string, hoursAgo = 1): PulseEnquiryRow => ({
+    kind: 'gate_lead',
+    id: 'g1',
+    occurred_at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+    contact_id: 'c1',
+    contact_name: 'Asha Rao',
+    contact_phone: '9845012345',
+    property_id: 'p1',
+    property_title: '45x60 Plot in JP Nagar',
+    property_code: 'PROP-2489',
+    detail: { source },
+  });
+
+  it('has its own tile and filter, listed first', () => {
+    expect(PULSE_ENQUIRY_KINDS[0]).toBe('gate_lead');
+    expect(PULSE_ENQUIRY_FILTERS[1]).toEqual({
+      key: 'gate_lead',
+      label: 'Gate leads',
+    });
+    expect(PULSE_ENQUIRY_KIND_LABELS.gate_lead).toBe('Gate leads');
+    expect(
+      filterPulseEnquiries(
+        [lead('Showcase gate'), { ...lead('Website'), kind: 'enquiry' }],
+        'gate_lead'
+      )
+    ).toHaveLength(1);
+    expect(
+      tallyPulseEnquiryCounts([{ kind: 'gate_lead', total: '3' }]).gate_lead
+    ).toBe(3);
+  });
+
+  it('says whether the lead came from the viewing popup or the Share dialog, and that it was an organic visit', () => {
+    expect(describePulseEnquiry(lead('Showcase gate'))).toBe(
+      'Gave their details to keep viewing, opening 45x60 Plot in JP Nagar — found the showcase through search or a direct visit.'
+    );
+    expect(describePulseEnquiry(lead('Showcase share'))).toBe(
+      'Gave their details to share 45x60 Plot in JP Nagar — found the showcase through search or a direct visit.'
+    );
+  });
+
+  it('flags a fresh gate lead for follow-up and lets the flag lapse', () => {
+    expect(pulseEnquiryIsHot(lead('Showcase gate', 1))).toBe(true);
+    expect(pulseEnquiryIsHot(lead('Showcase gate', 72))).toBe(false);
   });
 });

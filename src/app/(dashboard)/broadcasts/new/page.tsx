@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -13,7 +13,13 @@ import {
   type AudienceConfig,
 } from '@/hooks/useBroadcastSending';
 import { broadcastMessageProblem } from '@/lib/broadcasts/carrier-template';
-import { Check } from 'lucide-react';
+import {
+  clearBroadcastPrefill,
+  pendingBroadcastPrefill,
+  watchBroadcastPrefill,
+  type BroadcastPrefill,
+} from '@/lib/broadcasts/prefill';
+import { Check, Sparkles } from 'lucide-react';
 
 const DISCARD_BROADCAST_CONFIRM =
   'Discard this broadcast? Your message and audience will be lost.';
@@ -36,6 +42,23 @@ export default function NewBroadcastPage() {
   const [optedInOnly, setOptedInOnly] = useState(false);
   const [name, setName] = useState('');
   const sentRef = useRef(false);
+
+  const offered = useSyncExternalStore(
+    watchBroadcastPrefill,
+    pendingBroadcastPrefill,
+    () => null
+  );
+  const [prefill, setPrefill] = useState<BroadcastPrefill | null>(null);
+  if (offered && offered !== prefill) {
+    setPrefill(offered);
+    setMessage(offered.message);
+    setAudience({ type: 'contacts', contactIds: offered.contactIds });
+    setName(offered.name);
+    setCurrentStep(0);
+  }
+  useEffect(() => {
+    if (offered) clearBroadcastPrefill(offered);
+  }, [offered]);
 
   const hasContent =
     message.trim() !== '' || audience !== null || name.trim() !== '';
@@ -83,6 +106,7 @@ export default function NewBroadcastPage() {
         audience: {
           type: audience.type,
           tagIds: audience.tagIds,
+          contactIds: audience.contactIds,
           customField: audience.customField,
           csvContacts: audience.csvContacts,
           excludeTagIds: audience.excludeTagIds,
@@ -109,6 +133,18 @@ export default function NewBroadcastPage() {
           WhatsApp template for you.
         </p>
       </div>
+
+      {prefill && (
+        <div className="border-primary/30 bg-primary/10 flex gap-3 rounded-xl border px-4 py-3 text-sm text-slate-200">
+          <Sparkles className="text-primary mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            The Helper wrote this message and picked {prefill.contactIds.length}{' '}
+            {prefill.contactIds.length === 1 ? 'person' : 'people'} from your
+            request. Nothing has been sent. Check the message and the audience,
+            then send it yourself.
+          </p>
+        </div>
+      )}
 
       {/* Step Indicator */}
       <div
@@ -187,6 +223,7 @@ export default function NewBroadcastPage() {
           {currentStep === 1 && (
             <Step2SelectAudience
               audience={audience}
+              pickedContactIds={prefill?.contactIds}
               onUpdate={setAudience}
               onNext={() => setCurrentStep(2)}
               onBack={() => setCurrentStep(0)}

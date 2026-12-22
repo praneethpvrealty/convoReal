@@ -14,8 +14,9 @@ import {
 } from '@shared/lib/broadcasts/csv-audience';
 
 export interface AudienceConfig {
-  type: 'all' | 'tags' | 'custom_field' | 'csv';
+  type: 'all' | 'tags' | 'contacts' | 'custom_field' | 'csv';
   tagIds?: string[];
+  contactIds?: string[];
   excludeTagIds?: string[];
   csvContacts?: CsvAudienceContact[];
 }
@@ -41,6 +42,17 @@ export function buildAudience(
 ): AudienceConfig {
   const audience: AudienceConfig = { type };
   if (type === 'tags') audience.tagIds = tagIds;
+  if (excludeTagIds.length > 0) audience.excludeTagIds = excludeTagIds;
+  return audience;
+}
+
+/** The people the Helper picked, as the audience the server expects. */
+export function buildPickedAudience(
+  contactIds: string[],
+  excludeTagIds: string[]
+): AudienceConfig | null {
+  if (contactIds.length === 0) return null;
+  const audience: AudienceConfig = { type: 'contacts', contactIds };
   if (excludeTagIds.length > 0) audience.excludeTagIds = excludeTagIds;
   return audience;
 }

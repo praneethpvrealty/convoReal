@@ -7160,7 +7160,7 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
     expect(broadcasts).not.toContain('CSV uploads');
     expect(broadcasts).toContain('a pasted list of numbers');
     expect(mobileSource('app/(app)/broadcast-new.tsx')).toContain(
-      "'all' | 'tags' | 'csv' | null"
+      "'all' | 'tags' | 'contacts' | 'csv' | null"
     );
 
     const greetings = mobileSource('app/(app)/greetings.tsx');

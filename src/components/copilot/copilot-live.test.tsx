@@ -11,6 +11,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotLive } from './copilot-live';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
+import {
+  clearBroadcastPrefill,
+  pendingBroadcastPrefill,
+} from '@/lib/broadcasts/prefill';
 
 const push = vi.fn();
 const stopLive = vi.fn();
@@ -72,6 +76,111 @@ describe('CopilotLive', () => {
     render(<CopilotLive />);
     expect(await screen.findByLabelText('Task for the Helper')).toBeTruthy();
     expect(screen.getByText(/Voice is not supported/)).toBeTruthy();
+  });
+
+  it('[CPL-030] runs the task again about the record the member taps', async () => {
+    const listing = '99999999-9999-4999-8999-999999999999';
+    const fetchMock = respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Which listing did you mean?',
+          groups: [
+            {
+              items: [
+                {
+                  label: 'Plot in Duo South County',
+                  navigateTo: '/inventory?propertyId=p1',
+                  ref: { entity: 'properties', id: listing },
+                },
+              ],
+            },
+          ],
+          notes: ['Tap one and I will carry on with it.'],
+          pick: { task: 'Share the Duo City property with Ramesh' },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Share the Duo City property with Ramesh');
+    fireEvent.click(await screen.findByText('Plot in Duo South County'));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, init] = fetchMock.mock.calls[1] as unknown as [
+      string,
+      { body: string },
+    ];
+    const sent = JSON.parse(init.body);
+    expect(sent.message).toBe('Share the Duo City property with Ramesh');
+    expect(sent.picked).toEqual({ entity: 'properties', id: listing });
+    expect(sent.screen).toBeUndefined();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-029] opens a prepared broadcast in the composer without sending it', async () => {
+    const contact = '00000000-0000-4000-8000-000000000001';
+    const fetchMock = respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Broadcast to 1 person',
+          summary: 'Draft: “Still keen on Duo South County?”',
+          groups: [],
+          notes: ['Nothing has been sent.'],
+          broadcast: {
+            name: 'Check in',
+            message: 'Still keen on Duo South County?',
+            contactIds: [contact],
+          },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Broadcast a check-in to everyone interested in Duo City');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Review and send' })
+    );
+
+    expect(push).toHaveBeenCalledWith('/broadcasts/new');
+    const offered = pendingBroadcastPrefill();
+    expect(offered).toEqual({
+      name: 'Check in',
+      message: 'Still keen on Duo South County?',
+      contactIds: [contact],
+    });
+    clearBroadcastPrefill(offered!);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(handAnswer).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-031] shows a written answer in the card and stays open', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Here is the answer',
+          text: 'Open Inventory and press Add property.',
+          groups: [],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('How do I add a property?');
+    expect(
+      await screen.findByText('Open Inventory and press Add property.')
+    ).toBeTruthy();
+    expect(handAnswer).not.toHaveBeenCalled();
+    expect(stopLive).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: 'Review and send' })
+    ).toBeNull();
   });
 
   it('[CPL-020] opens the screen the Helper asks for and shows the result with tappable records', async () => {

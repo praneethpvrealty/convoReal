@@ -112,9 +112,26 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
 - **The model never writes names.** `agent.ts` runs at most three rounds of
   tool calls (`find_records`, `who_engaged`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
-- **Reads only.** Instructions and how-to questions go to `answerQuestion`
-  and come back as an `answer` event, which the client hands to the normal
-  Helper so confirm cards, tours and the command meter behave as before.
+- **Reads only.** Instructions and how-to questions go to `answerQuestion`.
+  An answer that needs the chat (a confirm card, a tour, the command meter, a
+  mobile coverage notice) comes back as an `answer` event and the client hands
+  it to the normal Helper. An answer of words and links is shown in the Live
+  card as a `result` with `text`, so Live stays open (CPL-031).
+- **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
+  always goes to the model, which reads the people and replies `broadcast`
+  with the lists and its draft. The server repeats the interest read through
+  `copilot_property_interest_v4` (up to 500 people, where the card's own list
+  stops at ten) and puts `{ name, message, contactIds }` on the result. The
+  client hands that to the New Broadcast composer through
+  `src/lib/broadcasts/prefill.ts`, in memory, for one navigation. Live never
+  calls the send route. A cut-off model reply still yields the broadcast, with
+  a plain default draft.
+- **Choices, never "#" (CPL-030).** A share or complete instruction with
+  nothing selected is no longer handed to the Helper's "select it with #"
+  reply: the model looks the name up and replies `choose` when unsure. The
+  card's rows then carry `pick`, and a tap runs the same task again with
+  `picked` (kind and id, validated in `screen.ts`). If the Helper still
+  answers with a # / @ / & request, `chooseInstead` shows records to tap.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
   reader) and `voice-activity.ts` (pause detection, listening window).
@@ -137,6 +154,15 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   with the task that produced them (CPL-024): in the Copilot context on web
   and in the widget on mobile, in memory only. The Live bar's history button
   reopens them.
+- **Names for the transcriber (CPL-032).** `voice-vocabulary.ts` reads up to
+  60 project, area and listing names of the account and the transcribe route
+  passes them as spelling hints. They are data in the user part of the prompt,
+  and the instruction forbids adding a name that was not spoken.
+- **Waiting time (CPL-033).** Transcription and Live steps pass
+  `thinking: 'low'` to `generateJson`; a model that rejects the setting is
+  asked again without it and remembered. Live steps have 4,000 output tokens,
+  because reasoning counts against the cap and 2,000 cut a step off in
+  production. While the words are written down the bar says so.
 - **Limits.** `RATE_LIMITS.copilotLive` (8 a minute per member) and
   `copilotLiveDaily` (120 a day per account). Kill switch:
   `NEXT_PUBLIC_COPILOT_LIVE_ENABLED=false`.

@@ -147,3 +147,24 @@ export function isShareGated(args: {
     !args.signedInMember
   );
 }
+
+/**
+ * How a gate lead is told apart from an enquiry the visitor chose to
+ * send: the inquiry_source written on its enquiry row, which
+ * pulse_enquiries reports as the 'gate_lead' kind. Any other intent
+ * names no source.
+ */
+export const GATE_INQUIRY_SOURCES = {
+  viewing_gate: 'Showcase gate',
+  share_capture: 'Showcase share',
+} as const;
+
+export type GateInquirySource =
+  (typeof GATE_INQUIRY_SOURCES)[keyof typeof GATE_INQUIRY_SOURCES];
+
+export function gateInquirySource(intent: unknown): GateInquirySource | null {
+  return typeof intent === 'string' &&
+    Object.hasOwn(GATE_INQUIRY_SOURCES, intent)
+    ? GATE_INQUIRY_SOURCES[intent as keyof typeof GATE_INQUIRY_SOURCES]
+    : null;
+}

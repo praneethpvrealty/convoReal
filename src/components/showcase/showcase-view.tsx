@@ -1871,6 +1871,7 @@ export function ShowcaseView({
         phone: args.phone,
         email: visitorEmail.trim() || undefined,
         message: visitorInquiryMessage(args.intent, args.rating),
+        intent: args.intent,
         propertyId: property.id,
         propertyTitle: property.title,
         propertyCode: property.property_code,

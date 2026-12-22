@@ -5,7 +5,9 @@ const {
   getCurrentAccount,
   transcribeCopilotVoice,
   logCopilotVoice,
+  loadVoiceVocabulary,
 } = vi.hoisted(() => ({
+  loadVoiceVocabulary: vi.fn(),
   checkRateLimit: vi.fn(),
   getCurrentAccount: vi.fn(),
   transcribeCopilotVoice: vi.fn(),
@@ -14,6 +16,7 @@ const {
 
 vi.mock('@/lib/copilot/voice-transcribe', () => ({ transcribeCopilotVoice }));
 vi.mock('@/lib/copilot/voice-log', () => ({ logCopilotVoice }));
+vi.mock('@/lib/copilot/voice-vocabulary', () => ({ loadVoiceVocabulary }));
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount,
   toErrorResponse: (error: unknown) =>
@@ -55,6 +58,8 @@ beforeEach(() => {
   getCurrentAccount.mockReset();
   transcribeCopilotVoice.mockReset();
   logCopilotVoice.mockReset();
+  loadVoiceVocabulary.mockReset();
+  loadVoiceVocabulary.mockResolvedValue(['Duo South County']);
   checkRateLimit.mockResolvedValue({ success: true });
   getCurrentAccount.mockResolvedValue({
     userId: 'user-1',
@@ -78,7 +83,11 @@ describe('POST /api/copilot/transcribe', () => {
     expect(response.status).toBe(200);
     expect(transcribeCopilotVoice).toHaveBeenCalledWith(
       recording,
-      'audio/webm'
+      'audio/webm',
+      ['Duo South County']
+    );
+    expect(loadVoiceVocabulary).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'account-1' })
     );
     expect(await response.json()).toEqual({ data: voice });
     expect(logCopilotVoice).toHaveBeenCalledWith({

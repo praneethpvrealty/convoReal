@@ -949,3 +949,84 @@ describe('generationConfig — temperature', () => {
     expect(sent[0].generationConfig).toBeUndefined();
   });
 });
+
+describe('generationConfig — thinking', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('[CPL-033] asks for less reasoning only when the call says so', async () => {
+    const sent: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      sent.push(init?.body ? JSON.parse(init.body as string) : {});
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: '{}' }] } }],
+        }),
+      } as unknown as Response;
+    });
+    await generateJson('extract this', 'you are a parser', {
+      thinking: 'low',
+    });
+    await generateJson('extract this', 'you are a parser');
+    expect(sent[0].generationConfig).toEqual({
+      responseMimeType: 'application/json',
+      temperature: 0,
+      thinkingConfig: { thinkingLevel: 'LOW' },
+    });
+    expect(sent[1].generationConfig).toEqual({
+      responseMimeType: 'application/json',
+      temperature: 0,
+    });
+  });
+
+  it('[CPL-033] answers without the limit when a model refuses it, and stops asking that model', async () => {
+    const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(init.body as string) : {};
+      sent.push({ url, body });
+      const refused = !!(
+        body.generationConfig as { thinkingConfig?: unknown } | undefined
+      )?.thinkingConfig;
+      const payload = refused
+        ? { error: { message: 'Thinking level is not supported.' } }
+        : { candidates: [{ content: { parts: [{ text: '{"ok":1}' }] } }] };
+      return {
+        ok: !refused,
+        status: refused ? 400 : 200,
+        statusText: 'Bad Request',
+        json: async () => payload,
+        clone() {
+          return this;
+        },
+      } as unknown as Response;
+    });
+    expect(
+      await generateJson('extract', 'parser', {
+        tier: 'lite',
+        thinking: 'minimal',
+      })
+    ).toBe('{"ok":1}');
+    expect(sent).toHaveLength(2);
+    expect(sent[0].url).toBe(sent[1].url);
+    expect(sent[0].body.generationConfig).toMatchObject({
+      thinkingConfig: { thinkingLevel: 'MINIMAL' },
+    });
+    expect(sent[1].body.generationConfig).toEqual({
+      responseMimeType: 'application/json',
+      temperature: 0,
+    });
+
+    await generateJson('extract', 'parser', {
+      tier: 'lite',
+      thinking: 'minimal',
+    });
+    expect(sent).toHaveLength(3);
+    expect(sent[2].body.generationConfig).toEqual({
+      responseMimeType: 'application/json',
+      temperature: 0,
+    });
+  });
+});

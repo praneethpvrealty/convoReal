@@ -15,6 +15,7 @@ export const PULSE_ENQUIRY_COUNT_DAYS = 30;
 export const PULSE_ENQUIRY_FRESH_MS = 48 * 60 * 60 * 1000;
 
 export type PulseEnquiryKind =
+  | 'gate_lead'
   | 'enquiry'
   | 'location_request'
   | 'document_request'
@@ -24,6 +25,7 @@ export type PulseEnquiryKind =
   | 'check_in';
 
 export const PULSE_ENQUIRY_KINDS: PulseEnquiryKind[] = [
+  'gate_lead',
   'enquiry',
   'location_request',
   'document_request',
@@ -58,6 +60,7 @@ export const PULSE_ENQUIRY_FILTERS: Array<{
   label: string;
 }> = [
   { key: 'all', label: 'Everything' },
+  { key: 'gate_lead', label: 'Gate leads' },
   { key: 'enquiry', label: 'Enquiries' },
   { key: 'location_request', label: 'Location requests' },
   { key: 'document_request', label: 'Document requests' },
@@ -68,6 +71,7 @@ export const PULSE_ENQUIRY_FILTERS: Array<{
 ];
 
 export const PULSE_ENQUIRY_KIND_LABELS: Record<PulseEnquiryKind, string> = {
+  gate_lead: 'Gate leads',
   enquiry: 'Enquiries',
   location_request: 'Location requests',
   document_request: 'Document requests',
@@ -127,6 +131,10 @@ export function pulseEnquiryVisitor(row: PulseEnquiryRow): {
 export function describePulseEnquiry(row: PulseEnquiryRow): string {
   const listing = row.property_title || 'a listing';
   switch (row.kind) {
+    case 'gate_lead':
+      return text(row.detail.source) === 'Showcase share'
+        ? `Gave their details to share ${listing} — found the showcase through search or a direct visit.`
+        : `Gave their details to keep viewing, opening ${listing} — found the showcase through search or a direct visit.`;
     case 'enquiry': {
       const source = text(row.detail.source);
       return source
@@ -209,6 +217,7 @@ export function pulseEnquiryIsHot(
     case 'shortlist':
     case 'whatsapp_tap':
     case 'enquiry':
+    case 'gate_lead':
       return true;
     case 'check_in': {
       const response = text(row.detail.response);

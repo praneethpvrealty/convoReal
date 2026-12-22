@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_AFTER_DISTINCT_VIEWS,
   arrivedOnSharedLink,
+  gateInquirySource,
   hasVisitorIdentity,
   isListingGated,
   isShareGated,
@@ -146,5 +147,14 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
     ])
       expect(isShareGated({ ...organicShare, ...exempt })).toBe(false);
     expect(visitorInquiryMessage('share_capture')).toMatch(/shared/i);
+  });
+});
+
+describe('[PLS-013] which inquiries count as gate leads', () => {
+  it('names a source for the viewing gate and the Share dialog only', () => {
+    expect(gateInquirySource('viewing_gate')).toBe('Showcase gate');
+    expect(gateInquirySource('share_capture')).toBe('Showcase share');
+    for (const other of ['quick_interest', 'high_rating', 'toString', 7, null])
+      expect(gateInquirySource(other)).toBeNull();
   });
 });

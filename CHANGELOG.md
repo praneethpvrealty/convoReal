@@ -25,6 +25,12 @@ than a written entry. Newest first.
   as well. Every showcase event now goes only to that showcase's own Meta
   Pixel, a showcase without a pixel sends nothing, and the sign-up pixel
   stays off in a tab where a showcase's pixel is already running.
+- **Gate leads have their own place in Pulse.** Leads captured by the showcase
+  popup or its Share dialog now show under a Gate leads tile and filter in
+  Pulse → Enquiries & requests, on web and mobile, apart from enquiries a
+  visitor chose to send. Each says whether they gave their details to keep
+  viewing or to share. **Migration required:**
+  `20261222122200_pulse_gate_leads.sql`.
 - **Ads can now optimise for sign-ups.** The sign-up page can carry
   ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
   when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is
@@ -43,6 +49,18 @@ than a written entry. Newest first.
   link, a seller page or an agent's personal link is never asked, and an agent
   is pointed to sign up and share from their own inventory. Off by default.
   **Migration required:** `20261222093000_showcase_visitor_gate.sql`.
+- **Helper Live prepares a broadcast for you.** Say "send a message to
+  everyone who showed interest in" a listing or project. The Helper finds the
+  listing, finds the people, writes the message and shows it on a card. "Review
+  and send" opens New Broadcast with the message and those people already
+  filled in, on web and mobile. Nothing is sent until you press Send.
+  **Migration required:** `20261222111500_copilot_property_interest_audience.sql`.
+- **Helper Live no longer asks you to type "#".** When it is not sure which
+  listing or contact you meant, it shows the closest ones to tap and carries on
+  with your task. Written answers now appear in the Live card instead of
+  closing Live. Voice input is given your project and listing names, so they
+  are spelled the way you saved them, and it starts working on what you said
+  sooner.
 - **Helper Live no longer listens on its own.** The microphone opens when you
   open Live or tap the mic, for one thing at a time. It used to start again
   after every result and pick up other people talking, or turn noise into

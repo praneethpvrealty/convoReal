@@ -18,6 +18,7 @@ import {
   parseInquiryPropertyIds,
 } from '@/lib/showcase/shortlist';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
+import { gateInquirySource } from '@/lib/showcase/visitor-capture';
 
 const INQUIRY_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
 const INQUIRY_ACCOUNT_LIMIT = { limit: 60, windowMs: 60_000 };
@@ -255,6 +256,8 @@ export async function POST(request: Request) {
       })),
       targetAgentUserId,
       referrerContactId: resolvedReferrerContactId,
+      gateSource:
+        isShortlist || isAiAgent ? null : gateInquirySource(body.intent),
       sessionKey:
         typeof sessionKey === 'string' && sessionKey.trim()
           ? sessionKey.trim()

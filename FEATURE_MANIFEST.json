@@ -6932,6 +6932,29 @@
             "src/lib/showcase/referred-enquiries.ts",
             "src/app/api/cron/location-request-timeouts/route.ts"
           ]
+        },
+        {
+          "id": "PLS-013",
+          "rule": "A lead captured by the showcase viewing gate or its Share dialog (PRP-095) is listed in Pulse's Enquiries & requests view as its own kind, Gate leads, on web and mobile: its own 30-day count tile and filter, listed first, never counted or listed among Enquiries as well, worded to say whether the visitor gave their details to keep viewing or to share and that they found the showcase through search or a direct visit, and flagged for follow-up while fresh like an enquiry. The showcase sends the capture's intent with the inquiry; /api/public/inquiry accepts only the two gate intents (never on a shortlist or AI-agent enquiry) and marks the lead by filing its enquiry row on that listing with 'Showcase gate' or 'Showcase share' as the inquiry_source, only after confirming the listing belongs to the account and before the contact's last-enquired listing is set, so the contacts trigger finds the row in place; it never updates an existing row, so an earlier enquiry by the same contact on the same listing keeps its own source; marking is best-effort and never fails the lead. pulse_enquiries and pulse_enquiry_counts derive the kind from that source inside the same member-guarded functions.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/enquiries.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/pulse/enquiries-migration.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/showcase/file-inquiry.gate-lead.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/showcase/visitor-capture.test.ts",
+              "case": "[PLS-013]"
+            }
+          ],
+          "guards": ["supabase/migrations/20261222122200_pulse_gate_leads.sql"]
         }
       ]
     },
@@ -7433,7 +7456,7 @@
         },
         {
           "id": "CPL-021",
-          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update, complete or share, and any question about how to do something, is handed to the existing Helper with its answer already computed: Live closes and the Helper opens showing the same confirm card, guide or tour the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update, complete or share, and any question about how to do something, is handed to the existing Helper with its answer already computed. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -7603,6 +7626,144 @@
             "src/lib/copilot/live/speech.ts",
             "src/app/api/copilot/speak/route.ts",
             "mobile/lib/copilot-speech.ts"
+          ]
+        },
+        {
+          "id": "CPL-029",
+          "rule": "Helper Live prepares a broadcast and never sends one. A request to send one message to many people goes to the model even when it starts with send or share. The audience is everyone behind the interest answer, re-read on the server up to 500 people through an account-scoped function, not only the rows listed on the card; a list from another read includes only the rows read and the card says so. The card shows the count, the draft and that nothing has been sent. Review and send hands the name, message and contact ids to the New Broadcast composer on web and mobile, in memory for that one navigation, where they are validated as record ids, shown as an audience the member can change, counted by the server and sent only by the member's own Send. A cut-off model reply still produces the broadcast with a default draft.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "src/lib/broadcasts/prefill.test.ts",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "src/lib/copilot/property-interest-query.test.ts",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "src/lib/migrations/copilot-property-interest-audience.test.ts",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-029]"
+            },
+            {
+              "file": "mobile/lib/broadcast-compose.test.ts",
+              "case": "[CPL-029]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/broadcasts/prefill.ts",
+            "src/lib/copilot/property-interest-query.ts",
+            "supabase/migrations/20261222111500_copilot_property_interest_audience.sql",
+            "src/app/(dashboard)/broadcasts/new/page.tsx",
+            "mobile/app/(app)/broadcast-new.tsx"
+          ]
+        },
+        {
+          "id": "CPL-030",
+          "rule": "Helper Live never asks the member to select a record with #, @ or &. An instruction that names a listing, contact or event with nothing selected is looked up by name instead of being answered with that request. When the name is uncertain the card lists the closest records, and tapping one runs the same task again about that record, identified by kind and id and re-read under the member's access. If the Helper still answers with a selection request, Live shows records to tap in its place.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-030]"
+            },
+            {
+              "file": "src/lib/copilot/live/screen.test.ts",
+              "case": "[CPL-030]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-030]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-030]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/screen.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx"
+          ]
+        },
+        {
+          "id": "CPL-031",
+          "rule": "A Helper answer made only of words and links is shown and read in the Live card on web and mobile, and Live stays open. Only an answer that needs the chat's own controls is handed over.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-031]"
+            },
+            {
+              "file": "src/lib/copilot/live/protocol.test.ts",
+              "case": "[CPL-031]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-031]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-031]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/protocol.ts"
+          ]
+        },
+        {
+          "id": "CPL-032",
+          "rule": "Voice transcription is given a bounded list of the account's own project, area and listing names, read under the member's access, as spelling hints only: a spoken name that sounds like one is written as saved, and a name that was not spoken is never added. If the names cannot be read, transcription runs without them.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/voice-vocabulary.test.ts",
+              "case": "[CPL-032]"
+            },
+            {
+              "file": "src/lib/copilot/voice-transcribe.test.ts",
+              "case": "[CPL-032]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/voice-vocabulary.ts",
+            "src/lib/copilot/voice-transcribe.ts",
+            "src/app/api/copilot/transcribe/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-033",
+          "rule": "Transcription and Helper Live steps ask the model for less reasoning before it writes, so the member waits less. A model that refuses the setting is asked again without it in the same call and not asked that way again, so voice never fails because of it. While the words are being written down, Live says so on web and mobile.",
+          "tests": [
+            {
+              "file": "src/lib/ai/gemini.test.ts",
+              "case": "[CPL-033]"
+            },
+            {
+              "file": "src/lib/copilot/voice-transcribe.test.ts",
+              "case": "[CPL-033]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-033]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/gemini.ts",
+            "src/lib/copilot/voice-transcribe.ts",
+            "src/app/api/copilot/live/route.ts"
           ]
         }
       ]
