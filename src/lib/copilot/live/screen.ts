@@ -43,10 +43,25 @@ export function readLiveScreen(raw: unknown): LiveScreenGroup[] {
   return groups;
 }
 
-const POINTS_AT_SCREEN =
-  /\b(?:first|second|third|fourth|fifth|last|top|1st|2nd|3rd|4th|5th|these|those|them|they|their|him|her|his|this\s+(?:one|person|contact|buyer|lead|listing|property|event)|that\s+(?:one|person|contact|buyer|lead|listing|property|event)|the\s+list|all\s+of|ones?|each|everyone|both)\b/i;
+const ROW =
+  '(?:ones?|people|person|contacts?|buyers?|sellers?|owners?|leads?|listings?|propert(?:y|ies)|events?|deals?|tasks?)';
+const COUNT = '(?:two|three|four|five|six|seven|eight|nine|ten|\\d+)';
+const POINTS_AT_SCREEN = new RegExp(
+  [
+    '\\b(?:these|those|them)\\b',
+    `\\b(?:this|that)\\s+${ROW}\\b`,
+    '\\bthe\\s+list\\b',
+    `\\bthe\\s+(?:first|second|third|fourth|fifth|last|top|1st|2nd|3rd|4th|5th)\\s+(?:${ROW}\\b|${COUNT}\\b(?!\\s+(?:minute|hour|day|week|month|year)))`,
+    '\\bthe\\s+(?:first|second|third|fourth|fifth|last)\\s*(?:$|[.,?!])',
+  ].join('|'),
+  'i'
+);
 
-/** "Schedule a visit with the first one" names nobody without the list. */
+/**
+ * "Schedule a visit with the first one" names nobody without the list. Words
+ * an ordinary instruction also uses ("his budget", "the last week") do not
+ * count: that instruction must reach the Helper without a model call.
+ */
 export function pointsAtScreen(message: string): boolean {
   return POINTS_AT_SCREEN.test(message);
 }

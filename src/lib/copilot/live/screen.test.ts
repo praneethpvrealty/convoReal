@@ -22,12 +22,26 @@ describe('Helper Live screen context', () => {
     expect(readLiveScreen('nope')).toEqual([]);
   });
 
-  it('[CPL-027] tells an instruction about the list from one naming a person', () => {
-    expect(pointsAtScreen('message the first three')).toBe(true);
-    expect(pointsAtScreen('remind me to call them tomorrow')).toBe(true);
-    expect(pointsAtScreen('Site visit with Ramesh tomorrow at 5 pm')).toBe(
-      false
-    );
+  it.each([
+    'message the first three',
+    'remind me to call them tomorrow',
+    'Schedule a site visit with the second one tomorrow at 5 pm',
+    'Add a task for the last person',
+    'Create an event for this buyer',
+    'Call the first.',
+    'Add a follow-up for everyone on the list',
+  ])('[CPL-027] reads "%s" as being about the list', (message) => {
+    expect(pointsAtScreen(message)).toBe(true);
+  });
+
+  it.each([
+    'Site visit with Ramesh tomorrow at 5 pm',
+    'Add a calendar event for following up with Varun Somani about his budget',
+    'Remind me to call Asha about her loan in the last week of January',
+    'Schedule one call each with Ravi and Meena, both on the 1st',
+    'Add a note that Ravi was quiet for the last 3 days',
+  ])('[CPL-027] leaves "%s" to the Helper', (message) => {
+    expect(pointsAtScreen(message)).toBe(false);
   });
 
   it('[CPL-027] keeps the listing a message names beside the people picked', () => {

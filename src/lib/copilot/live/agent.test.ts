@@ -441,7 +441,8 @@ describe('Helper Live agent', () => {
 
   it('[CPL-027] still hands over an instruction that names its own person', async () => {
     const { input, model } = setup([], {
-      message: 'Schedule a site visit with Ramesh tomorrow at 5 pm',
+      message:
+        'Schedule a site visit with Ramesh about his budget tomorrow at 5 pm',
       screen,
     });
     await runLiveTurn(input);
