@@ -1057,6 +1057,83 @@ describe('Helper Live uses the Share screen the app already has', () => {
     expect(coded.model).toHaveBeenCalledTimes(1);
   });
 
+  it('[CPL-036] "send this to Chetan" on a listing’s own screen shares that listing without searching for it', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Send this to Chetan Kumar',
+        open: { entity: 'properties', id: LISTING_ID },
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+    expect(model).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('r1 = '),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-036] hands the open listing to the Helper’s share card when the model cannot answer, and ignores a record that is not the member’s', async () => {
+    const failed = setup([], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: shareRecords(),
+      model: vi.fn(async () => {
+        throw new Error('no model');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(failed.input);
+    expect(failed.input.helper).toHaveBeenCalledWith({
+      message:
+        'Send this to Chetan Kumar (60x40 Semi-Commercial Plot in BTM 4th Stage)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: '60x40 Semi-Commercial Plot in BTM 4th Stage',
+        },
+      ],
+    });
+
+    const foreign = setup(['{"helper": true}'], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: vi.fn(async () => ({ ...foundListings([]), total: 0 })),
+    });
+    await runLiveTurn(foreign.input);
+    expect(foreign.model).toHaveBeenCalledWith(
+      expect.not.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+  });
+
   it('[CPL-034] falls back to the app’s own share card when the model cannot answer', async () => {
     const { events, input } = setup([], {
       message: 'Share PROP-3011 with Chetan Kumar',

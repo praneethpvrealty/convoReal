@@ -18,6 +18,7 @@ export async function runCopilotLiveTurn(
     viaVoice: boolean;
     screen?: LiveScreenGroup[];
     picked?: LivePicked;
+    open?: LivePicked;
   },
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal

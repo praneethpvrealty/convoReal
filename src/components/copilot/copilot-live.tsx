@@ -25,7 +25,7 @@ import {
 import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
-import { streamLiveTurn } from '@/lib/copilot/live/client';
+import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
 import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
@@ -225,6 +225,10 @@ export function CopilotLive() {
       const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
       if (!message) return;
       const screen = result && !picked ? liveScreenGroups(result) : [];
+      const open = liveOpenRecord(
+        pathnameRef.current ?? '',
+        window.location.search
+      );
       const turn = turnRef.current + 1;
       turnRef.current = turn;
       turnActiveRef.current = true;
@@ -286,6 +290,7 @@ export function CopilotLive() {
           viaVoice,
           ...(screen.length ? { screen } : {}),
           ...(picked ? { picked } : {}),
+          ...(open ? { open } : {}),
         },
         onEvent
       ).catch(() => {

@@ -15,6 +15,19 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-036] both apps tell Live which listing or contact is open, and the route checks it', () => {
+    expect(live.web).toContain(
+      "liveOpenRecord(\n        pathnameRef.current ?? '',\n        window.location.search\n      )"
+    );
+    expect(live.mobile).toContain('liveOpenRecord(pathnameRef.current)');
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('...(open ? { open } : {})');
+    }
+    expect(read('src/app/api/copilot/live/route.ts')).toContain(
+      '...(onScreen ? { open: onScreen } : {})'
+    );
+  });
+
   it.each(['web', 'mobile'] as const)(
     '[CPL-034] %s opens the app’s own Share screen for a share result and keeps a way back to it',
     (surface) => {

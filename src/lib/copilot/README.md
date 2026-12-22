@@ -145,6 +145,11 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Helper's own share card is the fallback. Add the next existing flow the same
   way: a reply that names records, and a link the existing screen already
   understands.
+- **The record open on screen (CPL-036).** `liveOpenRecord` in `client.ts`
+  reads the listing or contact from the route (`/property/<id>` in the app,
+  `?propertyId=` on web) and both clients send it as `open`. The route checks
+  it like `picked`, the agent re-reads it as handle `o1`, and "this" means
+  `o1.1`.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

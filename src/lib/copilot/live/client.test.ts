@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  liveOpenRecord,
   LIVE_BUSY_MESSAGE,
   LIVE_FAILED_MESSAGE,
   streamLiveTurn,
@@ -100,6 +101,38 @@ describe('Helper Live client', () => {
     expect(
       (await run(200, encodeLiveEvent({ type: 'task', title: 'A' }))).at(-1)
     ).toEqual({ type: 'done' });
+  });
+});
+
+describe('the record open on screen', () => {
+  const id = '99999999-9999-4999-8999-999999999999';
+
+  it('[CPL-036] reads the listing or contact from the screen the member is on', () => {
+    expect(liveOpenRecord(`/property/${id}`)).toEqual({
+      entity: 'properties',
+      id,
+    });
+    expect(liveOpenRecord(`/contact/${id}`)).toEqual({
+      entity: 'contacts',
+      id,
+    });
+    expect(liveOpenRecord('/inventory', `?page=0&propertyId=${id}`)).toEqual({
+      entity: 'properties',
+      id,
+    });
+    expect(liveOpenRecord('/contacts', `contactId=${id}`)).toEqual({
+      entity: 'contacts',
+      id,
+    });
+  });
+
+  it('[CPL-036] reads nothing from a list, another page or a value that is not a record id', () => {
+    expect(liveOpenRecord('/inventory')).toBeNull();
+    expect(liveOpenRecord('/inventory', '?search=btm')).toBeNull();
+    expect(liveOpenRecord('/inventory', '?propertyId=PROP-3011')).toBeNull();
+    expect(liveOpenRecord(`/deal/${id}`)).toBeNull();
+    expect(liveOpenRecord(`/property/${id}/edit`)).toBeNull();
+    expect(liveOpenRecord('/dashboard', `?propertyId=${id}`)).toBeNull();
   });
 });
 

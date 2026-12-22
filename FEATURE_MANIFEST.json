@@ -7823,6 +7823,31 @@
             "src/lib/copilot/honest-reply.ts",
             "src/lib/copilot/engine.ts"
           ]
+        },
+        {
+          "id": "CPL-036",
+          "rule": "Helper Live knows the listing or contact whose own screen the member is on. Both apps send its kind and id, the server reads it again under the member's access, and \"this\", \"it\" or its name then mean that record: \"send this to Chetan\" shares the open listing without a search or a question. A record the member cannot read is ignored.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/client.test.ts",
+              "case": "[CPL-036]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-036]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-036]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/client.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/app/api/copilot/live/route.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx"
+          ]
         }
       ]
     },

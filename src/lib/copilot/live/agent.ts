@@ -66,6 +66,8 @@ export interface LiveAgentInput {
   audience: (query: PropertyInterestQuery) => Promise<PropertyInterestAudience>;
   /** The row the member tapped when the last result asked which one. */
   picked?: LivePicked;
+  /** The listing or contact whose own screen the member is on. */
+  open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
   screen?: LiveScreenGroup[];
   /** Existing WhatsApp chats by contact. Never starts one. */
@@ -248,6 +250,9 @@ export function buildLiveSystemPrompt(input: {
     'TOOLS',
     '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
     '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "row"?: "s1.1", "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. "row" names one exact listing or contact from a list instead of a name. With none of them, activity across all listings in the last "days".',
+    '',
+    'THE RECORD OPEN ON SCREEN',
+    '- When the member is on one listing\'s or one contact\'s own screen, it comes as o1. "Send this to Chetan", "share it", "who enquired about this" are about o1.1: use "listing": "o1.1", "row": "o1.1" or "about": ["o1.1"] without looking it up.',
     '',
     'THE LIST ON SCREEN',
     '- When the member asks while looking at a result, its lists come first as s1, s2. "The first three", "them", "only the ones from this week" mean those rows, in that order.',
@@ -632,7 +637,7 @@ function capitalize(value: string): string {
 
 function resolveRow(handles: Handle[], ref: unknown): LiveRecord | null {
   const match =
-    typeof ref === 'string' ? /^([rs]\d+)\.(\d+)$/.exec(ref.trim()) : null;
+    typeof ref === 'string' ? /^([rso]\d+)\.(\d+)$/.exec(ref.trim()) : null;
   if (!match) return null;
   const handle = handles.find((entry) => entry.id === match[1]);
   return handle?.rows[Number(match[2]) - 1] ?? null;
@@ -1123,6 +1128,27 @@ async function loadPicked(input: LiveAgentInput): Promise<Handle | null> {
   };
 }
 
+async function loadOpen(
+  input: LiveAgentInput,
+  listed: Handle[]
+): Promise<Handle | null> {
+  const open = input.open;
+  if (!open || !REFERENCE_KIND[open.entity]) return null;
+  if (listed.some((handle) => handle.rows.some((row) => row.id === open.id))) {
+    return null;
+  }
+  const found = await input.records({ entity: open.entity, ids: [open.id] });
+  if ('error' in found || !found.records.length) return null;
+  return {
+    id: 'o1',
+    label: "open on the member's screen right now",
+    heading: 'Open on screen',
+    rows: found.records.slice(0, 1),
+    total: 1,
+    entity: open.entity,
+  };
+}
+
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const chosen = await loadPicked(input);
   const broadcast =
@@ -1171,7 +1197,9 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       (turn) => `${turn.role === 'user' ? 'Member' : 'Helper'}: ${turn.text}`
     )
     .join('\n');
-  const handles: Handle[] = chosen ? [chosen] : await loadScreen(input);
+  const listed: Handle[] = chosen ? [chosen] : await loadScreen(input);
+  const opened = await loadOpen(input, listed);
+  const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
   let taskSent = false;
   let lastScreen = '';
@@ -1191,9 +1219,12 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       `TASK: ${input.message}`,
       chosen
         ? `\nCHOSEN BY THE MEMBER FOR THIS TASK\n${describeHandle(chosen)}\nThe task is about s1.1. Use it with "row": "s1.1" or "about": ["s1.1"]. Do not look it up by name and do not reply "choose".`
-        : screenCount
-          ? `\nLIST ON SCREEN\n${handles.slice(0, screenCount).map(describeHandle).join('\n')}`
+        : listed.length
+          ? `\nLIST ON SCREEN\n${listed.map(describeHandle).join('\n')}`
           : '',
+      opened
+        ? `\nOPEN ON THE MEMBER'S SCREEN\n${describeHandle(opened)}\n"This", "it", "this listing", "this property" or "this contact" mean o1.1, and so does its name when the member says it. Use o1.1 directly. Do not search for it and do not ask which one.`
+        : '',
       handles.length > screenCount
         ? `\nTOOL RESULTS SO FAR\n${handles.slice(screenCount).map(describeHandle).join('\n')}`
         : '',
@@ -1214,11 +1245,12 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     if (!parsed || parsed.helper === true) {
       if (handles.length > screenCount && !parsed) break;
       const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
+      const subject = chosen ?? (share ? opened : null);
       await delegate(
         input,
-        about.length || !chosen
+        about.length || !subject
           ? about
-          : [{ row: chosen.rows[0], entity: chosen.entity }]
+          : [{ row: subject.rows[0], entity: subject.entity }]
       );
       return;
     }

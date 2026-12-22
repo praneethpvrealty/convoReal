@@ -31,7 +31,9 @@ than a written entry. Newest first.
   about again, saying "agent" or "buyer" after a name narrows the search, and a
   tap on a choice keeps the whole request instead of only the last words
   spoken. People's names are now among the spelling hints for voice, so
-  "Chetan Kumar" is not written down as "Kumar C Kumar".
+  "Chetan Kumar" is not written down as "Kumar C Kumar". And on a listing's own
+  screen, "send this to Chetan" now means that listing: Live no longer
+  searches for it or asks which one.
 - **The Helper no longer says it sent something when it did not.** One reply
   read "I have shared … with Chetan Kumar via WhatsApp" although nothing had
   been sent. The Helper's written answers can only guide; a reply that claims
