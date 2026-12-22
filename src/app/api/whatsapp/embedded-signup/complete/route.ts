@@ -189,9 +189,20 @@ export async function POST(request: Request) {
     }
 
     const sameNumber = existing?.phone_number_id === phoneNumberId;
-    const keptPin = storedPin(existing?.two_step_pin, phoneNumberId);
+    const { data: savedNumber, error: savedNumberError } = await ctx.supabase
+      .from('whatsapp_number_profiles')
+      .select('two_step_pin')
+      .eq('account_id', ctx.accountId)
+      .eq('phone_number_id', phoneNumberId)
+      .maybeSingle();
+    if (savedNumberError) throw savedNumberError;
+    const keptEncryptedPin =
+      [existing?.two_step_pin, savedNumber?.two_step_pin].find(
+        (candidate) => storedPin(candidate, phoneNumberId) !== null
+      ) ?? null;
+    const keptPin = storedPin(keptEncryptedPin, phoneNumberId);
     const pin = keptPin ?? generateTwoStepPin();
-    let encryptedPin: string | null = keptPin ? existing?.two_step_pin : null;
+    let encryptedPin: string | null = keptEncryptedPin;
     let registeredAt: string | null = null;
     let registrationError: string | null = null;
     try {
@@ -298,6 +309,7 @@ export async function POST(request: Request) {
           registered_at: registeredAt,
           subscribed_apps_at: subscribedAppsAt,
           last_registration_error: liveError,
+          ...(encryptedPin ? { two_step_pin: encryptedPin } : {}),
         },
         activatedAt: liveError ? undefined : now,
         live: true,

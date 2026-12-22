@@ -4,6 +4,7 @@ import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 const state = vi.hoisted(() => ({
   role: 'owner' as 'owner' | 'admin',
   existing: null as Record<string, unknown> | null,
+  savedNumber: null as Record<string, unknown> | null,
   claimed: false,
   inserted: [] as Record<string, unknown>[],
   updated: [] as Record<string, unknown>[],
@@ -19,10 +20,21 @@ vi.mock('@/lib/auth/account', () => ({
       accountId: 'acct-1',
       userId: 'user-1',
       supabase: {
-        from: () => ({
+        from: (table: string) => ({
           select: () => ({
             eq: () => ({
               maybeSingle: async () => ({ data: state.existing, error: null }),
+              eq: (column: string, value: string) => ({
+                maybeSingle: async () => ({
+                  data:
+                    table === 'whatsapp_number_profiles' &&
+                    column === 'phone_number_id' &&
+                    state.savedNumber?.phone_number_id === value
+                      ? state.savedNumber
+                      : null,
+                  error: null,
+                }),
+              }),
             }),
           }),
           update: (row: Record<string, unknown>) => {
@@ -96,6 +108,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     Object.assign(state, {
       role: 'owner',
       existing: null,
+      savedNumber: null,
       claimed: false,
       inserted: [],
       updated: [],
@@ -286,6 +299,44 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       previous_display_phone_number: '+91 90000 00000',
     });
     expect(state.updated[0].number_changed_at).toBeTruthy();
+  });
+
+  it('connects an earlier number again with the PIN kept on its saved number', async () => {
+    const stored = encrypt(`${PHONE}:482913`);
+    state.existing = {
+      id: 'cfg-1',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+      integration_type: 'official_api',
+      two_step_pin: encrypt('5550001111:771204'),
+      catalog_id: null,
+      auto_sync_catalog: false,
+    };
+    state.savedNumber = { phone_number_id: PHONE, two_step_pin: stored };
+    const res = await post(BODY);
+    expect((await res.json()).success).toBe(true);
+    expect(registerPins).toEqual(['482913']);
+    expect(state.updated[0]).toMatchObject({
+      phone_number_id: PHONE,
+      two_step_pin: stored,
+    });
+    expect(state.profiles[0]).toMatchObject({ two_step_pin: stored });
+  });
+
+  it('keeps a newly generated PIN on the saved number as well', async () => {
+    await post(BODY);
+    const saved = state.profiles[0].two_step_pin as string;
+    expect(decrypt(saved)).toBe(`${PHONE}:${registerPins[0]}`);
+    expect(saved).toBe(state.inserted[0].two_step_pin);
+  });
+
+  it('ignores a saved PIN that belongs to a different number', async () => {
+    state.savedNumber = {
+      phone_number_id: PHONE,
+      two_step_pin: encrypt('5550001111:482913'),
+    };
+    await post(BODY);
+    expect(registerPins[0]).not.toBe('482913');
   });
 
   it('saves the number as not live when Meta refuses to register it', async () => {

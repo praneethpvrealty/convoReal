@@ -66,6 +66,7 @@ export interface NumberProfileSnapshot {
   registered_at: string | null;
   subscribed_apps_at: string | null;
   last_registration_error: string | null;
+  two_step_pin?: string;
 }
 
 interface LiveConfigLike {
