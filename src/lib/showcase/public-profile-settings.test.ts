@@ -66,3 +66,13 @@ it('rejects unknown designs and malformed motion choices', () => {
     ok: false,
   });
 });
+
+it('[PRP-095] accepts the visitor details switch as a yes or no only', () => {
+  expect(parsePublicProfilePatch({ visitorGateEnabled: true })).toEqual({
+    ok: true,
+    value: { visitorGateEnabled: true },
+  });
+  expect(parsePublicProfilePatch({ visitorGateEnabled: 'on' })).toMatchObject({
+    ok: false,
+  });
+});

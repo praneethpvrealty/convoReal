@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_AFTER_DISTINCT_VIEWS,
+  arrivedOnSharedLink,
   hasVisitorIdentity,
+  isListingGated,
+  parseGateViews,
+  recordGateView,
   shouldOfferBrowsingCapture,
   visitorInquiryMessage,
 } from './visitor-capture';
@@ -58,5 +62,68 @@ describe('[PRP-058] soft identity capture on the public showcase', () => {
     expect(hasVisitorIdentity('Asha', '98450 12345')).toBe(true);
     expect(hasVisitorIdentity('', '9845012345')).toBe(false);
     expect(hasVisitorIdentity('Asha', '12345')).toBe(false);
+  });
+});
+
+describe('[PRP-095] viewing gate for organic showcase visitors', () => {
+  const organic = {
+    enabled: true,
+    identified: false,
+    agentMode: false,
+    sharedArrival: false,
+    internalView: false,
+    signedInMember: false,
+  };
+
+  it('leaves the first listing open and gates every other one', () => {
+    expect(isListingGated({ ...organic, propertyId: 'a', viewOrder: [] })).toBe(
+      false
+    );
+    expect(
+      isListingGated({ ...organic, propertyId: 'a', viewOrder: ['a', 'b'] })
+    ).toBe(false);
+    expect(
+      isListingGated({ ...organic, propertyId: 'b', viewOrder: ['a', 'b'] })
+    ).toBe(true);
+    expect(
+      isListingGated({ ...organic, propertyId: 'c', viewOrder: ['a'] })
+    ).toBe(true);
+  });
+
+  it('never gates when the workspace has it off, or for anyone who is not an anonymous organic visitor', () => {
+    const second = { ...organic, propertyId: 'b', viewOrder: ['a', 'b'] };
+    for (const exempt of [
+      { enabled: false },
+      { identified: true },
+      { agentMode: true },
+      { sharedArrival: true },
+      { internalView: true },
+      { signedInMember: true },
+    ])
+      expect(isListingGated({ ...second, ...exempt })).toBe(false);
+  });
+
+  it('counts any shared link, seller page or agent link as a shared arrival', () => {
+    expect(arrivedOnSharedLink({})).toBe(false);
+    for (const key of [
+      'visitorRef',
+      'shareId',
+      'shareGrantToken',
+      'sellerPageSlug',
+    ])
+      expect(arrivedOnSharedLink({ [key]: 'x' })).toBe(true);
+    expect(arrivedOnSharedLink({ referredByLink: true })).toBe(true);
+  });
+
+  it('remembers listings in the order first opened and survives a corrupt store', () => {
+    expect(recordGateView(['a'], 'a')).toEqual(['a']);
+    expect(recordGateView(['a'], 'b')).toEqual(['a', 'b']);
+    expect(parseGateViews('["a",2,"b"]')).toEqual(['a', 'b']);
+    expect(parseGateViews('{oops')).toEqual([]);
+    expect(parseGateViews(null)).toEqual([]);
+  });
+
+  it('tells the agent the lead came from search or a direct visit', () => {
+    expect(visitorInquiryMessage('viewing_gate')).toMatch(/search/i);
   });
 });

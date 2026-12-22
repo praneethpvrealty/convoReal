@@ -433,6 +433,8 @@ export default async function RootPage({ searchParams }: PageProps) {
     }
   }
 
+  const referredByLink = Boolean(filterContactId || filterUserId);
+
   // Fallback to default account
   if (!accountId) {
     accountId = await cachedFetchFallbackAccount();
@@ -642,6 +644,7 @@ export default async function RootPage({ searchParams }: PageProps) {
         accountId={accountId}
         siteName={accountName}
         referrerContactId={filterContactId || undefined}
+        referredByLink={referredByLink}
         referrerPhone={referrerPhone || undefined}
         engineWhatsAppPhone={engineWhatsAppPhone}
         initialPropertyId={

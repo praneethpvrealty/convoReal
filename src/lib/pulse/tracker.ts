@@ -23,7 +23,11 @@
  * leaves the address bar so a copied link does not silence a buyer.
  */
 
-import { INTERNAL_VIEW_PARAM, isInternalView } from './internal-view';
+import {
+  INTERNAL_VIEW_PARAM,
+  INTERNAL_VIEW_STORAGE,
+  isInternalView,
+} from './internal-view';
 import { getShowcaseSessionKey } from './session-key';
 
 interface PulseEvent {
@@ -41,7 +45,6 @@ interface PulseEvent {
 
 const FLUSH_AFTER = 5;
 const FLUSH_DELAY_MS = 3000;
-const INTERNAL_VIEW_STORAGE = 'showcase_internal_view';
 
 function stripInternalMarker() {
   try {

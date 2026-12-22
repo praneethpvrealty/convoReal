@@ -191,6 +191,7 @@ Real estate inventory catalog.
 Public listing portal branding config.
 
 - `id`, `account_id`, `logo_url`, `brand_name`, `theme_color`, `currency` (Default: `'INR'`).
+- `visitor_gate_enabled` (BOOLEAN, default `false`): asks an anonymous visitor who arrived on no shared link for a name and WhatsApp number before a second listing opens (PRP-095).
 
 #### 10. `rera_projects`
 
