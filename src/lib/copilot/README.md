@@ -119,6 +119,10 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
   reader) and `voice-activity.ts` (pause detection). Mobile has no
   text-to-speech module, so it shows the result without reading it aloud.
+- **Results stay for the session.** `results.ts` keeps the last five results
+  with the task that produced them (CPL-024): in the Copilot context on web
+  and in the widget on mobile, in memory only. The Live bar's history button
+  reopens them.
 - **Limits.** `RATE_LIMITS.copilotLive` (8 a minute per member) and
   `copilotLiveDaily` (120 a day per account). Kill switch:
   `NEXT_PUBLIC_COPILOT_LIVE_ENABLED=false`.

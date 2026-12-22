@@ -7456,6 +7456,21 @@
             }
           ],
           "guards": ["src/lib/copilot/commands.ts", "src/lib/copilot/engine.ts"]
+        },
+        {
+          "id": "CPL-024",
+          "rule": "A Helper Live result is never lost by starting another task, opening a record from it, closing the card or ending Live. The last five results are kept for the app session on web and mobile, each with the full task the member asked, and a history button on the Live bar reopens them with earlier and later controls. The card shows the task in full as \"You asked\", the bar wraps a long task while it runs instead of cutting it to one line, and on mobile the card, the bar and the typing box are opaque so the screen behind never shows through, and a long result scrolls inside the card. Results are held in memory only: they are not written to the device and are gone after a reload or sign-out.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/results.test.ts",
+              "case": "[CPL-024]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-024]"
+            }
+          ],
+          "guards": ["src/lib/copilot/live/results.ts"]
         }
       ]
     },

@@ -34,8 +34,11 @@ import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
-  type LiveResult,
 } from '@shared/lib/copilot/live/protocol';
+import {
+  liveResultPosition,
+  type LiveResultEntry,
+} from '@shared/lib/copilot/live/results';
 import { createVoiceActivity } from '@shared/lib/copilot/live/voice-activity';
 
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
@@ -50,7 +53,11 @@ const wait = (ms: number) =>
 export function CopilotLive({
   onClose,
   onAnswer,
+  results,
+  onResult,
 }: {
+  results: LiveResultEntry[];
+  onResult: (entry: LiveResultEntry) => void;
   onClose: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
 }) {
@@ -67,7 +74,9 @@ export function CopilotLive({
   const [task, setTask] = useState<string | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<LiveResult | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  const entry = shown == null ? null : (results[shown] ?? null);
+  const result = entry?.result ?? null;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [micReady, setMicReady] = useState(false);
@@ -166,7 +175,8 @@ export function CopilotLive({
         await wait(SCREEN_SETTLE_MS);
       } else if (event.type === 'result') {
         haptic.success();
-        setResult(event.result);
+        onResult({ task: message, result: event.result });
+        setShown(0);
         historyRef.current.push({
           role: 'assistant',
           text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
@@ -182,7 +192,7 @@ export function CopilotLive({
         abortRef.current = null;
       }
     },
-    [onAnswer]
+    [onAnswer, onResult]
   );
 
   const runTurn = useCallback(
@@ -200,7 +210,7 @@ export function CopilotLive({
       abortRef.current = controller;
       queueRef.current = Promise.resolve();
       void pauseRecorder();
-      setResult(null);
+      setShown(null);
       setError(null);
       setTask(message);
       setCaption('Thinking');
@@ -389,13 +399,23 @@ export function CopilotLive({
             styles.result,
             {
               top: insets.top + spacing.lg,
-              backgroundColor: colors.surface,
+              backgroundColor: colors.surfaceWell,
               borderColor: colors.glassBorder,
             },
           ]}
         >
           <View style={styles.resultHeader}>
             <View style={styles.flex}>
+              {entry?.task ? (
+                <Text
+                  style={[
+                    type.caption,
+                    { color: colors.textMuted, marginBottom: 4 },
+                  ]}
+                >
+                  You asked: {entry.task}
+                </Text>
+              ) : null}
               <Text
                 style={{ color: colors.text, fontFamily: f.bold, fontSize: 16 }}
               >
@@ -413,7 +433,7 @@ export function CopilotLive({
               ) : null}
             </View>
             <Pressable
-              onPress={() => setResult(null)}
+              onPress={() => setShown(null)}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Close result"
@@ -421,7 +441,45 @@ export function CopilotLive({
               <Ionicons name="close" size={20} color={colors.textFaint} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.resultBody}>
+          {shown != null && results.length > 1 ? (
+            <View style={styles.pager}>
+              <Pressable
+                onPress={() => setShown(shown + 1)}
+                disabled={shown >= results.length - 1}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Earlier result"
+                style={{ opacity: shown >= results.length - 1 ? 0.3 : 1 }}
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={18}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+              <Text style={[type.caption, { color: colors.textMuted }]}>
+                {liveResultPosition(shown, results.length)}
+              </Text>
+              <Pressable
+                onPress={() => setShown(shown - 1)}
+                disabled={shown === 0}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Later result"
+                style={{ opacity: shown === 0 ? 0.3 : 1 }}
+              >
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
+          ) : null}
+          <ScrollView
+            style={styles.resultScroll}
+            contentContainerStyle={styles.resultBody}
+          >
             {result.groups.map((group, groupIndex) => (
               <View key={groupIndex} style={styles.group}>
                 {group.heading ? (
@@ -444,7 +502,7 @@ export function CopilotLive({
                       onPress={() => {
                         if (!href) return;
                         haptic.tap();
-                        setResult(null);
+                        setShown(null);
                         router.push(href as Href);
                       }}
                       accessibilityRole="button"
@@ -469,7 +527,7 @@ export function CopilotLive({
                         </Text>
                         {item.subtitle ? (
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={2}
                             style={[type.caption, { color: colors.textMuted }]}
                           >
                             {item.subtitle}
@@ -531,7 +589,7 @@ export function CopilotLive({
             style={[
               styles.typing,
               {
-                backgroundColor: colors.surface,
+                backgroundColor: colors.surfaceWell,
                 borderColor: colors.glassBorder,
               },
             ]}
@@ -571,7 +629,10 @@ export function CopilotLive({
         <View
           style={[
             styles.bar,
-            { backgroundColor: colors.surface, borderColor: colors.primary },
+            {
+              backgroundColor: colors.surfaceWell,
+              borderColor: colors.primary,
+            },
           ]}
         >
           <Pressable
@@ -603,7 +664,7 @@ export function CopilotLive({
           </Pressable>
           <View style={styles.flex} accessibilityLiveRegion="polite">
             <Text
-              numberOfLines={1}
+              numberOfLines={working ? 3 : 1}
               style={{ color: colors.text, fontFamily: f.bold, fontSize: 14 }}
             >
               {label}
@@ -642,19 +703,39 @@ export function CopilotLive({
               </Text>
             </Pressable>
           ) : (
-            <Pressable
-              onPress={() => setTyping((open) => !open)}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Type instead"
-              style={styles.icon}
-            >
-              <Ionicons
-                name="keypad-outline"
-                size={18}
-                color={colors.textMuted}
-              />
-            </Pressable>
+            <>
+              {results.length > 0 && shown == null ? (
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    setShown(0);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Show earlier results"
+                  style={styles.icon}
+                >
+                  <Ionicons
+                    name="time-outline"
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={() => setTyping((open) => !open)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Type instead"
+                style={styles.icon}
+              >
+                <Ionicons
+                  name="keypad-outline"
+                  size={18}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </>
           )}
           <Pressable
             onPress={() => {
@@ -688,7 +769,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 24,
     paddingVertical: 6,
     paddingLeft: 8,
     paddingRight: 6,
@@ -746,6 +827,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
     padding: spacing.md,
+  },
+  resultScroll: { flexGrow: 0, flexShrink: 1 },
+  pager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
   },
   resultBody: {
     paddingHorizontal: spacing.md,
