@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   steps: [] as string[],
   failOutcomeWrite: false,
   failProfileSave: false,
+  failProfileSaveAfter: null as number | null,
   authCalls: 0,
 }));
 
@@ -80,7 +81,13 @@ vi.mock('@/lib/whatsapp/number-profiles', async (original) => ({
     _db: unknown,
     args: { snapshot: Record<string, unknown> }
   ) => {
-    if (state.failProfileSave) throw new Error('profile save failed');
+    if (
+      state.failProfileSave ||
+      (state.failProfileSaveAfter !== null &&
+        state.profiles.length >= state.failProfileSaveAfter)
+    ) {
+      throw new Error('profile save failed');
+    }
     state.steps.push('profile');
     state.profiles.push(args.snapshot);
   },
@@ -134,6 +141,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       steps: [],
       failOutcomeWrite: false,
       failProfileSave: false,
+      failProfileSaveAfter: null,
       authCalls: 0,
     });
     calls = [];
@@ -246,7 +254,13 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       status: 'disconnected',
       registered_at: null,
     });
-    expect(state.steps).toEqual(['save', 'register', 'save', 'profile']);
+    expect(state.steps).toEqual([
+      'profile',
+      'save',
+      'register',
+      'save',
+      'profile',
+    ]);
     const row = savedRow();
     expect(row).toMatchObject({
       account_id: 'acct-1',
@@ -364,7 +378,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       two_step_pin: outgoingPin,
     };
     await post(BODY);
-    expect(state.steps.slice(0, 2)).toEqual(['profile', 'save']);
+    expect(state.steps.slice(0, 3)).toEqual(['profile', 'profile', 'save']);
     expect(state.profiles[0]).toMatchObject({
       phone_number_id: '5550001111',
       onboarded_via: 'embedded_signup',
@@ -387,6 +401,24 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     expect(res.status).toBe(500);
     expect(state.updated).toEqual([]);
     expect(calls).not.toContain('register');
+  });
+
+  it('does not ask Meta to register when the saved copy of the number cannot be written', async () => {
+    state.failProfileSave = true;
+    const res = await post(BODY);
+    expect(res.status).toBe(500);
+    expect(state.inserted).toEqual([]);
+    expect(calls).not.toContain('register');
+  });
+
+  it('still connects when only the outcome cannot be recorded on the saved number, whose PIN is already kept', async () => {
+    state.failProfileSaveAfter = 1;
+    const res = await post(BODY);
+    expect((await res.json()).success).toBe(true);
+    expect(state.profiles).toHaveLength(1);
+    expect(decrypt(state.profiles[0].two_step_pin as string)).toBe(
+      `${PHONE}:${registerPins[0]}`
+    );
   });
 
   it('keeps a newly generated PIN on the saved number as well', async () => {
@@ -431,7 +463,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     state.failOutcomeWrite = true;
     const res = await post(BODY);
     expect(res.status).toBe(500);
-    expect(state.steps.slice(0, 2)).toEqual(['save', 'register']);
+    expect(state.steps.slice(0, 3)).toEqual(['profile', 'save', 'register']);
     const kept = state.inserted[0].two_step_pin as string;
     expect(decrypt(kept)).toBe(`${PHONE}:${registerPins[0]}`);
 

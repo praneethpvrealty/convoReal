@@ -239,6 +239,32 @@ export async function POST(request: Request) {
       });
     }
 
+    const savedNumberFields = {
+      phone_number_id: phoneNumberId,
+      display_phone_number: phoneInfo.display_phone_number || null,
+      verified_name: phoneInfo.verified_name || null,
+      waba_id: wabaId,
+      access_token: encryptedToken,
+      verify_token: null,
+      catalog_id: catalogId,
+      auto_sync_catalog: autoSyncCatalog,
+      ...signupFields,
+      two_step_pin: encryptedPin,
+    };
+    await upsertNumberProfile(ctx.supabase, {
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      snapshot: {
+        ...savedNumberFields,
+        registered_at: sameNumber ? (existing?.registered_at ?? null) : null,
+        subscribed_apps_at: sameNumber
+          ? (existing?.subscribed_apps_at ?? null)
+          : null,
+        last_registration_error: null,
+      },
+      live: true,
+    });
+
     if (existing) {
       const { data: saved, error: updateError } = await ctx.supabase
         .from('whatsapp_config')
@@ -323,26 +349,17 @@ export async function POST(request: Request) {
         accountId: ctx.accountId,
         userId: ctx.userId,
         snapshot: {
-          phone_number_id: phoneNumberId,
-          display_phone_number: phoneInfo.display_phone_number || null,
-          verified_name: phoneInfo.verified_name || null,
-          waba_id: wabaId,
-          access_token: encryptedToken,
-          verify_token: null,
-          catalog_id: catalogId,
-          auto_sync_catalog: autoSyncCatalog,
+          ...savedNumberFields,
           registered_at: registeredAt,
           subscribed_apps_at: subscribedAppsAt,
           last_registration_error: liveError,
-          ...signupFields,
-          two_step_pin: encryptedPin,
         },
         activatedAt: liveError ? undefined : now,
         live: true,
       });
     } catch (profileError) {
       console.error(
-        '[whatsapp/embedded-signup] saving the number profile failed:',
+        '[whatsapp/embedded-signup] recording the outcome on the saved number failed:',
         profileError
       );
     }
