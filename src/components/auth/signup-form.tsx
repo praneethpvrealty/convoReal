@@ -124,7 +124,7 @@ export function SignupForm({
         ? `${window.location.origin}/login`
         : undefined;
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -163,7 +163,11 @@ export function SignupForm({
     }
 
     recordSignupAttempt({ stage: 'succeeded', gate, email });
-    if (adPixelId) trackMetaPixel(adPixelId, 'CompleteRegistration');
+    const accountCreated =
+      Boolean(data?.user) && data?.user?.identities?.length !== 0;
+    if (adPixelId && accountCreated) {
+      trackMetaPixel(adPixelId, 'CompleteRegistration');
+    }
     setSuccess(true);
     setLoading(false);
   };

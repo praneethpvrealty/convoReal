@@ -57,7 +57,10 @@ function submitForm() {
 describe('SignupForm Meta Pixel [ACC-016]', () => {
   beforeEach(() => {
     mocks.params = new URLSearchParams();
-    mocks.signUp.mockReset().mockResolvedValue({ error: null });
+    mocks.signUp.mockReset().mockResolvedValue({
+      data: { user: { id: 'new-user', identities: [{ id: 'identity' }] } },
+      error: null,
+    });
     mocks.startMetaPixel.mockReset();
     mocks.trackMetaPixel.mockReset();
   });
@@ -87,6 +90,19 @@ describe('SignupForm Meta Pixel [ACC-016]', () => {
     submitForm();
 
     await waitFor(() => screen.getByText('User already registered'));
+    expect(mocks.trackMetaPixel).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing when the email already has an account', async () => {
+    mocks.signUp.mockResolvedValue({
+      data: { user: { id: 'obfuscated', identities: [] } },
+      error: null,
+    });
+    render(<SignupForm inviteRequired={false} metaPixelId={PIXEL} />);
+
+    submitForm();
+
+    await waitFor(() => screen.getByText('Check your email'));
     expect(mocks.trackMetaPixel).not.toHaveBeenCalled();
   });
 
