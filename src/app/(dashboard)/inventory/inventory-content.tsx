@@ -2135,7 +2135,11 @@ export default function InventoryPage() {
         onOpenChange={handleShareOpenChange}
         property={shareProperty}
         openListingAudience={searchParams?.get('shareAudience') === '1'}
-        preSelectedContactId={sharePickedContactIds[0]}
+        preSelectedContactId={
+          sharePickedContactIds.length === 1
+            ? sharePickedContactIds[0]
+            : undefined
+        }
         preSelectedContactIds={sharePickedContactIds}
         onSaved={() => refreshInventory()}
         onPromote={META_ADS_ENABLED ? handlePromoteClick : undefined}

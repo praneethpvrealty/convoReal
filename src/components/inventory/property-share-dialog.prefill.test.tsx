@@ -134,7 +134,7 @@ function renderDialog(ids: string[]) {
         open
         onOpenChange={() => {}}
         property={property}
-        preSelectedContactId={ids[0]}
+        preSelectedContactId={ids.length === 1 ? ids[0] : undefined}
         preSelectedContactIds={ids}
       />
     </QueryClientProvider>

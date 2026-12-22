@@ -65,6 +65,9 @@ describe('Helper Live on web and mobile', () => {
     const property = read('mobile/app/(app)/property/[id].tsx');
     expect(property).toContain('readShareContactIds(shareContacts)');
     expect(property).toContain('setShareTo(picked ?? [])');
+    expect(
+      read('src/app/(dashboard)/inventory/inventory-content.tsx')
+    ).toContain('sharePickedContactIds.length === 1');
     expect(property).toContain("title: 'Could not load the people picked'");
     expect(read('mobile/lib/copilot.ts')).toContain(
       "readShareContactIds(params.get('shareContactIds'))"
