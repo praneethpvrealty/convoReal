@@ -6,7 +6,12 @@ import {
 } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import { Link, router, useFocusEffect } from 'expo-router';
+import {
+  Link,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -254,6 +259,10 @@ export default function PropertiesScreen() {
     setIncludeUnavailable,
     setFilters,
   } = usePropertySearch();
+  const { search: searchParam } = useLocalSearchParams<{ search?: string }>();
+  useEffect(() => {
+    if (searchParam?.trim()) setSearch(searchParam);
+  }, [searchParam, setSearch]);
   const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Bulk tagging. Long-press a card to start; a tag applies to the whole

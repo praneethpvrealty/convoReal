@@ -459,6 +459,7 @@ Copy `.env.local.example` to `.env.local` and fill in the required values. The a
 | `TOKEN_SAFE_WEBHOOK_SECRET`                                               | Secret for the token-safe escrow webhook                                                                                                 |
 | `HF_ACCESS_TOKEN` / `HF_IMAGE_URL`                                        | Hugging Face token and endpoint for image generation                                                                                     |
 | `GEMINI_IMAGE_MODEL`                                                      | Override the Gemini image model id                                                                                                       |
+| `GEMINI_TTS_MODEL`                                                        | Override the Helper Live voice model id                                                                                                  |
 | `STABILITY_API_KEY` / `STABILITY_MODEL`                                   | Stability credentials for AI photo enhancement                                                                                           |
 | `SARVAM_API_KEY` / `SARVAM_API_BASE` / `SARVAM_SPEAKER`                   | Sarvam TTS for generated listing videos                                                                                                  |
 | `FFMPEG_PATH` / `VIDEO_FONT_PATH`                                         | ffmpeg binary and font used by the listing-video worker                                                                                  |
@@ -861,3 +862,13 @@ All cron routes require `AUTOMATION_CRON_SECRET` or `CRON_SECRET`.
 - [ ] The feature exists on both web and mobile (§2.8), or the gap is stated in my summary and recorded in `FEATURE_ROADMAP.md`.
 - [ ] If I touched `mobile/**`, I ran `cd mobile && npm run typecheck && npm run lint && npm test`.
 - [ ] If this PR is in a validation train, every member is independently green and the final deployed batch tip is verified after the last merge.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

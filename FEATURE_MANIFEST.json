@@ -7421,7 +7421,7 @@
         },
         {
           "id": "CPL-022",
-          "rule": "Helper Live listens without a button press: an utterance starts after sustained speech, ends after a pause of about 1.3 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. On web the result's summary is read aloud unless muted, and the choice is remembered; mobile does not speak. Closing Live releases the microphone.",
+          "rule": "Helper Live listens after one tap: an utterance starts after sustained speech, ends after a pause of about 1.3 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. The result's summary is read aloud unless muted, and the choice is remembered. Closing Live releases the microphone.",
           "tests": [
             {
               "file": "src/lib/copilot/live/client.test.ts",
@@ -7471,6 +7471,108 @@
             }
           ],
           "guards": ["src/lib/copilot/live/results.ts"]
+        },
+        {
+          "id": "CPL-025",
+          "rule": "Helper Live opens the microphone only when the member opens Live or taps the mic, for one utterance at a time. It never starts listening again by itself: not after a result, an error, a failed transcript or Stop. If nobody speaks within eight seconds the microphone is released and nothing is sent. Opening an earlier result, opening the typing box, moving to another screen, hiding the app or tapping the mic before speaking releases it and discards what was heard, including a transcript still on its way. The transcriber is told the recording may hold no speech and reports whether the words were spoken to the Helper; only clear, direct speech runs by itself, background talk waits in the typing box for the member, and words returned for a recording with no speech are dropped.",
+          "tests": [
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-025]"
+            },
+            {
+              "file": "src/lib/copilot/voice-quality.test.ts",
+              "case": "[CPL-025]"
+            }
+          ],
+          "guards": [
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "src/lib/copilot/voice-quality.ts",
+            "src/lib/copilot/voice-transcribe.ts"
+          ]
+        },
+        {
+          "id": "CPL-026",
+          "rule": "A Helper Live list that shows fewer records than matched carries a link to the screen that lists them, on web and mobile. Contacts receives the search words and the classification; Inventory receives the search words, type, project, city and bedrooms as a search. When a condition cannot be carried to the screen the link says so instead of promising all of them.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-026]"
+            },
+            {
+              "file": "src/lib/copilot/live/list-link.test.ts",
+              "case": "[CPL-026]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-026]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-026]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/list-link.ts",
+            "src/lib/copilot/live/agent.ts",
+            "mobile/lib/copilot.ts"
+          ]
+        },
+        {
+          "id": "CPL-027",
+          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A result can be copied, sent to the Helper chat and, on mobile, shared.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-027]"
+            },
+            {
+              "file": "src/lib/copilot/live/screen.test.ts",
+              "case": "[CPL-027]"
+            },
+            {
+              "file": "src/lib/copilot/live/records.test.ts",
+              "case": "[CPL-027]"
+            },
+            {
+              "file": "src/lib/copilot/live/results.test.ts",
+              "case": "[CPL-027]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-027]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-027]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/screen.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/records.ts",
+            "src/app/api/copilot/live/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-028",
+          "rule": "Mobile reads a Helper Live result aloud with speech made on the server, so it needs no new store build. Only the result's one or two sentence summary is spoken, in the member's reading language, unless muted on the Live bar; the choice is remembered on the device. Starting to speak, a new task, muting, leaving the app or ending Live stops it, and the audio file is deleted. If speech is unavailable the result is still shown and no error appears. The route is signed-in only, bounded in length and rate-limited.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/speech.test.ts",
+              "case": "[CPL-028]"
+            },
+            {
+              "file": "src/app/api/copilot/speak/route.test.ts",
+              "case": "[CPL-028]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/speech.ts",
+            "src/app/api/copilot/speak/route.ts",
+            "mobile/lib/copilot-speech.ts"
+          ]
         }
       ]
     },

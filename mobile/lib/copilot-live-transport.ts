@@ -1,6 +1,9 @@
 import { fetch as streamingFetch } from 'expo/fetch';
 import { streamLiveTurn } from '@shared/lib/copilot/live/client';
-import type { LiveEvent } from '@shared/lib/copilot/live/protocol';
+import type {
+  LiveEvent,
+  LiveScreenGroup,
+} from '@shared/lib/copilot/live/protocol';
 
 import { ApiError, apiBase } from './api';
 import { webPathnameFor, type CopilotTurn } from './copilot';
@@ -12,6 +15,7 @@ export async function runCopilotLiveTurn(
     pathname: string;
     history: CopilotTurn[];
     viaVoice: boolean;
+    screen?: LiveScreenGroup[];
   },
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal

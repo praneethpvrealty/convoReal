@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LIVE_RESULT_HISTORY,
   liveResultPosition,
+  liveScreenGroups,
   rememberLiveResult,
   type LiveResultEntry,
 } from './results';
@@ -28,5 +29,34 @@ describe('Helper Live result history', () => {
 
   it('[CPL-024] labels where a result sits in the history', () => {
     expect(liveResultPosition(0, 3)).toBe('1 of 3');
+  });
+
+  it('[CPL-027] describes the lists on screen by record, leaving out rows with none', () => {
+    expect(
+      liveScreenGroups({
+        title: 'x',
+        notes: [],
+        groups: [
+          {
+            heading: 'Buyers',
+            source: 'find_records contacts',
+            total: 40,
+            items: [
+              { label: 'Asha', ref: { entity: 'contacts', id: 'c1' } },
+              { label: 'No record' },
+            ],
+          },
+          { items: [{ label: 'Plain' }] },
+        ],
+      })
+    ).toEqual([
+      {
+        entity: 'contacts',
+        ids: ['c1'],
+        heading: 'Buyers',
+        source: 'find_records contacts',
+        total: 40,
+      },
+    ]);
   });
 });

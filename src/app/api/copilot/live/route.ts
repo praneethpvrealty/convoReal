@@ -20,8 +20,13 @@ import {
   COPILOT_LIVE_ENABLED,
 } from '@/lib/copilot/config';
 import { runCopilotCommand } from '@/lib/copilot/command-store';
-import { isLiveDelegated, runLiveTurn } from '@/lib/copilot/live/agent';
-import { findLiveRecords } from '@/lib/copilot/live/records';
+import {
+  isLiveDelegated,
+  runLiveTurn,
+  type LiveHelperSubject,
+} from '@/lib/copilot/live/agent';
+import { findLiveChats, findLiveRecords } from '@/lib/copilot/live/records';
+import { readLiveScreen } from '@/lib/copilot/live/screen';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
 export const maxDuration = 60;
@@ -47,7 +52,8 @@ export async function POST(req: NextRequest) {
     );
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
-    const parsed = readChatRequest(await req.json().catch(() => ({})));
+    const body = await req.json().catch(() => ({}));
+    const parsed = readChatRequest(body);
     if ('error' in parsed) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
@@ -57,13 +63,17 @@ export async function POST(req: NextRequest) {
       parsed.message,
       parsed.entities
     );
-    const helper = () =>
+    const screen = readLiveScreen(
+      (body as { screen?: unknown } | null)?.screen
+    );
+    const helper = (about?: LiveHelperSubject) =>
       answerQuestion({
         audience: 'agent',
         accountId: ctx.accountId,
         ...parsed,
+        message: about?.message ?? parsed.message,
         language: ctx.activeUiLanguage,
-        entities,
+        entities: about?.entities.length ? about.entities : entities,
         canExecuteActions:
           !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent'),
         contactSearch: (query) => findCopilotContacts(ctx, query),
@@ -105,6 +115,8 @@ export async function POST(req: NextRequest) {
               pathname: parsed.pathname,
               history: parsed.history,
               entities,
+              screen,
+              chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
               signal: req.signal,
               emit,

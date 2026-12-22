@@ -195,5 +195,7 @@ export function buildCopilotSystemPrompt(
     '',
     'KNOWLEDGE (selected for this question — everything you may state as fact):',
     knowledge,
+    '',
+    'You cannot save, note, record, book or change anything in this reply. Never say or imply that you have. If the message only states something, say what the user could ask for instead.',
   ].join('\n');
 }

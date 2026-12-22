@@ -48,9 +48,11 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
     english?: unknown;
     language?: unknown;
     clarity?: unknown;
+    source?: unknown;
   };
-  const transcript = clean(body.english);
-  const heard = clean(body.heard) || transcript;
+  const silent = body.source === 'none';
+  const transcript = silent ? '' : clean(body.english);
+  const heard = silent ? '' : clean(body.heard) || transcript;
   const language = isVoiceLanguage(body.language) ? body.language : 'other';
   const clarity: CopilotVoiceClarity = !transcript
     ? 'unclear'
@@ -58,7 +60,10 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
       ? body.clarity
       : 'unsure';
   const autoSend =
-    clarity === 'clear' && language !== 'other' && transcript.length >= 2;
+    clarity === 'clear' &&
+    body.source === 'direct' &&
+    language !== 'other' &&
+    transcript.length >= 2;
   const reviewNote = autoSend
     ? null
     : language === 'other' && transcript
@@ -67,7 +72,9 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
         ? null
         : clarity === 'unclear'
           ? 'I could only make out part of that. Check the text below and tap send, or try again.'
-          : 'I was not sure I heard every word. Check the text below and tap send.';
+          : clarity === 'clear'
+            ? 'That may not have been meant for me. Check the text below and tap send.'
+            : 'I was not sure I heard every word. Check the text below and tap send.';
   return {
     transcript,
     heard,

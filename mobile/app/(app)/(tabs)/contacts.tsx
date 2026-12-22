@@ -560,19 +560,22 @@ export default function ContactsScreen() {
   const accountId = useAuthStore((state) => state.profile?.account_id);
   const params = useLocalSearchParams<{
     search?: string | string[];
+    classification?: string | string[];
     budgetMin?: string | string[];
     budgetMax?: string | string[];
   }>();
   const searchParam = firstParam(params.search);
+  const classificationParam = firstParam(params.classification) ?? null;
   const budgetMinParam = paramNumber(params.budgetMin);
   const budgetMaxParam = paramNumber(params.budgetMax);
-  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}`;
+  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}|${classificationParam ?? ''}`;
   const [search, setSearch] = useState(searchParam ?? '');
   const [segment, setSegment] = useState<SegmentKey>('active');
   const [interests, setInterests] = useState<InterestFilter[]>([]);
   const [interestOpen, setInterestOpen] = useState(false);
   const [filters, setFilters] = useState<ContactFilters>(() => ({
     ...EMPTY_FILTERS,
+    classification: classificationParam,
     minBudget: budgetMinParam,
     maxBudget: budgetMaxParam,
   }));
@@ -580,6 +583,9 @@ export default function ContactsScreen() {
   if (seedKey !== seeded) {
     setSeeded(seedKey);
     if (searchParam?.trim()) setSearch(searchParam);
+    if (classificationParam) {
+      setFilters((prev) => ({ ...prev, classification: classificationParam }));
+    }
     if (budgetMinParam !== null || budgetMaxParam !== null) {
       setFilters((prev) => ({
         ...prev,

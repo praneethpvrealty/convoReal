@@ -17,7 +17,7 @@ beforeEach(() => {
 describe('transcribeCopilotVoice', () => {
   it('[CPL-012] sends the recording once and reads the verdict', async () => {
     generateJsonFromParts.mockResolvedValue(
-      '```json\n{"heard":"நாளை மாலை 5 மணிக்கு கால்","english":"Call tomorrow at 5 pm","language":"ta","clarity":"clear"}\n```'
+      '```json\n{"heard":"நாளை மாலை 5 மணிக்கு கால்","english":"Call tomorrow at 5 pm","language":"ta","clarity":"clear","source":"direct"}\n```'
     );
     const voice = await transcribeCopilotVoice(audio, 'audio/webm');
     expect(generateJsonFromParts).toHaveBeenCalledTimes(1);

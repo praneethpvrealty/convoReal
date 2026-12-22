@@ -69,6 +69,7 @@ describe('POST /api/copilot/transcribe', () => {
       english: 'Site visit with Ramesh tomorrow at 5 pm',
       language: 'kn',
       clarity: 'clear',
+      source: 'direct',
     });
     transcribeCopilotVoice.mockResolvedValue(voice);
 

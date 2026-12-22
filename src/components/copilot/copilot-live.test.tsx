@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -187,5 +188,190 @@ describe('CopilotLive', () => {
       await screen.findByRole('button', { name: 'End Helper Live' })
     );
     expect(stopLive).toHaveBeenCalled();
+  });
+
+  describe('microphone', () => {
+    let level = 128;
+    let opened = 0;
+    let live = 0;
+
+    beforeEach(() => {
+      level = 128;
+      opened = 0;
+      live = 0;
+      vi.stubGlobal(
+        'MediaRecorder',
+        class {
+          static isTypeSupported = () => true;
+          state = 'inactive';
+          mimeType = 'audio/webm';
+          ondataavailable: ((event: { data: Blob }) => void) | null = null;
+          onstop: (() => void) | null = null;
+          start() {
+            this.state = 'recording';
+          }
+          stop() {
+            this.state = 'inactive';
+            this.ondataavailable?.({ data: new Blob(['x'.repeat(2000)]) });
+            this.onstop?.();
+          }
+        }
+      );
+      vi.stubGlobal(
+        'AudioContext',
+        class {
+          createAnalyser = () => ({
+            fftSize: 1024,
+            getByteTimeDomainData: (samples: Uint8Array) => samples.fill(level),
+          });
+          createMediaStreamSource = () => ({ connect: () => {} });
+          close = async () => {};
+        }
+      );
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            opened += 1;
+            live += 1;
+            return { getTracks: () => [{ stop: () => (live -= 1) }] };
+          },
+        },
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, 'mediaDevices');
+    });
+
+    it('[CPL-025] does not listen again after a result until the mic is tapped', async () => {
+      respondWith([
+        { type: 'result', result: { title: 'Done', groups: [], notes: [] } },
+        { type: 'done' },
+      ]);
+      render(<CopilotLive />);
+      await screen.findByText('Listening');
+      expect(live).toBe(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+      expect(live).toBe(0);
+      typeTask('List my buyers');
+      await screen.findByText('Done', {}, { timeout: 4000 });
+      await screen.findByText('Tap the mic to speak');
+      expect(opened).toBe(1);
+      expect(live).toBe(0);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Speak a task' }));
+      await screen.findByText('Listening');
+      expect(screen.getByText('Done')).toBeTruthy();
+      expect(live).toBe(1);
+    });
+
+    it('[CPL-025] releases the microphone when nobody speaks, sending nothing', async () => {
+      const fetchMock = respondWith([]);
+      vi.useFakeTimers();
+      render(<CopilotLive />);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(screen.getByText('Listening')).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(9000));
+      expect(screen.getByText('Tap the mic to speak')).toBeTruthy();
+      expect(live).toBe(0);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('[CPL-025] discards what it was hearing when an earlier result is opened', async () => {
+      respondWith([
+        { type: 'result', result: { title: 'Kept', groups: [], notes: [] } },
+        { type: 'done' },
+      ]);
+      render(<CopilotLive />);
+      await screen.findByText('Listening');
+      fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+      typeTask('First');
+      await screen.findByText('Kept', {}, { timeout: 4000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Close result' }));
+
+      const fetchMock = respondWith([]);
+      fireEvent.click(screen.getByRole('button', { name: 'Speak a task' }));
+      await screen.findByText('Listening');
+      level = 200;
+      await screen.findByText('Hearing you');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Show earlier results' })
+      );
+      expect(screen.getByText('Kept')).toBeTruthy();
+      expect(live).toBe(0);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('[CPL-026] opens the rest of a capped list', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Buyers',
+          groups: [
+            {
+              items: [{ label: 'Asha' }],
+              total: 14,
+              seeAll: {
+                navigateTo: '/contacts?search=Meridian',
+                label: 'See all in Contacts',
+              },
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('buyers');
+    fireEvent.click(
+      await screen.findByText('See all in Contacts', {}, { timeout: 4000 })
+    );
+    expect(push).toHaveBeenLastCalledWith('/contacts?search=Meridian');
+    expect(screen.queryByText('Buyers')).toBeNull();
+  });
+
+  it('[CPL-027] sends the list on screen with a follow-up, and a result to the chat', async () => {
+    const fetchMock = respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Buyers',
+          groups: [
+            {
+              items: [{ label: 'Asha', ref: { entity: 'contacts', id: 'c1' } }],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('buyers');
+    await screen.findByText('Buyers', {}, { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+    typeTask('message the first one');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const bodies = (
+      fetchMock.mock.calls as unknown as Array<[string, { body: string }]>
+    ).map(([, init]) => JSON.parse(init.body));
+    expect(bodies[0].screen).toBeUndefined();
+    expect(bodies[1].screen).toEqual([{ entity: 'contacts', ids: ['c1'] }]);
+
+    await screen.findByText('Buyers', {}, { timeout: 4000 });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send to Helper chat' })
+    );
+    expect(handAnswer).toHaveBeenCalledWith({
+      message: 'message the first one',
+      answer: { reply: 'Buyers\n• Asha' },
+    });
   });
 });

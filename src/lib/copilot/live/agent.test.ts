@@ -49,6 +49,7 @@ function setup(replies: string[], overrides: Partial<LiveAgentInput> = {}) {
       matches: [],
       total: 0,
     })),
+    chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...overrides,
   };
@@ -111,13 +112,16 @@ describe('Helper Live agent', () => {
                 label: 'Asha',
                 subtitle: 'Buyer',
                 navigateTo: '/contacts?contactId=c1',
+                ref: { entity: 'contacts', id: 'c1' },
               },
               {
                 label: 'Charu',
                 subtitle: 'Buyer',
                 navigateTo: '/contacts?contactId=c3',
+                ref: { entity: 'contacts', id: 'c3' },
               },
             ],
+            source: 'find_records contacts text="Meridian Park"',
           },
         ],
         notes: ['Some matches are only a tag.'],
@@ -272,5 +276,155 @@ describe('Helper Live agent', () => {
       navigateTo: '/contacts?contactId=c2',
       label: 'Bala',
     });
+  });
+
+  const screen = [
+    {
+      entity: 'contacts',
+      ids: ['c1', 'c2', 'c3'],
+      heading: 'Buyers',
+      source: 'find_records contacts text="Meridian Park"',
+      total: 40,
+    },
+  ];
+  const resultOf = (events: LiveEvent[]) => {
+    const event = events.find((entry) => entry.type === 'result');
+    if (event?.type !== 'result') throw new Error('no result');
+    return event.result;
+  };
+
+  it('[CPL-026] links a capped list to its screen with the same filter', async () => {
+    const reply = (args: object) => [
+      JSON.stringify({ calls: [{ tool: 'find_records', args }] }),
+      JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+    ];
+    const records = vi.fn(async () => found(['Asha'], 14));
+    const exact = setup(
+      reply({
+        entity: 'contacts',
+        text: 'Meridian',
+        filters: { classification: 'buyer' },
+      }),
+      { records }
+    );
+    await runLiveTurn(exact.input);
+    expect(resultOf(exact.events).groups[0]).toMatchObject({
+      total: 14,
+      seeAll: {
+        navigateTo: '/contacts?classification=Buyer&search=Meridian',
+        label: 'See all in Contacts',
+      },
+    });
+
+    const loose = setup(
+      reply({ entity: 'contacts', filters: { temperature: 'hot' } }),
+      { records }
+    );
+    await runLiveTurn(loose.input);
+    expect(resultOf(loose.events).groups[0].seeAll).toEqual({
+      navigateTo: '/contacts',
+      label: 'Open Contacts (not every filter carries over)',
+    });
+  });
+
+  it('[CPL-026] offers no link when the whole list is shown', async () => {
+    const { events, input } = setup([
+      JSON.stringify({
+        calls: [{ tool: 'find_records', args: { entity: 'contacts' } }],
+      }),
+      JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+    ]);
+    await runLiveTurn(input);
+    expect(resultOf(events).groups[0].seeAll).toBeUndefined();
+  });
+
+  it('[CPL-027] narrows the list on screen to its own records', async () => {
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: {
+                entity: 'contacts',
+                within: 's1',
+                filters: { created: { from: '2026-12-21' } },
+              },
+            },
+          ],
+        }),
+        JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+      ],
+      { message: 'only the ones from this week', screen }
+    );
+    await runLiveTurn(input);
+    const calls = vi.mocked(input.records).mock.calls;
+    expect(calls[0][0]).toEqual({
+      entity: 'contacts',
+      ids: ['c1', 'c2', 'c3'],
+    });
+    expect(calls[1][0]).toMatchObject({
+      ids: ['c1', 'c2', 'c3'],
+      filters: { created: { from: '2026-12-21' } },
+    });
+    const [prompt] = model.mock.calls[0] as unknown as [string];
+    expect(prompt).toContain('LIST ON SCREEN');
+    expect(prompt).toContain('40 total');
+    expect(prompt).toContain('1. Asha');
+    expect(events.some((event) => event.type === 'navigate')).toBe(false);
+  });
+
+  it('[CPL-027] drafts messages to the people meant and sends nothing', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          message: {
+            rows: ['s1.1', 's1.2', 's1.2', 's1.99'],
+            text: 'The site visit is on Sunday.',
+          },
+        }),
+      ],
+      {
+        message: 'message the first two that the site visit is on Sunday',
+        screen,
+        chats: vi.fn(async () => new Map([['c1', 'v1']])),
+      }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.title).toBe('Message 2 people');
+    expect(result.groups[0].items.map((item) => item.navigateTo)).toEqual([
+      '/inbox?c=v1&draft=The%20site%20visit%20is%20on%20Sunday.',
+      '/contacts?contactId=c2',
+    ]);
+    expect(result.notes[0]).toContain('Nothing has been sent');
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-027] names the record when an instruction points at the list', async () => {
+    const { events, input } = setup(
+      [JSON.stringify({ helper: true, about: ['s1.2'] })],
+      {
+        message: 'Schedule a site visit with the second one tomorrow at 5 pm',
+        screen,
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message:
+        'Schedule a site visit with the second one tomorrow at 5 pm (Bala)',
+      entities: [{ kind: 'contact', id: 'c2', label: 'Bala' }],
+    });
+    expect(events.at(-2)).toMatchObject({ type: 'answer' });
+  });
+
+  it('[CPL-027] still hands over an instruction that names its own person', async () => {
+    const { input, model } = setup([], {
+      message: 'Schedule a site visit with Ramesh tomorrow at 5 pm',
+      screen,
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).toHaveBeenCalledWith(undefined);
   });
 });

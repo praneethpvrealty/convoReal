@@ -19,6 +19,18 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Helper Live no longer listens on its own.** The microphone opens when you
+  open Live or tap the mic, for one thing at a time. It used to start again
+  after every result and pick up other people talking, or turn noise into
+  tasks. It now closes after eight silent seconds, and also when you open a
+  result, type, change screen or leave the app. Speech that may not have been
+  meant for the Helper waits for you to check it.
+- **Do more with a Helper Live result.** "See all" opens the matching screen
+  when a list is cut short. With a result open, ask a follow-up such as "only
+  the ones from this week" or "message the first three", which opens each chat
+  with your draft ready to send. Copy a result, send it to the Helper chat, or
+  share it from mobile. Mobile now reads results aloud, with a mute button.
+
 - **Helper Live keeps your results.** The last five results stay available
   while the app is open: tap the history button on the Live bar to reopen one,
   and step to earlier ones. Each card shows the full task you asked, a long

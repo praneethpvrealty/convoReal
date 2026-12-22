@@ -1,4 +1,8 @@
-import { createLiveEventReader, type LiveEvent } from './protocol';
+import {
+  createLiveEventReader,
+  type LiveEvent,
+  type LiveScreenGroup,
+} from './protocol';
 
 export interface LiveTurnRequest {
   message: string;
@@ -6,6 +10,7 @@ export interface LiveTurnRequest {
   history: Array<{ role: 'user' | 'assistant'; text: string }>;
   platform: 'web' | 'mobile';
   viaVoice: boolean;
+  screen?: LiveScreenGroup[];
 }
 
 interface LiveResponse {
