@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserFacingError } from '@/lib/auth/account';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { twoStepPinFor } from '@/lib/whatsapp/embedded-signup';
 import {
   subscribeWabaToApp,
   verifyPhoneNumber,
@@ -94,6 +95,7 @@ interface LiveConfigLike {
   business_id?: string | null;
   additional_waba_ids?: string[] | null;
   token_expires_at?: string | null;
+  two_step_pin?: string | null;
 }
 
 export function isProfileActive(
@@ -150,6 +152,10 @@ export function snapshotFromLiveConfig(
     business_id: live.business_id ?? null,
     additional_waba_ids: live.additional_waba_ids ?? null,
     token_expires_at: live.token_expires_at ?? null,
+    ...(live.two_step_pin &&
+    twoStepPinFor(live.two_step_pin, live.phone_number_id) !== null
+      ? { two_step_pin: live.two_step_pin }
+      : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 import { randomInt } from 'crypto';
+import { decrypt } from '@/lib/whatsapp/encryption';
 import { META_API_BASE } from '@/lib/whatsapp/meta-api';
 
 export interface EmbeddedSignupCredentials {
@@ -19,6 +20,19 @@ export function embeddedSignupCredentials(): EmbeddedSignupCredentials | null {
 
 export function generateTwoStepPin(): string {
   return String(randomInt(0, 1_000_000)).padStart(6, '0');
+}
+
+export function twoStepPinFor(
+  encrypted: unknown,
+  phoneNumberId: string
+): string | null {
+  if (typeof encrypted !== 'string' || !encrypted) return null;
+  try {
+    const [boundTo, pin] = decrypt(encrypted).split(':');
+    return boundTo === phoneNumberId && /^\d{6}$/.test(pin ?? '') ? pin : null;
+  } catch {
+    return null;
+  }
 }
 
 export interface SignupToken {

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
-import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   isGraphId,
   registerPhoneNumber,
@@ -12,6 +12,7 @@ import {
 } from '@/lib/whatsapp/meta-api';
 import {
   isPhoneNumberClaimedElsewhere,
+  snapshotFromLiveConfig,
   upsertNumberProfile,
 } from '@/lib/whatsapp/number-profiles';
 import {
@@ -19,6 +20,7 @@ import {
   exchangeSignupCode,
   generateTwoStepPin,
   isEmbeddedSignupEnabled,
+  twoStepPinFor,
   type SignupToken,
 } from '@/lib/whatsapp/embedded-signup';
 
@@ -28,16 +30,6 @@ const MAX_EXTRA_WABAS = 20;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Unknown Meta API error';
-}
-
-function storedPin(encrypted: unknown, phoneNumberId: string): string | null {
-  if (typeof encrypted !== 'string' || !encrypted) return null;
-  try {
-    const [boundTo, pin] = decrypt(encrypted).split(':');
-    return boundTo === phoneNumberId && /^\d{6}$/.test(pin ?? '') ? pin : null;
-  } catch {
-    return null;
-  }
 }
 
 export async function POST(request: Request) {
@@ -166,9 +158,7 @@ export async function POST(request: Request) {
 
     const { data: existing, error: existingError } = await ctx.supabase
       .from('whatsapp_config')
-      .select(
-        'id, phone_number_id, display_phone_number, integration_type, two_step_pin, catalog_id, auto_sync_catalog'
-      )
+      .select('*')
       .eq('account_id', ctx.accountId)
       .maybeSingle();
     if (existingError) throw existingError;
@@ -185,10 +175,10 @@ export async function POST(request: Request) {
     if (savedNumberError) throw savedNumberError;
     const keptEncryptedPin =
       [existing?.two_step_pin, savedNumber?.two_step_pin].find(
-        (candidate) => storedPin(candidate, phoneNumberId) !== null
+        (candidate) => twoStepPinFor(candidate, phoneNumberId) !== null
       ) ?? null;
     const pin =
-      storedPin(keptEncryptedPin, phoneNumberId) ?? generateTwoStepPin();
+      twoStepPinFor(keptEncryptedPin, phoneNumberId) ?? generateTwoStepPin();
     const encryptedPin: string =
       keptEncryptedPin ?? encrypt(`${phoneNumberId}:${pin}`);
 
@@ -238,6 +228,16 @@ export async function POST(request: Request) {
           }
         : {}),
     };
+
+    const outgoing =
+      existing && !sameNumber ? snapshotFromLiveConfig(existing) : null;
+    if (outgoing) {
+      await upsertNumberProfile(ctx.supabase, {
+        accountId: ctx.accountId,
+        userId: ctx.userId,
+        snapshot: outgoing,
+      });
+    }
 
     if (existing) {
       const { data: saved, error: updateError } = await ctx.supabase

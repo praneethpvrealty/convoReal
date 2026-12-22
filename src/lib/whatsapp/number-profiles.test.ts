@@ -276,19 +276,28 @@ describe('[WAN-002] switching numbers reuses the saved registration', () => {
     });
   });
 
-  it('[WAN-008] snapshots how the outgoing number was connected, and leaves its saved PIN alone', () => {
-    const snapshot = snapshotFromLiveConfig({
+  it("[WAN-008] snapshots how the outgoing number was connected, with its own PIN and never another number's", () => {
+    const signup = {
       ...liveRentals,
       onboarded_via: 'embedded_signup',
       business_id: '777',
       additional_waba_ids: null,
       token_expires_at: null,
-    });
-    expect(snapshot).toMatchObject({
+    };
+    expect(
+      snapshotFromLiveConfig({
+        ...signup,
+        two_step_pin: 'enc:pn-rentals:482913',
+      })
+    ).toMatchObject({
       onboarded_via: 'embedded_signup',
       business_id: '777',
+      two_step_pin: 'enc:pn-rentals:482913',
     });
-    expect(snapshot).not.toHaveProperty('two_step_pin');
+    expect(
+      snapshotFromLiveConfig({ ...signup, two_step_pin: 'enc:pn-sales:482913' })
+    ).not.toHaveProperty('two_step_pin');
+    expect(snapshotFromLiveConfig(signup)).not.toHaveProperty('two_step_pin');
   });
 
   it('never returns the encrypted token in a summary', () => {

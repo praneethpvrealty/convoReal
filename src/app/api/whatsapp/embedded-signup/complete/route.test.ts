@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   profiles: [] as Record<string, unknown>[],
   steps: [] as string[],
   failOutcomeWrite: false,
+  failProfileSave: false,
   authCalls: 0,
 }));
 
@@ -72,12 +73,15 @@ vi.mock('@/lib/auth/account', () => ({
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({}) }));
 
-vi.mock('@/lib/whatsapp/number-profiles', () => ({
+vi.mock('@/lib/whatsapp/number-profiles', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/number-profiles')>()),
   isPhoneNumberClaimedElsewhere: async () => state.claimed,
   upsertNumberProfile: async (
     _db: unknown,
     args: { snapshot: Record<string, unknown> }
   ) => {
+    if (state.failProfileSave) throw new Error('profile save failed');
+    state.steps.push('profile');
     state.profiles.push(args.snapshot);
   },
 }));
@@ -129,6 +133,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       profiles: [],
       steps: [],
       failOutcomeWrite: false,
+      failProfileSave: false,
       authCalls: 0,
     });
     calls = [];
@@ -241,7 +246,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       status: 'disconnected',
       registered_at: null,
     });
-    expect(state.steps).toEqual(['save', 'register', 'save']);
+    expect(state.steps).toEqual(['save', 'register', 'save', 'profile']);
     const row = savedRow();
     expect(row).toMatchObject({
       account_id: 'acct-1',
@@ -345,6 +350,43 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       two_step_pin: stored,
     });
     expect(state.profiles[0]).toMatchObject({ two_step_pin: stored });
+  });
+
+  it('saves the outgoing number with its PIN before another number replaces it', async () => {
+    const outgoingPin = encrypt('5550001111:771204');
+    state.existing = {
+      id: 'cfg-1',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+      integration_type: 'official_api',
+      access_token: encrypt('old-token'),
+      onboarded_via: 'embedded_signup',
+      two_step_pin: outgoingPin,
+    };
+    await post(BODY);
+    expect(state.steps.slice(0, 2)).toEqual(['profile', 'save']);
+    expect(state.profiles[0]).toMatchObject({
+      phone_number_id: '5550001111',
+      onboarded_via: 'embedded_signup',
+      two_step_pin: outgoingPin,
+    });
+    expect(state.profiles[1]).toMatchObject({ phone_number_id: PHONE });
+  });
+
+  it('replaces nothing when the outgoing number cannot be saved first', async () => {
+    state.existing = {
+      id: 'cfg-1',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+      integration_type: 'official_api',
+      access_token: encrypt('old-token'),
+      two_step_pin: encrypt('5550001111:771204'),
+    };
+    state.failProfileSave = true;
+    const res = await post(BODY);
+    expect(res.status).toBe(500);
+    expect(state.updated).toEqual([]);
+    expect(calls).not.toContain('register');
   });
 
   it('keeps a newly generated PIN on the saved number as well', async () => {
