@@ -52,7 +52,8 @@ const cooldowns = new Map<string, { until: number; message: string }>();
 const retiredModels = new Set<string>();
 const lastUsedWrites = new Map<string, number>();
 let managedCache: { fetchedAt: number; keys: GeminiKey[] } | null = null;
-let rotationTurn = Math.floor(Math.random() * 1024);
+const rotationTurns = new Map<string, number>();
+let rotationSeed = Math.floor(Math.random() * 1024);
 
 export const NO_KEY_MESSAGE =
   'GEMINI_API_KEY is not configured. Please add it to your .env.local file.';
@@ -241,9 +242,16 @@ export function readyKeys(keys: GeminiKey[], now = Date.now()): GeminiKey[] {
   return keys.filter((entry) => restingUntil(entry) <= now);
 }
 
+function nextTurn(group: GeminiKey[]): number {
+  const id = group.map((entry) => entry.id ?? entry.label).join('|');
+  const turn = rotationTurns.get(id) ?? rotationSeed;
+  rotationTurns.set(id, turn + 1);
+  return turn;
+}
+
 export function rotateSharedPriority(
   keys: GeminiKey[],
-  turn: number
+  turnFor: (group: GeminiKey[]) => number = nextTurn
 ): GeminiKey[] {
   const groups: GeminiKey[][] = [];
   for (const entry of keys) {
@@ -259,7 +267,8 @@ export function rotateSharedPriority(
     }
   }
   return groups.flatMap((group) => {
-    const start = turn % group.length;
+    if (group.length < 2) return group;
+    const start = turnFor(group) % group.length;
     return [...group.slice(start), ...group.slice(0, start)];
   });
 }
@@ -357,7 +366,8 @@ export function resetGeminiKeyState(): void {
   retiredModels.clear();
   lastUsedWrites.clear();
   managedCache = null;
-  rotationTurn = 0;
+  rotationTurns.clear();
+  rotationSeed = 0;
 }
 
 export async function withGeminiKeys<T>(
@@ -366,7 +376,7 @@ export async function withGeminiKeys<T>(
 ): Promise<T> {
   const pool = await resolveGeminiKeys(opts);
   if (!pool.length) throw new Error(NO_KEY_MESSAGE);
-  const keys = rotateSharedPriority(readyKeys(pool), rotationTurn++);
+  const keys = rotateSharedPriority(readyKeys(pool));
   if (!keys.length) {
     const reason = soonestRestingMessage(pool);
     void import('./key-alerts')

@@ -6535,7 +6535,7 @@
         },
         {
           "id": "AIK-009",
-          "rule": "Enabled managed keys that share a priority take turns: each call starts from the next of them in order (each instance starts its turn counter at a random point, so cold starts do not all favour the first key), and when the key whose turn it is fails the call moves to the others in the group, then to higher priority numbers, then to the environment spares. A key with a higher priority number is a backup and is never rotated in while a lower one is ready, and environment spares keep their fixed order behind every managed key.",
+          "rule": "Enabled managed keys that share a priority take turns: each call starts from the next of them in order (each group of keys keeps its own turn counter, advanced only by calls that group serves, so general, import and single-key override calls never skew each other's turns, and each instance starts at a random point so cold starts do not all favour the first key), and when the key whose turn it is fails the call moves to the others in the group, then to higher priority numbers, then to the environment spares. A key with a higher priority number is a backup and is never rotated in while a lower one is ready, and environment spares keep their fixed order behind every managed key.",
           "tests": [
             {
               "file": "src/lib/ai/gemini-keys.test.ts",
