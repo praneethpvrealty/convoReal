@@ -2201,23 +2201,23 @@ export function ShowcaseView({
     identity: { name: string; phone: string } | null
   ) => {
     if (shareGateSubmitting) return;
-    if (identity) {
-      setShareGateSubmitting(true);
-      try {
-        await submitVisitorInquiry(property, {
-          ...identity,
-          intent: 'share_capture',
-        });
-      } catch (err) {
-        console.error(err);
-        toast.error('Could not save your number. Please try again.');
-        return;
-      } finally {
-        setShareGateSubmitting(false);
-      }
+    if (!identity) {
+      setShareGateFor(null);
+      await shareListing(property);
+      return;
     }
-    setShareGateFor(null);
-    await shareListing(property);
+    setShareGateSubmitting(true);
+    try {
+      await submitVisitorInquiry(property, {
+        ...identity,
+        intent: 'share_capture',
+      });
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not save your number. Please try again.');
+    } finally {
+      setShareGateSubmitting(false);
+    }
   };
 
   const shareListing = async (property: Property) => {

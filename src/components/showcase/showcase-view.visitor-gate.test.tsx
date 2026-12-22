@@ -269,9 +269,7 @@ describe('[PRP-095] share gate on the public showcase', () => {
         .getByRole('link', { name: /sign up to share listings/i })
         .getAttribute('href')
     ).toMatch(/\/signup$/);
-    fireEvent.click(
-      dialog.getByRole('button', { name: /share with family or a friend/i })
-    );
+    fireEvent.click(dialog.getByRole('button', { name: /save and continue/i }));
     expect(inquiries()).toHaveLength(0);
     expect(shareMock).not.toHaveBeenCalled();
 
@@ -281,16 +279,21 @@ describe('[PRP-095] share gate on the public showcase', () => {
     fireEvent.change(dialog.getByLabelText('WhatsApp number'), {
       target: { value: '9845012345' },
     });
-    fireEvent.click(
-      dialog.getByRole('button', { name: /share with family or a friend/i })
-    );
-    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(1));
-    expect(inquiries()).toHaveLength(1);
+    fireEvent.click(dialog.getByRole('button', { name: /save and continue/i }));
+    await waitFor(() => expect(inquiries()).toHaveLength(1));
     expect(inquiries()[0]).toMatchObject({
       name: 'Asha Rao',
       propertyId: first.id,
     });
     expect(inquiries()[0].message).toMatch(/shared this listing/i);
+    expect(shareMock).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      await dialog.findByRole('button', {
+        name: /share with family or a friend/i,
+      })
+    );
+    await waitFor(() => expect(shareMock).toHaveBeenCalledTimes(1));
     expect(shareGate()).toBeNull();
   });
 

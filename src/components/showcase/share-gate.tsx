@@ -119,7 +119,7 @@ export function ShareGate({
             </h5>
             <p className="text-[11px] leading-relaxed text-slate-400">
               {identified
-                ? 'Send this listing to your family or a friend.'
+                ? 'You are all set. Send this listing to your family or a friend.'
                 : 'Add your name and WhatsApp number to send this listing to your family or a friend.'}
             </p>
             {!identified && (
@@ -157,7 +157,9 @@ export function ShareGate({
               ) : (
                 <Share2 className="size-3.5" />
               )}
-              Share with family or a friend
+              {identified
+                ? 'Share with family or a friend'
+                : 'Save and continue'}
             </Button>
           </form>
         </div>
