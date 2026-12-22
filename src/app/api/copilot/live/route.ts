@@ -26,7 +26,7 @@ import {
   type LiveHelperSubject,
 } from '@/lib/copilot/live/agent';
 import { findLiveChats, findLiveRecords } from '@/lib/copilot/live/records';
-import { readLiveScreen } from '@/lib/copilot/live/screen';
+import { mergeEntities, readLiveScreen } from '@/lib/copilot/live/screen';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
 export const maxDuration = 60;
@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
         ...parsed,
         message: about?.message ?? parsed.message,
         language: ctx.activeUiLanguage,
-        entities: about?.entities.length ? about.entities : entities,
+        entities: about ? mergeEntities(entities, about.entities) : entities,
         canExecuteActions:
           !ctx.isReadOnly && hasMinOrgRole(ctx.orgRole, 'org_agent'),
         contactSearch: (query) => findCopilotContacts(ctx, query),

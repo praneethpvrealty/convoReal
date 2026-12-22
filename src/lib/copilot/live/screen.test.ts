@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pointsAtScreen, readLiveScreen } from './screen';
+import { mergeEntities, pointsAtScreen, readLiveScreen } from './screen';
 
 const id = (n: number) =>
   `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`;
@@ -28,5 +28,16 @@ describe('Helper Live screen context', () => {
     expect(pointsAtScreen('Site visit with Ramesh tomorrow at 5 pm')).toBe(
       false
     );
+  });
+
+  it('[CPL-027] keeps the listing a message names beside the people picked', () => {
+    const listing = { kind: 'property' as const, id: 'p1', label: 'PV-123' };
+    const asha = { kind: 'contact' as const, id: 'c1', label: 'Asha' };
+    const bala = { kind: 'contact' as const, id: 'c2', label: 'Bala' };
+    expect(mergeEntities([listing, asha], [asha, bala])).toEqual([
+      listing,
+      asha,
+      bala,
+    ]);
   });
 });

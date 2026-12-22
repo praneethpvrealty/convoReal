@@ -74,20 +74,20 @@ describe('Helper voice transcript quality', () => {
     );
   });
 
-  it('[CPL-025] never runs speech that was not said to the Helper', () => {
+  it('[CPL-025] marks speech that was not said to the Helper, for Live to hold', () => {
     const said = {
       heard: 'Add lead name Prajwal Kumar',
       english: 'Add lead name Prajwal Kumar',
       language: 'en',
       clarity: 'clear',
     };
-    expect(readVoiceTranscript({ ...said, source: 'direct' }).autoSend).toBe(
+    expect(readVoiceTranscript({ ...said, source: 'direct' }).direct).toBe(
       true
     );
     for (const source of ['background', undefined, 'maybe']) {
       const voice = readVoiceTranscript({ ...said, source });
-      expect(voice.autoSend).toBe(false);
-      expect(voice.reviewNote).toContain('not have been meant for me');
+      expect(voice.direct).toBe(false);
+      expect(voice.autoSend).toBe(true);
     }
   });
 

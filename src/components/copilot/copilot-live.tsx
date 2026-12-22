@@ -320,7 +320,7 @@ export function CopilotLive() {
       } else if (!voice?.transcript) {
         setCaption(NOT_HEARD);
         setPhase('idle');
-      } else if (voice.autoSend === true) {
+      } else if (voice.autoSend === true && voice.direct === true) {
         runTurnRef.current(voice.transcript, true);
       } else {
         setDraft(voice.transcript);

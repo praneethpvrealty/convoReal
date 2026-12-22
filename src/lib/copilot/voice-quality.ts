@@ -19,6 +19,9 @@ export interface CopilotVoiceTranscript {
   languageName: string | null;
   clarity: CopilotVoiceClarity;
   autoSend: boolean;
+  /** Said to the Helper, not picked up from around the member. Only Live,
+   *  which decides by itself when speech ended, needs it to run a task. */
+  direct: boolean;
   reviewNote: string | null;
 }
 
@@ -60,10 +63,7 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
       ? body.clarity
       : 'unsure';
   const autoSend =
-    clarity === 'clear' &&
-    body.source === 'direct' &&
-    language !== 'other' &&
-    transcript.length >= 2;
+    clarity === 'clear' && language !== 'other' && transcript.length >= 2;
   const reviewNote = autoSend
     ? null
     : language === 'other' && transcript
@@ -72,9 +72,7 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
         ? null
         : clarity === 'unclear'
           ? 'I could only make out part of that. Check the text below and tap send, or try again.'
-          : clarity === 'clear'
-            ? 'That may not have been meant for me. Check the text below and tap send.'
-            : 'I was not sure I heard every word. Check the text below and tap send.';
+          : 'I was not sure I heard every word. Check the text below and tap send.';
   return {
     transcript,
     heard,
@@ -82,6 +80,7 @@ export function readVoiceTranscript(raw: unknown): CopilotVoiceTranscript {
     languageName: language === 'other' ? null : VOICE_LANGUAGE_NAMES[language],
     clarity,
     autoSend,
+    direct: Boolean(transcript) && body.source === 'direct',
     reviewNote,
   };
 }

@@ -1,4 +1,5 @@
 import { liveEntity } from './catalog';
+import type { EntityReference } from '../entities';
 import type { LiveScreenGroup } from './protocol';
 import { LIVE_ID_LIMIT } from './records';
 
@@ -48,4 +49,18 @@ const POINTS_AT_SCREEN =
 /** "Schedule a visit with the first one" names nobody without the list. */
 export function pointsAtScreen(message: string): boolean {
   return POINTS_AT_SCREEN.test(message);
+}
+
+/** Rows picked on screen join what the message itself named, never replace it. */
+export function mergeEntities(
+  named: EntityReference[],
+  picked: EntityReference[]
+): EntityReference[] {
+  return [
+    ...named,
+    ...picked.filter(
+      (row) =>
+        !named.some((entry) => entry.kind === row.kind && entry.id === row.id)
+    ),
+  ];
 }

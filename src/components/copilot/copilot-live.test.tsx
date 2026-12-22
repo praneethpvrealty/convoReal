@@ -279,6 +279,40 @@ describe('CopilotLive', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [true, 2],
+      [false, 1],
+    ])(
+      '[CPL-025] runs clear speech only when it was said to the Helper (%s)',
+      async (direct, calls) => {
+        const fetchMock = vi.fn(async (url: string) =>
+          url.includes('transcribe')
+            ? Response.json({
+                data: { transcript: 'List my buyers', autoSend: true, direct },
+              })
+            : new Response('{"type":"done"}\n')
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        render(<CopilotLive />);
+        await screen.findByText('Listening');
+        level = 200;
+        await screen.findByText('Hearing you');
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Finish speaking' })
+        );
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(calls));
+        if (!direct) {
+          await waitFor(() =>
+            expect(
+              (screen.getByLabelText('Task for the Helper') as HTMLInputElement)
+                .value
+            ).toBe('List my buyers')
+          );
+          expect(fetchMock).toHaveBeenCalledTimes(1);
+        }
+      }
+    );
+
     it('[CPL-025] discards what it was hearing when an earlier result is opened', async () => {
       respondWith([
         { type: 'result', result: { title: 'Kept', groups: [], notes: [] } },

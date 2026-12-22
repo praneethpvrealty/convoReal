@@ -120,7 +120,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   reader) and `voice-activity.ts` (pause detection, listening window).
 - **One tap, one utterance (CPL-025).** Nothing reopens the microphone except
   the member. Every stop bumps a capture counter, so a recording or transcript
-  that finishes late is ignored.
+  that finishes late is ignored. Live runs a transcript only when it is both
+  `autoSend` and `direct`; the Helper chat mic, held on purpose, needs only
+  `autoSend` (CPL-012).
 - **Follow-ups (CPL-027).** While a card is open the client sends `screen`
   (record kinds and ids). `screen.ts` validates it, the agent re-reads the rows
   as handles `s1`, `s2`, and the model narrows them (`within`), drafts messages

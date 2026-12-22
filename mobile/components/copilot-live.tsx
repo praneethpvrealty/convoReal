@@ -341,7 +341,7 @@ export function CopilotLive({
       if (!voice.transcript) {
         setCaption(NOT_HEARD);
         enter('idle');
-      } else if (voice.autoSend === true) {
+      } else if (voice.autoSend === true && voice.direct === true) {
         runTurn(voice.transcript, true);
       } else {
         setDraft(voice.transcript);
