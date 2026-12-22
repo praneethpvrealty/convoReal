@@ -9,6 +9,11 @@ import {
   parsePropertyDocuments,
 } from '@/lib/inventory/documents';
 import { createShowcaseTracker } from '@/lib/pulse/tracker';
+import {
+  startShowcasePixel,
+  stopShowcasePixel,
+  trackShowcasePixel,
+} from '@/lib/marketing/meta-pixel';
 import { getShowcaseSessionKey } from '@/lib/pulse/session-key';
 import { INTERNAL_VIEW_STORAGE } from '@/lib/pulse/internal-view';
 import {
@@ -157,18 +162,7 @@ const MAX_DWELL_MS = 30 * 60 * 1000;
 // nudge them to rate it.
 const RATING_NUDGE_DELAY_MS = 7000;
 
-const trackPixelEvent = (
-  eventName: string,
-  params?: Record<string, unknown>
-) => {
-  if (typeof window !== 'undefined') {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fbq = (window as any).fbq;
-    if (typeof fbq === 'function') {
-      fbq('track', eventName, params);
-    }
-  }
-};
+const trackPixelEvent = trackShowcasePixel;
 
 interface ShowcaseViewProps {
   properties: Property[];
@@ -936,33 +930,11 @@ export function ShowcaseView({
     sellerPageSlug,
   ]);
 
-  // Dynamically inject Meta Pixel script if configured for this showcase/account
   useEffect(() => {
-    if (settings?.meta_pixel_id) {
-      if (!document.getElementById('meta-pixel-script')) {
-        const script = document.createElement('script');
-        script.id = 'meta-pixel-script';
-        script.innerHTML = `
-          !function(f,b,e,v,n,t,s)
-          {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-          n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-          if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-          n.queue=[];t=b.createElement(e);t.async=!0;
-          t.src=v;s=b.getElementsByTagName(e)[0];
-          s.parentNode.insertBefore(t,s)}(window, document,'script',
-          'https://connect.facebook.net/en_US/fbevents.js');
-        `;
-        document.head.appendChild(script);
-      }
-
-      // Initialize and fire PageView for the current ID
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const fbq = (window as any).fbq;
-      if (typeof fbq === 'function') {
-        fbq('init', settings.meta_pixel_id);
-        fbq('track', 'PageView');
-      }
-    }
+    const pixelId = settings?.meta_pixel_id;
+    if (!pixelId) return;
+    startShowcasePixel(pixelId);
+    return () => stopShowcasePixel(pixelId);
   }, [settings?.meta_pixel_id]);
 
   const saveVisitorInfo = (name: string, phone: string, email?: string) => {

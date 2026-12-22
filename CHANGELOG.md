@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **The sign-up pixel and a showcase's pixel no longer overlap.** Opening a
+  showcase in a tab that had been on the sign-up page sent the showcase's
+  page view, enquiries and visitor registrations to ConvoReal's sign-up pixel
+  as well. Every showcase event now goes only to that showcase's own Meta
+  Pixel, a showcase without a pixel sends nothing, and the sign-up pixel
+  stays off in a tab where a showcase's pixel is already running.
 - **Gate leads have their own place in Pulse.** Leads captured by the showcase
   popup or its Share dialog now show under a Gate leads tile and filter in
   Pulse → Enquiries & requests, on web and mobile, apart from enquiries a
