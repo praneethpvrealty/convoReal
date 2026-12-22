@@ -1128,24 +1128,27 @@ async function loadPicked(input: LiveAgentInput): Promise<Handle | null> {
   };
 }
 
-async function loadOpen(
+async function loadMeant(
   input: LiveAgentInput,
-  listed: Handle[]
+  listed: Handle[],
+  selected: LivePicked | null
 ): Promise<Handle | null> {
-  const open = input.open;
-  if (!open || !REFERENCE_KIND[open.entity]) return null;
-  if (listed.some((handle) => handle.rows.some((row) => row.id === open.id))) {
+  const meant = selected ?? input.open;
+  if (!meant || !REFERENCE_KIND[meant.entity]) return null;
+  if (listed.some((handle) => handle.rows.some((row) => row.id === meant.id))) {
     return null;
   }
-  const found = await input.records({ entity: open.entity, ids: [open.id] });
+  const found = await input.records({ entity: meant.entity, ids: [meant.id] });
   if ('error' in found || !found.records.length) return null;
   return {
     id: 'o1',
-    label: "open on the member's screen right now",
-    heading: 'Open on screen',
+    label: selected
+      ? 'selected by the member for this task'
+      : "open on the member's screen right now",
+    heading: selected ? 'Selected' : 'Open on screen',
     rows: found.records.slice(0, 1),
     total: 1,
-    entity: open.entity,
+    entity: meant.entity,
   };
 }
 
@@ -1198,7 +1201,11 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     )
     .join('\n');
   const listed: Handle[] = chosen ? [chosen] : await loadScreen(input);
-  const opened = await loadOpen(input, listed);
+  const listing = share
+    ? input.entities.find((entity) => entity.kind === 'property')
+    : undefined;
+  const selected = listing ? { entity: 'properties', id: listing.id } : null;
+  const opened = await loadMeant(input, listed, selected);
   const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
   let taskSent = false;
@@ -1223,7 +1230,9 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
           ? `\nLIST ON SCREEN\n${listed.map(describeHandle).join('\n')}`
           : '',
       opened
-        ? `\nOPEN ON THE MEMBER'S SCREEN\n${describeHandle(opened)}\n"This", "it", "this listing", "this property" or "this contact" mean o1.1, and so does its name when the member says it. Use o1.1 directly. Do not search for it and do not ask which one.`
+        ? selected
+          ? `\nSELECTED BY THE MEMBER\n${describeHandle(opened)}\nThe listing in the task is o1.1. Use o1.1 directly. Do not search for it and do not ask which one.`
+          : `\nOPEN ON THE MEMBER'S SCREEN\n${describeHandle(opened)}\n"This", "it", "this listing", "this property" or "this contact" mean o1.1, and so does its name when the member says it. Use o1.1 directly. Do not search for it and do not ask which one.`
         : '',
       handles.length > screenCount
         ? `\nTOOL RESULTS SO FAR\n${handles.slice(screenCount).map(describeHandle).join('\n')}`

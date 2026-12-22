@@ -1134,6 +1134,43 @@ describe('Helper Live uses the Share screen the app already has', () => {
     );
   });
 
+  it('[CPL-034] a listing the member selected is given to the model by id, never searched for by name', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Share PROP-3011 with Chetan Kumar',
+        entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('SELECTED BY THE MEMBER'),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
   it('[CPL-034] falls back to the app’s own share card when the model cannot answer', async () => {
     const { events, input } = setup([], {
       message: 'Share PROP-3011 with Chetan Kumar',

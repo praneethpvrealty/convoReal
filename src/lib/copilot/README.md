@@ -149,7 +149,10 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   reads the listing or contact from the route (`/property/<id>` in the app,
   `?propertyId=` on web) and both clients send it as `open`. The route checks
   it like `picked`, the agent re-reads it as handle `o1`, and "this" means
-  `o1.1`.
+  `o1.1`. On web a listing or contact opened from a list does not change
+  the address, so those views call `showLiveOpenRecord` (`open-record.ts`)
+  while they are open. A listing the member selected or named by code is
+  handed to the model the same way.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

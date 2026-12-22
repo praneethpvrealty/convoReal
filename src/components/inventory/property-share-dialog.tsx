@@ -880,19 +880,20 @@ export function PropertyShareDialog({
 
       // If a contact was pre-selected but not in the active list (e.g., pending_review),
       // fetch it separately and add it to the list
-      if (
-        preSelectedContactId &&
-        !contactsList.some((c) => c.id === preSelectedContactId)
-      ) {
-        const { data: preSelectedContact } = await supabase
+      const preSelectedIds = preSelectedKey ? preSelectedKey.split(',') : [];
+      const missingIds = preSelectedIds.filter(
+        (id) => !contactsList.some((c) => c.id === id)
+      );
+      if (missingIds.length) {
+        const { data: preSelectedContacts } = await supabase
           .from('contacts')
           .select('*, contact_notes(note_text)')
-          .eq('id', preSelectedContactId)
-          .maybeSingle();
-
-        if (preSelectedContact) {
-          contactsList = [preSelectedContact, ...contactsList];
-        }
+          .eq('account_id', accountId)
+          .in('id', missingIds);
+        contactsList = [
+          ...((preSelectedContacts || []) as unknown as Contact[]),
+          ...contactsList,
+        ];
       }
 
       setContacts(contactsList);
@@ -939,22 +940,12 @@ export function PropertyShareDialog({
                 accountId,
                 refreshed as unknown as Contact[]
               );
-              // Re-add pre-selected contact if it was filtered out
-              if (
-                preSelectedContactId &&
-                !hydrated.some((c) => c.id === preSelectedContactId)
-              ) {
-                const preSelected = contactsList.find(
-                  (c) => c.id === preSelectedContactId
-                );
-                if (preSelected) {
-                  setContacts([preSelected, ...hydrated]);
-                } else {
-                  setContacts(hydrated);
-                }
-              } else {
-                setContacts(hydrated);
-              }
+              const dropped = contactsList.filter(
+                (c) =>
+                  preSelectedIds.includes(c.id) &&
+                  !hydrated.some((kept) => kept.id === c.id)
+              );
+              setContacts([...dropped, ...hydrated]);
             }
           }
         }
@@ -965,7 +956,7 @@ export function PropertyShareDialog({
     } finally {
       setLoadingContacts(false);
     }
-  }, [supabase, accountId, preSelectedContactId]);
+  }, [supabase, accountId, preSelectedKey]);
 
   // Fetch approved Meta WhatsApp message templates
   const fetchTemplates = useCallback(async () => {

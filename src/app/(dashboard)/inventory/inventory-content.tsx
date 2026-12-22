@@ -17,6 +17,7 @@ import {
   parseInventoryOverview,
 } from '@/lib/inventory/overview';
 import { INVENTORY_SYNC_HEADER } from '@/lib/inventory/card-columns';
+import { showLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import { readShareContactIds } from '@/lib/inventory/share-prefill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -790,6 +791,12 @@ export default function InventoryPage() {
     }
     open(full);
   }
+
+  const viewedPropertyId = formOpen ? selectedProperty?.id : undefined;
+  useEffect(() => {
+    if (!viewedPropertyId) return;
+    return showLiveOpenRecord({ entity: 'properties', id: viewedPropertyId });
+  }, [viewedPropertyId]);
 
   async function handleViewClick(
     property: Property,

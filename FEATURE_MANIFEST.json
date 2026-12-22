@@ -7498,7 +7498,7 @@
         },
         {
           "id": "CPL-021",
-          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update, complete or share, and any question about how to do something, is handed to the existing Helper with its answer already computed. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
+          "rule": "Helper Live never changes a record itself. An instruction to schedule, create, update or complete, and any question about how to do something, is handed to the existing Helper with its answer already computed. Sharing a listing opens the app's Share screen instead (CPL-034), and goes to the Helper's share card only when the model cannot answer. When that answer is a confirm card, a guide, a tour, a metered command or a mobile coverage notice, Live closes and the Helper opens showing exactly what the chat would have shown, so every write still needs the member's tap and the monthly command meter applies unchanged. A reply the model gives that cannot be read is handed over the same way.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -7810,7 +7810,7 @@
         },
         {
           "id": "CPL-034",
-          "rule": "Helper Live uses the Share screen the app already has. Asked to share or send a listing, or its details, to someone, it finds the listing and the people and opens that Share screen with them already picked, on web and mobile; with no person named it opens Share for the listing alone, or on the listing audience when asked for everyone who enquired. Live never writes the listing into a chat message of its own, and nothing is sent until the member presses Send on the Share screen. The link takes only one listing and up to 20 contact ids, and both Share screens read them again under the member's access.",
+          "rule": "Helper Live uses the Share screen the app already has. Asked to share or send a listing, or its details, to someone, it finds the listing and the people and opens that Share screen with them already picked, on web and mobile; with no person named it opens Share for the listing alone, or on the listing audience when asked for everyone who enquired. Live never writes the listing into a chat message of its own, and nothing is sent until the member presses Send on the Share screen. A listing the member selected or named by its code is used by its id, not searched for by name. The link takes only one listing and up to 20 contact ids, and both Share screens read every one of them again under the member's access; if they cannot be read on mobile the member is told before Share opens with nobody picked.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -7868,7 +7868,7 @@
         },
         {
           "id": "CPL-036",
-          "rule": "Helper Live knows the listing or contact whose own screen the member is on. Both apps send its kind and id, the server reads it again under the member's access, and \"this\", \"it\" or its name then mean that record: \"send this to Chetan\" shares the open listing without a search or a question. A record the member cannot read is ignored.",
+          "rule": "Helper Live knows the listing or contact whose own screen the member is on. Both apps send its kind and id, however the record was opened (on web the listing and contact views report it, since opening one from a list does not change the address), the server reads it again under the member's access, and \"this\", \"it\" or its name then mean that record: \"send this to Chetan\" shares the open listing without a search or a question. A record the member cannot read is ignored.",
           "tests": [
             {
               "file": "src/lib/copilot/live/client.test.ts",
@@ -7885,6 +7885,7 @@
           ],
           "guards": [
             "src/lib/copilot/live/client.ts",
+            "src/lib/copilot/live/open-record.ts",
             "src/lib/copilot/live/agent.ts",
             "src/app/api/copilot/live/route.ts",
             "src/components/copilot/copilot-live.tsx",

@@ -36,15 +36,30 @@ const contacts = [
   },
 ];
 
-function chain(result: unknown): unknown {
+const PENDING = '44444444-4444-4444-8444-444444444444';
+const pending = {
+  id: PENDING,
+  name: 'Divya Menon',
+  phone: '919800000004',
+  classification: 'Buyer',
+  status: 'pending_review',
+  contact_notes: [],
+};
+
+function chain(resolve: (asked: string[] | null) => unknown): unknown {
+  let asked: string[] | null = null;
   const target = function () {};
   const proxy: unknown = new Proxy(target, {
     get(_t, prop) {
       if (prop === 'then') {
-        return (
-          resolve: (v: unknown) => unknown,
-          reject: (e: unknown) => unknown
-        ) => Promise.resolve(result).then(resolve, reject);
+        return (done: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
+          Promise.resolve(resolve(asked)).then(done, fail);
+      }
+      if (prop === 'in') {
+        return (column: string, ids: string[]) => {
+          if (column === 'id') asked = ids;
+          return proxy;
+        };
       }
       return () => proxy;
     },
@@ -57,8 +72,16 @@ function chain(result: unknown): unknown {
 
 const client = {
   from: (table: string) =>
-    chain({ data: table === 'contacts' ? contacts : [], error: null }),
-  rpc: () => chain({ data: [], error: null }),
+    chain((asked) => ({
+      data:
+        table !== 'contacts'
+          ? []
+          : asked
+            ? [pending].filter((row) => asked.includes(row.id))
+            : contacts,
+      error: null,
+    })),
+  rpc: () => chain(() => ({ data: [], error: null })),
 };
 
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => client }));
@@ -125,6 +148,16 @@ describe('PropertyShareDialog opened with people already picked', () => {
       await screen.findByText(/\(1\)/, {}, { timeout: 4000 })
     ).toBeTruthy();
     expect(screen.queryByText(/\(3\)/)).toBeNull();
+  });
+
+  it('[CPL-034] loads a picked person who is not in the active list, so the count matches who is shown', async () => {
+    renderDialog([AGENT, PENDING]);
+    expect(
+      await screen.findByText(/\(2\)/, {}, { timeout: 4000 })
+    ).toBeTruthy();
+    expect(
+      await screen.findByText('Divya Menon', {}, { timeout: 4000 })
+    ).toBeTruthy();
   });
 
   it('[CPL-034] ticks every person named, across buyers and agents', async () => {

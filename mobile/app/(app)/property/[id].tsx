@@ -20,7 +20,11 @@ import { BlurView } from 'expo-blur';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  AppDialog,
+  showAppDialog,
+  useAppDialog,
+} from '@/components/app-dialog';
 import { ContextMenu } from '@/components/context-menu';
 import { FlyerSheet } from '@/components/flyer-sheet';
 import { GalleryViewer } from '@/components/gallery-viewer';
@@ -129,13 +133,13 @@ async function fetchProperty(id: string): Promise<Property | null> {
   return data as Property | null;
 }
 
-async function fetchShareContacts(ids: string[]): Promise<Contact[]> {
+async function fetchShareContacts(ids: string[]): Promise<Contact[] | null> {
   if (!ids.length) return [];
   const { data, error } = await supabase
     .from('contacts')
     .select('*')
     .in('id', ids);
-  if (error) return [];
+  if (error) return null;
   const found = (data ?? []) as unknown as Contact[];
   return ids.flatMap((contactId) =>
     found.filter((contact) => contact.id === contactId)
@@ -204,7 +208,15 @@ export default function PropertyDetailScreen() {
     void fetchShareContacts(
       shareContactKey ? shareContactKey.split(',') : []
     ).then((picked) => {
-      if (openedShareRequestRef.current === requestKey) setShareTo(picked);
+      if (openedShareRequestRef.current !== requestKey) return;
+      if (!picked) {
+        showAppDialog({
+          title: 'Could not load the people picked',
+          message:
+            'Nothing was sent. Choose who gets this listing on the Share screen.',
+        });
+      }
+      setShareTo(picked ?? []);
     });
   }, [canEdit, property, shareRequest, shareContactKey]);
 

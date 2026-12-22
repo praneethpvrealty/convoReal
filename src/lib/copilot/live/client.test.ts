@@ -5,6 +5,7 @@ import {
   LIVE_FAILED_MESSAGE,
   streamLiveTurn,
 } from './client';
+import { showLiveOpenRecord, shownLiveOpenRecord } from './open-record';
 import { encodeLiveEvent, type LiveEvent } from './protocol';
 import { audioLevel, createVoiceActivity } from './voice-activity';
 
@@ -105,6 +106,19 @@ describe('Helper Live client', () => {
 });
 
 describe('the record open on screen', () => {
+  it('[CPL-036] a page shows its open record and clears only its own', () => {
+    const listing = { entity: 'properties', id: 'p1' };
+    const contact = { entity: 'contacts', id: 'c1' };
+    expect(shownLiveOpenRecord()).toBeNull();
+    const hideListing = showLiveOpenRecord(listing);
+    expect(shownLiveOpenRecord()).toEqual(listing);
+    const hideContact = showLiveOpenRecord(contact);
+    hideListing();
+    expect(shownLiveOpenRecord()).toEqual(contact);
+    hideContact();
+    expect(shownLiveOpenRecord()).toBeNull();
+  });
+
   const id = '99999999-9999-4999-8999-999999999999';
 
   it('[CPL-036] reads the listing or contact from the screen the member is on', () => {

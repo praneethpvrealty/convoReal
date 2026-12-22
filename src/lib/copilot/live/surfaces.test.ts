@@ -17,7 +17,15 @@ const composer = {
 describe('Helper Live on web and mobile', () => {
   it('[CPL-036] both apps tell Live which listing or contact is open, and the route checks it', () => {
     expect(live.web).toContain(
-      "liveOpenRecord(\n        pathnameRef.current ?? '',\n        window.location.search\n      )"
+      "shownLiveOpenRecord() ??\n        liveOpenRecord(pathnameRef.current ?? '', window.location.search)"
+    );
+    expect(
+      read('src/app/(dashboard)/inventory/inventory-content.tsx')
+    ).toContain(
+      "showLiveOpenRecord({ entity: 'properties', id: viewedPropertyId })"
+    );
+    expect(read('src/app/(dashboard)/contacts/contacts-content.tsx')).toContain(
+      "showLiveOpenRecord({ entity: 'contacts', id: viewedContactId })"
     );
     expect(live.mobile).toContain('liveOpenRecord(pathnameRef.current)');
     for (const surface of ['web', 'mobile'] as const) {
@@ -56,7 +64,8 @@ describe('Helper Live on web and mobile', () => {
     expect(dialog).toContain('setSelectedContactIds(preSelected);');
     const property = read('mobile/app/(app)/property/[id].tsx');
     expect(property).toContain('readShareContactIds(shareContacts)');
-    expect(property).toContain('setShareTo(picked)');
+    expect(property).toContain('setShareTo(picked ?? [])');
+    expect(property).toContain("title: 'Could not load the people picked'");
     expect(read('mobile/lib/copilot.ts')).toContain(
       "readShareContactIds(params.get('shareContactIds'))"
     );
