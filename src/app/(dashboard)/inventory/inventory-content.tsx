@@ -361,6 +361,17 @@ export default function InventoryPage() {
     setPage(0);
   }
 
+  const [linkedSearch, setLinkedSearch] = useState(initialSearch);
+  if (linkedSearch !== initialSearch) {
+    setLinkedSearch(initialSearch);
+    if (initialSearch) {
+      clearListFilters();
+      setReviewTab('all');
+      setSearch(initialSearch);
+      setDebouncedSearch(initialSearch);
+    }
+  }
+
   const refreshInventory = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['inventory'] });
   }, [queryClient]);

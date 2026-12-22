@@ -133,11 +133,8 @@ export function CopilotLive({
   const stopListening = useCallback(() => {
     captureRef.current += 1;
     void recorderOp(async () => {
-      try {
-        if (!recorder.isRecording) return;
-        await recorder.stop();
-        await setAudioModeAsync({ allowsRecording: false });
-      } catch {}
+      await recorder.stop().catch(() => {});
+      await setAudioModeAsync({ allowsRecording: false }).catch(() => {});
     });
     if (aliveRef.current && !turnActiveRef.current) enter('idle');
   }, [enter, recorder, recorderOp]);
@@ -327,7 +324,6 @@ export function CopilotLive({
     let base64 = '';
     try {
       await recorderOp(async () => {
-        if (!recorder.isRecording) return;
         await recorder.stop();
         await setAudioModeAsync({ allowsRecording: false });
         if (recorder.uri) base64 = await new File(recorder.uri).base64();

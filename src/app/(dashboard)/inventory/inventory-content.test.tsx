@@ -370,6 +370,34 @@ afterEach(() => {
 });
 
 describe('inventory search clear controls', () => {
+  it('[CPL-026] follows a search link opened while the page is already up', async () => {
+    const fetchMock = vi.fn();
+    mockPropertiesFetch(fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient();
+    const page = () => (
+      <QueryClientProvider client={client}>
+        <InventoryContent />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page());
+    searchParams.set('search', '3 BHK');
+    rerender(page());
+
+    const box = screen.getByPlaceholderText(
+      'e.g. residential properties > 10 Cr, 3 BHK villa'
+    ) as HTMLInputElement;
+    expect(box.value).toBe('3 BHK');
+    await waitFor(() =>
+      expect(
+        propertiesCalls(fetchMock).some(
+          (url) =>
+            new URLSearchParams(url.split('?')[1]).get('search') === '3 BHK'
+        )
+      ).toBe(true)
+    );
+  });
+
   it('clears desktop search input and restores unfiltered results', async () => {
     const fetchMock = vi.fn();
     mockPropertiesFetch(fetchMock);

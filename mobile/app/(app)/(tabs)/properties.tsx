@@ -253,6 +253,7 @@ export default function PropertiesScreen() {
     includeUnavailable,
     filters,
     setSearch,
+    openSearch,
     setListing,
     setNear,
     setRadius,
@@ -261,8 +262,10 @@ export default function PropertiesScreen() {
   } = usePropertySearch();
   const { search: searchParam } = useLocalSearchParams<{ search?: string }>();
   useEffect(() => {
-    if (searchParam?.trim()) setSearch(searchParam);
-  }, [searchParam, setSearch]);
+    if (!searchParam?.trim()) return;
+    openSearch(searchParam);
+    router.setParams({ search: undefined });
+  }, [searchParam, openSearch]);
   const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Bulk tagging. Long-press a card to start; a tag applies to the whole

@@ -15,6 +15,15 @@ describe('Helper Live list link', () => {
     ).toEqual({ params: { search: '3 BHK Villa Whitefield' }, exact: true });
   });
 
+  it('[CPL-026] never joins two phrases the screen would match as one', () => {
+    expect(
+      link('properties', {
+        filters: { project: 'Meridian Park', city: 'Bengaluru' },
+      })
+    ).toEqual({ params: { search: 'Meridian Park' }, exact: false });
+    expect(link('contacts', { text: 'x'.repeat(90) }).exact).toBe(false);
+  });
+
   it('[CPL-026] says when a filter does not carry over', () => {
     expect(link('properties', { filters: { price: { max: 1 } } }).exact).toBe(
       false

@@ -7,6 +7,8 @@ export interface LiveListLink {
   exact: boolean;
 }
 
+const SEARCH_MAX = 80;
+
 const CLASSIFICATIONS = [
   'Owner',
   'Seller',
@@ -31,6 +33,7 @@ export function liveListLink(
   );
   let exact = true;
   const search: string[] = [];
+  const phrases: string[] = [];
 
   for (const [name, value] of filters) {
     if (entity.key === 'contacts' && name === 'classification') {
@@ -48,8 +51,12 @@ export function liveListLink(
         search.push(`${bedrooms} BHK`);
         continue;
       }
-      if (['type', 'project', 'city'].includes(name) && words(value)) {
+      if (name === 'type' && words(value)) {
         search.push(words(value));
+        continue;
+      }
+      if (name === 'project' || name === 'city') {
+        if (words(value)) phrases.push(words(value));
         continue;
       }
     }
@@ -58,9 +65,15 @@ export function liveListLink(
 
   if (text) {
     if (entity.key === 'contacts' || entity.key === 'properties') {
-      search.push(text);
+      phrases.push(text);
     } else exact = false;
   }
-  if (search.length) params.search = search.join(' ').slice(0, 80);
+  // The list screens match the free words as one phrase in one field, so two
+  // of them joined would find nothing.
+  if (phrases[0]) search.push(phrases[0]);
+  if (phrases.length > 1) exact = false;
+  const joined = search.join(' ');
+  if (joined.length > SEARCH_MAX) exact = false;
+  if (joined) params.search = joined.slice(0, SEARCH_MAX);
   return { params, exact };
 }

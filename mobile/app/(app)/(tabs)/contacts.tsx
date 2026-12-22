@@ -582,16 +582,21 @@ export default function ContactsScreen() {
   const [seeded, setSeeded] = useState(seedKey);
   if (seedKey !== seeded) {
     setSeeded(seedKey);
-    if (searchParam?.trim()) setSearch(searchParam);
-    if (classificationParam) {
-      setFilters((prev) => ({ ...prev, classification: classificationParam }));
-    }
-    if (budgetMinParam !== null || budgetMaxParam !== null) {
-      setFilters((prev) => ({
-        ...prev,
+    if (
+      searchParam?.trim() ||
+      classificationParam ||
+      budgetMinParam !== null ||
+      budgetMaxParam !== null
+    ) {
+      setSearch(searchParam ?? '');
+      setSegment('active');
+      setInterests([]);
+      setFilters({
+        ...EMPTY_FILTERS,
+        classification: classificationParam,
         minBudget: budgetMinParam,
         maxBudget: budgetMaxParam,
-      }));
+      });
     }
   }
   const [filtersOpen, setFiltersOpen] = useState(false);

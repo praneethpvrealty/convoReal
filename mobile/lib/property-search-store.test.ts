@@ -58,3 +58,20 @@ describe('property location filters', () => {
     expect(DEFAULT_LOCALITY_RADIUS_KM).toBe(10);
   });
 });
+
+describe('a search opened from a link', () => {
+  it('[CPL-026] drops filters left from an earlier search', () => {
+    const state = usePropertySearch.getState();
+    state.setListing('Rent');
+    state.setIncludeUnavailable(false);
+    state.addLocation('Whitefield');
+    state.openSearch('3 BHK');
+    expect(usePropertySearch.getState()).toMatchObject({
+      search: '3 BHK',
+      listing: 'All',
+      near: null,
+      locations: [],
+      includeUnavailable: true,
+    });
+  });
+});

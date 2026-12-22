@@ -68,7 +68,7 @@ interface Handle {
   total: number;
   note?: string;
   /** The rows come from a capped set, so the list may miss older records. */
-  partial?: boolean;
+  partial?: string;
   entity?: string;
   seeAll?: { navigateTo: string; label: string };
 }
@@ -410,10 +410,17 @@ async function runCall(
           found.partial
             ? 'only the 100 most recent text matches were filtered and sorted, so the count is a minimum'
             : '',
+          within && within.total > within.rows.length
+            ? `only the ${within.rows.length} rows on screen of ${within.total} were checked, so the count is a minimum`
+            : '',
         ]
           .filter(Boolean)
           .join('; ') || undefined,
-      partial: found.partial,
+      partial: found.partial
+        ? LIVE_PARTIAL_NOTE
+        : within && within.total > within.rows.length
+          ? `Only the ${within.rows.length} on screen were checked, out of ${within.total}.`
+          : undefined,
       entity: entity.key,
       seeAll: within
         ? undefined
@@ -632,7 +639,7 @@ export function buildLiveResult(
   handles: Handle[]
 ): { result: LiveResult; open: { navigateTo: string; label: string } | null } {
   const groups: LiveResultGroup[] = [];
-  let partial = false;
+  const partial = new Set<string>();
   const rawGroups = Array.isArray(final.groups) ? final.groups : [];
   for (const raw of rawGroups.slice(0, MAX_GROUPS)) {
     if (!raw || typeof raw !== 'object') continue;
@@ -655,7 +662,7 @@ export function buildLiveResult(
     if (!rows.length) continue;
     const items = rows.map((row) => resultItem(row, handle.entity));
     const total = picked ? picked.length : handle.total;
-    if (handle.partial) partial = true;
+    if (handle.partial) partial.add(handle.partial);
     groups.push({
       ...(short(group.heading, 80)
         ? { heading: short(group.heading, 80) }
@@ -672,7 +679,7 @@ export function buildLiveResult(
       .map((note) => short(note, 200))
       .filter(Boolean)
       .slice(0, MAX_NOTES),
-    ...(partial ? [LIVE_PARTIAL_NOTE] : []),
+    ...partial,
   ];
   const openRaw =
     final.open && typeof final.open === 'object'
@@ -861,7 +868,11 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
             }
           : {}),
       })),
-      notes: found.some((handle) => handle.partial) ? [LIVE_PARTIAL_NOTE] : [],
+      notes: [
+        ...new Set(
+          found.flatMap((handle) => (handle.partial ? [handle.partial] : []))
+        ),
+      ],
     },
   });
   input.emit({ type: 'done' });

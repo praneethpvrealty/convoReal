@@ -5,6 +5,7 @@ import {
   type AudioPlayer,
 } from 'expo-audio';
 import { File, Paths } from 'expo-file-system';
+import { AppState } from 'react-native';
 
 import { apiResponse } from './api';
 
@@ -44,6 +45,7 @@ export function stopSpeaking(): void {
 
 export async function speakAloud(text: string): Promise<void> {
   stopSpeaking();
+  if (AppState.currentState !== 'active') return;
   const mine = new AbortController();
   request = mine;
   try {
@@ -59,7 +61,7 @@ export async function speakAloud(text: string): Promise<void> {
       allowsRecording: false,
       playsInSilentMode: false,
     });
-    if (mine.signal.aborted) return;
+    if (mine.signal.aborted || AppState.currentState !== 'active') return;
     const file = new File(Paths.cache, `helper-live-${Date.now()}.wav`);
     file.write(bytes);
     const next = createAudioPlayer({ uri: file.uri });

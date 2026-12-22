@@ -374,6 +374,27 @@ describe('Helper Live agent', () => {
     expect(events.some((event) => event.type === 'navigate')).toBe(false);
   });
 
+  it('[CPL-027] says so when only the rows on screen could be checked', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', within: 's1' },
+            },
+          ],
+        }),
+        JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+      ],
+      { message: 'only the hot ones', screen }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).notes[0]).toMatch(
+      /^Only the \d+ on screen were checked, out of 40\.$/
+    );
+  });
+
   it('[CPL-027] drafts messages to the people meant and sends nothing', async () => {
     const { events, input } = setup(
       [

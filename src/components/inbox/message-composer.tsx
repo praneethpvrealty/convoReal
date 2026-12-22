@@ -134,17 +134,18 @@ export function MessageComposer({
   }, [conversationId, text]);
 
   // Seed the box from a handed-in draft. Deferred setter (repo-wide
-  // pattern) and keyed on the value, so a re-render can't retype a
+  // pattern) and keyed on the thread and value, so a re-render can't retype a
   // draft the agent has since cleared or edited.
   const seededDraftRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialText || seededDraftRef.current === initialText) return;
-    seededDraftRef.current = initialText;
+    const seed = `${conversationId}\n${initialText}`;
+    if (!initialText || seededDraftRef.current === seed) return;
+    seededDraftRef.current = seed;
     Promise.resolve().then(() => {
       setText((prev) => (prev ? prev : initialText));
       textareaRef.current?.focus();
     });
-  }, [initialText]);
+  }, [conversationId, initialText]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();

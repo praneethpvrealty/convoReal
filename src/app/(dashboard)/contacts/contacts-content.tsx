@@ -918,8 +918,32 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     return () => clearTimeout(handle);
   }, [search]);
 
+  const linkedListRef = useRef<string | null>(null);
   useEffect(() => {
     const searchParam = searchParams?.get('search');
+    const linked = JSON.stringify([
+      searchParam ?? '',
+      searchParams?.get('classification') ?? '',
+    ]);
+    const previousLink = linkedListRef.current;
+    linkedListRef.current = linked;
+    // A new list link promises a whole list, so filters left from an
+    // earlier one must not narrow it.
+    if (
+      previousLink !== null &&
+      previousLink !== linked &&
+      linked !== '["",""]'
+    ) {
+      setSearch('');
+      setFilterClassification('All');
+      setFilterTag('All');
+      setFilterMinBudget('All');
+      setFilterMaxBudget('All');
+      setFilterAreas([]);
+      setFilterInterestProperties([]);
+      setFilterInterestProjects([]);
+      setActiveTab('active');
+    }
     if (searchParam !== null && searchParam !== undefined) {
       setSearch(searchParam);
     }

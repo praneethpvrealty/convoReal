@@ -7494,7 +7494,7 @@
         },
         {
           "id": "CPL-026",
-          "rule": "A Helper Live list that shows fewer records than matched carries a link to the screen that lists them, on web and mobile. Contacts receives the search words and the classification; Inventory receives the search words, type, project, city and bedrooms as a search. When a condition cannot be carried to the screen the link says so instead of promising all of them.",
+          "rule": "A Helper Live list that shows fewer records than matched carries a link to the screen that lists them, on web and mobile. Contacts receives the search words and the classification; Inventory receives the search words, type, project, city and bedrooms as a search. Opening such a link replaces the filters already on the screen. When a condition cannot be carried to the screen the link says so instead of promising all of them. Engagement lists have no link, because no screen lists them.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -7521,7 +7521,7 @@
         },
         {
           "id": "CPL-027",
-          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A result can be copied, sent to the Helper chat and, on mobile, shared.",
+          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped; when only the rows on screen could be checked the card says so. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A result can be copied, sent to the Helper chat and, on mobile, shared.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
