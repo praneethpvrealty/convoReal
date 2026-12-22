@@ -22,12 +22,21 @@ than a written entry. Newest first.
 - **Sidebar favourites only link inside the app.** A favourite read back
   from the browser is now dropped unless it is a ConvoReal page, closing two
   code-scanning alerts.
+- **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
+  went from a showcase to another ConvoReal page without a reload kept sending
+  that workspace's pixel a page view for each later page and, where the pixel
+  has Meta's automatic events on, the text of each button they clicked there.
+  The pixel now receives nothing once its showcase has closed. Inside the
+  showcase it gets what it always did: a page view when the showcase opens and
+  when a listing opens or closes, and every event. ConvoReal's sign-up pixel
+  now also starts in a tab that opened on a showcase first. One limit: a
+  showcase reopened in the same tab without a reload gets its page views and
+  its own events, but not Meta's automatic ones until the page is reloaded.
 - **The sign-up pixel and a showcase's pixel no longer overlap.** Opening a
   showcase in a tab that had been on the sign-up page sent the showcase's
   page view, enquiries and visitor registrations to ConvoReal's sign-up pixel
   as well. Every showcase event now goes only to that showcase's own Meta
-  Pixel, a showcase without a pixel sends nothing, and the sign-up pixel
-  stays off in a tab where a showcase's pixel is already running.
+  Pixel, and a showcase without a pixel sends nothing.
 - **Gate leads have their own place in Pulse.** Leads captured by the showcase
   popup or its Share dialog now show under a Gate leads tile and filter in
   Pulse → Enquiries & requests, on web and mobile, apart from enquiries a
