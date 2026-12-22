@@ -28,6 +28,10 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { getTour, type Tour, type TourStep } from '@/lib/copilot/tours';
 import type { AnswerResult } from '@/lib/copilot/engine';
+import {
+  rememberLiveResult,
+  type LiveResultEntry,
+} from '@/lib/copilot/live/results';
 
 type TourStatus =
   'idle' | 'waiting-for-route' | 'waiting-for-target' | 'showing';
@@ -52,6 +56,8 @@ interface CopilotContextValue {
   handoff: CopilotHandoff | null;
   handAnswer: (handoff: CopilotHandoff) => void;
   clearHandoff: () => void;
+  liveResults: LiveResultEntry[];
+  addLiveResult: (entry: LiveResultEntry) => void;
 }
 
 export interface CopilotHandoff {
@@ -135,6 +141,12 @@ export function CopilotProvider({
     setLiveActive(true);
   }, []);
   const stopLive = useCallback(() => setLiveActive(false), []);
+  const [liveResults, setLiveResults] = useState<LiveResultEntry[]>([]);
+  const addLiveResult = useCallback(
+    (entry: LiveResultEntry) =>
+      setLiveResults((entries) => rememberLiveResult(entries, entry)),
+    []
+  );
   const handAnswer = useCallback((next: CopilotHandoff) => {
     setLiveActive(false);
     setHandoff(next);
@@ -320,6 +332,8 @@ export function CopilotProvider({
       handoff,
       handAnswer,
       clearHandoff,
+      liveResults,
+      addLiveResult,
     }),
     [
       panelOpen,
@@ -336,6 +350,8 @@ export function CopilotProvider({
       handoff,
       handAnswer,
       clearHandoff,
+      liveResults,
+      addLiveResult,
     ]
   );
 

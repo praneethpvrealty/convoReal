@@ -14,6 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CopilotLive } from '@/components/copilot-live';
+import {
+  rememberLiveResult,
+  type LiveResultEntry,
+} from '@shared/lib/copilot/live/results';
 import { CopilotSheet } from '@/components/copilot-sheet';
 import { TourTarget, useCopilotTour } from '@/components/copilot-tour';
 import {
@@ -74,6 +78,7 @@ export function CopilotWidget() {
   const { nudge, dismiss, accept } = useCopilotNudges();
   const [open, setOpen] = useState(false);
   const [live, setLive] = useState(false);
+  const [liveResults, setLiveResults] = useState<LiveResultEntry[]>([]);
   const [handoff, setHandoff] = useState<{
     message: string;
     answer: CopilotAnswer;
@@ -288,6 +293,10 @@ export function CopilotWidget() {
       />
       {live ? (
         <CopilotLive
+          results={liveResults}
+          onResult={(entry) =>
+            setLiveResults((entries) => rememberLiveResult(entries, entry))
+          }
           onClose={() => setLive(false)}
           onAnswer={(message, answer) => {
             setLive(false);

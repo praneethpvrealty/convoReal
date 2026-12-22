@@ -20,9 +20,23 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/pipelines',
 }));
 
-vi.mock('./copilot-context', () => ({
-  useCopilot: () => ({ stopLive, handAnswer }),
-}));
+vi.mock('./copilot-context', async () => {
+  const React = await import('react');
+  const { rememberLiveResult } = await import('@/lib/copilot/live/results');
+  return {
+    useCopilot: () => {
+      const [liveResults, setLiveResults] = React.useState<
+        import('@/lib/copilot/live/results').LiveResultEntry[]
+      >([]);
+      const addLiveResult = React.useCallback(
+        (entry: import('@/lib/copilot/live/results').LiveResultEntry) =>
+          setLiveResults((entries) => rememberLiveResult(entries, entry)),
+        []
+      );
+      return { stopLive, handAnswer, liveResults, addLiveResult };
+    },
+  };
+});
 
 function respondWith(events: LiveEvent[]) {
   const fetchMock = vi.fn(async () => ({
@@ -120,6 +134,36 @@ describe('CopilotLive', () => {
     fireEvent.click(screen.getByText('Asha'));
     expect(push).toHaveBeenLastCalledWith('/contacts?contactId=c1');
     expect(screen.queryByText('2 contacts match Meridian Park')).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Show earlier results' })
+    );
+    expect(screen.getByText('2 contacts match Meridian Park')).toBeTruthy();
+    expect(
+      screen.getByText('You asked: List the buyers of Meridian Park')
+    ).toBeTruthy();
+  });
+
+  it('[CPL-024] keeps an earlier result reachable after a later task', async () => {
+    const result = (title: string) => ({
+      type: 'result' as const,
+      result: { title, groups: [], notes: [] },
+    });
+    respondWith([result('First answer'), { type: 'done' }]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('First task');
+    await screen.findByText('First answer', {}, { timeout: 4000 });
+
+    respondWith([result('Second answer'), { type: 'done' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+    typeTask('Second task');
+    await screen.findByText('Second answer', {}, { timeout: 4000 });
+    expect(screen.getByText('1 of 2')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier result' }));
+    expect(screen.getByText('First answer')).toBeTruthy();
+    expect(screen.getByText('You asked: First task')).toBeTruthy();
   });
 
   it('[CPL-021] hands an instruction to the Helper panel for confirmation', async () => {

@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 22 December 2026
+
+- **Helper Live keeps your results.** The last five results stay available
+  while the app is open: tap the history button on the Live bar to reopen one,
+  and step to earlier ones. Each card shows the full task you asked, a long
+  task wraps on the bar instead of being cut off, and on mobile the card and
+  bar are now solid, so the screen behind no longer shows through, and long
+  results scroll.
+
 #### 21 December 2026
 
 - **The Helper asks "when?" instead of telling you to retype.** "Add a calendar

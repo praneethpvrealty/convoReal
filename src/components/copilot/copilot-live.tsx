@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   AudioLines,
+  ChevronLeft,
   ChevronRight,
+  History,
   Keyboard,
   Loader2,
   MousePointer2,
@@ -23,8 +25,8 @@ import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
-  type LiveResult,
 } from '@/lib/copilot/live/protocol';
+import { liveResultPosition } from '@/lib/copilot/live/results';
 import {
   audioLevel,
   createVoiceActivity,
@@ -64,7 +66,7 @@ function navTarget(navigateTo: string): HTMLElement | null {
 }
 
 export function CopilotLive() {
-  const { stopLive, handAnswer } = useCopilot();
+  const { stopLive, handAnswer, liveResults, addLiveResult } = useCopilot();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -72,7 +74,9 @@ export function CopilotLive() {
   const [task, setTask] = useState<string | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<LiveResult | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  const entry = shown == null ? null : (liveResults[shown] ?? null);
+  const result = entry?.result ?? null;
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [micReady, setMicReady] = useState(false);
@@ -195,7 +199,8 @@ export function CopilotLive() {
         await wait(PAGE_SETTLE_MS);
         setPointer(null);
       } else if (event.type === 'result') {
-        setResult(event.result);
+        addLiveResult({ task: message, result: event.result });
+        setShown(0);
         historyRef.current.push({
           role: 'assistant',
           text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
@@ -210,7 +215,7 @@ export function CopilotLive() {
         abortRef.current = null;
       }
     },
-    [handAnswer, router]
+    [addLiveResult, handAnswer, router]
   );
 
   const runTurn = useCallback(
@@ -229,7 +234,7 @@ export function CopilotLive() {
       queueRef.current = Promise.resolve();
       window.speechSynthesis?.cancel();
       endSegment();
-      setResult(null);
+      setShown(null);
       setError(null);
       setTask(message);
       setCaption('Thinking');
@@ -438,7 +443,7 @@ export function CopilotLive() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (result) setResult(null);
+      if (result) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
@@ -495,7 +500,12 @@ export function CopilotLive() {
           className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-h-[70vh] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-950/95 shadow-2xl shadow-black/60 backdrop-blur-xl"
         >
           <div className="flex items-start justify-between gap-3 border-b border-slate-800/80 px-5 py-4">
-            <div>
+            <div className="min-w-0">
+              {entry?.task && (
+                <p className="mb-1 text-xs leading-relaxed text-slate-400">
+                  You asked: {entry.task}
+                </p>
+              )}
               <p className="text-base font-bold text-white">{result.title}</p>
               {result.summary && (
                 <p className="mt-1 text-sm leading-relaxed text-slate-300">
@@ -503,9 +513,32 @@ export function CopilotLive() {
                 </p>
               )}
             </div>
+            {shown != null && liveResults.length > 1 && (
+              <div className="flex shrink-0 items-center gap-1 text-xs text-slate-400">
+                <button
+                  type="button"
+                  disabled={shown >= liveResults.length - 1}
+                  onClick={() => setShown(shown + 1)}
+                  aria-label="Earlier result"
+                  className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span>{liveResultPosition(shown, liveResults.length)}</span>
+                <button
+                  type="button"
+                  disabled={shown === 0}
+                  onClick={() => setShown(shown - 1)}
+                  aria-label="Later result"
+                  className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-slate-800 hover:text-white disabled:opacity-30"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
             <button
               type="button"
-              onClick={() => setResult(null)}
+              onClick={() => setShown(null)}
               aria-label="Close result"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
             >
@@ -528,7 +561,7 @@ export function CopilotLive() {
                       disabled={!item.navigateTo}
                       onClick={() => {
                         if (!item.navigateTo) return;
-                        setResult(null);
+                        setShown(null);
                         router.push(item.navigateTo);
                       }}
                       className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
@@ -538,7 +571,7 @@ export function CopilotLive() {
                           {item.label}
                         </span>
                         {item.subtitle && (
-                          <span className="block truncate text-xs text-slate-400">
+                          <span className="line-clamp-2 text-xs text-slate-400">
                             {item.subtitle}
                           </span>
                         )}
@@ -605,7 +638,7 @@ export function CopilotLive() {
         )}
         <div
           data-tour="copilot-live-bar"
-          className="border-primary/40 flex items-center gap-2 rounded-full border bg-slate-950/95 py-1.5 pr-1.5 pl-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
+          className="border-primary/40 flex items-center gap-2 rounded-3xl border bg-slate-950/95 py-1.5 pr-1.5 pl-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
         >
           <span
             className={cn(
@@ -626,7 +659,14 @@ export function CopilotLive() {
             )}
           </span>
           <div className="min-w-0 flex-1" aria-live="polite">
-            <p className="truncate text-sm font-bold text-white">{label}</p>
+            <p
+              className={cn(
+                'text-sm font-bold text-white',
+                working ? 'line-clamp-3' : 'truncate'
+              )}
+            >
+              {label}
+            </p>
             {caption && (
               <p className="truncate text-xs text-slate-400">{caption}</p>
             )}
@@ -642,6 +682,16 @@ export function CopilotLive() {
             </button>
           ) : (
             <>
+              {liveResults.length > 0 && shown == null && (
+                <button
+                  type="button"
+                  onClick={() => setShown(0)}
+                  aria-label="Show earlier results"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <History className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setTyping((open) => !open)}
