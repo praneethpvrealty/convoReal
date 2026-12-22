@@ -273,9 +273,8 @@ describe('[PRP-097] the showcase bundle', () => {
       join(process.cwd(), 'src/components/showcase/showcase-view.tsx'),
       'utf8'
     );
-    expect(source).not.toMatch(
-      /^import .*services-section|import \* as \w+ from 'lucide-react'/m
-    );
+    expect(source).not.toMatch(/^import .*services-section/m);
+    expect(source).not.toMatch(/^import \* as \w+ from 'lucide-react'/m);
     expect(source).toContain(
       "import('@/components/showcase/services-section')"
     );
