@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Sidebar favourites only link inside the app.** A favourite read back
+  from the browser is now dropped unless it is a ConvoReal page, closing two
+  code-scanning alerts.
 - **The sign-up pixel and a showcase's pixel no longer overlap.** Opening a
   showcase in a tab that had been on the sign-up page sent the showcase's
   page view, enquiries and visitor registrations to ConvoReal's sign-up pixel
