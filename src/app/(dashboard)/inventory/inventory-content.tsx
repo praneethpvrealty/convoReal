@@ -362,9 +362,12 @@ export default function InventoryPage() {
   }
 
   const [linkedSearch, setLinkedSearch] = useState(initialSearch);
-  if (linkedSearch !== initialSearch) {
+  const wholeList = searchParams?.get('list') === 'all';
+  const [listLinked, setListLinked] = useState(wholeList);
+  if (linkedSearch !== initialSearch || listLinked !== wholeList) {
     setLinkedSearch(initialSearch);
-    if (initialSearch) {
+    setListLinked(wholeList);
+    if (wholeList || (initialSearch && linkedSearch !== initialSearch)) {
       clearListFilters();
       setReviewTab('all');
       setSearch(initialSearch);
@@ -603,6 +606,15 @@ export default function InventoryPage() {
   const totalCount = propertiesQuery.data?.pagination?.total ?? 0;
   const totalPages = propertiesQuery.data?.pagination?.totalPages ?? 0;
   const loading = propertiesQuery.isPending;
+
+  // Dropped once applied, so opening the same link again resets again.
+  useEffect(() => {
+    if (!wholeList) return;
+    const params = new URLSearchParams(searchParams?.toString());
+    params.delete('list');
+    params.delete('page');
+    replaceUrl(router, `/inventory?${params.toString()}`);
+  }, [wholeList, searchParams, router]);
 
   // Sync page with URL
   useEffect(() => {

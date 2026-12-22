@@ -561,14 +561,16 @@ export default function ContactsScreen() {
   const params = useLocalSearchParams<{
     search?: string | string[];
     classification?: string | string[];
+    list?: string | string[];
     budgetMin?: string | string[];
     budgetMax?: string | string[];
   }>();
   const searchParam = firstParam(params.search);
   const classificationParam = firstParam(params.classification) ?? null;
+  const wholeList = firstParam(params.list) === 'all';
   const budgetMinParam = paramNumber(params.budgetMin);
   const budgetMaxParam = paramNumber(params.budgetMax);
-  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}|${classificationParam ?? ''}`;
+  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}|${classificationParam ?? ''}|${wholeList}`;
   const [search, setSearch] = useState(searchParam ?? '');
   const [segment, setSegment] = useState<SegmentKey>('active');
   const [interests, setInterests] = useState<InterestFilter[]>([]);
@@ -583,6 +585,7 @@ export default function ContactsScreen() {
   if (seedKey !== seeded) {
     setSeeded(seedKey);
     if (
+      wholeList ||
       searchParam?.trim() ||
       classificationParam ||
       budgetMinParam !== null ||
@@ -599,6 +602,9 @@ export default function ContactsScreen() {
       });
     }
   }
+  useEffect(() => {
+    if (wholeList) router.setParams({ list: undefined });
+  }, [wholeList]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [favoritingIds, setFavoritingIds] = useState<Set<string>>(new Set());

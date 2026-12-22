@@ -311,7 +311,7 @@ describe('Helper Live agent', () => {
     expect(resultOf(exact.events).groups[0]).toMatchObject({
       total: 14,
       seeAll: {
-        navigateTo: '/contacts?classification=Buyer&search=Meridian',
+        navigateTo: '/contacts?classification=Buyer&search=Meridian&list=all',
         label: 'See all in Contacts',
       },
     });
@@ -322,7 +322,7 @@ describe('Helper Live agent', () => {
     );
     await runLiveTurn(loose.input);
     expect(resultOf(loose.events).groups[0].seeAll).toEqual({
-      navigateTo: '/contacts',
+      navigateTo: '/contacts?list=all',
       label: 'Open Contacts (not every filter carries over)',
     });
   });

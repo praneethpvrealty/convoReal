@@ -32,6 +32,15 @@ describe('mobile Helper Live', () => {
     );
   });
 
+  it('[CPL-026] keeps the reset on a list link with no filter', () => {
+    expect(liveAppHref('/contacts?list=all')).toBe(
+      '/(app)/(tabs)/contacts?list=all'
+    );
+    expect(liveAppHref('/inventory?list=all')).toBe(
+      '/(app)/(tabs)/properties?list=all'
+    );
+  });
+
   it('[CPL-027] opens a chat with the draft waiting', () => {
     expect(liveAppHref('/inbox?c=v1&draft=See%20you%20Sunday')).toBe(
       '/(app)/conversation/v1?draftText=See%20you%20Sunday'

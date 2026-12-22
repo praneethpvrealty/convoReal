@@ -1,3 +1,8 @@
+import {
+  LEGACY_RESIDENTIAL_LAND_PLOT,
+  PROPERTY_TYPE_GROUPS,
+} from '@/lib/inventory/property-options';
+import { parsePropertyQuery } from '@/lib/search-parser';
 import type { LiveEntity } from './catalog';
 import type { LiveRecordQuery } from './records';
 
@@ -22,6 +27,37 @@ function words(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function typesMatching(value: string): string[] {
+  const wanted = value.toLowerCase();
+  return [
+    LEGACY_RESIDENTIAL_LAND_PLOT,
+    ...PROPERTY_TYPE_GROUPS.flatMap((group) =>
+      group.options.map((option) => option.value)
+    ),
+  ].filter((type) => type.toLowerCase().includes(wanted));
+}
+
+/** Whether Inventory's search box reads the words back as these conditions. */
+function inventoryReads(
+  search: string,
+  wanted: { bedrooms: number | null; type: string }
+): boolean {
+  const parsed = parsePropertyQuery(search);
+  const types = wanted.type ? typesMatching(wanted.type) : [];
+  return (
+    parsed.bedrooms === wanted.bedrooms &&
+    parsed.types.length === types.length &&
+    types.every((type) => parsed.types.includes(type)) &&
+    parsed.minPrice === null &&
+    parsed.maxPrice === null &&
+    parsed.minArea === null &&
+    parsed.maxArea === null &&
+    parsed.listingType === null &&
+    parsed.listingSource === null &&
+    !parsed.rentYielding
+  );
+}
+
 export function liveListLink(
   entity: LiveEntity,
   query: Pick<LiveRecordQuery, 'text' | 'filters'>
@@ -32,6 +68,8 @@ export function liveListLink(
     ([, value]) => value != null && value !== ''
   );
   let exact = true;
+  let bedroomCount: number | null = null;
+  let type = '';
   const search: string[] = [];
   const phrases: string[] = [];
 
@@ -48,11 +86,19 @@ export function liveListLink(
     if (entity.key === 'properties') {
       const bedrooms = Number(value);
       if (name === 'bedrooms' && Number.isInteger(bedrooms) && bedrooms > 0) {
+        bedroomCount = bedrooms;
         search.push(`${bedrooms} BHK`);
         continue;
       }
       if (name === 'type' && words(value)) {
-        search.push(words(value));
+        const alone = parsePropertyQuery(words(value));
+        if (
+          !alone.remainingSearch &&
+          inventoryReads(words(value), { bedrooms: null, type: words(value) })
+        ) {
+          type = words(value);
+          search.push(type);
+        } else exact = false;
         continue;
       }
       if (name === 'project' || name === 'city') {
@@ -74,6 +120,13 @@ export function liveListLink(
   if (phrases.length > 1) exact = false;
   const joined = search.join(' ');
   if (joined.length > SEARCH_MAX) exact = false;
+  if (
+    entity.key === 'properties' &&
+    joined &&
+    !inventoryReads(joined, { bedrooms: bedroomCount, type })
+  ) {
+    exact = false;
+  }
   if (joined) params.search = joined.slice(0, SEARCH_MAX);
   return { params, exact };
 }

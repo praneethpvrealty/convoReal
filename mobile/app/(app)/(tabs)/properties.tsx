@@ -260,12 +260,15 @@ export default function PropertiesScreen() {
     setIncludeUnavailable,
     setFilters,
   } = usePropertySearch();
-  const { search: searchParam } = useLocalSearchParams<{ search?: string }>();
+  const { search: searchParam, list: listParam } = useLocalSearchParams<{
+    search?: string;
+    list?: string;
+  }>();
   useEffect(() => {
-    if (!searchParam?.trim()) return;
-    openSearch(searchParam);
-    router.setParams({ search: undefined });
-  }, [searchParam, openSearch]);
+    if (!searchParam?.trim() && listParam !== 'all') return;
+    openSearch(searchParam ?? '');
+    router.setParams({ search: undefined, list: undefined });
+  }, [searchParam, listParam, openSearch]);
   const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Bulk tagging. Long-press a card to start; a tag applies to the whole

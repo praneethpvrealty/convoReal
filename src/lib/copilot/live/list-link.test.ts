@@ -34,4 +34,14 @@ describe('Helper Live list link', () => {
     });
     expect(link('deals', {})).toEqual({ params: {}, exact: true });
   });
+
+  it('[CPL-026] drops a type the inventory search would read differently', () => {
+    for (const type of ['Flat/ Apartment', 'Residential Plot']) {
+      expect(link('properties', { filters: { type, bedrooms: 3 } })).toEqual({
+        params: { search: '3 BHK' },
+        exact: false,
+      });
+    }
+    expect(link('properties', { text: 'under 2 cr' }).exact).toBe(false);
+  });
 });

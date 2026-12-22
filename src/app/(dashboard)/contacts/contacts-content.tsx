@@ -918,22 +918,15 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     return () => clearTimeout(handle);
   }, [search]);
 
-  const linkedListRef = useRef<string | null>(null);
   useEffect(() => {
     const searchParam = searchParams?.get('search');
-    const linked = JSON.stringify([
-      searchParam ?? '',
-      searchParams?.get('classification') ?? '',
-    ]);
-    const previousLink = linkedListRef.current;
-    linkedListRef.current = linked;
-    // A new list link promises a whole list, so filters left from an
-    // earlier one must not narrow it.
-    if (
-      previousLink !== null &&
-      previousLink !== linked &&
-      linked !== '["",""]'
-    ) {
+    // The link promises a whole list, so filters left on the screen must
+    // not narrow it. Dropped once applied, so the same link works again.
+    if (searchParams?.get('list') === 'all') {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('list');
+      const qs = params.toString();
+      replaceUrl(router, qs ? `/contacts?${qs}` : '/contacts');
       setSearch('');
       setFilterClassification('All');
       setFilterTag('All');
@@ -966,7 +959,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     ) {
       setActiveTab(filterParam);
     }
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);

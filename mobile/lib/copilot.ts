@@ -170,9 +170,12 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     }
     const propertyId = params.get('propertyId');
     if (propertyId) return `/(app)/property/${encodeURIComponent(propertyId)}`;
-    const search = params.get('search');
-    if (search) {
-      return `/(app)/(tabs)/properties?search=${encodeURIComponent(search)}`;
+    const listParams = ['search', 'list'].flatMap((key) => {
+      const value = params.get(key);
+      return value ? [`${key}=${encodeURIComponent(value)}`] : [];
+    });
+    if (listParams.length) {
+      return `/(app)/(tabs)/properties?${listParams.join('&')}`;
     }
   }
   if (route?.startsWith('/contacts?')) {
@@ -182,6 +185,7 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     const listParams = [
       ['search', params.get('search')],
       ['classification', params.get('classification')],
+      ['list', params.get('list')],
       ['budgetMin', params.get('budget_min')],
       ['budgetMax', params.get('budget_max')],
     ].filter((entry): entry is [string, string] => !!entry[1]);

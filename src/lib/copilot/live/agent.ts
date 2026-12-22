@@ -76,6 +76,9 @@ interface Handle {
 export const LIVE_PARTIAL_NOTE =
   'Only the 100 most recent matches were checked, so this list may be incomplete. Add a detail to narrow it.';
 
+/** Screens that drop their current filters when a link carries `list=all`. */
+const RESETTABLE_LISTS = ['/contacts', '/inventory'];
+
 const PAGE_PARAMS: Record<string, readonly string[]> = {
   '/contacts': [
     'tab',
@@ -312,8 +315,11 @@ function seeAllLink(
     Object.entries(filters ?? {}).filter(([name]) => !ignored.includes(name))
   );
   const link = liveListLink(entity, { text, filters: applied });
-  const navigateTo = buildLivePagePath(entity.page, link.params);
-  if (!navigateTo) return undefined;
+  const path = buildLivePagePath(entity.page, link.params);
+  if (!path) return undefined;
+  const navigateTo = RESETTABLE_LISTS.includes(entity.page)
+    ? `${path}${path.includes('?') ? '&' : '?'}list=all`
+    : path;
   const title = pageTitle(entity.page);
   return {
     navigateTo,

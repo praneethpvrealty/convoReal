@@ -354,6 +354,7 @@ beforeEach(() => {
   attentionRows = [];
   searchParams.delete('search');
   searchParams.delete('page');
+  searchParams.delete('list');
   searchParams.delete('propertyId');
   searchParams.delete('sharePropertyId');
   searchParams.delete('portalPropertyId');
@@ -396,6 +397,12 @@ describe('inventory search clear controls', () => {
         )
       ).toBe(true)
     );
+
+    fireEvent.change(box, { target: { value: 'typed since' } });
+    searchParams.delete('search');
+    searchParams.set('list', 'all');
+    rerender(page());
+    expect(box.value).toBe('');
   });
 
   it('clears desktop search input and restores unfiltered results', async () => {
