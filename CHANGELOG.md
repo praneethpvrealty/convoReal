@@ -27,6 +27,18 @@ than a written entry. Newest first.
   link, a seller page or an agent's personal link is never asked, and an agent
   is pointed to sign up and share from their own inventory. Off by default.
   **Migration required:** `20261222093000_showcase_visitor_gate.sql`.
+- **Helper Live prepares a broadcast for you.** Say "send a message to
+  everyone who showed interest in" a listing or project. The Helper finds the
+  listing, finds the people, writes the message and shows it on a card. "Review
+  and send" opens New Broadcast with the message and those people already
+  filled in, on web and mobile. Nothing is sent until you press Send.
+  **Migration required:** `20261222111500_copilot_property_interest_audience.sql`.
+- **Helper Live no longer asks you to type "#".** When it is not sure which
+  listing or contact you meant, it shows the closest ones to tap and carries on
+  with your task. Written answers now appear in the Live card instead of
+  closing Live. Voice input is given your project and listing names, so they
+  are spelled the way you saved them, and it starts working on what you said
+  sooner.
 - **Helper Live no longer listens on its own.** The microphone opens when you
   open Live or tap the mic, for one thing at a time. It used to start again
   after every result and pick up other people talking, or turn noise into

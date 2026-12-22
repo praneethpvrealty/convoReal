@@ -8,6 +8,7 @@ import {
 import { readCopilotVoiceRequest } from '@/lib/copilot/voice';
 import { logCopilotVoice } from '@/lib/copilot/voice-log';
 import { transcribeCopilotVoice } from '@/lib/copilot/voice-transcribe';
+import { loadVoiceVocabulary } from '@/lib/copilot/voice-vocabulary';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 
 export async function POST(request: Request) {
@@ -40,7 +41,11 @@ export async function POST(request: Request) {
       );
     }
 
-    const voice = await transcribeCopilotVoice(parsed.audio, parsed.mimeType);
+    const voice = await transcribeCopilotVoice(
+      parsed.audio,
+      parsed.mimeType,
+      await loadVoiceVocabulary(ctx)
+    );
     if (!voice) {
       return NextResponse.json(
         { error: 'Voice input is not available just now. Please try again.' },

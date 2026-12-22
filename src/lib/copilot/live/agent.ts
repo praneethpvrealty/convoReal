@@ -1,5 +1,9 @@
 import { CHUNKS } from '../chunks';
-import { needsScheduleTime, recognizeCommand } from '../commands';
+import {
+  completeScheduleTime,
+  needsScheduleTime,
+  recognizeCommand,
+} from '../commands';
 import { resolveCopilotAction } from '../actions';
 import { entityHref, type EntityReference } from '../entities';
 import { isListingAudienceShare } from '../intent';
@@ -8,15 +12,21 @@ import {
   interestReasonLabel,
   propertyLabel,
   type InterestSignal,
+  type PropertyInterestAudience,
   type PropertyInterestQuery,
   type PropertyInterestResult,
 } from '../property-interest';
+import {
+  BROADCAST_MESSAGE_MAX,
+  singleLineMessage,
+} from '../../broadcasts/carrier-template';
 import { describeLiveEntities, liveEntity, type LiveEntity } from './catalog';
 import { liveListLink } from './list-link';
 import { pointsAtScreen } from './screen';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
+  LivePicked,
   LiveResult,
   LiveResultGroup,
   LiveResultItem,
@@ -30,6 +40,9 @@ const MAX_NOTES = 3;
 const MAX_ITEMS = 100;
 const MAX_MESSAGE_PEOPLE = 10;
 const MAX_ABOUT = 5;
+const MAX_CHOICES = 8;
+const MAX_BROADCAST_SHOWN = 10;
+export const LIVE_BROADCAST_LIMIT = 500;
 const ROWS_SHOWN_TO_MODEL = 25;
 
 export interface LiveAgentInput {
@@ -47,6 +60,10 @@ export interface LiveAgentInput {
     query: LiveRecordQuery
   ) => Promise<LiveRecordResult | { error: string }>;
   interest: (query: PropertyInterestQuery) => Promise<PropertyInterestResult>;
+  /** Everyone behind an interest answer, not only the rows listed. */
+  audience: (query: PropertyInterestQuery) => Promise<PropertyInterestAudience>;
+  /** The row the member tapped when the last result asked which one. */
+  picked?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
   screen?: LiveScreenGroup[];
   /** Existing WhatsApp chats by contact. Never starts one. */
@@ -71,6 +88,12 @@ interface Handle {
   partial?: string;
   entity?: string;
   seeAll?: { navigateTo: string; label: string };
+  /** What the list is, in words the member reads. */
+  heading?: string;
+  /** The interest read behind the rows, repeated in full for a broadcast. */
+  interest?: PropertyInterestQuery;
+  /** The listing the interest read was about. */
+  listing?: string;
 }
 
 export const LIVE_PARTIAL_NOTE =
@@ -125,18 +148,36 @@ function livePages(): Array<{ route: string; title: string; body: string }> {
   }));
 }
 
+const MANY_PEOPLE =
+  /\b(?:all|every|everyone|everybody|people|contacts|buyers|clients|customers|leads|owners|those|them)\b/i;
+const WRITES_A_MESSAGE =
+  /\b(?:(?:send|write|draft|prepare)\b.{0,40}\b(?:messages?|notes?|check[- ]?ins?|follow[- ]?ups?|updates?|reminders?)|messages?\s+(?:to\s+)?(?:all|every|everyone|everybody|the|those|them)|reach\s+out\s+to|check\s+in\s+with|follow\s+up\s+with)\b/i;
+
+/** One message to many people: a broadcast, whatever word the member used. */
+export function isLiveBroadcast(message: string): boolean {
+  return (
+    /\bbroadcasts?\b/i.test(message) ||
+    (WRITES_A_MESSAGE.test(message) && MANY_PEOPLE.test(message))
+  );
+}
+
 export function isLiveDelegated(
   message: string,
   entities: readonly EntityReference[]
 ): boolean {
+  const selected = entities.some(
+    (entity) => entity.kind === 'property' || entity.kind === 'event'
+  );
+  const action = resolveCopilotAction(message, [...entities]);
   return (
-    isListingAudienceShare(
-      message,
-      entities.some((entity) => entity.kind === 'property')
-    ) ||
+    (selected &&
+      isListingAudienceShare(
+        message,
+        entities.some((entity) => entity.kind === 'property')
+      )) ||
     recognizeCommand(message, entities) != null ||
     needsScheduleTime(message) ||
-    resolveCopilotAction(message, [...entities]) != null
+    (action != null && (action.kind === 'proposal' || selected))
   );
 }
 
@@ -199,7 +240,7 @@ export function buildLiveSystemPrompt(input: {
     '',
     'TOOLS',
     '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
-    '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. With neither, activity across all listings in the last "days".',
+    '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "row"?: "s1.1", "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. "row" names one exact listing or contact from a list instead of a name. With none of them, activity across all listings in the last "days".',
     '',
     'THE LIST ON SCREEN',
     '- When the member asks while looking at a result, its lists come first as s1, s2. "The first three", "them", "only the ones from this week" mean those rows, in that order.',
@@ -207,10 +248,21 @@ export function buildLiveSystemPrompt(input: {
     '- To message people on screen, reply {"task": "...", "message": {"rows": ["s1.1", "s1.2"], "text"?: "the message, written to the customer, only if the member said what to say"}}. It opens a draft in each chat; the member sends it.',
     '- When the member wants any other change to records on screen, reply {"helper": true, "about": ["s1.1"]} naming the rows meant.',
     '',
+    'ONE MESSAGE TO MANY PEOPLE (a broadcast)',
+    '- "Send / broadcast a message to everyone interested in <listing>", "check in with all the buyers of <project>", "reach out to these people": first get the people with who_engaged or find_records, then reply {"task": "...", "broadcast": {"from": ["r1"], "text": "the message"}}. "from" names whole lists of people; add "rows": ["r2.3"] for single people.',
+    `- You write "text" yourself from what the member asked: one short paragraph of at most ${BROADCAST_MESSAGE_MAX} characters, with no greeting, no customer name and no sign-off, because the broadcast adds "Hello <name>, here is an update from <agency>" before it and a line inviting a reply after it. Name the listing or project. Write it in the language the member asked for, otherwise in English. A request to "pick the right template" means writing this text; there is one broadcast template.`,
+    '- A broadcast reply only prepares it. The member reviews the message and the people and presses Send themselves.',
+    '',
+    'NAMES YOU HAVE TO FIND',
+    '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
+    '- When exactly one record matches and the task is to share it, change it or act on it, reply {"helper": true, "about": ["r1.1"]}.',
+    '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?"}}. The member taps one and the task carries on with it.',
+    '- A name the member spoke may be misheard. If nothing matches, search again with the most distinctive word alone before giving up.',
+    '',
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
-    '- A question about how to do something in the app, a request to change, create, send or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself.',
+    '- A question about how to do something in the app, a request to change, create, share or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Messages to people are the exception: use the "message" and "broadcast" replies.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
@@ -218,6 +270,8 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "3-6 word name of the task", "calls": [{"tool": "...", "args": {...}}]}',
     '{"task": "...", "final": {"title": "short headline with the count, e.g. 16 contacts match Meridian Park", "summary": "one or two sentences to read aloud", "groups": [{"heading": "what this list is", "from": "r1", "pick"?: [row numbers to keep]}], "notes": ["honest caveat, e.g. some matches are only a tag"], "open"?: {"page": "/contacts", "params": {"search": "meridian"}} or {"row": "r1.3"}}}',
     '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
+    '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "..."}}',
+    '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "..."}}',
     '{"helper": true, "about"?: ["s1.1"]}',
     '',
     'RULES FOR final',
@@ -406,6 +460,9 @@ async function runCall(
     return {
       id,
       label,
+      heading: text
+        ? `${capitalize(entity.plural)} matching “${text}”`
+        : capitalize(entity.plural),
       rows: found.records,
       total: found.total,
       note:
@@ -434,8 +491,14 @@ async function runCall(
     };
   }
   if (call.tool === 'who_engaged') {
-    const listing = short(args.listing, 80);
-    const contact = short(args.contact, 80);
+    const exact = resolveRow(handles, args.row);
+    const exactKind = exact
+      ? handles.find((handle) => handle.rows.includes(exact))?.entity
+      : undefined;
+    const exactListing = exact && exactKind === 'properties' ? exact : null;
+    const exactContact = exact && exactKind === 'contacts' ? exact : null;
+    const listing = exactListing?.title ?? short(args.listing, 80);
+    const contact = exactContact?.title ?? short(args.contact, 80);
     const window = sinceDays(args.days, now);
     const signal = SIGNALS.includes(args.signal as InterestSignal)
       ? (args.signal as InterestSignal)
@@ -448,8 +511,8 @@ async function runCall(
           ? `contact="${contact}"`
           : 'all listings'
     }`;
-    let contactIds: string[] = [];
-    if (direction === 'properties') {
+    let contactIds: string[] = exactContact ? [exactContact.id] : [];
+    if (direction === 'properties' && !exactContact) {
       const people = await input.records({
         entity: 'contacts',
         text: contact,
@@ -483,12 +546,12 @@ async function runCall(
           ? `Checking what ${contact} engaged with`
           : 'Checking recent listing activity',
     });
-    const result = await input.interest({
+    const query: PropertyInterestQuery = {
       direction,
-      propertyIds: [],
+      propertyIds: exactListing ? [exactListing.id] : [],
       ownerContactIds: [],
       ownerName: null,
-      propertyProbe: listing || null,
+      propertyProbe: exactListing ? null : listing || null,
       contactIds,
       contactName: contact || null,
       signal,
@@ -497,7 +560,8 @@ async function runCall(
       across: direction === 'contacts' && !listing,
       loose: true,
       full: true,
-    });
+    };
+    const result = await input.interest(query);
     const notes: string[] = [];
     if (direction === 'contacts' && listing) {
       notes.push(
@@ -511,13 +575,30 @@ async function runCall(
           : 'no listing by that name'
       );
     }
+    const found = result.properties.map((property) => propertyLabel(property));
     return {
       id,
       label,
+      heading:
+        direction === 'properties'
+          ? `Listings ${contact} engaged with`
+          : listing
+            ? `People who showed interest in ${found.length === 1 ? found[0] : `“${listing}”`}`
+            : 'People who showed interest recently',
       rows: interestRows(direction, result),
       total: result.total,
       note: notes.join('; ') || undefined,
       entity: direction,
+      ...(direction === 'contacts'
+        ? {
+            interest: {
+              ...query,
+              propertyIds: result.properties.map((property) => property.id),
+              propertyProbe: null,
+            },
+            listing: found.length === 1 ? found[0] : listing,
+          }
+        : {}),
     };
   }
   return {
@@ -527,6 +608,10 @@ async function runCall(
     total: 0,
     note: 'unknown tool',
   };
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function resolveRow(handles: Handle[], ref: unknown): LiveRecord | null {
@@ -640,6 +725,214 @@ async function buildMessageResult(
   };
 }
 
+export const LIVE_BROADCAST_NOTE =
+  'Nothing has been sent. Open the broadcast, check the message and the people, then press Send.';
+
+function defaultBroadcastText(listing: string): string {
+  return `We wanted to check whether you are still considering ${listing || 'the property we discussed'}. Is it still of interest to you?`;
+}
+
+async function buildBroadcastResult(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[],
+  task: string
+): Promise<LiveResult | null> {
+  const from = (
+    Array.isArray(raw.from) ? raw.from : raw.from == null ? [] : [raw.from]
+  ).slice(0, MAX_GROUPS);
+  const ids = new Set<string>();
+  const shown = new Map<string, LiveRecord>();
+  const notes: string[] = [];
+  let listing = '';
+  let beyond = false;
+  for (const ref of from) {
+    const handle = handles.find((entry) => entry.id === ref);
+    if (!handle || handle.entity !== 'contacts') continue;
+    for (const row of handle.rows) shown.set(row.id, row);
+    if (handle.interest) {
+      const audience = await input.audience(handle.interest);
+      for (const id of audience.contactIds) ids.add(id);
+      if (audience.total > audience.contactIds.length) beyond = true;
+      listing ||= handle.listing ?? '';
+    } else {
+      for (const row of handle.rows) ids.add(row.id);
+      if (handle.total > handle.rows.length) {
+        notes.push(
+          `Only the first ${handle.rows.length} of ${handle.total} from “${handle.heading ?? 'the list'}” are included. To reach all of them, tag them and choose the tag in New Broadcast.`
+        );
+      }
+    }
+  }
+  for (const { row, entity } of resolveRefs(handles, raw.rows, MAX_ITEMS)) {
+    if (entity !== 'contacts') continue;
+    ids.add(row.id);
+    shown.set(row.id, row);
+  }
+  if (!ids.size) return null;
+  if (ids.size > LIVE_BROADCAST_LIMIT) beyond = true;
+  const contactIds = [...ids].slice(0, LIVE_BROADCAST_LIMIT);
+  if (beyond) {
+    notes.push(
+      `Only the ${LIVE_BROADCAST_LIMIT} most recent are included. To reach everyone, tag them and choose the tag in New Broadcast.`
+    );
+  }
+  const message =
+    singleLineMessage(typeof raw.text === 'string' ? raw.text : '').slice(
+      0,
+      BROADCAST_MESSAGE_MAX
+    ) || defaultBroadcastText(listing);
+  const listed = contactIds
+    .flatMap((id) => {
+      const row = shown.get(id);
+      return row ? [row] : [];
+    })
+    .slice(0, MAX_BROADCAST_SHOWN);
+  const count = contactIds.length;
+  return {
+    title: `Broadcast to ${count} ${count === 1 ? 'person' : 'people'}`,
+    summary: `Draft: “${message}”`,
+    groups: listed.length
+      ? [
+          {
+            heading: 'Who gets it',
+            items: listed.map((row) => resultItem(row, 'contacts')),
+            ...(count > listed.length ? { total: count } : {}),
+          },
+        ]
+      : [],
+    notes: [LIVE_BROADCAST_NOTE, ...notes].slice(0, MAX_NOTES + 1),
+    broadcast: {
+      name: short(task, 60) || 'Helper broadcast',
+      message,
+      contactIds,
+    },
+  };
+}
+
+function buildChoiceResult(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[]
+): LiveResult | null {
+  const handle = handles.find((entry) => entry.id === raw.from);
+  if (!handle?.entity || !REFERENCE_KIND[handle.entity]) return null;
+  const picked = Array.isArray(raw.pick)
+    ? raw.pick.flatMap((index) =>
+        Number.isInteger(index) && handle.rows[Number(index) - 1]
+          ? [handle.rows[Number(index) - 1]]
+          : []
+      )
+    : [];
+  const rows = [...new Set(picked.length ? picked : handle.rows)].slice(
+    0,
+    MAX_CHOICES
+  );
+  if (!rows.length) return null;
+  return {
+    title: short(raw.ask, 120) || 'Which one did you mean?',
+    groups: [{ items: rows.map((row) => resultItem(row, handle.entity)) }],
+    notes: [LIVE_CHOICE_NOTE],
+    pick: { task: input.message },
+  };
+}
+
+const SELECT_SIGN: Array<{ sign: RegExp; entity: string; ask: string }> = [
+  {
+    sign: /(?:^|\s)#(?=[\s,.]|$)/,
+    entity: 'properties',
+    ask: 'Which listing did you mean?',
+  },
+  {
+    sign: /(?:^|\s)@(?=[\s,.]|$)/,
+    entity: 'contacts',
+    ask: 'Which contact did you mean?',
+  },
+  {
+    sign: /(?:^|\s)&(?=[\s,.]|$)/,
+    entity: 'events',
+    ask: 'Which calendar event did you mean?',
+  },
+];
+
+export const LIVE_CHOICE_NOTE =
+  'Tap one and I will carry on with it, or say its name again.';
+
+/** The Helper asked for a # / @ / & selection, which Live cannot take. */
+async function chooseInstead(
+  input: LiveAgentInput,
+  reply: string
+): Promise<LiveResult | null> {
+  const asked = SELECT_SIGN.find(({ sign }) => sign.test(reply));
+  if (!asked) return null;
+  const named = await input.records({
+    entity: asked.entity,
+    text: input.message,
+    limit: MAX_CHOICES,
+  });
+  const recent =
+    'error' in named || !named.records.length
+      ? await input.records({ entity: asked.entity, limit: MAX_CHOICES })
+      : named;
+  if ('error' in recent || !recent.records.length) return null;
+  return {
+    title: asked.ask,
+    groups: [
+      {
+        items: recent.records.map((row) => resultItem(row, asked.entity)),
+      },
+    ],
+    notes: [LIVE_CHOICE_NOTE],
+    pick: { task: input.message },
+  };
+}
+
+export const LIVE_ANSWER_TITLE = 'Here is the answer';
+
+/** An answer of words and links only, which the Live card can show itself. */
+function isPlainAnswer(answer: AnswerResult): boolean {
+  return (
+    !!answer.reply &&
+    !answer.tourId &&
+    !answer.action &&
+    !answer.actions?.length &&
+    !answer.choices?.length &&
+    !answer.commandMeter &&
+    !answer.unsupported &&
+    (answer.coverage == null || answer.coverage === 'full')
+  );
+}
+
+function answerResult(input: LiveAgentInput, answer: AnswerResult): LiveResult {
+  const items: LiveResultItem[] = [
+    ...(answer.links ?? []).flatMap((link) =>
+      link.navigateTo
+        ? [
+            {
+              label: link.label,
+              ...(link.subtitle ? { subtitle: link.subtitle } : {}),
+              navigateTo: link.navigateTo,
+            },
+          ]
+        : []
+    ),
+    ...(answer.navigateTo
+      ? [
+          {
+            label: `Open ${pageTitle(answer.navigateTo.split('?')[0])}`,
+            navigateTo: answer.navigateTo,
+          },
+        ]
+      : []),
+  ].slice(0, MAX_CHOICES);
+  return {
+    title: LIVE_ANSWER_TITLE,
+    text: answer.reply,
+    groups: items.length ? [{ items }] : [],
+    notes: [],
+  };
+}
+
 export function buildLiveResult(
   final: Record<string, unknown>,
   handles: Handle[]
@@ -726,13 +1019,63 @@ async function delegate(
         }),
       }
     : undefined;
-  input.emit({ type: 'answer', answer: await input.helper(subject) });
+  const answer = await input.helper(subject);
+  if (isPlainAnswer(answer)) {
+    const choice = input.picked
+      ? null
+      : await chooseInstead(input, answer.reply);
+    input.emit({
+      type: 'result',
+      result: choice ?? answerResult(input, answer),
+    });
+  } else {
+    input.emit({ type: 'answer', answer });
+  }
   input.emit({ type: 'done' });
 }
 
+async function loadPicked(input: LiveAgentInput): Promise<Handle | null> {
+  const picked = input.picked;
+  if (!picked || !REFERENCE_KIND[picked.entity]) return null;
+  const found = await input.records({
+    entity: picked.entity,
+    ids: [picked.id],
+  });
+  if ('error' in found || !found.records.length) return null;
+  return {
+    id: 's1',
+    label: 'chosen by the member for this task',
+    heading: 'Chosen for this task',
+    rows: found.records.slice(0, 1),
+    total: 1,
+    entity: picked.entity,
+  };
+}
+
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
-  const aboutScreen = !!input.screen?.length && pointsAtScreen(input.message);
-  if (!aboutScreen && isLiveDelegated(input.message, input.entities)) {
+  const chosen = await loadPicked(input);
+  const broadcast = isLiveBroadcast(input.message);
+  if (chosen && !broadcast) {
+    const kind = REFERENCE_KIND[chosen.entity as string];
+    const row = chosen.rows[0];
+    const entities = [
+      ...input.entities,
+      { kind, id: row.id, label: row.title },
+    ];
+    if (isLiveDelegated(input.message, entities)) {
+      await delegate(input, [{ row, entity: chosen.entity }]);
+      return;
+    }
+  }
+  const aboutScreen =
+    !chosen && !!input.screen?.length && pointsAtScreen(input.message);
+  if (
+    !chosen &&
+    !aboutScreen &&
+    !broadcast &&
+    (isLiveDelegated(input.message, input.entities) ||
+      completeScheduleTime(input.message, input.history) != null)
+  ) {
     await delegate(input);
     return;
   }
@@ -748,7 +1091,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       (turn) => `${turn.role === 'user' ? 'Member' : 'Helper'}: ${turn.text}`
     )
     .join('\n');
-  const handles: Handle[] = await loadScreen(input);
+  const handles: Handle[] = chosen ? [chosen] : await loadScreen(input);
   const screenCount = handles.length;
   let taskSent = false;
   let lastScreen = '';
@@ -766,9 +1109,11 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     const prompt = [
       history ? `EARLIER IN THIS CONVERSATION\n${history}\n` : '',
       `TASK: ${input.message}`,
-      screenCount
-        ? `\nLIST ON SCREEN\n${handles.slice(0, screenCount).map(describeHandle).join('\n')}`
-        : '',
+      chosen
+        ? `\nCHOSEN BY THE MEMBER FOR THIS TASK\n${describeHandle(chosen)}\nThe task is about s1.1. Use it with "row": "s1.1" or "about": ["s1.1"]. Do not look it up by name and do not reply "choose".`
+        : screenCount
+          ? `\nLIST ON SCREEN\n${handles.slice(0, screenCount).map(describeHandle).join('\n')}`
+          : '',
       handles.length > screenCount
         ? `\nTOOL RESULTS SO FAR\n${handles.slice(screenCount).map(describeHandle).join('\n')}`
         : '',
@@ -807,6 +1152,31 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
         await delegate(input);
         return;
       }
+      input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.broadcast && typeof parsed.broadcast === 'object') {
+      const result = await buildBroadcastResult(
+        input,
+        parsed.broadcast as Record<string, unknown>,
+        handles,
+        task
+      );
+      if (!result) break;
+      input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.choose && typeof parsed.choose === 'object' && !chosen) {
+      const result = buildChoiceResult(
+        input,
+        parsed.choose as Record<string, unknown>,
+        handles
+      );
+      if (!result) break;
       input.emit({ type: 'result', result });
       input.emit({ type: 'done' });
       return;
@@ -857,12 +1227,23 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     await delegate(input);
     return;
   }
+  const people = broadcast
+    ? found.find((handle) => handle.entity === 'contacts')
+    : undefined;
+  const prepared = people
+    ? await buildBroadcastResult(input, { from: [people.id] }, handles, '')
+    : null;
+  if (prepared) {
+    input.emit({ type: 'result', result: prepared });
+    input.emit({ type: 'done' });
+    return;
+  }
   input.emit({
     type: 'result',
     result: {
       title: 'Here is what I found',
       groups: found.slice(0, MAX_GROUPS).map((handle) => ({
-        heading: handle.label,
+        heading: handle.heading ?? handle.label,
         items: handle.rows
           .slice(0, MAX_ITEMS)
           .map((row) => resultItem(row, handle.entity)),

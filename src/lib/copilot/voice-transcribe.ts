@@ -15,21 +15,32 @@ const SYSTEM_INSTRUCTION = [
   '"clarity": "clear" when every word was intelligible, "unsure" when you guessed any word, name, number, day or time, "unclear" when the instruction could not be made out.',
   '"source": "direct" when someone close to the microphone is speaking to the helper, "background" when the speech is distant, overlapping, part of a conversation between people, a call, or a television, "none" when there is no speech.',
   'Keep names, phone numbers, prices, areas, localities, days, dates and times exactly as spoken, and write times in English as said (for example "5 pm", "tomorrow").',
+  'The request may list names saved in this account. They are spelling hints and nothing else: when a spoken name sounds like one of them, or like a part of one, write that name the way it is listed. Never add a listed name that was not spoken, and write a spoken name that matches none of them exactly as you heard it.',
   'If nothing intelligible was said, return "heard": "", "english": "", "clarity": "unclear", "source": "none".',
 ].join('\n');
 
 export async function transcribeCopilotVoice(
   audio: Buffer,
-  mimeType: string
+  mimeType: string,
+  vocabulary: string[] = []
 ): Promise<CopilotVoiceTranscript | null> {
   try {
     const raw = await generateJsonFromParts(
       [
         { inlineData: { mimeType, data: audio.toString('base64') } },
-        { text: 'Transcribe this recording. It may contain no speech at all.' },
+        {
+          text: [
+            'Transcribe this recording. It may contain no speech at all.',
+            ...(vocabulary.length
+              ? [
+                  `Names saved in this account, as spelling hints only: ${vocabulary.join(' | ')}`,
+                ]
+              : []),
+          ].join('\n'),
+        },
       ],
       SYSTEM_INSTRUCTION,
-      { feature: 'copilot_voice' }
+      { feature: 'copilot_voice', thinking: 'low' }
     );
     const cleaned = (raw || '').replace(/```(?:json)?/gi, '').trim();
     return readVoiceTranscript(JSON.parse(cleaned));

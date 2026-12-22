@@ -2,6 +2,7 @@ import { fetch as streamingFetch } from 'expo/fetch';
 import { streamLiveTurn } from '@shared/lib/copilot/live/client';
 import type {
   LiveEvent,
+  LivePicked,
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
 
@@ -16,6 +17,7 @@ export async function runCopilotLiveTurn(
     history: CopilotTurn[];
     viaVoice: boolean;
     screen?: LiveScreenGroup[];
+    picked?: LivePicked;
   },
   onEvent: (event: LiveEvent) => void,
   signal: AbortSignal

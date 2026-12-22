@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   X,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
 import {
   useAudienceCount,
@@ -29,7 +30,7 @@ import {
 import { MAX_CSV_CONTACTS } from '@/lib/broadcasts/audience';
 import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+type AudienceType = 'all' | 'tags' | 'contacts' | 'custom_field' | 'csv';
 
 export function isAudienceComplete(
   audience: AudienceConfig | null
@@ -57,6 +58,8 @@ export function isAudienceComplete(
 
 interface Step2Props {
   audience: AudienceConfig | null;
+  /** People the Helper picked for this broadcast, offered as an audience. */
+  pickedContactIds?: string[];
   onUpdate: (audience: AudienceConfig) => void;
   onNext: () => void;
   onBack: () => void;
@@ -102,6 +105,7 @@ const OPERATOR_OPTIONS: { value: CustomFieldOperator; label: string }[] = [
 
 export function Step2SelectAudience({
   audience,
+  pickedContactIds,
   onUpdate,
   onNext,
   onBack,
@@ -234,7 +238,18 @@ export function Step2SelectAudience({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {audienceOptions.map((option) => {
+        {(pickedContactIds?.length
+          ? [
+              {
+                type: 'contacts' as const,
+                label: 'Picked by the Helper',
+                description: `${pickedContactIds.length} ${pickedContactIds.length === 1 ? 'contact' : 'contacts'} from your request`,
+                icon: Sparkles,
+              },
+              ...audienceOptions,
+            ]
+          : audienceOptions
+        ).map((option) => {
           const isSelected = audience?.type === option.type;
           const Icon = option.icon;
           return (
@@ -247,6 +262,8 @@ export function Step2SelectAudience({
                   type: option.type,
                   excludeTagIds: audience?.excludeTagIds,
                   tagIds: option.type === 'tags' ? audience?.tagIds : undefined,
+                  contactIds:
+                    option.type === 'contacts' ? pickedContactIds : undefined,
                   customField:
                     option.type === 'custom_field'
                       ? audience?.customField

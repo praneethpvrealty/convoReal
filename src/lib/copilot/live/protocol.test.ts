@@ -50,4 +50,23 @@ describe('Helper Live protocol', () => {
       '3 contacts\n\nBuyers\n• Asha — HOT\n…and 2 more\n\nSome are tags only.'
     );
   });
+
+  it('[CPL-031] keeps a written answer and a broadcast draft in the plain text', () => {
+    expect(
+      liveResultToText({
+        title: 'Here is the answer',
+        text: 'Open Inventory and press Add property.',
+        groups: [],
+        notes: [],
+      })
+    ).toBe('Here is the answer\n\nOpen Inventory and press Add property.');
+    expect(
+      liveResultToText({
+        title: 'Broadcast to 2 people',
+        groups: [{ items: [{ label: 'Selva' }] }],
+        notes: [],
+        broadcast: { name: 'Check in', message: 'Still keen?', contactIds: [] },
+      })
+    ).toBe('Broadcast to 2 people\n\nDraft: Still keen?\n• Selva');
+  });
 });

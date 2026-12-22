@@ -10,6 +10,7 @@ import {
   History,
   Keyboard,
   Loader2,
+  Megaphone,
   MessageSquareText,
   Mic,
   MousePointer2,
@@ -28,7 +29,9 @@ import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
+  type LivePicked,
 } from '@/lib/copilot/live/protocol';
+import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
 import {
   liveResultPosition,
   liveScreenGroups,
@@ -46,6 +49,7 @@ type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 const MUTE_KEY = 'convoreal:helper-live-muted';
 const TICK_MS = 50;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
+const SPOKEN_MAX_CHARS = 400;
 const POINTER_TRAVEL_MS = 650;
 const POINTER_PRESS_MS = 350;
 const PAGE_SETTLE_MS = 700;
@@ -188,7 +192,10 @@ export function CopilotLive() {
         setShown(0);
         historyRef.current.push({
           role: 'assistant',
-          text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
+          text: (event.result.text ?? liveResultToText(event.result)).slice(
+            0,
+            LIVE_MAX_MESSAGE_CHARS
+          ),
         });
       } else if (event.type === 'answer') {
         handAnswer({ message, answer: event.answer as AnswerResult });
@@ -204,10 +211,10 @@ export function CopilotLive() {
   );
 
   const runTurn = useCallback(
-    (raw: string, viaVoice: boolean) => {
+    (raw: string, viaVoice: boolean, picked?: LivePicked) => {
       const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
       if (!message) return;
-      const screen = result ? liveScreenGroups(result) : [];
+      const screen = result && !picked ? liveScreenGroups(result) : [];
       const turn = turnRef.current + 1;
       turnRef.current = turn;
       turnActiveRef.current = true;
@@ -231,7 +238,11 @@ export function CopilotLive() {
       let handedOver = false;
       const onEvent = (event: LiveEvent) => {
         if (event.type === 'result') {
-          spoken = event.result.summary || event.result.title;
+          spoken = (
+            event.result.text ||
+            event.result.summary ||
+            event.result.title
+          ).slice(0, SPOKEN_MAX_CHARS);
         }
         if (event.type === 'error') spoken = event.message;
         if (event.type === 'answer') handedOver = true;
@@ -263,6 +274,7 @@ export function CopilotLive() {
           platform: 'web',
           viaVoice,
           ...(screen.length ? { screen } : {}),
+          ...(picked ? { picked } : {}),
         },
         onEvent
       ).catch(() => {
@@ -292,6 +304,7 @@ export function CopilotLive() {
       return;
     }
     setPhase('understanding');
+    setCaption('Writing down what you said');
     try {
       const base64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -520,6 +533,14 @@ export function CopilotLive() {
       setError('Could not copy. Select the text instead.');
     }
   };
+  const reviewBroadcast = () => {
+    if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
+      setError('That broadcast could not be opened. Ask for it again.');
+      return;
+    }
+    setShown(null);
+    router.push('/broadcasts/new');
+  };
   const sendResultToChat = () => {
     if (!entry) return;
     handAnswer({
@@ -601,8 +622,16 @@ export function CopilotLive() {
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-5 py-4">
+            {result.text && (
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-200">
+                {result.text}
+              </p>
+            )}
             {result.groups.map((group, groupIndex) => (
-              <div key={groupIndex} className={groupIndex ? 'mt-5' : undefined}>
+              <div
+                key={groupIndex}
+                className={groupIndex || result.text ? 'mt-5' : undefined}
+              >
                 {group.heading && (
                   <p className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
                     {group.heading}
@@ -613,8 +642,12 @@ export function CopilotLive() {
                     <button
                       key={itemIndex}
                       type="button"
-                      disabled={!item.navigateTo}
+                      disabled={!item.navigateTo && !(result.pick && item.ref)}
                       onClick={() => {
+                        if (result.pick && item.ref) {
+                          runTurn(result.pick.task, false, item.ref);
+                          return;
+                        }
                         if (!item.navigateTo) return;
                         setShown(null);
                         router.push(item.navigateTo);
@@ -670,6 +703,16 @@ export function CopilotLive() {
             )}
           </div>
           <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
+            {result.broadcast && (
+              <button
+                type="button"
+                onClick={reviewBroadcast}
+                className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+              >
+                <Megaphone className="h-3.5 w-3.5" />
+                Review and send
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void copyResult()}

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { findCopilotPropertyInterest } from './property-interest-query';
-import { parsePropertyInterestQuestion } from './property-interest';
+import {
+  findCopilotInterestAudience,
+  findCopilotPropertyInterest,
+} from './property-interest-query';
+import {
+  parsePropertyInterestQuestion,
+  type PropertyInterestQuery,
+} from './property-interest';
 
 const NOW = new Date('2026-10-10T06:00:00Z');
 const OWNER_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -383,5 +389,66 @@ describe('findCopilotPropertyInterest', () => {
       'copilot_property_interest_v3',
       expect.objectContaining({ p_limit: 10 })
     );
+  });
+});
+
+describe('findCopilotInterestAudience', () => {
+  const query: PropertyInterestQuery = {
+    direction: 'contacts',
+    propertyIds: [PROPERTY_ID],
+    ownerContactIds: [],
+    ownerName: null,
+    propertyProbe: null,
+    contactIds: [],
+    contactName: null,
+    signal: 'any',
+    since: null,
+    sinceLabel: null,
+    across: false,
+  };
+
+  it('[CPL-029] reads everyone who showed interest, up to 500, from the account-scoped function', async () => {
+    const { client, rpc } = clientWith(
+      {
+        properties: [
+          {
+            id: PROPERTY_ID,
+            title: 'Plot in Duo South County',
+            property_code: 'PROP-2888',
+            owner: null,
+          },
+        ],
+      },
+      [
+        { contact_id: 'c1', total: '17' },
+        { contact_id: 'c2', total: '17' },
+        { contact_id: 'c1', total: '17' },
+      ]
+    );
+    const audience = await findCopilotInterestAudience(
+      { supabase: client, accountId: 'acct-1' },
+      query
+    );
+    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v4', {
+      p_account_id: 'acct-1',
+      p_property_ids: [PROPERTY_ID],
+      p_contact_ids: [],
+      p_since: null,
+      p_signal: 'any',
+      p_limit: 500,
+    });
+    expect(audience.contactIds).toEqual(['c1', 'c2']);
+    expect(audience.total).toBe(17);
+  });
+
+  it('[CPL-029] reaches no one when the listing is not in the account', async () => {
+    const { client, rpc } = clientWith({ properties: [] }, []);
+    expect(
+      await findCopilotInterestAudience(
+        { supabase: client, accountId: 'acct-1' },
+        query
+      )
+    ).toEqual({ properties: [], contactIds: [], total: 0 });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
