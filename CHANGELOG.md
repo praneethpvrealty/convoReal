@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Sidebar favourites only link inside the app.** A favourite read back
+  from the browser is now dropped unless it is a ConvoReal page, closing two
+  code-scanning alerts.
 - **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
   went from a showcase to another ConvoReal page without a reload kept sending
   that workspace's pixel a page view for each later page and, where the pixel
