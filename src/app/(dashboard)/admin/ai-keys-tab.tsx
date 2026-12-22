@@ -488,8 +488,9 @@ function AddKeyCard() {
       <p className="text-xs text-slate-400">
         Stored encrypted with the same key as WhatsApp tokens. Both the web app
         and the WhatsApp worker pick it up within a minute — no redeploy. Lower
-        priority is tried first; a key that runs out rests for ten minutes and
-        the next one takes over.
+        priority is tried first, and keys that share a priority take turns so
+        their monthly credits are spent evenly; a key that runs out rests for
+        ten minutes and the next one takes over.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div>

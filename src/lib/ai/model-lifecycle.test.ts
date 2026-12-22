@@ -62,6 +62,7 @@ function key(label: string) {
     label,
     key: label,
     scope: 'general',
+    priority: null,
     restingUntil: 0,
     lastError: null,
   };

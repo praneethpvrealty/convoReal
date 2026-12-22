@@ -16,6 +16,7 @@ vi.mock('@/lib/ai/gemini-keys', async (importOriginal) => ({
       label: 'praneeku@gmail.com',
       key: 'AIza-test',
       scope: 'import',
+      priority: null,
       restingUntil: 0,
       lastError: null,
     },
@@ -1375,6 +1376,7 @@ describe('findBatchKey', () => {
     label,
     key: `secret-${label}`,
     scope: 'general' as const,
+    priority: null,
     restingUntil: 0,
     lastError: null,
   });

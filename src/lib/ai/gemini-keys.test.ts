@@ -408,6 +408,55 @@ describe('failover', () => {
   });
 });
 
+describe('shared priority', () => {
+  it('[AIK-009] takes turns between managed keys that share a priority', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    expect(await generateText('one')).toBe('ok from db-a');
+    expect(await generateText('two')).toBe('ok from db-b');
+    expect(await generateText('three')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-a', 'db-b', 'db-a']);
+  });
+
+  it('[AIK-009] keeps a higher priority number as a backup that is not rotated in', async () => {
+    store.rows = [
+      managedRow('main', 'db-a', { priority: 0 }),
+      managedRow('backup', 'db-b', { priority: 5 }),
+    ];
+    await generateText('one');
+    await generateText('two');
+    expect(seen).toEqual(['db-a', 'db-a']);
+  });
+
+  it('[AIK-009] [AIK-002] moves to the other shared key when the one whose turn it is runs out', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    failures['db-b'] = 'Your prepayment credits are depleted.';
+    await generateText('one');
+    seen.length = 0;
+    expect(await generateText('two')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-b', 'db-a']);
+    seen.length = 0;
+    expect(await generateText('three')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-a']);
+  });
+
+  it('[AIK-009] never rotates the environment spares ahead of the managed keys', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    failures['db-a'] = 'Your prepayment credits are depleted.';
+    failures['db-b'] = 'Your prepayment credits are depleted.';
+    expect(await generateText('one')).toBe('ok from env-a');
+    expect(seen).toEqual(['db-a', 'db-b', 'env-a']);
+  });
+});
+
 describe('retired models', () => {
   const retired = {
     status: 404,

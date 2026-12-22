@@ -9,6 +9,7 @@ export interface GeminiKey {
   label: string;
   key: string;
   scope: GeminiKeyScope;
+  priority: number | null;
   restingUntil: number;
   lastError: string | null;
 }
@@ -51,6 +52,7 @@ const cooldowns = new Map<string, { until: number; message: string }>();
 const retiredModels = new Set<string>();
 const lastUsedWrites = new Map<string, number>();
 let managedCache: { fetchedAt: number; keys: GeminiKey[] } | null = null;
+let rotationTurn = Math.floor(Math.random() * 1024);
 
 export const NO_KEY_MESSAGE =
   'GEMINI_API_KEY is not configured. Please add it to your .env.local file.';
@@ -73,6 +75,7 @@ export function parseEnvKeys(
         label: label || defaultLabel(index),
         key,
         scope,
+        priority: null,
         restingUntil: 0,
         lastError: null,
       };
@@ -104,8 +107,13 @@ interface ManagedKeyRow {
   label: string;
   key_ciphertext: string;
   scope: GeminiKeyScope;
+  priority?: number | null;
   resting_until: string | null;
   last_error: string | null;
+}
+
+function rowPriority(row: ManagedKeyRow): number | null {
+  return typeof row.priority === 'number' ? row.priority : null;
 }
 
 function restingMs(value: string | null): number {
@@ -115,7 +123,9 @@ function restingMs(value: string | null): number {
 async function fetchManagedRows(): Promise<ManagedKeyRow[]> {
   const { data, error } = await supabaseAdmin()
     .from('ai_provider_keys')
-    .select('id, label, key_ciphertext, scope, resting_until, last_error')
+    .select(
+      'id, label, key_ciphertext, scope, priority, resting_until, last_error'
+    )
     .eq('provider', 'gemini')
     .eq('enabled', true)
     .order('priority', { ascending: true })
@@ -148,6 +158,7 @@ async function loadManagedKeys(): Promise<GeminiKey[]> {
     if (existing) {
       existing.label = row.label;
       existing.scope = row.scope === 'import' ? 'import' : 'general';
+      existing.priority = rowPriority(row);
       existing.restingUntil = restingMs(row.resting_until);
       existing.lastError = row.last_error;
       keys.push(existing);
@@ -159,6 +170,7 @@ async function loadManagedKeys(): Promise<GeminiKey[]> {
         label: row.label,
         key: decrypt(row.key_ciphertext),
         scope: row.scope === 'import' ? 'import' : 'general',
+        priority: rowPriority(row),
         restingUntil: restingMs(row.resting_until),
         lastError: row.last_error,
       });
@@ -227,6 +239,29 @@ function restingUntil(entry: GeminiKey): number {
 
 export function readyKeys(keys: GeminiKey[], now = Date.now()): GeminiKey[] {
   return keys.filter((entry) => restingUntil(entry) <= now);
+}
+
+export function rotateSharedPriority(
+  keys: GeminiKey[],
+  turn: number
+): GeminiKey[] {
+  const groups: GeminiKey[][] = [];
+  for (const entry of keys) {
+    const group = groups.at(-1);
+    if (
+      group &&
+      entry.priority !== null &&
+      group[0].priority === entry.priority
+    ) {
+      group.push(entry);
+    } else {
+      groups.push([entry]);
+    }
+  }
+  return groups.flatMap((group) => {
+    const start = turn % group.length;
+    return [...group.slice(start), ...group.slice(0, start)];
+  });
 }
 
 function soonestRestingMessage(keys: GeminiKey[]): string | null {
@@ -322,6 +357,7 @@ export function resetGeminiKeyState(): void {
   retiredModels.clear();
   lastUsedWrites.clear();
   managedCache = null;
+  rotationTurn = 0;
 }
 
 export async function withGeminiKeys<T>(
@@ -330,7 +366,7 @@ export async function withGeminiKeys<T>(
 ): Promise<T> {
   const pool = await resolveGeminiKeys(opts);
   if (!pool.length) throw new Error(NO_KEY_MESSAGE);
-  const keys = readyKeys(pool);
+  const keys = rotateSharedPriority(readyKeys(pool), rotationTurn++);
   if (!keys.length) {
     const reason = soonestRestingMessage(pool);
     void import('./key-alerts')
