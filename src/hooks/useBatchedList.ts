@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 
@@ -17,14 +16,13 @@ export function useBatchedList<T>(items: T[], batchSize: number) {
   const count = shown.items === items ? shown.count : batchSize;
   const hasMore = count < items.length;
   const visible = useMemo(() => items.slice(0, count), [items, count]);
-  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [sentinel, sentinelRef] = useState<HTMLDivElement | null>(null);
 
   const showMore = useCallback(() => {
     startTransition(() => setShown({ items, count: count + batchSize }));
   }, [items, count, batchSize]);
 
   useEffect(() => {
-    const sentinel = sentinelRef.current;
     if (!hasMore || !sentinel || typeof IntersectionObserver === 'undefined') {
       return;
     }
@@ -36,7 +34,7 @@ export function useBatchedList<T>(items: T[], batchSize: number) {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, showMore]);
+  }, [sentinel, hasMore, showMore]);
 
   return { visible, hasMore, showMore, sentinelRef };
 }

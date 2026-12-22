@@ -18,6 +18,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import type { Property, ShowcaseSettings } from '@/types';
@@ -148,6 +149,30 @@ describe('[PRP-096] the showcase grid arrives in batches', () => {
   it('offers the next batch as a button', () => {
     render(view);
     fireEvent.click(screen.getByText('Show more listings'));
+    expect(cards()).toBe(24);
+  });
+
+  it('keeps loading on scroll after a round of Quick Picks', () => {
+    render(
+      <ShowcaseView
+        properties={properties}
+        settings={settings}
+        accountId="acct-1"
+        showcaseStyle="deal-floor"
+      />
+    );
+    const mode = (name: string) =>
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Browse mode' })).getByRole(
+          'button',
+          { name }
+        )
+      );
+    mode('Quick Picks');
+    expect(cards()).toBe(0);
+    mode('Grid');
+    expect(cards()).toBe(12);
+    scrollToGridEnd();
     expect(cards()).toBe(24);
   });
 
