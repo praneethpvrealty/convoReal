@@ -220,6 +220,29 @@ describe('Helper Live broadcasts, choices and answers', () => {
     expect(input.helper).toHaveBeenCalledTimes(1);
   });
 
+  it('[CPL-029] leaves a reminder or a scheduled follow-up with many people to the existing Helper', async () => {
+    for (const message of [
+      'Remind me to follow up with all the buyers tomorrow at 10 am',
+      'Schedule a call to check in with those leads',
+    ]) {
+      const { input, model } = setup([], {
+        message,
+        helper: vi.fn(async () => confirmable),
+      });
+      await runLiveTurn(input);
+      expect(model).not.toHaveBeenCalled();
+      expect(input.helper).toHaveBeenCalledTimes(1);
+    }
+    for (const message of [
+      BROADCAST_ASK,
+      'Check in with all the buyers of Meridian Park',
+    ]) {
+      const { input, model } = setup(['{"helper": true}'], { message });
+      await runLiveTurn(input);
+      expect(model).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it('[CPL-029] treats one message to many people as a broadcast, not as a share or a single chat', () => {
     expect(isLiveBroadcast(BROADCAST_ASK)).toBe(true);
     expect(

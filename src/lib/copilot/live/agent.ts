@@ -1054,7 +1054,10 @@ async function loadPicked(input: LiveAgentInput): Promise<Handle | null> {
 
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const chosen = await loadPicked(input);
-  const broadcast = isLiveBroadcast(input.message);
+  const broadcast =
+    isLiveBroadcast(input.message) &&
+    recognizeCommand(input.message, input.entities) == null &&
+    !needsScheduleTime(input.message);
   if (chosen && !broadcast) {
     const kind = REFERENCE_KIND[chosen.entity as string];
     const row = chosen.rows[0];
