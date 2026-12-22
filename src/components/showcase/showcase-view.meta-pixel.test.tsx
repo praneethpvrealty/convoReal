@@ -16,7 +16,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { Property, ShowcaseSettings } from '@/types';
 import {
   clearMetaRuntime,
+  clickAButton,
+  goToAddress,
+  restoreTabFromCache,
   runMetaRuntime,
+  traverseToAddress,
 } from '@/test/fake-meta-pixel-runtime';
 
 beforeAll(() => {
@@ -166,5 +170,96 @@ describe('Showcase Meta Pixel [ACC-017]', () => {
       'utf8'
     );
     expect(source).not.toMatch(/\bfbq\b/);
+  });
+});
+
+describe('Showcase Meta Pixel inside and after its showcase [ACC-018]', () => {
+  function openListing() {
+    fireEvent.click(screen.getAllByAltText(property.title)[0]);
+  }
+
+  it('reports a page view each time opening or closing a listing changes the address', async () => {
+    const { ShowcaseView } = await loadShowcase();
+    window.history.replaceState({}, '', '/seller/acme');
+    render(
+      <ShowcaseView
+        properties={[property]}
+        settings={settings(SHOWCASE_PIXEL)}
+        accountId="acct-1"
+        disableSavedState
+      />
+    );
+    const received = runMetaRuntime();
+
+    openListing();
+    expect(window.location.search).toBe('?property_id=CR-001');
+    fireEvent.click(
+      document.querySelector('div.fixed.inset-0.z-50 button') as HTMLElement
+    );
+    expect(window.location.search).toBe('');
+
+    expect(received).toEqual({
+      [SHOWCASE_PIXEL]: [
+        'PageView',
+        'PageView',
+        'ViewContent',
+        'SubscribedButtonClick',
+        'PageView',
+      ],
+    });
+  });
+
+  it('sends its pixel nothing once it has closed, whatever the tab does next', async () => {
+    const { ShowcaseView } = await loadShowcase();
+    window.history.replaceState({}, '', '/seller/acme');
+    const view = render(
+      <ShowcaseView
+        properties={[property]}
+        settings={settings(SHOWCASE_PIXEL)}
+        accountId="acct-1"
+        disableSavedState
+      />
+    );
+    const received = runMetaRuntime();
+    openListing();
+
+    view.unmount();
+    goToAddress('/signup');
+    clickAButton();
+    goToAddress('/dashboard');
+    clickAButton();
+    traverseToAddress('/signup');
+    traverseToAddress('/seller/acme?property_id=CR-001');
+    restoreTabFromCache();
+
+    expect(received).toEqual({
+      [SHOWCASE_PIXEL]: ['PageView', 'PageView', 'ViewContent'],
+    });
+  });
+
+  it('lets the sign-up pixel start after the showcase in the same tab, each hearing only its own page', async () => {
+    const { pixel, ShowcaseView } = await loadShowcase();
+    window.history.replaceState({}, '', '/seller/acme');
+    const view = render(
+      <ShowcaseView
+        properties={[property]}
+        settings={settings(SHOWCASE_PIXEL)}
+        accountId="acct-1"
+        disableSavedState
+      />
+    );
+    const received = runMetaRuntime();
+
+    view.unmount();
+    goToAddress('/signup');
+    pixel.startMetaPixel(SIGNUP_PIXEL);
+    pixel.trackMetaPixel(SIGNUP_PIXEL, 'CompleteRegistration');
+    goToAddress('/dashboard');
+    clickAButton();
+
+    expect(received).toEqual({
+      [SHOWCASE_PIXEL]: ['PageView'],
+      [SIGNUP_PIXEL]: ['PageView', 'CompleteRegistration'],
+    });
   });
 });

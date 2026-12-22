@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "settings": { "enableJavaScriptEvaluation": true, "disableJavaScriptFileLoading": true, "handleDisabledFileLoadingAsSuccess": true, "suppressInsecureJavaScriptEnvironmentWarning": true } }
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearMetaRuntime,
+  clickAButton,
+  goToAddress,
+  restoreTabFromCache,
   runMetaRuntime,
+  traverseToAddress,
 } from '@/test/fake-meta-pixel-runtime';
 
 type PixelModule = typeof import('./meta-pixel');
@@ -17,9 +21,12 @@ const PIXEL = '123456789012345';
 const SHOWCASE = '555555555555555';
 const OTHER_SHOWCASE = '777777777777777';
 
+let loaded: PixelModule | null = null;
+
 async function load(): Promise<PixelModule> {
   vi.resetModules();
-  return import('./meta-pixel');
+  loaded = await import('./meta-pixel');
+  return loaded;
 }
 
 function fbq(): Fbq {
@@ -30,7 +37,16 @@ function queued(): unknown[][] {
   return fbq().queue.map((call) => Array.from(call));
 }
 
-beforeEach(clearMetaRuntime);
+beforeEach(() => {
+  clearMetaRuntime();
+  window.history.replaceState({}, '', '/');
+});
+
+afterEach(() => {
+  loaded?.stopShowcasePixel(SHOWCASE);
+  loaded?.stopShowcasePixel(OTHER_SHOWCASE);
+  loaded = null;
+});
 
 describe('Meta Pixel on the sign-up page [ACC-016]', () => {
   it('accepts only a numeric pixel id', async () => {
@@ -53,9 +69,30 @@ describe('Meta Pixel on the sign-up page [ACC-016]', () => {
     expect(queued()).toEqual([
       ['set', 'autoConfig', false, PIXEL],
       ['init', PIXEL],
+      ['set', 'trackSingleOnly', true, PIXEL],
       ['trackSingle', PIXEL, 'PageView'],
     ]);
     expect(runMetaRuntime()).toEqual({ [PIXEL]: ['PageView'] });
+  });
+
+  it('sends nothing for later page changes, clicks or a restored tab', async () => {
+    const { startMetaPixel, trackMetaPixel } = await load();
+    window.history.replaceState({}, '', '/signup');
+    startMetaPixel(PIXEL);
+    trackMetaPixel(PIXEL, 'CompleteRegistration');
+    const received = runMetaRuntime();
+
+    clickAButton();
+    goToAddress('/login');
+    goToAddress('/dashboard');
+    clickAButton();
+    traverseToAddress('/login');
+    restoreTabFromCache();
+    fbq()('track', 'Lead');
+
+    expect(received).toEqual({
+      [PIXEL]: ['PageView', 'CompleteRegistration'],
+    });
   });
 
   it('does not start the same pixel twice', async () => {
@@ -150,9 +187,9 @@ describe('The sign-up pixel and a showcase pixel in one tab [ACC-017]', () => {
     pixel.trackShowcasePixel('FilterProperties', { category: 'Villa' });
     pixel.trackShowcasePixel('Contact');
 
-    expect(fbq().disablePushState).toBeUndefined();
     expect(queued()).toEqual([
       ['init', SHOWCASE],
+      ['set', 'trackSingleOnly', true, SHOWCASE],
       ['trackSingle', SHOWCASE, 'PageView'],
       ['trackSingle', SHOWCASE, 'Search', { search_string: 'villa' }],
       [
@@ -196,14 +233,218 @@ describe('The sign-up pixel and a showcase pixel in one tab [ACC-017]', () => {
     });
   });
 
-  it('leaves the sign-up pixel off in a tab where a showcase pixel already reports page changes', async () => {
+  it('starts the sign-up pixel in a tab a showcase opened first, and neither hears the other', async () => {
     const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    pixel.trackShowcasePixel('Lead');
+    const received = runMetaRuntime();
+
+    pixel.stopShowcasePixel(SHOWCASE);
+    goToAddress('/signup');
+    pixel.startMetaPixel(PIXEL);
+    pixel.trackMetaPixel(PIXEL, 'CompleteRegistration');
+    goToAddress('/dashboard');
+    clickAButton();
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView', 'Lead'],
+      [PIXEL]: ['PageView', 'CompleteRegistration'],
+    });
+  });
+
+  it('keeps a command addressed to every pixel away from both', async () => {
+    const pixel = await load();
+    pixel.startMetaPixel(PIXEL);
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    fbq()('track', 'Lead');
+    fbq()('trackCustom', 'ShareProperty');
+    restoreTabFromCache();
+
+    expect(received).toEqual({
+      [PIXEL]: ['PageView'],
+      [SHOWCASE]: ['PageView', 'PageView'],
+    });
+  });
+});
+
+describe('A showcase pixel hears only its own showcase [ACC-018]', () => {
+  it('loads Meta with its own page-change reporting off', async () => {
+    const pixel = await load();
+
     pixel.startShowcasePixel(SHOWCASE);
 
+    expect(fbq().disablePushState).toBe(true);
+  });
+
+  it('reports a page view when the showcase opens and each time the showcase changes the address', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    goToAddress('/seller/acme?property_id=CR-001');
+    pixel.trackShowcasePageChange();
+    pixel.trackShowcasePixel('ViewContent', { content_ids: ['CR-001'] });
+    pixel.trackShowcasePageChange();
+    goToAddress('/seller/acme');
+    pixel.trackShowcasePageChange();
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView', 'PageView', 'ViewContent', 'PageView'],
+    });
+  });
+
+  it('reports a page view when Back or Forward lands on an address the showcase set', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+    goToAddress('/seller/acme?property_id=CR-001');
+    pixel.trackShowcasePageChange();
+
+    traverseToAddress('/seller/acme');
+    traverseToAddress('/seller/acme?property_id=CR-001');
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView', 'PageView', 'PageView', 'PageView'],
+    });
+  });
+
+  it('reports a page view when the showcase comes back from the back/forward cache', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startMetaPixel(PIXEL);
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    restoreTabFromCache();
+
+    expect(received).toEqual({
+      [PIXEL]: ['PageView'],
+      [SHOWCASE]: ['PageView', 'PageView'],
+    });
+  });
+
+  it('keeps Meta automatic click events while the showcase is open', async () => {
+    const pixel = await load();
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    clickAButton();
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView', 'SubscribedButtonClick'],
+    });
+  });
+
+  it('sends the pixel nothing after its showcase closes, whatever the tab does next', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+    goToAddress('/seller/acme?property_id=CR-001');
+    pixel.trackShowcasePageChange();
+
+    pixel.stopShowcasePixel(SHOWCASE);
+    goToAddress('/signup');
+    pixel.trackShowcasePageChange();
+    clickAButton();
+    goToAddress('/dashboard');
+    clickAButton();
+    traverseToAddress('/signup');
+    traverseToAddress('/seller/acme?property_id=CR-001');
+    restoreTabFromCache();
+    pixel.trackShowcasePixel('Lead');
+
+    expect(received).toEqual({ [SHOWCASE]: ['PageView', 'PageView'] });
+  });
+
+  it('does not report an address the showcase did not set, while the page it leaves for is still loading', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/dashboard');
+    goToAddress('/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    traverseToAddress('/dashboard');
+    restoreTabFromCache();
+
+    expect(received).toEqual({ [SHOWCASE]: ['PageView'] });
+  });
+
+  it('sends the first showcase nothing while a second one is open', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    pixel.stopShowcasePixel(SHOWCASE);
+    goToAddress('/seller/other');
+    pixel.startShowcasePixel(OTHER_SHOWCASE);
+    clickAButton();
+    goToAddress('/seller/other?property_id=CR-002');
+    pixel.trackShowcasePageChange();
+    restoreTabFromCache();
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView'],
+      [OTHER_SHOWCASE]: [
+        'PageView',
+        'SubscribedButtonClick',
+        'PageView',
+        'PageView',
+      ],
+    });
+  });
+
+  it('silences the previous showcase even when it was never closed', async () => {
+    const pixel = await load();
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+
+    pixel.startShowcasePixel(OTHER_SHOWCASE);
+    clickAButton();
+
+    expect(received).toEqual({
+      [SHOWCASE]: ['PageView'],
+      [OTHER_SHOWCASE]: ['PageView', 'SubscribedButtonClick'],
+    });
+  });
+
+  it('gives a reopened showcase its page views and events again, without the automatic ones', async () => {
+    const pixel = await load();
+    window.history.replaceState({}, '', '/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    const received = runMetaRuntime();
+    pixel.stopShowcasePixel(SHOWCASE);
+    goToAddress('/articles/buying-land');
+
+    traverseToAddress('/seller/acme');
+    pixel.startShowcasePixel(SHOWCASE);
+    clickAButton();
+    pixel.trackShowcasePixel('Lead');
+
+    expect(received).toEqual({ [SHOWCASE]: ['PageView', 'PageView', 'Lead'] });
+  });
+
+  it('starts no pixel on a Meta script that reports page changes for the whole tab', async () => {
+    const pixel = await load();
+    const foreign = Object.assign(
+      function (...args: unknown[]) {
+        foreign.queue.push(args);
+      },
+      { queue: [] as unknown[][] }
+    );
+    (window as unknown as { fbq: unknown }).fbq = foreign;
+
+    pixel.startShowcasePixel(SHOWCASE);
+    pixel.trackShowcasePixel('Lead');
     pixel.startMetaPixel(PIXEL);
     pixel.trackMetaPixel(PIXEL, 'CompleteRegistration');
 
-    expect(fbq().disablePushState).toBeUndefined();
-    expect(runMetaRuntime()).toEqual({ [SHOWCASE]: ['PageView'] });
+    expect(foreign.queue).toEqual([]);
   });
 });

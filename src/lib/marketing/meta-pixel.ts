@@ -29,7 +29,8 @@ const CUSTOM_SHOWCASE_EVENTS: ReadonlySet<ShowcasePixelEvent> = new Set([
 
 const initialised = new Set<string>();
 const started = new Set<string>();
-let showcasePixelId: string | null = null;
+let showcase: { pixelId: string; href: string; hrefs: Set<string> } | null =
+  null;
 
 function loadRuntime(w: PixelWindow): Fbq | null {
   if (!w.fbq && !document.getElementById(LOADER_ID)) {
@@ -37,14 +38,38 @@ function loadRuntime(w: PixelWindow): Fbq | null {
     script.id = LOADER_ID;
     script.textContent = LOADER;
     document.head.appendChild(script);
+    const loaded = (window as PixelWindow).fbq;
+    if (typeof loaded === 'function') loaded.disablePushState = true;
   }
-  return typeof w.fbq === 'function' ? w.fbq : null;
+  const fbq = w.fbq;
+  return typeof fbq === 'function' && fbq.disablePushState === true
+    ? fbq
+    : null;
 }
 
 function initOnce(fbq: Fbq, pixelId: string): void {
   if (initialised.has(pixelId)) return;
   fbq('init', pixelId);
+  fbq('set', 'trackSingleOnly', true, pixelId);
   initialised.add(pixelId);
+}
+
+function reportShowcasePage(): void {
+  const fbq = (window as PixelWindow).fbq;
+  if (!showcase || typeof fbq !== 'function') return;
+  showcase.href = window.location.href;
+  fbq('trackSingle', showcase.pixelId, 'PageView');
+}
+
+function onShowcaseTraversal(): void {
+  const href = window.location.href;
+  if (showcase && href !== showcase.href && showcase.hrefs.has(href))
+    reportShowcasePage();
+}
+
+function onShowcaseRestore(event: PageTransitionEvent): void {
+  if (event.persisted && showcase?.hrefs.has(window.location.href))
+    reportShowcasePage();
 }
 
 export function parseMetaPixelId(
@@ -56,11 +81,8 @@ export function parseMetaPixelId(
 
 export function startMetaPixel(pixelId: string): void {
   if (typeof window === 'undefined' || started.has(pixelId)) return;
-  const w = window as PixelWindow;
-  if (w.fbq && w.fbq.disablePushState !== true) return;
-  const fbq = loadRuntime(w);
+  const fbq = loadRuntime(window as PixelWindow);
   if (!fbq) return;
-  fbq.disablePushState = true;
   fbq('set', 'autoConfig', false, pixelId);
   initOnce(fbq, pixelId);
   started.add(pixelId);
@@ -78,25 +100,44 @@ export function startShowcasePixel(rawPixelId: string): void {
   if (typeof window === 'undefined' || !pixelId) return;
   const fbq = loadRuntime(window as PixelWindow);
   if (!fbq) return;
+  if (showcase && showcase.pixelId !== pixelId)
+    stopShowcasePixel(showcase.pixelId);
   initOnce(fbq, pixelId);
-  showcasePixelId = pixelId;
+  const href = window.location.href;
+  showcase = { pixelId, href, hrefs: new Set([href]) };
+  window.addEventListener('popstate', onShowcaseTraversal);
+  window.addEventListener('pageshow', onShowcaseRestore);
   fbq('trackSingle', pixelId, 'PageView');
 }
 
 export function stopShowcasePixel(rawPixelId: string): void {
-  if (showcasePixelId === rawPixelId.trim()) showcasePixelId = null;
+  if (typeof window === 'undefined' || showcase?.pixelId !== rawPixelId.trim())
+    return;
+  const { pixelId } = showcase;
+  showcase = null;
+  window.removeEventListener('popstate', onShowcaseTraversal);
+  window.removeEventListener('pageshow', onShowcaseRestore);
+  const fbq = (window as PixelWindow).fbq;
+  if (typeof fbq === 'function') fbq('set', 'autoConfig', false, pixelId);
+}
+
+export function trackShowcasePageChange(): void {
+  if (typeof window === 'undefined' || !showcase) return;
+  const href = window.location.href;
+  showcase.hrefs.add(href);
+  if (href !== showcase.href) reportShowcasePage();
 }
 
 export function trackShowcasePixel(
   event: ShowcasePixelEvent,
   params?: Record<string, unknown>
 ): void {
-  if (typeof window === 'undefined' || !showcasePixelId) return;
+  if (typeof window === 'undefined' || !showcase) return;
   const fbq = (window as PixelWindow).fbq;
   if (typeof fbq !== 'function') return;
   fbq(
     CUSTOM_SHOWCASE_EVENTS.has(event) ? 'trackSingleCustom' : 'trackSingle',
-    showcasePixelId,
+    showcase.pixelId,
     event,
     params
   );
