@@ -22,6 +22,42 @@ export interface FavoriteItem {
   icon: string;
 }
 
+const HREF_BASE = 'https://favourites.invalid';
+
+/**
+ * A favourite's link is read back from localStorage and rendered as a
+ * link target, so anything other than a path inside this app is
+ * dropped: no scheme (`javascript:`), no other host (`//evil.example`,
+ * `/\\evil.example`), no control characters. The path is returned
+ * unchanged apart from being rebuilt behind a literal `/`, so a starred
+ * page still compares equal to the page's own href.
+ */
+export function safeFavoriteHref(href: unknown): string | null {
+  if (typeof href !== 'string') return null;
+  if (!href.startsWith('/') || href.startsWith('//')) return null;
+  if (/[\\\u0000-\u001f\u007f]/.test(href)) return null;
+  try {
+    if (new URL(href, HREF_BASE).origin !== HREF_BASE) return null;
+  } catch {
+    return null;
+  }
+  return `/${href.slice(1)}`;
+}
+
+function toFavoriteItem(value: unknown): FavoriteItem[] {
+  if (!value || typeof value !== 'object') return [];
+  const item = value as Record<string, unknown>;
+  const href = safeFavoriteHref(item.href);
+  if (!href || typeof item.label !== 'string') return [];
+  return [
+    {
+      label: item.label,
+      href,
+      icon: typeof item.icon === 'string' ? item.icon : '',
+    },
+  ];
+}
+
 export function readFavorites(): FavoriteItem[] {
   if (typeof window === 'undefined') return [];
 
@@ -35,7 +71,7 @@ export function readFavorites(): FavoriteItem[] {
 
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.flatMap(toFavoriteItem) : [];
   } catch (err) {
     console.error('Failed to parse favorites', err);
     return [];

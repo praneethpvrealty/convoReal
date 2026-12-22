@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Sidebar favourites only link inside the app.** A favourite read back
+  from the browser is now dropped unless it is a ConvoReal page, closing two
+  code-scanning alerts.
 - **One-click WhatsApp connection is built, switched off.** An owner will be
   able to connect a new WhatsApp number from Meta's own pop-up instead of
   creating a Meta app and copying a token. It stays hidden until ConvoReal is
