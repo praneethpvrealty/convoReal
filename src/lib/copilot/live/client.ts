@@ -1,6 +1,7 @@
 import {
   createLiveEventReader,
   type LiveEvent,
+  type LivePicked,
   type LiveScreenGroup,
 } from './protocol';
 
@@ -11,6 +12,8 @@ export interface LiveTurnRequest {
   platform: 'web' | 'mobile';
   viaVoice: boolean;
   screen?: LiveScreenGroup[];
+  /** The row the member tapped when the last result asked which one. */
+  picked?: LivePicked;
 }
 
 interface LiveResponse {

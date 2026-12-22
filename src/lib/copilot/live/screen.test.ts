@@ -1,10 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { mergeEntities, pointsAtScreen, readLiveScreen } from './screen';
+import {
+  mergeEntities,
+  pointsAtScreen,
+  readLivePicked,
+  readLiveScreen,
+} from './screen';
 
 const id = (n: number) =>
   `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`;
 
 describe('Helper Live screen context', () => {
+  it('[CPL-030] accepts a tapped choice only as a known kind and a record id', () => {
+    expect(readLivePicked({ entity: 'properties', id: id(3) })).toEqual({
+      entity: 'properties',
+      id: id(3),
+    });
+    expect(readLivePicked({ entity: 'secrets', id: id(3) })).toBeNull();
+    expect(readLivePicked({ entity: 'properties', id: 'x; drop' })).toBeNull();
+    expect(readLivePicked(null)).toBeNull();
+  });
+
   it('[CPL-027] accepts only known kinds and record ids, within bounds', () => {
     const ids = Array.from({ length: 140 }, (_, index) => id(index));
     const groups = readLiveScreen([

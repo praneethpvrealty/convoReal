@@ -43,7 +43,9 @@ import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
+  type LivePicked,
 } from '@shared/lib/copilot/live/protocol';
+import { offerBroadcastPrefill } from '@shared/lib/broadcasts/prefill';
 import {
   liveResultPosition,
   liveScreenGroups,
@@ -59,6 +61,7 @@ type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 const METER_INTERVAL_MS = 100;
 const SCREEN_SETTLE_MS = 700;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
+const SPOKEN_MAX_CHARS = 400;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -227,7 +230,10 @@ export function CopilotLive({
         setShown(0);
         historyRef.current.push({
           role: 'assistant',
-          text: liveResultToText(event.result).slice(0, LIVE_MAX_MESSAGE_CHARS),
+          text: (event.result.text ?? liveResultToText(event.result)).slice(
+            0,
+            LIVE_MAX_MESSAGE_CHARS
+          ),
         });
       } else if (event.type === 'answer') {
         onAnswer(message, event.answer as CopilotAnswer);
@@ -244,10 +250,10 @@ export function CopilotLive({
   );
 
   const runTurn = useCallback(
-    (raw: string, viaVoice: boolean) => {
+    (raw: string, viaVoice: boolean, picked?: LivePicked) => {
       const message = raw.trim().slice(0, LIVE_MAX_MESSAGE_CHARS);
       if (!message) return;
-      const screen = result ? liveScreenGroups(result) : [];
+      const screen = result && !picked ? liveScreenGroups(result) : [];
       const turn = turnRef.current + 1;
       turnRef.current = turn;
       turnActiveRef.current = true;
@@ -271,7 +277,11 @@ export function CopilotLive({
       let spoken: string | null = null;
       const onEvent = (event: LiveEvent) => {
         if (event.type === 'result') {
-          spoken = event.result.summary || event.result.title;
+          spoken = (
+            event.result.text ||
+            event.result.summary ||
+            event.result.title
+          ).slice(0, SPOKEN_MAX_CHARS);
         }
         if (event.type === 'answer') handedOver = true;
         queueRef.current = queueRef.current.then(() =>
@@ -296,6 +306,7 @@ export function CopilotLive({
           history,
           viaVoice,
           ...(screen.length ? { screen } : {}),
+          ...(picked ? { picked } : {}),
         },
         onEvent,
         controller.signal
@@ -321,6 +332,7 @@ export function CopilotLive({
       turnActiveRef.current ||
       capture !== captureRef.current;
     enter('understanding');
+    setCaption('Writing down what you said');
     let base64 = '';
     try {
       await recorderOp(async () => {
@@ -468,6 +480,15 @@ export function CopilotLive({
     haptic.tap();
     Share.share({ message: liveResultToText(result) }).catch(() => {});
   };
+  const reviewBroadcast = () => {
+    if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
+      setError('That broadcast could not be opened. Ask for it again.');
+      return;
+    }
+    haptic.tap();
+    setShown(null);
+    router.push('/(app)/broadcast-new');
+  };
   const sendResultToChat = () => {
     if (!entry) return;
     haptic.tap();
@@ -567,6 +588,14 @@ export function CopilotLive({
             style={styles.resultScroll}
             contentContainerStyle={styles.resultBody}
           >
+            {result.text ? (
+              <Text
+                selectable
+                style={[type.bodySmall, { color: colors.text, lineHeight: 21 }]}
+              >
+                {result.text}
+              </Text>
+            ) : null}
             {result.groups.map((group, groupIndex) => (
               <View key={groupIndex} style={styles.group}>
                 {group.heading ? (
@@ -582,11 +611,17 @@ export function CopilotLive({
                 ) : null}
                 {group.items.map((item, itemIndex) => {
                   const href = liveAppHref(item.navigateTo);
+                  const choice = result.pick && item.ref ? item.ref : null;
                   return (
                     <Pressable
                       key={itemIndex}
-                      disabled={!href}
+                      disabled={!href && !choice}
                       onPress={() => {
+                        if (choice && result.pick) {
+                          haptic.tap();
+                          runTurn(result.pick.task, false, choice);
+                          return;
+                        }
                         if (!href) return;
                         haptic.tap();
                         setShown(null);
@@ -621,7 +656,7 @@ export function CopilotLive({
                           </Text>
                         ) : null}
                       </View>
-                      {href ? (
+                      {href || choice ? (
                         <Ionicons
                           name="chevron-forward"
                           size={16}
@@ -683,6 +718,34 @@ export function CopilotLive({
             ) : null}
           </ScrollView>
           <View style={[styles.actions, { borderTopColor: colors.border }]}>
+            {result.broadcast ? (
+              <Pressable
+                onPress={reviewBroadcast}
+                accessibilityRole="button"
+                style={[
+                  styles.action,
+                  {
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primary,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="megaphone-outline"
+                  size={14}
+                  color={colors.onPrimary}
+                />
+                <Text
+                  style={{
+                    color: colors.onPrimary,
+                    fontFamily: f.bold,
+                    fontSize: 12.5,
+                  }}
+                >
+                  Review and send
+                </Text>
+              </Pressable>
+            ) : null}
             {(
               [
                 [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],

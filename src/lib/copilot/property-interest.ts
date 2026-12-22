@@ -13,6 +13,7 @@ import { getMajorAreas } from '@/lib/data/bengaluru-localities';
 
 export const PROPERTY_INTEREST_LIMIT = 6;
 export const PROPERTY_INTEREST_FULL_LIMIT = 10;
+export const PROPERTY_INTEREST_AUDIENCE_LIMIT = 500;
 
 export type InterestSignal =
   | 'any'
@@ -84,6 +85,14 @@ export interface PropertyInterestResult {
   matches: PropertyInterestMatch[];
   total: number;
   /** No listing matched every word, so the closest ones were used. */
+  closest?: boolean;
+}
+
+/** Everyone behind an interest answer, for a broadcast. */
+export interface PropertyInterestAudience {
+  properties: InterestProperty[];
+  contactIds: string[];
+  total: number;
   closest?: boolean;
 }
 

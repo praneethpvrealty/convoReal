@@ -78,6 +78,9 @@ export interface GeminiCallOpts {
   signal?: AbortSignal;
   /** Output cap; a response that hits it fails with OUTPUT_CUT_OFF. */
   maxOutputTokens?: number;
+  /** Caps how long the model reasons before it writes. For short,
+   *  time-sensitive calls where the default reasoning is most of the wait. */
+  thinking?: 'minimal' | 'low';
   /** Let the model run Google Search and answer from the results. Not
    *  combined with JSON mode: ask for JSON in the prompt and parse it. */
   webSearch?: boolean;
@@ -121,6 +124,7 @@ interface GeneratePayload {
     responseMimeType?: string;
     temperature?: number;
     maxOutputTokens?: number;
+    thinkingConfig?: { thinkingLevel: 'MINIMAL' | 'LOW' };
   };
   tools?: [{ google_search: Record<string, never> }];
 }
@@ -147,6 +151,9 @@ async function generateContentRaw(
       )
   );
 }
+
+/** Models that rejected a thinking level; they are asked without one. */
+const thinkingRefused = new Set<string>();
 
 async function generateContentWithKey(
   entry: GeminiKey,
@@ -215,14 +222,40 @@ async function generateContentWithKey(
         };
       }
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: opts.signal,
-      });
+      const limitThinking = !!opts.thinking && !thinkingRefused.has(model);
+      const send = (thinking: boolean) =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            thinking
+              ? {
+                  ...payload,
+                  generationConfig: {
+                    ...payload.generationConfig,
+                    thinkingConfig: {
+                      thinkingLevel:
+                        opts.thinking === 'minimal' ? 'MINIMAL' : 'LOW',
+                    },
+                  },
+                }
+              : payload
+          ),
+          signal: opts.signal,
+        });
+      let response = await send(limitThinking);
+      if (limitThinking && response.status === 400) {
+        const refusal = await response
+          .clone()
+          .json()
+          .catch(() => ({}));
+        if (/thinking/i.test(String(refusal.error?.message ?? ''))) {
+          thinkingRefused.add(model);
+          response = await send(false);
+        }
+      }
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));

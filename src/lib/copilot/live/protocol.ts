@@ -28,11 +28,29 @@ export interface LiveScreenGroup {
   total?: number;
 }
 
+/** A broadcast prepared for review. Nothing is sent from the card. */
+export interface LiveBroadcast {
+  name: string;
+  message: string;
+  contactIds: string[];
+}
+
+/** The record the member tapped when a result asked which one they meant. */
+export interface LivePicked {
+  entity: string;
+  id: string;
+}
+
 export interface LiveResult {
   title: string;
   summary?: string;
+  /** A written answer, shown in full under the title. */
+  text?: string;
   groups: LiveResultGroup[];
   notes: string[];
+  broadcast?: LiveBroadcast;
+  /** The rows are choices: tapping one runs this task again about that row. */
+  pick?: { task: string };
 }
 
 /** The existing Helper's answer, passed through for its own panel to render. */
@@ -102,6 +120,8 @@ export function createLiveEventReader(onEvent: (event: LiveEvent) => void): {
 
 export function liveResultToText(result: LiveResult): string {
   const lines: string[] = [result.title];
+  if (result.text) lines.push('', result.text);
+  if (result.broadcast) lines.push('', `Draft: ${result.broadcast.message}`);
   for (const group of result.groups) {
     if (group.heading) lines.push('', group.heading);
     for (const item of group.items) {

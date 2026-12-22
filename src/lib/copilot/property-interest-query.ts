@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sanitizeEntitySearchQuery } from './entities';
 import {
+  PROPERTY_INTEREST_AUDIENCE_LIMIT,
   PROPERTY_INTEREST_FULL_LIMIT,
   PROPERTY_INTEREST_LIMIT,
   type InterestContact,
   type InterestProperty,
+  type PropertyInterestAudience,
   type PropertyInterestMatch,
   type PropertyInterestQuery,
   type PropertyInterestResult,
@@ -158,14 +160,15 @@ async function propertiesOwnedBy(
 
 async function propertiesById(
   ctx: SearchContext,
-  ids: string[]
+  ids: string[],
+  limit = SUBJECT_LIMIT
 ): Promise<InterestProperty[]> {
   if (!ids.length) return [];
   const { data, error } = await ctx.supabase
     .from('properties')
     .select(PROPERTY_SELECT)
     .eq('account_id', ctx.accountId)
-    .in('id', ids.slice(0, SUBJECT_LIMIT));
+    .in('id', ids.slice(0, limit));
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
 }
@@ -363,6 +366,41 @@ export async function findCopilotPropertyInterest(
     properties,
     contacts,
     matches,
+    total: toNumber(rows[0]?.total ?? 0),
+    ...flag,
+  };
+}
+
+export async function findCopilotInterestAudience(
+  ctx: SearchContext,
+  query: PropertyInterestQuery
+): Promise<PropertyInterestAudience> {
+  const { properties, closest } = query.propertyIds.length
+    ? {
+        properties: await propertiesById(ctx, query.propertyIds, PROBE_LIMIT),
+        closest: false,
+      }
+    : await resolveProperties(ctx, query);
+  const flag = closest ? { closest } : {};
+  if (!properties.length && !query.across) {
+    return { properties, contactIds: [], total: 0, ...flag };
+  }
+  const { data, error } = await ctx.supabase.rpc(
+    'copilot_property_interest_v4',
+    {
+      p_account_id: ctx.accountId,
+      p_property_ids: properties.map((property) => property.id),
+      p_contact_ids: [],
+      p_since: query.since,
+      p_signal: query.signal,
+      p_limit: PROPERTY_INTEREST_AUDIENCE_LIMIT,
+    }
+  );
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as Array<Pick<InterestRow, 'contact_id' | 'total'>>;
+  return {
+    properties,
+    contactIds: [...new Set(rows.map((row) => row.contact_id))],
     total: toNumber(rows[0]?.total ?? 0),
     ...flag,
   };

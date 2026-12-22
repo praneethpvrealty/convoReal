@@ -1,7 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -27,12 +33,19 @@ import { apiFetch, ApiError } from '@/lib/api';
 import {
   buildAudience,
   buildCsvAudience,
+  buildPickedAudience,
   draftChanged,
   readCsvAudience,
   type BroadcastDraft,
 } from '@/lib/broadcast-compose';
 import { MAX_CSV_CONTACTS } from '@shared/lib/broadcasts/csv-audience';
 import { contactsLabel, recountOutcome } from '@shared/lib/broadcasts/recount';
+import {
+  clearBroadcastPrefill,
+  pendingBroadcastPrefill,
+  watchBroadcastPrefill,
+  type BroadcastPrefill,
+} from '@shared/lib/broadcasts/prefill';
 import {
   BROADCAST_MESSAGE_MAX,
   broadcastMessageProblem,
@@ -65,7 +78,7 @@ export default function NewBroadcastScreen() {
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
   const [audienceType, setAudienceType] = useState<
-    'all' | 'tags' | 'csv' | null
+    'all' | 'tags' | 'contacts' | 'csv' | null
   >(null);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [csvText, setCsvText] = useState('');
@@ -74,6 +87,22 @@ export default function NewBroadcastScreen() {
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const offered = useSyncExternalStore(
+    watchBroadcastPrefill,
+    pendingBroadcastPrefill,
+    () => null
+  );
+  const [prefill, setPrefill] = useState<BroadcastPrefill | null>(null);
+  if (offered && offered !== prefill) {
+    setPrefill(offered);
+    setName(offered.name);
+    setMessage(offered.message);
+    setAudienceType('contacts');
+  }
+  useEffect(() => {
+    if (offered) clearBroadcastPrefill(offered);
+  }, [offered]);
+  const pickedIds = prefill?.contactIds;
   const dialog = useAppDialog();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -146,11 +175,13 @@ export default function NewBroadcastScreen() {
   const audience = useMemo(() => {
     if (audienceType === 'csv')
       return buildCsvAudience(csvDraft, excludeTagIds);
+    if (audienceType === 'contacts')
+      return buildPickedAudience(pickedIds ?? [], excludeTagIds);
     return audienceType === 'all' ||
       (audienceType === 'tags' && tagIds.length > 0)
       ? buildAudience(audienceType, tagIds, excludeTagIds)
       : null;
-  }, [audienceType, tagIds, excludeTagIds, csvDraft]);
+  }, [audienceType, tagIds, excludeTagIds, csvDraft, pickedIds]);
 
   const {
     data: recipientCount,
@@ -309,6 +340,12 @@ export default function NewBroadcastScreen() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
+          {prefill ? (
+            <Banner
+              kind="info"
+              text={`The Helper wrote this message and picked ${prefill.contactIds.length} ${prefill.contactIds.length === 1 ? 'person' : 'people'} from your request. Nothing has been sent. Check the message and the audience, then send it yourself.`}
+            />
+          ) : null}
           <TourTarget id="broadcast-compose">
             <View style={{ gap: spacing.sm }}>
               <TextField
@@ -401,6 +438,16 @@ export default function NewBroadcastScreen() {
                 gap: spacing.sm,
               }}
             >
+              {pickedIds?.length ? (
+                <ChoiceChip
+                  label={`Picked by the Helper (${pickedIds.length})`}
+                  selected={audienceType === 'contacts'}
+                  onPress={() => {
+                    haptic.tap();
+                    setAudienceType('contacts');
+                  }}
+                />
+              ) : null}
               <ChoiceChip
                 label="All contacts"
                 selected={audienceType === 'all'}

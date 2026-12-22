@@ -1,6 +1,6 @@
 import { liveEntity } from './catalog';
 import type { EntityReference } from '../entities';
-import type { LiveScreenGroup } from './protocol';
+import type { LivePicked, LiveScreenGroup } from './protocol';
 import { LIVE_ID_LIMIT } from './records';
 
 const MAX_SCREEN_GROUPS = 4;
@@ -41,6 +41,15 @@ export function readLiveScreen(raw: unknown): LiveScreenGroup[] {
     });
   }
   return groups;
+}
+
+export function readLivePicked(raw: unknown): LivePicked | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const picked = raw as Record<string, unknown>;
+  const entity = liveEntity(picked.entity);
+  return entity && typeof picked.id === 'string' && UUID.test(picked.id)
+    ? { entity: entity.key, id: picked.id }
+    : null;
 }
 
 const ROW =

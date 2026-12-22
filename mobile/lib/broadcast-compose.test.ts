@@ -5,6 +5,7 @@ import { MAX_CSV_CONTACTS } from '@shared/lib/broadcasts/csv-audience';
 import {
   buildAudience,
   buildCsvAudience,
+  buildPickedAudience,
   draftChanged,
   readCsvAudience,
 } from './broadcast-compose';
@@ -146,5 +147,20 @@ describe('draftChanged', () => {
     expect(
       draftChanged(draft, { ...draft, audience: buildAudience('all', [], []) })
     ).toBe(true);
+  });
+});
+
+describe('buildPickedAudience', () => {
+  it('[CPL-029] sends the people the Helper picked as a contacts audience', () => {
+    expect(buildPickedAudience(['c1', 'c2'], [])).toEqual({
+      type: 'contacts',
+      contactIds: ['c1', 'c2'],
+    });
+    expect(buildPickedAudience(['c1'], ['t9'])).toEqual({
+      type: 'contacts',
+      contactIds: ['c1'],
+      excludeTagIds: ['t9'],
+    });
+    expect(buildPickedAudience([], [])).toBeNull();
   });
 });

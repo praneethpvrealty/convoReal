@@ -14,7 +14,10 @@ import { logCopilotEvent } from '@/lib/copilot/events';
 import { readChatRequest } from '@/lib/copilot/request';
 import { resolveMessageEntityReferences } from '@/lib/copilot/entity-search';
 import { findCopilotContacts } from '@/lib/copilot/contact-search-query';
-import { findCopilotPropertyInterest } from '@/lib/copilot/property-interest-query';
+import {
+  findCopilotInterestAudience,
+  findCopilotPropertyInterest,
+} from '@/lib/copilot/property-interest-query';
 import {
   COPILOT_COMMANDS_ENABLED,
   COPILOT_LIVE_ENABLED,
@@ -26,7 +29,11 @@ import {
   type LiveHelperSubject,
 } from '@/lib/copilot/live/agent';
 import { findLiveChats, findLiveRecords } from '@/lib/copilot/live/records';
-import { mergeEntities, readLiveScreen } from '@/lib/copilot/live/screen';
+import {
+  mergeEntities,
+  readLivePicked,
+  readLiveScreen,
+} from '@/lib/copilot/live/screen';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
 export const maxDuration = 60;
@@ -66,6 +73,9 @@ export async function POST(req: NextRequest) {
     const screen = readLiveScreen(
       (body as { screen?: unknown } | null)?.screen
     );
+    const picked = readLivePicked(
+      (body as { picked?: unknown } | null)?.picked
+    );
     const helper = (about?: LiveHelperSubject) =>
       answerQuestion({
         audience: 'agent',
@@ -91,7 +101,9 @@ export async function POST(req: NextRequest) {
             : undefined,
       });
     const agentReady =
-      isLiveDelegated(parsed.message, entities) || (await hasGeminiKey());
+      !!picked ||
+      isLiveDelegated(parsed.message, entities) ||
+      (await hasGeminiKey());
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -116,6 +128,7 @@ export async function POST(req: NextRequest) {
               history: parsed.history,
               entities,
               screen,
+              ...(picked ? { picked } : {}),
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
               signal: req.signal,
@@ -125,10 +138,12 @@ export async function POST(req: NextRequest) {
                   tier: 'standard',
                   feature: 'copilot_live',
                   signal: req.signal,
-                  maxOutputTokens: 2000,
+                  maxOutputTokens: 4000,
+                  thinking: 'low',
                 }),
               records: (query) => findLiveRecords(ctx, query),
               interest: (query) => findCopilotPropertyInterest(ctx, query),
+              audience: (query) => findCopilotInterestAudience(ctx, query),
               helper,
             });
           }
