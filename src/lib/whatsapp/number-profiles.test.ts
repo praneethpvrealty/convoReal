@@ -248,6 +248,49 @@ describe('[WAN-002] switching numbers reuses the saved registration', () => {
     });
   });
 
+  it('[WAN-008] restores what Embedded Signup gave a saved number when it is switched back in', () => {
+    const viaSignup = {
+      ...salesProfile,
+      onboarded_via: 'embedded_signup',
+      business_id: '777',
+      additional_waba_ids: ['888'],
+      token_expires_at: '2027-01-01T00:00:00.000Z',
+      two_step_pin: 'enc:pn-sales:482913',
+    };
+    expect(liveConfigFromProfile(viaSignup, null, NOW, NOW)).toMatchObject({
+      onboarded_via: 'embedded_signup',
+      business_id: '777',
+      additional_waba_ids: ['888'],
+      token_expires_at: '2027-01-01T00:00:00.000Z',
+      two_step_pin: 'enc:pn-sales:482913',
+    });
+  });
+
+  it("[WAN-008] clears the previous number's Embedded Signup details when a hand-configured number is switched in", () => {
+    expect(liveConfigFromProfile(salesProfile, null, NOW, NOW)).toMatchObject({
+      onboarded_via: null,
+      business_id: null,
+      additional_waba_ids: null,
+      token_expires_at: null,
+      two_step_pin: null,
+    });
+  });
+
+  it('[WAN-008] snapshots how the outgoing number was connected, and leaves its saved PIN alone', () => {
+    const snapshot = snapshotFromLiveConfig({
+      ...liveRentals,
+      onboarded_via: 'embedded_signup',
+      business_id: '777',
+      additional_waba_ids: null,
+      token_expires_at: null,
+    });
+    expect(snapshot).toMatchObject({
+      onboarded_via: 'embedded_signup',
+      business_id: '777',
+    });
+    expect(snapshot).not.toHaveProperty('two_step_pin');
+  });
+
   it('never returns the encrypted token in a summary', () => {
     const summary = summarizeProfile(salesProfile, liveRentals);
     expect(summary).not.toHaveProperty('access_token');

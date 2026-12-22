@@ -431,6 +431,9 @@ export async function POST(request: Request) {
           : false,
       integration_type: intType,
       onboarded_via: intType === 'official_api' ? 'manual' : null,
+      business_id: null,
+      additional_waba_ids: null,
+      token_expires_at: null,
       ...(intType === 'official_api' &&
       existing?.phone_number_id &&
       existing.display_phone_number &&
@@ -506,6 +509,10 @@ export async function POST(request: Request) {
             registered_at: registrationError ? null : registeredAt,
             subscribed_apps_at: subscribedAppsAt ?? null,
             last_registration_error: registrationError,
+            onboarded_via: 'manual',
+            business_id: null,
+            additional_waba_ids: null,
+            token_expires_at: null,
           },
           activatedAt: registrationError ? undefined : new Date().toISOString(),
           live: true,

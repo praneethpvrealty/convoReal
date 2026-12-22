@@ -255,7 +255,7 @@ WhatsApp Cloud API access parameters.
 Every Official API number an account has saved, so a brokerage that owns more than one WhatsApp number can switch the live one without re-entering the token or the two-step PIN. `whatsapp_config` remains the single live number that every consumer reads; activating a profile copies it there (credentials plus `registered_at`), and the outgoing number is snapshotted back into its own profile first.
 
 - `id` (UUID, PK), `account_id` (UUID, FK -> `accounts`), `created_by` (UUID, FK -> `auth.users`).
-- `two_step_pin` (TEXT, encrypted `<phone_number_id>:<pin>`): the PIN ConvoReal set on this number during Embedded Signup, read back when the number is connected again. (migration 20261222143500)
+- `onboarded_via`, `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin`: the same five columns as `whatsapp_config`, kept per saved number. A switch restores them to the live row, and the PIN is read back when the number is connected again. (migration 20261222143500)
 - `label` (TEXT): optional name shown in Settings; falls back to `verified_name` / `display_phone_number`.
 - `phone_number_id` (TEXT, UNIQUE across the instance — a number belongs to one brokerage, live or saved), `display_phone_number`, `verified_name`, `waba_id`.
 - `access_token` (TEXT, AES-256-GCM encrypted) / `verify_token` (TEXT, encrypted, nullable).

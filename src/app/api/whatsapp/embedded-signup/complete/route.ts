@@ -174,6 +174,94 @@ export async function POST(request: Request) {
     if (existingError) throw existingError;
 
     const now = new Date().toISOString();
+    const sameNumber = existing?.phone_number_id === phoneNumberId;
+
+    const { data: savedNumber, error: savedNumberError } = await ctx.supabase
+      .from('whatsapp_number_profiles')
+      .select('two_step_pin')
+      .eq('account_id', ctx.accountId)
+      .eq('phone_number_id', phoneNumberId)
+      .maybeSingle();
+    if (savedNumberError) throw savedNumberError;
+    const keptEncryptedPin =
+      [existing?.two_step_pin, savedNumber?.two_step_pin].find(
+        (candidate) => storedPin(candidate, phoneNumberId) !== null
+      ) ?? null;
+    const pin =
+      storedPin(keptEncryptedPin, phoneNumberId) ?? generateTwoStepPin();
+    const encryptedPin: string =
+      keptEncryptedPin ?? encrypt(`${phoneNumberId}:${pin}`);
+
+    const encryptedToken = encrypt(token.accessToken);
+    const catalogId = sameNumber ? (existing?.catalog_id ?? null) : null;
+    const autoSyncCatalog = sameNumber
+      ? (existing?.auto_sync_catalog ?? false)
+      : false;
+    const numberChanged =
+      existing?.phone_number_id &&
+      existing.display_phone_number &&
+      (existing.integration_type || 'official_api') === 'official_api' &&
+      !sameNumber;
+    const signupFields = {
+      onboarded_via: 'embedded_signup',
+      business_id: businessId,
+      additional_waba_ids: extraWabas.length ? extraWabas : null,
+      token_expires_at: token.expiresAt,
+    };
+
+    const savedRow = {
+      integration_type: 'official_api',
+      ...signupFields,
+      phone_number_id: phoneNumberId,
+      display_phone_number: phoneInfo.display_phone_number || null,
+      waba_id: wabaId,
+      access_token: encryptedToken,
+      two_step_pin: encryptedPin,
+      verify_token: null,
+      catalog_id: catalogId,
+      auto_sync_catalog: autoSyncCatalog,
+      updated_at: now,
+      ...(sameNumber
+        ? {}
+        : {
+            status: 'disconnected',
+            connected_at: null,
+            registered_at: null,
+            subscribed_apps_at: null,
+            last_registration_error: null,
+            flows_key_registered_at: null,
+          }),
+      ...(numberChanged
+        ? {
+            previous_display_phone_number: existing.display_phone_number,
+            number_changed_at: now,
+          }
+        : {}),
+    };
+
+    if (existing) {
+      const { data: saved, error: updateError } = await ctx.supabase
+        .from('whatsapp_config')
+        .update(savedRow)
+        .eq('account_id', ctx.accountId)
+        .select('id');
+      if (updateError) throw updateError;
+      if (!saved?.length) {
+        return NextResponse.json(
+          { error: 'No WhatsApp configuration to update.' },
+          { status: 404 }
+        );
+      }
+    } else {
+      const { error: insertError } = await ctx.supabase
+        .from('whatsapp_config')
+        .insert({
+          account_id: ctx.accountId,
+          user_id: ctx.userId,
+          ...savedRow,
+        });
+      if (insertError) throw insertError;
+    }
 
     let subscribedAppsAt: string | null = null;
     let subscriptionError: string | null = null;
@@ -188,37 +276,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const sameNumber = existing?.phone_number_id === phoneNumberId;
-    const { data: savedNumber, error: savedNumberError } = await ctx.supabase
-      .from('whatsapp_number_profiles')
-      .select('two_step_pin')
-      .eq('account_id', ctx.accountId)
-      .eq('phone_number_id', phoneNumberId)
-      .maybeSingle();
-    if (savedNumberError) throw savedNumberError;
-    const keptEncryptedPin =
-      [existing?.two_step_pin, savedNumber?.two_step_pin].find(
-        (candidate) => storedPin(candidate, phoneNumberId) !== null
-      ) ?? null;
-    const keptPin = storedPin(keptEncryptedPin, phoneNumberId);
-    const pin = keptPin ?? generateTwoStepPin();
-    let encryptedPin: string | null = keptEncryptedPin;
     let registeredAt: string | null = null;
     let registrationError: string | null = null;
     try {
-      const registration = await registerPhoneNumber({
+      await registerPhoneNumber({
         phoneNumberId,
         accessToken: token.accessToken,
         pin,
       });
       registeredAt = now;
-      if (
-        !keptPin &&
-        !registration.alreadyRegistered &&
-        !registration.testNumberSkipped
-      ) {
-        encryptedPin = encrypt(`${phoneNumberId}:${pin}`);
-      }
     } catch (err) {
       registrationError = errorMessage(err);
       console.error(
@@ -233,64 +299,23 @@ export async function POST(request: Request) {
         ? `Meta did not subscribe this account to incoming messages: ${subscriptionError}`
         : null);
 
-    const encryptedToken = encrypt(token.accessToken);
-    const catalogId = sameNumber ? (existing?.catalog_id ?? null) : null;
-    const autoSyncCatalog = sameNumber
-      ? (existing?.auto_sync_catalog ?? false)
-      : false;
-    const numberChanged =
-      existing?.phone_number_id &&
-      existing.display_phone_number &&
-      (existing.integration_type || 'official_api') === 'official_api' &&
-      !sameNumber;
-
-    const row = {
-      integration_type: 'official_api',
-      onboarded_via: 'embedded_signup',
-      phone_number_id: phoneNumberId,
-      display_phone_number: phoneInfo.display_phone_number || null,
-      waba_id: wabaId,
-      business_id: businessId,
-      additional_waba_ids: extraWabas.length ? extraWabas : null,
-      access_token: encryptedToken,
-      token_expires_at: token.expiresAt,
-      two_step_pin: encryptedPin,
-      verify_token: null,
-      catalog_id: catalogId,
-      auto_sync_catalog: autoSyncCatalog,
-      status: liveError ? 'disconnected' : 'connected',
-      connected_at: liveError ? null : now,
-      registered_at: registeredAt,
-      subscribed_apps_at: subscribedAppsAt,
-      last_registration_error: liveError,
-      updated_at: now,
-      ...(sameNumber ? {} : { flows_key_registered_at: null }),
-      ...(numberChanged
-        ? {
-            previous_display_phone_number: existing.display_phone_number,
-            number_changed_at: now,
-          }
-        : {}),
-    };
-
-    if (existing) {
-      const { data: saved, error: updateError } = await ctx.supabase
-        .from('whatsapp_config')
-        .update(row)
-        .eq('account_id', ctx.accountId)
-        .select('id');
-      if (updateError) throw updateError;
-      if (!saved?.length) {
-        return NextResponse.json(
-          { error: 'No WhatsApp configuration to update.' },
-          { status: 404 }
-        );
-      }
-    } else {
-      const { error: insertError } = await ctx.supabase
-        .from('whatsapp_config')
-        .insert({ account_id: ctx.accountId, user_id: ctx.userId, ...row });
-      if (insertError) throw insertError;
+    const { data: finished, error: outcomeError } = await ctx.supabase
+      .from('whatsapp_config')
+      .update({
+        status: liveError ? 'disconnected' : 'connected',
+        connected_at: liveError ? null : now,
+        registered_at: registeredAt,
+        subscribed_apps_at: subscribedAppsAt,
+        last_registration_error: liveError,
+      })
+      .eq('account_id', ctx.accountId)
+      .select('id');
+    if (outcomeError) throw outcomeError;
+    if (!finished?.length) {
+      return NextResponse.json(
+        { error: 'No WhatsApp configuration to update.' },
+        { status: 404 }
+      );
     }
 
     try {
@@ -309,7 +334,8 @@ export async function POST(request: Request) {
           registered_at: registeredAt,
           subscribed_apps_at: subscribedAppsAt,
           last_registration_error: liveError,
-          ...(encryptedPin ? { two_step_pin: encryptedPin } : {}),
+          ...signupFields,
+          two_step_pin: encryptedPin,
         },
         activatedAt: liveError ? undefined : now,
         live: true,

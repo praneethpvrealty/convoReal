@@ -29,7 +29,7 @@ than a written entry. Newest first.
   `NEXT_PUBLIC_WHATSAPP_ESU_APP_ID` and `NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID`
   are set. **Migrations required:**
   `20261222123500_whatsapp_embedded_signup.sql` and
-  `20261222143500_whatsapp_number_profile_two_step_pin.sql`.
+  `20261222143500_whatsapp_number_profile_embedded_signup.sql`.
 - **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
   went from a showcase to another ConvoReal page without a reload kept sending
   that workspace's pixel a page view for each later page and, where the pixel

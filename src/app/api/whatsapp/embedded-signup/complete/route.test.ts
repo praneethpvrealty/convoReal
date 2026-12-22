@@ -9,8 +9,14 @@ const state = vi.hoisted(() => ({
   inserted: [] as Record<string, unknown>[],
   updated: [] as Record<string, unknown>[],
   profiles: [] as Record<string, unknown>[],
+  steps: [] as string[],
+  failOutcomeWrite: false,
   authCalls: 0,
 }));
+
+function savedRow(): Record<string, unknown> {
+  return Object.assign({}, ...state.inserted, ...state.updated);
+}
 
 vi.mock('@/lib/auth/account', () => ({
   requireWriteRole: async () => {
@@ -38,15 +44,23 @@ vi.mock('@/lib/auth/account', () => ({
             }),
           }),
           update: (row: Record<string, unknown>) => {
-            state.updated.push(row);
+            const outcome = 'last_registration_error' in row && 'status' in row;
+            const failed =
+              state.failOutcomeWrite && outcome && !('access_token' in row);
+            if (!failed) state.updated.push(row);
+            state.steps.push('save');
             return {
               eq: () => ({
-                select: async () => ({ data: [{ id: 'cfg-1' }], error: null }),
+                select: async () =>
+                  failed
+                    ? { data: null, error: { message: 'db down' } }
+                    : { data: [{ id: 'cfg-1' }], error: null },
               }),
             };
           },
           insert: async (row: Record<string, unknown>) => {
             state.inserted.push(row);
+            state.steps.push('save');
             return { error: null };
           },
         }),
@@ -113,6 +127,8 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       inserted: [],
       updated: [],
       profiles: [],
+      steps: [],
+      failOutcomeWrite: false,
       authCalls: 0,
     });
     calls = [];
@@ -134,6 +150,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       }
       if (url.pathname.endsWith(`/${PHONE}/register`)) {
         calls.push('register');
+        state.steps.push('register');
         registerPins.push(JSON.parse(String(init?.body)).pin);
         return meta.register();
       }
@@ -202,7 +219,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     expect(state.profiles).toEqual([]);
   });
 
-  it('connects a new number: exchange, verify, subscribe, register, then save encrypted', async () => {
+  it('connects a new number: exchange, verify, save, subscribe, register, then record the outcome', async () => {
     const res = await post(BODY);
     const json = await res.json();
     expect(res.status).toBe(200);
@@ -220,7 +237,12 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     ]);
 
     expect(state.inserted).toHaveLength(1);
-    const row = state.inserted[0];
+    expect(state.inserted[0]).toMatchObject({
+      status: 'disconnected',
+      registered_at: null,
+    });
+    expect(state.steps).toEqual(['save', 'register', 'save']);
+    const row = savedRow();
     expect(row).toMatchObject({
       account_id: 'acct-1',
       user_id: 'user-1',
@@ -271,12 +293,14 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     expect((await res.json()).success).toBe(true);
     expect(registerPins).toEqual(['482913']);
     expect(state.inserted).toEqual([]);
-    expect(state.updated[0]).toMatchObject({
+    expect(state.updated[0]).not.toHaveProperty('status');
+    expect(savedRow()).toMatchObject({
       two_step_pin: stored,
       catalog_id: 'cat-1',
       auto_sync_catalog: true,
+      status: 'connected',
     });
-    expect(state.updated[0]).not.toHaveProperty('number_changed_at');
+    expect(savedRow()).not.toHaveProperty('number_changed_at');
   });
 
   it('never reuses a PIN stored for a different number', async () => {
@@ -291,14 +315,14 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     };
     await post(BODY);
     expect(registerPins[0]).not.toBe('482913');
-    expect(state.updated[0]).toMatchObject({
+    expect(savedRow()).toMatchObject({
       phone_number_id: PHONE,
       catalog_id: null,
       auto_sync_catalog: false,
       flows_key_registered_at: null,
       previous_display_phone_number: '+91 90000 00000',
     });
-    expect(state.updated[0].number_changed_at).toBeTruthy();
+    expect(savedRow().number_changed_at).toBeTruthy();
   });
 
   it('connects an earlier number again with the PIN kept on its saved number', async () => {
@@ -316,7 +340,7 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     const res = await post(BODY);
     expect((await res.json()).success).toBe(true);
     expect(registerPins).toEqual(['482913']);
-    expect(state.updated[0]).toMatchObject({
+    expect(savedRow()).toMatchObject({
       phone_number_id: PHONE,
       two_step_pin: stored,
     });
@@ -353,13 +377,29 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
       registered: false,
       registration_error: 'Number is registered to another app',
     });
-    expect(state.inserted[0]).toMatchObject({
+    expect(savedRow()).toMatchObject({
       status: 'disconnected',
       connected_at: null,
       registered_at: null,
-      two_step_pin: null,
       last_registration_error: 'Number is registered to another app',
     });
+  });
+
+  it('has the PIN saved before Meta is asked to register, so a failed write afterwards cannot lose it', async () => {
+    state.failOutcomeWrite = true;
+    const res = await post(BODY);
+    expect(res.status).toBe(500);
+    expect(state.steps.slice(0, 2)).toEqual(['save', 'register']);
+    const kept = state.inserted[0].two_step_pin as string;
+    expect(decrypt(kept)).toBe(`${PHONE}:${registerPins[0]}`);
+
+    state.failOutcomeWrite = false;
+    state.existing = { id: 'cfg-1', ...state.inserted[0] };
+    registerPins = [];
+    __resetRateLimitForTests();
+    const retry = await post(BODY);
+    expect((await retry.json()).success).toBe(true);
+    expect(registerPins).toEqual([decrypt(kept).split(':')[1]]);
   });
 
   it('reports a number that registered but could not be subscribed to incoming messages', async () => {
@@ -372,10 +412,10 @@ describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
     const json = await res.json();
     expect(json.registered).toBe(false);
     expect(json.registration_error).toContain('Missing permission');
-    expect(state.inserted[0]).toMatchObject({
+    expect(savedRow()).toMatchObject({
       status: 'disconnected',
       subscribed_apps_at: null,
     });
-    expect(state.inserted[0].registered_at).toBeTruthy();
+    expect(savedRow().registered_at).toBeTruthy();
   });
 });
