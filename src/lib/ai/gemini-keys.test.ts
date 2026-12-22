@@ -61,6 +61,7 @@ import {
   resolveGeminiKeys,
   countEnvSpareKeys,
   usableModels,
+  withGeminiKeys,
 } from './gemini-keys';
 
 const failures: Record<string, string> = {};
@@ -405,6 +406,75 @@ describe('failover', () => {
     failures['env-a'] = 'Request contains an invalid argument.';
     await expect(generateText('hi')).rejects.toThrow(/invalid argument/);
     expect(seen).toEqual(['env-a']);
+  });
+});
+
+describe('shared priority', () => {
+  it('[AIK-009] takes turns between managed keys that share a priority', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    expect(await generateText('one')).toBe('ok from db-a');
+    expect(await generateText('two')).toBe('ok from db-b');
+    expect(await generateText('three')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-a', 'db-b', 'db-a']);
+  });
+
+  it('[AIK-009] keeps each pool on its own turn when general and import calls interleave', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+      managedRow('imp-1', 'db-i1', { scope: 'import', priority: 0 }),
+      managedRow('imp-2', 'db-i2', { scope: 'import', priority: 0 }),
+    ];
+    const general: string[] = [];
+    const imports: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      general.push(await withGeminiKeys({}, async (k) => k.key));
+      imports.push(
+        await withGeminiKeys({ scope: 'import' }, async (k) => k.key)
+      );
+      await withGeminiKeys({ override: 'solo' }, async (k) => k.key);
+    }
+    expect(general).toEqual(['db-a', 'db-b', 'db-a', 'db-b']);
+    expect(imports).toEqual(['db-i1', 'db-i2', 'db-i1', 'db-i2']);
+  });
+
+  it('[AIK-009] keeps a higher priority number as a backup that is not rotated in', async () => {
+    store.rows = [
+      managedRow('main', 'db-a', { priority: 0 }),
+      managedRow('backup', 'db-b', { priority: 5 }),
+    ];
+    await generateText('one');
+    await generateText('two');
+    expect(seen).toEqual(['db-a', 'db-a']);
+  });
+
+  it('[AIK-009] [AIK-002] moves to the other shared key when the one whose turn it is runs out', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    failures['db-b'] = 'Your prepayment credits are depleted.';
+    await generateText('one');
+    seen.length = 0;
+    expect(await generateText('two')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-b', 'db-a']);
+    seen.length = 0;
+    expect(await generateText('three')).toBe('ok from db-a');
+    expect(seen).toEqual(['db-a']);
+  });
+
+  it('[AIK-009] never rotates the environment spares ahead of the managed keys', async () => {
+    store.rows = [
+      managedRow('first', 'db-a', { priority: 0 }),
+      managedRow('second', 'db-b', { priority: 0 }),
+    ];
+    failures['db-a'] = 'Your prepayment credits are depleted.';
+    failures['db-b'] = 'Your prepayment credits are depleted.';
+    expect(await generateText('one')).toBe('ok from env-a');
+    expect(seen).toEqual(['db-a', 'db-b', 'env-a']);
   });
 });
 

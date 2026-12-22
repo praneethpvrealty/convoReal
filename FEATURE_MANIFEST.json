@@ -6534,6 +6534,16 @@
           ]
         },
         {
+          "id": "AIK-009",
+          "rule": "Enabled managed keys that share a priority take turns: each call starts from the next of them in order (each group of keys keeps its own turn counter, advanced only by calls that group serves, so general, import and single-key override calls never skew each other's turns, and each instance starts at a random point so cold starts do not all favour the first key), and when the key whose turn it is fails the call moves to the others in the group, then to higher priority numbers, then to the environment spares. A key with a higher priority number is a backup and is never rotated in while a lower one is ready, and environment spares keep their fixed order behind every managed key.",
+          "tests": [
+            {
+              "file": "src/lib/ai/gemini-keys.test.ts",
+              "case": "[AIK-009]"
+            }
+          ]
+        },
+        {
           "id": "AIK-002",
           "rule": "A key refused for depleted credits, billing or an invalid key rests for ten minutes and a rate-limited key for one; the call moves to the next ready key, an ordinary model error never switches keys, a resting key is never called before its time, and when every key rests the call fails at once with the soonest key's failure. A managed key's rest and last error are written to its row and re-read on every call (only the ciphertext is cached), so every instance and the admin panel see the same state and a rest recorded elsewhere keeps its original failure message. A successful call clears the key's last error — at once when the instance knew of an error, otherwise with its next last-used write (at most a minute later) — so the admin panel never shows a recovered key as still failing, even when another instance recorded the failure.",
           "tests": [
