@@ -4355,6 +4355,37 @@
             "src/components/inventory/project-share-dialog.tsx",
             "supabase/migrations/20261209100000_project_shares.sql"
           ]
+        },
+        {
+          "id": "PRP-096",
+          "rule": "The public showcase grid renders its listings 12 at a time: the server HTML carries only the first batch, the next one is added before the visitor reaches the end, and a Show more listings button does the same. Search, filters, sorting, counts, Quick Picks, the map and a shared listing's detail always work on the whole catalogue, and changing a filter starts again from the first batch.",
+          "tests": [
+            {
+              "file": "src/components/showcase/showcase-view.batched-grid.test.tsx",
+              "case": "[PRP-096]"
+            }
+          ],
+          "guards": ["src/hooks/useBatchedList.ts"]
+        },
+        {
+          "id": "PRP-097",
+          "rule": "The public showcase bundle never carries the whole icon library. The services section, whose icon name an account types freely and so may be any icon, loads as its own chunk and only for an account that has services.",
+          "tests": [
+            {
+              "file": "src/components/showcase/showcase-view.batched-grid.test.tsx",
+              "case": "[PRP-097]"
+            }
+          ]
+        },
+        {
+          "id": "PRP-098",
+          "rule": "On the public showcase the photo a visitor came for is fetched first: the Deal Floor featured photo loads eagerly at high priority when the catalogue opens, gives way to the listing's own hero photo when a shared link opens one, and the gallery thumbnails and the catalogue behind it wait until that photo has loaded, has failed, or the visitor has closed it or moved to another slide.",
+          "tests": [
+            {
+              "file": "src/components/showcase/showcase-view.batched-grid.test.tsx",
+              "case": "[PRP-098]"
+            }
+          ]
         }
       ]
     },
@@ -6691,6 +6722,17 @@
               "case": "[PUB-006]"
             }
           ]
+        },
+        {
+          "id": "PUB-007",
+          "rule": "A bare visit to the main site, with or without campaign parameters, is answered by the prerendered /marketing-home route, which reads no request data and carries no showcase code. A tenant host, the app host, a showcase link (property_id, ref, account_id, agent_id, __tenant, __seller) and an auth redirect (code) stay on the dynamic page.",
+          "tests": [
+            {
+              "file": "src/lib/config/marketing-home-rewrite.test.ts",
+              "case": "[PUB-007]"
+            }
+          ],
+          "guards": ["src/app/marketing-home/page.tsx"]
         }
       ]
     },

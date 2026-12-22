@@ -25,6 +25,12 @@ than a written entry. Newest first.
   visitor chose to send. Each says whether they gave their details to keep
   viewing or to share. **Migration required:**
   `20261222122200_pulse_gate_leads.sql`.
+- **Showcase and home page open much faster on phones.** A showcase now adds
+  its listings to the grid as you scroll instead of building every card before
+  the page can be used; search, filters, counts and shared links still cover the
+  whole catalogue. The page no longer downloads an unused icon library, a shared
+  listing's main photo loads ahead of its thumbnails, and the ConvoReal home
+  page is served ready-made without the showcase code.
 - **Ads can now optimise for sign-ups.** The sign-up page can carry
   ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
   when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is

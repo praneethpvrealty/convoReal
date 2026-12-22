@@ -737,6 +737,8 @@ export function DealFloorKinds({
 
 interface DealFloorBoardProps {
   featured: Property | null;
+  prioritizeFeatured: boolean;
+  photosReady: boolean;
   formatPrice: (amount: number) => string;
   onOpen: (property: Property) => void;
   newCount: number;
@@ -753,6 +755,8 @@ interface DealFloorBoardProps {
 
 export function DealFloorBoard({
   featured,
+  prioritizeFeatured,
+  photosReady,
   formatPrice,
   onOpen,
   newCount,
@@ -788,11 +792,16 @@ export function DealFloorBoard({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={storagePublicUrl(
-                featuredCover(featured) ?? featured.images[0]
-              )}
+              src={
+                photosReady
+                  ? storagePublicUrl(
+                      featuredCover(featured) ?? featured.images[0]
+                    )
+                  : undefined
+              }
               alt={featured.title}
-              loading="lazy"
+              loading={prioritizeFeatured ? 'eager' : 'lazy'}
+              fetchPriority={prioritizeFeatured ? 'high' : undefined}
             />
             <span className="df-tile-tags">
               <span className="df-tag df-tag-accent">Featured</span>
@@ -832,9 +841,13 @@ export function DealFloorBoard({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     key={property.id}
-                    src={storagePublicUrl(
-                      featuredCover(property) ?? property.images[0]
-                    )}
+                    src={
+                      photosReady
+                        ? storagePublicUrl(
+                            featuredCover(property) ?? property.images[0]
+                          )
+                        : undefined
+                    }
                     alt=""
                     loading="lazy"
                   />
