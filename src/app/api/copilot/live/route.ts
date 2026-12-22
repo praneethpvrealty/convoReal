@@ -101,7 +101,8 @@ export async function POST(req: NextRequest) {
             : undefined,
       });
     const agentReady =
-      (!picked && isLiveDelegated(parsed.message, entities)) ||
+      !!picked ||
+      isLiveDelegated(parsed.message, entities) ||
       (await hasGeminiKey());
 
     const encoder = new TextEncoder();

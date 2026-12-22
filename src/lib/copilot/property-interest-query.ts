@@ -160,14 +160,15 @@ async function propertiesOwnedBy(
 
 async function propertiesById(
   ctx: SearchContext,
-  ids: string[]
+  ids: string[],
+  limit = SUBJECT_LIMIT
 ): Promise<InterestProperty[]> {
   if (!ids.length) return [];
   const { data, error } = await ctx.supabase
     .from('properties')
     .select(PROPERTY_SELECT)
     .eq('account_id', ctx.accountId)
-    .in('id', ids.slice(0, SUBJECT_LIMIT));
+    .in('id', ids.slice(0, limit));
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
 }
@@ -374,7 +375,12 @@ export async function findCopilotInterestAudience(
   ctx: SearchContext,
   query: PropertyInterestQuery
 ): Promise<PropertyInterestAudience> {
-  const { properties, closest } = await resolveProperties(ctx, query);
+  const { properties, closest } = query.propertyIds.length
+    ? {
+        properties: await propertiesById(ctx, query.propertyIds, PROBE_LIMIT),
+        closest: false,
+      }
+    : await resolveProperties(ctx, query);
   const flag = closest ? { closest } : {};
   if (!properties.length && !query.across) {
     return { properties, contactIds: [], total: 0, ...flag };

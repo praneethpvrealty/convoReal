@@ -386,6 +386,77 @@ describe('Helper Live broadcasts, choices and answers', () => {
     expect(result.groups[0].items).toHaveLength(2);
   });
 
+  it('[CPL-030] leaves an answer that only mentions & or # in passing as it is', async () => {
+    const records = vi.fn(async () => found(['Site visit', 'Call']));
+    for (const reply of [
+      'Yes, you can share it with buyers who enquired.\n• Web: Inventory → Share → Select Contacts & Share → Listing audience',
+      'Listing # 12 is the plot & villa project in Sarjapur.',
+    ]) {
+      const { events, input } = setup(['{"helper": true}'], {
+        message: 'Share the Meridian Park listing with buyers who enquired',
+        records,
+        helper: vi.fn(async () => ({ reply })),
+      });
+      await runLiveTurn(input);
+      const result = resultOf(events);
+      expect(result.text).toBe(reply);
+      expect(result.pick).toBeUndefined();
+    }
+    expect(records).not.toHaveBeenCalled();
+
+    for (const [reply, entity] of [
+      [
+        'Select one calendar event with &, then ask me to mark it completed.',
+        'events',
+      ],
+      [
+        'I could not find a contact named Ramesh. Pick them with @ and I will list the listings they showed interest in.',
+        'contacts',
+      ],
+      [
+        'Tell me which record to change: say the listing code, like PROP-1018, or type # for a listing or @ for a contact and pick it.',
+        'properties',
+      ],
+    ]) {
+      const asked = vi.fn(async () => found(['One', 'Two']));
+      const { events, input } = setup(['{"helper": true}'], {
+        message: 'Mark the visit done',
+        records: asked,
+        helper: vi.fn(async () => ({ reply })),
+      });
+      await runLiveTurn(input);
+      expect(resultOf(events).pick).toEqual({ task: 'Mark the visit done' });
+      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ entity }));
+    }
+  });
+
+  it('[CPL-030] carries the tapped record to the Helper when the model cannot answer', async () => {
+    const records = vi.fn(async () =>
+      foundListings(['Plot in Duo South County'])
+    );
+    const { events, input } = setup([], {
+      message: 'Who is the owner?',
+      picked: { entity: 'properties', id: LISTING_ID },
+      records,
+      model: vi.fn(async () => {
+        throw new Error('no model key');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message: 'Who is the owner? (Plot in Duo South County)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: 'Plot in Duo South County',
+        },
+      ],
+    });
+    expect(events[0]).toEqual({ type: 'answer', answer: confirmable });
+  });
+
   it('[CPL-031] shows a written answer in the Live card and hands over only what needs the chat', async () => {
     const plain = setup(['{"helper": true}'], {
       message: 'How do I add a property?',

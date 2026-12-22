@@ -15,6 +15,13 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-030] a tapped choice reaches the agent whether or not a model key is set', () => {
+    const route = read('src/app/api/copilot/live/route.ts');
+    expect(route).toMatch(
+      /const agentReady =\s+!!picked \|\|\s+isLiveDelegated\(parsed\.message, entities\) \|\|\s+\(await hasGeminiKey\(\)\);/
+    );
+  });
+
   it.each(['web', 'mobile'] as const)(
     '[CPL-029] %s opens the prepared broadcast in the composer and sends nothing itself',
     (surface) => {

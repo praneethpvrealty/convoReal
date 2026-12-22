@@ -839,17 +839,17 @@ function buildChoiceResult(
 
 const SELECT_SIGN: Array<{ sign: RegExp; entity: string; ask: string }> = [
   {
-    sign: /(?:^|\s)#(?=[\s,.]|$)/,
+    sign: /\b(?:with|type)\s+#(?=[\s,.]|$)/i,
     entity: 'properties',
     ask: 'Which listing did you mean?',
   },
   {
-    sign: /(?:^|\s)@(?=[\s,.]|$)/,
+    sign: /\b(?:with|type)\s+@(?=[\s,.]|$)/i,
     entity: 'contacts',
     ask: 'Which contact did you mean?',
   },
   {
-    sign: /(?:^|\s)&(?=[\s,.]|$)/,
+    sign: /\b(?:with|type)\s+&(?=[\s,.]|$)/i,
     entity: 'events',
     ask: 'Which calendar event did you mean?',
   },
@@ -1136,7 +1136,13 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     if (input.signal?.aborted) return;
     if (!parsed || parsed.helper === true) {
       if (handles.length > screenCount && !parsed) break;
-      await delegate(input, resolveRefs(handles, parsed?.about, MAX_ABOUT));
+      const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
+      await delegate(
+        input,
+        about.length || !chosen
+          ? about
+          : [{ row: chosen.rows[0], entity: chosen.entity }]
+      );
       return;
     }
     const task = short(parsed.task, 60);

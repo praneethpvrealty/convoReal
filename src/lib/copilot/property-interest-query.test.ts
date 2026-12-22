@@ -441,6 +441,37 @@ describe('findCopilotInterestAudience', () => {
     expect(audience.total).toBe(17);
   });
 
+  it('[CPL-029] keeps every listing the interest answer covered, not only the first five', async () => {
+    const ids = Array.from(
+      { length: 8 },
+      (_, index) => `22222222-2222-4222-8222-22222222220${index}`
+    );
+    const { client, rpc, stubs } = clientWith(
+      {
+        properties: ids.map((id, index) => ({
+          id,
+          title: `Meridian Park ${index + 1}`,
+          property_code: `PROP-${index + 1}`,
+          owner: null,
+        })),
+      },
+      [{ contact_id: 'c1', total: '1' }]
+    );
+    await findCopilotInterestAudience(
+      { supabase: client, accountId: 'acct-1' },
+      { ...query, propertyIds: ids }
+    );
+    expect(stubs.get('properties')?.calls).toContainEqual(['in', ['id', ids]]);
+    expect(stubs.get('properties')?.calls).toContainEqual([
+      'eq',
+      ['account_id', 'acct-1'],
+    ]);
+    expect(rpc).toHaveBeenCalledWith(
+      'copilot_property_interest_v4',
+      expect.objectContaining({ p_property_ids: ids })
+    );
+  });
+
   it('[CPL-029] reaches no one when the listing is not in the account', async () => {
     const { client, rpc } = clientWith({ properties: [] }, []);
     expect(
