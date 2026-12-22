@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Ads can now optimise for sign-ups.** The sign-up page can carry
+  ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
+  when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is
+  set, never runs on an invitation link, and is not given your name, email or
+  password.
 - **Share asks agents to sign up.** With the visitor details switch on, the
   Share button on your showcase asks a search or direct visitor who they are.
   An agent is sent to sign up and share from their own inventory. A buyer adds

@@ -109,6 +109,13 @@ export default function PrivacyPage() {
                 forwarding your inquiries to matched agents), to protect your
                 rights, or to fulfill business obligations.
               </p>
+              <p>
+                Our sign-up page may use the Meta Pixel to measure how our
+                advertising performs. It tells Meta that the page was opened and
+                when a sign-up is completed, using Meta&apos;s cookies. We do
+                not pass your name, email address, phone number or password to
+                it.
+              </p>
             </section>
 
             <section className="space-y-2">
