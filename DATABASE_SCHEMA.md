@@ -247,6 +247,7 @@ WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
+- `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
 
 #### 15a. `whatsapp_number_profiles` (migration 20260918190000)

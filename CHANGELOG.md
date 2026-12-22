@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **One-click WhatsApp connection is built, switched off.** An owner will be
+  able to connect a new WhatsApp number from Meta's own pop-up instead of
+  creating a Meta app and copying a token. It stays hidden until ConvoReal is
+  approved as a Meta Tech Provider and `WHATSAPP_ESU_ENABLED`,
+  `NEXT_PUBLIC_WHATSAPP_ESU_APP_ID` and `NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID`
+  are set. **Migration required:**
+  `20261222123500_whatsapp_embedded_signup.sql`.
 - **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
   went from a showcase to another ConvoReal page without a reload kept sending
   that workspace's pixel a page view for each later page and, where the pixel

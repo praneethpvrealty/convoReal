@@ -1,0 +1,330 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+
+const state = vi.hoisted(() => ({
+  role: 'owner' as 'owner' | 'admin',
+  existing: null as Record<string, unknown> | null,
+  claimed: false,
+  inserted: [] as Record<string, unknown>[],
+  updated: [] as Record<string, unknown>[],
+  profiles: [] as Record<string, unknown>[],
+  authCalls: 0,
+}));
+
+vi.mock('@/lib/auth/account', () => ({
+  requireWriteRole: async () => {
+    state.authCalls += 1;
+    if (state.role !== 'owner') throw new Error('forbidden');
+    return {
+      accountId: 'acct-1',
+      userId: 'user-1',
+      supabase: {
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({ data: state.existing, error: null }),
+            }),
+          }),
+          update: (row: Record<string, unknown>) => {
+            state.updated.push(row);
+            return {
+              eq: () => ({
+                select: async () => ({ data: [{ id: 'cfg-1' }], error: null }),
+              }),
+            };
+          },
+          insert: async (row: Record<string, unknown>) => {
+            state.inserted.push(row);
+            return { error: null };
+          },
+        }),
+      },
+    };
+  },
+  toErrorResponse: () => Response.json({ error: 'Forbidden' }, { status: 403 }),
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({}) }));
+
+vi.mock('@/lib/whatsapp/number-profiles', () => ({
+  isPhoneNumberClaimedElsewhere: async () => state.claimed,
+  upsertNumberProfile: async (
+    _db: unknown,
+    args: { snapshot: Record<string, unknown> }
+  ) => {
+    state.profiles.push(args.snapshot);
+  },
+}));
+
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
+import { POST } from './route';
+
+const PHONE = '1029384756';
+const WABA = '5647382910';
+const BODY = {
+  code: 'signup-code',
+  phone_number_id: PHONE,
+  waba_id: WABA,
+  business_id: '777',
+  waba_ids: ['888'],
+};
+
+function post(body: unknown) {
+  return POST(
+    new Request('http://test/api/whatsapp/embedded-signup/complete', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  );
+}
+
+describe('[WAN-008] POST /api/whatsapp/embedded-signup/complete', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let meta: {
+    exchange: () => Response;
+    register: () => Response;
+    subscribe: () => Response;
+  };
+  let calls: string[];
+  let registerPins: string[];
+
+  beforeEach(() => {
+    __resetRateLimitForTests();
+    vi.stubEnv('WHATSAPP_ESU_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_ESU_APP_ID', '123456');
+    vi.stubEnv('META_APP_SECRET', 'app-secret');
+    Object.assign(state, {
+      role: 'owner',
+      existing: null,
+      claimed: false,
+      inserted: [],
+      updated: [],
+      profiles: [],
+      authCalls: 0,
+    });
+    calls = [];
+    registerPins = [];
+    meta = {
+      exchange: () => Response.json({ access_token: 'biz-token' }),
+      register: () => Response.json({ success: true }),
+      subscribe: () => Response.json({ success: true }),
+    };
+    fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/oauth/access_token')) {
+        calls.push('exchange');
+        return meta.exchange();
+      }
+      if (url.pathname.endsWith(`/${WABA}/subscribed_apps`)) {
+        calls.push('subscribe');
+        return meta.subscribe();
+      }
+      if (url.pathname.endsWith(`/${PHONE}/register`)) {
+        calls.push('register');
+        registerPins.push(JSON.parse(String(init?.body)).pin);
+        return meta.register();
+      }
+      if (url.pathname.endsWith(`/${PHONE}`)) {
+        calls.push('verify');
+        return Response.json({
+          id: PHONE,
+          display_phone_number: '+91 98765 43210',
+          verified_name: 'Acme Realty',
+        });
+      }
+      throw new Error(`unexpected Meta call: ${url.pathname}`);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('answers 404 while the flag is off, before resolving the caller', async () => {
+    vi.stubEnv('WHATSAPP_ESU_ENABLED', '');
+    const res = await post(BODY);
+    expect(res.status).toBe(404);
+    expect(state.authCalls).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses anyone below owner', async () => {
+    state.role = 'admin';
+    const res = await post(BODY);
+    expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.inserted).toEqual([]);
+  });
+
+  it.each([
+    [{ ...BODY, code: '' }],
+    [{ ...BODY, phone_number_id: '123/../456' }],
+    [{ ...BODY, waba_id: 'waba-1' }],
+    [{ ...BODY, business_id: 'biz?x=1' }],
+    [{ ...BODY, waba_ids: ['888', '9/9'] }],
+    [{ ...BODY, waba_ids: 'not-a-list' }],
+  ])('answers 400 for a malformed body without calling Meta', async (body) => {
+    const res = await post(body);
+    expect(res.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(state.inserted).toEqual([]);
+  });
+
+  it('answers 409 for a number another account holds, without spending the code', async () => {
+    state.claimed = true;
+    const res = await post(BODY);
+    expect(res.status).toBe(409);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when Meta refuses the code', async () => {
+    meta.exchange = () =>
+      Response.json({ error: { message: 'Code expired' } }, { status: 400 });
+    const res = await post(BODY);
+    expect(res.status).toBe(400);
+    expect(calls).toEqual(['exchange']);
+    expect(state.inserted).toEqual([]);
+    expect(state.profiles).toEqual([]);
+  });
+
+  it('connects a new number: exchange, verify, subscribe, register, then save encrypted', async () => {
+    const res = await post(BODY);
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json).toMatchObject({
+      success: true,
+      saved: true,
+      registered: true,
+    });
+    expect(calls).toEqual([
+      'exchange',
+      'verify',
+      'verify',
+      'subscribe',
+      'register',
+    ]);
+
+    expect(state.inserted).toHaveLength(1);
+    const row = state.inserted[0];
+    expect(row).toMatchObject({
+      account_id: 'acct-1',
+      user_id: 'user-1',
+      integration_type: 'official_api',
+      onboarded_via: 'embedded_signup',
+      phone_number_id: PHONE,
+      waba_id: WABA,
+      business_id: '777',
+      additional_waba_ids: ['888'],
+      display_phone_number: '+91 98765 43210',
+      status: 'connected',
+      last_registration_error: null,
+      token_expires_at: null,
+    });
+    expect(row.registered_at).toBeTruthy();
+    expect(row.subscribed_apps_at).toBeTruthy();
+    expect(row.access_token).not.toBe('biz-token');
+    expect(decrypt(row.access_token as string)).toBe('biz-token');
+    expect(registerPins[0]).toMatch(/^\d{6}$/);
+    expect(decrypt(row.two_step_pin as string)).toBe(
+      `${PHONE}:${registerPins[0]}`
+    );
+
+    expect(state.profiles[0]).toMatchObject({
+      phone_number_id: PHONE,
+      verified_name: 'Acme Realty',
+      access_token: row.access_token,
+    });
+
+    const sent = JSON.stringify(json);
+    expect(sent).not.toContain('biz-token');
+    expect(sent).not.toContain(registerPins[0]);
+    expect(sent).not.toContain('signup-code');
+  });
+
+  it('registers the same number again with the PIN it set before, and keeps its catalog', async () => {
+    const stored = encrypt(`${PHONE}:482913`);
+    state.existing = {
+      id: 'cfg-1',
+      phone_number_id: PHONE,
+      display_phone_number: '+91 98765 43210',
+      integration_type: 'official_api',
+      two_step_pin: stored,
+      catalog_id: 'cat-1',
+      auto_sync_catalog: true,
+    };
+    const res = await post(BODY);
+    expect((await res.json()).success).toBe(true);
+    expect(registerPins).toEqual(['482913']);
+    expect(state.inserted).toEqual([]);
+    expect(state.updated[0]).toMatchObject({
+      two_step_pin: stored,
+      catalog_id: 'cat-1',
+      auto_sync_catalog: true,
+    });
+    expect(state.updated[0]).not.toHaveProperty('number_changed_at');
+  });
+
+  it('never reuses a PIN stored for a different number', async () => {
+    state.existing = {
+      id: 'cfg-1',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+      integration_type: 'official_api',
+      two_step_pin: encrypt('5550001111:482913'),
+      catalog_id: 'cat-1',
+      auto_sync_catalog: true,
+    };
+    await post(BODY);
+    expect(registerPins[0]).not.toBe('482913');
+    expect(state.updated[0]).toMatchObject({
+      phone_number_id: PHONE,
+      catalog_id: null,
+      auto_sync_catalog: false,
+      flows_key_registered_at: null,
+      previous_display_phone_number: '+91 90000 00000',
+    });
+    expect(state.updated[0].number_changed_at).toBeTruthy();
+  });
+
+  it('saves the number as not live when Meta refuses to register it', async () => {
+    meta.register = () =>
+      Response.json(
+        { error: { message: 'Number is registered to another app' } },
+        { status: 400 }
+      );
+    const res = await post(BODY);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      saved: true,
+      registered: false,
+      registration_error: 'Number is registered to another app',
+    });
+    expect(state.inserted[0]).toMatchObject({
+      status: 'disconnected',
+      connected_at: null,
+      registered_at: null,
+      two_step_pin: null,
+      last_registration_error: 'Number is registered to another app',
+    });
+  });
+
+  it('reports a number that registered but could not be subscribed to incoming messages', async () => {
+    meta.subscribe = () =>
+      Response.json(
+        { error: { message: 'Missing permission' } },
+        { status: 403 }
+      );
+    const res = await post(BODY);
+    const json = await res.json();
+    expect(json.registered).toBe(false);
+    expect(json.registration_error).toContain('Missing permission');
+    expect(state.inserted[0]).toMatchObject({
+      status: 'disconnected',
+      subscribed_apps_at: null,
+    });
+    expect(state.inserted[0].registered_at).toBeTruthy();
+  });
+});

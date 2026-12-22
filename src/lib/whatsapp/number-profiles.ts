@@ -143,6 +143,7 @@ export function liveConfigFromProfile(
 ): Record<string, unknown> {
   return {
     integration_type: 'official_api',
+    onboarded_via: null,
     phone_number_id: profile.phone_number_id,
     display_phone_number:
       phoneInfo?.display_phone_number || profile.display_phone_number,

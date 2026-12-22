@@ -430,6 +430,7 @@ export async function POST(request: Request) {
             : false
           : false,
       integration_type: intType,
+      onboarded_via: intType === 'official_api' ? 'manual' : null,
       ...(intType === 'official_api' &&
       existing?.phone_number_id &&
       existing.display_phone_number &&

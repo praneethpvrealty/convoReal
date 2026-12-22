@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   ArrowLeft,
@@ -52,6 +53,7 @@ import {
 import { StepMedia } from '@/components/onboarding/step-media';
 import { MetaConsoleIllustration } from '@/components/onboarding/illustrations';
 import { WhatsAppConciergeForm } from '@/components/settings/whatsapp-concierge-form';
+import { EmbeddedSignupCard } from '@/components/settings/embedded-signup-button';
 import type { OnboardingMediaSlug } from '@/lib/onboarding/media';
 import { readStored, writeStored } from '@/lib/safe-storage';
 
@@ -261,6 +263,7 @@ function progressKey(accountId: string) {
 
 export function WhatsAppSetupWizard() {
   const { accountId } = useAuth();
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>('choose');
   const [step, setStep] = useState(0);
   const [restored, setRestored] = useState(false);
@@ -329,6 +332,9 @@ export function WhatsAppSetupWizard() {
           <StepMedia
             slug="wa-setup-overview"
             title="What connecting WhatsApp involves"
+          />
+          <EmbeddedSignupCard
+            onConnected={() => router.push('/settings?tab=whatsapp')}
           />
           <div className="grid gap-4 sm:grid-cols-2">
             <button

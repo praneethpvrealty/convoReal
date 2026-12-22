@@ -95,7 +95,7 @@ const SECURITY_HEADERS = [
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.facebook.com https://*.ingest.sentry.io",
       // Unlisted YouTube embeds of listing videos on the Showcase,
       // plus the Supabase-storage MP4 fallback the <video> tag plays.
-      "frame-src 'self' https://www.youtube-nocookie.com",
+      "frame-src 'self' https://www.youtube-nocookie.com https://www.facebook.com",
       "media-src 'self' https://*.supabase.co",
       "frame-ancestors 'none'",
       "base-uri 'self'",

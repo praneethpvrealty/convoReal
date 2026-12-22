@@ -1,0 +1,335 @@
+import { NextResponse } from 'next/server';
+import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
+import {
+  isGraphId,
+  registerPhoneNumber,
+  subscribeWabaToApp,
+  verifyPhoneNumber,
+  type MetaPhoneInfo,
+} from '@/lib/whatsapp/meta-api';
+import {
+  isPhoneNumberClaimedElsewhere,
+  upsertNumberProfile,
+} from '@/lib/whatsapp/number-profiles';
+import {
+  embeddedSignupCredentials,
+  exchangeSignupCode,
+  generateTwoStepPin,
+  isEmbeddedSignupEnabled,
+  type SignupToken,
+} from '@/lib/whatsapp/embedded-signup';
+
+const RATE_LIMIT = { limit: 10, windowMs: 10 * 60_000 };
+const MAX_CODE_LENGTH = 2048;
+const MAX_EXTRA_WABAS = 20;
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : 'Unknown Meta API error';
+}
+
+function storedPin(encrypted: unknown, phoneNumberId: string): string | null {
+  if (typeof encrypted !== 'string' || !encrypted) return null;
+  try {
+    const [boundTo, pin] = decrypt(encrypted).split(':');
+    return boundTo === phoneNumberId && /^\d{6}$/.test(pin ?? '') ? pin : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function POST(request: Request) {
+  if (!isEmbeddedSignupEnabled()) {
+    return NextResponse.json(
+      { error: 'Connecting through Meta is not enabled yet.' },
+      { status: 404 }
+    );
+  }
+
+  let ctx;
+  try {
+    ctx = await requireWriteRole('owner');
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+
+  try {
+    const limit = await checkRateLimit(
+      `esu-complete:${ctx.accountId}`,
+      RATE_LIMIT
+    );
+    if (!limit.success) return rateLimitResponse(limit);
+
+    const body = (await request.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
+    const code = body?.code;
+    const phoneNumberId = body?.phone_number_id;
+    const wabaId = body?.waba_id;
+    const businessId = body?.business_id ?? null;
+    const extraWabas = body?.waba_ids ?? [];
+
+    if (typeof code !== 'string' || !code || code.length > MAX_CODE_LENGTH) {
+      return NextResponse.json(
+        { error: 'The sign-up code from Meta is missing.' },
+        { status: 400 }
+      );
+    }
+    if (!isGraphId(phoneNumberId)) {
+      return NextResponse.json(
+        { error: 'Phone Number ID must contain digits only.' },
+        { status: 400 }
+      );
+    }
+    if (!isGraphId(wabaId)) {
+      return NextResponse.json(
+        { error: 'WhatsApp Business Account ID must contain digits only.' },
+        { status: 400 }
+      );
+    }
+    if (businessId !== null && !isGraphId(businessId)) {
+      return NextResponse.json(
+        { error: 'Business ID must contain digits only.' },
+        { status: 400 }
+      );
+    }
+    if (
+      !Array.isArray(extraWabas) ||
+      extraWabas.length > MAX_EXTRA_WABAS ||
+      !extraWabas.every(isGraphId)
+    ) {
+      return NextResponse.json(
+        { error: 'waba_ids must be a list of account ids.' },
+        { status: 400 }
+      );
+    }
+
+    const credentials = embeddedSignupCredentials();
+    if (!credentials) {
+      console.error(
+        '[whatsapp/embedded-signup] app id or app secret is not configured'
+      );
+      return NextResponse.json(
+        { error: 'Connecting through Meta is not configured on this server.' },
+        { status: 500 }
+      );
+    }
+
+    if (
+      await isPhoneNumberClaimedElsewhere(
+        supabaseAdmin(),
+        phoneNumberId,
+        ctx.accountId
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            'This WhatsApp phone number is already linked to another account on this instance. Each phone number can only be connected to one ConvoReal user.',
+        },
+        { status: 409 }
+      );
+    }
+
+    let token: SignupToken;
+    try {
+      token = await exchangeSignupCode({ code, credentials });
+    } catch (err) {
+      console.error(
+        '[whatsapp/embedded-signup] code exchange failed:',
+        errorMessage(err)
+      );
+      return NextResponse.json(
+        {
+          error:
+            'Meta did not accept the sign-up. The session may have expired. Start the connection again.',
+        },
+        { status: 400 }
+      );
+    }
+
+    let phoneInfo: MetaPhoneInfo;
+    try {
+      phoneInfo = await verifyPhoneNumber({
+        phoneNumberId,
+        accessToken: token.accessToken,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: `Meta API error: ${errorMessage(err)}` },
+        { status: 400 }
+      );
+    }
+
+    const { data: existing, error: existingError } = await ctx.supabase
+      .from('whatsapp_config')
+      .select(
+        'id, phone_number_id, display_phone_number, integration_type, two_step_pin, catalog_id, auto_sync_catalog'
+      )
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+    if (existingError) throw existingError;
+
+    const now = new Date().toISOString();
+
+    let subscribedAppsAt: string | null = null;
+    let subscriptionError: string | null = null;
+    try {
+      await subscribeWabaToApp({ wabaId, accessToken: token.accessToken });
+      subscribedAppsAt = now;
+    } catch (err) {
+      subscriptionError = errorMessage(err);
+      console.error(
+        '[whatsapp/embedded-signup] subscribed_apps failed:',
+        subscriptionError
+      );
+    }
+
+    const sameNumber = existing?.phone_number_id === phoneNumberId;
+    const keptPin = storedPin(existing?.two_step_pin, phoneNumberId);
+    const pin = keptPin ?? generateTwoStepPin();
+    let encryptedPin: string | null = keptPin ? existing?.two_step_pin : null;
+    let registeredAt: string | null = null;
+    let registrationError: string | null = null;
+    try {
+      const registration = await registerPhoneNumber({
+        phoneNumberId,
+        accessToken: token.accessToken,
+        pin,
+      });
+      registeredAt = now;
+      if (
+        !keptPin &&
+        !registration.alreadyRegistered &&
+        !registration.testNumberSkipped
+      ) {
+        encryptedPin = encrypt(`${phoneNumberId}:${pin}`);
+      }
+    } catch (err) {
+      registrationError = errorMessage(err);
+      console.error(
+        '[whatsapp/embedded-signup] /register failed:',
+        registrationError
+      );
+    }
+
+    const liveError =
+      registrationError ??
+      (subscriptionError
+        ? `Meta did not subscribe this account to incoming messages: ${subscriptionError}`
+        : null);
+
+    const encryptedToken = encrypt(token.accessToken);
+    const catalogId = sameNumber ? (existing?.catalog_id ?? null) : null;
+    const autoSyncCatalog = sameNumber
+      ? (existing?.auto_sync_catalog ?? false)
+      : false;
+    const numberChanged =
+      existing?.phone_number_id &&
+      existing.display_phone_number &&
+      (existing.integration_type || 'official_api') === 'official_api' &&
+      !sameNumber;
+
+    const row = {
+      integration_type: 'official_api',
+      onboarded_via: 'embedded_signup',
+      phone_number_id: phoneNumberId,
+      display_phone_number: phoneInfo.display_phone_number || null,
+      waba_id: wabaId,
+      business_id: businessId,
+      additional_waba_ids: extraWabas.length ? extraWabas : null,
+      access_token: encryptedToken,
+      token_expires_at: token.expiresAt,
+      two_step_pin: encryptedPin,
+      verify_token: null,
+      catalog_id: catalogId,
+      auto_sync_catalog: autoSyncCatalog,
+      status: liveError ? 'disconnected' : 'connected',
+      connected_at: liveError ? null : now,
+      registered_at: registeredAt,
+      subscribed_apps_at: subscribedAppsAt,
+      last_registration_error: liveError,
+      updated_at: now,
+      ...(sameNumber ? {} : { flows_key_registered_at: null }),
+      ...(numberChanged
+        ? {
+            previous_display_phone_number: existing.display_phone_number,
+            number_changed_at: now,
+          }
+        : {}),
+    };
+
+    if (existing) {
+      const { data: saved, error: updateError } = await ctx.supabase
+        .from('whatsapp_config')
+        .update(row)
+        .eq('account_id', ctx.accountId)
+        .select('id');
+      if (updateError) throw updateError;
+      if (!saved?.length) {
+        return NextResponse.json(
+          { error: 'No WhatsApp configuration to update.' },
+          { status: 404 }
+        );
+      }
+    } else {
+      const { error: insertError } = await ctx.supabase
+        .from('whatsapp_config')
+        .insert({ account_id: ctx.accountId, user_id: ctx.userId, ...row });
+      if (insertError) throw insertError;
+    }
+
+    try {
+      await upsertNumberProfile(ctx.supabase, {
+        accountId: ctx.accountId,
+        userId: ctx.userId,
+        snapshot: {
+          phone_number_id: phoneNumberId,
+          display_phone_number: phoneInfo.display_phone_number || null,
+          verified_name: phoneInfo.verified_name || null,
+          waba_id: wabaId,
+          access_token: encryptedToken,
+          verify_token: null,
+          catalog_id: catalogId,
+          auto_sync_catalog: autoSyncCatalog,
+          registered_at: registeredAt,
+          subscribed_apps_at: subscribedAppsAt,
+          last_registration_error: liveError,
+        },
+        activatedAt: liveError ? undefined : now,
+        live: true,
+      });
+    } catch (profileError) {
+      console.error(
+        '[whatsapp/embedded-signup] saving the number profile failed:',
+        profileError
+      );
+    }
+
+    if (liveError) {
+      return NextResponse.json({
+        success: false,
+        saved: true,
+        registered: false,
+        registration_error: liveError,
+        phone_info: phoneInfo,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      saved: true,
+      registered: true,
+      phone_info: phoneInfo,
+    });
+  } catch (error) {
+    console.error('[whatsapp/embedded-signup] complete failed:', error);
+    return NextResponse.json(
+      { error: 'Internal server error' },
+      { status: 500 }
+    );
+  }
+}
