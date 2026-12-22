@@ -158,10 +158,7 @@ export function useShowcaseImportViewers(
     return queryClient.getQueryCache().subscribe(check);
   }, [queryClient, ids]);
 
-  return {
-    offersImport: !signedOut && offersImport,
-    signedIn: !signedOut && data === false,
-  };
+  return { offersImport: !signedOut && offersImport };
 }
 
 async function importListing(

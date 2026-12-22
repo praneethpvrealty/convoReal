@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "settings": { "disableIframePageLoading": true, "disableJavaScriptFileLoading": true, "disableCSSFileLoading": true } }
 
+import { useEffect } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   render,
@@ -12,6 +13,7 @@ import {
 import type { Property, ShowcaseSettings } from '@/types';
 
 const fetchMock = vi.fn();
+const probe = vi.hoisted(() => ({ signedOut: true }));
 
 vi.mock('@/lib/pulse/tracker', () => ({
   createShowcaseTracker: () => ({ track: vi.fn(), flush: vi.fn() }),
@@ -27,7 +29,16 @@ vi.mock('@/components/showcase/similar-properties', () => ({
 }));
 vi.mock('@/components/showcase/add-to-inventory', () => ({
   AddToInventory: () => null,
-  useShowcaseImportViewers: () => ({ offersImport: false, signedIn: false }),
+  useShowcaseImportViewers: (
+    _ids: string[],
+    _signedOut: boolean,
+    onSignedOut: () => void
+  ) => {
+    useEffect(() => {
+      if (probe.signedOut) onSignedOut();
+    }, [onSignedOut]);
+    return { offersImport: false };
+  },
 }));
 
 import { ShowcaseView } from './showcase-view';
@@ -89,6 +100,7 @@ const gate = () => document.querySelector('[data-visitor-gate]');
 const detail = () => document.querySelector('[data-showcase-detail-actions]');
 
 beforeEach(() => {
+  probe.signedOut = true;
   fetchMock.mockReset();
   fetchMock.mockImplementation(() =>
     Promise.resolve({
@@ -113,7 +125,10 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
 
-    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    localStorage.setItem(
+      'showcase_gate_views:acct-1',
+      JSON.stringify([first.id])
+    );
     cleanup();
     renderShowcase({ initialPropertyId: second.id });
     await waitFor(() => expect(gate()).not.toBeNull());
@@ -150,7 +165,10 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
   });
 
   it('never asks a visitor who came on a shared link, now or on a later organic visit from the same browser', async () => {
-    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    localStorage.setItem(
+      'showcase_gate_views:acct-1',
+      JSON.stringify([first.id])
+    );
     renderShowcase({ initialPropertyId: second.id, shareId: 'share-1' });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
@@ -162,7 +180,10 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
   });
 
   it('stays out of the way when the workspace has not turned it on, and for a visitor it already knows', async () => {
-    localStorage.setItem('showcase_gate_views', JSON.stringify([first.id]));
+    localStorage.setItem(
+      'showcase_gate_views:acct-1',
+      JSON.stringify([first.id])
+    );
     renderShowcase({ initialPropertyId: second.id }, false);
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
@@ -171,6 +192,51 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     localStorage.setItem('visitor_name', 'Asha Rao');
     localStorage.setItem('visitor_phone', '9845012345');
     renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+  });
+
+  it('waits for a confirmed signed-out answer, and keeps one workspace\u2019s count and shared arrivals out of another\u2019s', async () => {
+    localStorage.setItem(
+      'showcase_gate_views:acct-1',
+      JSON.stringify([first.id])
+    );
+    probe.signedOut = false;
+    renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    cleanup();
+    probe.signedOut = true;
+    localStorage.clear();
+    localStorage.setItem('showcase_gate_views:acct-2', '["other-listing"]');
+    localStorage.setItem('showcase_shared_arrival:acct-2', '1');
+    renderShowcase({ initialPropertyId: first.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    cleanup();
+    renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(gate()).not.toBeNull());
+  });
+
+  it('gates a listing whose agent the page inferred, and not one opened through an agent\u2019s own link', async () => {
+    localStorage.setItem(
+      'showcase_gate_views:acct-1',
+      JSON.stringify([first.id])
+    );
+    renderShowcase({
+      initialPropertyId: second.id,
+      referrerContactId: 'agent-contact',
+    });
+    await waitFor(() => expect(gate()).not.toBeNull());
+
+    cleanup();
+    renderShowcase({
+      initialPropertyId: second.id,
+      referrerContactId: 'agent-contact',
+      referredByLink: true,
+    });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
   });

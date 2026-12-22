@@ -109,10 +109,10 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
       'visitorRef',
       'shareId',
       'shareGrantToken',
-      'referrerContactId',
       'sellerPageSlug',
     ])
       expect(arrivedOnSharedLink({ [key]: 'x' })).toBe(true);
+    expect(arrivedOnSharedLink({ referredByLink: true })).toBe(true);
   });
 
   it('remembers listings in the order first opened and survives a corrupt store', () => {

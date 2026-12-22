@@ -175,6 +175,10 @@ interface ShowcaseViewProps {
   /** The brokerage name (`accounts.name`), shown as the site title. */
   siteName?: string | null;
   referrerContactId?: string;
+  /** The URL carried a ref that resolved to a contact or an agent: the
+   *  visit came through that person's link. referrerContactId alone does
+   *  not say so, because the page also infers it from the listing's agent. */
+  referredByLink?: boolean;
   referrerPhone?: string;
   /** The Engine's own WhatsApp number (migration 268). When present it
    *  takes the enquiry taps, so they land in the shared inbox instead
@@ -257,6 +261,7 @@ export function ShowcaseView({
   accountId,
   siteName: siteNameProp,
   referrerContactId,
+  referredByLink = false,
   referrerPhone,
   engineWhatsAppPhone,
   initialPropertyId,
@@ -474,27 +479,7 @@ export function ShowcaseView({
     selectedProperty?.listing_type
   );
 
-  // Pulse: record property views with dwell time. Runs on every
-  // selectedProperty transition — closing or switching the modal emits the
-  // previous property's view with its duration; unmount flushes via the
-  // tracker's pagehide handler.
   const selectedPropertyId = selectedProperty?.id ?? null;
-  useEffect(() => {
-    selectedPropertyIdRef.current = selectedPropertyId;
-    const prev = viewStartRef.current;
-    if (prev && prev.propertyId !== selectedPropertyId) {
-      trackerRef.current?.track('view_property', prev.propertyId, {
-        duration_ms: Math.min(Date.now() - prev.at, MAX_DWELL_MS),
-      });
-      viewStartRef.current = null;
-    }
-    if (
-      selectedPropertyId &&
-      (!prev || prev.propertyId !== selectedPropertyId)
-    ) {
-      viewStartRef.current = { propertyId: selectedPropertyId, at: Date.now() };
-    }
-  }, [selectedPropertyId]);
 
   // ?mode=view (legacy: agent): clean listing detail view (no forms, buttons, or document requests)
   const [isAgentMode, setIsAgentMode] = useState(initialAgentMode);
@@ -510,7 +495,7 @@ export function ShowcaseView({
   );
   const catalogIds = useMemo(() => properties.map((p) => p.id), [properties]);
   const catalogIdSet = useMemo(() => new Set(catalogIds), [catalogIds]);
-  const { offersImport, signedIn: signedInMember } = useShowcaseImportViewers(
+  const { offersImport } = useShowcaseImportViewers(
     catalogIds,
     importViewerSignedOut,
     markImportViewerSignedOut
@@ -899,8 +884,6 @@ export function ShowcaseView({
       setVisitorEmail(storedEmail);
       setCaptureDismissed(readStored(VISITOR_CAPTURE_DISMISSED_KEY) === '1');
 
-      const stored = parseGateViews(readStored(GATE_VIEWS_KEY));
-      setGateViewOrder((current) => current.reduce(recordGateView, stored));
       try {
         setInternalView(
           window.sessionStorage.getItem(INTERNAL_VIEW_STORAGE) === '1'
@@ -925,16 +908,29 @@ export function ShowcaseView({
   }, []);
 
   useEffect(() => {
+    const stored = parseGateViews(readStored(`${GATE_VIEWS_KEY}:${accountId}`));
+    setGateViewOrder((current) => current.reduce(recordGateView, stored));
+  }, [accountId]);
+
+  useEffect(() => {
     const shared = arrivedOnSharedLink({
       visitorRef,
       shareId,
       shareGrantToken,
-      referrerContactId,
+      referredByLink,
       sellerPageSlug,
     });
-    if (shared) writeStored(SHARED_ARRIVAL_KEY, '1');
-    setSharedArrival(shared || readStored(SHARED_ARRIVAL_KEY) === '1');
-  }, [visitorRef, shareId, shareGrantToken, referrerContactId, sellerPageSlug]);
+    const key = `${SHARED_ARRIVAL_KEY}:${accountId}`;
+    if (shared) writeStored(key, '1');
+    setSharedArrival(shared || readStored(key) === '1');
+  }, [
+    accountId,
+    visitorRef,
+    shareId,
+    shareGrantToken,
+    referredByLink,
+    sellerPageSlug,
+  ]);
 
   // Dynamically inject Meta Pixel script if configured for this showcase/account
   useEffect(() => {
@@ -1083,26 +1079,6 @@ export function ShowcaseView({
     updateInterestStatus(property.id, 'not_interested');
     toast.info('Property hidden. You can undo this anytime.');
   };
-
-  // Nudge: once a visitor has dwelled on a property for a few seconds
-  // (they opened the detail modal and stuck around), gently prompt a
-  // rating — but only once per property per session, and never if they
-  // already rated it.
-  useEffect(() => {
-    if (isAgentMode || !selectedProperty) return;
-    const property = selectedProperty;
-    if (ratings[property.id] || nudgedRef.current.has(property.id)) return;
-    const timer = setTimeout(() => {
-      if (ratings[property.id] || nudgedRef.current.has(property.id)) return;
-      nudgedRef.current.add(property.id);
-      toast('How well does this one fit?', {
-        description:
-          'Rate it 1–10 below — one tap helps us fine-tune your matches.',
-      });
-    }, RATING_NUDGE_DELAY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPropertyId, isAgentMode, ratings]);
 
   const openRequirementsModal = () => {
     setReqName(visitorName);
@@ -2022,7 +1998,8 @@ export function ShowcaseView({
     viewedIdsRef.current.add(selectedPropertyId);
     setGateViewOrder((current) => {
       const next = recordGateView(current, selectedPropertyId);
-      if (next !== current) writeStored(GATE_VIEWS_KEY, JSON.stringify(next));
+      if (next !== current)
+        writeStored(`${GATE_VIEWS_KEY}:${accountId}`, JSON.stringify(next));
       return next;
     });
     if (
@@ -2036,6 +2013,7 @@ export function ShowcaseView({
       setShowViewCapture(true);
   }, [
     selectedPropertyId,
+    accountId,
     visitorName,
     visitorPhone,
     captureDismissed,
@@ -2053,8 +2031,49 @@ export function ShowcaseView({
       agentMode: agentLookups,
       sharedArrival,
       internalView,
-      signedInMember,
+      signedInMember: !importViewerSignedOut,
     });
+
+  // Pulse: record property views with dwell time. Runs on every
+  // selectedProperty transition — closing or switching the modal emits the
+  // previous property's view with its duration; unmount flushes via the
+  // tracker's pagehide handler. A listing behind the viewing gate is not
+  // being viewed: its clock starts when the panel actually opens.
+  const trackedPropertyId = viewingGated ? null : selectedPropertyId;
+  useEffect(() => {
+    selectedPropertyIdRef.current = trackedPropertyId;
+    const prev = viewStartRef.current;
+    if (prev && prev.propertyId !== trackedPropertyId) {
+      if (!(viewingGated && prev.propertyId === selectedPropertyId))
+        trackerRef.current?.track('view_property', prev.propertyId, {
+          duration_ms: Math.min(Date.now() - prev.at, MAX_DWELL_MS),
+        });
+      viewStartRef.current = null;
+    }
+    if (trackedPropertyId && (!prev || prev.propertyId !== trackedPropertyId)) {
+      viewStartRef.current = { propertyId: trackedPropertyId, at: Date.now() };
+    }
+  }, [trackedPropertyId, viewingGated, selectedPropertyId]);
+
+  // Nudge: once a visitor has dwelled on a property for a few seconds
+  // (they opened the detail modal and stuck around), gently prompt a
+  // rating — but only once per property per session, and never if they
+  // already rated it.
+  useEffect(() => {
+    if (isAgentMode || !selectedProperty || viewingGated) return;
+    const property = selectedProperty;
+    if (ratings[property.id] || nudgedRef.current.has(property.id)) return;
+    const timer = setTimeout(() => {
+      if (ratings[property.id] || nudgedRef.current.has(property.id)) return;
+      nudgedRef.current.add(property.id);
+      toast('How well does this one fit?', {
+        description:
+          'Rate it 1–10 below — one tap helps us fine-tune your matches.',
+      });
+    }, RATING_NUDGE_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPropertyId, isAgentMode, ratings, viewingGated]);
 
   // Deep-linking mount logic
   useEffect(() => {
