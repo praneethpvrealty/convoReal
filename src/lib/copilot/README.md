@@ -132,6 +132,30 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   card's rows then carry `pick`, and a tap runs the same task again with
   `picked` (kind and id, validated in `screen.ts`). If the Helper still
   answers with a # / @ / & request, `chooseInstead` shows records to tap.
+- **Use what the app already has (CPL-034).** Live opens the app's own
+  screens with things picked; it does not rebuild them. Sharing a listing with
+  someone is the `share` reply: `buildShareResult` returns a result whose
+  `share.navigateTo` is `/inventory?sharePropertyId=…&shareContactIds=…`, and
+  both clients open it at once without raising a card. Web's inventory page
+  hands the ids to `PropertyShareDialog` (`preSelectedContactIds`); mobile maps
+  the link in `appHrefForWebRoute` and the property screen opens
+  `PropertyShareSheet` with those contacts. `share-prefill.ts` reads the ids
+  (record ids only, 20 at most). A share request is never handed to the Helper
+  early, so the person is looked up too; if the model cannot answer, the
+  Helper's own share card is the fallback. Add the next existing flow the same
+  way: a reply that names records, and a link the existing screen already
+  understands.
+- **The record open on screen (CPL-036).** `liveOpenRecord` in `client.ts`
+  reads the listing or contact from the route (`/property/<id>` in the app,
+  `?propertyId=` on web) and both clients send it as `open`. The route checks
+  it like `picked`, the agent re-reads it as handle `o1`, and "this" means
+  `o1.1`. On web a listing or contact opened from a list does not change
+  the address, so those views call `showLiveOpenRecord` (`open-record.ts`)
+  while they are open. A listing the member selected or named by code is
+  handed to the model the same way.
+- **No invented actions (CPL-035).** The Helper's written answer can only
+  guide. `honest-reply.ts` replaces a reply that claims something was sent or
+  changed, and that reply is not cached.
 - **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
   `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
   reader) and `voice-activity.ts` (pause detection, listening window).
@@ -155,8 +179,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   and in the widget on mobile, in memory only. The Live bar's history button
   reopens them.
 - **Names for the transcriber (CPL-032).** `voice-vocabulary.ts` reads up to
-  60 project, area and listing names of the account and the transcribe route
-  passes them as spelling hints. They are data in the user part of the prompt,
+  140 project, area, people and listing names of the account (agents and the
+  most recently updated contacts) and the transcribe route passes them as
+  spelling hints. They are data in the user part of the prompt,
   and the instruction forbids adding a name that was not spoken.
 - **Waiting time (CPL-033).** Transcription and Live steps pass
   `thinking: 'low'` to `generateJson`; a model that rejects the setting is

@@ -187,6 +187,8 @@ interface PropertyShareDialogProps {
   property: Property | null;
   onSaved?: () => void;
   preSelectedContactId?: string;
+  /** More recipients to tick on open, beside `preSelectedContactId`. */
+  preSelectedContactIds?: string[];
   openListingAudience?: boolean;
   /** When provided (Meta Ads enabled), shows a "Promote as WhatsApp Ad"
    *  action that opens the Click-to-WhatsApp Meta ad wizard. */
@@ -204,9 +206,16 @@ export function PropertyShareDialog({
   property,
   onSaved,
   preSelectedContactId,
+  preSelectedContactIds,
   openListingAudience = false,
   onPromote,
 }: PropertyShareDialogProps) {
+  const preSelectedKey = [
+    ...new Set([
+      ...(preSelectedContactId ? [preSelectedContactId] : []),
+      ...(preSelectedContactIds ?? []),
+    ]),
+  ].join(',');
   const supabase = createClient();
   const { user, accountId, profile } = useAuth();
   // Minting and revoking are agent+ server-side (requireRole('agent')) —
@@ -871,19 +880,20 @@ export function PropertyShareDialog({
 
       // If a contact was pre-selected but not in the active list (e.g., pending_review),
       // fetch it separately and add it to the list
-      if (
-        preSelectedContactId &&
-        !contactsList.some((c) => c.id === preSelectedContactId)
-      ) {
-        const { data: preSelectedContact } = await supabase
+      const preSelectedIds = preSelectedKey ? preSelectedKey.split(',') : [];
+      const missingIds = preSelectedIds.filter(
+        (id) => !contactsList.some((c) => c.id === id)
+      );
+      if (missingIds.length) {
+        const { data: preSelectedContacts } = await supabase
           .from('contacts')
           .select('*, contact_notes(note_text)')
-          .eq('id', preSelectedContactId)
-          .maybeSingle();
-
-        if (preSelectedContact) {
-          contactsList = [preSelectedContact, ...contactsList];
-        }
+          .eq('account_id', accountId)
+          .in('id', missingIds);
+        contactsList = [
+          ...((preSelectedContacts || []) as unknown as Contact[]),
+          ...contactsList,
+        ];
       }
 
       setContacts(contactsList);
@@ -930,22 +940,12 @@ export function PropertyShareDialog({
                 accountId,
                 refreshed as unknown as Contact[]
               );
-              // Re-add pre-selected contact if it was filtered out
-              if (
-                preSelectedContactId &&
-                !hydrated.some((c) => c.id === preSelectedContactId)
-              ) {
-                const preSelected = contactsList.find(
-                  (c) => c.id === preSelectedContactId
-                );
-                if (preSelected) {
-                  setContacts([preSelected, ...hydrated]);
-                } else {
-                  setContacts(hydrated);
-                }
-              } else {
-                setContacts(hydrated);
-              }
+              const dropped = contactsList.filter(
+                (c) =>
+                  preSelectedIds.includes(c.id) &&
+                  !hydrated.some((kept) => kept.id === c.id)
+              );
+              setContacts([...dropped, ...hydrated]);
             }
           }
         }
@@ -956,7 +956,7 @@ export function PropertyShareDialog({
     } finally {
       setLoadingContacts(false);
     }
-  }, [supabase, accountId, preSelectedContactId]);
+  }, [supabase, accountId, preSelectedKey]);
 
   // Fetch approved Meta WhatsApp message templates
   const fetchTemplates = useCallback(async () => {
@@ -993,13 +993,14 @@ export function PropertyShareDialog({
   // Reset dialog states only when open changes from false to true
   useEffect(() => {
     if (open) {
+      const preSelected = preSelectedKey ? preSelectedKey.split(',') : [];
       setBroadcastStep(
-        preSelectedContactId || openListingAudience ? 'matches' : 'link'
+        preSelected.length || openListingAudience ? 'matches' : 'link'
       );
       setSearchQuery('');
       setCopiedLink(false);
-      setSelectedContactIds(preSelectedContactId ? [preSelectedContactId] : []);
-      setMatchAudience('buyers');
+      setSelectedContactIds(preSelected);
+      setMatchAudience(preSelected.length > 1 ? 'all' : 'buyers');
       setAppliedAudience(null);
       setAppliedListingBuyers(null);
       setMatchCriteria([...MATCH_CRITERIA]);
@@ -1016,7 +1017,7 @@ export function PropertyShareDialog({
       setOfferInventoryOnboarding(false);
       setContacts([]); // Clear contacts so we don't show stale cached list
     }
-  }, [open, openListingAudience, preSelectedContactId, propertyId]);
+  }, [open, openListingAudience, preSelectedKey, propertyId]);
 
   // Track what was last fetched to prevent duplicate/infinite fetching
   const lastFetchedRef = useRef<{
@@ -1244,7 +1245,7 @@ export function PropertyShareDialog({
     if (audience === 'all') return;
     setSelectedContactIds((prev) =>
       prev.filter((id) => {
-        if (id === preSelectedContactId) return true;
+        if (preSelectedKey.split(',').includes(id)) return true;
         const c = contacts.find((x) => x.id === id);
         return !c || inMatchAudience(c.classification, audience);
       })

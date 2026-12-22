@@ -6,8 +6,11 @@ import {
   LIVE_BROADCAST_NOTE,
   LIVE_CHOICE_NOTE,
   LIVE_PARTIAL_NOTE,
+  LIVE_SHARE_NOTE,
+  buildLiveSystemPrompt,
   isLiveBroadcast,
   isLiveDelegated,
+  isLiveShare,
   runLiveTurn,
   type LiveAgentInput,
 } from './agent';
@@ -307,7 +310,7 @@ describe('Helper Live broadcasts, choices and answers', () => {
       foundListings(['Plot in Duo South County'])
     );
     const shared = setup([], {
-      message: 'Share the Duo City property with Ramesh',
+      message: 'Mark the Duo City property as sold',
       picked: { entity: 'properties', id: LISTING_ID },
       records,
       helper: vi.fn(async () => confirmable),
@@ -319,8 +322,7 @@ describe('Helper Live broadcasts, choices and answers', () => {
     });
     expect(shared.model).not.toHaveBeenCalled();
     expect(shared.input.helper).toHaveBeenCalledWith({
-      message:
-        'Share the Duo City property with Ramesh (Plot in Duo South County)',
+      message: 'Mark the Duo City property as sold (Plot in Duo South County)',
       entities: [
         {
           kind: 'property',
@@ -885,5 +887,347 @@ describe('Helper Live agent', () => {
     await runLiveTurn(input);
     expect(model).not.toHaveBeenCalled();
     expect(input.helper).toHaveBeenCalledWith(undefined);
+  });
+});
+
+const SHARE_ASK =
+  'Send Nyanappanahalli property details to Chetan Kumar agent.';
+const NOW = new Date('2026-12-22T14:11:30Z');
+
+function shareRecords() {
+  return vi.fn(async (query: { entity: string }) =>
+    query.entity === 'properties'
+      ? foundListings(['60x40 Semi-Commercial Plot in BTM 4th Stage'])
+      : found(['Chetan kumar'])
+  );
+}
+
+describe('Helper Live uses the Share screen the app already has', () => {
+  it('[CPL-034] opens Share with the listing and the person picked instead of writing its own message', async () => {
+    const records = shareRecords();
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          task: 'Find the listing and the agent',
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'properties', text: 'Nyanappanahalli' },
+            },
+            {
+              tool: 'find_records',
+              args: {
+                entity: 'contacts',
+                text: 'Chetan Kumar',
+                filters: { classification: 'Agent' },
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          task: 'Share with Chetan',
+          share: { listing: 'r1.1', to: ['r2.1'] },
+        }),
+      ],
+      { message: SHARE_ASK, records, now: NOW }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.share).toEqual({
+      navigateTo: `/inventory?sharePropertyId=${LISTING_ID}&shareContactIds=c1&copilotAction=live-${NOW.getTime().toString(36)}`,
+    });
+    expect(result.title).toBe(
+      'Share 60x40 Semi-Commercial Plot in BTM 4th Stage with Chetan kumar'
+    );
+    expect(result.notes).toEqual([LIVE_SHARE_NOTE]);
+    expect(result.groups.map((group) => group.heading)).toEqual([
+      'Listing',
+      'Who gets it',
+    ]);
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(input.chats).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('draft=');
+  });
+
+  it('[CPL-034] opens Share with no one picked, or on the listing audience, when no person is named', async () => {
+    const plain = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1' } }),
+      ],
+      { message: 'Share the BTM plot', records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(plain.input);
+    expect(resultOf(plain.events).share?.navigateTo).toBe(
+      `/inventory?sharePropertyId=${LISTING_ID}&copilotAction=live-${NOW.getTime().toString(36)}`
+    );
+
+    const audience = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', audience: true } }),
+      ],
+      {
+        message: 'Share the BTM plot with everyone who enquired about it',
+        records: shareRecords(),
+        now: NOW,
+      }
+    );
+    await runLiveTurn(audience.input);
+    expect(resultOf(audience.events).share?.navigateTo).toContain(
+      '&shareAudience=1&'
+    );
+  });
+
+  it('[CPL-034] takes only a listing to share and only contacts as recipients', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'contacts', text: 'x' } },
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', to: ['r2.1'] } }),
+      ],
+      { message: SHARE_ASK, records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.share).toBeUndefined();
+    expect(result.title).toBe('Here is what I found');
+
+    const mixed = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', to: ['r1.1', 'r9.4'] } }),
+      ],
+      { message: SHARE_ASK, records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(mixed.input);
+    expect(resultOf(mixed.events).share?.navigateTo).not.toContain(
+      'shareContactIds'
+    );
+  });
+
+  it('[CPL-034] a share request about a tapped listing still finds the person, and a named PROP code is not handed over early', async () => {
+    const records = shareRecords();
+    const tapped = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 's1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+        picked: { entity: 'properties', id: LISTING_ID },
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(tapped.input);
+    expect(tapped.input.helper).not.toHaveBeenCalled();
+    expect(resultOf(tapped.events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+
+    const coded = setup(['{"helper": true}'], {
+      message: 'Share PROP-3011 with Chetan Kumar',
+      entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+    });
+    await runLiveTurn(coded.input);
+    expect(coded.model).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-036] "send this to Chetan" on a listing’s own screen shares that listing without searching for it', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Send this to Chetan Kumar',
+        open: { entity: 'properties', id: LISTING_ID },
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+    expect(model).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('r1 = '),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-036] hands the open listing to the Helper’s share card when the model cannot answer, and ignores a record that is not the member’s', async () => {
+    const failed = setup([], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: shareRecords(),
+      model: vi.fn(async () => {
+        throw new Error('no model');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(failed.input);
+    expect(failed.input.helper).toHaveBeenCalledWith({
+      message:
+        'Send this to Chetan Kumar (60x40 Semi-Commercial Plot in BTM 4th Stage)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: '60x40 Semi-Commercial Plot in BTM 4th Stage',
+        },
+      ],
+    });
+
+    const foreign = setup(['{"helper": true}'], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: vi.fn(async () => ({ ...foundListings([]), total: 0 })),
+    });
+    await runLiveTurn(foreign.input);
+    expect(foreign.model).toHaveBeenCalledWith(
+      expect.not.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+  });
+
+  it('[CPL-034] a listing the member selected is given to the model by id, never searched for by name', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Share PROP-3011 with Chetan Kumar',
+        entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('SELECTED BY THE MEMBER'),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-034] falls back to the app’s own share card when the model cannot answer', async () => {
+    const { events, input } = setup([], {
+      message: 'Share PROP-3011 with Chetan Kumar',
+      entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+      model: vi.fn(async () => {
+        throw new Error('no model');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(events[0]).toEqual({ type: 'answer', answer: confirmable });
+  });
+
+  it('[CPL-034] tells the model to use Share, broadcasts and confirm cards rather than its own text', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/inventory',
+      languageName: 'English',
+      now: NOW,
+    });
+    expect(prompt).toContain('WHAT THE APP ALREADY DOES');
+    expect(prompt).toContain('"share": {"listing": "r1.1", "to": ["r2.1"]}');
+    expect(prompt).toContain(
+      'Never use "message" to send a listing or its details'
+    );
+    expect(prompt).toContain('filters {"classification": that word}');
+    expect(isLiveShare(SHARE_ASK)).toBe(true);
+    expect(isLiveShare('How do I share a property?')).toBe(false);
+  });
+
+  it('[CPL-030] a tap carries the whole task the model restated, not only the last words spoken', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'properties', text: 'Vijaya Bank Layout' },
+            },
+          ],
+        }),
+        JSON.stringify({
+          choose: {
+            from: 'r1',
+            ask: 'Which Vijaya Bank Layout property?',
+            carry:
+              'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+          },
+        }),
+      ],
+      {
+        message: 'Chetan Kumar',
+        records: vi.fn(async () => foundListings(['Plot A', 'Plot B'])),
+      }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).pick).toEqual({
+      task: 'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+    });
   });
 });

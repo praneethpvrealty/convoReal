@@ -11,7 +11,7 @@ function clientWith(tables: Record<string, unknown[] | Error>) {
   const calls: Array<[string, string, unknown[]]> = [];
   const from = vi.fn((table: string) => {
     const builder: Record<string, unknown> = {};
-    for (const name of ['select', 'eq', 'order', 'limit']) {
+    for (const name of ['select', 'eq', 'is', 'order', 'limit']) {
       builder[name] = (...args: unknown[]) => {
         calls.push([table, name, args]);
         return builder;
@@ -50,9 +50,10 @@ describe('voice vocabulary', () => {
     );
   });
 
-  it('[CPL-032] reads the account’s own projects and listings, projects first', async () => {
+  it('[CPL-032] reads the account’s own projects, people and listings, projects first', async () => {
     const { client, calls } = clientWith({
       projects: [{ name: 'Purva Atmosphere' }],
+      contacts: [{ name: 'Chetan', second_name: 'kumar' }],
       properties: [
         {
           title: '1200 sqft plot in Duo South County Layout',
@@ -68,6 +69,7 @@ describe('voice vocabulary', () => {
       'Purva Atmosphere',
       'Duo South County',
       'Electronic City',
+      'Chetan kumar',
       '1200 sqft plot in Duo South County Layout',
     ]);
     expect(
@@ -75,7 +77,13 @@ describe('voice vocabulary', () => {
     ).toEqual([
       ['account_id', 'acct-1'],
       ['account_id', 'acct-1'],
+      ['account_id', 'acct-1'],
+      ['classification', 'Agent'],
+      ['account_id', 'acct-1'],
     ]);
+    expect(
+      calls.filter(([table, name]) => table === 'contacts' && name === 'is')
+    ).toHaveLength(2);
   });
 
   it('[CPL-032] transcribes without hints when the names cannot be read', async () => {

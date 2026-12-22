@@ -4,7 +4,7 @@ import {
   needsScheduleTime,
   recognizeCommand,
 } from '../commands';
-import { resolveCopilotAction } from '../actions';
+import { requestsShare, resolveCopilotAction } from '../actions';
 import { entityHref, type EntityReference } from '../entities';
 import { isListingAudienceShare } from '../intent';
 import type { AnswerResult, ChatTurn } from '../engine';
@@ -42,6 +42,8 @@ const MAX_MESSAGE_PEOPLE = 10;
 const MAX_ABOUT = 5;
 const MAX_CHOICES = 8;
 const MAX_BROADCAST_SHOWN = 10;
+const MAX_SHARE_PEOPLE = 20;
+const MAX_CARRY_CHARS = 300;
 export const LIVE_BROADCAST_LIMIT = 500;
 const ROWS_SHOWN_TO_MODEL = 25;
 
@@ -64,6 +66,8 @@ export interface LiveAgentInput {
   audience: (query: PropertyInterestQuery) => Promise<PropertyInterestAudience>;
   /** The row the member tapped when the last result asked which one. */
   picked?: LivePicked;
+  /** The listing or contact whose own screen the member is on. */
+  open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
   screen?: LiveScreenGroup[];
   /** Existing WhatsApp chats by contact. Never starts one. */
@@ -161,6 +165,11 @@ export function isLiveBroadcast(message: string): boolean {
   );
 }
 
+/** Sending a listing to someone: the app's Share screen does it. */
+export function isLiveShare(message: string): boolean {
+  return requestsShare(message);
+}
+
 export function isLiveDelegated(
   message: string,
   entities: readonly EntityReference[]
@@ -242,11 +251,20 @@ export function buildLiveSystemPrompt(input: {
     '- find_records {"entity": kind, "text"?: words to match across that record\'s names, areas, projects, tags and notes, "filters"?: {name: value}, "sort"?: name, "limit"?: 1-25, "within"?: "s1"}. Number filters accept a value or {"min","max"}; date filters accept {"from","to"} as YYYY-MM-DD. Use text for a project or locality name. Use few, distinctive words: "meridian park", not "buyers of the project meridian park".',
     '- who_engaged {"listing"?: listing or project name, "contact"?: person name, "row"?: "s1.1", "signal"?: any | enquired | viewed | shortlisted | visited | liked | interested, "days"?: number}. People who enquired about, viewed, visited or are in a deal journey for a listing; or with "contact", the listings that person engaged with. "row" names one exact listing or contact from a list instead of a name. With none of them, activity across all listings in the last "days".',
     '',
+    'THE RECORD OPEN ON SCREEN',
+    '- When the member is on one listing\'s or one contact\'s own screen, it comes as o1. "Send this to Chetan", "share it", "who enquired about this" are about o1.1: use "listing": "o1.1", "row": "o1.1" or "about": ["o1.1"] without looking it up.',
+    '',
     'THE LIST ON SCREEN',
     '- When the member asks while looking at a result, its lists come first as s1, s2. "The first three", "them", "only the ones from this week" mean those rows, in that order.',
     '- To narrow a list on screen, call find_records with "within": "s1" plus the extra filters. When the list says it shows only the first part of its total, repeat its own search with the extra filters added instead, without "within", so the rest is not missed.',
-    '- To message people on screen, reply {"task": "...", "message": {"rows": ["s1.1", "s1.2"], "text"?: "the message, written to the customer, only if the member said what to say"}}. It opens a draft in each chat; the member sends it.',
+    '- To message people on screen, reply {"task": "...", "message": {"rows": ["s1.1", "s1.2"], "text"?: "the message, written to the customer, only if the member said what to say"}}. It opens a draft in each chat; the member sends it. Never use "message" to send a listing or its details: that is "share".',
     '- When the member wants any other change to records on screen, reply {"helper": true, "about": ["s1.1"]} naming the rows meant.',
+    '',
+    'WHAT THE APP ALREADY DOES (always use these; never write your own version)',
+    '- "Share / send / forward <listing> (or its details, photos, brochure, link) to <person>": the app has a Share screen that sends the listing with its photos, price and link through an approved WhatsApp template. Find the listing with find_records on properties and each person with find_records on contacts, in the same step, then reply {"task": "...", "share": {"listing": "r1.1", "to": ["r2.1"]}}. It opens that Share screen with the listing and those people already picked. Never write the listing details into a "message" yourself.',
+    '- No person named ("share the Indiranagar villa"): reply "share" with only "listing". "Share it with everyone who enquired about it" or "with its audience": add "audience": true and no "to".',
+    '- The member says "agent", "buyer", "owner" or "broker" after a name to say who they mean: search the name as text and add filters {"classification": that word}. Do not put the role word in "text".',
+    '- One message to many people: "broadcast" below. A reminder, a calendar event, a new record or a change to one: {"helper": true}, which opens the app\'s own confirm card.',
     '',
     'ONE MESSAGE TO MANY PEOPLE (a broadcast)',
     '- "Send / broadcast a message to everyone interested in <listing>", "check in with all the buyers of <project>", "reach out to these people": first get the people with who_engaged or find_records, then reply {"task": "...", "broadcast": {"from": ["r1"], "text": "the message"}}. "from" names whole lists of people; add "rows": ["r2.3"] for single people.',
@@ -255,14 +273,16 @@ export function buildLiveSystemPrompt(input: {
     '',
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
-    '- When exactly one record matches and the task is to share it, change it or act on it, reply {"helper": true, "about": ["r1.1"]}.',
-    '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?"}}. The member taps one and the task carries on with it.',
+    '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
+    '- When several records could be meant, or none matches the name and you found near matches, reply {"task": "...", "choose": {"from": "r1", "pick"?: [row numbers], "ask": "Which listing did you mean?", "carry": "the whole task as one instruction, naming everything already settled, e.g. Share a Vijaya Bank Layout listing with Chetan Kumar (agent)"}}. The member taps one and the task in "carry" runs again about that row.',
+    "- Ask only about what is really unclear. A person's full name that matches one contact, or one contact once the role filter is applied, is settled: do not ask. When both the listing and the person are unclear, ask about the listing first.",
+    '- When the member answers your question by saying a name instead of tapping, EARLIER IN THIS CONVERSATION holds the task they are still on: carry on with that task, and keep everything they already settled.',
     '- A name the member spoke may be misheard. If nothing matches, search again with the most distinctive word alone before giving up.',
     '',
     'HOW TO WORK',
     '- "Buyers / leads / who is interested in <project or listing>": call BOTH who_engaged {"listing"} and find_records on contacts with the name as text, in the same step. They answer different things: real activity on the listing, and contacts whose requirement, tags or notes mention it.',
     '- Ask for everything you need in one step when you can. You get at most three steps.',
-    '- A question about how to do something in the app, a request to change, create, share or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Messages to people are the exception: use the "message" and "broadcast" replies.',
+    '- A question about how to do something in the app, a request to change, create or schedule something, or small talk: reply {"helper": true}. You cannot change records yourself. Sharing a listing and messages to people are the exception: use the "share", "message" and "broadcast" replies.',
     '- "Open / go to / take me to <page>": reply "final" at once with "open" and no groups. No tool call is needed.',
     '- If no tool can answer, reply {"helper": true}.',
     '',
@@ -270,8 +290,9 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "3-6 word name of the task", "calls": [{"tool": "...", "args": {...}}]}',
     '{"task": "...", "final": {"title": "short headline with the count, e.g. 16 contacts match Meridian Park", "summary": "one or two sentences to read aloud", "groups": [{"heading": "what this list is", "from": "r1", "pick"?: [row numbers to keep]}], "notes": ["honest caveat, e.g. some matches are only a tag"], "open"?: {"page": "/contacts", "params": {"search": "meridian"}} or {"row": "r1.3"}}}',
     '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
+    '{"task": "...", "share": {"listing": "r1.1", "to"?: ["r2.1"], "audience"?: true}}',
     '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "..."}}',
-    '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "..."}}',
+    '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
     '{"helper": true, "about"?: ["s1.1"]}',
     '',
     'RULES FOR final',
@@ -616,7 +637,7 @@ function capitalize(value: string): string {
 
 function resolveRow(handles: Handle[], ref: unknown): LiveRecord | null {
   const match =
-    typeof ref === 'string' ? /^([rs]\d+)\.(\d+)$/.exec(ref.trim()) : null;
+    typeof ref === 'string' ? /^([rso]\d+)\.(\d+)$/.exec(ref.trim()) : null;
   if (!match) return null;
   const handle = handles.find((entry) => entry.id === match[1]);
   return handle?.rows[Number(match[2]) - 1] ?? null;
@@ -833,7 +854,62 @@ function buildChoiceResult(
     title: short(raw.ask, 120) || 'Which one did you mean?',
     groups: [{ items: rows.map((row) => resultItem(row, handle.entity)) }],
     notes: [LIVE_CHOICE_NOTE],
-    pick: { task: input.message },
+    pick: { task: short(raw.carry, MAX_CARRY_CHARS) || input.message },
+  };
+}
+
+export const LIVE_SHARE_NOTE =
+  'Nothing is sent until you press Send on the Share screen.';
+
+function buildShareResult(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[]
+): LiveResult | null {
+  const listing = resolveRefs(handles, [raw.listing], 1).find(
+    ({ entity }) => entity === 'properties'
+  );
+  if (!listing) return null;
+  const people = resolveRefs(handles, raw.to, MAX_SHARE_PEOPLE).filter(
+    ({ entity }) => entity === 'contacts'
+  );
+  const audience = raw.audience === true && !people.length;
+  const params = new URLSearchParams({ sharePropertyId: listing.row.id });
+  if (people.length) {
+    params.set('shareContactIds', people.map(({ row }) => row.id).join(','));
+  }
+  if (audience) params.set('shareAudience', '1');
+  params.set(
+    'copilotAction',
+    `live-${(input.now ?? new Date()).getTime().toString(36)}`
+  );
+  const names =
+    people.length > 2
+      ? `${people.length} people`
+      : people.map(({ row }) => row.title).join(' and ');
+  const who = names || (audience ? 'the people who enquired' : '');
+  return {
+    title: who
+      ? `Share ${listing.row.title} with ${who}`
+      : `Share ${listing.row.title}`,
+    summary: people.length
+      ? `I opened Share for ${listing.row.title} with ${names} picked. Check it and press Send there.`
+      : audience
+        ? `I opened Share for ${listing.row.title} on its audience. Pick who gets it and press Send there.`
+        : `I opened Share for ${listing.row.title}. Pick who gets it and press Send there.`,
+    groups: [
+      { heading: 'Listing', items: [resultItem(listing.row, 'properties')] },
+      ...(people.length
+        ? [
+            {
+              heading: 'Who gets it',
+              items: people.map(({ row }) => resultItem(row, 'contacts')),
+            },
+          ]
+        : []),
+    ],
+    notes: [LIVE_SHARE_NOTE],
+    share: { navigateTo: `/inventory?${params.toString()}` },
   };
 }
 
@@ -1052,13 +1128,42 @@ async function loadPicked(input: LiveAgentInput): Promise<Handle | null> {
   };
 }
 
+async function loadMeant(
+  input: LiveAgentInput,
+  listed: Handle[],
+  selected: LivePicked | null
+): Promise<Handle | null> {
+  const meant = selected ?? input.open;
+  if (!meant || !REFERENCE_KIND[meant.entity]) return null;
+  if (listed.some((handle) => handle.rows.some((row) => row.id === meant.id))) {
+    return null;
+  }
+  const found = await input.records({ entity: meant.entity, ids: [meant.id] });
+  if ('error' in found || !found.records.length) return null;
+  return {
+    id: 'o1',
+    label: selected
+      ? 'selected by the member for this task'
+      : "open on the member's screen right now",
+    heading: selected ? 'Selected' : 'Open on screen',
+    rows: found.records.slice(0, 1),
+    total: 1,
+    entity: meant.entity,
+  };
+}
+
 export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const chosen = await loadPicked(input);
   const broadcast =
     isLiveBroadcast(input.message) &&
     recognizeCommand(input.message, input.entities) == null &&
     !needsScheduleTime(input.message);
-  if (chosen && !broadcast) {
+  const share =
+    !broadcast &&
+    isLiveShare(input.message) &&
+    recognizeCommand(input.message, input.entities) == null &&
+    !needsScheduleTime(input.message);
+  if (chosen && !broadcast && !share) {
     const kind = REFERENCE_KIND[chosen.entity as string];
     const row = chosen.rows[0];
     const entities = [
@@ -1076,6 +1181,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     !chosen &&
     !aboutScreen &&
     !broadcast &&
+    !share &&
     (isLiveDelegated(input.message, input.entities) ||
       completeScheduleTime(input.message, input.history) != null)
   ) {
@@ -1094,7 +1200,13 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       (turn) => `${turn.role === 'user' ? 'Member' : 'Helper'}: ${turn.text}`
     )
     .join('\n');
-  const handles: Handle[] = chosen ? [chosen] : await loadScreen(input);
+  const listed: Handle[] = chosen ? [chosen] : await loadScreen(input);
+  const listing = share
+    ? input.entities.find((entity) => entity.kind === 'property')
+    : undefined;
+  const selected = listing ? { entity: 'properties', id: listing.id } : null;
+  const opened = await loadMeant(input, listed, selected);
+  const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
   let taskSent = false;
   let lastScreen = '';
@@ -1114,9 +1226,14 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       `TASK: ${input.message}`,
       chosen
         ? `\nCHOSEN BY THE MEMBER FOR THIS TASK\n${describeHandle(chosen)}\nThe task is about s1.1. Use it with "row": "s1.1" or "about": ["s1.1"]. Do not look it up by name and do not reply "choose".`
-        : screenCount
-          ? `\nLIST ON SCREEN\n${handles.slice(0, screenCount).map(describeHandle).join('\n')}`
+        : listed.length
+          ? `\nLIST ON SCREEN\n${listed.map(describeHandle).join('\n')}`
           : '',
+      opened
+        ? selected
+          ? `\nSELECTED BY THE MEMBER\n${describeHandle(opened)}\nThe listing in the task is o1.1. Use o1.1 directly. Do not search for it and do not ask which one.`
+          : `\nOPEN ON THE MEMBER'S SCREEN\n${describeHandle(opened)}\n"This", "it", "this listing", "this property" or "this contact" mean o1.1, and so does its name when the member says it. Use o1.1 directly. Do not search for it and do not ask which one.`
+        : '',
       handles.length > screenCount
         ? `\nTOOL RESULTS SO FAR\n${handles.slice(screenCount).map(describeHandle).join('\n')}`
         : '',
@@ -1137,11 +1254,12 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     if (!parsed || parsed.helper === true) {
       if (handles.length > screenCount && !parsed) break;
       const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
+      const subject = chosen ?? (share ? opened : null);
       await delegate(
         input,
-        about.length || !chosen
+        about.length || !subject
           ? about
-          : [{ row: chosen.rows[0], entity: chosen.entity }]
+          : [{ row: subject.rows[0], entity: subject.entity }]
       );
       return;
     }
@@ -1161,6 +1279,18 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
         await delegate(input);
         return;
       }
+      input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.share && typeof parsed.share === 'object') {
+      const result = buildShareResult(
+        input,
+        parsed.share as Record<string, unknown>,
+        handles
+      );
+      if (!result) break;
       input.emit({ type: 'result', result });
       input.emit({ type: 'done' });
       return;

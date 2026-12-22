@@ -192,6 +192,7 @@ jobs:
               - 'src/lib/broadcasts/csv-audience.ts'
               - 'src/lib/broadcasts/carrier-template.ts'
               - 'src/lib/broadcasts/prefill.ts'
+              - 'src/lib/inventory/share-prefill.ts'
               - 'src/lib/format/phone.ts'
               - 'src/lib/voice/campaign-settings.ts'
               - 'src/lib/format/list-time.ts'

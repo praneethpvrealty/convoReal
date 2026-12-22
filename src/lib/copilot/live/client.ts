@@ -14,6 +14,44 @@ export interface LiveTurnRequest {
   screen?: LiveScreenGroup[];
   /** The row the member tapped when the last result asked which one. */
   picked?: LivePicked;
+  /** The record whose own screen the member is on. */
+  open?: LivePicked;
+}
+
+const RECORD_ID =
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const OPEN_SCREEN: Array<{ path: RegExp; entity: string }> = [
+  {
+    path: new RegExp(`^/property/(${RECORD_ID})/?$`, 'i'),
+    entity: 'properties',
+  },
+  { path: new RegExp(`^/contact/(${RECORD_ID})/?$`, 'i'), entity: 'contacts' },
+];
+const OPEN_PARAM: Array<{ path: string; param: string; entity: string }> = [
+  { path: '/inventory', param: 'propertyId', entity: 'properties' },
+  { path: '/contacts', param: 'contactId', entity: 'contacts' },
+];
+
+/** The listing or contact open on screen, so "this" has a meaning. */
+export function liveOpenRecord(
+  pathname: string,
+  search = ''
+): LivePicked | null {
+  for (const { path, entity } of OPEN_SCREEN) {
+    const match = path.exec(pathname);
+    if (match) return { entity, id: match[1] };
+  }
+  const query = search.replace(/^\?/, '');
+  for (const { path, param, entity } of OPEN_PARAM) {
+    if (pathname !== path) continue;
+    const pair = query
+      .split('&')
+      .map((part) => part.split('='))
+      .find(([name]) => name === param);
+    const id = pair?.[1] ?? '';
+    if (new RegExp(`^${RECORD_ID}$`, 'i').test(id)) return { entity, id };
+  }
+  return null;
 }
 
 interface LiveResponse {

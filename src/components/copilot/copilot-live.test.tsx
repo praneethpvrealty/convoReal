@@ -448,6 +448,40 @@ describe('CopilotLive', () => {
     });
   });
 
+  it('[CPL-034] opens the Share screen for a share result without covering it with a card', async () => {
+    const fetchMock = respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Share BTM plot with Chetan kumar',
+          summary: 'I opened Share for BTM plot with Chetan kumar picked.',
+          groups: [{ heading: 'Listing', items: [{ label: 'BTM plot' }] }],
+          notes: ['Nothing is sent until you press Send on the Share screen.'],
+          share: {
+            navigateTo:
+              '/inventory?sharePropertyId=p1&shareContactIds=c1&copilotAction=live-1',
+          },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('send BTM plot details to Chetan Kumar agent');
+    await waitFor(
+      () =>
+        expect(push).toHaveBeenLastCalledWith(
+          '/inventory?sharePropertyId=p1&shareContactIds=c1&copilotAction=live-1'
+        ),
+      { timeout: 4000 }
+    );
+    expect(screen.queryByText('Share BTM plot with Chetan kumar')).toBeNull();
+    await waitFor(() =>
+      expect(document.querySelector('.fixed.bottom-5.z-40')).not.toBeNull()
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('[CPL-026] opens the rest of a capped list', async () => {
     respondWith([
       {

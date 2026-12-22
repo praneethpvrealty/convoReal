@@ -37,6 +37,23 @@ describe('mobile Copilot actions', () => {
     );
   });
 
+  it('[CPL-034] carries the people picked for a share to the native share sheet', () => {
+    expect(
+      appHrefForWebRoute(
+        '/inventory?sharePropertyId=22222222-2222-4222-8222-222222222222&shareContactIds=55555555-5555-4555-8555-555555555555%2C66666666-6666-4666-8666-666666666666&copilotAction=live-abc'
+      )
+    ).toBe(
+      '/(app)/property/22222222-2222-4222-8222-222222222222?share=live-abc&shareContacts=55555555-5555-4555-8555-555555555555,66666666-6666-4666-8666-666666666666'
+    );
+    expect(
+      appHrefForWebRoute(
+        '/inventory?sharePropertyId=22222222-2222-4222-8222-222222222222&shareContactIds=not-an-id&copilotAction=live-abc'
+      )
+    ).toBe(
+      '/(app)/property/22222222-2222-4222-8222-222222222222?share=live-abc'
+    );
+  });
+
   it('[CPL-004] maps a WhatsApp thread link to the native conversation screen', () => {
     expect(
       appHrefForWebRoute('/inbox?c=44444444-4444-4444-8444-444444444444')

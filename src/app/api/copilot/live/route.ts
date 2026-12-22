@@ -76,6 +76,7 @@ export async function POST(req: NextRequest) {
     const picked = readLivePicked(
       (body as { picked?: unknown } | null)?.picked
     );
+    const onScreen = readLivePicked((body as { open?: unknown } | null)?.open);
     const helper = (about?: LiveHelperSubject) =>
       answerQuestion({
         audience: 'agent',
@@ -129,6 +130,7 @@ export async function POST(req: NextRequest) {
               entities,
               screen,
               ...(picked ? { picked } : {}),
+              ...(onScreen ? { open: onScreen } : {}),
               chats: (contactIds) => findLiveChats(ctx, contactIds),
               languageName: languageLabel(ctx.activeUiLanguage),
               signal: req.signal,

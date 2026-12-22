@@ -7421,7 +7421,7 @@ describe('[PRP-087] a broadcast can add the buyers suggested for other listings'
     );
     const web = webSource('components/inventory/property-share-dialog.tsx');
     expect(web).toContain(
-      '}, [open, openListingAudience, preSelectedContactId, propertyId]);'
+      '}, [open, openListingAudience, preSelectedKey, propertyId]);'
     );
     expect(web).toContain('setAppliedListingBuyers(null);');
   });

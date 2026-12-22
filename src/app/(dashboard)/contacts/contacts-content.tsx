@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { showLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
 import {
   keepPreviousData,
@@ -967,6 +968,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailContactId, setDetailContactId] = useState<string | null>(null);
+  const viewedContactId = detailOpen ? detailContactId : null;
+  useEffect(() => {
+    if (!viewedContactId) return;
+    return showLiveOpenRecord({ entity: 'contacts', id: viewedContactId });
+  }, [viewedContactId]);
   const [hasAutoOpened, setHasAutoOpened] = useState(false);
   const [reengageOpen, setReengageOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
