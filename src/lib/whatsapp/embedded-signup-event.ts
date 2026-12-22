@@ -27,16 +27,12 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
+const FACEBOOK_SUBDOMAIN_ORIGIN =
+  /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.facebook\.com$/;
+
 export function isFacebookOrigin(origin: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return false;
-  }
   return (
-    url.protocol === 'https:' &&
-    (url.hostname === 'facebook.com' || url.hostname.endsWith('.facebook.com'))
+    origin === 'https://facebook.com' || FACEBOOK_SUBDOMAIN_ORIGIN.test(origin)
   );
 }
 

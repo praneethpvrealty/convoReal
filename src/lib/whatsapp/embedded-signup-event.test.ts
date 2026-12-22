@@ -19,6 +19,9 @@ describe('[WAN-008] Embedded Signup messages', () => {
     ['http://www.facebook.com', false],
     ['https://evilfacebook.com', false],
     ['https://facebook.com.evil.example', false],
+    ['https://evil.example/.facebook.com', false],
+    ['https://www.facebook.com@evil.example', false],
+    ['https://www.facebook.com:8443', false],
     ['https://www.convoreal.com', false],
     ['null', false],
   ])('treats the origin %s as Facebook: %s', (origin, expected) => {

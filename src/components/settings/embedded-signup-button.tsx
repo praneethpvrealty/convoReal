@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   EMBEDDED_SIGNUP_SDK_VERSION,
   embeddedSignupLoginOptions,
+  isFacebookOrigin,
   parseEmbeddedSignupMessage,
   type EmbeddedSignupEvent,
 } from '@/lib/whatsapp/embedded-signup-event';
@@ -165,7 +166,7 @@ export function EmbeddedSignupButton({
   useEffect(() => {
     if (!appId) return;
     function onMessage(event: MessageEvent) {
-      if (!activeRef.current) return;
+      if (!activeRef.current || !isFacebookOrigin(event.origin)) return;
       const parsed = parseEmbeddedSignupMessage(event.origin, event.data);
       if (!parsed) return;
       if (parsed.kind === 'finished') {
