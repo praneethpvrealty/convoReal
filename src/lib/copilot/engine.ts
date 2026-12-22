@@ -1,4 +1,5 @@
 import { embedText, generateJson } from '@/lib/ai/gemini';
+import { claimsCompletedAction, NOTHING_DONE_REPLY } from './honest-reply';
 import type { Audience } from './chunks';
 import {
   cannedTourReply,
@@ -541,10 +542,12 @@ export async function answerQuestion(
   );
   const parsed = parseModelJson(raw);
 
-  const reply =
+  const written =
     parsed && typeof parsed.reply === 'string' && parsed.reply.trim()
       ? parsed.reply.slice(0, 1000)
       : raw.slice(0, 1000);
+  const invented = claimsCompletedAction(written);
+  const reply = invented ? NOTHING_DONE_REPLY : written;
 
   // Sanitize model-suggested actions against real registries — the
   // client must never receive a tour id or route we don't own, and
@@ -581,6 +584,7 @@ export async function answerQuestion(
   let cacheId: string | null = null;
   if (
     cacheable &&
+    !invented &&
     embedding &&
     parsed &&
     typeof parsed.reply === 'string' &&

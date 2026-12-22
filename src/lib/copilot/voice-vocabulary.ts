@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const VOICE_VOCABULARY_MAX_NAMES = 60;
-export const VOICE_VOCABULARY_MAX_CHARS = 2400;
+export const VOICE_VOCABULARY_MAX_NAMES = 140;
+export const VOICE_VOCABULARY_MAX_CHARS = 4000;
 const MAX_NAME_CHARS = 120;
 const LISTINGS_READ = 60;
+const PEOPLE_READ = 40;
 
 export function buildVoiceVocabulary(
   values: Array<string | null | undefined>
@@ -31,13 +32,25 @@ export function buildVoiceVocabulary(
   return names;
 }
 
-/** Project, area and listing names the member may say, newest listings first. */
+/** Projects, areas, people and listings the member may say, newest first. */
 export async function loadVoiceVocabulary(ctx: {
   supabase: SupabaseClient;
   accountId: string;
 }): Promise<string[]> {
   try {
-    const [projects, listings] = await Promise.all([
+    const people = (classification?: string) => {
+      const scoped = ctx.supabase
+        .from('contacts')
+        .select('name, second_name')
+        .eq('account_id', ctx.accountId)
+        .is('merged_into_id', null);
+      return (
+        classification ? scoped.eq('classification', classification) : scoped
+      )
+        .order('updated_at', { ascending: false })
+        .limit(PEOPLE_READ);
+    };
+    const [projects, listings, agents, recent] = await Promise.all([
       ctx.supabase
         .from('projects')
         .select('name')
@@ -50,6 +63,8 @@ export async function loadVoiceVocabulary(ctx: {
         .eq('account_id', ctx.accountId)
         .order('updated_at', { ascending: false })
         .limit(LISTINGS_READ),
+      people('Agent'),
+      people(),
     ]);
     const named = (projects.data ?? []) as Array<{ name: string | null }>;
     const rows = (listings.data ?? []) as Array<{
@@ -58,10 +73,17 @@ export async function loadVoiceVocabulary(ctx: {
       sublocality: string | null;
       location: string | null;
     }>;
+    const persons = [...(agents.data ?? []), ...(recent.data ?? [])] as Array<{
+      name: string | null;
+      second_name: string | null;
+    }>;
     return buildVoiceVocabulary([
       ...named.map((row) => row.name),
       ...rows.map((row) => row.project),
       ...rows.map((row) => row.sublocality ?? row.location),
+      ...persons.map((row) =>
+        [row.name, row.second_name].filter(Boolean).join(' ')
+      ),
       ...rows.map((row) => row.title),
     ]);
   } catch {

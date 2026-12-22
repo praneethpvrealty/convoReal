@@ -19,6 +19,24 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Helper Live shares a listing through the Share screen you already use.**
+  Asked to "send the Nyanappanahalli property details to Chetan Kumar", Live
+  wrote a text message of its own and left it as a draft in a chat, after
+  asking two rounds of questions. It now finds the listing and the person and
+  opens the Share screen with both already picked, on web and mobile, so the
+  listing goes out with its photos, price and link the usual way. Nothing is
+  sent until you press Send there. With no person named it opens Share for the
+  listing; "everyone who enquired" opens it on the listing audience. Live also
+  asks fewer questions: a full name that matches one contact is not asked
+  about again, saying "agent" or "buyer" after a name narrows the search, and a
+  tap on a choice keeps the whole request instead of only the last words
+  spoken. People's names are now among the spelling hints for voice, so
+  "Chetan Kumar" is not written down as "Kumar C Kumar".
+- **The Helper no longer says it sent something when it did not.** One reply
+  read "I have shared … with Chetan Kumar via WhatsApp" although nothing had
+  been sent. The Helper's written answers can only guide; a reply that claims
+  a finished action is now replaced with a plain statement that nothing was
+  sent or changed.
 - **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
   went from a showcase to another ConvoReal page without a reload kept sending
   that workspace's pixel a page view for each later page and, where the pixel

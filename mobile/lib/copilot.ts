@@ -16,6 +16,7 @@ import type {
 } from '@shared/lib/copilot/commands';
 import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
 import type { RecordChoice } from '@shared/lib/copilot/record-reference';
+import { readShareContactIds } from '@shared/lib/inventory/share-prefill';
 import type {
   CopilotEntityReference,
   CopilotEntitySuggestion,
@@ -164,9 +165,12 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
         return `/(app)/property/${encodeURIComponent(sharePropertyId)}?audience=1`;
       }
       const actionId = params.get('copilotAction') ?? '1';
+      const shareContacts = readShareContactIds(params.get('shareContactIds'));
       return `/(app)/property/${encodeURIComponent(
         sharePropertyId
-      )}?share=${encodeURIComponent(actionId)}`;
+      )}?share=${encodeURIComponent(actionId)}${
+        shareContacts.length ? `&shareContacts=${shareContacts.join(',')}` : ''
+      }`;
     }
     const propertyId = params.get('propertyId');
     if (propertyId) return `/(app)/property/${encodeURIComponent(propertyId)}`;

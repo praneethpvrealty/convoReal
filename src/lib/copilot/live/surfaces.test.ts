@@ -15,6 +15,40 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-034] %s opens the app’s own Share screen for a share result and keeps a way back to it',
+    (surface) => {
+      expect(live[surface]).toContain('event.result.share');
+      expect(live[surface]).toContain("setCaption('Opening Share')");
+      expect(live[surface]).toContain('Open Share');
+      if (surface === 'web') {
+        expect(live.web).toContain("aside ? 'z-40' : 'z-[70]'");
+      }
+      expect(live[surface]).not.toContain('/api/properties');
+    }
+  );
+
+  it('[CPL-034] both Share screens open with the picked people already chosen', () => {
+    const inventory = read(
+      'src/app/(dashboard)/inventory/inventory-content.tsx'
+    );
+    expect(inventory).toContain(
+      "readShareContactIds(\n    searchParams?.get('shareContactIds')\n  )"
+    );
+    expect(inventory).toContain(
+      'preSelectedContactIds={sharePickedContactIds}'
+    );
+    expect(inventory).toContain("params.delete('shareContactIds');");
+    const dialog = read('src/components/inventory/property-share-dialog.tsx');
+    expect(dialog).toContain('setSelectedContactIds(preSelected);');
+    const property = read('mobile/app/(app)/property/[id].tsx');
+    expect(property).toContain('readShareContactIds(shareContacts)');
+    expect(property).toContain('setShareTo(picked)');
+    expect(read('mobile/lib/copilot.ts')).toContain(
+      "readShareContactIds(params.get('shareContactIds'))"
+    );
+  });
+
   it('[CPL-030] a tapped choice reaches the agent whether or not a model key is set', () => {
     const route = read('src/app/api/copilot/live/route.ts');
     expect(route).toMatch(

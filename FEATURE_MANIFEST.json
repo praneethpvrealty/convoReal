@@ -7672,7 +7672,7 @@
         },
         {
           "id": "CPL-030",
-          "rule": "Helper Live never asks the member to select a record with #, @ or &. An instruction that names a listing, contact or event with nothing selected is looked up by name instead of being answered with that request. When the name is uncertain the card lists the closest records, and tapping one runs the same task again about that record, identified by kind and id and re-read under the member's access. If the Helper still answers with a selection request, Live shows records to tap in its place.",
+          "rule": "Helper Live never asks the member to select a record with #, @ or &. An instruction that names a listing, contact or event with nothing selected is looked up by name instead of being answered with that request. When the name is uncertain the card lists the closest records, and tapping one runs the same task again about that record, identified by kind and id and re-read under the member's access. If the Helper still answers with a selection request, Live shows records to tap in its place. A choice carries the whole task as the model restated it, so a member who answered an earlier question by voice does not lose what they asked for.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -7726,7 +7726,7 @@
         },
         {
           "id": "CPL-032",
-          "rule": "Voice transcription is given a bounded list of the account's own project, area and listing names, read under the member's access, as spelling hints only: a spoken name that sounds like one is written as saved, and a name that was not spoken is never added. If the names cannot be read, transcription runs without them.",
+          "rule": "Voice transcription is given a bounded list of the account's own project, area, people and listing names, read under the member's access, as spelling hints only: a spoken name that sounds like one is written as saved, and a name that was not spoken is never added. People are the account's agents and its most recently updated contacts. If the names cannot be read, transcription runs without them.",
           "tests": [
             {
               "file": "src/lib/copilot/voice-vocabulary.test.ts",
@@ -7764,6 +7764,64 @@
             "src/lib/ai/gemini.ts",
             "src/lib/copilot/voice-transcribe.ts",
             "src/app/api/copilot/live/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-034",
+          "rule": "Helper Live uses the Share screen the app already has. Asked to share or send a listing, or its details, to someone, it finds the listing and the people and opens that Share screen with them already picked, on web and mobile; with no person named it opens Share for the listing alone, or on the listing audience when asked for everyone who enquired. Live never writes the listing into a chat message of its own, and nothing is sent until the member presses Send on the Share screen. The link takes only one listing and up to 20 contact ids, and both Share screens read them again under the member's access.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-034]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-034]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-034]"
+            },
+            {
+              "file": "src/components/inventory/property-share-dialog.prefill.test.tsx",
+              "case": "[CPL-034]"
+            },
+            {
+              "file": "src/lib/inventory/share-prefill.test.ts",
+              "case": "[CPL-034]"
+            },
+            {
+              "file": "mobile/lib/copilot.test.ts",
+              "case": "[CPL-034]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/inventory/share-prefill.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "src/app/(dashboard)/inventory/inventory-content.tsx",
+            "src/components/inventory/property-share-dialog.tsx",
+            "mobile/app/(app)/property/[id].tsx",
+            "mobile/lib/copilot.ts"
+          ]
+        },
+        {
+          "id": "CPL-035",
+          "rule": "The Helper's written answer never says it sent, shared, scheduled or changed something. That answer can only guide, so a reply that claims a finished action is replaced with a plain statement that nothing was sent or changed, and is not saved for reuse.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/honest-reply.test.ts",
+              "case": "[CPL-035]"
+            },
+            {
+              "file": "src/lib/copilot/engine.honest-reply.test.ts",
+              "case": "[CPL-035]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/honest-reply.ts",
+            "src/lib/copilot/engine.ts"
           ]
         }
       ]

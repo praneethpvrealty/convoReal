@@ -35,6 +35,11 @@ export interface LiveBroadcast {
   contactIds: string[];
 }
 
+/** The app's own Share screen, opened with the listing and people picked. */
+export interface LiveShare {
+  navigateTo: string;
+}
+
 /** The record the member tapped when a result asked which one they meant. */
 export interface LivePicked {
   entity: string;
@@ -49,6 +54,8 @@ export interface LiveResult {
   groups: LiveResultGroup[];
   notes: string[];
   broadcast?: LiveBroadcast;
+  /** Opens the Share screen at once; nothing is sent from the card. */
+  share?: LiveShare;
   /** The rows are choices: tapping one runs this task again about that row. */
   pick?: { task: string };
 }

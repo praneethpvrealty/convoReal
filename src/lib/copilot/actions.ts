@@ -164,7 +164,7 @@ function referencesSelectedEventTarget(message: string): boolean {
   );
 }
 
-function requestsShare(message: string): boolean {
+export function requestsShare(message: string): boolean {
   const directShare =
     /^\s*(?:\d+\s*[.)-]\s*)?(?:please\s+)?(?:open\s*(?:\/|and)\s*)?(?:share|send|forward)\b/i.test(
       message

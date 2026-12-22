@@ -17,6 +17,7 @@ import {
   parseInventoryOverview,
 } from '@/lib/inventory/overview';
 import { INVENTORY_SYNC_HEADER } from '@/lib/inventory/card-columns';
+import { readShareContactIds } from '@/lib/inventory/share-prefill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -319,6 +320,13 @@ export default function InventoryPage() {
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [promoteProperty, setPromoteProperty] = useState<Property | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const sharePickedKey = readShareContactIds(
+    searchParams?.get('shareContactIds')
+  ).join(',');
+  const sharePickedContactIds = useMemo(
+    () => (sharePickedKey ? sharePickedKey.split(',') : []),
+    [sharePickedKey]
+  );
   const [shareProperty, setShareProperty] = useState<Property | null>(null);
   const [emailShareOpen, setEmailShareOpen] = useState(false);
   const [emailShareProperty, setEmailShareProperty] = useState<Property | null>(
@@ -653,7 +661,11 @@ export default function InventoryPage() {
       searchParams?.get('shareAudience') ||
       liveParams?.get('shareAudience') ||
       '';
-    const requestKey = `${mode}:${pid}:${actionId}:${audience}`;
+    const people =
+      searchParams?.get('shareContactIds') ||
+      liveParams?.get('shareContactIds') ||
+      '';
+    const requestKey = `${mode}:${pid}:${actionId}:${audience}:${people}`;
     if (autoOpenedKey === requestKey) return;
     setAutoOpenedKey(requestKey);
 
@@ -888,11 +900,13 @@ export default function InventoryPage() {
       const consumedCopilotHandoff =
         params.has('sharePropertyId') ||
         params.has('copilotAction') ||
-        params.has('shareAudience');
+        params.has('shareAudience') ||
+        params.has('shareContactIds');
       if (consumedCopilotHandoff) {
         params.delete('sharePropertyId');
         params.delete('copilotAction');
         params.delete('shareAudience');
+        params.delete('shareContactIds');
         const queryString = params.toString();
         replaceUrl(router, `/inventory${queryString ? `?${queryString}` : ''}`);
       }
@@ -2114,6 +2128,8 @@ export default function InventoryPage() {
         onOpenChange={handleShareOpenChange}
         property={shareProperty}
         openListingAudience={searchParams?.get('shareAudience') === '1'}
+        preSelectedContactId={sharePickedContactIds[0]}
+        preSelectedContactIds={sharePickedContactIds}
         onSaved={() => refreshInventory()}
         onPromote={META_ADS_ENABLED ? handlePromoteClick : undefined}
       />

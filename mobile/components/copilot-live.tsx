@@ -227,7 +227,17 @@ export function CopilotLive({
         haptic.success();
         onResult({ task: message, result: event.result });
         setCopied(false);
-        setShown(0);
+        const shareHref = event.result.share
+          ? liveAppHref(event.result.share.navigateTo)
+          : null;
+        if (shareHref) {
+          setCaption('Opening Share');
+          setShown(null);
+          router.push(shareHref as Href);
+          await wait(SCREEN_SETTLE_MS);
+        } else {
+          setShown(0);
+        }
         historyRef.current.push({
           role: 'assistant',
           text: (event.result.text ?? liveResultToText(event.result)).slice(
@@ -489,6 +499,13 @@ export function CopilotLive({
     setShown(null);
     router.push('/(app)/broadcast-new');
   };
+  const openShare = () => {
+    const href = result?.share ? liveAppHref(result.share.navigateTo) : null;
+    if (!href) return;
+    haptic.tap();
+    setShown(null);
+    router.push(href as Href);
+  };
   const sendResultToChat = () => {
     if (!entry) return;
     haptic.tap();
@@ -718,6 +735,34 @@ export function CopilotLive({
             ) : null}
           </ScrollView>
           <View style={[styles.actions, { borderTopColor: colors.border }]}>
+            {result.share ? (
+              <Pressable
+                onPress={openShare}
+                accessibilityRole="button"
+                style={[
+                  styles.action,
+                  {
+                    borderColor: colors.primary,
+                    backgroundColor: colors.primary,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="share-social-outline"
+                  size={14}
+                  color={colors.onPrimary}
+                />
+                <Text
+                  style={{
+                    color: colors.onPrimary,
+                    fontFamily: f.bold,
+                    fontSize: 12.5,
+                  }}
+                >
+                  Open Share
+                </Text>
+              </Pressable>
+            ) : null}
             {result.broadcast ? (
               <Pressable
                 onPress={reviewBroadcast}

@@ -15,6 +15,7 @@ import {
   Mic,
   MousePointer2,
   Send,
+  Share2,
   Square,
   TriangleAlert,
   Volume2,
@@ -86,6 +87,7 @@ export function CopilotLive() {
   const [caption, setCaption] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
+  const [aside, setAside] = useState(false);
   const entry = shown == null ? null : (liveResults[shown] ?? null);
   const result = entry?.result ?? null;
   const [typing, setTyping] = useState(false);
@@ -189,7 +191,15 @@ export function CopilotLive() {
       } else if (event.type === 'result') {
         addLiveResult({ task: message, result: event.result });
         setCopied(false);
-        setShown(0);
+        if (event.result.share) {
+          setCaption('Opening Share');
+          setShown(null);
+          setAside(true);
+          router.push(event.result.share.navigateTo);
+          await wait(PAGE_SETTLE_MS);
+        } else {
+          setShown(0);
+        }
         historyRef.current.push({
           role: 'assistant',
           text: (event.result.text ?? liveResultToText(event.result)).slice(
@@ -225,6 +235,7 @@ export function CopilotLive() {
       window.speechSynthesis?.cancel();
       stopListening();
       setShown(null);
+      setAside(false);
       setError(null);
       setTask(message);
       setCaption('Thinking');
@@ -541,6 +552,12 @@ export function CopilotLive() {
     setShown(null);
     router.push('/broadcasts/new');
   };
+  const openShare = () => {
+    if (!result?.share) return;
+    setShown(null);
+    setAside(true);
+    router.push(result.share.navigateTo);
+  };
   const sendResultToChat = () => {
     if (!entry) return;
     handAnswer({
@@ -703,6 +720,16 @@ export function CopilotLive() {
             )}
           </div>
           <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
+            {result.share && (
+              <button
+                type="button"
+                onClick={openShare}
+                className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+              >
+                <Share2 className="h-3.5 w-3.5" />
+                Open Share
+              </button>
+            )}
             {result.broadcast && (
               <button
                 type="button"
@@ -733,7 +760,13 @@ export function CopilotLive() {
         </div>
       )}
 
-      <div className="fixed inset-x-3 bottom-5 z-[70] mx-auto flex max-w-md flex-col items-stretch gap-2">
+      <div
+        onPointerDownCapture={() => setAside(false)}
+        className={cn(
+          'fixed inset-x-3 bottom-5 mx-auto flex max-w-md flex-col items-stretch gap-2',
+          aside ? 'z-40' : 'z-[70]'
+        )}
+      >
         {error && (
           <p className="rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
             {error}

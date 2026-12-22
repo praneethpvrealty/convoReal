@@ -108,6 +108,7 @@ import {
   fonts,
   type ThemeColors,
 } from '@/lib/theme';
+import { readShareContactIds } from '@shared/lib/inventory/share-prefill';
 import type { Contact, Property } from '@/lib/types';
 import { listingStatusLabel } from '@shared/lib/inventory/listing-status-label';
 
@@ -128,14 +129,29 @@ async function fetchProperty(id: string): Promise<Property | null> {
   return data as Property | null;
 }
 
+async function fetchShareContacts(ids: string[]): Promise<Contact[]> {
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('*')
+    .in('id', ids);
+  if (error) return [];
+  const found = (data ?? []) as unknown as Contact[];
+  return ids.flatMap((contactId) =>
+    found.filter((contact) => contact.id === contactId)
+  );
+}
+
 export default function PropertyDetailScreen() {
   const { colors, dark, fonts: f } = useTheme();
-  const { id, share, audience } = useLocalSearchParams<{
+  const { id, share, audience, shareContacts } = useLocalSearchParams<{
     id: string;
     share?: string | string[];
     audience?: string | string[];
+    shareContacts?: string | string[];
   }>();
   const shareRequest = Array.isArray(share) ? share[0] : share;
+  const shareContactKey = readShareContactIds(shareContacts).join(',');
   const audienceRequest =
     (Array.isArray(audience) ? audience[0] : audience) === '1';
   // Viewers read the dashboard and nothing else (AGENTS.md §8.2); the
@@ -182,11 +198,15 @@ export default function PropertyDetailScreen() {
   // the final outbound send behind its own explicit confirmation.
   useEffect(() => {
     if (!property || !shareRequest || !canEdit) return;
-    const requestKey = `${property.id}:${shareRequest}`;
+    const requestKey = `${property.id}:${shareRequest}:${shareContactKey}`;
     if (openedShareRequestRef.current === requestKey) return;
     openedShareRequestRef.current = requestKey;
-    setShareTo([]);
-  }, [canEdit, property, shareRequest]);
+    void fetchShareContacts(
+      shareContactKey ? shareContactKey.split(',') : []
+    ).then((picked) => {
+      if (openedShareRequestRef.current === requestKey) setShareTo(picked);
+    });
+  }, [canEdit, property, shareRequest, shareContactKey]);
 
   // A gated listing's photos live in the guarded bucket, so the gallery
   // is not `property.images` — those stream through the authenticated
