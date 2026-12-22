@@ -45,6 +45,6 @@ describe('[PLS-009] mobile Pulse enquiries use the shared rules', () => {
   it('stops paging on a short page and knows every kind', () => {
     expect(nextPulseEnquiryCursor([row])).toBeNull();
     expect(PULSE_ENQUIRY_KINDS).toContain('check_in');
-    expect(PULSE_ENQUIRY_KINDS).toHaveLength(7);
+    expect(PULSE_ENQUIRY_KINDS).toHaveLength(8);
   });
 });

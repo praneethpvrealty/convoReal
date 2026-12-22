@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GATE_INQUIRY_SOURCES } from '@/lib/showcase/visitor-capture';
 import { PULSE_ENQUIRY_KINDS } from './enquiries';
 
 const migration = readFileSync(
   resolve(
     __dirname,
-    '../../../supabase/migrations/20261109101500_pulse_enquiries.sql'
+    '../../../supabase/migrations/20261222122200_pulse_gate_leads.sql'
   ),
   'utf8'
 );
@@ -96,5 +97,21 @@ describe('[PLS-009] pulse_enquiries feeds every kind the panel lists, behind the
     expect(join).toContain('c.assigned_team_id = (');
     expect(join).toContain("profile.org_role IN ('org_manager', 'org_leader')");
     expect(migration).toContain('c.id AS contact_id');
+  });
+});
+
+describe('[PLS-013] pulse_enquiries reports gate leads apart from enquiries', () => {
+  it('lists and counts a row sourced from the gate or its Share dialog as gate_lead, and never as an enquiry too', () => {
+    expect(migration).toMatch(
+      /WHEN i\.inquiry_source IN \('Showcase gate', 'Showcase share'\)\s+THEN 'gate_lead'\s+ELSE 'enquiry'/
+    );
+    expect(migration).toContain(
+      "AND COALESCE(i.inquiry_source, '') NOT IN ('Showcase gate', 'Showcase share')"
+    );
+    expect(migration).toMatch(
+      /SELECT 'gate_lead', count\(\*\)\s+FROM contact_property_inquiries i\s+WHERE i\.account_id = p_account_id/
+    );
+    for (const source of Object.values(GATE_INQUIRY_SOURCES))
+      expect(migration).toContain(`'${source}'`);
   });
 });

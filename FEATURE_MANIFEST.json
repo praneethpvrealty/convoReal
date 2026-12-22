@@ -6932,6 +6932,29 @@
             "src/lib/showcase/referred-enquiries.ts",
             "src/app/api/cron/location-request-timeouts/route.ts"
           ]
+        },
+        {
+          "id": "PLS-013",
+          "rule": "A lead captured by the showcase viewing gate or its Share dialog (PRP-095) is listed in Pulse's Enquiries & requests view as its own kind, Gate leads, on web and mobile: its own 30-day count tile and filter, listed first, never counted or listed among Enquiries as well, worded to say whether the visitor gave their details to keep viewing or to share and that they found the showcase through search or a direct visit, and flagged for follow-up while fresh like an enquiry. The showcase sends the capture's intent with the inquiry; /api/public/inquiry accepts only the two gate intents (never on a shortlist or AI-agent enquiry) and marks the lead by filing its enquiry row on that listing with 'Showcase gate' or 'Showcase share' as the inquiry_source, only after confirming the listing belongs to the account and before the contact's last-enquired listing is set, so the contacts trigger finds the row in place; it never updates an existing row, so an earlier enquiry by the same contact on the same listing keeps its own source; marking is best-effort and never fails the lead. pulse_enquiries and pulse_enquiry_counts derive the kind from that source inside the same member-guarded functions.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/enquiries.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/pulse/enquiries-migration.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/showcase/file-inquiry.gate-lead.test.ts",
+              "case": "[PLS-013]"
+            },
+            {
+              "file": "src/lib/showcase/visitor-capture.test.ts",
+              "case": "[PLS-013]"
+            }
+          ],
+          "guards": ["supabase/migrations/20261222122200_pulse_gate_leads.sql"]
         }
       ]
     },

@@ -14,6 +14,7 @@ import {
   MessageSquareReply,
   RefreshCw,
   Star,
+  UserCheck,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,7 @@ interface EnquiriesPanelProps {
 }
 
 const KIND_ICONS: Record<PulseEnquiryKind, React.ReactNode> = {
+  gate_lead: <UserCheck className="size-4 text-rose-400" />,
   enquiry: <Inbox className="size-4 text-sky-400" />,
   location_request: <MapPin className="size-4 text-amber-400" />,
   document_request: <FileText className="size-4 text-purple-400" />,
@@ -88,7 +90,7 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
 
   return (
     <div className="space-y-4" data-pulse-enquiries>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
         {PULSE_ENQUIRY_KINDS.map((kind) => (
           <button
             key={kind}
