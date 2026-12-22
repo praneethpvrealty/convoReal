@@ -8099,7 +8099,7 @@
         },
         {
           "id": "ACC-016",
-          "rule": "ConvoReal's own Meta Pixel runs on /signup only when NEXT_PUBLIC_META_PIXEL_ID holds a numeric pixel id; with it unset or malformed nothing is loaded and nothing is sent. It is started for a plain visit and never on a link that carries a team invitation or beta invitation token, so no invitation token reaches Meta in a page URL. It reports a PageView when the page opens and CompleteRegistration once, when the sign-up creates an account, and never for a refused or failed attempt or for an email that already has an account (the error-free response Supabase returns with no identities, which still shows the same check-your-email screen). Events go to ConvoReal's pixel alone (trackSingle), so a workspace's showcase pixel already on the page receives none of them. The code passes no name, email, phone number or password to the pixel, turns off the pixel's automatic configuration, and turns off its reporting of later in-app page changes, so navigating on to sign-in or the dashboard in the same tab sends nothing. A browser-bound marketing page: no mobile counterpart.",
+          "rule": "ConvoReal's own Meta Pixel runs on /signup only when NEXT_PUBLIC_META_PIXEL_ID holds a numeric pixel id; with it unset or malformed nothing is loaded and nothing is sent. It is started for a plain visit and never on a link that carries a team invitation or beta invitation token, so no invitation token reaches Meta in a page URL. It reports a PageView when the page opens and CompleteRegistration once, when the sign-up creates an account, and never for a refused or failed attempt or for an email that already has an account (the error-free response Supabase returns with no identities, which still shows the same check-your-email screen). Events go to ConvoReal's pixel alone (trackSingle). The code passes no name, email, phone number or password to the pixel, turns off the pixel's automatic configuration, and turns off its reporting of later in-app page changes, so navigating on to sign-in or the dashboard in the same tab sends nothing. A browser-bound marketing page: no mobile counterpart.",
           "tests": [
             {
               "file": "src/lib/marketing/meta-pixel.test.ts",
@@ -8114,6 +8114,24 @@
             "src/lib/marketing/meta-pixel.ts",
             "src/components/auth/signup-form.tsx",
             "src/app/(auth)/signup/page.tsx"
+          ]
+        },
+        {
+          "id": "ACC-017",
+          "rule": "ConvoReal's sign-up pixel and a workspace's showcase pixel never receive each other's events, whichever page the tab opened first. Meta's track command reaches every pixel started in the tab, so the showcase never calls it: every showcase event (its page view, Search, Lead, ViewContent, Contact, CompleteRegistration, and the custom FilterProperties and ShareProperty) is addressed to that showcase's own pixel (trackSingle, trackSingleCustom for the two custom events), and src/lib/marketing/meta-pixel.ts is the only file that talks to the pixel. A showcase opened after /signup in the same tab therefore sends the sign-up pixel nothing, and a showcase with no pixel of its own sends nothing at all; before this, such a showcase's page view, enquiries and visitor registrations were counted on the sign-up pixel as well. A showcase stops reporting when it closes, so the next showcase in the tab reports to its own pixel and never to the previous one. The showcase pixel on its own behaves as before: one page view each time the showcase opens, the same events with the same details, and Meta's automatic page view when the address changes inside the showcase. Meta's automatic page-change reporting belongs to the whole tab and cannot be switched off for one pixel, so the sign-up pixel does not start in a tab where a showcase pixel is already running; it starts on a fresh load of /signup, which is where an ad click and the showcase's own sign-up links (they open a new tab) land. For the same reason a showcase opened after /signup gets its page view and events but not the automatic page view on address changes until the tab reloads. Browser-bound public surfaces: no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/marketing/meta-pixel.test.ts",
+              "case": "[ACC-017]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.meta-pixel.test.tsx",
+              "case": "[ACC-017]"
+            }
+          ],
+          "guards": [
+            "src/lib/marketing/meta-pixel.ts",
+            "src/components/showcase/showcase-view.tsx"
           ]
         }
       ]

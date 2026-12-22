@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **The sign-up pixel and a showcase's pixel no longer overlap.** Opening a
+  showcase in a tab that had been on the sign-up page sent the showcase's
+  page view, enquiries and visitor registrations to ConvoReal's sign-up pixel
+  as well. Every showcase event now goes only to that showcase's own Meta
+  Pixel, a showcase without a pixel sends nothing, and the sign-up pixel
+  stays off in a tab where a showcase's pixel is already running.
 - **Ads can now optimise for sign-ups.** The sign-up page can carry
   ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
   when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is
