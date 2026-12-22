@@ -8086,6 +8086,25 @@
             "src/app/api/public/signup-attempt/route.ts",
             "supabase/migrations/20261213123002_signup_attempt_source.sql"
           ]
+        },
+        {
+          "id": "ACC-016",
+          "rule": "ConvoReal's own Meta Pixel runs on /signup only when NEXT_PUBLIC_META_PIXEL_ID holds a numeric pixel id; with it unset or malformed nothing is loaded and nothing is sent. It is started for a plain visit and never on a link that carries a team invitation or beta invitation token, so no invitation token reaches Meta in a page URL. It reports a PageView when the page opens and CompleteRegistration once, when the sign-up is accepted, and never for a refused or failed attempt. Events go to ConvoReal's pixel alone (trackSingle), so a workspace's showcase pixel already on the page receives none of them. The code passes no name, email, phone number or password to the pixel, turns off the pixel's automatic configuration, and turns off its reporting of later in-app page changes, so navigating on to sign-in or the dashboard in the same tab sends nothing. A browser-bound marketing page: no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/marketing/meta-pixel.test.ts",
+              "case": "[ACC-016]"
+            },
+            {
+              "file": "src/components/auth/signup-form.test.tsx",
+              "case": "[ACC-016]"
+            }
+          ],
+          "guards": [
+            "src/lib/marketing/meta-pixel.ts",
+            "src/components/auth/signup-form.tsx",
+            "src/app/(auth)/signup/page.tsx"
+          ]
         }
       ]
     },

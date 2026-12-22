@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import { recordSignupAttempt, signupGate } from '@/lib/auth/signup-attempt';
+import { startMetaPixel, trackMetaPixel } from '@/lib/marketing/meta-pixel';
 import {
   fetchSignupRefusalReason,
   isOpaqueSignupError,
@@ -26,9 +27,13 @@ import { WaitlistForm } from '@/components/beta/waitlist-form';
 
 interface SignupFormProps {
   inviteRequired: boolean;
+  metaPixelId?: string | null;
 }
 
-export function SignupForm({ inviteRequired }: SignupFormProps) {
+export function SignupForm({
+  inviteRequired,
+  metaPixelId = null,
+}: SignupFormProps) {
   const searchParams = useSearchParams();
   // When the user lands here from `/join/<token>` we carry the
   // invite token in the query so it survives the signup → email
@@ -66,6 +71,11 @@ export function SignupForm({ inviteRequired }: SignupFormProps) {
   const supabase = createClient();
 
   const gate = signupGate({ betaToken, inviteToken, bypassGate });
+  const adPixelId = inviteToken || betaToken ? null : metaPixelId;
+
+  useEffect(() => {
+    if (adPixelId) startMetaPixel(adPixelId);
+  }, [adPixelId]);
 
   // Records the visit itself, which auth.users cannot: most arrivals
   // during the invite-only launch see the waitlist card and leave
@@ -153,6 +163,7 @@ export function SignupForm({ inviteRequired }: SignupFormProps) {
     }
 
     recordSignupAttempt({ stage: 'succeeded', gate, email });
+    if (adPixelId) trackMetaPixel(adPixelId, 'CompleteRegistration');
     setSuccess(true);
     setLoading(false);
   };
