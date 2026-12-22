@@ -21,6 +21,7 @@ export const ENQUIRY_KIND_ICONS: Record<
   PulseEnquiryKind,
   React.ComponentProps<typeof Ionicons>['name']
 > = {
+  gate_lead: 'person-add-outline',
   enquiry: 'mail-open-outline',
   location_request: 'location-outline',
   document_request: 'document-text-outline',

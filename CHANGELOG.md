@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 22 December 2026
 
+- **Gate leads have their own place in Pulse.** Leads captured by the showcase
+  popup or its Share dialog now show under a Gate leads tile and filter in
+  Pulse → Enquiries & requests, on web and mobile, apart from enquiries a
+  visitor chose to send. Each says whether they gave their details to keep
+  viewing or to share. **Migration required:**
+  `20261222122200_pulse_gate_leads.sql`.
 - **Ads can now optimise for sign-ups.** The sign-up page can carry
   ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
   when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is

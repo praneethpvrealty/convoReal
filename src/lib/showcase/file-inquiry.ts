@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { findOrCreateContact } from '@/lib/contacts/find-or-create';
 import { attachIdentifiedSession } from '@/lib/pulse/visitor-identity';
+import type { GateInquirySource } from './visitor-capture';
 
 export interface ShowcaseInquiryProperty {
   id: string;
@@ -24,6 +25,8 @@ export interface ShowcaseInquiryInput {
   targetAgentUserId: string;
   referrerContactId: string | null;
   sessionKey: string | null;
+  /** Set when the showcase gate or its Share dialog produced this lead. */
+  gateSource?: GateInquirySource | null;
 }
 
 export class InquiryContactError extends Error {}
@@ -35,6 +38,54 @@ function shortlistSummaryOf(properties: ShowcaseInquiryProperty[]): string {
         `${index + 1}. ${property.title}${property.property_code ? ` (${property.property_code})` : ''} [${property.id}]`
     )
     .join('\n');
+}
+
+const GATE_LEAD_FRESH_MS = 60_000;
+
+/**
+ * Names the gate as the source of the enquiry row this lead just
+ * produced, so Pulse lists it apart. Creating the contact has already
+ * recorded the listing as a 'Stated interest' through the contacts
+ * trigger; only that fresh row is renamed, so an enquiry the contact
+ * made on the same listing some other way keeps its source.
+ * Best-effort: the lead is filed either way.
+ */
+export async function markGateLead(
+  admin: SupabaseClient,
+  args: {
+    accountId: string;
+    contactId: string;
+    propertyId: string;
+    source: GateInquirySource;
+  }
+): Promise<void> {
+  const { error: insertError } = await admin
+    .from('contact_property_inquiries')
+    .upsert(
+      {
+        account_id: args.accountId,
+        contact_id: args.contactId,
+        property_id: args.propertyId,
+        inquiry_source: args.source,
+      },
+      { onConflict: 'contact_id,property_id', ignoreDuplicates: true }
+    );
+  const { error: updateError } = await admin
+    .from('contact_property_inquiries')
+    .update({ inquiry_source: args.source })
+    .eq('account_id', args.accountId)
+    .eq('contact_id', args.contactId)
+    .eq('property_id', args.propertyId)
+    .eq('inquiry_source', 'Stated interest')
+    .gte(
+      'inquiry_date',
+      new Date(Date.now() - GATE_LEAD_FRESH_MS).toISOString()
+    );
+  if (insertError || updateError)
+    console.error(
+      '[POST /api/public/inquiry] Gate lead marking failed (non-fatal):',
+      insertError || updateError
+    );
 }
 
 /**
@@ -85,6 +136,15 @@ export async function fileShowcaseInquiry(
     throw new InquiryContactError(
       err instanceof Error ? err.message : 'Contact find-or-create failed'
     );
+  }
+
+  if (input.gateSource && propertyId) {
+    await markGateLead(admin, {
+      accountId,
+      contactId,
+      propertyId,
+      source: input.gateSource,
+    });
   }
 
   if (shortlistProperties.length) {
