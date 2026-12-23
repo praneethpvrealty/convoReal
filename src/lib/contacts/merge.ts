@@ -27,16 +27,23 @@ export interface MergeableContactProfile {
   is_dead?: boolean | null;
   dead_at?: string | null;
   dead_reason?: string | null;
+  buyer_alerts_consent?: string | null;
 }
 
 const hasStoppedAllMessages = (contact: MergeableContactProfile): boolean =>
   !!contact.is_dead && contact.dead_reason === 'stop_alerts';
 
-export function mergeCarriesOptOut(
+/** The refusal the duplicate brings that the surviving contact lacks. */
+export function carriedOptOut(
   source: MergeableContactProfile,
   target: MergeableContactProfile
-): boolean {
-  return hasStoppedAllMessages(source) && !hasStoppedAllMessages(target);
+): 'all' | 'alerts' | null {
+  if (hasStoppedAllMessages(target)) return null;
+  if (hasStoppedAllMessages(source)) return 'all';
+  return source.buyer_alerts_consent === 'declined' &&
+    target.buyer_alerts_consent !== 'declined'
+    ? 'alerts'
+    : null;
 }
 
 function unionStrings(
@@ -77,7 +84,8 @@ export function mergeSecondaryPhones(
 export function buildContactMergePatch(
   source: MergeableContactProfile,
   target: MergeableContactProfile,
-  updatedAt: string
+  updatedAt: string,
+  optOut: 'all' | 'alerts' | null = carriedOptOut(source, target)
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {
     updated_at: updatedAt,
@@ -151,12 +159,12 @@ export function buildContactMergePatch(
     patch.stop_asked_at = source.stop_asked_at;
   }
 
-  if (mergeCarriesOptOut(source, target)) {
+  if (optOut) patch.buyer_alerts_consent = 'declined';
+  if (optOut === 'all') {
     patch.is_dead = true;
     patch.dead_at = source.dead_at ?? updatedAt;
     patch.dead_reason = 'stop_alerts';
     patch.requirement_active = false;
-    patch.buyer_alerts_consent = 'declined';
   }
 
   return patch;

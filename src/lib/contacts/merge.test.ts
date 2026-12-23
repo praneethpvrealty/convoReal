@@ -131,6 +131,29 @@ describe('contact merge profile', () => {
     }
   );
 
+  it.each(['pending', 'granted'])(
+    '[CNV-018] carries a declined alerts choice over a %s one, without closing the contact',
+    (consent) => {
+      const patch = buildContactMergePatch(
+        contact({ buyer_alerts_consent: 'declined' }),
+        contact({ buyer_alerts_consent: consent }),
+        '2026-12-23T00:00:00.000Z'
+      );
+      expect(patch.buyer_alerts_consent).toBe('declined');
+      expect(patch).not.toHaveProperty('is_dead');
+    }
+  );
+
+  it('[CNV-018] never turns alerts on for a contact who declined them', () => {
+    expect(
+      buildContactMergePatch(
+        contact({ buyer_alerts_consent: 'granted' }),
+        contact({ buyer_alerts_consent: 'declined' }),
+        '2026-12-23T00:00:00.000Z'
+      )
+    ).not.toHaveProperty('buyer_alerts_consent');
+  });
+
   it('[CNV-018] never lifts the surviving contact’s own STOP', () => {
     expect(
       buildContactMergePatch(contact(), stopped, '2026-12-23T00:00:00.000Z')
