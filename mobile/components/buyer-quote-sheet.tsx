@@ -9,15 +9,12 @@ import {
 } from 'react-native';
 
 import { BottomSheet } from '@/components/sheet';
-import {
-  BUDGET_UNIT_OPTIONS,
-  budgetToRupees,
-  rupeesToBudgetAmount,
-} from '@/lib/budget-amount';
+import { BUDGET_UNIT_OPTIONS, budgetToRupees } from '@/lib/budget-amount';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { saveBuyerQuote } from '@/lib/owner-report';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { quoteInput } from '@shared/lib/owners/report-rules';
 
 export function BuyerQuoteSheet({
   onClose,
@@ -35,7 +32,7 @@ export function BuyerQuoteSheet({
   currentAmount: number | null;
 }) {
   const { colors, fonts: f } = useTheme();
-  const initial = rupeesToBudgetAmount(currentAmount);
+  const initial = quoteInput(currentAmount);
   const [amount, setAmount] = useState(initial.amount);
   const [unit, setUnit] = useState(initial.unit);
   const [saving, setSaving] = useState(false);

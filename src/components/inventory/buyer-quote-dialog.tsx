@@ -15,8 +15,8 @@ import { Input } from '@/components/ui/input';
 import {
   BUDGET_UNIT_OPTIONS,
   budgetToRupees,
-  rupeesToBudgetAmount,
 } from '@/lib/contacts/budget-amount';
+import { quoteInput } from '@/lib/owners/report-rules';
 import { cn } from '@/lib/utils';
 
 interface BuyerQuoteDialogProps {
@@ -36,7 +36,7 @@ export function BuyerQuoteDialog({
   onClose,
   onSaved,
 }: BuyerQuoteDialogProps) {
-  const initial = rupeesToBudgetAmount(currentAmount);
+  const initial = quoteInput(currentAmount);
   const [amount, setAmount] = useState(initial.amount);
   const [unit, setUnit] = useState(initial.unit);
   const [saving, setSaving] = useState(false);

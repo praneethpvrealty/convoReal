@@ -130,6 +130,17 @@ describe('owner listing report', () => {
     expect(quoteLabel(45_000, 'Rent')).toBe('₹45,000/month');
   });
 
+  it('[OLR-001] counts active journeys and portal buyers with no contact', () => {
+    const sql = readFileSync(
+      'supabase/migrations/20261223020000_property_shortlist_count_active_and_portal.sql',
+      'utf8'
+    );
+    expect(sql).toContain("j.status = 'active'");
+    expect(sql).toContain('NOT j.hidden');
+    expect(sql).toContain('COUNT(DISTINCT portal.buyer_user_id)');
+    expect(sql).toContain('CASE WHEN is_account_member(p_account_id)');
+  });
+
   it('[OLR-005] guards the quotes table and the shortlist count', () => {
     const sql = readFileSync(
       'supabase/migrations/20261223013000_owner_listing_report.sql',

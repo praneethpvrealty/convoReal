@@ -18,6 +18,20 @@ vi.mock('@/hooks/useCan', () => ({
   useCan: () => true,
 }));
 
+const owner = vi.hoisted(() => ({
+  row: null as Record<string, unknown> | null,
+}));
+
+vi.mock('@/lib/supabase/client', () => ({
+  createClient: () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: owner.row }) }),
+      }),
+    }),
+  }),
+}));
+
 vi.mock('@/components/contacts/name-tag-badge', () => ({
   NameTagBadge: () => null,
 }));
@@ -101,6 +115,7 @@ const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
 
 beforeEach(() => {
   fetchMock.mockClear();
+  owner.row = { phone: '+61400000000', do_not_contact: false };
   vi.stubGlobal('fetch', fetchMock);
   report = {
     status: 200,
@@ -197,7 +212,7 @@ describe('[OLR-004] owner report and buyer quotes on the enquiries tab', () => {
   it('opens the report with its figures and an editable message', async () => {
     renderTab({ property: owned });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Send report to owner' })
+      await screen.findByRole('button', { name: 'Send report to owner' })
     );
     const message = await screen.findByLabelText('Report message');
     expect((message as HTMLTextAreaElement).value).toBe('Hello Sarigama');
@@ -209,17 +224,24 @@ describe('[OLR-004] owner report and buyer quotes on the enquiries tab', () => {
     report = { status: 409, body: { error: 'No phone number.' } };
     renderTab({ property: owned });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Send report to owner' })
+      await screen.findByRole('button', { name: 'Send report to owner' })
     );
     expect(await screen.findByText('No phone number.')).toBeTruthy();
   });
 
-  it('offers no report for a listing with no owner or from another agent', () => {
-    renderTab();
-    expect(screen.queryByText('Send report to owner')).toBeNull();
-    cleanup();
-    renderTab({ property: { ...owned, listing_source: 'agent' } as Property });
-    expect(screen.queryByText('Send report to owner')).toBeNull();
+  it('offers no report without an owner who can be messaged', async () => {
+    const hidden = async (property: Property) => {
+      renderTab({ property });
+      await screen.findByText('Quoted ₹1.42 Cr');
+      expect(screen.queryByText('Send report to owner')).toBeNull();
+      cleanup();
+    };
+    await hidden(PROPERTY);
+    await hidden({ ...owned, listing_source: 'agent' } as Property);
+    owner.row = { phone: null, do_not_contact: false };
+    await hidden(owned);
+    owner.row = { phone: '+614', do_not_contact: true };
+    await hidden(owned);
   });
 
   it('shows a recorded quote and saves a new one in rupees', async () => {

@@ -26,7 +26,12 @@ than a written entry. Newest first.
   goes from your own WhatsApp or the office number. Buyers are never named.
 - **Record what a buyer quoted.** Each enquired contact has a Quote action for
   the amount they offered on that listing. It feeds the owner's report.
-  **Migration required:** `20261223013000_owner_listing_report.sql`.
+  **Migration required:** `20261223013000_owner_listing_report.sql` and
+  `20261223020000_property_shortlist_count_active_and_portal.sql`.
+- **A new showcase lead reaches you on WhatsApp.** When a visitor gives their
+  details in the showcase popup or its Share dialog, the listing's agent gets
+  an alert in the app and on WhatsApp with the visitor's name and number and
+  the listing they opened. Switch it under Settings → Notifications → Showcase.
 
 #### 22 December 2026
 
@@ -53,6 +58,14 @@ than a written entry. Newest first.
 - **Sidebar favourites only link inside the app.** A favourite read back
   from the browser is now dropped unless it is a ConvoReal page, closing two
   code-scanning alerts.
+- **One-click WhatsApp connection is built, switched off.** An owner will be
+  able to connect a new WhatsApp number from Meta's own pop-up instead of
+  creating a Meta app and copying a token. It stays hidden until ConvoReal is
+  approved as a Meta Tech Provider and `WHATSAPP_ESU_ENABLED`,
+  `NEXT_PUBLIC_WHATSAPP_ESU_APP_ID` and `NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID`
+  are set. **Migrations required:**
+  `20261222123500_whatsapp_embedded_signup.sql` and
+  `20261222143500_whatsapp_number_profile_embedded_signup.sql`.
 - **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
   went from a showcase to another ConvoReal page without a reload kept sending
   that workspace's pixel a page view for each later page and, where the pixel

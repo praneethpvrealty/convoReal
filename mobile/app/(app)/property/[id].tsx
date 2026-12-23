@@ -101,6 +101,7 @@ import { ENV } from '@/lib/env';
 import { propertyShareUrl } from '@/lib/property-share-link';
 import { fetchShowcaseSubdomain } from '@/lib/showcase-settings';
 import { floorLabel } from '@shared/lib/inventory/floor-label';
+import { canReportToOwner } from '@shared/lib/owners/report-rules';
 import { markInternalView } from '@shared/lib/pulse/internal-view';
 import { isListedOnShowcase } from '@shared/lib/showcase/listed-statuses';
 import { useAuthStore } from '@/lib/auth-store';
@@ -128,7 +129,7 @@ async function fetchProperty(id: string): Promise<Property | null> {
   const { data, error } = await supabase
     .from('properties')
     .select(
-      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag)'
+      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag, do_not_contact)'
     )
     .eq('id', id)
     .maybeSingle();
@@ -1087,8 +1088,7 @@ export default function PropertyDetailScreen() {
               </Link>
               {canEdit &&
               !isReadOnly &&
-              ownerPhone &&
-              property.listing_source !== 'agent' ? (
+              canReportToOwner(property.listing_source, property.owner) ? (
                 <Pressable
                   onPress={() => {
                     haptic.tap();

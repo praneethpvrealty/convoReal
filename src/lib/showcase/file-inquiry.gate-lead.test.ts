@@ -12,7 +12,10 @@ import { markGateLead } from './file-inquiry';
 
 type Call = { table: string; op: string; args: unknown[] };
 
-function fakeAdmin(listing: { id: string } | null) {
+function fakeAdmin(
+  listing: { id: string; title: string; property_code: string } | null,
+  inserted: Array<{ id: string }> = [{ id: 'row-1' }]
+) {
   const calls: Call[] = [];
   const admin = {
     from: (table: string) => {
@@ -23,13 +26,20 @@ function fakeAdmin(listing: { id: string } | null) {
           return builder;
         };
       builder.maybeSingle = async () => ({ data: listing, error: null });
-      builder.then = (resolve: (value: { error: null }) => void) =>
-        resolve({ error: null });
+      builder.then = (
+        resolve: (value: { data: typeof inserted; error: null }) => void
+      ) => resolve({ data: inserted, error: null });
       return builder;
     },
   } as unknown as SupabaseClient;
   return { admin, calls };
 }
+
+const LISTING = {
+  id: 'prop-1',
+  title: '3 BHK in Whitefield',
+  property_code: 'PROP-1042',
+};
 
 const lead = {
   accountId: 'acct-1',
@@ -40,8 +50,11 @@ const lead = {
 
 describe('[PLS-013] a gate lead is marked on its own enquiry row', () => {
   it('files the enquiry under the gate source before the contact trigger can, and never overwrites a row already there', async () => {
-    const { admin, calls } = fakeAdmin({ id: 'prop-1' });
-    await markGateLead(admin, lead);
+    const { admin, calls } = fakeAdmin(LISTING);
+    expect(await markGateLead(admin, lead)).toEqual({
+      title: '3 BHK in Whitefield',
+      propertyCode: 'PROP-1042',
+    });
 
     const lookup = calls.filter(
       (call) => call.table === 'properties' && call.op === 'eq'
@@ -90,7 +103,12 @@ describe('[PLS-013] a gate lead is marked on its own enquiry row', () => {
 
   it('writes no enquiry row for a listing that is not this account\u2019s', async () => {
     const { admin, calls } = fakeAdmin(null);
-    await markGateLead(admin, lead);
+    expect(await markGateLead(admin, lead)).toBeNull();
     expect(calls.some((call) => call.op === 'upsert')).toBe(false);
+  });
+
+  it('[PLS-014] reports no new lead when the contact already had an enquiry on that listing', async () => {
+    const { admin } = fakeAdmin(LISTING, []);
+    expect(await markGateLead(admin, lead)).toBeNull();
   });
 });

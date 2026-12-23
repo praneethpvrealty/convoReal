@@ -651,6 +651,10 @@ export interface WhatsAppConfig {
   display_phone_number?: string | null;
   previous_display_phone_number?: string | null;
   number_changed_at?: string | null;
+  onboarded_via?: 'manual' | 'embedded_signup' | 'coexistence' | null;
+  business_id?: string | null;
+  additional_waba_ids?: string[] | null;
+  token_expires_at?: string | null;
   updated_at?: string;
 }
 

@@ -23,6 +23,8 @@ import { ScheduleDialog } from '@/components/calendar/schedule-dialog';
 import { PropertyInterestFollowUpDialog } from '@/components/contacts/property-interest-follow-up-dialog';
 import { BuyerQuoteDialog } from '@/components/inventory/buyer-quote-dialog';
 import { OwnerReportDialog } from '@/components/inventory/owner-report-dialog';
+import { createClient } from '@/lib/supabase/client';
+import { canReportToOwner } from '@/lib/owners/report-rules';
 import type { BuyerQuote } from '@/lib/owners/listing-report';
 import {
   dialableAudiencePhone,
@@ -69,10 +71,25 @@ export function PropertyEnquiriesTab({
   const quotes = new Map(
     (quotesQuery.data ?? []).map((quote) => [quote.contact_id, quote])
   );
+  const ownerContactId = property?.owner_contact_id;
+  const ownerQuery = useQuery({
+    queryKey: ['report-owner', ownerContactId],
+    enabled: canEdit && Boolean(ownerContactId),
+    queryFn: async () => {
+      const { data, error } = await createClient()
+        .from('contacts')
+        .select('phone, do_not_contact')
+        .eq('id', ownerContactId ?? '')
+        .maybeSingle();
+      if (error) throw error;
+      return data as {
+        phone: string | null;
+        do_not_contact: boolean | null;
+      } | null;
+    },
+  });
   const canReport =
-    canEdit &&
-    Boolean(property?.owner_contact_id) &&
-    property?.listing_source !== 'agent';
+    canEdit && canReportToOwner(property?.listing_source, ownerQuery.data);
 
   return (
     <>
