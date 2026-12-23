@@ -50,7 +50,7 @@ const WEEKDAYS = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'];
 const AGENT_TOOK_IT_FORWARD =
   /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|\d{1,2}\s*(?:am|pm)|\d{1,2}[:.]\d{2}|i(?:['’]?ll| will)|we(?:['’]?ll| will)|call(?:ing)? you)\b/i;
 const ACKNOWLEDGED = new Set(
-  'ok okay k sure noted fine alright all right great good thanks thank you yes yeah got it understood no problem np'.split(
+  'ok okay k sure noted alright all right thanks thank you got it understood'.split(
     ' '
   )
 );

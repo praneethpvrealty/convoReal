@@ -16,6 +16,7 @@ let respond: (call: Call) => { data: unknown; error: unknown } = () => ({
 const chain = vi.fn();
 const offer = vi.fn();
 const quiet = vi.fn();
+const notify = vi.fn();
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -61,6 +62,9 @@ vi.mock('@/lib/ai/chatbot-engine', () => ({
 }));
 vi.mock('@/lib/journey/client-response', () => ({
   offerFollowUpCall: (...args: unknown[]) => offer(...args),
+}));
+vi.mock('@/lib/notifications/create', () => ({
+  createNotification: (args: unknown) => notify(args),
 }));
 vi.mock('@/lib/notifications/quiet-hours', () => ({
   resolveQuietPeriod: () => quiet(),
@@ -113,6 +117,7 @@ beforeEach(() => {
   chain.mockReset();
   offer.mockReset();
   quiet.mockReset();
+  notify.mockReset();
   quiet.mockResolvedValue({ isQuiet: false });
   offer.mockResolvedValue(true);
   respond = () => ({ data: null, error: null });
@@ -448,6 +453,12 @@ describe('[INB-065] a client who put it off gets a follow-up call offered', () =
     quiet.mockResolvedValue({ isQuiet: true });
     expect(await resume()).toBe(0);
     expect(chain).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'agent-1',
+        body: expect.stringContaining('Call me sir'),
+      })
+    );
     quiet.mockResolvedValue({ isQuiet: false });
     expect(await resume()).toBe(1);
     expect(chain.mock.calls[0][0].contentText).toBe('Call me sir');

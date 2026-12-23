@@ -7,6 +7,7 @@ import {
 } from '@/lib/conversations/bot-pause';
 import type { ConversationRow } from '@/lib/conversations/resolve';
 import { offerFollowUpCall } from '@/lib/journey/client-response';
+import { createNotification } from '@/lib/notifications/create';
 import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -169,7 +170,19 @@ export async function replayHeldInbound(
     return 0;
   }
   if (followUp?.kind === 'replay') {
-    if ((await resolveQuietPeriod(accountId, 'client', now)).isQuiet) return 0;
+    if ((await resolveQuietPeriod(accountId, 'client', now)).isQuiet) {
+      await createNotification({
+        accountId,
+        userId: contact.assigned_agent_id ?? credentials.userId,
+        type: 'new_message',
+        title: `${contactRecord.name || 'A client'} is waiting for a reply`,
+        body: `They wrote: "${(followUp.row.content_text ?? '').trim().slice(0, 200)}". The bot did not answer because it is outside your sending hours.`,
+        entityType: 'conversation',
+        entityId: conversationId,
+        link: `/inbox?c=${conversationId}`,
+      });
+      return 0;
+    }
     held = [followUp.row];
   }
   if (followUp?.kind === 'call') {

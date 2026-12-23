@@ -111,6 +111,7 @@ describe('[INB-065] a request the team only acknowledged', () => {
     expect(read(text, 'ok will send photos')).toBeNull();
     expect(read(text, 'Yes visit is confirmed')).toBeNull();
     expect(read(text, 'Ok sending')).toBeNull();
+    expect(read(text, 'Yes sir')).toBeNull();
     expect(read(text, 'I have one option in Hebbal for 1.8 cr')).toBeNull();
   });
 
