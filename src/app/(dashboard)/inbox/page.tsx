@@ -14,6 +14,7 @@ import { ConversationList } from '@/components/inbox/conversation-list';
 import { MessageThread } from '@/components/inbox/message-thread';
 import type { TemplateIntent } from '@/components/inbox/template-picker';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { linkedConversationId } from '@/lib/conversations/inbox-link';
 import { mergeConversations } from '@/lib/conversations/merge';
 import { WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -23,11 +24,12 @@ export default function InboxPage() {
   const searchParams = useSearchParams();
   const { profile } = useAuth();
   /**
-   * `?c=<id>` deep-link support. Used when landing here from the
+   * `?c=<id>` deep-link support, with `?conversation=<id>` (the form
+   * notifications store) as an alias. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
    * automatically instead of showing the empty center panel.
    */
-  const deepLinkConvId = searchParams.get('c');
+  const deepLinkConvId = linkedConversationId(searchParams);
   /**
    * `?draft=<text>` — a message the linking screen already composed
    * (the journey sheet's "still considering this?" check-in). Applied
@@ -556,6 +558,19 @@ export default function InboxPage() {
     },
     [activeConversation?.id]
   );
+
+  const seenDeepLinkRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (seenDeepLinkRef.current === deepLinkConvId) return;
+    seenDeepLinkRef.current = deepLinkConvId;
+    if (
+      !deepLinkConvId ||
+      autoSelectedForDeepLinkRef.current === deepLinkConvId
+    )
+      return;
+    const match = conversations.find((c) => c.id === deepLinkConvId);
+    if (match) handleSelectConversation(match);
+  }, [deepLinkConvId, conversations, handleSelectConversation]);
 
   // Mobile "back" — deselect the conversation so the list pane comes
   // back. Also clears the ?c= param so a refresh lands on the list

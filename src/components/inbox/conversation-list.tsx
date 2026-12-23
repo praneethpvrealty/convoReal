@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { linkedConversationId } from '@/lib/conversations/inbox-link';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -463,7 +464,7 @@ export function ConversationList({
     () => (pages ? inboxRows(pages.pages) : null),
     [pages]
   );
-  const pinnedId = searchParams.get('c');
+  const pinnedId = linkedConversationId(searchParams);
   const pinnedMissing =
     Boolean(pinnedId) &&
     pagedRows !== null &&

@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Notifications open the right chat on web.** Clicking a notification about a
+  chat opened the inbox with nothing selected. It now opens that chat, also when
+  the inbox is already on screen, and older notifications work too.
 - **The bot asks what STOP means.** A buyer who sends only STOP is asked
   whether to stop updates on that property or all messages. Automated messages
   to them are held until they reply. Before, a buyer's STOP changed nothing.
