@@ -17,6 +17,17 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 23 December 2026
+
+- **Send the owner a report on their listing.** A property page now has
+  "Send report to owner" under the owner on mobile, and on the Enquired
+  Contacts tab on web. It shows how many people enquired, how many
+  shortlisted and what buyers quoted, in a message you can edit before it
+  goes from your own WhatsApp or the office number. Buyers are never named.
+- **Record what a buyer quoted.** Each enquired contact has a Quote action for
+  the amount they offered on that listing. It feeds the owner's report.
+  **Migration required:** `20261223013000_owner_listing_report.sql`.
+
 #### 22 December 2026
 
 - **Helper Live shares a listing through the Share screen you already use.**

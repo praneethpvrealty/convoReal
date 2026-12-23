@@ -223,6 +223,34 @@ export async function POST(request: NextRequest) {
       .delete()
       .eq('contact_id', sourceId);
 
+    const { data: sourceQuotes } = await admin
+      .from('property_buyer_quotes')
+      .select('property_id, amount, created_by, created_at')
+      .eq('account_id', ctx.accountId)
+      .eq('contact_id', sourceId);
+    if (sourceQuotes?.length) {
+      const { error: quotesError } = await admin
+        .from('property_buyer_quotes')
+        .upsert(
+          sourceQuotes.map((quote) => ({
+            ...quote,
+            account_id: ctx.accountId,
+            contact_id: targetId,
+          })),
+          {
+            onConflict: 'account_id,property_id,contact_id',
+            ignoreDuplicates: true,
+          }
+        );
+      if (!quotesError) {
+        await admin
+          .from('property_buyer_quotes')
+          .delete()
+          .eq('account_id', ctx.accountId)
+          .eq('contact_id', sourceId);
+      }
+    }
+
     // ── 2. Fill gaps and merge preferences on target ───────────────────────
     const patch = buildContactMergePatch(
       source,

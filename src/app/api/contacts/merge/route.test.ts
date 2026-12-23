@@ -48,6 +48,14 @@ describe('POST /api/contacts/merge', () => {
         { id: 'foreign', account_id: 'account-2', owner_contact_id: 'dupe' },
       ],
     };
+    tables.property_buyer_quotes = [
+      {
+        account_id: 'account-1',
+        property_id: 'hbr',
+        contact_id: 'dupe',
+        amount: 100,
+      },
+    ];
     db = memorySupabase(tables, {
       merge_contact_conversations: () => null,
     });
@@ -69,5 +77,17 @@ describe('POST /api/contacts/merge', () => {
       is_merged: true,
       merged_into_id: 'keep',
     });
+  });
+
+  it('[OLR-006] moves the duplicate’s quotes to the surviving contact', async () => {
+    await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(tables.property_buyer_quotes).toMatchObject([
+      { property_id: 'hbr', contact_id: 'keep', amount: 100 },
+    ]);
   });
 });

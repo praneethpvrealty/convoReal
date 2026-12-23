@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 import type { Property } from '@/types';
@@ -71,22 +72,53 @@ function renderTab(
 ) {
   const fetchListingEnquiries = vi.fn(() => Promise.resolve());
   const view = render(
-    <Tabs value="enquiries">
-      <PropertyEnquiriesTab
-        property={PROPERTY}
-        enquiredContacts={CONTACTS}
-        loadingListingAudience={false}
-        listingAudienceError={false}
-        fetchListingEnquiries={fetchListingEnquiries}
-        {...overrides}
-      />
-    </Tabs>
+    <QueryClientProvider client={new QueryClient()}>
+      <Tabs value="enquiries">
+        <PropertyEnquiriesTab
+          property={PROPERTY}
+          enquiredContacts={CONTACTS}
+          loadingListingAudience={false}
+          listingAudienceError={false}
+          fetchListingEnquiries={fetchListingEnquiries}
+          {...overrides}
+        />
+      </Tabs>
+    </QueryClientProvider>
   );
   return { ...view, fetchListingEnquiries };
 }
 
+let report: { status: number; body: unknown };
+const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+  if (url.endsWith('/owner-report')) {
+    return Response.json(report.body, { status: report.status });
+  }
+  if (init?.method === 'PUT') return Response.json({ data: null });
+  return Response.json({
+    data: [{ contact_id: 'c1', amount: 14200000, label: '₹1.42 Cr' }],
+  });
+});
+
+beforeEach(() => {
+  fetchMock.mockClear();
+  vi.stubGlobal('fetch', fetchMock);
+  report = {
+    status: 200,
+    body: {
+      data: {
+        owner: { contact_id: 'o1', name: 'Sarigama', phone: '+61400000000' },
+        enquiries: 17,
+        shortlisted: 4,
+        quotes: ['₹1.42 Cr'],
+        message: 'Hello Sarigama',
+      },
+    },
+  };
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   dialogs.schedule.length = 0;
   dialogs.followUp.length = 0;
 });
@@ -152,5 +184,57 @@ describe('[PRP-007] PropertyEnquiriesTab', () => {
     expect(screen.getByText('Could not load enquired contacts')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(fetchListingEnquiries).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('[OLR-004] owner report and buyer quotes on the enquiries tab', () => {
+  const owned = {
+    ...PROPERTY,
+    owner_contact_id: 'o1',
+    listing_source: 'owner',
+  } as Property;
+
+  it('opens the report with its figures and an editable message', async () => {
+    renderTab({ property: owned });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send report to owner' })
+    );
+    const message = await screen.findByLabelText('Report message');
+    expect((message as HTMLTextAreaElement).value).toBe('Hello Sarigama');
+    expect(screen.getByText('17')).toBeTruthy();
+    expect(screen.getByText('4')).toBeTruthy();
+  });
+
+  it('shows why a report cannot be made', async () => {
+    report = { status: 409, body: { error: 'No phone number.' } };
+    renderTab({ property: owned });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Send report to owner' })
+    );
+    expect(await screen.findByText('No phone number.')).toBeTruthy();
+  });
+
+  it('offers no report for a listing with no owner or from another agent', () => {
+    renderTab();
+    expect(screen.queryByText('Send report to owner')).toBeNull();
+    cleanup();
+    renderTab({ property: { ...owned, listing_source: 'agent' } as Property });
+    expect(screen.queryByText('Send report to owner')).toBeNull();
+  });
+
+  it('shows a recorded quote and saves a new one in rupees', async () => {
+    renderTab({ property: owned });
+    expect(await screen.findByText('Quoted ₹1.42 Cr')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Quote' }));
+    fireEvent.change(await screen.findByLabelText('Quoted amount'), {
+      target: { value: '1.35' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save quote' }));
+    const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(put?.[0]).toBe('/api/properties/prop-1/quotes');
+    expect(JSON.parse(String(put?.[1]?.body))).toEqual({
+      contact_id: 'c2',
+      amount: 13500000,
+    });
   });
 });
