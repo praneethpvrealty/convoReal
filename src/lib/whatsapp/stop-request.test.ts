@@ -199,6 +199,18 @@ describe('[CNV-018] a buyer who sends only STOP', () => {
     expect(contact().is_dead).toBe(true);
   });
 
+  it.each(['closed_enquiry', 'manual'])(
+    'records STOP over an earlier %s, so a portal enquiry cannot undo it',
+    async (reason) => {
+      Object.assign(contact(), { is_dead: true, dead_reason: reason });
+      expect(await receive('STOP')).toBe('handled');
+      expect(contact()).toMatchObject({
+        is_dead: true,
+        dead_reason: 'stop_alerts',
+      });
+    }
+  );
+
   it('never closes a listing from another account', async () => {
     await receive(null, `stopask_property_${OTHER}`);
     expect(tables.listing_feedback).toEqual([]);

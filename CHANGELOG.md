@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **STOP to all messages survives a new portal enquiry.** A buyer who had
+  stopped all messages was messaged again as soon as they enquired on a
+  portal. The enquiry is now recorded with a note for the agent and nothing is
+  sent until the buyer replies START ALERTS or an agent revives them. A buyer
+  whose contact had been merged is also matched to that contact, where the
+  enquiry used to create a second one and greet it.
 - **The bot asks what STOP means.** A buyer who sends only STOP is asked
   whether to stop updates on that property or all messages. Automated messages
   to them are held until they reply. Before, a buyer's STOP changed nothing.

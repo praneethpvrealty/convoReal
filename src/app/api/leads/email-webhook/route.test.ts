@@ -28,6 +28,7 @@ const mockDb = {
   whatsapp_config: { account_id: 'acc-789' },
   email_sync_configs: { account_id: 'acc-789', is_active: true },
   existingContact: null as MockRecord | null,
+  contact_notes: [] as MockRecord[],
   contactUpdateError: null as { message: string } | null,
 };
 
@@ -63,7 +64,11 @@ vi.mock('@/lib/supabase/admin', () => {
     if (table === 'properties') return { data: mockDb.properties, error: null };
     if (table === 'property_portal_listings')
       return { data: mockDb.property_portal_listings[0] ?? null, error: null };
-    if (table === 'contacts') return { data: null, error: null };
+    if (table === 'contacts')
+      return {
+        data: mockDb.existingContact ? [mockDb.existingContact] : [],
+        error: null,
+      };
     return { data: null, error: null };
   };
 
@@ -87,6 +92,7 @@ vi.mock('@/lib/supabase/admin', () => {
             if (table === 'email_sync_logs')
               mockDb.email_sync_logs.push(record);
             if (table === 'tags') mockDb.tags.push(record);
+            if (table === 'contact_notes') mockDb.contact_notes.push(record);
             return record;
           });
           const chain = {
@@ -1807,6 +1813,30 @@ describe('[INB-049] a closed lead who enquires again on a portal', () => {
     expect(lifecycle.revive).not.toHaveBeenCalled();
     expect(sendAutoReply).not.toHaveBeenCalled();
     expect(mockDb.email_sync_logs).toHaveLength(1);
+  });
+
+  it('[CNV-018] records the enquiry of a buyer who stopped all messages without reviving or greeting them', async () => {
+    mockDb.existingContact = {
+      id: 'contact-stopped',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: true,
+      dead_reason: 'stop_alerts',
+    };
+    mockDb.contact_notes = [];
+
+    expect((await post()).status).toBe(200);
+
+    expect(lifecycle.revive).not.toHaveBeenCalled();
+    expect(sendAutoReply).not.toHaveBeenCalled();
+    expect(mockDb.contacts).toHaveLength(0);
+    expect(mockDb.email_sync_logs).toHaveLength(1);
+    expect(mockDb.contact_notes).toEqual([
+      expect.objectContaining({
+        contact_id: 'contact-stopped',
+        note_text: expect.stringContaining('replied STOP to all messages'),
+      }),
+    ]);
   });
 
   it('[CNV-018] ends a STOP hold before greeting a buyer who enquires again', async () => {

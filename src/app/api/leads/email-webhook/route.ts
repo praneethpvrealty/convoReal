@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveConversation } from '@/lib/conversations/resolve';
+import { findEnquiryContact } from '@/lib/contacts/enquiry-contact';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   parseMimeEmail,
@@ -22,7 +23,7 @@ import { sendLeadArrivalReplies } from './lead-replies';
 import { portalKeyFromSource } from '@/lib/portals/listing-identity';
 import { placeholderLeadName } from '@/lib/contacts/lead-placeholder';
 import {
-  isLeadInitiatedDeadReason,
+  isReopenedByNewEnquiry,
   reviveContact,
 } from '@/lib/contacts/lifecycle';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
@@ -1019,14 +1020,10 @@ export async function POST(request: Request) {
     };
 
     const cleanPhone = normalizedPhoneNum.replace(/\D/g, '');
-    const { data: existingContact } = await supabase
-      .from('contacts')
-      .select(
-        'id, name, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at'
-      )
-      .eq('account_id', accountId)
-      .or(`phone.eq.${normalizedPhoneNum},phone.eq.${cleanPhone}`)
-      .maybeSingle();
+    const existingContact = await findEnquiryContact(supabase, accountId, [
+      normalizedPhoneNum,
+      cleanPhone,
+    ]);
 
     // Get user_id for tag creation (needed for both existing and new contacts)
     const { data: profile } = await supabase
@@ -1123,13 +1120,15 @@ export async function POST(request: Request) {
       // including the answer to a button we just put in front of them.
       // The anchor follows the new enquiry, or is dropped when it matched
       // nothing, so the listing they dropped is not what the next matches
-      // reply pins. A contact an agent took off automated sending
+      // reply pins. A lead who replied STOP to every message stays
+      // stopped until they say START ALERTS: an enquiry on a portal does
+      // not opt them back in. A contact an agent took off automated sending
       // (manual or bulk cleanup) stays dead: the enquiry is still
       // recorded for them, but no greeting goes out, since the bulk
       // route's revive is that decision.
       const leadClosedOwnSearch =
         existingContact.is_dead &&
-        isLeadInitiatedDeadReason(existingContact.dead_reason);
+        isReopenedByNewEnquiry(existingContact.dead_reason);
       if (leadClosedOwnSearch) {
         const revived = await reviveContact({
           db: supabase,
@@ -1337,6 +1336,21 @@ export async function POST(request: Request) {
         console.log(
           `[lead-webhook] Contact ${existingContact.id} was taken off automated sending (${existingContact.dead_reason}); enquiry recorded, no greeting sent`
         );
+        if (existingContact.dead_reason === 'stop_alerts') {
+          const { error: noteError } = await supabase
+            .from('contact_notes')
+            .insert({
+              contact_id: existingContact.id,
+              account_id: accountId,
+              user_id: null,
+              note_text: `Lead enquired again on ${parsed.source}. They replied STOP to all messages, so nothing was sent automatically. Reply from the inbox or call them.`,
+            });
+          if (noteError)
+            console.error(
+              '[lead-webhook] Opt-out note failed:',
+              noteError.message
+            );
+        }
       } else {
         await sendLeadArrivalReplies({
           supabase,
