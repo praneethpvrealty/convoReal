@@ -10,8 +10,8 @@ CREATE TABLE IF NOT EXISTS showcase_gate_events (
   UNIQUE (account_id, session_key, surface, step)
 );
 
-CREATE INDEX IF NOT EXISTS idx_showcase_gate_events_account_time
-  ON showcase_gate_events (account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_showcase_gate_events_account_seen
+  ON showcase_gate_events (account_id, updated_at DESC);
 
 DO $$
 BEGIN
@@ -67,7 +67,7 @@ AS $$
       bool_or(e.step = 'submitted') AS has_submitted
     FROM showcase_gate_events e
     WHERE e.account_id = p_account_id
-      AND e.created_at >= p_since
+      AND e.updated_at >= p_since
       AND is_account_member(p_account_id)
     GROUP BY e.surface, e.session_key
   )

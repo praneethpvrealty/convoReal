@@ -35,6 +35,7 @@ describe('[PLS-015] the showcase popup funnel', () => {
     expect(sql).toContain('UNIQUE (account_id, session_key, surface, step)');
     expect(sql).toContain('ENABLE ROW LEVEL SECURITY');
     expect(sql).toContain('AND is_account_member(p_account_id)');
+    expect(sql).toContain('AND e.updated_at >= p_since');
     expect(sql).toContain(
       'count(*) FILTER (WHERE s.has_started AND NOT s.has_submitted)'
     );

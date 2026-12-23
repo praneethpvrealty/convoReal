@@ -234,6 +234,7 @@ export async function POST(request: NextRequest) {
       shareId = share?.id ?? null;
     }
 
+    const seenAt = new Date().toISOString();
     const gateRows = new Map<string, Record<string, unknown>>();
     for (const event of events) {
       if (event?.type !== 'gate') continue;
@@ -245,6 +246,7 @@ export async function POST(request: NextRequest) {
         session_key: sessionKey,
         surface,
         step,
+        updated_at: seenAt,
       });
     }
     if (gateRows.size > 0) {
@@ -252,7 +254,6 @@ export async function POST(request: NextRequest) {
         .from('showcase_gate_events')
         .upsert([...gateRows.values()], {
           onConflict: 'account_id,session_key,surface,step',
-          ignoreDuplicates: true,
         });
       if (error)
         console.error('[showcase-events] gate insert failed:', error.message);

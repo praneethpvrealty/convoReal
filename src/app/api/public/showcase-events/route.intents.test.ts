@@ -294,7 +294,7 @@ describe('[PRP-059] showcase-events beacon — shortlist and WhatsApp intents', 
 });
 
 describe('[PLS-015] the popup funnel on the public beacon', () => {
-  it('stores one row per step for the session and keeps gate steps out of the activity feed', async () => {
+  it('stores one row per step for the session, refreshed on a return visit, and keeps gate steps out of the activity feed', async () => {
     await POST(
       beacon([
         { type: 'gate', metadata: { surface: 'viewing', step: 'shown' } },
@@ -307,8 +307,12 @@ describe('[PLS-015] the popup funnel on the public beacon', () => {
     const gate = upserts.find((u) => u.table === 'showcase_gate_events');
     expect(gate?.options).toEqual({
       onConflict: 'account_id,session_key,surface,step',
-      ignoreDuplicates: true,
     });
+    expect(
+      (gate?.rows as Array<Record<string, unknown>>).every(
+        (row) => typeof row.updated_at === 'string'
+      )
+    ).toBe(true);
     expect(
       (gate?.rows as Array<Record<string, unknown>>).map(
         (row) => `${row.account_id === ACCOUNT}:${row.surface}:${row.step}`
