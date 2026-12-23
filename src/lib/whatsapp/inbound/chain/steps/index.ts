@@ -4,6 +4,8 @@ import { referredEnquiry } from './referred-enquiry';
 import { enquiryDropoffReason } from './enquiry-dropoff-reason';
 import { enquiryReviewReply } from './enquiry-review-reply';
 import { bridgedAgentReply } from './bridged-agent-reply';
+import { releaseStopHold } from './release-stop-hold';
+import { stopRequest } from './stop-request';
 import { autoHeat } from './auto-heat';
 import { showcaseViewNudgeTap } from './showcase-view-nudge-tap';
 import { inventorySelection } from './inventory-selection';
@@ -47,11 +49,13 @@ import { leadQuestion } from './lead-question';
 import { automations } from './automations';
 
 export const INBOUND_STEPS: InboundStep[] = [
+  { name: 'releaseStopHold', run: releaseStopHold },
   { name: 'controlReply', run: controlReply },
   { name: 'referredEnquiry', run: referredEnquiry },
   { name: 'enquiryDropoffReason', run: enquiryDropoffReason },
   { name: 'enquiryReviewReply', run: enquiryReviewReply },
   { name: 'bridgedAgentReply', run: bridgedAgentReply },
+  { name: 'stopRequest', run: stopRequest },
   { name: 'autoHeat', run: autoHeat },
   { name: 'pausedRequirementCapture', run: pausedRequirementCapture },
   { name: 'showcaseViewNudgeTap', run: showcaseViewNudgeTap },
@@ -96,9 +100,11 @@ export const INBOUND_STEPS: InboundStep[] = [
 ];
 
 export const STEPS_WHILE_BOT_PAUSED: ReadonlySet<string> = new Set([
+  'releaseStopHold',
   'controlReply',
   'referredEnquiry',
   'bridgedAgentReply',
+  'stopRequest',
   'autoHeat',
   'pausedRequirementCapture',
   'leadPing',

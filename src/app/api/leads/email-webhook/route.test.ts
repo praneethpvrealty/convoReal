@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 type MockRecord = Record<string, unknown>;
 
+const contactUpdates: MockRecord[] = [];
 const mockDb = {
   contacts: [] as MockRecord[],
   contact_property_inquiries: [] as MockRecord[],
@@ -27,6 +28,7 @@ const mockDb = {
   whatsapp_config: { account_id: 'acc-789' },
   email_sync_configs: { account_id: 'acc-789', is_active: true },
   existingContact: null as MockRecord | null,
+  contactUpdateError: null as { message: string } | null,
 };
 
 const lifecycle = vi.hoisted(() => ({
@@ -96,7 +98,18 @@ vi.mock('@/lib/supabase/admin', () => {
           };
           return chain;
         }),
-        update: vi.fn().mockImplementation(() => builder),
+        update: vi.fn().mockImplementation((patch: MockRecord) => {
+          if (table !== 'contacts') return builder;
+          contactUpdates.push(patch);
+          return mockDb.contactUpdateError
+            ? {
+                eq: async () => ({
+                  data: null,
+                  error: mockDb.contactUpdateError,
+                }),
+              }
+            : builder;
+        }),
         upsert: vi.fn().mockImplementation((payload) => {
           if (table === 'contact_property_inquiries') {
             const records = Array.isArray(payload) ? payload : [payload];
@@ -1794,6 +1807,39 @@ describe('[INB-049] a closed lead who enquires again on a portal', () => {
     expect(lifecycle.revive).not.toHaveBeenCalled();
     expect(sendAutoReply).not.toHaveBeenCalled();
     expect(mockDb.email_sync_logs).toHaveLength(1);
+  });
+
+  it('[CNV-018] ends a STOP hold before greeting a buyer who enquires again', async () => {
+    mockDb.existingContact = {
+      id: 'contact-held',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: false,
+      stop_asked_at: '2026-12-22T14:01:55Z',
+    };
+    contactUpdates.length = 0;
+
+    expect((await post()).status).toBe(200);
+
+    expect(contactUpdates[0]).toMatchObject({ stop_asked_at: null });
+    expect(sendAutoReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CNV-018] fails the webhook for a retry when the STOP hold could not be ended', async () => {
+    mockDb.existingContact = {
+      id: 'contact-held',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: false,
+      stop_asked_at: '2026-12-22T14:01:55Z',
+    };
+    mockDb.contactUpdateError = { message: 'down' };
+
+    const status = (await post()).status;
+    mockDb.contactUpdateError = null;
+
+    expect(status).toBe(500);
+    expect(sendAutoReply).not.toHaveBeenCalled();
   });
 
   it('leaves a live lead alone', async () => {

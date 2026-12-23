@@ -23,6 +23,7 @@ export interface MergeableContactProfile {
   do_not_contact_at?: string | null;
   do_not_contact_by?: string | null;
   do_not_contact_reason?: string | null;
+  stop_asked_at?: string | null;
 }
 
 function unionStrings(
@@ -131,6 +132,10 @@ export function buildContactMergePatch(
     patch.do_not_contact_at = source.do_not_contact_at ?? updatedAt;
     patch.do_not_contact_by = source.do_not_contact_by ?? null;
     patch.do_not_contact_reason = source.do_not_contact_reason ?? null;
+  }
+
+  if (source.stop_asked_at && !target.stop_asked_at) {
+    patch.stop_asked_at = source.stop_asked_at;
   }
 
   return patch;

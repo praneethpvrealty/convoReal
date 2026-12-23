@@ -9,11 +9,13 @@ import {
 } from './test-source';
 
 const EXPECTED_ORDER = [
+  'releaseStopHold',
   'controlReply',
   'referredEnquiry',
   'enquiryDropoffReason',
   'enquiryReviewReply',
   'bridgedAgentReply',
+  'stopRequest',
   'autoHeat',
   'pausedRequirementCapture',
   'showcaseViewNudgeTap',

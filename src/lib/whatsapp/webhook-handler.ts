@@ -1316,6 +1316,9 @@ export interface ContactRow {
   is_merged?: boolean;
   merged_into_id?: string | null;
   do_not_contact?: boolean | null;
+  is_dead?: boolean | null;
+  buyer_alerts_consent?: 'pending' | 'granted' | 'declined';
+  stop_asked_at?: string | null;
 }
 
 export interface PropertyRow {

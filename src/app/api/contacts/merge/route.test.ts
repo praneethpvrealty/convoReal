@@ -79,6 +79,18 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
+  it('[CNV-018] moves a STOP hold to the surviving contact', async () => {
+    const heldAt = '2026-12-22T14:01:55Z';
+    tables.contacts[1].stop_asked_at = heldAt;
+    await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(tables.contacts.map((c) => c.stop_asked_at)).toEqual([heldAt, null]);
+  });
+
   it('[OLR-006] moves the duplicate’s quotes to the surviving contact', async () => {
     await POST(
       new Request('http://localhost/api/contacts/merge', {

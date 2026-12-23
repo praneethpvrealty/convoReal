@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **The bot asks what STOP means.** A buyer who sends only STOP is asked
+  whether to stop updates on that property or all messages. Automated messages
+  to them are held until they reply. Before, a buyer's STOP changed nothing.
+  **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
+  one new column), before the deploy, because every WhatsApp send reads it.
 - **See how the showcase popup performs.** Pulse → Enquiries now has a popup
   funnel for the last 30 days: how many visitors saw the popup, started
   typing, submitted, typed and left, or left it blank, for the viewing popup
