@@ -350,7 +350,8 @@ export async function sendWhatsAppMessageAndPersist(
           stop_asked_at:
             existing.stop_asked_at ??
             matching.find(
-              (c: { stop_asked_at?: string | null }) => c.stop_asked_at
+              (c: { is_merged?: boolean; stop_asked_at?: string | null }) =>
+                !c.is_merged && c.stop_asked_at
             )?.stop_asked_at,
         };
       } else {
@@ -433,7 +434,6 @@ export async function sendWhatsAppMessageAndPersist(
           is_dead: winner.is_dead || alias.is_dead,
           is_archived: winner.is_archived || alias.is_archived,
           do_not_contact: !!winner.do_not_contact || !!alias.do_not_contact,
-          stop_asked_at: winner.stop_asked_at ?? alias.stop_asked_at,
           ...(aliasPauseLater
             ? {
                 whatsapp_marketing_suppressed_until:

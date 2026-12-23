@@ -266,6 +266,7 @@ export async function POST(request: NextRequest) {
       .update({
         is_merged: true,
         merged_into_id: targetId,
+        stop_asked_at: null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', sourceId);

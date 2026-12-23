@@ -1067,7 +1067,11 @@ export async function POST(request: Request) {
         last_inquired_property_id?: string | null;
         lead_portal?: string;
         lead_portal_listing_id?: string;
-      } = {};
+        stop_asked_at: null;
+      } = {
+        // Enquiring again is the buyer reaching out, which ends a STOP hold.
+        stop_asked_at: null,
+      };
       if (maxBudget) updatePayload.max_budget = maxBudget;
       if (areasOfInterest.length > 0)
         updatePayload.areas_of_interest = areasOfInterest;

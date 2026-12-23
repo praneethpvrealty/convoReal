@@ -94,8 +94,24 @@ export interface StopRequestArgs {
   intent: StopIntent;
 }
 
-/** Throws when the choice could not be saved, so the queue retries it
- *  and the buyer is never told something stopped that did not. */
+export async function clearStopHold(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string
+): Promise<void> {
+  const { data, error } = await db
+    .from('contacts')
+    .update({ stop_asked_at: null })
+    .eq('id', contactId)
+    .eq('account_id', accountId)
+    .select('id');
+  if (error || !data?.length) {
+    console.error('[stop-request] hold not released:', error?.message);
+  }
+}
+
+/** Throws when the choice could not be saved, so the hold stays on and
+ *  the buyer is never told something stopped that did not. */
 export async function handleStopRequest(args: StopRequestArgs): Promise<void> {
   const { db, accountId, contact, intent } = args;
   if (intent.kind === 'all' || contact.is_dead) return stopAll(args);
@@ -179,7 +195,7 @@ async function stopProperty(
     reason: 'Lead replied STOP for this listing',
     note: `🛑 ${displayName(contact)} replied STOP and chose to stop updates on ${label} only`,
   });
-  if (!closed) throw new Error('Stop request: enquiry not closed');
+  if (!closed) return choiceNotSaved(args, `stop updates on ${label}`);
   const open = await loadOpenEnquiries(db, accountId, contact.id);
   await acknowledge(
     args,
@@ -206,7 +222,7 @@ async function stopAll(args: StopRequestArgs): Promise<void> {
       reason: 'stop_alerts',
       note: `🛑 ${displayName(contact)} replied STOP: all automated messages stopped`,
     });
-    if (!stopped) throw new Error('Stop request: contact not stopped');
+    if (!stopped) return choiceNotSaved(args, 'stop all messages');
   }
   await acknowledge(args, STOP_ALL_ACK);
   await notifyAgent(
@@ -214,6 +230,18 @@ async function stopAll(args: StopRequestArgs): Promise<void> {
     'stopped all messages',
     'Automated messages to them are off. You can still reply from the inbox, and START ALERTS from them turns messages back on.'
   );
+}
+
+async function choiceNotSaved(
+  args: StopRequestArgs,
+  choice: string
+): Promise<never> {
+  await notifyAgent(
+    args,
+    `asked to ${choice}`,
+    'This could not be saved. Please set it on their contact and reply from the inbox.'
+  );
+  throw new Error(`Stop request: could not ${choice}`);
 }
 
 const displayName = (contact: { name?: string | null }) =>

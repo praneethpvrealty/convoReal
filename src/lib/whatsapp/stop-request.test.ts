@@ -11,6 +11,7 @@ const send = vi.hoisted(() =>
 );
 const notify = vi.hoisted(() => vi.fn(async () => ({})));
 const owns = vi.hoisted(() => ({ listing: false }));
+const failing = vi.hoisted(() => ({ table: '' }));
 
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: send,
@@ -20,7 +21,29 @@ vi.mock('@/lib/whatsapp/inbound/broadcast-reply', () => ({
   flagBroadcastReplyIfAny: vi.fn(),
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => memorySupabase(tables),
+  supabaseAdmin: () => {
+    const db = memorySupabase(tables);
+    if (!failing.table) return db;
+    const from = db.from.bind(db);
+    const refuse = () => {
+      const refused: unknown = new Proxy(() => refused, {
+        get: (_target, key) =>
+          key === 'then'
+            ? (done: (v: unknown) => unknown) =>
+                Promise.resolve({
+                  data: null,
+                  error: { message: 'down' },
+                }).then(done)
+            : () => refused,
+      });
+      return refused;
+    };
+    db.from = ((table: string) =>
+      table === failing.table
+        ? Object.assign(from(table), { update: refuse, upsert: refuse })
+        : from(table)) as typeof db.from;
+    return db;
+  },
 }));
 vi.mock('@/lib/owners/owner-digest', async (original) => ({
   ...(await original<typeof import('@/lib/owners/owner-digest')>()),
@@ -60,6 +83,7 @@ beforeEach(() => {
   send.mockReset().mockResolvedValue({ success: true });
   notify.mockClear();
   owns.listing = false;
+  failing.table = '';
   tables = {
     contacts: [
       {
@@ -148,6 +172,26 @@ describe('[CNV-018] a buyer who sends only STOP', () => {
     });
     expect(send.mock.calls.map(([a]) => a.text)).toEqual([STOP_ALL_ACK]);
   });
+
+  it.each([
+    ['all messages', 'contacts', 'stop all messages'],
+    ['this property', 'listing_feedback', 'stop updates on'],
+  ])(
+    'keeps the hold and tells the agent when "%s" cannot be saved',
+    async (text, table, choice) => {
+      await receive('STOP');
+      send.mockClear();
+      notify.mockClear();
+      failing.table = table;
+      await expect(receive(text)).rejects.toThrow('could not stop');
+      expect(contact().stop_asked_at).toBeTruthy();
+      expect(contact().is_dead).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({ title: expect.stringContaining(choice) })
+      );
+    }
+  );
 
   it('stops everything at once when no listing is in question', async () => {
     contact().last_inquired_property_id = null;

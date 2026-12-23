@@ -1283,7 +1283,30 @@ describe('sendWhatsAppMessageAndPersist', () => {
       expect((await send(true)).error ?? '').not.toContain('replied STOP');
     });
 
-    it('is held through a merged alias too', async () => {
+    it('is held through a merged alias of the held contact', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: 'alias-1',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'a new listing you might like',
+        customDbClient: makeDb({
+          contactRows: {
+            'alias-1': {
+              id: 'alias-1',
+              is_merged: true,
+              merged_into_id: CONTACT_ID,
+            },
+            ...held,
+          },
+        }),
+      });
+      expect(result.error).toContain('replied STOP');
+    });
+
+    it('is not held by a leftover hold on a merged-away alias', async () => {
       const { sendWhatsAppMessageAndPersist } =
         await import('./meta-api-dispatcher');
       const result = await sendWhatsAppMessageAndPersist({
@@ -1304,7 +1327,7 @@ describe('sendWhatsAppMessageAndPersist', () => {
           },
         }),
       });
-      expect(result.error).toContain('replied STOP');
+      expect(result.error ?? '').not.toContain('replied STOP');
     });
   });
 
