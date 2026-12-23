@@ -162,7 +162,7 @@ describe('ConversationList', () => {
     fetches.resolvers[0].resolve([conversation('c1', 'Adithi')]);
     await waitFor(() => expect(first).toHaveBeenCalledTimes(1));
     expect(first.mock.calls[0][0]).toHaveLength(1);
-    expect(loadingList()).toBeNull();
+    await waitFor(() => expect(loadingList()).toBeNull());
 
     view.unmount();
 
