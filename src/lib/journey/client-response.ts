@@ -39,6 +39,7 @@ import {
   PROPERTY_TYPE_WORDS,
 } from '@/lib/ai/requirement-signal';
 import { SCHEDULED_CALL_EVENT_TYPE } from '@/lib/contacts/call-follow-up';
+import { followUpCallStart } from '@/lib/journey/follow-up-call-start';
 import { captureStatedRequirement } from '@/lib/contacts/requirement-capture';
 import {
   CLIENT_QUESTION_PROMPT,
@@ -379,22 +380,8 @@ async function planFollowup(args: {
     );
 }
 
-const FOLLOW_UP_CALL_TIME = '11:00';
 const FOLLOW_UP_CALL_MS = 30 * 60 * 1000;
-const CLOCK_TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
-
-/** The call's start in IST: the time the client named, else 11 AM. */
-export function followUpCallStart(due: Date, text: string): Date {
-  const named = text.match(CLOCK_TIME);
-  const hour = named
-    ? (Number(named[1]) % 12) + (named[3].toLowerCase() === 'pm' ? 12 : 0)
-    : null;
-  const time =
-    named && Number(named[1]) <= 12 && Number(named[2] ?? 0) < 60
-      ? `${String(hour).padStart(2, '0')}:${named[2] ?? '00'}`
-      : FOLLOW_UP_CALL_TIME;
-  return new Date(`${format(due, 'yyyy-MM-dd')}T${time}:00+05:30`);
-}
+const PASSED_CALL_DELAY_MS = 60 * 60 * 1000;
 
 /**
  * Puts the follow-up on the calendar as a Call, or moves the one this
@@ -409,9 +396,13 @@ async function fileFollowUpCall(args: {
   due: Date;
   text: string;
   create: boolean;
+  now?: Date;
 }): Promise<boolean> {
   const { db, accountId, contact } = args;
-  const start = followUpCallStart(args.due, args.text);
+  const now = args.now ?? new Date();
+  const planned = followUpCallStart(args.due, args.text);
+  const start =
+    planned > now ? planned : new Date(now.getTime() + PASSED_CALL_DELAY_MS);
   const times = {
     start_time: start.toISOString(),
     end_time: new Date(start.getTime() + FOLLOW_UP_CALL_MS).toISOString(),
@@ -424,7 +415,7 @@ async function fileFollowUpCall(args: {
     .eq('event_type', SCHEDULED_CALL_EVENT_TYPE)
     .eq('source', 'system')
     .eq('status', 'scheduled')
-    .gte('start_time', new Date().toISOString())
+    .gte('start_time', now.toISOString())
     .limit(1)
     .maybeSingle();
   if (lookupError) {
@@ -478,6 +469,7 @@ async function recordTypedCheckBack(args: {
   due: Date;
   /** Files the follow-up as a Call on this member's calendar. */
   callFor?: string;
+  now?: Date;
 }): Promise<void> {
   const { db, accountId, ownerUserId, contact, due } = args;
 
@@ -530,6 +522,7 @@ async function recordTypedCheckBack(args: {
     due,
     text: args.text,
     create: Boolean(args.callFor),
+    now: args.now,
   });
   if (!onCalendar) {
     await planFollowup({
@@ -649,6 +642,7 @@ export async function captureTypedCheckBack(
     ),
     text: args.text,
     due,
+    now,
   });
 
   if (previous.trim() === CHECKBACK_ALT_PROMPT)
@@ -742,6 +736,7 @@ export async function offerFollowUpCall(args: {
     text: args.text,
     due: args.due,
     callFor: args.agentUserId,
+    now,
   });
   const quiet = await resolveQuietPeriod(args.accountId, 'client', now);
   if (quiet.isQuiet) return false;

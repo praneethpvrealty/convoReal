@@ -138,14 +138,6 @@ export async function replayHeldInbound(
     HELD_REPLAY_MAX_MESSAGES,
     pausedUntil
   );
-  const followUp =
-    held.length === 0
-      ? heldFollowUp((rows ?? []) as HeldThreadRow[], now)
-      : null;
-  if (held.length === 0 && !followUp) return 0;
-
-  const credentials = await sendCredentials(db, accountId);
-  if (!credentials) return 0;
   const { data: contact } = await db
     .from('contacts')
     .select('*')
@@ -153,6 +145,14 @@ export async function replayHeldInbound(
     .eq('account_id', accountId)
     .maybeSingle();
   if (!contact) return 0;
+  const followUp =
+    held.length === 0
+      ? heldFollowUp((rows ?? []) as HeldThreadRow[], now, contact.name ?? '')
+      : null;
+  if (held.length === 0 && !followUp) return 0;
+
+  const credentials = await sendCredentials(db, accountId);
+  if (!credentials) return 0;
   const contactRecord = contact as ContactRow;
   const senderPhone = normalizePhone(contactRecord.phone);
   const ownerCheck = await checkIsAccountOwner(senderPhone, accountId);

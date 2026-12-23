@@ -3,6 +3,7 @@ import {
   isInboundVisitRequest,
   isAvailabilityConditionedRequest,
 } from '@/lib/calendar/whatsapp-scheduler';
+import { followUpCallStart } from '@/lib/journey/follow-up-call-start';
 import { requestsHumanContact } from '@/lib/ai/lead-question';
 import {
   isBuyerRequirementMessage,
@@ -48,8 +49,29 @@ const WEEKDAYS = ['sun', 'mon', 'tues', 'wednes', 'thurs', 'fri', 'satur'];
 
 const AGENT_TOOK_IT_FORWARD =
   /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|\d{1,2}\s*(?:am|pm)|\d{1,2}[:.]\d{2}|i(?:['’]?ll| will)|we(?:['’]?ll| will)|call(?:ing)? you)\b/i;
-const ONLY_ACKNOWLEDGED =
-  /^\W*(?:ok|okay|k|sure|noted|fine|alright|all right|great|good|thanks|thank you|yes|yeah|got it|understood|no problem|np|will do)\b(?:\W+[\p{L}\p{M}.]+){0,3}\W*$|^\W+$/iu;
+const ACKNOWLEDGED = new Set(
+  'ok okay k sure noted fine alright all right great good thanks thank you yes yeah got it understood no problem np'.split(
+    ' '
+  )
+);
+const COURTESY = new Set(
+  'sir madam mam maam ma am mr mrs ms ji so much very well'.split(' ')
+);
+
+/** Nothing in the reply beyond an acknowledgement, a courtesy and the
+ *  client's own name: any other word may be the agent acting on it. */
+function onlyAcknowledged(text: string, clientName: string): boolean {
+  const words = (value: string) =>
+    value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const names = new Set(words(clientName));
+  const said = words(text);
+  return (
+    said.every(
+      (word) => ACKNOWLEDGED.has(word) || COURTESY.has(word) || names.has(word)
+    ) &&
+    (said.length === 0 || said.some((word) => ACKNOWLEDGED.has(word)))
+  );
+}
 
 function defers(text: string): boolean {
   if (text.includes('?')) return false;
@@ -81,7 +103,8 @@ function followUpDate(text: string, saidAt: Date): Date | null {
 
 export function heldFollowUp(
   rows: HeldThreadRow[],
-  now: Date
+  now: Date,
+  clientName = ''
 ): HeldFollowUp | null {
   const ordered = [...rows].sort(
     (a, b) =>
@@ -112,7 +135,8 @@ export function heldFollowUp(
   if (!disinterest && defers(text)) {
     const due = followUpDate(text, new Date(row.created_at));
     if (due) {
-      return isAfter(due, now) && !isAfter(due, addDays(now, MAX_QUIET_DAYS))
+      return isAfter(followUpCallStart(due, text), now) &&
+        !isAfter(due, addDays(now, MAX_QUIET_DAYS))
         ? { kind: 'call', text, due }
         : null;
     }
@@ -127,7 +151,7 @@ export function heldFollowUp(
     isBuyerRequirementMessage(text);
   return unhandled &&
     answers.every((answer) =>
-      ONLY_ACKNOWLEDGED.test((answer.content_text ?? '').trim())
+      onlyAcknowledged(answer.content_text ?? '', clientName)
     )
     ? { kind: 'replay', row }
     : null;

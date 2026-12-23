@@ -25,7 +25,8 @@ const followUp = (client: string, ...answers: string[]) =>
       row('customer', 0, client),
       ...answers.map((text, i) => row('agent', i + 1, text)),
     ],
-    NOW
+    NOW,
+    'Sridhar Rao'
   );
 const read = (client: string, ...answers: string[]) => {
   const found = followUp(client, ...answers);
@@ -106,6 +107,10 @@ describe('[INB-065] a request the team only acknowledged', () => {
   ])('hands "%s" back to the bot', (text) => {
     expect(read(text, 'Ok sir')).toBe('replay');
     expect(read(text, 'Sure Noted.')).toBe('replay');
+    expect(read(text, 'Ok Mr Sridhar 👍')).toBe('replay');
+    expect(read(text, 'ok will send photos')).toBeNull();
+    expect(read(text, 'Yes visit is confirmed')).toBeNull();
+    expect(read(text, 'Ok sending')).toBeNull();
     expect(read(text, 'I have one option in Hebbal for 1.8 cr')).toBeNull();
   });
 
@@ -117,4 +122,19 @@ describe('[INB-065] a request the team only acknowledged', () => {
   ])('leaves "%s" alone', (text) => {
     expect(read(text, 'Ok')).toBeNull();
   });
+});
+
+it('[INB-065] files nothing once the time for the call has passed', () => {
+  const at = (text: string, now: string) =>
+    heldFollowUp(
+      [row('customer', 0, text), row('agent', 1, 'Noted')],
+      new Date(now)
+    )?.kind ?? null;
+  const next = row('customer', 0, '').created_at.slice(0, 10);
+  const day = new Date(new Date(`${next}T00:00:00Z`).getTime() + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  expect(at('I will contact you tomorrow', `${day}T05:00:00Z`)).toBe('call');
+  expect(at('I will contact you tomorrow', `${day}T06:00:00Z`)).toBeNull();
+  expect(at('Call me tomorrow at 4 pm', `${day}T06:00:00Z`)).toBe('call');
 });

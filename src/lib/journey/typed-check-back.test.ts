@@ -900,6 +900,21 @@ describe('[INB-065] offering a follow-up call when the bot resumes', () => {
     expect(todoWrite()).toBeUndefined();
   });
 
+  it('never files the call at a time already gone', async () => {
+    await offerFollowUpCall({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+      text: 'I will contact you today',
+      due: new Date(2026, 9, 6, 23, 59),
+      now: new Date('2026-10-06T09:00:00.000Z'),
+    });
+    expect(event('insert')?.start_time).toBe('2026-10-06T10:00:00.000Z');
+  });
+
   it('adds the call but sends nothing in quiet hours', async () => {
     quiet.mockResolvedValue({ isQuiet: true, deliverAt: null });
     expect(await offer()).toBe(false);
