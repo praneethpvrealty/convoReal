@@ -19,12 +19,13 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
-- **STOP to all messages survives a new portal enquiry.** A buyer who had
-  stopped all messages was messaged again as soon as they enquired on a
-  portal. The enquiry is now recorded with a note for the agent and nothing is
-  sent until the buyer replies START ALERTS or an agent revives them. A buyer
-  whose contact had been merged is also matched to that contact, where the
-  enquiry used to create a second one and greet it.
+- **New-lead alerts reach your WhatsApp even when you have not messaged the
+  business number that day.** Outside the 24-hour window the showcase lead
+  alert now goes as an approved template, `agent_new_lead_alert`, submitted
+  to Meta the first time it is needed. Until Meta approves it as Utility,
+  the alert arrives in the app and as a push only.
+  **Migration required:** `20261223093000_deferred_notification_template.sql`
+  (additive: one new column), before the deploy.
 - **Notifications open the right chat on web.** Clicking a notification about a
   client, or the inbox link in a WhatsApp alert, opened the inbox without
   selecting that client's chat. It now opens the chat, including from
@@ -39,6 +40,12 @@ than a written entry. Newest first.
   to them are held until they reply. Before, a buyer's STOP changed nothing.
   **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
   one new column), before the deploy, because every WhatsApp send reads it.
+- **STOP to all messages survives a new portal enquiry.** A buyer who had
+  stopped all messages was messaged again as soon as they enquired on a
+  portal. The enquiry is now recorded with a note for the agent and nothing is
+  sent until the buyer replies START ALERTS or an agent revives them. A buyer
+  whose contact had been merged is also matched to that contact, where the
+  enquiry used to create a second one and greet it.
 - **See how the showcase popup performs.** Pulse → Enquiries now has a popup
   funnel for the last 30 days: how many visitors saw the popup, started
   typing, submitted, typed and left, or left it blank, for the viewing popup

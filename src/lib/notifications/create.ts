@@ -33,6 +33,8 @@ import {
   type QuietAudience,
 } from '@/lib/notifications/quiet-hours';
 import { recordBotTarget } from '@/lib/whatsapp/bot-message-target';
+import { isReengagementError } from '@/lib/whatsapp/customer-window';
+import { readSharedTemplateState } from '@/lib/whatsapp/ensure-shared-template';
 
 export type NotificationType =
   | 'appointment_booked'
@@ -75,8 +77,16 @@ export interface CreateNotificationInput {
   eventKey?: string;
   /** Overrides the WhatsApp body when it should differ from title/body. */
   whatsappText?: string | null;
+  /** Approved template sent in place of the WhatsApp text when the
+   *  recipient's 24-hour window is closed. */
+  whatsappTemplate?: WhatsAppTemplateFallback | null;
   /** Reminder audience whose configured quiet period delays WhatsApp and push. */
   quietAudience?: QuietAudience;
+}
+
+export interface WhatsAppTemplateFallback {
+  name: string;
+  params: string[];
 }
 
 export interface NotificationResult {
@@ -155,6 +165,7 @@ export async function createNotification(
             title: input.title,
             body: input.body ?? null,
             whatsapp_text: whatsappText,
+            whatsapp_template: input.whatsappTemplate ?? null,
             entity_type: input.entityType ?? null,
             entity_id: input.entityId ?? null,
             link: input.link ?? null,
@@ -174,7 +185,8 @@ export async function createNotification(
           input.accountId,
           input.userId,
           whatsappText,
-          input.entityType === 'conversation' ? (input.entityId ?? null) : null
+          input.entityType === 'conversation' ? (input.entityId ?? null) : null,
+          input.whatsappTemplate ?? null
         )
       : Promise.resolve(null),
     channels.push
@@ -205,6 +217,7 @@ interface DeferredNotificationDelivery {
   title: string;
   body: string | null;
   whatsapp_text: string | null;
+  whatsapp_template: WhatsAppTemplateFallback | null;
   entity_type: string | null;
   entity_id: string | null;
   link: string | null;
@@ -218,7 +231,7 @@ export async function deliverDeferredNotifications(
   const { data, error } = await admin
     .from('deferred_notification_deliveries')
     .select(
-      'id, account_id, user_id, send_whatsapp, send_push, notification_type, title, body, whatsapp_text, entity_type, entity_id, link'
+      'id, account_id, user_id, send_whatsapp, send_push, notification_type, title, body, whatsapp_text, whatsapp_template, entity_type, entity_id, link'
     )
     .is('processed_at', null)
     .or(`claimed_at.is.null,claimed_at.lt.${staleClaim}`)
@@ -251,7 +264,8 @@ export async function deliverDeferredNotifications(
             row.account_id,
             row.user_id,
             row.whatsapp_text || row.body || row.title,
-            row.entity_type === 'conversation' ? row.entity_id : null
+            row.entity_type === 'conversation' ? row.entity_id : null,
+            row.whatsapp_template
           )
         : Promise.resolve(null),
       row.send_push
@@ -303,7 +317,8 @@ async function pingUserWhatsApp(
   userId: string,
   text: string,
   /** Thread the ping is about, when it is one — makes the ping answerable. */
-  bridgeConversationId: string | null
+  bridgeConversationId: string | null,
+  templateFallback: WhatsAppTemplateFallback | null = null
 ): Promise<DispatcherResult | null> {
   try {
     const { data: profile } = await supabaseAdmin()
@@ -322,6 +337,18 @@ async function pingUserWhatsApp(
       senderType: 'bot',
       text,
     });
+    if (
+      !result.success &&
+      templateFallback &&
+      isReengagementError(result.error)
+    ) {
+      return await sendTemplateFallback(
+        accountId,
+        userId,
+        phone,
+        templateFallback
+      );
+    }
 
     // A ping about a conversation is answerable: register it so a
     // WhatsApp quote-reply reaches the contact instead of the chatbot.
@@ -339,4 +366,36 @@ async function pingUserWhatsApp(
     console.error('[notify] whatsapp ping failed:', err);
     return null;
   }
+}
+
+async function sendTemplateFallback(
+  accountId: string,
+  userId: string,
+  phone: string,
+  fallback: WhatsAppTemplateFallback
+): Promise<DispatcherResult | null> {
+  const state = await readSharedTemplateState(
+    supabaseAdmin(),
+    accountId,
+    fallback.name
+  );
+  const template = state.template;
+  if (!template || String(template.category ?? '').toLowerCase() !== 'utility')
+    return null;
+  return sendWhatsAppMessageAndPersist({
+    accountId,
+    userId,
+    toPhone: phone,
+    kind: 'template',
+    senderType: 'bot',
+    templateName: template.name,
+    templateLanguage: template.language || 'en_US',
+    templateParams: fallback.params,
+    messageParams: { body: fallback.params },
+    templateRow: template,
+    text: template.body_text.replace(/\{\{(\d+)\}\}/g, (match, n) => {
+      const index = Number(n) - 1;
+      return fallback.params[index] ?? match;
+    }),
+  });
 }
