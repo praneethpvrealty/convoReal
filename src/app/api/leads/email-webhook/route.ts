@@ -1021,7 +1021,9 @@ export async function POST(request: Request) {
     const cleanPhone = normalizedPhoneNum.replace(/\D/g, '');
     const { data: existingContact } = await supabase
       .from('contacts')
-      .select('id, name, pref_areas, is_dead, dead_reason, do_not_contact')
+      .select(
+        'id, name, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at'
+      )
       .eq('account_id', accountId)
       .or(`phone.eq.${normalizedPhoneNum},phone.eq.${cleanPhone}`)
       .maybeSingle();
@@ -1098,12 +1100,20 @@ export async function POST(request: Request) {
       updatePayload.company = parsed.source;
       updatePayload.source = parsed.source;
 
-      await supabase
+      const { error: contactUpdateError } = await supabase
         .from('contacts')
         // Opportunistic enrichment from a portal email; the inquiry below
         // is the point of this webhook, not the backfill.
         .update(updatePayload)
         .eq('id', existingContact.id);
+      if (contactUpdateError && existingContact.stop_asked_at) {
+        // Still held, so the greeting would be refused; the reconcile
+        // cron re-ingests the lead.
+        return NextResponse.json(
+          { error: contactUpdateError.message },
+          { status: 500 }
+        );
+      }
 
       // A lead who closed their search from WhatsApp and then enquires
       // again on a portal has reopened it themselves. Revived before
