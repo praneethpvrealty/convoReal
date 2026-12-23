@@ -116,10 +116,10 @@ export const REAL_ESTATE_CONFIG: MarketingConfig = {
     subtitle:
       'Simulate how a messy text message forwarded from WhatsApp is automatically organized and mapped into a structured client lead card.',
     mockMessage:
-      'Hi Aryavarta Ventures team, I got your contact from JP Nagar brochure. My name is Sridhar Rao. Looking for a 3 BHK duplex flat or villa plot near JP Nagar 7th Phase. Budget is strictly within 2.2 Crores. I also want at least a 4% ROI if I go for a commercial building. Email is sridhar.rao@outlook.com, phone 9845012345. Let me know if you have direct owner listings.',
+      'Hi Aryavarta Ventures team, I got your contact from JP Nagar brochure. My name is Sridhar Rao. Looking for a 3 BHK duplex flat or villa plot near JP Nagar 7th Phase. Budget is strictly within 2.2 Crores. I also want at least a 4% ROI if I go for a commercial building. My phone number is 9845012345. Let me know if you have direct owner listings.',
     parsedCard: {
       name: 'Sridhar Rao',
-      contact: '9845012345 · sridhar.rao@outlook.com',
+      contact: '9845012345',
       badge: 'Buyer Lead',
       fields: [
         { label: 'Areas of Interest', value: 'JP Nagar 7th Phase' },
@@ -286,10 +286,10 @@ export const ECOMMERCE_CONFIG: MarketingConfig = {
     subtitle:
       'Simulate how a messy customer inquiry sent to your business profile is automatically organized into a structured retail lead card.',
     mockMessage:
-      'Hey there! I got your contact from JP Nagar boutique card. My name is Sridhar Rao. Looking for a premium leather watch strap in dark brown, size 22mm. Budget is under 2,000 INR. Email is sridhar.rao@outlook.com, phone 9845012345. Let me know if you have direct stock.',
+      'Hey there! I got your contact from JP Nagar boutique card. My name is Sridhar Rao. Looking for a premium leather watch strap in dark brown, size 22mm. Budget is under 2,000 INR. My phone number is 9845012345. Let me know if you have direct stock.',
     parsedCard: {
       name: 'Sridhar Rao',
-      contact: '9845012345 · sridhar.rao@outlook.com',
+      contact: '9845012345',
       badge: 'Shopping Lead',
       fields: [
         { label: 'Product Interest', value: 'Leather Watch Strap' },

@@ -25,6 +25,11 @@ than a written entry. Newest first.
   note that the new number becomes the live one and the current number is kept
   under Saved numbers. A workspace with no connected number keeps "Connect
   with Meta". Shown only where one-click connection is switched on.
+- **The home page no longer logs a page error on every load.** Cloudflare was
+  rewriting the email address in its sample enquiry before the page finished
+  loading, so the sample no longer includes one. The support addresses on the
+  privacy and refund pages are now left alone too, and still open your mail
+  app.
 - **Send the owner a report on their listing.** A property page now has
   "Send report to owner" under the owner on mobile, and on the Enquired
   Contacts tab on web. It shows how many people enquired, how many

@@ -6779,6 +6779,17 @@
             }
           ],
           "guards": ["src/app/marketing-home/page.tsx"]
+        },
+        {
+          "id": "PUB-008",
+          "rule": "No ConvoReal public page serves an email address that Cloudflare's Email Address Obfuscation would rewrite, because the rewritten HTML no longer matches what React hydrates (error #418). The marketing home's demo chat and lead card carry no email address in any vertical, and a real contact address on a public page is rendered through PublicEmailLink, which wraps the link in Cloudflare's email_off markers as one HTML block and keeps it a working mailto link.",
+          "tests": [
+            {
+              "file": "src/components/landing/public-email-link.test.tsx",
+              "case": "[PUB-008]"
+            }
+          ],
+          "guards": ["src/components/landing/public-email-link.tsx"]
         }
       ]
     },
