@@ -25,6 +25,11 @@ vi.mock('@/lib/journey/capture-server', () => ({
   ]),
 }));
 
+const quiet = vi.fn();
+vi.mock('@/lib/notifications/quiet-hours', () => ({
+  resolveQuietPeriod: () => quiet(),
+}));
+
 const handleSoldReport = vi.fn();
 const handleEnquiryClose = vi.fn();
 vi.mock('@/lib/whatsapp/enquiry-close', () => ({
@@ -39,6 +44,7 @@ const {
   captureTypedCheckBack,
   handleCheckBackConfirmReply,
   handleInboxCheckinReply,
+  offerFollowUpCall,
   parseCheckBackConfirmReplyId,
   statesNewRequirement,
 } = await import('./client-response');
@@ -125,6 +131,8 @@ beforeEach(() => {
   };
   sendWhatsAppMessageAndPersist.mockReset();
   sendWhatsAppMessageAndPersist.mockResolvedValue({ success: true });
+  quiet.mockReset();
+  quiet.mockResolvedValue({ isQuiet: false, deliverAt: null });
   createNotification.mockReset();
   handleSoldReport.mockReset();
   handleEnquiryClose.mockReset();
@@ -820,5 +828,97 @@ describe('[JRN-025] the timeline question after a still-considering reply', () =
     );
     expect(body).not.toContain('PROP-1306');
     expect(body).not.toContain('"');
+  });
+});
+
+describe('[INB-065] offering a follow-up call when the bot resumes', () => {
+  const offer = (text = 'Next week I will contact you') =>
+    offerFollowUpCall({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+      text,
+      due: new Date(2026, 9, 6, 23, 59),
+      now: NOW,
+    });
+  const event = (op: string) =>
+    writes.find((w) => w.table === 'appointments' && w.op === op)?.row;
+
+  it('puts the call on the agent’s calendar, then asks', async () => {
+    expect(await offer()).toBe(true);
+    expect(event('insert')).toMatchObject({
+      user_id: 'agent',
+      assigned_to: 'agent',
+      contact_id: 'c-1',
+      title: 'Call Sridhar',
+      event_type: 'call',
+      status: 'scheduled',
+      start_time: '2026-10-06T05:30:00.000Z',
+      end_time: '2026-10-06T06:00:00.000Z',
+    });
+    expect(todoWrite()).toBeUndefined();
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent', link: '/calendar' })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        senderType: 'bot',
+        interactiveBody:
+          '📞 Sridhar, shall I schedule a follow-up call in a week, on *Tuesday, 6 October*?',
+        interactiveButtons: [
+          { id: 'jcd_ok:2026-10-06', title: 'Yes, 6 Oct' },
+          { id: 'jcd_alt', title: 'Another date' },
+        ],
+      })
+    );
+  });
+
+  it('uses the time the client named', async () => {
+    await offer('Call me next week at 5.30 pm');
+    expect(event('insert')?.start_time).toBe('2026-10-06T12:00:00.000Z');
+  });
+
+  it('moves the same call when the client picks another date', async () => {
+    tables.appointments = [{ id: 'call-1' }];
+    await captureTypedCheckBack({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      text: '15 October',
+      previousBotText: CHECKBACK_ALT_PROMPT,
+      now: NOW,
+    });
+    expect(event('insert')).toBeUndefined();
+    expect(event('update')).toMatchObject({
+      start_time: '2026-10-15T05:30:00.000Z',
+      agent_reminder_sent: false,
+    });
+    expect(todoWrite()).toBeUndefined();
+  });
+
+  it('never files the call at a time already gone', async () => {
+    await offerFollowUpCall({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+      text: 'I will contact you today',
+      due: new Date(2026, 9, 6, 23, 59),
+      now: new Date('2026-10-06T09:00:00.000Z'),
+    });
+    expect(event('insert')?.start_time).toBe('2026-10-06T10:00:00.000Z');
+  });
+
+  it('adds the call but sends nothing in quiet hours', async () => {
+    quiet.mockResolvedValue({ isQuiet: true, deliverAt: null });
+    expect(await offer()).toBe(false);
+    expect(event('insert')).toBeDefined();
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 });
