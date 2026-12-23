@@ -533,7 +533,7 @@ describe('[INB-066] photos of papers and posters are read on WhatsApp', () => {
     expect(sort).toBeLessThan(guard);
     expect(guard).toBeLessThan(file);
     expect(file).toBeLessThan(gallery);
-    expect(store).toContain('return { image: null, document: stored.url,');
+    expect(gallery).toBeLessThan(store.indexOf('await readDraftPhotoDetails('));
   });
 
   it('keeps the photo when the read fails or credits are out, and refunds an empty read', () => {
@@ -551,8 +551,8 @@ describe('[INB-066] photos of papers and posters are read on WhatsApp', () => {
       source.match(/addPhotoToDraft\(currentDraft, photo\)/g)
     ).toHaveLength(2);
     const fresh = source.slice(
-      source.indexOf('if (freshPhoto && photoKind && isPrivatePhotoKind('),
-      source.indexOf('} else if (freshPhoto && photoKind) {')
+      source.indexOf('if (freshPhoto && isPrivatePhotoKind(photoKind)) {'),
+      source.indexOf('} else if (freshPhoto) {')
     );
     expect(fresh).toContain('readLegalDocumentPhoto(');
     expect(fresh).toContain('parsedDraft.images = [];');

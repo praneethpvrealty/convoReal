@@ -258,7 +258,7 @@ export function photoReadTarget(
   caption: string | null
 ): 'legal' | 'listing' | null {
   if (kind === 'legal_document') return 'legal';
-  if (kind === 'identity_document') return null;
+  if (kind === null || kind === 'identity_document') return null;
   if (kind === 'listing_details') return 'listing';
   return looksLikePropertyListing(caption ?? undefined) ? 'listing' : null;
 }

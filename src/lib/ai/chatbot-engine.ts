@@ -438,33 +438,28 @@ async function storeDraftPhoto(
   caption: string | null
 ): Promise<StoredDraftPhoto> {
   const kind = await classifyDraftPhoto(buffer, mimeType);
-  const details = readDraftPhotoDetails(
+  let image: string | null = null;
+  let document: string | null = null;
+  if (isPrivatePhotoKind(kind)) {
+    const stored = await storeBrochureDocument(
+      accountId,
+      buffer,
+      mimeType,
+      legalPhotoFilename(mediaId, mimeType)
+    );
+    if (!stored.url) throw new DocumentTooLargeError(buffer.length);
+    document = stored.url;
+  } else {
+    image = await uploadPropertyImage(accountId, buffer, mimeType);
+  }
+  const details = await readDraftPhotoDetails(
     accountId,
     kind,
     buffer,
     mimeType,
     caption
   );
-  if (isPrivatePhotoKind(kind)) {
-    const [read, stored] = await Promise.all([
-      details,
-      storeBrochureDocument(
-        accountId,
-        buffer,
-        mimeType,
-        legalPhotoFilename(mediaId, mimeType)
-      ),
-    ]);
-    if (!stored.url) {
-      throw new DocumentTooLargeError(buffer.length);
-    }
-    return { image: null, document: stored.url, details: read, caption };
-  }
-  const [read, image] = await Promise.all([
-    details,
-    uploadPropertyImage(accountId, buffer, mimeType),
-  ]);
-  return { image, document: null, details: read, caption };
+  return { image, document, details, caption };
 }
 
 function draftPhotoOf(
@@ -4466,7 +4461,7 @@ export async function processOwnerChatbotMessage(
         let videoMaxBytes = PROPERTY_VIDEO_STARTER_MAX_BYTES;
 
         if (isMediaMsg && mediaBuffer && mediaMimeType) {
-          if (freshPhoto && photoKind && isPrivatePhotoKind(photoKind)) {
+          if (freshPhoto && isPrivatePhotoKind(photoKind)) {
             const { mediaId, caption } = freshPhoto;
             const [spoken, details, stored] = await Promise.all([
               looksLikePropertyListing(caption ?? undefined)
@@ -4511,7 +4506,7 @@ export async function processOwnerChatbotMessage(
             parsedDraft.images = [];
             parsedDraft.documents = stored.url ? [stored.url] : [];
             droppedBrochureBytes = stored.droppedBytes;
-          } else if (freshPhoto && photoKind) {
+          } else if (freshPhoto) {
             // Parallel parse and upload to save latency
             const [parsed, publicUrl] = await Promise.all([
               parseListingFromImageOrText(
@@ -4650,9 +4645,7 @@ export async function processOwnerChatbotMessage(
             );
           } else {
             // Other document types fallback
-            const filename = freshPhoto
-              ? legalPhotoFilename(freshPhoto.mediaId, mediaMimeType)
-              : message.document?.filename || `doc-${Date.now()}`;
+            const filename = message.document?.filename || `doc-${Date.now()}`;
             const [parsed, stored] = await Promise.all([
               parseListingFromImageOrText(
                 contentText || '',

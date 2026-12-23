@@ -132,6 +132,9 @@ describe('[INB-066] sorting a photo', () => {
     expect(photoReadTarget('property_photo', null)).toBeNull();
     expect(photoReadTarget('identity_document', null)).toBeNull();
     expect(photoReadTarget('other', null)).toBeNull();
+    expect(
+      photoReadTarget(null, '3 BHK flat for sale, 1500 sqft, 95 lakhs')
+    ).toBeNull();
   });
 
   it('accepts a picture sent as a file, not a PDF', () => {
