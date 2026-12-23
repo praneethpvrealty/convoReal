@@ -23,12 +23,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export type DeadReason =
   'closed_enquiry' | 'stop_alerts' | 'manual' | 'bulk_cleanup';
 
-/** The reasons a lead gives in their own words. A manual or bulk
- *  cleanup is an agent's decision, which only an agent undoes. */
-export function isLeadInitiatedDeadReason(
+/** Closing a search is undone by enquiring again. STOP to every message
+ *  is not: only the lead's START ALERTS or an agent undoes it. A manual
+ *  or bulk cleanup is an agent's decision, which only an agent undoes. */
+export function isReopenedByNewEnquiry(
   reason: string | null | undefined
 ): boolean {
-  return reason === 'closed_enquiry' || reason === 'stop_alerts';
+  return reason === 'closed_enquiry';
 }
 
 /** Thrown by the dispatcher when an automated send targets a dead contact. */
@@ -57,12 +58,15 @@ export interface MarkContactDeadArgs {
  * `requirement_active` is what `src/lib/matching.ts` already reads to
  * park a brief, so closing an enquiry reuses it rather than teaching
  * the matcher a second way to say the same thing.
+ *
+ * Closing an enquiry never overwrites a recorded STOP, which a new
+ * portal enquiry must not undo.
  */
 export async function markContactDead(
   args: MarkContactDeadArgs
 ): Promise<boolean> {
   const now = new Date().toISOString();
-  const { error } = await args.db
+  const update = args.db
     .from('contacts')
     .update({
       is_dead: true,
@@ -74,6 +78,9 @@ export async function markContactDead(
     })
     .eq('id', args.contactId)
     .eq('account_id', args.accountId);
+  const { error } = await (args.reason === 'closed_enquiry'
+    ? update.or('dead_reason.is.null,dead_reason.neq.stop_alerts')
+    : update);
 
   if (error) {
     console.error('[contact-lifecycle] mark dead failed:', error.message);
@@ -91,12 +98,12 @@ export async function markContactDead(
 }
 
 /**
- * Undo it. Alerts stay declined — the lead opted out of those in their
- * own words, and reviving a record is the agent's decision to make, not
- * consent to message them again. A lead who enquires again on a portal
- * is revived the same way (the lead webhook passes the enquiry as the
- * anchor, or null when it matched nothing, so the listing they dropped
- * is never what "Show Properties" pins next).
+ * Undo a closed search when the lead enquires again on a portal. Alerts
+ * stay declined: a new enquiry is not consent to those. The lead webhook
+ * passes the enquiry as the anchor, or null when it matched nothing, so
+ * the listing they dropped is never what "Show Properties" pins next.
+ * Returns false, changing nothing, when the contact is no longer dead by
+ * a closed search, such as a STOP that landed in the meantime.
  */
 export async function reviveContact(args: {
   db: SupabaseClient;
@@ -109,7 +116,7 @@ export async function reviveContact(args: {
    *  closed search. Omitted keeps whatever is stored. */
   lastInquiredPropertyId?: string | null;
 }): Promise<boolean> {
-  const { error } = await args.db
+  const { data, error } = await args.db
     .from('contacts')
     .update({
       is_dead: false,
@@ -122,10 +129,12 @@ export async function reviveContact(args: {
       updated_at: new Date().toISOString(),
     })
     .eq('id', args.contactId)
-    .eq('account_id', args.accountId);
+    .eq('account_id', args.accountId)
+    .eq('dead_reason', 'closed_enquiry')
+    .select('id');
 
-  if (error) {
-    console.error('[contact-lifecycle] revive failed:', error.message);
+  if (error || !data?.length) {
+    console.error('[contact-lifecycle] revive failed:', error?.message);
     return false;
   }
   if (args.note) {

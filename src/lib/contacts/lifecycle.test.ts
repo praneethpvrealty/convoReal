@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { memorySupabase } from '@/test/memory-supabase';
 import {
   isContactReachable,
-  isLeadInitiatedDeadReason,
+  isReopenedByNewEnquiry,
   markContactDead,
   reviveContact,
 } from './lifecycle';
@@ -42,9 +43,14 @@ function fakeDb() {
           filters.push([col, val]);
           return builder;
         },
+        or: () => builder,
+        select: () => builder,
         then: (resolve: (v: unknown) => unknown) => {
           writes.push({ table, patch, filters });
-          return Promise.resolve({ data: null, error: null }).then(resolve);
+          return Promise.resolve({
+            data: [{ id: 'contact-1' }],
+            error: null,
+          }).then(resolve);
         },
       };
       return builder;
@@ -157,12 +163,43 @@ describe('reviveContact', () => {
 });
 
 describe('[INB-049] which closes a lead may undo by enquiring again', () => {
-  it("is only the lead's own: a close from WhatsApp or STOP ALERTS, never an agent's cleanup", () => {
-    expect(isLeadInitiatedDeadReason('closed_enquiry')).toBe(true);
-    expect(isLeadInitiatedDeadReason('stop_alerts')).toBe(true);
-    expect(isLeadInitiatedDeadReason('manual')).toBe(false);
-    expect(isLeadInitiatedDeadReason('bulk_cleanup')).toBe(false);
-    expect(isLeadInitiatedDeadReason(null)).toBe(false);
+  it("is only a closed search, never a STOP to all messages or an agent's cleanup", () => {
+    expect(isReopenedByNewEnquiry('closed_enquiry')).toBe(true);
+    expect(isReopenedByNewEnquiry('stop_alerts')).toBe(false);
+    expect(isReopenedByNewEnquiry('manual')).toBe(false);
+    expect(isReopenedByNewEnquiry('bulk_cleanup')).toBe(false);
+    expect(isReopenedByNewEnquiry(null)).toBe(false);
+  });
+});
+
+describe('[CNV-018] a STOP to all messages', () => {
+  const stopped = () => ({
+    contacts: [
+      {
+        id: 'contact-1',
+        account_id: 'acc-1',
+        is_dead: true,
+        dead_reason: 'stop_alerts',
+      },
+    ],
+    contact_notes: [],
+  });
+
+  it('is not downgraded by closing an enquiry afterwards', async () => {
+    const tables = stopped();
+    const db = memorySupabase(tables) as unknown as SupabaseClient;
+    expect(
+      await markContactDead({ ...ARGS, db, reason: 'closed_enquiry' })
+    ).toBe(true);
+    expect(tables.contacts[0].dead_reason).toBe('stop_alerts');
+  });
+
+  it('is not undone by a revival that read the contact before it landed', async () => {
+    const tables = stopped();
+    const db = memorySupabase(tables) as unknown as SupabaseClient;
+    expect(await reviveContact({ ...ARGS, db, note: 'revived' })).toBe(false);
+    expect(tables.contacts[0].is_dead).toBe(true);
+    expect(tables.contact_notes).toEqual([]);
   });
 });
 

@@ -88,6 +88,7 @@ export interface StopRequestArgs {
     last_inquired_property_id?: string | null;
     buyer_alerts_consent?: string | null;
     is_dead?: boolean | null;
+    dead_reason?: string | null;
   };
   conversationId: string;
   contextMessageId: string | null;
@@ -214,7 +215,7 @@ async function stopProperty(
 
 async function stopAll(args: StopRequestArgs): Promise<void> {
   const { db, accountId, contact } = args;
-  if (!contact.is_dead) {
+  if (!contact.is_dead || contact.dead_reason !== 'stop_alerts') {
     const stopped = await markContactDead({
       db,
       accountId,

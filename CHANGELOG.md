@@ -40,6 +40,12 @@ than a written entry. Newest first.
   to them are held until they reply. Before, a buyer's STOP changed nothing.
   **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
   one new column), before the deploy, because every WhatsApp send reads it.
+- **STOP to all messages survives a new portal enquiry.** A buyer who had
+  stopped all messages was messaged again as soon as they enquired on a
+  portal. The enquiry is now recorded with a note for the agent and nothing is
+  sent until the buyer replies START ALERTS or an agent revives them. A buyer
+  whose contact had been merged is also matched to that contact, where the
+  enquiry used to create a second one and greet it.
 - **See how the showcase popup performs.** Pulse → Enquiries now has a popup
   funnel for the last 30 days: how many visitors saw the popup, started
   typing, submitted, typed and left, or left it blank, for the viewing popup

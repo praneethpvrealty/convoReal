@@ -1317,6 +1317,7 @@ export interface ContactRow {
   merged_into_id?: string | null;
   do_not_contact?: boolean | null;
   is_dead?: boolean | null;
+  dead_reason?: string | null;
   buyer_alerts_consent?: 'pending' | 'granted' | 'declined';
   stop_asked_at?: string | null;
 }

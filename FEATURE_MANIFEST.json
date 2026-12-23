@@ -951,7 +951,7 @@
         },
         {
           "id": "INB-049",
-          "rule": "A lead marked dead by their own words (dead_reason closed_enquiry or stop_alerts) who enquires again on a portal has reopened that search themselves: the lead webhook revives the contact (is_dead cleared, requirement matching back on, alert consent left as they last said) before any greeting is sent, and answers the portal with a retryable 500 instead of greeting when the revival does not land; it records a note naming the portal, and points the enquiry anchor at the listing the enquiry matched or clears it when it matched nothing \u2014 so the welcome template and the reply to its Show Properties button agree that the lead may be messaged, and the listing they dropped is never what that reply pins. A contact an agent took off automated sending (dead_reason manual or bulk_cleanup) stays dead: the enquiry is recorded for them and no greeting goes out, since reviving them is the agent\u0027s decision. A note the Engine writes on the lead\u0027s own action carries no author, and contact_notes accepts it (user_id nullable); before this every such note, from the close itself onward, failed its NOT NULL check and never landed. When a dispatcher policy refusal (dead or chain-only contact, bot switched off) escapes an inbound step, the chain stands down on that message with a warning rather than failing the webhook into the queue's retries and dead-letter queue.",
+          "rule": "A lead who closed their search in their own words (dead_reason closed_enquiry) and enquires again on a portal has reopened that search themselves: the lead webhook revives the contact (is_dead cleared, requirement matching back on, alert consent left as they last said) before any greeting is sent, and answers the portal with a retryable 500 instead of greeting when the revival does not land; it records a note naming the portal, and points the enquiry anchor at the listing the enquiry matched or clears it when it matched nothing \u2014 so the welcome template and the reply to its Show Properties button agree that the lead may be messaged, and the listing they dropped is never what that reply pins. A lead who replied STOP to all messages (dead_reason stop_alerts) stays off automated sending however often they enquire: the enquiry is recorded with a note for the agent, nothing is sent, and only their START ALERTS or an agent turns messages back on. The enquiry is filed on the surviving contact when a merge left several rows on the number, and a failed contact lookup fails the webhook for a retry rather than creating and greeting a second contact. A contact an agent took off automated sending (dead_reason manual or bulk_cleanup) stays dead: the enquiry is recorded for them and no greeting goes out, since reviving them is the agent\u0027s decision. A note the Engine writes on the lead\u0027s own action carries no author, and contact_notes accepts it (user_id nullable); before this every such note, from the close itself onward, failed its NOT NULL check and never landed. When a dispatcher policy refusal (dead or chain-only contact, bot switched off) escapes an inbound step, the chain stands down on that message with a warning rather than failing the webhook into the queue's retries and dead-letter queue.",
           "tests": [
             {
               "file": "src/app/api/leads/email-webhook/route.test.ts",
@@ -959,6 +959,10 @@
             },
             {
               "file": "src/lib/contacts/lifecycle.test.ts",
+              "case": "[INB-049]"
+            },
+            {
+              "file": "src/lib/contacts/enquiry-contact.test.ts",
               "case": "[INB-049]"
             },
             {
@@ -9120,7 +9124,7 @@
         },
         {
           "id": "CNV-018",
-          "rule": "A buyer who sends only STOP is asked what they mean: updates on the listing the thread is about, or every message. From that moment contacts.stop_asked_at holds every automated send in the dispatcher (a contact merge moves the hold to the surviving contact) until the buyer writes or taps anything; an agent can still write from the inbox, and a new portal enquiry the buyer makes ends the hold and is greeted. 'This property' closes that enquiry only, leaving other enquiries and alert consent alone, and asks nothing further. 'All messages', a second STOP, STOP ALL, STOP MESSAGES, UNSUBSCRIBE, a STOP with no listing in the thread, or a STOP from a lead already off automated sending takes the contact off automated sending and says START ALERTS turns it back on. A choice that cannot be saved keeps the hold, is never confirmed, and tells the agent to set it by hand. It works while the bot is paused in the thread, tells the assigned agent in the app and by push, never reads STOP inside a sentence, and leaves the account owner alone and a listing owner's STOP to CNV-007. Server-side, so web and mobile need no separate change.",
+          "rule": "A buyer who sends only STOP is asked what they mean: updates on the listing the thread is about, or every message. From that moment contacts.stop_asked_at holds every automated send in the dispatcher (a contact merge moves the hold to the surviving contact) until the buyer writes or taps anything; an agent can still write from the inbox, and a new portal enquiry the buyer makes ends the hold and is greeted. 'This property' closes that enquiry only, leaving other enquiries and alert consent alone, and asks nothing further. 'All messages', a second STOP, STOP ALL, STOP MESSAGES, UNSUBSCRIBE, a STOP with no listing in the thread, or a STOP from a lead already off automated sending takes the contact off automated sending, recorded as stop_alerts over any earlier reason and never overwritten by a later enquiry close, and says START ALERTS turns it back on; a new portal enquiry does not. A choice that cannot be saved keeps the hold, is never confirmed, and tells the agent to set it by hand. It works while the bot is paused in the thread, tells the assigned agent in the app and by push, never reads STOP inside a sentence, and leaves the account owner alone and a listing owner's STOP to CNV-007. Server-side, so web and mobile need no separate change.",
           "tests": [
             {
               "file": "src/lib/whatsapp/stop-request.test.ts",
@@ -9128,6 +9132,14 @@
             },
             {
               "file": "src/lib/whatsapp/meta-api-dispatcher.test.ts",
+              "case": "[CNV-018]"
+            },
+            {
+              "file": "src/lib/contacts/lifecycle.test.ts",
+              "case": "[CNV-018]"
+            },
+            {
+              "file": "src/app/api/leads/email-webhook/route.test.ts",
               "case": "[CNV-018]"
             }
           ],
