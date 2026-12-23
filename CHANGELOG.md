@@ -58,6 +58,9 @@ than a written entry. Newest first.
 - **Merging contacts keeps a STOP to all messages.** Merging a contact who had
   stopped all messages into an active one used to turn automated messages back
   on. The contact you keep now stays stopped, with a note saying why.
+- **Merging contacts keeps an alerts opt-out too.** If the contact merged away
+  had declined alerts, the one you keep has them off as well. A buyer who sent
+  START ALERTS on the contact you keep after that opt-out stays opted in.
 - **See how the showcase popup performs.** Pulse → Enquiries now has a popup
   funnel for the last 30 days: how many visitors saw the popup, started
   typing, submitted, typed and left, or left it blank, for the viewing popup

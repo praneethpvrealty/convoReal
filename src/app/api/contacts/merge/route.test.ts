@@ -117,6 +117,79 @@ describe('POST /api/contacts/merge', () => {
     ]);
   });
 
+  describe('[CNV-018] a duplicate who refused alerts', () => {
+    const say = (contactId: string, text: string, at: string) => {
+      tables.messages.push({
+        conversation_id: `conv-${contactId}`,
+        sender_type: 'customer',
+        content_text: text,
+        created_at: at,
+      });
+    };
+    const merge = () =>
+      POST(
+        new Request('http://localhost/api/contacts/merge', {
+          method: 'POST',
+          body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+        }) as never
+      );
+
+    beforeEach(() => {
+      tables.messages = [];
+      tables.conversations = ['keep', 'dupe'].map((id) => ({
+        id: `conv-${id}`,
+        account_id: 'account-1',
+        contact_id: id,
+      }));
+      tables.contacts[0].buyer_alerts_consent = 'granted';
+      tables.contacts[1].buyer_alerts_consent = 'declined';
+    });
+
+    it('turns alerts off on the surviving contact and says why', async () => {
+      expect((await merge()).status).toBe(200);
+      expect(tables.contacts[0].buyer_alerts_consent).toBe('declined');
+      expect(tables.contact_notes[0].note_text).toContain(
+        'opted out of alerts'
+      );
+    });
+
+    it.each(['closed_enquiry', 'stop_alerts'])(
+      'respects a START ALERTS sent after a %s',
+      async (reason) => {
+        Object.assign(tables.contacts[1], {
+          is_dead: true,
+          dead_reason: reason,
+          dead_at: '2026-08-10T12:30:00Z',
+        });
+        say('keep', 'START ALERTS', '2026-09-12T12:27:00Z');
+        await merge();
+        expect(tables.contacts[0].buyer_alerts_consent).toBe('granted');
+        expect(tables.contacts[0].is_dead).not.toBe(true);
+      }
+    );
+
+    it('respects a START ALERTS sent after a STOP ALERTS', async () => {
+      say('dupe', '🔘 Button: "STOP ALERTS"', '2026-08-10T12:30:00Z');
+      say('keep', 'start alerts', '2026-09-12T12:27:00Z');
+      await merge();
+      expect(tables.contacts[0].buyer_alerts_consent).toBe('granted');
+    });
+
+    it.each([
+      ['the refusal came later', 'STOP ALERTS', '2026-10-01T00:00:00Z'],
+      [
+        'the refusal cannot be dated',
+        'no alert please',
+        '2026-08-01T00:00:00Z',
+      ],
+    ])('keeps the refusal when %s', async (_case, text, at) => {
+      say('dupe', text, at);
+      say('keep', 'START ALERTS', '2026-09-12T12:27:00Z');
+      await merge();
+      expect(tables.contacts[0].buyer_alerts_consent).toBe('declined');
+    });
+  });
+
   it('[CNV-018] stops the merge when the surviving contact cannot be updated', async () => {
     const from = db.from.bind(db);
     db.from = ((table: string) => {
