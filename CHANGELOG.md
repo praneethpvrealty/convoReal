@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Offline trial of other models for the nightly bot review.** Developer
+  tooling only: `npm run judge:trial` compares Gemini Flash-Lite, GPT-6.2 Sol
+  and GPT-6.3 Astra on human-labelled threads and records quality and cost
+  under a hard budget. Live replies and the nightly review are unchanged. See
+  `docs/bot-review-judge-trial.md`.
 - **Adding a number no longer looks like the main step once one is live.** In
   Settings → WhatsApp, a workspace whose number is already connected sees a
   secondary "Add another number" action in place of "Connect with Meta", with a

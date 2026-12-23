@@ -9041,6 +9041,16 @@
           ]
         },
         {
+          "id": "CNV-017",
+          "rule": "The bot review judge trial is an offline script that compares other models with the nightly judge on human-labelled threads. No app, cron or worker code imports it, it writes only to local files, and it changes neither the nightly review nor any reply. A run calls no model without --live. Every candidate gets the nightly review's own prompt; a call starts only when its worst case fits under the hard budget cap; a candidate that fails or runs out of budget falls back to Flash-Lite's verdict, then to the transcript rules, and a fallback never counts towards that candidate's quality. Production threads come from one named account with names, links, numbers and emails masked, and go to OpenAI only with a recent clearance confirming prices, data sharing off, client terms, processing outside India and a read-through for personal details. Synthetic or thin data never yields a model recommendation. Lessons for the bot are drawn only from threads a person marked bad, as a draft for a person to act on. Developer tooling — no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/ai/judge-trial/judge-trial.test.ts",
+              "case": "[CNV-017]"
+            }
+          ]
+        },
+        {
           "id": "CNV-014",
           "rule": "A contact writing as the owner of a listing is never answered by the buyer property-interest step: a message that names none of the account's listings, or names one of their own, goes to the owner reply, and only a listing they do not own is treated as a buyer's reference. A request for our own details (\"your details\") is not a listing reference for anyone. An owner who asks who we are, who the team is, or for our number is told deterministically: the account's name, that it is a real-estate brokerage representing their listing(s), the assigned agent's name and WhatsApp number, and their listings. An owner who asks for a call gets a high-priority to-do for the assigned agent due at the IST time they named (within the hour when they named none) and an alert to that agent, filed before the reply is sent and at most once per open owner call-back (a repeat that names a new time moves that to-do, and one that names none confirms no time); the reply confirms a call or a time only when the facts say the call-back was logged.",
           "tests": [
