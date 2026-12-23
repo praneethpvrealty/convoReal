@@ -174,6 +174,43 @@ describe('[PRP-100] showcase with a streamed catalogue', () => {
     ).toBe('PROP-50');
   });
 
+  it('keeps the remembered listing saved when the rest never arrives', async () => {
+    saveState({ selectedPropertyId: 'PROP-50' });
+    const page = open();
+    await page.fail();
+    expect(
+      JSON.parse(window.localStorage.getItem('showcase_state')!)
+        .selectedPropertyId
+    ).toBe('PROP-50');
+  });
+
+  it('clears the whole shortlist, listings that have not arrived included', () => {
+    window.localStorage.setItem(
+      'showcase_shortlist:acct-1',
+      JSON.stringify(['p-1', 'p-50'])
+    );
+    open();
+    fireEvent.click(screen.getByRole('button', { name: /clear/i }));
+    expect(
+      JSON.parse(window.localStorage.getItem('showcase_shortlist:acct-1')!)
+    ).toEqual([]);
+  });
+
+  it('counts listings that have not arrived towards the shortlist limit', () => {
+    const stored = Array.from({ length: 20 }, (_, i) => `p-${i + 30}`);
+    window.localStorage.setItem(
+      'showcase_shortlist:acct-1',
+      JSON.stringify(stored)
+    );
+    open();
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Shortlist Listing number 1' })[0]
+    );
+    expect(
+      JSON.parse(window.localStorage.getItem('showcase_shortlist:acct-1')!)
+    ).toEqual(stored);
+  });
+
   it('offers a reload when the rest never arrives', async () => {
     const page = open();
     await page.fail();

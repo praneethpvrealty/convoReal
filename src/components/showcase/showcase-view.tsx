@@ -120,7 +120,6 @@ import {
 } from '@/lib/showcase/style';
 import { useBatchedList } from '@/hooks/useBatchedList';
 import { useShowcaseShortlist } from '@/hooks/useShowcaseShortlist';
-import { MAX_SHORTLIST_PROPERTIES } from '@/lib/showcase/shortlist';
 import {
   listingAvailabilityNotice,
   listingStatusInquiryLine,
@@ -367,7 +366,7 @@ export function ShowcaseView({
   );
   const toggleShortlist = (id: string) => {
     const adding = !shortlist.ids.includes(id);
-    if (adding && shortlist.ids.length >= MAX_SHORTLIST_PROPERTIES) {
+    if (adding && shortlist.full) {
       shortlist.toggle(id);
       return;
     }
@@ -852,7 +851,9 @@ export function ShowcaseView({
       searchQuery,
       selectedLocations,
       selectedPropertyId:
-        selectedProperty?.property_code || selectedProperty?.id || null,
+        selectedProperty?.property_code ||
+        selectedProperty?.id ||
+        pendingPropertyIdRef.current,
     };
 
     writeStored('showcase_state', JSON.stringify(stateToSave));

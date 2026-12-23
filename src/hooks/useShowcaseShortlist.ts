@@ -44,30 +44,30 @@ export function useShowcaseShortlist(
   const selected = ids.flatMap(
     (id) => properties.find((property) => property.id === id) ?? []
   );
+  const unseenIds = useMemo(() => {
+    if (catalogueReady) return [];
+    const known = new Set(properties.map((property) => property.id));
+    return storedShortlistIds(raw).filter((id) => !known.has(id));
+  }, [raw, properties, catalogueReady]);
+  const full = ids.length + unseenIds.length >= MAX_SHORTLIST_PROPERTIES;
   function save(next: string[]) {
-    const kept = catalogueReady
-      ? next
-      : [
-          ...next,
-          ...storedShortlistIds(getSnapshot()).filter(
-            (id) => !properties.some((property) => property.id === id)
-          ),
-        ];
-    const value = JSON.stringify(kept);
+    const value = JSON.stringify(next);
     if (writeStored(storageKey, value)) memorySelections.delete(storageKey);
     else memorySelections.set(storageKey, value);
     window.dispatchEvent(new Event(changeEvent));
   }
   function toggle(id: string) {
     if (!properties.some((property) => property.id === id)) return;
-    if (ids.includes(id)) return save(ids.filter((item) => item !== id));
-    if (ids.length >= MAX_SHORTLIST_PROPERTIES) {
+    if (ids.includes(id)) {
+      return save([...ids.filter((item) => item !== id), ...unseenIds]);
+    }
+    if (full) {
       toast.error(
         `Shortlist up to ${MAX_SHORTLIST_PROPERTIES} properties at a time.`
       );
       return;
     }
-    save([...ids, id]);
+    save([...ids, id, ...unseenIds]);
   }
-  return { ids, selected, toggle, clear: () => save([]) };
+  return { ids, selected, full, toggle, clear: () => save([]) };
 }
