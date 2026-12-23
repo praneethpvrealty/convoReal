@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Zap } from 'lucide-react';
+import { Loader2, Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -16,6 +16,12 @@ import {
 interface EmbeddedSignupButtonProps {
   onConnected: () => void;
   className?: string;
+  secondary?: boolean;
+}
+
+interface EmbeddedSignupCardProps {
+  onConnected: () => void;
+  liveNumber?: string | null;
 }
 
 interface FacebookLoginResponse {
@@ -82,9 +88,32 @@ export function embeddedSignupClientConfig(): {
   return { appId, configId };
 }
 
+export function connectedNumberLabel(
+  config:
+    | {
+        integration_type?: string | null;
+        status?: string | null;
+        phone_number_id?: string | null;
+        display_phone_number?: string | null;
+      }
+    | null
+    | undefined
+): string | null {
+  if (
+    !config ||
+    config.integration_type === 'sandbox' ||
+    config.status !== 'connected' ||
+    !config.phone_number_id
+  ) {
+    return null;
+  }
+  return config.display_phone_number || 'The current number';
+}
+
 export function EmbeddedSignupButton({
   onConnected,
   className,
+  secondary = false,
 }: EmbeddedSignupButtonProps) {
   const config = embeddedSignupClientConfig();
   const appId = config?.appId ?? null;
@@ -233,25 +262,52 @@ export function EmbeddedSignupButton({
   return (
     <Button
       type="button"
+      variant={secondary ? 'outline' : 'default'}
       onClick={start}
       disabled={!sdk || busy}
       className={className}
     >
       {busy ? (
         <Loader2 className="mr-2 size-4 animate-spin" />
+      ) : secondary ? (
+        <Plus className="mr-2 size-4" />
       ) : (
         <Zap className="mr-2 size-4" />
       )}
-      {busy ? 'Connecting…' : 'Connect with Meta'}
+      {busy
+        ? 'Connecting…'
+        : secondary
+          ? 'Add another number'
+          : 'Connect with Meta'}
     </Button>
   );
 }
 
 export function EmbeddedSignupCard({
   onConnected,
-}: Pick<EmbeddedSignupButtonProps, 'onConnected'>) {
+  liveNumber,
+}: EmbeddedSignupCardProps) {
   const { isOwner } = useAuth();
   if (!isOwner || !embeddedSignupClientConfig()) return null;
+  if (liveNumber) {
+    return (
+      <div className="rounded-2xl border border-slate-700 bg-slate-900 p-5">
+        <p className="font-bold text-white">Add another number</p>
+        <p className="mt-1 text-xs leading-relaxed text-slate-400">
+          {liveNumber} is this workspace&apos;s live number. Connecting another
+          number through Meta makes the new one live in its place: messages are
+          then sent and received on the new number, not on {liveNumber}. The
+          current number is kept under Saved numbers, so you can switch back.
+          Use a number that is not active on WhatsApp.
+        </p>
+        <EmbeddedSignupButton
+          onConnected={onConnected}
+          secondary
+          className="mt-4 border-slate-600 text-slate-200"
+        />
+      </div>
+    );
+  }
   return (
     <div className="border-primary/40 bg-primary/5 rounded-2xl border p-5">
       <p className="font-bold text-white">Connect in one step</p>

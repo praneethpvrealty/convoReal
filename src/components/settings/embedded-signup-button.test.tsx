@@ -19,7 +19,10 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 
-import { EmbeddedSignupCard } from './embedded-signup-button';
+import {
+  EmbeddedSignupCard,
+  connectedNumberLabel,
+} from './embedded-signup-button';
 
 type LoginCallback = (response: { authResponse?: { code?: string } }) => void;
 
@@ -85,6 +88,63 @@ describe('[WAN-008] EmbeddedSignupCard', () => {
     mocks.isOwner = false;
     const { container } = render(<EmbeddedSignupCard onConnected={vi.fn()} />);
     expect(container.innerHTML).toBe('');
+  });
+
+  it('counts a number as connected only when the saved official number is connected', () => {
+    const connected = {
+      integration_type: 'official_api',
+      status: 'connected',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+    };
+    expect(connectedNumberLabel(connected)).toBe('+91 90000 00000');
+    expect(
+      connectedNumberLabel({ ...connected, display_phone_number: null })
+    ).toBe('The current number');
+    expect(connectedNumberLabel(null)).toBeNull();
+    expect(connectedNumberLabel(undefined)).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, status: 'disconnected' })
+    ).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, phone_number_id: null })
+    ).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, integration_type: 'sandbox' })
+    ).toBeNull();
+  });
+
+  it('keeps Connect with Meta as the primary action in a workspace with no connected number', () => {
+    render(<EmbeddedSignupCard onConnected={vi.fn()} liveNumber={null} />);
+    expect(screen.getByText('Connect in one step')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Connect with Meta' });
+    expect(button.className).toContain('bg-primary');
+    expect(screen.queryByText('Add another number')).toBeNull();
+  });
+
+  it('offers a secondary Add another number action, and says it switches the live number, only once a number is connected', async () => {
+    render(
+      <EmbeddedSignupCard onConnected={vi.fn()} liveNumber="+91 90000 00000" />
+    );
+    expect(screen.queryByText('Connect in one step')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Connect with Meta' })
+    ).toBeNull();
+    const button = screen.getByRole('button', { name: 'Add another number' });
+    expect(button.className).not.toContain('bg-primary');
+    const copy = button.parentElement?.textContent ?? '';
+    expect(copy).toContain("+91 90000 00000 is this workspace's live number");
+    expect(copy).toContain('makes the new one live in its place');
+    expect(copy).toContain('kept under Saved numbers');
+
+    const w = window as unknown as { FB?: unknown; fbAsyncInit?: () => void };
+    w.FB = { init, login };
+    await act(async () => {
+      w.fbAsyncInit?.();
+    });
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    fireEvent.click(button);
+    expect(login).toHaveBeenCalledTimes(1);
   });
 
   it('posts the code with the ids Meta reported, whichever arrives first', async () => {

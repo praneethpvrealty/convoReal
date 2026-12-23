@@ -384,7 +384,10 @@ describe('ConversationList', () => {
     fetches.resolvers[0].resolve([conversation('c1', 'Adithi')]);
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Conversation options' })
+      await screen.findByRole('button', {
+        name: 'Conversation options',
+        expanded: false,
+      })
     );
     fireEvent.click(await screen.findByText('Archive'));
     await waitFor(() => expect(toasts.success).toHaveBeenCalled());

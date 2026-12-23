@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Adding a number no longer looks like the main step once one is live.** In
+  Settings → WhatsApp, a workspace whose number is already connected sees a
+  secondary "Add another number" action in place of "Connect with Meta", with a
+  note that the new number becomes the live one and the current number is kept
+  under Saved numbers. A workspace with no connected number keeps "Connect
+  with Meta". Shown only where one-click connection is switched on.
 - **The home page no longer logs a page error on every load.** Cloudflare was
   rewriting the email address in its sample enquiry before the page finished
   loading, so the sample no longer includes one. The support addresses on the
