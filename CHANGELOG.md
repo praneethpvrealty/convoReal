@@ -32,6 +32,10 @@ than a written entry. Newest first.
   details in the showcase popup or its Share dialog, the listing's agent gets
   an alert in the app and on WhatsApp with the visitor's name and number and
   the listing they opened. Switch it under Settings → Notifications → Showcase.
+- **Flyers are about 85% lighter, and phone photos stay upright.** A flyer saved
+  to a listing is now a high-quality JPEG of roughly 0.3 MB instead of a 2 MB
+  PNG, at the same size and sharpness. A portrait photo uploaded from a phone
+  browser no longer turns sideways when it is resized.
 
 #### 22 December 2026
 

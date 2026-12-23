@@ -26,6 +26,8 @@ import { useTopupModal } from '@/components/layout/topup-modal-context';
 import { Sparkles, Download, Loader2, RefreshCw, Save } from 'lucide-react';
 import { formatCurrency } from '@/lib/format/currency';
 
+const SAVED_FLYER_JPEG_QUALITY = 0.95;
+
 interface FlyerCreatorDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -690,7 +692,10 @@ export function FlyerCreatorDialog({
             '[FlyerCreatorDialog] toBlob timed out after 10s — trying toDataURL fallback'
           );
           try {
-            const dataUrl = canvas.toDataURL('image/png');
+            const dataUrl = canvas.toDataURL(
+              'image/jpeg',
+              SAVED_FLYER_JPEG_QUALITY
+            );
             const byteString = atob(dataUrl.split(',')[1]);
             const mimeString = dataUrl
               .split(',')[0]
@@ -712,10 +717,14 @@ export function FlyerCreatorDialog({
         }, 10000);
 
         try {
-          canvas.toBlob((result) => {
-            clearTimeout(timeout);
-            resolve(result);
-          }, 'image/png');
+          canvas.toBlob(
+            (result) => {
+              clearTimeout(timeout);
+              resolve(result);
+            },
+            'image/jpeg',
+            SAVED_FLYER_JPEG_QUALITY
+          );
         } catch (err) {
           clearTimeout(timeout);
           console.error(
@@ -724,7 +733,10 @@ export function FlyerCreatorDialog({
           );
           // Synchronous SecurityError on tainted canvas — try toDataURL fallback
           try {
-            const dataUrl = canvas.toDataURL('image/png');
+            const dataUrl = canvas.toDataURL(
+              'image/jpeg',
+              SAVED_FLYER_JPEG_QUALITY
+            );
             const byteString = atob(dataUrl.split(',')[1]);
             const mimeString = dataUrl
               .split(',')[0]
@@ -753,7 +765,7 @@ export function FlyerCreatorDialog({
       // 2. Upload blob to Supabase Storage
       const supabase = createClient();
       const randomStr = Math.random().toString(36).substring(2, 7);
-      const path = `${property.account_id}/flyer-${Date.now()}-${randomStr}.png`;
+      const path = `${property.account_id}/flyer-${Date.now()}-${randomStr}.jpg`;
 
       console.log('[FlyerCreatorDialog] Uploading to path:', path);
       const { error: uploadError } = await supabase.storage
@@ -761,7 +773,7 @@ export function FlyerCreatorDialog({
         .upload(path, blob, {
           cacheControl: '3600',
           upsert: true,
-          contentType: 'image/png',
+          contentType: 'image/jpeg',
         });
 
       if (uploadError) {
