@@ -87,6 +87,39 @@ describe('[WAN-008] EmbeddedSignupCard', () => {
     expect(container.innerHTML).toBe('');
   });
 
+  it('offers it as the primary action while the workspace has no live number', () => {
+    render(<EmbeddedSignupCard onConnected={vi.fn()} liveNumber={null} />);
+    expect(screen.getByText('Connect in one step')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Connect with Meta' });
+    expect(button.className).toContain('bg-primary');
+    expect(screen.queryByText('Add another number')).toBeNull();
+  });
+
+  it('offers it as a secondary Add another number action, and says it switches the live number, once a number is live', async () => {
+    render(
+      <EmbeddedSignupCard onConnected={vi.fn()} liveNumber="+91 90000 00000" />
+    );
+    expect(screen.queryByText('Connect in one step')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Connect with Meta' })
+    ).toBeNull();
+    const button = screen.getByRole('button', { name: 'Add another number' });
+    expect(button.className).not.toContain('bg-primary');
+    const copy = button.parentElement?.textContent ?? '';
+    expect(copy).toContain("+91 90000 00000 is this workspace's live number");
+    expect(copy).toContain('makes the new one live in its place');
+    expect(copy).toContain('kept under Saved numbers');
+
+    const w = window as unknown as { FB?: unknown; fbAsyncInit?: () => void };
+    w.FB = { init, login };
+    await act(async () => {
+      w.fbAsyncInit?.();
+    });
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    fireEvent.click(button);
+    expect(login).toHaveBeenCalledTimes(1);
+  });
+
   it('posts the code with the ids Meta reported, whichever arrives first', async () => {
     const { button, onConnected } = await renderReady();
     fireEvent.click(button);

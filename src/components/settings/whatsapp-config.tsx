@@ -1082,6 +1082,11 @@ export function WhatsAppConfig() {
         {integrationType === 'official_api' && (
           <EmbeddedSignupCard
             onConnected={() => (accountId ? fetchConfig(accountId) : undefined)}
+            liveNumber={
+              config?.integration_type !== 'sandbox' && config?.phone_number_id
+                ? config.display_phone_number || 'The current number'
+                : null
+            }
           />
         )}
 

@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Adding a number no longer looks like the main step once one is live.** In
+  Settings → WhatsApp, a workspace that already has a live number sees a
+  secondary "Add another number" action in place of "Connect with Meta", with a
+  note that the new number becomes the live one and the current number is kept
+  under Saved numbers. Shown only where one-click connection is switched on.
 - **A new showcase lead reaches you on WhatsApp.** When a visitor gives their
   details in the showcase popup or its Share dialog, the listing's agent gets
   an alert in the app and on WhatsApp with the visitor's name and number and
