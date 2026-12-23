@@ -91,6 +91,58 @@ describe('POST /api/contacts/merge', () => {
     expect(tables.contacts.map((c) => c.stop_asked_at)).toEqual([heldAt, null]);
   });
 
+  it('[CNV-018] keeps the opt-out of a duplicate who stopped all messages', async () => {
+    Object.assign(tables.contacts[1], {
+      is_dead: true,
+      dead_at: '2026-12-20T10:00:00Z',
+      dead_reason: 'stop_alerts',
+    });
+    await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(tables.contacts[0]).toMatchObject({
+      id: 'keep',
+      is_dead: true,
+      dead_reason: 'stop_alerts',
+      buyer_alerts_consent: 'declined',
+    });
+    expect(tables.contact_notes).toEqual([
+      expect.objectContaining({
+        contact_id: 'keep',
+        note_text: expect.stringContaining('replied STOP to all messages'),
+      }),
+    ]);
+  });
+
+  it('[CNV-018] stops the merge when the surviving contact cannot be updated', async () => {
+    const from = db.from.bind(db);
+    db.from = ((table: string) => {
+      const query = from(table);
+      if (table !== 'contacts') return query;
+      const refused = {
+        eq: () => refused,
+        then: (resolve: (value: unknown) => void) =>
+          resolve({ data: null, error: new Error('refused') }),
+      };
+      const update = query.update.bind(query);
+      return Object.assign(query, {
+        update: (patch: Row) =>
+          'secondary_phones' in patch ? refused : update(patch),
+      });
+    }) as typeof db.from;
+    const res = await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(res.status).toBe(500);
+    expect(tables.contacts[1].is_merged).toBe(false);
+  });
+
   it('[OLR-006] moves the duplicate’s quotes to the surviving contact', async () => {
     await POST(
       new Request('http://localhost/api/contacts/merge', {

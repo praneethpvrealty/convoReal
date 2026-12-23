@@ -24,6 +24,19 @@ export interface MergeableContactProfile {
   do_not_contact_by?: string | null;
   do_not_contact_reason?: string | null;
   stop_asked_at?: string | null;
+  is_dead?: boolean | null;
+  dead_at?: string | null;
+  dead_reason?: string | null;
+}
+
+const hasStoppedAllMessages = (contact: MergeableContactProfile): boolean =>
+  !!contact.is_dead && contact.dead_reason === 'stop_alerts';
+
+export function mergeCarriesOptOut(
+  source: MergeableContactProfile,
+  target: MergeableContactProfile
+): boolean {
+  return hasStoppedAllMessages(source) && !hasStoppedAllMessages(target);
 }
 
 function unionStrings(
@@ -136,6 +149,14 @@ export function buildContactMergePatch(
 
   if (source.stop_asked_at && !target.stop_asked_at) {
     patch.stop_asked_at = source.stop_asked_at;
+  }
+
+  if (mergeCarriesOptOut(source, target)) {
+    patch.is_dead = true;
+    patch.dead_at = source.dead_at ?? updatedAt;
+    patch.dead_reason = 'stop_alerts';
+    patch.requirement_active = false;
+    patch.buyer_alerts_consent = 'declined';
   }
 
   return patch;
