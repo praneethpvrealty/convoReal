@@ -90,4 +90,28 @@ describe('POST /api/contacts/merge', () => {
       { property_id: 'hbr', contact_id: 'keep', amount: 100 },
     ]);
   });
+
+  it('[OLR-006] stops the merge when the duplicate’s quotes cannot be cleared', async () => {
+    const from = db.from.bind(db);
+    db.from = ((table: string) => {
+      const query = from(table);
+      if (table !== 'property_buyer_quotes') return query;
+      const refused = {
+        eq: () => refused,
+        then: (resolve: (value: unknown) => void) =>
+          resolve({ data: null, error: new Error('refused') }),
+      };
+      return Object.assign(query, { delete: () => refused });
+    }) as typeof db.from;
+    const res = await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(res.status).toBe(500);
+    expect(tables.contacts.find((c) => c.id === 'dupe')?.is_merged).not.toBe(
+      true
+    );
+  });
 });

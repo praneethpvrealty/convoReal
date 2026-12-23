@@ -244,11 +244,12 @@ export async function POST(request: NextRequest) {
           }
         );
       if (quotesError) throw quotesError;
-      await admin
+      const { error: quotesDeleteError } = await admin
         .from('property_buyer_quotes')
         .delete()
         .eq('account_id', ctx.accountId)
         .eq('contact_id', sourceId);
+      if (quotesDeleteError) throw quotesDeleteError;
     }
 
     // ── 2. Fill gaps and merge preferences on target ───────────────────────
