@@ -344,7 +344,7 @@ export function photosAddedHeader(
 ): string {
   const photos = draft.images?.length ?? 0;
   const documents = draft.documents?.length ?? 0;
-  const kept = `📄 Documents attached: *${documents}*, kept out of the listing photos. Please check any details I read from them.`;
+  const kept = `📄 Documents attached: *${documents}*, kept out of the listing photos. Please check any details I read from them, and if one was an ordinary property photo, send it again.`;
   if (!documents) {
     return `📸 *Photos added successfully!* Total photos attached: *${photos}*.`;
   }

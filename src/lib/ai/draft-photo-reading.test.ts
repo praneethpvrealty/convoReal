@@ -151,5 +151,6 @@ describe('[INB-066] the card header', () => {
     const mixed = photosAddedHeader({ images: ['a'], documents: ['b', 'c'] });
     expect(mixed).toContain('Total photos attached: *1*');
     expect(mixed).toContain('Documents attached: *2*');
+    expect(mixed).toContain('ordinary property photo, send it again');
   });
 });
