@@ -1219,6 +1219,29 @@
           ]
         },
         {
+          "id": "INB-065",
+          "rule": "When the bot comes back on in a WhatsApp chat, by hand or when the pause an agent's reply set runs out, and no customer message is waiting for an answer, it reads the last 24 hours of the thread, messages from before the pause included, and picks up the client's last message if the team has only acknowledged it in text since. A client who put the conversation off (\"Next week I will contact you\", \"Will plan and inform\", \"wait for a week\") gets a Call event on the assigned agent's calendar for the date they named, or a week on when they named none, at the time they named or 11 AM IST; listing pitches wait until then, the agent is notified, and the client is asked whether to schedule a follow-up call on that date, with buttons for yes and another date. Another date moves the same event. Calls send the client no automatic reminder (CAL-013). When the event cannot be saved a follow-up to-do is filed instead. A request answered with nothing but \"Ok\" or \"Noted\", a courtesy and the client's name (a visit, a call, photos, more options, a stated requirement, or a rejection of the listing) runs through the inbound chain as if it had just arrived. Nothing is done when the bot has spoken since, when the agent's answer asked a question or named a time or their own next step, when the contact already has an upcoming event, when the call's time has passed or is more than 120 days out, or when the contact is do-not-contact, off automated sending, archived, waiting on a STOP answer or already quiet to that date. In client quiet hours the call is still added but nothing is sent, and the agent is notified of a waiting request instead. Server-side, so web and mobile need no separate change.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/inbound/held-follow-up.test.ts",
+              "case": "[INB-065]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/held-replay.test.ts",
+              "case": "[INB-065]"
+            },
+            {
+              "file": "src/lib/journey/typed-check-back.test.ts",
+              "case": "[INB-065]"
+            }
+          ],
+          "guards": [
+            "src/lib/whatsapp/inbound/held-follow-up.ts",
+            "src/lib/whatsapp/inbound/held-replay.ts",
+            "src/lib/journey/client-response.ts"
+          ]
+        },
+        {
           "id": "INB-064",
           "rule": "The one-time owner update consent ask introduces the sender by name: the owner's assigned agent (else the WhatsApp number's owner) from the account's agency name, says the message comes from their business number, and names the listing before asking. Free-form, it introduces whichever of the two names is known and keeps the plain ask when neither is. As a template it uses the first of owner_listing_update_consent and owner_digest_intro_consent (both categorised Marketing by Meta on 19 December 2026, so neither is offered for submission) that is approved, categorised Utility, in the same language as the plain consent template picked for the owner (or there is none) and both names are known; otherwise it sends the existing owner_digest_consent Utility template, with the introduction carried in its first parameter ('Hi Tarun, this is Praneeth from Aryavarta Ventures, there has been interest in …') when that template is English and still opens 'Hi {{1}},', and the plain first name otherwise; a Marketing categorisation or a missing name never stops the ask.",
           "tests": [

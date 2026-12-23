@@ -14,6 +14,9 @@ let respond: (call: Call) => { data: unknown; error: unknown } = () => ({
   error: null,
 });
 const chain = vi.fn();
+const offer = vi.fn();
+const quiet = vi.fn();
+const notify = vi.fn();
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
@@ -41,6 +44,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         gt: add('gt'),
         gte: add('gte'),
         in: add('in'),
+        contains: add('contains'),
         lte: add('lte'),
         order: () => builder,
         limit: () => builder,
@@ -55,6 +59,15 @@ vi.mock('@/lib/supabase/admin', () => ({
 
 vi.mock('@/lib/ai/chatbot-engine', () => ({
   checkIsAccountOwner: async () => ({ isOwner: false }),
+}));
+vi.mock('@/lib/journey/client-response', () => ({
+  offerFollowUpCall: (...args: unknown[]) => offer(...args),
+}));
+vi.mock('@/lib/notifications/create', () => ({
+  createNotification: (args: unknown) => notify(args),
+}));
+vi.mock('@/lib/notifications/quiet-hours', () => ({
+  resolveQuietPeriod: () => quiet(),
 }));
 vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: () => 'token',
@@ -102,6 +115,11 @@ function line(
 beforeEach(() => {
   calls.length = 0;
   chain.mockReset();
+  offer.mockReset();
+  quiet.mockReset();
+  notify.mockReset();
+  quiet.mockResolvedValue({ isQuiet: false });
+  offer.mockResolvedValue(true);
   respond = () => ({ data: null, error: null });
 });
 afterEach(() => vi.clearAllMocks());
@@ -326,5 +344,124 @@ describe('[INB-063] the bot answers what it held back while paused', () => {
         ['eq', 'account_id', 'acc-1'],
       ])
     );
+  });
+});
+
+describe('[INB-065] a client who put it off gets a follow-up call offered', () => {
+  const thread = [
+    line('agent', '2026-12-17T06:45:00.000Z', 'How can we take this forward'),
+    line(
+      'customer',
+      '2026-12-17T07:15:00.000Z',
+      'Next week  I will contact you'
+    ),
+    line('agent', '2026-12-17T07:22:00.000Z', 'Noted Mr Sridhar.'),
+  ];
+  const world = (
+    rows: HeldThreadRow[],
+    contact: Record<string, unknown> = {},
+    appointments: unknown[] = []
+  ) => {
+    respond = (call) => {
+      const data: Record<string, unknown> = {
+        conversations: {
+          id: 'conv-1',
+          contact_id: 'contact-1',
+          status: 'open',
+        },
+        messages: rows.filter(
+          (row) =>
+            row.created_at >=
+            String(call.filters.find((f) => f[0] === 'gte')?.[2] ?? '')
+        ),
+        appointments,
+        whatsapp_config: {
+          user_id: 'owner',
+          phone_number_id: 'pn-1',
+          access_token: 'enc',
+        },
+        contacts: {
+          id: 'contact-1',
+          assigned_agent_id: 'agent-1',
+          name: 'Sridhar',
+          phone: '919900000000',
+          ...contact,
+        },
+      };
+      return { data: data[call.table] ?? null, error: null };
+    };
+  };
+  const resume = () =>
+    replayHeldInbound(
+      'acc-1',
+      'conv-1',
+      new Date('2026-12-17T07:22:00.000Z'),
+      NOW
+    );
+
+  it('reads the line from before the reply that restarted the pause', async () => {
+    world(thread);
+    expect(await resume()).toBe(0);
+    expect(chain).not.toHaveBeenCalled();
+    expect(offer).toHaveBeenCalledTimes(1);
+    const args = offer.mock.calls[0][0];
+    expect(args).toMatchObject({
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent-1',
+      contact: { id: 'contact-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+    });
+    expect((args.due as Date).toISOString().slice(0, 10)).toBe('2026-12-24');
+  });
+
+  it('asks nothing once the bot has spoken after the client', async () => {
+    world([
+      ...thread,
+      line('bot', '2026-12-17T07:30:00.000Z', 'Shall I schedule a call?'),
+    ]);
+    await resume();
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['do not contact', { do_not_contact: true }],
+    ['off automated sending', { is_dead: true }],
+    ['waiting on a STOP answer', { stop_asked_at: '2026-12-17T07:00:00.000Z' }],
+    [
+      'already set for that date',
+      { pitch_quiet_until: '2027-01-10T00:00:00Z' },
+    ],
+  ])('leaves a contact alone who is %s', async (_label, contact) => {
+    world(thread, contact);
+    await resume();
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it('leaves a client alone who already has an event coming up', async () => {
+    world(thread, {}, [{ id: 'visit' }]);
+    await resume();
+    expect(offer).not.toHaveBeenCalled();
+  });
+
+  it('runs an acknowledged request through the bot, outside quiet hours only', async () => {
+    const request = [
+      line('customer', '2026-12-17T07:15:00.000Z', 'Call me sir'),
+      line('agent', '2026-12-17T07:22:00.000Z', 'Ok'),
+    ];
+    world(request);
+    quiet.mockResolvedValue({ isQuiet: true });
+    expect(await resume()).toBe(0);
+    expect(chain).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'agent-1',
+        body: expect.stringContaining('Call me sir'),
+      })
+    );
+    quiet.mockResolvedValue({ isQuiet: false });
+    expect(await resume()).toBe(1);
+    expect(chain.mock.calls[0][0].contentText).toBe('Call me sir');
+    expect(offer).not.toHaveBeenCalled();
   });
 });
