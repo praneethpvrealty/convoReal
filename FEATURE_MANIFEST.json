@@ -6151,6 +6151,38 @@
             }
           ],
           "guards": ["src/lib/whatsapp/meta-api.ts"]
+        },
+        {
+          "id": "WAN-008",
+          "rule": "One-click connection of a WhatsApp number (Meta Embedded Signup) exists only while it is switched on: the completion route answers 404 unless WHATSAPP_ESU_ENABLED is true, and the Connect card renders nothing unless NEXT_PUBLIC_WHATSAPP_ESU_APP_ID and NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID are both set and the member is the account owner. Only the owner may complete a connection. The browser acts on a message from Meta's pop-up only when it comes from an https facebook.com origin, is a WA_EMBEDDED_SIGNUP FINISH event and carries a numeric phone number id and WABA id; a cancel, an error, a Coexistence finish and anything from another origin send nothing to the server. The server exchanges the one-time code for the business token with META_APP_SECRET, which never leaves the server, reads the number back from Meta with that token before saving anything, and refuses a number another account holds without spending the code. A malformed id, a refused code or an unreadable number saves nothing. It then subscribes the app to the WABA and registers the number with a six-digit two-step PIN it generates itself. The token and the PIN are stored AES-256-GCM encrypted, the PIN as <phone_number_id>:<pin>, and the PIN is kept on the saved number as well as the live configuration, so a number connected again after another one registers with the PIN it was given and a stored PIN is reused only for the number it was set on; neither the token, the PIN nor the code is returned to the browser or logged. The saved number is an ordinary official_api number with onboarded_via = embedded_signup, so every send path treats it as it treats a hand-configured one; the manual route records onboarded_via = manual. When Meta refuses the registration or the subscription the number is still saved, as disconnected with the reason, and the owner is told it is saved but not live. The credentials and the PIN are saved, on the live configuration and on the saved number, before Meta is asked to register the number, and Meta is not asked when either save fails, so a write that fails afterwards cannot lose a PIN Meta has accepted. A saved number keeps how it was connected, its business id and its PIN, and switching the live number restores them; before another number replaces the live one, the outgoing number is saved with its own PIN, and nothing is replaced when that save fails. Connecting a different number clears the catalog link and the Flows key registration and records the number change, as the manual route does. Web only: the mobile setup checklist opens the web WhatsApp settings.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/embedded-signup-event.test.ts",
+              "case": "[WAN-008]"
+            },
+            {
+              "file": "src/lib/whatsapp/embedded-signup.test.ts",
+              "case": "[WAN-008]"
+            },
+            {
+              "file": "src/app/api/whatsapp/embedded-signup/complete/route.test.ts",
+              "case": "[WAN-008]"
+            },
+            {
+              "file": "src/components/settings/embedded-signup-button.test.tsx",
+              "case": "[WAN-008]"
+            },
+            {
+              "file": "src/lib/whatsapp/number-profiles.test.ts",
+              "case": "[WAN-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/whatsapp/embedded-signup-event.ts",
+            "src/lib/whatsapp/embedded-signup.ts",
+            "src/app/api/whatsapp/embedded-signup/complete/route.ts",
+            "src/components/settings/embedded-signup-button.tsx"
+          ]
         }
       ]
     },
@@ -7011,6 +7043,28 @@
             }
           ],
           "guards": ["supabase/migrations/20261222122200_pulse_gate_leads.sql"]
+        },
+        {
+          "id": "PLS-014",
+          "rule": "When the showcase gate or its Share dialog files a new gate lead (PLS-013), the listing's agent is alerted once through the notification event 'showcase_gate_lead' (Showcase group, app and WhatsApp on by default, switchable in Settings → Notifications on web and mobile): the alert names the visitor, gives their number, says whether they gave their details to keep viewing or to share and names the listing by its stored title and code, never the title the browser sent; it links to the contact and waits out the agent's quiet hours. No alert is sent for a repeat by the same contact on the same listing, for a listing that is not the account's, for an ordinary enquiry, or when the guest-of-a-shared-link notice already covers the enquiry.",
+          "tests": [
+            {
+              "file": "src/app/api/public/inquiry/referred.test.ts",
+              "case": "[PLS-014]"
+            },
+            {
+              "file": "src/lib/showcase/file-inquiry.gate-lead.test.ts",
+              "case": "[PLS-014]"
+            },
+            {
+              "file": "src/lib/showcase/visitor-capture.test.ts",
+              "case": "[PLS-014]"
+            }
+          ],
+          "guards": [
+            "src/lib/notifications/events.ts",
+            "mobile/lib/notification-events.ts"
+          ]
         }
       ]
     },
