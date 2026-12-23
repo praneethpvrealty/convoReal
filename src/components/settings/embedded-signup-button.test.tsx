@@ -19,7 +19,10 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 
-import { EmbeddedSignupCard } from './embedded-signup-button';
+import {
+  EmbeddedSignupCard,
+  connectedNumberLabel,
+} from './embedded-signup-button';
 
 type LoginCallback = (response: { authResponse?: { code?: string } }) => void;
 
@@ -87,7 +90,31 @@ describe('[WAN-008] EmbeddedSignupCard', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('offers it as the primary action while the workspace has no live number', () => {
+  it('counts a number as connected only when the saved official number is connected', () => {
+    const connected = {
+      integration_type: 'official_api',
+      status: 'connected',
+      phone_number_id: '5550001111',
+      display_phone_number: '+91 90000 00000',
+    };
+    expect(connectedNumberLabel(connected)).toBe('+91 90000 00000');
+    expect(
+      connectedNumberLabel({ ...connected, display_phone_number: null })
+    ).toBe('The current number');
+    expect(connectedNumberLabel(null)).toBeNull();
+    expect(connectedNumberLabel(undefined)).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, status: 'disconnected' })
+    ).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, phone_number_id: null })
+    ).toBeNull();
+    expect(
+      connectedNumberLabel({ ...connected, integration_type: 'sandbox' })
+    ).toBeNull();
+  });
+
+  it('keeps Connect with Meta as the primary action in a workspace with no connected number', () => {
     render(<EmbeddedSignupCard onConnected={vi.fn()} liveNumber={null} />);
     expect(screen.getByText('Connect in one step')).toBeTruthy();
     const button = screen.getByRole('button', { name: 'Connect with Meta' });
@@ -95,7 +122,7 @@ describe('[WAN-008] EmbeddedSignupCard', () => {
     expect(screen.queryByText('Add another number')).toBeNull();
   });
 
-  it('offers it as a secondary Add another number action, and says it switches the live number, once a number is live', async () => {
+  it('offers a secondary Add another number action, and says it switches the live number, only once a number is connected', async () => {
     render(
       <EmbeddedSignupCard onConnected={vi.fn()} liveNumber="+91 90000 00000" />
     );

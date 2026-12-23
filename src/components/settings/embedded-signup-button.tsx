@@ -88,6 +88,28 @@ export function embeddedSignupClientConfig(): {
   return { appId, configId };
 }
 
+export function connectedNumberLabel(
+  config:
+    | {
+        integration_type?: string | null;
+        status?: string | null;
+        phone_number_id?: string | null;
+        display_phone_number?: string | null;
+      }
+    | null
+    | undefined
+): string | null {
+  if (
+    !config ||
+    config.integration_type === 'sandbox' ||
+    config.status !== 'connected' ||
+    !config.phone_number_id
+  ) {
+    return null;
+  }
+  return config.display_phone_number || 'The current number';
+}
+
 export function EmbeddedSignupButton({
   onConnected,
   className,
