@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **New-lead alerts reach your WhatsApp even when you have not messaged the
+  business number that day.** Outside the 24-hour window the showcase lead
+  alert now goes as an approved template, `agent_new_lead_alert`, submitted
+  to Meta the first time it is needed. Until Meta approves it as Utility,
+  the alert arrives in the app and as a push only.
+  **Migration required:** `20261223093000_deferred_notification_template.sql`
+  (additive: one new column), before the deploy.
 - **Notifications open the right chat on web.** Clicking a notification about a
   client, or the inbox link in a WhatsApp alert, opened the inbox without
   selecting that client's chat. It now opens the chat, including from
