@@ -4,6 +4,11 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { createNotification } from '@/lib/notifications/create';
 import {
+  AGENT_LEAD_ALERT_TEMPLATE_NAME,
+  agentLeadAlertParams,
+  ensureAgentLeadAlertTemplate,
+} from '@/lib/whatsapp/agent-lead-alert-template';
+import {
   InquiryContactError,
   fileShowcaseInquiry,
   type GateLeadListing,
@@ -333,6 +338,7 @@ export async function POST(request: Request) {
         link: `/contacts?contactId=${contactId}`,
       });
     } else if (inquiry.gateSource && gateLead) {
+      await ensureAgentLeadAlertTemplate(accountId);
       const alert = buildGateLeadAlert({
         source: inquiry.gateSource,
         name: inquiry.name ?? null,
@@ -350,6 +356,16 @@ export async function POST(request: Request) {
         entityType: 'contact',
         entityId: contactId,
         link: `/contacts?contactId=${contactId}`,
+        whatsappTemplate: {
+          name: AGENT_LEAD_ALERT_TEMPLATE_NAME,
+          params: agentLeadAlertParams({
+            name: inquiry.name ?? null,
+            phone: normalizedPhone,
+            listing: gateLead.title
+              ? `${gateLead.title}${gateLead.propertyCode ? ` (${gateLead.propertyCode})` : ''}`
+              : null,
+          }),
+        },
         quietAudience: 'agent',
       });
     }

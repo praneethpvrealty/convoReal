@@ -7098,6 +7098,24 @@
               "case": "[PLS-015]"
             }
           ]
+        },
+        {
+          "id": "PLS-016",
+          "rule": "The gate lead alert (PLS-014) reaches the agent's WhatsApp outside their 24-hour window through the template 'agent_new_lead_alert' (name, number, listing), submitted to Meta once per account, under that one name, the first time a gate lead needs it. The template is sent only when the free-form alert was refused for a closed window and the account's copy is APPROVED and Utility; a pending, rejected or Marketing copy sends nothing and no other name is tried. An alert held for quiet hours keeps its fallback (deferred_notification_deliveries.whatsapp_template). In-app and push delivery are unaffected.",
+          "tests": [
+            {
+              "file": "src/lib/notifications/create.template-fallback.test.ts",
+              "case": "[PLS-016]"
+            },
+            {
+              "file": "src/lib/whatsapp/agent-lead-alert-template.test.ts",
+              "case": "[PLS-016]"
+            },
+            {
+              "file": "src/app/api/public/inquiry/referred.test.ts",
+              "case": "[PLS-014]"
+            }
+          ]
         }
       ]
     },

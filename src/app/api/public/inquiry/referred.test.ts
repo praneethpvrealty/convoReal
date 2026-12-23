@@ -58,6 +58,12 @@ vi.mock('@/lib/notifications/create', () => ({
   createNotification: (input: Row) => notify(input),
 }));
 
+const ensureLeadTemplate = vi.fn(async () => ({}));
+vi.mock('@/lib/whatsapp/agent-lead-alert-template', async (original) => ({
+  ...(await original<object>()),
+  ensureAgentLeadAlertTemplate: () => ensureLeadTemplate(),
+}));
+
 const { POST } = await import('./route');
 
 const SESSION = '9c7c5a9b-500d-4f42-9db5-846acfb385ec';
@@ -90,6 +96,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ contactId: 'lead-1', gateLead: null });
   notify.mockClear();
+  ensureLeadTemplate.mockClear();
   resolveSellerPage.mockReset();
   resolveSessionReferrer.mockReset();
   isExistingLead.mockReset().mockResolvedValue(false);
@@ -204,6 +211,15 @@ describe('[PLS-014] POST /api/public/inquiry alerts the agent about a new gate l
     expect(sent.body).toContain('manju Poojappa (+919845077813)');
     expect(sent.body).toContain('3 BHK in Whitefield (PROP-1042)');
     expect(sent.body).not.toContain('evil.example');
+    expect(sent.whatsappTemplate).toEqual({
+      name: 'agent_new_lead_alert',
+      params: [
+        'manju Poojappa',
+        '+919845077813',
+        '3 BHK in Whitefield (PROP-1042)',
+      ],
+    });
+    expect(ensureLeadTemplate).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the details were given to share', async () => {
