@@ -105,7 +105,8 @@ themselves. Check them again before clearing real threads.
 
 ## Teaching the bot
 
-`lessons.md` lists replies the judges faulted in threads a person marked bad:
+`lessons.md` opens with the suggestions people left on single messages in
+Admin → Bot replies (change, remove, add after). It then lists replies the judges faulted in threads a person marked bad:
 the customer's message, the bot's reply and what was wrong. A person writes the
 better reply, then either adds a bot rule in Settings or fixes the code and
 saves the thread as a regression fixture. The trial never changes the bot.

@@ -58,11 +58,42 @@ export function collectLessons(
 
 const quote = (text: string) => `> ${text.replace(/\n/g, '\n> ')}`;
 
-export function renderLessons(lessons: Lesson[]): string {
+const SUGGESTED = {
+  change: 'Change to:',
+  remove: 'Remove this message.',
+  add: 'Add after this message:',
+} as const;
+
+/** What the person wrote on single messages, on good and bad threads. */
+function renderSuggestions(dataset: TrialDataset): string[] {
+  const lines: string[] = [];
+  for (const thread of dataset.threads) {
+    for (const item of thread.feedback ?? []) {
+      const message = thread.transcript[item.message_index];
+      if (!message) continue;
+      lines.push(
+        '',
+        `### ${thread.id}, message ${item.message_index} (${message.sender})`,
+        '',
+        quote(message.text),
+        '',
+        SUGGESTED[item.action],
+        ...(item.text ? ['', quote(item.text)] : [])
+      );
+    }
+  }
+  return lines.length > 0 ? ['', '## What a person suggested', ...lines] : [];
+}
+
+export function renderLessons(
+  dataset: TrialDataset,
+  lessons: Lesson[]
+): string {
   const lines = [
     '# Lessons for the bot',
     '',
     'Draft for a person to review. Nothing here has changed the bot.',
+    ...renderSuggestions(dataset),
   ];
   for (const lesson of lessons) {
     lines.push(

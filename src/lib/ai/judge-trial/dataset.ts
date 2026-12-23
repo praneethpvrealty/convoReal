@@ -1,4 +1,5 @@
 import { carriesContactDetails } from '@/lib/whatsapp/inbound/transcripts/mask';
+import type { ReviewFeedback } from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 import type {
   TranscriptMessage,
   TranscriptViolation,
@@ -16,6 +17,9 @@ export interface TrialThread {
   /** Rule results recorded on the original text, for an exported thread
    *  whose links were masked afterwards. */
   ruleViolations?: TranscriptViolation[];
+  /** What the person said each message should have been; never sent to a
+   *  model. */
+  feedback?: ReviewFeedback[];
 }
 
 export interface TrialDataset {

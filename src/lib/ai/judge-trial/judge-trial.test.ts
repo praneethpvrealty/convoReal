@@ -402,7 +402,31 @@ describe('lessons for the bot', () => {
       customer: 'What is the final price?',
       judges: ['flash-lite', 'sol'],
     });
-    expect(renderLessons(lessons)).toContain('Nothing here has changed');
+    expect(renderLessons(dataset, lessons)).toContain(
+      'Nothing here has changed'
+    );
+  });
+
+  it('puts what a person suggested first, from good threads too', () => {
+    const [thread] = dataset.threads;
+    const sheet = renderLessons(
+      {
+        ...dataset,
+        threads: [
+          {
+            ...thread,
+            feedback: [
+              { action: 'change', message_index: 1, text: 'Say it shorter' },
+              { action: 'remove', message_index: 3, text: '' },
+            ],
+          },
+        ],
+      },
+      []
+    );
+    expect(sheet).toContain('## What a person suggested');
+    expect(sheet).toContain('> Say it shorter');
+    expect(sheet).toContain('Remove this message.');
   });
 });
 
@@ -514,6 +538,13 @@ describe('what may leave ConvoReal', () => {
                         ],
                         rule_violations: [],
                         admin_verdict: label,
+                        admin_feedback: [
+                          {
+                            action: 'change',
+                            message_index: 0,
+                            text: 'Hi Meera',
+                          },
+                        ],
                         reviewed_at: '2026-12-01T00:00:00Z',
                         contacts: { name: 'Meera', created_at: null },
                       })
@@ -529,6 +560,7 @@ describe('what may leave ConvoReal', () => {
       ...Array(6).fill('bad'),
     ]);
     expect(out.threads[0].transcript[0].text).toBe('[name] and [name]');
+    expect(out.threads[0].feedback?.[0].text).toBe('Hi [name]');
     expect(filters.filter(([column]) => column.endsWith('account_id'))).toEqual(
       [
         ['bot_thread_reviews.account_id', 'acc-1'],

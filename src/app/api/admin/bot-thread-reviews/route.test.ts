@@ -170,6 +170,47 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
     expect(tables.bot_thread_reviews[0].admin_reviewed_at).toBeNull();
   });
 
+  it('saves feedback on single messages without touching the verdict or note, and back', async () => {
+    Object.assign(tables.bot_thread_reviews[0], {
+      admin_verdict: 'bad',
+      admin_note: 'keep',
+      transcript: [{ sender: 'customer' }, { sender: 'bot' }],
+    });
+    const patch = (body: object) =>
+      PATCH(
+        new Request(url, {
+          method: 'PATCH',
+          body: JSON.stringify({ id: 'r-fail', ...body }),
+        })
+      );
+    const change = { action: 'change', message_index: 1, text: ' I am Asha ' };
+    expect((await patch({ feedback: [change] })).status).toBe(200);
+    const saved = [{ ...change, text: 'I am Asha' }];
+    expect(tables.bot_thread_reviews[0]).toMatchObject({
+      admin_verdict: 'bad',
+      admin_note: 'keep',
+      admin_feedback: saved,
+    });
+    expect((await patch({ adminVerdict: 'good' })).status).toBe(200);
+    expect(tables.bot_thread_reviews[0]).toMatchObject({
+      admin_verdict: 'good',
+      admin_note: 'keep',
+      admin_feedback: saved,
+    });
+    for (const feedback of [
+      'text',
+      [{ ...change, message_index: 0 }],
+      [{ ...change, message_index: 2 }],
+      [{ ...change, text: ' ' }],
+      [{ ...change, action: 'shout' }],
+    ]) {
+      expect((await patch({ feedback })).status).toBe(400);
+    }
+    expect((await patch({})).status).toBe(400);
+    expect((await patch({ id: 'nope', feedback: [] })).status).toBe(404);
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual(saved);
+  });
+
   it('rejects an unknown verdict and an unknown thread', async () => {
     expect(
       (

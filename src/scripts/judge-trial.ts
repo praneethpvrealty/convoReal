@@ -146,7 +146,7 @@ async function run() {
   );
   writeFileSync(
     join(outDir, 'lessons.md'),
-    renderLessons(collectLessons(dataset, results))
+    renderLessons(dataset, collectLessons(dataset, results))
   );
   console.log(`Report: ${relative(process.cwd(), join(outDir, 'report.md'))}`);
 }

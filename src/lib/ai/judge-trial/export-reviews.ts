@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { maskContactDetails } from '@/lib/whatsapp/inbound/transcripts/mask';
+import type { ReviewFeedback } from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 import type {
   TranscriptMessage,
   TranscriptViolation,
@@ -32,6 +33,7 @@ interface ReviewRow {
   transcript: TranscriptMessage[];
   rule_violations: TranscriptViolation[] | null;
   admin_verdict: HumanLabel;
+  admin_feedback: ReviewFeedback[] | null;
   reviewed_at: string;
   contacts: { name: string | null; created_at: string | null } | null;
 }
@@ -47,7 +49,7 @@ export async function exportLabelledReviews(
     db
       .from('bot_thread_reviews')
       .select(
-        'id, transcript, rule_violations, admin_verdict, reviewed_at, contacts(name, created_at)'
+        'id, transcript, rule_violations, admin_verdict, admin_feedback, reviewed_at, contacts(name, created_at)'
       )
       .eq('account_id', accountId)
       .eq('admin_verdict', label)
@@ -78,19 +80,23 @@ export async function exportLabelledReviews(
     name: 'labelled-reviews',
     provenance: 'production',
     accountIds: [accountId],
-    threads: rows.map((row) => ({
-      id: row.id,
-      label: row.admin_verdict,
-      contactCreatedAt: row.contacts?.created_at ?? null,
-      reviewedAt: row.reviewed_at,
-      ruleViolations: row.rule_violations ?? [],
-      transcript: row.transcript.map((message) => ({
-        ...message,
-        text: maskForTrial(message.text, [
-          ...teamNames,
-          row.contacts?.name ?? '',
-        ]),
-      })),
-    })),
+    threads: rows.map((row) => {
+      const names = [...teamNames, row.contacts?.name ?? ''];
+      return {
+        id: row.id,
+        label: row.admin_verdict,
+        contactCreatedAt: row.contacts?.created_at ?? null,
+        reviewedAt: row.reviewed_at,
+        ruleViolations: row.rule_violations ?? [],
+        transcript: row.transcript.map((message) => ({
+          ...message,
+          text: maskForTrial(message.text, names),
+        })),
+        feedback: (row.admin_feedback ?? []).map((item) => ({
+          ...item,
+          text: maskForTrial(item.text, names),
+        })),
+      };
+    }),
   };
 }

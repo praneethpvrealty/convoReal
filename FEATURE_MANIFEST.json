@@ -8801,7 +8801,7 @@
         },
         {
           "id": "CNV-006",
-          "rule": "Every conversation the bot wrote in during the last day, except one with a team member of the account (the contact's number matches one of its profiles), is reviewed nightly (05:00 IST) as one thread: the transcript rules run first, then the model judge scores it with the lead's numbers and emails masked, and one bot_thread_reviews row per conversation per IST day records the transcript, the violations, the score, the issues and a verdict that fails on any rule violation or a score under 70, is unscored only when the rules pass and the judge gave no score, and is never recomputed on a rerun; a run that dies mid-judge leaves a claim the next night takes over, and a judge that throws releases its claim so the thread is retried rather than recorded unscored. Platform admins see failed and unscored threads on Admin → Bot replies with the issues beside the bubbles, record their own good or bad verdict, and copy a thread out as a fixture whose expected violations are the ones the rules found.",
+          "rule": "Every conversation the bot wrote in during the last day, except one with a team member of the account (the contact's number matches one of its profiles), is reviewed nightly (05:00 IST) as one thread: the transcript rules run first, then the model judge scores it with the lead's numbers and emails masked, and one bot_thread_reviews row per conversation per IST day records the transcript, the violations, the score, the issues and a verdict that fails on any rule violation or a score under 70, is unscored only when the rules pass and the judge gave no score, and is never recomputed on a rerun; a run that dies mid-judge leaves a claim the next night takes over, and a judge that throws releases its claim so the thread is retried rather than recorded unscored. Platform admins see failed and unscored threads on Admin → Bot replies with the issues beside the bubbles, record their own good or bad verdict, say on any message what the bot should have added after it, and on its own messages what to change or remove (one suggestion per message and action, saved as admin_feedback without touching the verdict, and never changing the bot by itself), and copy a thread out as a fixture whose expected violations are the ones the rules found.",
           "tests": [
             {
               "file": "src/lib/whatsapp/inbound/transcripts/thread-review.test.ts",
@@ -8814,6 +8814,10 @@
             {
               "file": "src/app/api/admin/bot-thread-reviews/route.test.ts",
               "case": "[CNV-006]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/bubble-feedback.test.tsx",
+              "case": "[CNV-006]"
             }
           ],
           "guards": [
@@ -8822,6 +8826,7 @@
             "supabase/migrations/20261007151500_bot_thread_review_judged_at.sql",
             "supabase/migrations/20261007151600_bot_thread_review_windows.sql",
             "supabase/migrations/20261007155000_bot_thread_review_messages_index.sql",
+            "supabase/migrations/20261223065205_bot_thread_review_feedback.sql",
             "vercel.json",
             "src/app/(dashboard)/admin/bot-replies-tab.tsx"
           ]
@@ -9042,7 +9047,7 @@
         },
         {
           "id": "CNV-017",
-          "rule": "The bot review judge trial is an offline script that compares other models with the nightly judge on human-labelled threads. No app, cron or worker code imports it, it writes only to local files, and it changes neither the nightly review nor any reply. A run calls no model without --live. Every candidate gets the nightly review's own prompt; a call starts only when its worst case fits under the hard budget cap; a candidate that fails or runs out of budget falls back to Flash-Lite's verdict, then to the transcript rules, and a fallback never counts towards that candidate's quality. Production threads come from one named account with names, links, numbers and emails masked, and go to OpenAI only with a recent clearance confirming prices, data sharing off, client terms, processing outside India and a read-through for personal details. Synthetic or thin data never yields a model recommendation. Lessons for the bot are drawn only from threads a person marked bad, as a draft for a person to act on. Developer tooling — no mobile counterpart.",
+          "rule": "The bot review judge trial is an offline script that compares other models with the nightly judge on human-labelled threads. No app, cron or worker code imports it, it writes only to local files, and it changes neither the nightly review nor any reply. A run calls no model without --live. Every candidate gets the nightly review's own prompt; a call starts only when its worst case fits under the hard budget cap; a candidate that fails or runs out of budget falls back to Flash-Lite's verdict, then to the transcript rules, and a fallback never counts towards that candidate's quality. Production threads come from one named account with names, links, numbers and emails masked, and go to OpenAI only with a recent clearance confirming prices, data sharing off, client terms, processing outside India and a read-through for personal details. Synthetic or thin data never yields a model recommendation. Lessons for the bot are drawn from a person's own suggestions and from threads a person marked bad, as a draft for a person to act on. Developer tooling — no mobile counterpart.",
           "tests": [
             {
               "file": "src/lib/ai/judge-trial/judge-trial.test.ts",
