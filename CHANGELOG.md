@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Notifications open the right chat on web.** Clicking a notification about a
+  client, or the inbox link in a WhatsApp alert, opened the inbox without
+  selecting that client's chat. It now opens the chat, including from
+  notifications you already have.
 - **The bot follows up when it comes back on.** If a client said "next week I
   will contact you" and you only acknowledged it, switching the bot back on (or
   its pause running out) adds a call to your calendar for that date and asks the
