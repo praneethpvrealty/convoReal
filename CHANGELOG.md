@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **The WhatsApp assistant reads photos of deeds, khatas and adverts sent
+  into a listing you have already started.** They used to be attached unread
+  as listing photos. The assistant now fills the details still missing from
+  the draft, never changes what you typed, and never takes a deed's old sale
+  value as the asking price. Property papers and ID photos are kept in the
+  listing's private documents instead of its public photos. This also works
+  for pictures sent as files and in "List My Property". Reading a paper or
+  advert uses the usual listing-read credits; ordinary photos do not. If the
+  assistant can't tell what a photo is, it now asks.
 - **New-lead alerts reach your WhatsApp even when you have not messaged the
   business number that day.** Outside the 24-hour window the showcase lead
   alert now goes as an approved template, `agent_new_lead_alert`, submitted

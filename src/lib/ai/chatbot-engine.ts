@@ -7,6 +7,7 @@ import { BRANDING } from '@/config/branding';
 import { claimCreditsLockedNotice } from '@/lib/credits/locked-notice';
 import type { Contact } from '@/types';
 import {
+  looksLikePropertyListing,
   parseListingFromImageOrText,
   updateListingDraft,
   type ParsedPropertyDraft,
@@ -43,6 +44,22 @@ import {
   parkClientReply,
   takePendingClientReply,
 } from '@/lib/journey/pending-client-reply';
+import {
+  addPhotoToDraft,
+  classifyDraftPhoto,
+  fillDraftFromPhoto,
+  hasPhotoDetails,
+  isPhotoMimeType,
+  isPrivatePhotoKind,
+  photoReadTarget,
+  photosAddedHeader,
+  readLegalDocumentPhoto,
+  UNRECOGNISED_PHOTO_REPLY,
+  UNSUPPORTED_LISTING_FILE_REPLY,
+  type DraftPhotoDetails,
+  type DraftPhotoKind,
+  type StoredDraftPhoto,
+} from '@/lib/ai/draft-photo-reading';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
   uploadPropertyImage,
@@ -379,6 +396,140 @@ async function readForwardedEKhata(
   return null;
 }
 
+async function readDraftPhotoDetails(
+  accountId: string,
+  kind: DraftPhotoKind | null,
+  buffer: Buffer,
+  mimeType: string,
+  caption: string | null
+): Promise<DraftPhotoDetails | null> {
+  const target = photoReadTarget(kind, caption);
+  if (!target) return null;
+  const readBurn = await gatedBurnReceipt(accountId, 'listing_parse');
+  if (!readBurn.allowed) return null;
+  try {
+    const details =
+      target === 'legal'
+        ? await readLegalDocumentPhoto(buffer, mimeType)
+        : await parseListingFromImageOrText(caption ?? '', buffer, mimeType);
+    if (hasPhotoDetails(details)) return details;
+  } catch (err) {
+    console.warn('[chatbot-engine] reading a draft photo failed:', err);
+  }
+  if (readBurn.burnKey) {
+    await refundBurn(accountId, 'listing_parse', readBurn.burnKey, {
+      reason: 'Draft photo read found nothing',
+    });
+  }
+  return null;
+}
+
+function legalPhotoFilename(mediaId: string, mimeType: string): string {
+  const ext = mimeType.split('/')[1]?.split(';')[0] || 'jpeg';
+  const id = mediaId.replace(/[^a-zA-Z0-9]/g, '');
+  return `doc-${Date.now()}-${id}-document.${ext}`;
+}
+
+async function storeDraftPhoto(
+  accountId: string,
+  mediaId: string,
+  buffer: Buffer,
+  mimeType: string,
+  caption: string | null
+): Promise<StoredDraftPhoto> {
+  const kind = await classifyDraftPhoto(buffer, mimeType);
+  let image: string | null = null;
+  let document: string | null = null;
+  if (isPrivatePhotoKind(kind)) {
+    const stored = await storeBrochureDocument(
+      accountId,
+      buffer,
+      mimeType,
+      legalPhotoFilename(mediaId, mimeType)
+    );
+    if (!stored.url) throw new DocumentTooLargeError(buffer.length);
+    document = stored.url;
+  } else {
+    image = await uploadPropertyImage(accountId, buffer, mimeType);
+  }
+  const details = await readDraftPhotoDetails(
+    accountId,
+    kind,
+    buffer,
+    mimeType,
+    caption
+  );
+  return { image, document, details, caption };
+}
+
+function draftPhotoOf(
+  message: {
+    type: string;
+    image?: { id: string };
+    document?: { id: string; mime_type: string; filename?: string };
+  },
+  contentText: string | null
+): { mediaId: string; caption: string | null } | null {
+  const said = contentText?.trim() || null;
+  if (message.type === 'image' && message.image?.id) {
+    return { mediaId: message.image.id, caption: said };
+  }
+  const file = message.type === 'document' ? message.document : undefined;
+  if (!file?.id || !isPhotoMimeType(file.mime_type)) return null;
+  return {
+    mediaId: file.id,
+    caption: said === file.filename?.trim() ? null : said,
+  };
+}
+
+const PHOTO_QUESTION_QUIET_MS = 10 * 60 * 1000;
+
+async function askWhatPhotoIs(
+  accountId: string,
+  contactId: string,
+  conversationId: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string
+): Promise<void> {
+  const openFor = (table: 'flow_runs' | 'update_sessions', status: string) =>
+    supabaseAdmin()
+      .from(table)
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+      .eq('status', status)
+      .limit(1);
+  const lookups = await Promise.all([
+    supabaseAdmin()
+      .from('messages')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('conversation_id', conversationId)
+      .eq('sender_type', 'bot')
+      .eq('content_text', UNRECOGNISED_PHOTO_REPLY)
+      .gt(
+        'created_at',
+        new Date(Date.now() - PHOTO_QUESTION_QUIET_MS).toISOString()
+      )
+      .limit(1),
+    openFor('flow_runs', 'active'),
+    openFor('update_sessions', 'collecting'),
+  ]);
+  if (lookups.some((l) => l.error || (l.data?.length ?? 0) > 0)) return;
+  const sendRes = await sendTextMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    text: UNRECOGNISED_PHOTO_REPLY,
+  });
+  await saveBotMessage(
+    conversationId,
+    UNRECOGNISED_PHOTO_REPLY,
+    sendRes.messageId
+  );
+}
+
 const CREDITS_LOCKED_REPLY =
   "🔒 *Out of AI credits — this message wasn't processed.* Buy more credits or upgrade your plan from the dashboard to unlock AI features.";
 
@@ -618,9 +769,7 @@ export async function deliverPropertyDraftPreview(
     base.includes('Photo added successfully') ||
     base.includes('Photos added successfully')
   ) {
-    finalHeader =
-      `📸 *Photos added successfully!* Total photos attached: *${latestDraft.images.length}*.` +
-      note;
+    finalHeader = photosAddedHeader(latestDraft) + note;
   } else if (
     base.includes('Document added successfully') ||
     base.includes('Documents added successfully')
@@ -2845,11 +2994,16 @@ export async function processOwnerChatbotMessage(
     }
 
     // Handle image upload inside active session
-    if (message.type === 'image' && message.image?.id) {
+    const isKhataFile =
+      isDocMsg &&
+      (looksLikeEKhata(message.document?.filename) ||
+        looksLikeEKhata(contentText));
+    const draftPhoto = isKhataFile ? null : draftPhotoOf(message, contentText);
+    if (draftPhoto) {
       await touchDraftSession(propSession.id);
 
       const photoSessionId = propSession.id;
-      const mediaId = message.image.id;
+      const { mediaId, caption } = draftPhoto;
       const photoMarker = markDraftPhotoInFlight(
         photoSessionId,
         propSession.account_id,
@@ -2864,9 +3018,9 @@ export async function processOwnerChatbotMessage(
             downloadUrl: url,
             accessToken,
           });
-          return uploadPropertyImage(accountId, buffer, mimeType);
+          return storeDraftPhoto(accountId, mediaId, buffer, mimeType, caption);
         },
-        append: async (publicUrl) => {
+        append: async (photo) => {
           await waitForEarlierDraftPhotos(
             await photoMarker,
             photoSessionId,
@@ -2877,12 +3031,7 @@ export async function processOwnerChatbotMessage(
             photoSessionId,
             (latestSession) => {
               const currentDraft = latestSession.draft_data;
-              const currentImages = currentDraft.images || [];
-              const updatedImages = currentImages.includes(publicUrl)
-                ? currentImages
-                : [...currentImages, publicUrl];
-
-              const updatedDraft = { ...currentDraft, images: updatedImages };
+              const updatedDraft = addPhotoToDraft(currentDraft, photo);
 
               const validation = validateDraft(updatedDraft);
               const nextStatus = validation.isValid
@@ -2934,7 +3083,7 @@ export async function processOwnerChatbotMessage(
             phoneNumberId,
             accessToken,
             contactRecord.phone,
-            `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
+            photosAddedHeader(updatedDraft),
             conversation.id
           );
         },
@@ -4219,6 +4368,25 @@ export async function processOwnerChatbotMessage(
         : await classifyImageOrText(cleanedText, mediaBuffer, mediaMimeType);
     }
 
+    const freshPhoto = draftPhotoOf(message, contentText);
+    let photoKind: DraftPhotoKind | null = null;
+    if (
+      freshPhoto &&
+      mediaBuffer &&
+      mediaMimeType &&
+      ['property', 'contact', 'none'].includes(classification)
+    ) {
+      photoKind = await classifyDraftPhoto(mediaBuffer, mediaMimeType);
+      if (
+        photoKind === 'legal_document' ||
+        (photoKind === 'listing_details' && classification === 'none')
+      ) {
+        classification = 'property';
+      } else if (photoKind === 'identity_document' && !freshPhoto.caption) {
+        classification = 'none';
+      }
+    }
+
     // --- SCHEDULING FLOW (screenshot of a chat that fixes a meeting) ---
     // The step 1.7 intercept deliberately passed on this image because it
     // had no buffer to read; now that the classifier has committed, hand
@@ -4258,7 +4426,8 @@ export async function processOwnerChatbotMessage(
     if (classification === 'property') {
       // Gate the parse burn before announcing "Analyzing…" so a
       // drained balance produces the lock reply, not a dead promise.
-      if (!(await gatedBurn(accountId, 'listing_parse'))) {
+      const parseBurn = await gatedBurnReceipt(accountId, 'listing_parse');
+      if (!parseBurn.allowed) {
         return await sendCreditsLockedReply(
           accountId,
           phoneNumberId,
@@ -4292,11 +4461,56 @@ export async function processOwnerChatbotMessage(
         let videoMaxBytes = PROPERTY_VIDEO_STARTER_MAX_BYTES;
 
         if (isMediaMsg && mediaBuffer && mediaMimeType) {
-          if (isImageMsg) {
+          if (freshPhoto && isPrivatePhotoKind(photoKind)) {
+            const { mediaId, caption } = freshPhoto;
+            const [spoken, details, stored] = await Promise.all([
+              looksLikePropertyListing(caption ?? undefined)
+                ? parseListingFromImageOrText(caption ?? '')
+                : null,
+              photoKind === 'legal_document'
+                ? readLegalDocumentPhoto(mediaBuffer, mediaMimeType).catch(
+                    (err: unknown) => {
+                      console.warn(
+                        '[chatbot-engine] Property record read failed; keeping the file:',
+                        err
+                      );
+                      return null;
+                    }
+                  )
+                : null,
+              storeBrochureDocument(
+                accountId,
+                mediaBuffer,
+                mediaMimeType,
+                legalPhotoFilename(mediaId, mediaMimeType)
+              ),
+            ]);
+            if (
+              !spoken &&
+              !(details && hasPhotoDetails(details)) &&
+              parseBurn.burnKey
+            ) {
+              await refundBurn(accountId, 'listing_parse', parseBurn.burnKey, {
+                reason: 'Draft photo read found nothing',
+              });
+            }
+            parsedDraft = fillDraftFromPhoto(
+              spoken ??
+                ({
+                  images: [],
+                  listing_type: 'Sale',
+                } as unknown as ParsedPropertyDraft),
+              details,
+              caption
+            );
+            parsedDraft.images = [];
+            parsedDraft.documents = stored.url ? [stored.url] : [];
+            droppedBrochureBytes = stored.droppedBytes;
+          } else if (freshPhoto) {
             // Parallel parse and upload to save latency
             const [parsed, publicUrl] = await Promise.all([
               parseListingFromImageOrText(
-                contentText || '',
+                freshPhoto.caption || '',
                 mediaBuffer,
                 mediaMimeType
               ),
@@ -4517,16 +4731,17 @@ export async function processOwnerChatbotMessage(
 
               // 1. Check if it is a duplicate of the same ingestion (e.g. duplicate webhook retry)
               const isDuplicate =
-                (parsedDraft.title &&
+                !freshPhoto &&
+                ((parsedDraft.title &&
                   currentDraft.title === parsedDraft.title) ||
-                (parsedDraft.location &&
-                  currentDraft.location === parsedDraft.location) ||
-                (parsedDraft.images &&
-                  parsedDraft.images.length > 0 &&
-                  currentDraft.images &&
-                  currentDraft.images.some((img: string) =>
-                    parsedDraft.images.includes(img)
-                  ));
+                  (parsedDraft.location &&
+                    currentDraft.location === parsedDraft.location) ||
+                  (parsedDraft.images &&
+                    parsedDraft.images.length > 0 &&
+                    currentDraft.images &&
+                    currentDraft.images.some((img: string) =>
+                      parsedDraft.images.includes(img)
+                    )));
 
               if (isDuplicate) {
                 console.log(
@@ -4944,6 +5159,17 @@ export async function processOwnerChatbotMessage(
         return true;
       }
     }
+
+    if (classification === 'none' && isImageMsg && !cleanedText) {
+      await askWhatPhotoIs(
+        accountId,
+        contactRecord.id,
+        conversation.id,
+        phoneNumberId,
+        accessToken,
+        contactRecord.phone
+      );
+    }
   }
 
   // Handle help command or general welcome instructions.
@@ -5049,6 +5275,7 @@ export async function processExternalListingMessage(
     id: string;
     type: string;
     image?: { id: string; mime_type: string };
+    document?: { id: string; mime_type: string; filename?: string };
     interactive?: {
       type: 'button_reply' | 'list_reply' | 'nfm_reply';
       button_reply?: { id: string; title: string };
@@ -5333,11 +5560,12 @@ export async function processExternalListingMessage(
   }
 
   // Handle image upload inside active session
-  if (message.type === 'image' && message.image?.id) {
+  const draftPhoto = draftPhotoOf(message, contentText);
+  if (draftPhoto) {
     await touchDraftSession(propSession.id);
 
     const photoSessionId = propSession.id;
-    const mediaId = message.image.id;
+    const { mediaId, caption } = draftPhoto;
     const photoMarker = markDraftPhotoInFlight(
       photoSessionId,
       propSession.account_id,
@@ -5352,9 +5580,9 @@ export async function processExternalListingMessage(
           downloadUrl: url,
           accessToken,
         });
-        return uploadPropertyImage(accountId, buffer, mimeType);
+        return storeDraftPhoto(accountId, mediaId, buffer, mimeType, caption);
       },
-      append: async (publicUrl) => {
+      append: async (photo) => {
         await waitForEarlierDraftPhotos(
           await photoMarker,
           photoSessionId,
@@ -5365,12 +5593,7 @@ export async function processExternalListingMessage(
           photoSessionId,
           (latestSession) => {
             const currentDraft = latestSession.draft_data;
-            const currentImages = currentDraft.images || [];
-            const updatedImages = currentImages.includes(publicUrl)
-              ? currentImages
-              : [...currentImages, publicUrl];
-
-            const updatedDraft = { ...currentDraft, images: updatedImages };
+            const updatedDraft = addPhotoToDraft(currentDraft, photo);
 
             const validation = validateDraft(updatedDraft);
             const nextStatus = validation.isValid
@@ -5422,7 +5645,7 @@ export async function processExternalListingMessage(
           phoneNumberId,
           accessToken,
           contactRecord.phone,
-          `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
+          photosAddedHeader(updatedDraft),
           conversation.id
         );
       },
@@ -5453,6 +5676,21 @@ export async function processExternalListingMessage(
       },
     });
     await photoMarker;
+    return true;
+  }
+
+  if (message.type === 'document') {
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to: contactRecord.phone,
+      text: UNSUPPORTED_LISTING_FILE_REPLY,
+    });
+    await saveBotMessage(
+      conversation.id,
+      UNSUPPORTED_LISTING_FILE_REPLY,
+      sendRes.messageId
+    );
     return true;
   }
 

@@ -444,8 +444,9 @@ describe('[INB-059] album photos upload in parallel', () => {
         branch.indexOf('await mutatePropertyDraft(')
       );
       expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
-      expect(queue).toBeLessThan(branch.indexOf('uploadPropertyImage('));
-      expect(branch).not.toContain('await uploadPropertyImage(');
+      expect(queue).toBeLessThan(branch.indexOf('return storeDraftPhoto('));
+      expect(branch).not.toContain('await storeDraftPhoto(');
+      expect(branch).not.toContain('uploadPropertyImage(');
       expect(branch).toContain('await mutatePropertyDraft(');
       const gone = branch.indexOf("mutation.status === 'gone'");
       expect(
@@ -515,6 +516,62 @@ describe('[INB-059] album photos upload in parallel', () => {
     );
     expect(route).toContain('await collectDraftPhotos(');
     expect(route).toMatch(/finally \{\s+await photos;/);
+  });
+});
+
+describe('[INB-066] photos of papers and posters are read on WhatsApp', () => {
+  it('sorts a photo first and files a private one as a document, never as a listing photo', () => {
+    const store = source.slice(
+      source.indexOf('async function storeDraftPhoto('),
+      source.indexOf('function draftPhotoOf(')
+    );
+    const sort = store.indexOf('await classifyDraftPhoto(');
+    const guard = store.indexOf('if (isPrivatePhotoKind(kind)) {');
+    const file = store.indexOf('storeBrochureDocument(');
+    const gallery = store.indexOf('uploadPropertyImage(');
+    expect(sort).toBeGreaterThan(-1);
+    expect(sort).toBeLessThan(guard);
+    expect(guard).toBeLessThan(file);
+    expect(file).toBeLessThan(gallery);
+    expect(gallery).toBeLessThan(store.indexOf('await readDraftPhotoDetails('));
+  });
+
+  it('keeps the photo when the read fails or credits are out, and refunds an empty read', () => {
+    const read = source.slice(
+      source.indexOf('async function readDraftPhotoDetails('),
+      source.indexOf('function legalPhotoFilename(')
+    );
+    expect(read).toContain('if (!readBurn.allowed) return null;');
+    expect(read).toContain("refundBurn(accountId, 'listing_parse'");
+    expect(read).toContain('} catch (err) {');
+  });
+
+  it('merges the read into owner and external drafts, and into a photo that opens one', () => {
+    expect(
+      source.match(/addPhotoToDraft\(currentDraft, photo\)/g)
+    ).toHaveLength(2);
+    const fresh = source.slice(
+      source.indexOf('if (freshPhoto && isPrivatePhotoKind(photoKind)) {'),
+      source.indexOf('} else if (freshPhoto) {')
+    );
+    expect(fresh).toContain('readLegalDocumentPhoto(');
+    expect(fresh).toContain('parsedDraft.images = [];');
+    expect(fresh).not.toContain('uploadPropertyImage(');
+    expect(source).toMatch(/const isDuplicate =\s+!freshPhoto &&/);
+  });
+
+  it('answers a photo it cannot place, and a file an outside lister sends', () => {
+    expect(source).toContain(
+      "if (classification === 'none' && isImageMsg && !cleanedText) {"
+    );
+    expect(source.match(/await askWhatPhotoIs\(/g)).toHaveLength(1);
+    const ask = source.slice(
+      source.indexOf('async function askWhatPhotoIs('),
+      source.indexOf('const CREDITS_LOCKED_REPLY =')
+    );
+    expect(ask).toContain("openFor('flow_runs', 'active')");
+    expect(ask).toContain("openFor('update_sessions', 'collecting')");
+    expect(source).toContain('text: UNSUPPORTED_LISTING_FILE_REPLY,');
   });
 });
 
