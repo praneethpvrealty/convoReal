@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Say what the bot should have written.** Each message in Admin → Bot
+  replies now takes a suggestion: change it, remove it, or add a reply after
+  it. Suggestions are saved beside the good or bad mark and feed the lessons
+  sheet; they do not change the bot by themselves.
+  **Migration required:** `20261223065205_bot_thread_review_feedback.sql`
+  (additive: one new column), before the deploy.
+- **Offline trial of other models for the nightly bot review.** Developer
+  tooling only: `npm run judge:trial` compares Gemini Flash-Lite, GPT-6.2 Sol
+  and GPT-6.3 Astra on human-labelled threads and records quality and cost
+  under a hard budget. Live replies and the nightly review are unchanged. See
+  `docs/bot-review-judge-trial.md`.
 - **Approve a lead from the Contacts list on web.** Each lead waiting for
   review now has an Approve button on its row, as on mobile. It sends the
   details of the listing they enquired about, or asks which listing it was

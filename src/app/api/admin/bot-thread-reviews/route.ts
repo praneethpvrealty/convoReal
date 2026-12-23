@@ -7,8 +7,10 @@
 //           the previous page's nextCursor (reviewed_at and id, so a
 //           page boundary inside one timestamp loses nothing).
 //   PATCH — the platform's own verdict on a thread: good, bad, or
-//           cleared, with a note. A thread marked bad is what "Copy as
-//           fixture" turns into a pinned transcript.
+//           cleared, with a note, and its feedback on single messages
+//           (change, remove, add after). Only the fields sent change. A
+//           thread marked bad is what "Copy as fixture" turns into a
+//           pinned transcript.
 //
 // Super-admin only, service-role client — same posture as
 // /api/admin/bug-reports: the super_admin check IS the boundary.
@@ -18,6 +20,10 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  applyFeedbackChange,
+  type ReviewFeedback,
+} from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 
 const VERDICTS = ['fail', 'pass', 'unscored'] as const;
 const ADMIN_VERDICTS = ['good', 'bad'] as const;
@@ -53,7 +59,7 @@ export async function GET(request: Request) {
   let query = supabaseAdmin()
     .from('bot_thread_reviews')
     .select(
-      'id, account_id, conversation_id, contact_id, review_day, window_start, window_end, transcript, rule_violations, score, verdict, issues, summary, model, admin_verdict, admin_note, admin_reviewed_at, reviewed_at, accounts(name), contacts(name, created_at)'
+      'id, account_id, conversation_id, contact_id, review_day, window_start, window_end, transcript, rule_violations, score, verdict, issues, summary, model, admin_verdict, admin_note, admin_feedback, admin_reviewed_at, reviewed_at, accounts(name), contacts(name, created_at)'
     )
     // A claim the judge has not answered yet is not a review.
     .not('judged_at', 'is', null)
@@ -95,7 +101,12 @@ export async function PATCH(request: Request) {
     return toErrorResponse(err);
   }
 
-  let body: { id?: unknown; adminVerdict?: unknown; adminNote?: unknown };
+  let body: {
+    id?: unknown;
+    adminVerdict?: unknown;
+    adminNote?: unknown;
+    feedback?: unknown;
+  };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -104,34 +115,82 @@ export async function PATCH(request: Request) {
   if (typeof body.id !== 'string' || !body.id) {
     return NextResponse.json({ error: 'id is required' }, { status: 400 });
   }
-  const adminVerdict =
-    body.adminVerdict === null
-      ? null
-      : (ADMIN_VERDICTS as readonly unknown[]).includes(body.adminVerdict)
-        ? (body.adminVerdict as (typeof ADMIN_VERDICTS)[number])
-        : undefined;
-  if (adminVerdict === undefined) {
-    return NextResponse.json(
-      { error: 'adminVerdict must be good, bad or null' },
-      { status: 400 }
-    );
+  const changes: Record<string, unknown> = {};
+  if (body.adminVerdict !== undefined) {
+    if (
+      body.adminVerdict !== null &&
+      !(ADMIN_VERDICTS as readonly unknown[]).includes(body.adminVerdict)
+    ) {
+      return NextResponse.json(
+        { error: 'adminVerdict must be good, bad or null' },
+        { status: 400 }
+      );
+    }
+    changes.admin_verdict = body.adminVerdict;
+    changes.admin_reviewed_at = body.adminVerdict
+      ? new Date().toISOString()
+      : null;
   }
-  const adminNote =
-    typeof body.adminNote === 'string' ? body.adminNote.slice(0, 1000) : null;
+  if (typeof body.adminNote === 'string') {
+    changes.admin_note = body.adminNote.slice(0, 1000);
+  }
+  let readVersion: string | null = null;
+  if (body.feedback !== undefined) {
+    const { data: thread, error: readError } = await supabaseAdmin()
+      .from('bot_thread_reviews')
+      .select('transcript, admin_feedback, updated_at')
+      .eq('id', body.id)
+      .maybeSingle();
+    if (readError) {
+      console.error(
+        '[PATCH /api/admin/bot-thread-reviews] read error:',
+        readError
+      );
+      return NextResponse.json({ error: 'Update failed' }, { status: 500 });
+    }
+    if (!thread) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    const row = thread as {
+      transcript: Array<{ sender: string }> | null;
+      admin_feedback: ReviewFeedback[] | null;
+      updated_at: string;
+    };
+    const feedback = applyFeedbackChange(
+      row.admin_feedback ?? [],
+      body.feedback,
+      row.transcript ?? []
+    );
+    if (!feedback) {
+      return NextResponse.json(
+        { error: 'A suggestion does not fit this thread' },
+        { status: 400 }
+      );
+    }
+    changes.admin_feedback = feedback;
+    readVersion = row.updated_at;
+  }
+  if (Object.keys(changes).length === 0) {
+    return NextResponse.json({ error: 'Nothing to save' }, { status: 400 });
+  }
 
-  const { data, error } = await supabaseAdmin()
+  let update = supabaseAdmin()
     .from('bot_thread_reviews')
-    .update({
-      admin_verdict: adminVerdict,
-      admin_note: adminNote,
-      admin_reviewed_at: adminVerdict ? new Date().toISOString() : null,
-    })
-    .eq('id', body.id)
-    .select('id, admin_verdict, admin_note, admin_reviewed_at')
+    .update(changes)
+    .eq('id', body.id);
+  if (readVersion) update = update.eq('updated_at', readVersion);
+  const { data, error } = await update
+    .select('id, admin_verdict, admin_note, admin_feedback, admin_reviewed_at')
     .maybeSingle();
   if (error) {
     console.error('[PATCH /api/admin/bot-thread-reviews] update error:', error);
     return NextResponse.json({ error: 'Update failed' }, { status: 500 });
+  }
+  if (!data && readVersion) {
+    return NextResponse.json(
+      { error: 'This thread changed while saving. Please save again.' },
+      { status: 409 }
+    );
   }
   if (!data) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
