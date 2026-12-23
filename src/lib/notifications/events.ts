@@ -107,6 +107,14 @@ export const NOTIFICATION_EVENTS: NotificationEventDef[] = [
     defaults: { app: true, whatsapp: true },
   },
   {
+    key: 'showcase_gate_lead',
+    group: 'Showcase',
+    label: 'New lead from the showcase popup',
+    description:
+      'A visitor who found your showcase through search or a direct visit gives their name and number to keep viewing or to share a listing. The alert carries both. WhatsApp and push wait out your quiet hours.',
+    defaults: { app: true, whatsapp: true },
+  },
+  {
     key: 'showcase_hot_viewer',
     group: 'Showcase',
     label: 'Hot viewer on a listing',

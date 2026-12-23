@@ -17,6 +17,13 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 23 December 2026
+
+- **A new showcase lead reaches you on WhatsApp.** When a visitor gives their
+  details in the showcase popup or its Share dialog, the listing's agent gets
+  an alert in the app and on WhatsApp with the visitor's name and number and
+  the listing they opened. Switch it under Settings → Notifications → Showcase.
+
 #### 22 December 2026
 
 - **Helper Live shares a listing through the Share screen you already use.**

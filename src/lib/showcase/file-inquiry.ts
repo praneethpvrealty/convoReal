@@ -51,6 +51,11 @@ function shortlistSummaryOf(properties: ShowcaseInquiryProperty[]): string {
  * trigger, which finds the row in place — or, had the insert failed,
  * files the ordinary enquiry. Best-effort: the lead is filed either way.
  */
+export interface GateLeadListing {
+  title: string | null;
+  propertyCode: string | null;
+}
+
 export async function markGateLead(
   admin: SupabaseClient,
   args: {
@@ -59,25 +64,34 @@ export async function markGateLead(
     propertyId: string;
     source: GateInquirySource;
   }
-): Promise<void> {
+): Promise<GateLeadListing | null> {
+  let filed: GateLeadListing | null = null;
   try {
     const { data: listing } = await admin
       .from('properties')
-      .select('id')
+      .select('id, title, property_code')
       .eq('id', args.propertyId)
       .eq('account_id', args.accountId)
       .maybeSingle();
     if (listing) {
-      const { error } = await admin.from('contact_property_inquiries').upsert(
-        {
-          account_id: args.accountId,
-          contact_id: args.contactId,
-          property_id: args.propertyId,
-          inquiry_source: args.source,
-        },
-        { onConflict: 'contact_id,property_id', ignoreDuplicates: true }
-      );
+      const { data: inserted, error } = await admin
+        .from('contact_property_inquiries')
+        .upsert(
+          {
+            account_id: args.accountId,
+            contact_id: args.contactId,
+            property_id: args.propertyId,
+            inquiry_source: args.source,
+          },
+          { onConflict: 'contact_id,property_id', ignoreDuplicates: true }
+        )
+        .select('id');
       if (error) throw error;
+      if (inserted?.length)
+        filed = {
+          title: (listing.title as string | null) ?? null,
+          propertyCode: (listing.property_code as string | null) ?? null,
+        };
     }
   } catch (err) {
     console.error(
@@ -95,6 +109,7 @@ export async function markGateLead(
       '[POST /api/public/inquiry] Last-enquired listing update failed (non-fatal):',
       contactError
     );
+  return filed;
 }
 
 /**
@@ -107,7 +122,7 @@ export async function markGateLead(
 export async function fileShowcaseInquiry(
   admin: SupabaseClient,
   input: ShowcaseInquiryInput
-): Promise<{ contactId: string }> {
+): Promise<{ contactId: string; gateLead: GateLeadListing | null }> {
   const {
     accountId,
     phone,
@@ -149,8 +164,9 @@ export async function fileShowcaseInquiry(
     );
   }
 
+  let gateLead: GateLeadListing | null = null;
   if (input.gateSource && gateLeadPropertyId) {
-    await markGateLead(admin, {
+    gateLead = await markGateLead(admin, {
       accountId,
       contactId,
       propertyId: gateLeadPropertyId,
@@ -344,5 +360,5 @@ export async function fileShowcaseInquiry(
     );
   }
 
-  return { contactId };
+  return { contactId, gateLead };
 }

@@ -6,6 +6,7 @@ import { createNotification } from '@/lib/notifications/create';
 import {
   InquiryContactError,
   fileShowcaseInquiry,
+  type GateLeadListing,
   type ShowcaseInquiryInput,
 } from '@/lib/showcase/file-inquiry';
 import {
@@ -18,7 +19,10 @@ import {
   parseInquiryPropertyIds,
 } from '@/lib/showcase/shortlist';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
-import { gateInquirySource } from '@/lib/showcase/visitor-capture';
+import {
+  buildGateLeadAlert,
+  gateInquirySource,
+} from '@/lib/showcase/visitor-capture';
 
 const INQUIRY_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
 const INQUIRY_ACCOUNT_LIMIT = { limit: 60, windowMs: 60_000 };
@@ -301,8 +305,9 @@ export async function POST(request: Request) {
     }
 
     let contactId: string;
+    let gateLead: GateLeadListing | null = null;
     try {
-      ({ contactId } = await fileShowcaseInquiry(admin, inquiry));
+      ({ contactId, gateLead } = await fileShowcaseInquiry(admin, inquiry));
     } catch (err) {
       if (!(err instanceof InquiryContactError)) throw err;
       console.error(
@@ -326,6 +331,26 @@ export async function POST(request: Request) {
         entityType: 'contact',
         entityId: contactId,
         link: `/contacts?contactId=${contactId}`,
+      });
+    } else if (inquiry.gateSource && gateLead) {
+      const alert = buildGateLeadAlert({
+        source: inquiry.gateSource,
+        name: inquiry.name ?? null,
+        phone: normalizedPhone,
+        propertyTitle: gateLead.title,
+        propertyCode: gateLead.propertyCode,
+      });
+      await createNotification({
+        accountId,
+        userId: targetAgentUserId,
+        type: 'listing_interest',
+        eventKey: 'showcase_gate_lead',
+        title: alert.title,
+        body: alert.body,
+        entityType: 'contact',
+        entityId: contactId,
+        link: `/contacts?contactId=${contactId}`,
+        quietAudience: 'agent',
       });
     }
 

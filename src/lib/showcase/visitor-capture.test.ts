@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_AFTER_DISTINCT_VIEWS,
   arrivedOnSharedLink,
+  buildGateLeadAlert,
   gateInquirySource,
   hasVisitorIdentity,
   isListingGated,
@@ -156,5 +157,40 @@ describe('[PLS-013] which inquiries count as gate leads', () => {
     expect(gateInquirySource('share_capture')).toBe('Showcase share');
     for (const other of ['quick_interest', 'high_rating', 'toString', 7, null])
       expect(gateInquirySource(other)).toBeNull();
+  });
+});
+
+describe('[PLS-014] the gate lead alert', () => {
+  it('carries the name, the number and what the visitor did', () => {
+    expect(
+      buildGateLeadAlert({
+        source: 'Showcase gate',
+        name: ' Asha Rao ',
+        phone: '+919845012345',
+        propertyTitle: '3 BHK in Whitefield',
+        propertyCode: 'PROP-1042',
+      })
+    ).toEqual({
+      title: '🆕 Showcase lead: Asha Rao',
+      body: 'Asha Rao (+919845012345) found your showcase through search or a direct visit and gave their details to keep viewing, opening 3 BHK in Whitefield (PROP-1042). They have not messaged you yet, so call or WhatsApp them on that number.',
+    });
+    const anonymous = buildGateLeadAlert({
+      source: 'Showcase share',
+      name: null,
+      phone: '+919845012345',
+      propertyTitle: null,
+      propertyCode: null,
+    });
+    expect(anonymous.title).toBe('🆕 Showcase lead: A visitor');
+    expect(anonymous.body).toContain('gave their details to share a listing');
+    expect(
+      buildGateLeadAlert({
+        source: 'Showcase gate',
+        name: 'x'.repeat(300),
+        phone: '+919845012345',
+        propertyTitle: null,
+        propertyCode: null,
+      }).title.length
+    ).toBeLessThan(110);
   });
 });
