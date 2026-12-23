@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Shield, ArrowLeft, Trash2 } from 'lucide-react';
+import { PublicEmailLink } from '@/components/landing/public-email-link';
 import { BRANDING } from '@/config/branding';
 
 export const metadata: Metadata = {
@@ -249,12 +250,11 @@ export default function PrivacyPage() {
               <ol className="list-inside list-decimal space-y-1.5 pl-2 text-slate-400">
                 <li>
                   Send an email request to{' '}
-                  <a
-                    href={`mailto:${BRANDING.supportEmail}?subject=Delete%20my%20account`}
+                  <PublicEmailLink
+                    email={BRANDING.supportEmail}
+                    subject="Delete my account"
                     className="text-primary underline"
-                  >
-                    {BRANDING.supportEmail}
-                  </a>
+                  />
                   .
                 </li>
                 <li>
