@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **The nightly bot review judges conversations more like you do.** It no
+  longer blames the bot for an agent's messages or the normal welcome
+  message, and reads owner updates as owner updates. A check-in counts as a
+  fault when the client closed or rejected the property, is still waiting for
+  an answer, or left two earlier check-ins unanswered.
+
 - **The WhatsApp assistant reads photos of deeds, khatas and adverts sent
   into a listing you have already started.** They used to be attached unread
   as listing photos. The assistant now fills the details still missing from

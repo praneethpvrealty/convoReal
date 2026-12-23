@@ -1006,6 +1006,59 @@ describe('[CNV-006] judge plumbing', () => {
   });
 });
 
+describe('[CNV-006] check-in counts given to the judge', () => {
+  const checkIn = (property: string, context = false) => ({
+    sender: 'bot' as const,
+    kind: 'template' as const,
+    templateName: 'enquiry_checkin_notice',
+    text: `Property: ${property}`,
+    context,
+  });
+  const reply = (text: string) => ({
+    sender: 'customer' as const,
+    kind: 'text' as const,
+    text,
+  });
+  const promptOf = (transcript: Parameters<typeof buildJudgePrompt>[0]) =>
+    buildJudgePrompt(transcript, {
+      contactCreatedAt: null,
+      now: NOW.toISOString(),
+    });
+
+  it('counts only unanswered check-ins on the same property, even when the person wrote about something else since', () => {
+    const prompt = promptOf([
+      checkIn('Villa', true),
+      checkIn('Villa', true),
+      checkIn('Plot', true),
+      { sender: 'agent', kind: 'text', text: 'Another option' },
+      reply('What is the rent on this one?'),
+      checkIn('Villa'),
+    ]);
+    expect(prompt).toContain(
+      'Fact: bubble [5] is a check-in; 2 earlier check-in(s)'
+    );
+    expect(prompt.match(/Fact:/g)).toHaveLength(1);
+  });
+
+  it('starts the count again once a check-in is answered', () => {
+    expect(
+      promptOf([
+        checkIn('Villa', true),
+        checkIn('Villa', true),
+        reply('Still considering it'),
+        checkIn('Villa', true),
+        checkIn('Villa'),
+      ])
+    ).toContain('1 earlier check-in(s)');
+  });
+
+  it('says nothing for a thread without a new check-in', () => {
+    expect(promptOf([checkIn('Villa', true), reply('ok')])).not.toContain(
+      'Fact:'
+    );
+  });
+});
+
 describe('[CNV-006] fixtureFromReview', () => {
   it('turns a reviewed thread into a fixture the rules must keep failing', () => {
     const fixture = JSON.parse(
