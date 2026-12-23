@@ -34,8 +34,11 @@ vi.mock('@/lib/showcase/seller-page', () => ({
   resolveSellerPage: (...args: unknown[]) => resolveSellerPage(...args),
 }));
 const fileInquiry = vi.fn<
-  (admin: unknown, input: Row) => Promise<{ contactId: string }>
->(async () => ({ contactId: 'lead-1' }));
+  (
+    admin: unknown,
+    input: Row
+  ) => Promise<{ contactId: string; gateLead: Row | null }>
+>(async () => ({ contactId: 'lead-1', gateLead: null }));
 vi.mock('@/lib/showcase/file-inquiry', () => ({
   InquiryContactError: class extends Error {},
   fileShowcaseInquiry: (admin: unknown, input: Row) =>
@@ -83,7 +86,9 @@ function post(body: Row = {}) {
 }
 
 beforeEach(() => {
-  fileInquiry.mockClear();
+  fileInquiry
+    .mockReset()
+    .mockResolvedValue({ contactId: 'lead-1', gateLead: null });
   notify.mockClear();
   resolveSellerPage.mockReset();
   resolveSessionReferrer.mockReset();
@@ -169,5 +174,52 @@ describe('[PLS-010] POST /api/public/inquiry holds an agent’s guest', () => {
     expect(fileInquiry.mock.calls[0][1]).toMatchObject({
       referrerContactId: 'contact-seller',
     });
+  });
+});
+
+describe('[PLS-014] POST /api/public/inquiry alerts the agent about a new gate lead', () => {
+  const LISTING = { title: '3 BHK in Whitefield', propertyCode: 'PROP-1042' };
+
+  it('sends the lead’s name and number with the listing as stored, never the title the browser sent', async () => {
+    resolveSessionReferrer.mockResolvedValue(null);
+    fileInquiry.mockResolvedValue({ contactId: 'lead-1', gateLead: LISTING });
+    await post({
+      intent: 'viewing_gate',
+      propertyTitle: 'Visit evil.example now',
+    });
+    expect(fileInquiry.mock.calls[0][1]).toMatchObject({
+      gateSource: 'Showcase gate',
+    });
+    expect(notify).toHaveBeenCalledTimes(1);
+    const sent = notify.mock.calls[0][0];
+    expect(sent).toMatchObject({
+      accountId: 'acc-1',
+      userId: 'user-agent',
+      eventKey: 'showcase_gate_lead',
+      entityType: 'contact',
+      entityId: 'lead-1',
+      quietAudience: 'agent',
+    });
+    expect(sent.title).toBe('🆕 Showcase lead: manju Poojappa');
+    expect(sent.body).toContain('manju Poojappa (+919845077813)');
+    expect(sent.body).toContain('3 BHK in Whitefield (PROP-1042)');
+    expect(sent.body).not.toContain('evil.example');
+  });
+
+  it('says so when the details were given to share', async () => {
+    resolveSessionReferrer.mockResolvedValue(null);
+    fileInquiry.mockResolvedValue({ contactId: 'lead-1', gateLead: LISTING });
+    await post({ intent: 'share_capture' });
+    expect(notify.mock.calls[0][0].body).toContain(
+      'gave their details to share 3 BHK in Whitefield'
+    );
+  });
+
+  it('stays quiet for a repeat on the same listing, a listing of another account and an ordinary enquiry', async () => {
+    resolveSessionReferrer.mockResolvedValue(null);
+    await post({ intent: 'viewing_gate' });
+    await post({ intent: 'quick_interest' });
+    await post();
+    expect(notify).not.toHaveBeenCalled();
   });
 });

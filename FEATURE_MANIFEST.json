@@ -7029,6 +7029,28 @@
             }
           ],
           "guards": ["supabase/migrations/20261222122200_pulse_gate_leads.sql"]
+        },
+        {
+          "id": "PLS-014",
+          "rule": "When the showcase gate or its Share dialog files a new gate lead (PLS-013), the listing's agent is alerted once through the notification event 'showcase_gate_lead' (Showcase group, app and WhatsApp on by default, switchable in Settings → Notifications on web and mobile): the alert names the visitor, gives their number, says whether they gave their details to keep viewing or to share and names the listing by its stored title and code, never the title the browser sent; it links to the contact and waits out the agent's quiet hours. No alert is sent for a repeat by the same contact on the same listing, for a listing that is not the account's, for an ordinary enquiry, or when the guest-of-a-shared-link notice already covers the enquiry.",
+          "tests": [
+            {
+              "file": "src/app/api/public/inquiry/referred.test.ts",
+              "case": "[PLS-014]"
+            },
+            {
+              "file": "src/lib/showcase/file-inquiry.gate-lead.test.ts",
+              "case": "[PLS-014]"
+            },
+            {
+              "file": "src/lib/showcase/visitor-capture.test.ts",
+              "case": "[PLS-014]"
+            }
+          ],
+          "guards": [
+            "src/lib/notifications/events.ts",
+            "mobile/lib/notification-events.ts"
+          ]
         }
       ]
     },

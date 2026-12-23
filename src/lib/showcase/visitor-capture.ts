@@ -168,3 +168,26 @@ export function gateInquirySource(intent: unknown): GateInquirySource | null {
     ? GATE_INQUIRY_SOURCES[intent as keyof typeof GATE_INQUIRY_SOURCES]
     : null;
 }
+
+/** What the listing agent is told, in the app and on WhatsApp, when the
+ *  gate or its Share dialog captures a new lead. */
+export function buildGateLeadAlert(args: {
+  source: GateInquirySource;
+  name: string | null;
+  phone: string;
+  propertyTitle: string | null;
+  propertyCode: string | null;
+}): { title: string; body: string } {
+  const name = args.name?.trim().slice(0, 80) || 'A visitor';
+  const listing = args.propertyTitle?.trim()
+    ? `${args.propertyTitle.trim()}${args.propertyCode?.trim() ? ` (${args.propertyCode.trim()})` : ''}`
+    : 'a listing';
+  const did =
+    args.source === GATE_INQUIRY_SOURCES.share_capture
+      ? `gave their details to share ${listing}`
+      : `gave their details to keep viewing, opening ${listing}`;
+  return {
+    title: `🆕 Showcase lead: ${name}`,
+    body: `${name} (${args.phone}) found your showcase through search or a direct visit and ${did}. They have not messaged you yet, so call or WhatsApp them on that number.`,
+  };
+}
