@@ -17,6 +17,13 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 23 December 2026
+
+- **Flyers are about 85% lighter, and phone photos stay upright.** A flyer saved
+  to a listing is now a high-quality JPEG of roughly 0.3 MB instead of a 2 MB
+  PNG, at the same size and sharpness. A portrait photo uploaded from a phone
+  browser no longer turns sideways when it is resized.
+
 #### 22 December 2026
 
 - **Helper Live shares a listing through the Share screen you already use.**

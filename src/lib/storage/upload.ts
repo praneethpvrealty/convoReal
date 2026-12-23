@@ -49,7 +49,7 @@ async function compressImage(
   if (!isImage) return { buffer, mimeType };
 
   try {
-    const pipeline = sharp(buffer).resize(IMAGE_MAX_WIDTH, null, {
+    const pipeline = sharp(buffer).rotate().resize(IMAGE_MAX_WIDTH, null, {
       withoutEnlargement: true,
     });
 

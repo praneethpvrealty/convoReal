@@ -4386,6 +4386,20 @@
               "case": "[PRP-098]"
             }
           ]
+        },
+        {
+          "id": "PRP-099",
+          "rule": "A listing photo is compressed on upload without a visible loss: the server pipeline applies the photo's own rotation before resizing, so a portrait phone photo stays upright, caps width at 1200px, never enlarges, and stores the original when re-encoding would save less than a tenth. A flyer saved to a listing, from web or mobile, keeps its 1080x1080 size and is stored as a high-quality JPEG (never a PNG) under a flyer- file name; the web download stays a PNG.",
+          "tests": [
+            {
+              "file": "src/lib/storage/upload.test.ts",
+              "case": "[PRP-099]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/flyer/route.test.ts",
+              "case": "[PRP-099]"
+            }
+          ]
         }
       ]
     },

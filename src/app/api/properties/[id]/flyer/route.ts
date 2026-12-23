@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import sharp from 'sharp';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
@@ -13,11 +14,17 @@ import {
 } from '@/lib/inventory/location-guard';
 import { storagePublicUrl } from '@/lib/storage/url';
 
+const FLYER_JPEG = {
+  quality: 92,
+  chromaSubsampling: '4:4:4',
+  mozjpeg: true,
+} as const;
+
 // POST /api/properties/[id]/flyer
 // Renders a marketing flyer for a property server-side (next/og), so
 // canvas-less clients (the mobile app) get the same flyer creator as
 // the web dialog. Without `save` it returns a preview data URL; with
-// `save: true` it uploads the 1080x1080 PNG to storage and prepends it
+// `save: true` it uploads the 1080x1080 flyer as a JPEG and prepends it
 // to the property's images, mirroring the web "Save to Property Photos".
 export async function POST(
   request: Request,
@@ -119,15 +126,20 @@ export async function POST(
       });
     }
 
+    const jpeg = await sharp(png)
+      .flatten({ background: '#ffffff' })
+      .jpeg(FLYER_JPEG)
+      .toBuffer();
+
     const randomStr = Math.random().toString(36).substring(2, 7);
-    const path = `${ctx.accountId}/flyer-${Date.now()}-${randomStr}.png`;
+    const path = `${ctx.accountId}/flyer-${Date.now()}-${randomStr}.jpg`;
 
     const { error: uploadError } = await ctx.supabase.storage
       .from('property-images')
-      .upload(path, png, {
+      .upload(path, jpeg, {
         cacheControl: '3600',
         upsert: true,
-        contentType: 'image/png',
+        contentType: 'image/jpeg',
       });
 
     if (uploadError) {
