@@ -168,6 +168,21 @@ describe('POST /api/contacts/merge', () => {
       }
     );
 
+    it.each(['STOP ALERTS', 'Stop.'])(
+      'keeps a %s sent on a closed duplicate after the START ALERTS',
+      async (text) => {
+        Object.assign(tables.contacts[1], {
+          is_dead: true,
+          dead_reason: 'closed_enquiry',
+          dead_at: '2026-08-10T12:30:00Z',
+        });
+        say('keep', 'START ALERTS', '2026-09-12T12:27:00Z');
+        say('dupe', text, '2026-10-01T00:00:00Z');
+        await merge();
+        expect(tables.contacts[0].buyer_alerts_consent).toBe('declined');
+      }
+    );
+
     it('respects a START ALERTS sent after a STOP ALERTS', async () => {
       say('dupe', '🔘 Button: "STOP ALERTS"', '2026-08-10T12:30:00Z');
       say('keep', 'start alerts', '2026-09-12T12:27:00Z');
