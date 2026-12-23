@@ -6,10 +6,14 @@ import {
   type BotPauseRow,
 } from '@/lib/conversations/bot-pause';
 import type { ConversationRow } from '@/lib/conversations/resolve';
+import { offerFollowUpCall } from '@/lib/journey/client-response';
+import { createNotification } from '@/lib/notifications/create';
+import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { handleInboundChain } from '@/lib/whatsapp/inbound/chain/run';
 import type { InboundChainPayload } from '@/lib/whatsapp/inbound/chain/context';
+import { heldFollowUp } from '@/lib/whatsapp/inbound/held-follow-up';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import { isDirectPropertyInterest } from '@/lib/whatsapp/property-interest';
 import { runSerializedInbound } from '@/lib/whatsapp/serialized-inbound';
@@ -110,9 +114,7 @@ export async function replayHeldInbound(
     return 0;
   }
 
-  const since = new Date(
-    Math.max(pausedSince.getTime(), now.getTime() - HELD_REPLAY_WINDOW_MS)
-  );
+  const since = new Date(now.getTime() - HELD_REPLAY_WINDOW_MS);
   const { data: rows, error: rowsError } = await db
     .from('messages')
     .select(
@@ -130,17 +132,13 @@ export async function replayHeldInbound(
     console.error('[held-replay] thread lookup failed:', rowsError);
     return 0;
   }
-  const held = heldCustomerMessages(
+  let held = heldCustomerMessages(
     (rows ?? []) as HeldThreadRow[],
     pausedSince,
     now,
     HELD_REPLAY_MAX_MESSAGES,
     pausedUntil
   );
-  if (held.length === 0) return 0;
-
-  const credentials = await sendCredentials(db, accountId);
-  if (!credentials) return 0;
   const { data: contact } = await db
     .from('contacts')
     .select('*')
@@ -148,10 +146,63 @@ export async function replayHeldInbound(
     .eq('account_id', accountId)
     .maybeSingle();
   if (!contact) return 0;
+  const followUp =
+    held.length === 0
+      ? heldFollowUp((rows ?? []) as HeldThreadRow[], now, contact.name ?? '')
+      : null;
+  if (held.length === 0 && !followUp) return 0;
+
+  const credentials = await sendCredentials(db, accountId);
+  if (!credentials) return 0;
   const contactRecord = contact as ContactRow;
   const senderPhone = normalizePhone(contactRecord.phone);
   const ownerCheck = await checkIsAccountOwner(senderPhone, accountId);
   if (ownerCheck.isOwner) return 0;
+
+  if (
+    followUp &&
+    (contact.do_not_contact ||
+      contact.is_dead ||
+      contact.is_archived ||
+      contact.stop_asked_at ||
+      (await hasUpcomingEvent(db, accountId, contactRecord.id, now)))
+  ) {
+    return 0;
+  }
+  if (followUp?.kind === 'replay') {
+    if ((await resolveQuietPeriod(accountId, 'client', now)).isQuiet) {
+      await createNotification({
+        accountId,
+        userId: contact.assigned_agent_id ?? credentials.userId,
+        type: 'new_message',
+        title: `${contactRecord.name || 'A client'} is waiting for a reply`,
+        body: `They wrote: "${(followUp.row.content_text ?? '').trim().slice(0, 200)}". The bot did not answer because it is outside your sending hours.`,
+        entityType: 'conversation',
+        entityId: conversationId,
+        link: `/inbox?c=${conversationId}`,
+      });
+      return 0;
+    }
+    held = [followUp.row];
+  }
+  if (followUp?.kind === 'call') {
+    if (coversDate(contact.pitch_quiet_until, followUp.due)) return 0;
+    const asked = await offerFollowUpCall({
+      db,
+      accountId,
+      ownerUserId: credentials.userId,
+      agentUserId: contact.assigned_agent_id ?? credentials.userId,
+      contact: { id: contactRecord.id, name: contactRecord.name },
+      conversationId,
+      text: followUp.text,
+      due: followUp.due,
+      now,
+    });
+    console.log(
+      `[held-replay] follow-up filed for ${conversationId}, client asked=${asked}`
+    );
+    return 0;
+  }
 
   const quoted = await quotedMetaIds(db, accountId, conversationId, held);
   let replayed = 0;
@@ -222,6 +273,33 @@ export async function replayHeldInbound(
     `[held-replay] answered ${replayed}/${held.length} held message(s) on ${conversationId}`
   );
   return replayed;
+}
+
+function coversDate(until: string | null | undefined, due: Date): boolean {
+  return Boolean(until) && new Date(until as string) >= due;
+}
+
+/** An event already on the calendar means somebody has arranged the next
+ *  step. A failed lookup counts as one: asking twice is the worse miss. */
+async function hasUpcomingEvent(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string,
+  now: Date
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('appointments')
+    .select('id')
+    .eq('account_id', accountId)
+    .contains('contact_ids', [contactId])
+    .eq('status', 'scheduled')
+    .gte('start_time', now.toISOString())
+    .limit(1);
+  if (error) {
+    console.error('[held-replay] calendar lookup failed:', error);
+    return true;
+  }
+  return (data?.length ?? 0) > 0;
 }
 
 async function quotedMetaIds(
