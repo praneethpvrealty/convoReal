@@ -7,6 +7,7 @@ import { readStored, writeStored } from '@/lib/safe-storage';
 import {
   MAX_SHORTLIST_PROPERTIES,
   readShortlistIds,
+  storedShortlistIds,
 } from '@/lib/showcase/shortlist';
 
 const memorySelections = new Map<string, string>();
@@ -23,7 +24,8 @@ const serverSnapshot = () => null;
 
 export function useShowcaseShortlist(
   accountId: string,
-  properties: Property[]
+  properties: Property[],
+  catalogueReady = true
 ) {
   const storageKey = `showcase_shortlist:${accountId}`;
   const getSnapshot = useCallback(
@@ -43,7 +45,15 @@ export function useShowcaseShortlist(
     (id) => properties.find((property) => property.id === id) ?? []
   );
   function save(next: string[]) {
-    const value = JSON.stringify(next);
+    const kept = catalogueReady
+      ? next
+      : [
+          ...next,
+          ...storedShortlistIds(getSnapshot()).filter(
+            (id) => !properties.some((property) => property.id === id)
+          ),
+        ];
+    const value = JSON.stringify(kept);
     if (writeStored(storageKey, value)) memorySelections.delete(storageKey);
     else memorySelections.set(storageKey, value);
     window.dispatchEvent(new Event(changeEvent));

@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, cleanup, screen } from '@testing-library/react';
+import { render, cleanup, screen, waitFor } from '@testing-library/react';
 import type { Property, ShowcaseSettings } from '@/types';
 
 beforeAll(() => {
@@ -167,12 +167,12 @@ describe('showcase detail — listing availability', () => {
     );
   });
 
-  it('[PRP-014] shows no notice for an available listing', () => {
+  it('[PRP-014] shows no notice for an available listing', async () => {
     renderListing('Available');
     expect(screen.queryByTestId('listing-status-stamp')).toBeNull();
     expect(screen.queryByText(/check with the listing owner/i)).toBeNull();
     expect(inquiryText()).not.toMatch(/latest status/);
-    expect(askChat).toHaveBeenCalled();
+    await waitFor(() => expect(askChat).toHaveBeenCalled());
   });
 });
 
