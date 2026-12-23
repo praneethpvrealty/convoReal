@@ -7,6 +7,15 @@ export const INBOX_PAGE_SIZE = 50;
 
 export const INBOX_ID_CAP = 100;
 
+/** The conversation an inbox link points at. Notifications and WhatsApp
+ *  agent pings write `?conversation=`, which the mobile app also reads;
+ *  the web screens write `?c=`. */
+export function inboxDeepLinkId(params: {
+  get(name: string): string | null;
+}): string | null {
+  return params.get('c') || params.get('conversation');
+}
+
 export interface InboxFilterPlan {
   status?: 'open' | 'pending' | 'closed';
   excludeClosed?: boolean;
