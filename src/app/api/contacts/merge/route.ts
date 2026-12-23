@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { buildContactMergePatch } from '@/lib/contacts/merge';
+import {
+  buildContactMergePatch,
+  mergeCarriesOptOut,
+} from '@/lib/contacts/merge';
 import {
   MERGE_PHONE_MISMATCH,
   primaryPhonesDiffer,
@@ -50,7 +53,7 @@ export async function POST(request: NextRequest) {
     const { data: contacts, error: fetchErr } = await admin
       .from('contacts')
       .select(
-        'id, account_id, name, email, phone, secondary_phones, min_budget, max_budget, no_budget, min_roi, areas_of_interest, property_interests, source, classification, referrer, referrer_contact_id, is_merged, company, lead_temp, requirements, assigned_agent_id, assigned_team_id, do_not_contact, do_not_contact_at, do_not_contact_by, do_not_contact_reason, stop_asked_at'
+        'id, account_id, name, email, phone, secondary_phones, min_budget, max_budget, no_budget, min_roi, areas_of_interest, property_interests, source, classification, referrer, referrer_contact_id, is_merged, company, lead_temp, requirements, assigned_agent_id, assigned_team_id, do_not_contact, do_not_contact_at, do_not_contact_by, do_not_contact_reason, stop_asked_at, is_dead, dead_at, dead_reason'
       )
       .in('id', [sourceId, targetId])
       .eq('account_id', ctx.accountId);
@@ -258,7 +261,12 @@ export async function POST(request: NextRequest) {
       target,
       new Date().toISOString()
     );
-    await admin.from('contacts').update(patch).eq('id', targetId);
+    const { error: patchError } = await admin
+      .from('contacts')
+      .update(patch)
+      .eq('id', targetId)
+      .eq('account_id', ctx.accountId);
+    if (patchError) throw patchError;
 
     // ── 3. Soft-delete source ──────────────────────────────────────────────
     await admin
@@ -290,7 +298,9 @@ export async function POST(request: NextRequest) {
       contact_id: targetId,
       user_id: ctx.userId,
       account_id: ctx.accountId,
-      note_text: `Contacts got merged on - ${mergeDate}`,
+      note_text: mergeCarriesOptOut(source, target)
+        ? `Contacts got merged on - ${mergeDate}. The merged contact had replied STOP to all messages, so automated messages to this contact are off.`
+        : `Contacts got merged on - ${mergeDate}`,
     });
 
     // ── 5. Write merge log ────────────────────────────────────────────────

@@ -46,6 +46,9 @@ than a written entry. Newest first.
   sent until the buyer replies START ALERTS or an agent revives them. A buyer
   whose contact had been merged is also matched to that contact, where the
   enquiry used to create a second one and greet it.
+- **Merging contacts keeps a STOP to all messages.** Merging a contact who had
+  stopped all messages into an active one used to turn automated messages back
+  on. The contact you keep now stays stopped, with a note saying why.
 - **See how the showcase popup performs.** Pulse → Enquiries now has a popup
   funnel for the last 30 days: how many visitors saw the popup, started
   typing, submitted, typed and left, or left it blank, for the viewing popup
