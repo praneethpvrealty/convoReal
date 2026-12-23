@@ -55,6 +55,7 @@ import {
   Plus,
   Upload,
   Archive,
+  Check,
   MoreHorizontal,
   ClipboardList,
   Pencil,
@@ -101,6 +102,7 @@ import {
   type PendingDial,
 } from '@/components/contacts/log-call-prompt';
 import { CalendarDays } from 'lucide-react';
+import { useApproveLead } from '@/components/contacts/use-approve-lead';
 import { DuplicatesPanel } from '@/components/contacts/duplicates-panel';
 import { InfoHint } from '@/components/ui/info-hint';
 import {
@@ -1131,6 +1133,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       }),
     ]);
   };
+  const approval = useApproveLead((contactId) =>
+    Promise.all([
+      invalidateList(),
+      queryClient.invalidateQueries({ queryKey: ['contact', contactId] }),
+    ])
+  );
   const retryLoad = () => {
     void listQuery.refetch();
     void tabCountsQuery.refetch();
@@ -2457,7 +2465,29 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       {formatBudget(contact)}
                     </TableCell>
                     <TableCell className="py-3">
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center justify-end gap-1">
+                        {contact.status === 'pending_review' && (
+                          <GatedButton
+                            size="sm"
+                            canAct={canEdit}
+                            gateReason="approve contacts"
+                            disabled={approval.approvingIds.has(contact.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              approval.requestApprove(contact);
+                            }}
+                            aria-label={`Approve ${contactFullName(contact) || contact.phone || 'contact'}`}
+                            title="Approve and send the details of the listing they enquired about"
+                            className="bg-amber-500 font-semibold text-slate-950 hover:bg-amber-600"
+                          >
+                            {approval.approvingIds.has(contact.id) ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Check className="size-3.5" />
+                            )}
+                            Approve
+                          </GatedButton>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -2634,6 +2664,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           );
         }}
       />
+
+      {approval.element}
 
       {/* Contact Form Dialog */}
       <ContactForm
