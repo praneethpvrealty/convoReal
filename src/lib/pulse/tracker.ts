@@ -38,7 +38,8 @@ interface PulseEvent {
     | 'gallery'
     | 'search'
     | 'shortlist'
-    | 'whatsapp_click';
+    | 'whatsapp_click'
+    | 'gate';
   property_id?: string;
   metadata?: Record<string, unknown>;
 }

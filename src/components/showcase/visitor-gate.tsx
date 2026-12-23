@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ArrowLeft, MapPin, Send, Share2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ interface VisitorGateProps {
   submitting?: boolean;
   onSubmit: (name: string, phone: string) => void;
   onBack: () => void;
+  onStep?: (step: 'shown' | 'started') => void;
 }
 
 export function VisitorGate({
@@ -28,9 +29,23 @@ export function VisitorGate({
   submitting = false,
   onSubmit,
   onBack,
+  onStep,
 }: VisitorGateProps) {
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const stepRef = useRef(onStep);
+  const startedRef = useRef(false);
+  useEffect(() => {
+    stepRef.current = onStep;
+  });
+  useEffect(() => {
+    stepRef.current?.('shown');
+  }, []);
+  const markStarted = () => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    stepRef.current?.('started');
+  };
   const coverImage = property.images?.[0]
     ? storagePublicUrl(property.images[0])
     : null;
@@ -96,7 +111,10 @@ export function VisitorGate({
                   maxLength={120}
                   autoComplete="name"
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    markStarted();
+                    setName(event.target.value);
+                  }}
                   placeholder="Your name"
                   aria-label="Your name"
                   className="h-10 border-slate-800 bg-slate-900 text-sm text-white placeholder:text-slate-600"
@@ -107,7 +125,10 @@ export function VisitorGate({
                   maxLength={30}
                   autoComplete="tel"
                   value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
+                  onChange={(event) => {
+                    markStarted();
+                    setPhone(event.target.value);
+                  }}
                   placeholder="WhatsApp number"
                   aria-label="WhatsApp number"
                   className="h-10 border-slate-800 bg-slate-900 text-sm text-white placeholder:text-slate-600"

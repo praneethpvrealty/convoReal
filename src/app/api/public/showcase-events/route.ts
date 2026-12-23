@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getCurrentAccount } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
+import { isGateStep, isGateSurface } from '@/lib/pulse/enquiries';
 
 // POST /api/public/showcase-events
 // Body: { account_id, session_key, ref?, events: [{ type, property_id?, metadata? }] }
@@ -231,6 +232,31 @@ export async function POST(request: NextRequest) {
         .eq('account_id', accountId)
         .maybeSingle();
       shareId = share?.id ?? null;
+    }
+
+    const seenAt = new Date().toISOString();
+    const gateRows = new Map<string, Record<string, unknown>>();
+    for (const event of events) {
+      if (event?.type !== 'gate') continue;
+      const surface = event.metadata?.surface;
+      const step = event.metadata?.step;
+      if (!isGateSurface(surface) || !isGateStep(step)) continue;
+      gateRows.set(`${surface}:${step}`, {
+        account_id: accountId,
+        session_key: sessionKey,
+        surface,
+        step,
+        updated_at: seenAt,
+      });
+    }
+    if (gateRows.size > 0) {
+      const { error } = await db
+        .from('showcase_gate_events')
+        .upsert([...gateRows.values()], {
+          onConflict: 'account_id,session_key,surface,step',
+        });
+      if (error)
+        console.error('[showcase-events] gate insert failed:', error.message);
     }
 
     const rows = events

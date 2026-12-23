@@ -24,6 +24,10 @@ than a written entry. Newest first.
   to them are held until they reply. Before, a buyer's STOP changed nothing.
   **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
   one new column), before the deploy, because every WhatsApp send reads it.
+- **See how the showcase popup performs.** Pulse → Enquiries now has a popup
+  funnel for the last 30 days: how many visitors saw the popup, started
+  typing, submitted, typed and left, or left it blank, for the viewing popup
+  and the Share dialog, on web and mobile. Counting starts from this release.
 - **Say what the bot should have written.** Each message in Admin → Bot
   replies now takes a suggestion: change it, remove it, or add a reply after
   it. Suggestions are saved beside the good or bad mark and feed the lessons
