@@ -14,6 +14,49 @@
 
 ---
 
+## 0. Status (22 December 2026)
+
+**Built, behind a switch: one-click connection of a new number (Phases A to C, without
+Coexistence).** It stays invisible until all of `WHATSAPP_ESU_ENABLED=true`,
+`NEXT_PUBLIC_WHATSAPP_ESU_APP_ID` and `NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID` are set, which needs the
+founder checklist in §2 done first. Invariant WAN-008 in `FEATURE_MANIFEST.json` states the rules.
+
+| Piece                                 | Where                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Schema                                | `supabase/migrations/20261222123500_whatsapp_embedded_signup.sql`                           |
+| Meta's pop-up messages, login options | `src/lib/whatsapp/embedded-signup-event.ts`                                                 |
+| Code exchange, PIN, flags             | `src/lib/whatsapp/embedded-signup.ts`                                                       |
+| Completion route                      | `src/app/api/whatsapp/embedded-signup/complete/route.ts`                                    |
+| Connect button and card               | `src/components/settings/embedded-signup-button.tsx` (setup wizard and Settings → WhatsApp) |
+
+What differs from the plan below, checked against Meta's documentation on 22 December 2026:
+
+- **Embedded Signup is v4**, "phone number first"; v2 and v3 stopped on 15 October 2026. The login
+  call is `FB.login(cb, { config_id, response_type: 'code', override_default_response_type: true,
+extras: { setup: {}, featureType: '', sessionInfoVersion: '3' } })` and the SDK is initialised at
+  Graph `v27.0`.
+- **The code lives five minutes**, not thirty seconds. It is still exchanged at once.
+- **The exchange takes no `redirect_uri`**: `GET /oauth/access_token?client_id&client_secret&code`.
+- **Pop-up events**: `FINISH` (phone number id, WABA id, business id), `CANCEL` (`current_step`),
+  `ERROR` (message, code, session id) and `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` for
+  Coexistence. Only `FINISH` is acted on.
+- **`integration_type` stays `official_api`.** A number connected this way is an ordinary Cloud API
+  number, so every send path is unchanged and no constraint was dropped. The new nullable
+  `onboarded_via` column (`manual`, `embedded_signup`, `coexistence`) records how it arrived.
+- **The app secret is `META_APP_SECRET`**, the same app that signs the webhook (§2.3, option one).
+- **The two-step PIN is generated here** (six random digits) and stored AES-256-GCM encrypted in
+  `whatsapp_config.two_step_pin` as `<phone_number_id>:<pin>`, so a PIN is only ever reused for the
+  number it was set on.
+
+Not built yet (also in `FEATURE_ROADMAP.md`):
+
+- **Coexistence** (§7): keeping the WhatsApp Business app on the same number. The pop-up's
+  Coexistence finish event is recognised and refused with a message.
+- **Pre-filled business details** in the pop-up (`extras.setup.business`): it cannot be tested
+  without a test business, and a wrong pre-fill blocks the customer.
+- **Template auto-seeding** (§8, Phase D).
+- **The `account_update` webhook** a Tech Provider must subscribe to.
+
 ## 1. Why this exists
 
 ### 1.1 The problem

@@ -41,6 +41,7 @@ import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 import { WhatsAppNumberProfiles } from '@/components/settings/whatsapp-number-profiles';
 import { WhatsAppNumberChangeCard } from '@/components/settings/whatsapp-number-change-card';
 import { LoadError } from '@/components/ui/load-error';
+import { EmbeddedSignupCard } from '@/components/settings/embedded-signup-button';
 
 const MASKED_TOKEN = '••••••••••••••••';
 
@@ -1076,6 +1077,12 @@ export function WhatsAppConfig() {
 
         {integrationType === 'official_api' && config?.number_changed_at && (
           <WhatsAppNumberChangeCard refreshToken={config.updated_at ?? null} />
+        )}
+
+        {integrationType === 'official_api' && (
+          <EmbeddedSignupCard
+            onConnected={() => (accountId ? fetchConfig(accountId) : undefined)}
+          />
         )}
 
         {/* API Credentials (Only shown for Official API) */}
