@@ -1219,6 +1219,24 @@
           ]
         },
         {
+          "id": "INB-066",
+          "rule": "A photo sent on WhatsApp while a listing is being collected, as a picture or as an image file, is sorted on the lite model before it is stored, by the owner chatbot and the List My Property flow alike. A property record (deed, khata, tax receipt, signed or stamped plan) and an identity paper go to the listing's private documents, never its photos, and so does a photo that could not be sorted after two tries. A property record, and an advert or other picture whose words describe a property, is read with a listing_parse credit charge, refunded when nothing is read, and fills only the draft's empty fields. A record never supplies a price: a rate the lister gives is multiplied by the plot's area, and an area, site number or project is kept only when the transcribed page text shows it. An ordinary property photo is stored without a listing_parse charge. Without credits, or when the read fails, the photo is still attached. The same sorting applies to the photo that opens a draft, and photos that open one together are all kept. A captionless picture the owner chatbot cannot place is answered with one question every ten minutes at most, never while a flow or a listing update is waiting for an answer, and still reaches the later steps, and a non-image file sent into List My Property is answered rather than ignored. Server-side, so web and mobile need no separate change.",
+          "tests": [
+            {
+              "file": "src/lib/ai/draft-photo-reading.test.ts",
+              "case": "[INB-066]"
+            },
+            {
+              "file": "src/lib/ai/chatbot-engine.structure.test.ts",
+              "case": "[INB-066]"
+            }
+          ],
+          "guards": [
+            "src/lib/ai/draft-photo-reading.ts",
+            "src/lib/ai/chatbot-engine.ts"
+          ]
+        },
+        {
           "id": "INB-065",
           "rule": "When the bot comes back on in a WhatsApp chat, by hand or when the pause an agent's reply set runs out, and no customer message is waiting for an answer, it reads the last 24 hours of the thread, messages from before the pause included, and picks up the client's last message if the team has only acknowledged it in text since. A client who put the conversation off (\"Next week I will contact you\", \"Will plan and inform\", \"wait for a week\") gets a Call event on the assigned agent's calendar for the date they named, or a week on when they named none, at the time they named or 11 AM IST; listing pitches wait until then, the agent is notified, and the client is asked whether to schedule a follow-up call on that date, with buttons for yes and another date. Another date moves the same event. Calls send the client no automatic reminder (CAL-013). When the event cannot be saved a follow-up to-do is filed instead. A request answered with nothing but \"Ok\" or \"Noted\", a courtesy and the client's name (a visit, a call, photos, more options, a stated requirement, or a rejection of the listing) runs through the inbound chain as if it had just arrived. Nothing is done when the bot has spoken since, when the agent's answer asked a question or named a time or their own next step, when the contact already has an upcoming event, when the call's time has passed or is more than 120 days out, or when the contact is do-not-contact, off automated sending, archived, waiting on a STOP answer or already quiet to that date. In client quiet hours the call is still added but nothing is sent, and the agent is notified of a waiting request instead. Server-side, so web and mobile need no separate change.",
           "tests": [
