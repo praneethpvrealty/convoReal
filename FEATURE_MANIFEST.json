@@ -10028,6 +10028,93 @@
           ]
         }
       ]
+    },
+    {
+      "id": "owner-listing-report",
+      "name": "Owner listing report — the figures on one listing an agent sends its owner on WhatsApp",
+      "surfaces": ["web", "mobile"],
+      "invariants": [
+        {
+          "id": "OLR-001",
+          "rule": "The report counts, for one listing in the caller's account, the contacts who enquired (the same list the Enquired Contacts section shows, without the owner), the people who shortlisted it (showcase shortlist or like, the buyer portal whether or not the agency has them as a contact, or an active, visible journey past the first stage) and every amount quoted: recorded buyer quotes plus live Deal Mode offers, highest first, one per buyer when both exist.",
+          "tests": [
+            {
+              "file": "src/lib/owners/listing-report.test.ts",
+              "case": "[OLR-001]"
+            }
+          ]
+        },
+        {
+          "id": "OLR-002",
+          "rule": "The message is composed once, on the server, and is the same on web and mobile. It never carries a buyer's name, phone or contact id. The quotes line is left out when nothing was quoted, and at most ten amounts are listed.",
+          "tests": [
+            {
+              "file": "src/lib/owners/listing-report.test.ts",
+              "case": "[OLR-002]"
+            }
+          ]
+        },
+        {
+          "id": "OLR-003",
+          "rule": "A buyer has one quote per listing, the latest. Only a member who can write can save or remove it, and only for a listing and contact in their account. An amount is never rounded in the report.",
+          "tests": [
+            {
+              "file": "src/lib/owners/report-rules.test.ts",
+              "case": "[OLR-003]"
+            },
+            {
+              "file": "src/lib/owners/listing-report.test.ts",
+              "case": "[OLR-003]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/quotes/route.test.ts",
+              "case": "[OLR-003]"
+            }
+          ]
+        },
+        {
+          "id": "OLR-004",
+          "rule": "The report is offered only for a listing with an owner contact who has a phone number, is not marked Do not contact, and did not come from another agent. Nothing is sent until the agent presses a send button on the preview; the office-number send needs an open 24-hour window.",
+          "tests": [
+            {
+              "file": "src/lib/owners/report-rules.test.ts",
+              "case": "[OLR-004]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/quotes/route.test.ts",
+              "case": "[OLR-004]"
+            },
+            {
+              "file": "src/components/inventory/property-enquiries-tab.test.tsx",
+              "case": "[OLR-004]"
+            }
+          ]
+        },
+        {
+          "id": "OLR-005",
+          "rule": "property_buyer_quotes has RLS with writes behind is_account_writer, and property_shortlist_count answers only for a member of the account it names.",
+          "tests": [
+            {
+              "file": "src/lib/owners/listing-report.test.ts",
+              "case": "[OLR-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261223013000_owner_listing_report.sql",
+            "supabase/migrations/20261223020000_property_shortlist_count_active_and_portal.sql"
+          ]
+        },
+        {
+          "id": "OLR-006",
+          "rule": "Merging two contacts moves the duplicate's quotes to the surviving contact, who keeps their own quote where both had one.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[OLR-006]"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

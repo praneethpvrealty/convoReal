@@ -517,6 +517,10 @@ contact_id)`.
   owner reads through `/api/den/bids`. `properties.min_bid` is the
   owner's optional offer floor. Expiry cron `/api/cron/den-bids-expiry`
   (deadline + 48h deal-mode-off grace).
+- `property_buyer_quotes` (`20261223013000_owner_listing_report.sql`): the
+  latest amount one buyer quoted for one listing, typed in by an agent;
+  unique on (`account_id`, `property_id`, `contact_id`). Feeds the owner
+  listing report with `property_shortlist_count()`.
 - `deal_rooms` + `token_escrows` (migration 136): a room opens per
   ACCEPTED bid (unique bid_id) — meeting scheduling plus optional
   **Token Safe** for the post-meeting token payment (bayana). Token
