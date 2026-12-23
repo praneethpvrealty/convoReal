@@ -265,3 +265,78 @@ export function tallyPulseEnquiryCounts(
   }
   return counts;
 }
+
+export const GATE_SURFACES = ['viewing', 'share'] as const;
+export type GateSurface = (typeof GATE_SURFACES)[number];
+export const GATE_STEPS = ['shown', 'started', 'submitted'] as const;
+export type GateStep = (typeof GATE_STEPS)[number];
+
+/** Visitors (browser sessions) at each point of the showcase popup, over
+ *  the same window as the enquiry tiles. */
+export interface GateFunnel {
+  shown: number;
+  started: number;
+  submitted: number;
+  /** Typed something, then left without submitting. */
+  abandoned: number;
+  /** Saw the popup and left it blank. */
+  untouched: number;
+}
+
+export interface GateFunnelRow extends Partial<
+  Record<keyof GateFunnel, number | string | null>
+> {
+  surface: string;
+}
+
+const EMPTY: GateFunnel = {
+  shown: 0,
+  started: 0,
+  submitted: 0,
+  abandoned: 0,
+  untouched: 0,
+};
+
+export function isGateSurface(value: unknown): value is GateSurface {
+  return GATE_SURFACES.includes(value as GateSurface);
+}
+
+export function isGateStep(value: unknown): value is GateStep {
+  return GATE_STEPS.includes(value as GateStep);
+}
+
+export function tallyGateFunnel(
+  rows: GateFunnelRow[]
+): Record<GateSurface, GateFunnel> {
+  const funnel: Record<GateSurface, GateFunnel> = {
+    viewing: { ...EMPTY },
+    share: { ...EMPTY },
+  };
+  for (const row of rows) {
+    if (!isGateSurface(row.surface)) continue;
+    for (const key of Object.keys(EMPTY) as Array<keyof GateFunnel>)
+      funnel[row.surface][key] = Number(row[key]) || 0;
+  }
+  return funnel;
+}
+
+export function gateConversion(funnel: GateFunnel): string {
+  if (funnel.shown === 0) return '—';
+  return `${Math.round((funnel.submitted / funnel.shown) * 100)}%`;
+}
+
+export const GATE_SURFACE_LABELS: Record<GateSurface, string> = {
+  viewing: 'Viewing popup',
+  share: 'Share dialog',
+};
+
+export const GATE_FUNNEL_COLUMNS: Array<{
+  key: keyof GateFunnel;
+  label: string;
+}> = [
+  { key: 'shown', label: 'Shown' },
+  { key: 'started', label: 'Started filling' },
+  { key: 'submitted', label: 'Submitted' },
+  { key: 'abandoned', label: 'Typed, not submitted' },
+  { key: 'untouched', label: 'Left blank' },
+];

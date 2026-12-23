@@ -9,6 +9,28 @@ import {
   type PulseEnquiryKind,
   type PulseEnquiryRow,
 } from '@shared/lib/pulse/enquiries';
+import {
+  tallyGateFunnel,
+  type GateFunnel,
+  type GateFunnelRow,
+  type GateSurface,
+} from '@shared/lib/pulse/enquiries';
+
+export async function fetchGateFunnel(
+  accountId: string
+): Promise<Record<GateSurface, GateFunnel>> {
+  return withAnalyticsTimeout(
+    (async () => {
+      const { data, error } = await supabase.rpc('pulse_gate_funnel', {
+        p_account_id: accountId,
+        p_since: pulseEnquiryCountsSince(),
+      });
+      if (error) throw error;
+      return tallyGateFunnel((data ?? []) as GateFunnelRow[]);
+    })(),
+    'Showcase Pulse popup funnel'
+  );
+}
 
 /**
  * Web parity: the Pulse "Enquiries & requests" view

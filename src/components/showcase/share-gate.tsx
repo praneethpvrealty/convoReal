@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Share2, UserPlus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ interface ShareGateProps {
   submitting?: boolean;
   onShare: (identity: { name: string; phone: string } | null) => void;
   onClose: () => void;
+  onStep?: (step: 'shown' | 'started') => void;
 }
 
 export function ShareGate({
@@ -26,9 +27,24 @@ export function ShareGate({
   submitting = false,
   onShare,
   onClose,
+  onStep,
 }: ShareGateProps) {
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const stepRef = useRef(onStep);
+  const startedRef = useRef(false);
+  useEffect(() => {
+    stepRef.current = onStep;
+  });
+  useEffect(() => {
+    if (identified) return;
+    stepRef.current?.('shown');
+  }, [identified]);
+  const markStarted = () => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    stepRef.current?.('started');
+  };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -129,7 +145,10 @@ export function ShareGate({
                   maxLength={120}
                   autoComplete="name"
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    markStarted();
+                    setName(event.target.value);
+                  }}
                   placeholder="Your name"
                   aria-label="Your name"
                   className="h-9 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
@@ -140,7 +159,10 @@ export function ShareGate({
                   maxLength={30}
                   autoComplete="tel"
                   value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
+                  onChange={(event) => {
+                    markStarted();
+                    setPhone(event.target.value);
+                  }}
                   placeholder="WhatsApp number"
                   aria-label="WhatsApp number"
                   className="h-9 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"

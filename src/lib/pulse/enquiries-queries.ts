@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   PULSE_ENQUIRY_PAGE_SIZE,
+  tallyGateFunnel,
+  type GateFunnel,
+  type GateFunnelRow,
+  type GateSurface,
   pulseEnquiryCountsSince,
   tallyPulseEnquiryCounts,
   type PulseEnquiryCursor,
@@ -37,4 +41,16 @@ export async function loadPulseEnquiryCounts(
   return tallyPulseEnquiryCounts(
     (data ?? []) as Array<{ kind: string; total: number | string }>
   );
+}
+
+export async function loadGateFunnel(
+  db: SupabaseClient,
+  accountId: string
+): Promise<Record<GateSurface, GateFunnel>> {
+  const { data, error } = await db.rpc('pulse_gate_funnel', {
+    p_account_id: accountId,
+    p_since: pulseEnquiryCountsSince(),
+  });
+  if (error) throw error;
+  return tallyGateFunnel((data ?? []) as GateFunnelRow[]);
 }

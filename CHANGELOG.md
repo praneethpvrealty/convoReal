@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **See how the showcase popup performs.** Pulse → Enquiries now has a popup
+  funnel for the last 30 days: how many visitors saw the popup, started
+  typing, submitted, typed and left, or left it blank, for the viewing popup
+  and the Share dialog, on web and mobile. Counting starts from this release.
 - **Adding a number no longer looks like the main step once one is live.** In
   Settings → WhatsApp, a workspace whose number is already connected sees a
   secondary "Add another number" action in place of "Connect with Meta", with a

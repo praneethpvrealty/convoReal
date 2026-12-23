@@ -292,3 +292,28 @@ describe('[PRP-059] showcase-events beacon — shortlist and WhatsApp intents', 
     expect(enquiryUpserts()).toEqual([]);
   });
 });
+
+describe('[PLS-015] the popup funnel on the public beacon', () => {
+  it('stores one row per step for the session and keeps gate steps out of the activity feed', async () => {
+    await POST(
+      beacon([
+        { type: 'gate', metadata: { surface: 'viewing', step: 'shown' } },
+        { type: 'gate', metadata: { surface: 'viewing', step: 'shown' } },
+        { type: 'gate', metadata: { surface: 'viewing', step: 'started' } },
+        { type: 'gate', metadata: { surface: 'elsewhere', step: 'shown' } },
+        { type: 'gate', metadata: { surface: 'share', step: 'paid' } },
+      ])
+    );
+    const gate = upserts.find((u) => u.table === 'showcase_gate_events');
+    expect(gate?.options).toEqual({
+      onConflict: 'account_id,session_key,surface,step',
+      ignoreDuplicates: true,
+    });
+    expect(
+      (gate?.rows as Array<Record<string, unknown>>).map(
+        (row) => `${row.account_id === ACCOUNT}:${row.surface}:${row.step}`
+      )
+    ).toEqual(['true:viewing:shown', 'true:viewing:started']);
+    expect(insertedEvents()).toEqual([]);
+  });
+});

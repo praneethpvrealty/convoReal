@@ -7076,6 +7076,20 @@
             "src/lib/notifications/events.ts",
             "mobile/lib/notification-events.ts"
           ]
+        },
+        {
+          "id": "PLS-015",
+          "rule": "Pulse → Enquiries shows a popup funnel for the showcase viewing popup and its Share dialog over the last 30 days, on web and mobile from one function (pulse_gate_funnel): visitors shown the popup, who started typing, who submitted, who typed and left, and who left it blank, each visitor (browser session) counted once per step. The showcase reports 'shown' when the popup asks for details, 'started' on the first keystroke and 'submitted' once the lead is filed, through the public beacon as 'gate' events stored in showcase_gate_events (one row per account, session, surface and step), never in the visitor activity feed; workspace members' own views are not counted. Nothing typed is stored before submission.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/gate-funnel.test.ts",
+              "case": "[PLS-015]"
+            },
+            {
+              "file": "src/app/api/public/showcase-events/route.intents.test.ts",
+              "case": "[PLS-015]"
+            }
+          ]
         }
       ]
     },
