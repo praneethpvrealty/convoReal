@@ -1604,7 +1604,7 @@
         },
         {
           "id": "CTM-017",
-          "rule": "Approving a pending-review lead that has no linked listing asks which listing they enquired about before anything is approved, on the web contact banner and on the mobile contact screen and Contacts list alike, quoting the area or project the enquiry named when it named one; the agent picks a listing, approves without one, or cancels. A picked listing travels to POST /api/contacts/[id]/approve as property_id: the route refuses a listing outside the account before writing anything, links it as the lead's enquired listing, which the record_last_inquired_property trigger records as an enquiry without rewriting the source of one already recorded, then sends its details (or the regret, when it has left the market) in the same call. A lead that already has a linked listing is approved without being asked, and the route ignores a property_id sent for it, so a pick from a stale prompt never replaces the listing it holds.",
+          "rule": "Approving a pending-review lead that has no linked listing asks which listing they enquired about before anything is approved, on the web contact banner and Contacts list row and on the mobile contact screen and Contacts list alike, quoting the area or project the enquiry named when it named one; the agent picks a listing, approves without one, or cancels. A picked listing travels to POST /api/contacts/[id]/approve as property_id: the route refuses a listing outside the account before writing anything, links it as the lead's enquired listing, which the record_last_inquired_property trigger records as an enquiry without rewriting the source of one already recorded, then sends its details (or the regret, when it has left the market) in the same call. A lead that already has a linked listing is approved without being asked, and the route ignores a property_id sent for it, so a pick from a stale prompt never replaces the listing it holds.",
           "tests": [
             {
               "file": "src/lib/contacts/approve-listing-prompt.test.ts",
@@ -1616,6 +1616,10 @@
             },
             {
               "file": "mobile/lib/approve-contact.test.ts",
+              "case": "[CTM-017]"
+            },
+            {
+              "file": "src/components/contacts/use-approve-lead.test.tsx",
               "case": "[CTM-017]"
             }
           ]
@@ -1782,7 +1786,7 @@
         },
         {
           "id": "CTM-026",
-          "rule": "Approving a pending-review lead sends its details at most once, however many times approval is asked for. POST /api/contacts/[id]/approve answers a lead who is no longer pending review with approved, sent: false and already_approved, writing and sending nothing; the status flip itself is conditional on pending review, so of two approvals racing each other only the one whose write matched sends, and the other gets already_approved. So a second tap, a second device or a retry after a lost reply never re-sends the details. When the mobile app's approve call gets no answer from the server (the connection dropped or timed out) or a server error, or the web contact screen's approval fails for any reason, the surface reads the lead's status (mobile within its own time limit) before reporting a failure: a lead who is no longer pending review is reported as approved, with the agent told to check the chat for whether the details went out, and the lists are refreshed so the Approve button goes; only a lead still pending review is reported as not approved. The web contact screen and the mobile Contacts list and contact screen tell the agent a lead was already approved instead of celebrating a second approval.",
+          "rule": "Approving a pending-review lead sends its details at most once, however many times approval is asked for. POST /api/contacts/[id]/approve answers a lead who is no longer pending review with approved, sent: false and already_approved, writing and sending nothing; the status flip itself is conditional on pending review, so of two approvals racing each other only the one whose write matched sends, and the other gets already_approved. So a second tap, a second device or a retry after a lost reply never re-sends the details. When the mobile app's approve call gets no answer from the server (the connection dropped or timed out) or a server error, or an approval from the web contact screen or Contacts list fails for any reason, the surface reads the lead's status (mobile within its own time limit) before reporting a failure: a lead who is no longer pending review is reported as approved, with the agent told to check the chat for whether the details went out, and the lists are refreshed so the Approve button goes; only a lead still pending review is reported as not approved. The Contacts list and contact screen on web and mobile tell the agent a lead was already approved instead of celebrating a second approval.",
           "tests": [
             {
               "file": "src/app/api/contacts/[id]/approve/route.test.ts",
@@ -1790,6 +1794,10 @@
             },
             {
               "file": "mobile/lib/approve-contact.test.ts",
+              "case": "[CTM-026]"
+            },
+            {
+              "file": "src/components/contacts/use-approve-lead.test.tsx",
               "case": "[CTM-026]"
             }
           ]
@@ -8815,7 +8823,7 @@
         },
         {
           "id": "CNV-006",
-          "rule": "Every conversation the bot wrote in during the last day, except one with a team member of the account (the contact's number matches one of its profiles), is reviewed nightly (05:00 IST) as one thread: the transcript rules run first, then the model judge scores it with the lead's numbers and emails masked, and one bot_thread_reviews row per conversation per IST day records the transcript, the violations, the score, the issues and a verdict that fails on any rule violation or a score under 70, is unscored only when the rules pass and the judge gave no score, and is never recomputed on a rerun; a run that dies mid-judge leaves a claim the next night takes over, and a judge that throws releases its claim so the thread is retried rather than recorded unscored. Platform admins see failed and unscored threads on Admin → Bot replies with the issues beside the bubbles, record their own good or bad verdict, and copy a thread out as a fixture whose expected violations are the ones the rules found.",
+          "rule": "Every conversation the bot wrote in during the last day, except one with a team member of the account (the contact's number matches one of its profiles), is reviewed nightly (05:00 IST) as one thread: the transcript rules run first, then the model judge scores it with the lead's numbers and emails masked, and one bot_thread_reviews row per conversation per IST day records the transcript, the violations, the score, the issues and a verdict that fails on any rule violation or a score under 70, is unscored only when the rules pass and the judge gave no score, and is never recomputed on a rerun; a run that dies mid-judge leaves a claim the next night takes over, and a judge that throws releases its claim so the thread is retried rather than recorded unscored. Platform admins see failed and unscored threads on Admin → Bot replies with the issues beside the bubbles, record their own good or bad verdict, say on any message what the bot should have added after it, and on its own messages what to change or remove (one suggestion per message and action, saved as admin_feedback without touching the verdict, and never changing the bot by itself), and copy a thread out as a fixture whose expected violations are the ones the rules found.",
           "tests": [
             {
               "file": "src/lib/whatsapp/inbound/transcripts/thread-review.test.ts",
@@ -8828,6 +8836,10 @@
             {
               "file": "src/app/api/admin/bot-thread-reviews/route.test.ts",
               "case": "[CNV-006]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/bubble-feedback.test.tsx",
+              "case": "[CNV-006]"
             }
           ],
           "guards": [
@@ -8836,6 +8848,7 @@
             "supabase/migrations/20261007151500_bot_thread_review_judged_at.sql",
             "supabase/migrations/20261007151600_bot_thread_review_windows.sql",
             "supabase/migrations/20261007155000_bot_thread_review_messages_index.sql",
+            "supabase/migrations/20261223065205_bot_thread_review_feedback.sql",
             "vercel.json",
             "src/app/(dashboard)/admin/bot-replies-tab.tsx"
           ]
@@ -9052,6 +9065,16 @@
           "guards": [
             "src/lib/whatsapp/preference-tap-reply.ts",
             "src/lib/buyer/area-near-misses.ts"
+          ]
+        },
+        {
+          "id": "CNV-017",
+          "rule": "The bot review judge trial is an offline script that compares other models with the nightly judge on human-labelled threads. No app, cron or worker code imports it, it writes only to local files, and it changes neither the nightly review nor any reply. A run calls no model without --live. Every candidate gets the nightly review's own prompt; a call starts only when its worst case fits under the hard budget cap; a candidate that fails or runs out of budget falls back to Flash-Lite's verdict, then to the transcript rules, and a fallback never counts towards that candidate's quality. Production threads come from one named account with names, links, numbers and emails masked, and go to OpenAI only with a recent clearance confirming prices, data sharing off, client terms, processing outside India and a read-through for personal details. Synthetic or thin data never yields a model recommendation. Lessons for the bot are drawn from a person's own suggestions and from threads a person marked bad, as a draft for a person to act on. Developer tooling — no mobile counterpart.",
+          "tests": [
+            {
+              "file": "src/lib/ai/judge-trial/judge-trial.test.ts",
+              "case": "[CNV-017]"
+            }
           ]
         },
         {

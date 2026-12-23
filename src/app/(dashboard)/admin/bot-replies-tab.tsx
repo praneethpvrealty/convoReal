@@ -7,7 +7,8 @@
 // thread by the transcript rules and the model judge. This tab lists
 // the ones that failed or could not be scored, shows the thread as the
 // lead saw it with the issues beside it, takes the platform's own
-// verdict (good / bad), and copies a bad thread out as a fixture for
+// verdict (good / bad) and what each message should have been (change,
+// remove, add after), and copies a bad thread out as a fixture for
 // src/lib/whatsapp/inbound/transcripts/fixtures, where the rules must
 // keep catching it.
 // ============================================================
@@ -33,6 +34,11 @@ import { Button } from '@/components/ui/button';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { cn } from '@/lib/utils';
 import { fixtureFromReview } from '@/lib/whatsapp/inbound/transcripts/fixture-export';
+import type {
+  FeedbackChange,
+  ReviewFeedback,
+} from '@/lib/whatsapp/inbound/transcripts/review-feedback';
+import { BubbleFeedback } from './bubble-feedback';
 
 type Verdict = 'pass' | 'fail' | 'unscored';
 type AdminVerdict = 'good' | 'bad' | null;
@@ -60,6 +66,7 @@ interface ThreadReview {
   summary: string | null;
   admin_verdict: AdminVerdict;
   admin_note: string | null;
+  admin_feedback: ReviewFeedback[];
   reviewed_at: string;
   accounts: { name: string } | null;
   contacts: { name: string | null; created_at: string | null } | null;
@@ -120,24 +127,25 @@ export default function BotRepliesTab() {
     [data]
   );
 
-  const verdict = useMutation({
+  const save = useMutation({
+    scope: { id: 'bot-thread-reviews' },
     mutationFn: async (args: {
       review: ThreadReview;
-      adminVerdict: AdminVerdict;
+      changes: { adminVerdict: AdminVerdict } | { feedback: FeedbackChange };
     }) => {
       const res = await fetch('/api/admin/bot-thread-reviews', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: args.review.id,
-          adminVerdict: args.adminVerdict,
-        }),
+        body: JSON.stringify({ id: args.review.id, ...args.changes }),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error || 'Could not save the verdict');
-      return args;
+      const json = (await res.json()) as {
+        error?: string;
+        review: Pick<ThreadReview, 'admin_verdict' | 'admin_feedback'>;
+      };
+      if (!res.ok) throw new Error(json.error || 'Could not save');
+      return { id: args.review.id, saved: json.review };
     },
-    onSuccess: ({ review, adminVerdict }) => {
+    onSuccess: ({ id, saved }) => {
       queryClient.setQueryData<{ pages: ReviewPage[]; pageParams: unknown[] }>(
         queryKey,
         (current) =>
@@ -146,8 +154,12 @@ export default function BotRepliesTab() {
             pages: current.pages.map((page) => ({
               ...page,
               reviews: page.reviews.map((row) =>
-                row.id === review.id
-                  ? { ...row, admin_verdict: adminVerdict }
+                row.id === id
+                  ? {
+                      ...row,
+                      admin_verdict: saved.admin_verdict,
+                      admin_feedback: saved.admin_feedback,
+                    }
                   : row
               ),
             })),
@@ -157,8 +169,13 @@ export default function BotRepliesTab() {
     onError: (err: Error) => toast.error(err.message),
   });
   const mark = (review: ThreadReview, adminVerdict: AdminVerdict) =>
-    verdict.mutate({ review, adminVerdict });
-  const busy = verdict.isPending ? verdict.variables?.review.id : null;
+    save.mutate({ review, changes: { adminVerdict } });
+  const saveFeedback = (review: ThreadReview, feedback: FeedbackChange) =>
+    save.mutateAsync({ review, changes: { feedback } }).then(
+      () => true,
+      () => false
+    );
+  const busy = save.isPending ? save.variables?.review.id : null;
 
   const copyFixture = async (review: ThreadReview) => {
     try {
@@ -309,6 +326,13 @@ export default function BotRepliesTab() {
                           marked {review.admin_verdict}
                         </span>
                       )}
+                      {review.admin_feedback.length > 0 && (
+                        <span className="rounded-full border border-sky-500/30 px-2 py-0.5 text-[11px] text-sky-300">
+                          {review.admin_feedback.length === 1
+                            ? '1 suggestion'
+                            : `${review.admin_feedback.length} suggestions`}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 text-xs text-slate-400">
                       {review.summary ||
@@ -375,6 +399,14 @@ export default function BotRepliesTab() {
                                 ))}
                               </ul>
                             )}
+                            <BubbleFeedback
+                              index={index}
+                              sender={bubble.sender}
+                              text={bubble.text}
+                              feedback={review.admin_feedback}
+                              busy={busy === review.id}
+                              onSave={(change) => saveFeedback(review, change)}
+                            />
                           </div>
                         );
                       })}

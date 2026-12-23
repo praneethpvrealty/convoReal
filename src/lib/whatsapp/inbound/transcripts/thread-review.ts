@@ -89,7 +89,7 @@ export interface ReviewRunResult {
   budgetExhausted: boolean;
 }
 
-const JUDGE_SYSTEM = [
+export const JUDGE_SYSTEM = [
   'You review WhatsApp conversations between a real-estate brokerage bot and a property buyer in India.',
   'Read the whole thread as the buyer did. Score it from 0 to 100 and list concrete issues.',
   'Fail-worthy issues: the bot contradicts itself between bubbles; repeats a point it already made; promises properties and shows none; answers a tapped button with something else; sends more bubbles than the buyer wrote for; praises itself; greets a new lead as if they had been away; leaves the buyer with no next step and no link to browse; is rude, pushy or confusing.',
