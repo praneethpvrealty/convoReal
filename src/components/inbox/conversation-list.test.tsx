@@ -217,33 +217,62 @@ describe('ConversationList', () => {
     logged.mockRestore();
   });
 
-  it('[UIX-012] fetches a deep-linked conversation that is missing from the page, even with no messages', async () => {
-    search.params = new URLSearchParams('c=draft-1');
+  it.each(['c=draft-1', 'conversation=draft-1'])(
+    '[UIX-012] fetches a conversation deep-linked as ?%s that is missing from the page, even with no messages',
+    async (query) => {
+      search.params = new URLSearchParams(query);
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const onLoaded = vi.fn();
+      mount(client, onLoaded);
+
+      await waitFor(() => expect(fetches.resolvers).toHaveLength(1));
+      const page = fetches.resolvers[0];
+      expect(page.calls).toContainEqual(['limit', [50]]);
+      expect(page.calls.some(([method]) => method === 'range')).toBe(false);
+      page.resolve([conversation('c1', 'Adithi')]);
+
+      await waitFor(() => expect(fetches.resolvers).toHaveLength(2));
+      const pinned = fetches.resolvers[1];
+      expect(pinned.calls).toContainEqual(['eq', ['id', 'draft-1']]);
+      expect(pinned.calls.some(([method]) => method === 'not')).toBe(false);
+      pinned.resolve([
+        { ...conversation('draft-1', 'Naveen'), last_message_at: null },
+      ]);
+
+      await waitFor(() =>
+        expect(
+          onLoaded.mock.calls.at(-1)?.[0].map((c: Conversation) => c.id)
+        ).toEqual(['draft-1', 'c1'])
+      );
+    }
+  );
+
+  it('[UIX-012] selects a loaded conversation when a link to it is followed from inside the inbox', () => {
+    search.params = new URLSearchParams();
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
-    const onLoaded = vi.fn();
-    mount(client, onLoaded);
-
-    await waitFor(() => expect(fetches.resolvers).toHaveLength(1));
-    const page = fetches.resolvers[0];
-    expect(page.calls).toContainEqual(['limit', [50]]);
-    expect(page.calls.some(([method]) => method === 'range')).toBe(false);
-    page.resolve([conversation('c1', 'Adithi')]);
-
-    await waitFor(() => expect(fetches.resolvers).toHaveLength(2));
-    const pinned = fetches.resolvers[1];
-    expect(pinned.calls).toContainEqual(['eq', ['id', 'draft-1']]);
-    expect(pinned.calls.some(([method]) => method === 'not')).toBe(false);
-    pinned.resolve([
-      { ...conversation('draft-1', 'Naveen'), last_message_at: null },
-    ]);
-
-    await waitFor(() =>
-      expect(
-        onLoaded.mock.calls.at(-1)?.[0].map((c: Conversation) => c.id)
-      ).toEqual(['draft-1', 'c1'])
+    const onSelect = vi.fn();
+    const rows = [conversation('c1', 'Adithi'), conversation('c2', 'Naveen')];
+    const list = (active: string) => (
+      <QueryClientProvider client={client}>
+        <ConversationList
+          activeConversationId={active}
+          onSelect={onSelect}
+          conversations={rows}
+          onConversationsLoaded={() => {}}
+        />
+      </QueryClientProvider>
     );
+    const view = render(list('c1'));
+    search.params = new URLSearchParams('conversation=c2');
+    view.rerender(list('c1'));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(rows[1]);
+    search.params = new URLSearchParams('c=c2');
+    view.rerender(list('c2'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('[UIX-012] offers a retry when the deep-linked conversation lookup fails', async () => {

@@ -25,6 +25,10 @@ than a written entry. Newest first.
   sent until the buyer replies START ALERTS or an agent revives them. A buyer
   whose contact had been merged is also matched to that contact, where the
   enquiry used to create a second one and greet it.
+- **Notifications open the right chat on web.** Clicking a notification about a
+  client, or the inbox link in a WhatsApp alert, opened the inbox without
+  selecting that client's chat. It now opens the chat, including from
+  notifications you already have.
 - **The bot follows up when it comes back on.** If a client said "next week I
   will contact you" and you only acknowledged it, switching the bot back on (or
   its pause running out) adds a call to your calendar for that date and asks the

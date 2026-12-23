@@ -18,16 +18,17 @@ import { mergeConversations } from '@/lib/conversations/merge';
 import { WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { inboxDeepLinkId } from '@/lib/conversations/inbox-page';
 
 export default function InboxPage() {
   const searchParams = useSearchParams();
   const { profile } = useAuth();
   /**
-   * `?c=<id>` deep-link support. Used when landing here from the
+   * `?c=<id>` or `?conversation=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
    * automatically instead of showing the empty center panel.
    */
-  const deepLinkConvId = searchParams.get('c');
+  const deepLinkConvId = inboxDeepLinkId(searchParams);
   /**
    * `?draft=<text>` — a message the linking screen already composed
    * (the journey sheet's "still considering this?" check-in). Applied

@@ -62,6 +62,7 @@ import {
   INBOX_PAGE_SIZE,
   activeConversationIds,
   inboxContactSearchFilter,
+  inboxDeepLinkId,
   inboxFilterPlan,
   inboxAfterCursor,
   inboxNextCursor,
@@ -463,7 +464,7 @@ export function ConversationList({
     () => (pages ? inboxRows(pages.pages) : null),
     [pages]
   );
-  const pinnedId = searchParams.get('c');
+  const pinnedId = inboxDeepLinkId(searchParams);
   const pinnedMissing =
     Boolean(pinnedId) &&
     pagedRows !== null &&
@@ -490,6 +491,28 @@ export function ConversationList({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setReady(true);
   }, [loadedRows]);
+
+  // A link followed while the inbox is already open (the notification
+  // bell) changes only the URL: nothing refetches, so select the thread
+  // here when it is already loaded.
+  const deepLinkTargetRef = useRef({
+    conversations,
+    activeConversationId,
+    onSelect,
+  });
+  useEffect(() => {
+    deepLinkTargetRef.current = {
+      conversations,
+      activeConversationId,
+      onSelect,
+    };
+  });
+  useEffect(() => {
+    const target = deepLinkTargetRef.current;
+    if (!pinnedId || pinnedId === target.activeConversationId) return;
+    const linked = target.conversations.find((c) => c.id === pinnedId);
+    if (linked) target.onSelect(linked);
+  }, [pinnedId]);
 
   useEffect(() => {
     if (!fetchError) return;
