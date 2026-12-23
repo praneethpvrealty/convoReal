@@ -30,6 +30,10 @@ than a written entry. Newest first.
   and GPT-6.3 Astra on human-labelled threads and records quality and cost
   under a hard budget. Live replies and the nightly review are unchanged. See
   `docs/bot-review-judge-trial.md`.
+- **Approve a lead from the Contacts list on web.** Each lead waiting for
+  review now has an Approve button on its row, as on mobile. It sends the
+  details of the listing they enquired about, or asks which listing it was
+  when none is linked.
 - **Adding a number no longer looks like the main step once one is live.** In
   Settings → WhatsApp, a workspace whose number is already connected sees a
   secondary "Add another number" action in place of "Connect with Meta", with a

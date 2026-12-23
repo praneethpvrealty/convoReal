@@ -175,6 +175,7 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
       admin_verdict: 'bad',
       admin_note: 'keep',
       transcript: [{ sender: 'customer' }, { sender: 'bot' }],
+      updated_at: '2026-10-08T00:00:00Z',
     });
     const patch = (body: object) =>
       PATCH(
@@ -222,6 +223,27 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
     expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add, remove]);
     await patch({ feedback: { ...remove, text: null } });
     expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add]);
+  });
+
+  it('refuses feedback when the thread changed between reading and saving', async () => {
+    const row = tables.bot_thread_reviews[0];
+    Object.assign(row, { transcript: [{ sender: 'bot' }], admin_feedback: [] });
+    let reads = 0;
+    Object.defineProperty(row, 'updated_at', {
+      enumerable: true,
+      get: () => `version-${(reads += 1)}`,
+    });
+    const res = await PATCH(
+      new Request(url, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          id: 'r-fail',
+          feedback: { action: 'remove', message_index: 0, text: '' },
+        }),
+      })
+    );
+    expect(res.status).toBe(409);
+    expect(row.admin_feedback).toEqual([]);
   });
 
   it('rejects an unknown verdict and an unknown thread', async () => {

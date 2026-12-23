@@ -134,10 +134,11 @@ export async function PATCH(request: Request) {
   if (typeof body.adminNote === 'string') {
     changes.admin_note = body.adminNote.slice(0, 1000);
   }
+  let readVersion: string | null = null;
   if (body.feedback !== undefined) {
     const { data: thread, error: readError } = await supabaseAdmin()
       .from('bot_thread_reviews')
-      .select('transcript, admin_feedback')
+      .select('transcript, admin_feedback, updated_at')
       .eq('id', body.id)
       .maybeSingle();
     if (readError) {
@@ -153,6 +154,7 @@ export async function PATCH(request: Request) {
     const row = thread as {
       transcript: Array<{ sender: string }> | null;
       admin_feedback: ReviewFeedback[] | null;
+      updated_at: string;
     };
     const feedback = applyFeedbackChange(
       row.admin_feedback ?? [],
@@ -166,20 +168,29 @@ export async function PATCH(request: Request) {
       );
     }
     changes.admin_feedback = feedback;
+    readVersion = row.updated_at;
   }
   if (Object.keys(changes).length === 0) {
     return NextResponse.json({ error: 'Nothing to save' }, { status: 400 });
   }
 
-  const { data, error } = await supabaseAdmin()
+  let update = supabaseAdmin()
     .from('bot_thread_reviews')
     .update(changes)
-    .eq('id', body.id)
+    .eq('id', body.id);
+  if (readVersion) update = update.eq('updated_at', readVersion);
+  const { data, error } = await update
     .select('id, admin_verdict, admin_note, admin_feedback, admin_reviewed_at')
     .maybeSingle();
   if (error) {
     console.error('[PATCH /api/admin/bot-thread-reviews] update error:', error);
     return NextResponse.json({ error: 'Update failed' }, { status: 500 });
+  }
+  if (!data && readVersion) {
+    return NextResponse.json(
+      { error: 'This thread changed while saving. Please save again.' },
+      { status: 409 }
+    );
   }
   if (!data) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
