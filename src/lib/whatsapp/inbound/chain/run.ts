@@ -11,6 +11,7 @@ import {
   DO_NOT_CONTACT_BLOCKED_MESSAGE,
   isDoNotContact,
 } from '@/lib/contacts/do-not-contact';
+import { STOP_HOLD_BLOCKED_MESSAGE } from '@/lib/contacts/stop-hold';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { isEarliestCustomerMessage } from '@/lib/whatsapp/serialized-inbound';
 import type { InboundChainContext, InboundChainPayload } from './context';
@@ -190,6 +191,7 @@ export async function handleInboundChain(
 const SEND_POLICY_REFUSALS = [
   DEAD_CONTACT_BLOCKED_MESSAGE,
   DO_NOT_CONTACT_BLOCKED_MESSAGE,
+  STOP_HOLD_BLOCKED_MESSAGE,
   BOT_PAUSED_BLOCKED_MESSAGE,
   CHAIN_ONLY_BLOCKED_MESSAGE,
 ];

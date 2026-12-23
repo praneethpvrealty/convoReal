@@ -44,6 +44,7 @@ import { CHAIN_ONLY_BLOCKED_MESSAGE } from '@/lib/contacts/chain-only';
 import { MAX_MERGE_HOPS } from '@/lib/contacts/merge-chain';
 import { phoneMatchKey } from '@/lib/contacts/phone-key';
 import { DEAD_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/lifecycle';
+import { STOP_HOLD_BLOCKED_MESSAGE } from '@/lib/contacts/stop-hold';
 import { DO_NOT_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/do-not-contact';
 import {
   agentReplyBotPauseUpdate,
@@ -254,6 +255,7 @@ interface OutboundContact {
   is_dead: boolean;
   is_archived: boolean;
   do_not_contact?: boolean | null;
+  stop_asked_at?: string | null;
   whatsapp_marketing_suppressed_until: string | null;
   whatsapp_marketing_suppression_code: number | null;
 }
@@ -345,6 +347,11 @@ export async function sendWhatsAppMessageAndPersist(
             matching.some(
               (c: { do_not_contact?: boolean | null }) => !!c.do_not_contact
             ),
+          stop_asked_at:
+            existing.stop_asked_at ??
+            matching.find(
+              (c: { stop_asked_at?: string | null }) => c.stop_asked_at
+            )?.stop_asked_at,
         };
       } else {
         const { data: newContact, error: createError } = await db
@@ -374,7 +381,7 @@ export async function sendWhatsAppMessageAndPersist(
           const result = await db
             .from('contacts')
             .select(
-              'id, phone, name, salutation, chain_only, is_dead, is_archived, do_not_contact, whatsapp_marketing_suppressed_until, whatsapp_marketing_suppression_code, is_merged, merged_into_id'
+              'id, phone, name, salutation, chain_only, is_dead, is_archived, do_not_contact, stop_asked_at, whatsapp_marketing_suppressed_until, whatsapp_marketing_suppression_code, is_merged, merged_into_id'
             )
             .eq('id', id)
             .eq('account_id', accountId)
@@ -426,6 +433,7 @@ export async function sendWhatsAppMessageAndPersist(
           is_dead: winner.is_dead || alias.is_dead,
           is_archived: winner.is_archived || alias.is_archived,
           do_not_contact: !!winner.do_not_contact || !!alias.do_not_contact,
+          stop_asked_at: winner.stop_asked_at ?? alias.stop_asked_at,
           ...(aliasPauseLater
             ? {
                 whatsapp_marketing_suppressed_until:
@@ -499,6 +507,11 @@ export async function sendWhatsAppMessageAndPersist(
     // inbox composer and every system sender are refused alike.
     if (resolvedContactId && resolvedContact.do_not_contact) {
       throw new Error(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+    }
+    // 1e. A buyer who sent a bare STOP and has not said what they meant:
+    // held for every automated sender until they write again.
+    if (resolvedContact.stop_asked_at && !args.allowDeadContact) {
+      throw new Error(STOP_HOLD_BLOCKED_MESSAGE);
     }
     if (resolvedContactId && !(args.allowChainOnly && args.allowDeadContact)) {
       if (!args.allowChainOnly && resolvedContact.chain_only) {

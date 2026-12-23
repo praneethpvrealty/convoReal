@@ -1254,6 +1254,60 @@ describe('sendWhatsAppMessageAndPersist', () => {
     });
   });
 
+  describe('[CNV-018] a buyer who has not said what STOP meant', () => {
+    const held = {
+      [CONTACT_ID]: { id: CONTACT_ID, stop_asked_at: '2026-12-22T14:01:55Z' },
+    };
+    const send = async (allowDeadContact: boolean) => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      return sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: CONTACT_ID,
+        kind: 'text',
+        senderType: 'agent',
+        text: 'a new listing you might like',
+        allowDeadContact,
+        customDbClient: makeDb({ contactRows: held }),
+      });
+    };
+
+    it('gets no automated send', async () => {
+      const result = await send(false);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('replied STOP');
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('can still be answered from the inbox', async () => {
+      expect((await send(true)).error ?? '').not.toContain('replied STOP');
+    });
+
+    it('is held through a merged alias too', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: 'alias-1',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'a new listing you might like',
+        customDbClient: makeDb({
+          contactRows: {
+            'alias-1': {
+              id: 'alias-1',
+              is_merged: true,
+              merged_into_id: CONTACT_ID,
+              stop_asked_at: '2026-12-22T14:01:55Z',
+            },
+            [CONTACT_ID]: { id: CONTACT_ID },
+          },
+        }),
+      });
+      expect(result.error).toContain('replied STOP');
+    });
+  });
+
   describe('dead and archived contacts', () => {
     // Migration 228. Closing an enquiry used to write nothing but an
     // alerts opt-out, which only broadcast audiences honoured — every

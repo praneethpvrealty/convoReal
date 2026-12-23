@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **The bot asks what STOP means.** A buyer who sends only STOP is asked
+  whether to stop updates on that property or all messages. Automated messages
+  to them are held until they reply. Before, a buyer's STOP changed nothing.
+  **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
+  one new column), before the deploy, because every WhatsApp send reads it.
 - **Say what the bot should have written.** Each message in Admin → Bot
   replies now takes a suggestion: change it, remove it, or add a reply after
   it. Suggestions are saved beside the good or bad mark and feed the lessons

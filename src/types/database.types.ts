@@ -2924,6 +2924,7 @@ export type Database = {
           seller_page_slug: string | null;
           source: string | null;
           status: string;
+          stop_asked_at: string | null;
           strict_area_match: boolean | null;
           strict_project_match: boolean | null;
           updated_at: string | null;
@@ -3016,6 +3017,7 @@ export type Database = {
           seller_page_slug?: string | null;
           source?: string | null;
           status?: string;
+          stop_asked_at?: string | null;
           strict_area_match?: boolean | null;
           strict_project_match?: boolean | null;
           updated_at?: string | null;
@@ -3108,6 +3110,7 @@ export type Database = {
           seller_page_slug?: string | null;
           source?: string | null;
           status?: string;
+          stop_asked_at?: string | null;
           strict_area_match?: boolean | null;
           strict_project_match?: boolean | null;
           updated_at?: string | null;
