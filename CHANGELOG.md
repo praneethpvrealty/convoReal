@@ -25,10 +25,23 @@ than a written entry. Newest first.
   note that the new number becomes the live one and the current number is kept
   under Saved numbers. A workspace with no connected number keeps "Connect
   with Meta". Shown only where one-click connection is switched on.
+- **Send the owner a report on their listing.** A property page now has
+  "Send report to owner" under the owner on mobile, and on the Enquired
+  Contacts tab on web. It shows how many people enquired, how many
+  shortlisted and what buyers quoted, in a message you can edit before it
+  goes from your own WhatsApp or the office number. Buyers are never named.
+- **Record what a buyer quoted.** Each enquired contact has a Quote action for
+  the amount they offered on that listing. It feeds the owner's report.
+  **Migration required:** `20261223013000_owner_listing_report.sql` and
+  `20261223020000_property_shortlist_count_active_and_portal.sql`.
 - **A new showcase lead reaches you on WhatsApp.** When a visitor gives their
   details in the showcase popup or its Share dialog, the listing's agent gets
   an alert in the app and on WhatsApp with the visitor's name and number and
   the listing they opened. Switch it under Settings → Notifications → Showcase.
+- **Flyers are about 85% lighter, and phone photos stay upright.** A flyer saved
+  to a listing is now a high-quality JPEG of roughly 0.3 MB instead of a 2 MB
+  PNG, at the same size and sharpness. A portrait photo uploaded from a phone
+  browser no longer turns sideways when it is resized.
 
 #### 22 December 2026
 

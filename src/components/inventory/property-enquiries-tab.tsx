@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useCan } from '@/hooks/useCan';
 import type { Property } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -13,11 +14,18 @@ import {
   CalendarPlus,
   Eye,
   AlertTriangle,
+  FileText,
+  IndianRupee,
 } from 'lucide-react';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import { ScheduleDialog } from '@/components/calendar/schedule-dialog';
 import { PropertyInterestFollowUpDialog } from '@/components/contacts/property-interest-follow-up-dialog';
+import { BuyerQuoteDialog } from '@/components/inventory/buyer-quote-dialog';
+import { OwnerReportDialog } from '@/components/inventory/owner-report-dialog';
+import { createClient } from '@/lib/supabase/client';
+import { canReportToOwner } from '@/lib/owners/report-rules';
+import type { BuyerQuote } from '@/lib/owners/listing-report';
 import {
   dialableAudiencePhone,
   type AudienceContact,
@@ -45,6 +53,43 @@ export function PropertyEnquiriesTab({
   const [messageContact, setMessageContact] = useState<AudienceContact | null>(
     null
   );
+  const [reportOpen, setReportOpen] = useState(false);
+  const [quoteContact, setQuoteContact] = useState<AudienceContact | null>(
+    null
+  );
+  const propertyId = property?.id;
+  const quotesQuery = useQuery({
+    queryKey: ['property-quotes', propertyId],
+    enabled: Boolean(propertyId),
+    queryFn: async (): Promise<BuyerQuote[]> => {
+      const res = await fetch(`/api/properties/${propertyId}/quotes`);
+      if (!res.ok) throw new Error('Could not load quotes');
+      const body = (await res.json()) as { data?: BuyerQuote[] };
+      return body.data ?? [];
+    },
+  });
+  const quotes = new Map(
+    (quotesQuery.data ?? []).map((quote) => [quote.contact_id, quote])
+  );
+  const ownerContactId = property?.owner_contact_id;
+  const ownerQuery = useQuery({
+    queryKey: ['report-owner', ownerContactId],
+    enabled: canEdit && Boolean(ownerContactId),
+    queryFn: async () => {
+      const { data, error } = await createClient()
+        .from('contacts')
+        .select('phone, do_not_contact')
+        .eq('id', ownerContactId ?? '')
+        .maybeSingle();
+      if (error) throw error;
+      return data as {
+        phone: string | null;
+        do_not_contact: boolean | null;
+      } | null;
+    },
+  });
+  const canReport =
+    canEdit && canReportToOwner(property?.listing_source, ownerQuery.data);
 
   return (
     <>
@@ -56,7 +101,7 @@ export function PropertyEnquiriesTab({
           <div className="bg-primary text-primary-foreground flex size-9 shrink-0 items-center justify-center rounded-full">
             <MessageSquare className="size-4" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="text-sm font-bold text-white">
               {loadingListingAudience
                 ? 'Loading enquiries…'
@@ -66,6 +111,17 @@ export function PropertyEnquiriesTab({
               Portal enquiries and contacts marked as directly interested
             </div>
           </div>
+          {canReport ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => setReportOpen(true)}
+              className="shrink-0"
+            >
+              <FileText className="size-3.5" />
+              Send report to owner
+            </Button>
+          ) : null}
         </div>
 
         <div className="min-h-[30vh] flex-1 space-y-3 overflow-y-auto pr-1">
@@ -170,6 +226,18 @@ export function PropertyEnquiriesTab({
                         <CalendarPlus className="size-3.5" /> Follow up
                       </button>
                     ) : null}
+                    {canEdit && quotesQuery.isSuccess ? (
+                      <button
+                        type="button"
+                        onClick={() => setQuoteContact(contact)}
+                        className="text-primary hover:bg-primary/10 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold"
+                      >
+                        <IndianRupee className="size-3.5" />
+                        {quotes.has(contact.contactId)
+                          ? `Quoted ${quotes.get(contact.contactId)?.label}`
+                          : 'Quote'}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -191,6 +259,26 @@ export function PropertyEnquiriesTab({
             : undefined
         }
       />
+
+      {reportOpen && property ? (
+        <OwnerReportDialog
+          propertyId={property.id}
+          onClose={() => setReportOpen(false)}
+        />
+      ) : null}
+
+      {quoteContact && property ? (
+        <BuyerQuoteDialog
+          propertyId={property.id}
+          contactId={quoteContact.contactId}
+          contactName={
+            quoteContact.name || quoteContact.phone || 'this contact'
+          }
+          currentAmount={quotes.get(quoteContact.contactId)?.amount ?? null}
+          onClose={() => setQuoteContact(null)}
+          onSaved={() => void quotesQuery.refetch()}
+        />
+      ) : null}
 
       {messageContact && property ? (
         <PropertyInterestFollowUpDialog

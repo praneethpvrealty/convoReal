@@ -128,6 +128,7 @@ on:
       - 'src/lib/inventory/project-pricing.ts'
       - 'src/lib/inventory/floor-label.ts'
       - 'src/lib/inventory/plan-media-copy.ts'
+      - 'src/lib/owners/report-rules.ts'
       - 'src/lib/projects/project-draft.ts'
       - 'src/lib/inventory/project-slug.ts'
       - 'src/lib/projects/project-share.ts'

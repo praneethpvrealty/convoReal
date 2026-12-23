@@ -94,10 +94,14 @@ import {
   isLandType,
 } from '@/lib/property-options';
 import { PropertyDocuments } from '@/components/property-documents';
+import { BuyerQuoteSheet } from '@/components/buyer-quote-sheet';
+import { OwnerReportSheet } from '@/components/owner-report-sheet';
+import { fetchBuyerQuotes } from '@/lib/owner-report';
 import { ENV } from '@/lib/env';
 import { propertyShareUrl } from '@/lib/property-share-link';
 import { fetchShowcaseSubdomain } from '@/lib/showcase-settings';
 import { floorLabel } from '@shared/lib/inventory/floor-label';
+import { canReportToOwner } from '@shared/lib/owners/report-rules';
 import { markInternalView } from '@shared/lib/pulse/internal-view';
 import { isListedOnShowcase } from '@shared/lib/showcase/listed-statuses';
 import { useAuthStore } from '@/lib/auth-store';
@@ -125,7 +129,7 @@ async function fetchProperty(id: string): Promise<Property | null> {
   const { data, error } = await supabase
     .from('properties')
     .select(
-      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag)'
+      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag, do_not_contact)'
     )
     .eq('id', id)
     .maybeSingle();
@@ -174,6 +178,7 @@ export default function PropertyDetailScreen() {
   const [viewerOpen, setViewerOpen] = useState(false);
   const [selectedMatchIds, setSelectedMatchIds] = useState<string[]>([]);
   const [shareTo, setShareTo] = useState<Contact[] | null>(null);
+  const [ownerReportOpen, setOwnerReportOpen] = useState(false);
   const {
     data: property,
     isPending,
@@ -1081,7 +1086,46 @@ export default function PropertyDetailScreen() {
                   />
                 </Pressable>
               </Link>
+              {canEdit &&
+              !isReadOnly &&
+              canReportToOwner(property.listing_source, property.owner) ? (
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    setOwnerReportOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.ownerReportButton,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={17}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Send report to owner
+                  </Text>
+                </Pressable>
+              ) : null}
             </Section>
+          ) : null}
+          {ownerReportOpen ? (
+            <OwnerReportSheet
+              propertyId={property.id}
+              onClose={() => setOwnerReportOpen(false)}
+            />
           ) : null}
 
           <EnquiredContactsSection
@@ -1090,6 +1134,7 @@ export default function PropertyDetailScreen() {
             isError={audienceQuery.isError}
             property={property}
             canAct={canEdit}
+            canQuote={canEdit && !isReadOnly}
           />
 
           <MatchesSection
@@ -1356,17 +1401,30 @@ function EnquiredContactsSection({
   isError,
   property,
   canAct,
+  canQuote,
 }: {
   contacts: AudienceContact[];
   isLoading: boolean;
   isError: boolean;
   property: Property;
   canAct: boolean;
+  canQuote: boolean;
 }) {
   const { colors, fonts: f } = useTheme();
   const [expanded, setExpanded] = useState(true);
   const [messageContact, setMessageContact] = useState<AudienceContact | null>(
     null
+  );
+  const [quoteContact, setQuoteContact] = useState<AudienceContact | null>(
+    null
+  );
+  const quotesQuery = useQuery({
+    queryKey: ['property-quotes', property.id],
+    queryFn: () => fetchBuyerQuotes(property.id),
+    enabled: canQuote,
+  });
+  const quotes = new Map(
+    (quotesQuery.data ?? []).map((quote) => [quote.contact_id, quote])
   );
 
   return (
@@ -1579,6 +1637,40 @@ function EnquiredContactsSection({
                           Follow up
                         </Text>
                       </Pressable>
+                      {canQuote && quotesQuery.isSuccess ? (
+                        <Pressable
+                          onPress={() => {
+                            haptic.tap();
+                            setQuoteContact(contact);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            quotes.has(contact.contactId)
+                              ? `${displayName} quoted ${quotes.get(contact.contactId)?.label}. Change it`
+                              : `Add a quote from ${displayName}`
+                          }
+                          style={styles.enquiryAction}
+                        >
+                          {quotes.has(contact.contactId) ? null : (
+                            <Ionicons
+                              name="pricetag-outline"
+                              size={15}
+                              color={colors.primary}
+                            />
+                          )}
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            style={{
+                              fontSize: 11.5,
+                              fontFamily: f.semibold,
+                              color: colors.primary,
+                            }}
+                          >
+                            {quotes.get(contact.contactId)?.label ?? 'Quote'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -1587,6 +1679,18 @@ function EnquiredContactsSection({
           </View>
         ) : null}
       </Section>
+      {quoteContact ? (
+        <BuyerQuoteSheet
+          propertyId={property.id}
+          contactId={quoteContact.contactId}
+          contactName={
+            quoteContact.name || quoteContact.phone || 'this contact'
+          }
+          currentAmount={quotes.get(quoteContact.contactId)?.amount ?? null}
+          onClose={() => setQuoteContact(null)}
+          onSaved={() => void quotesQuery.refetch()}
+        />
+      ) : null}
       {messageContact ? (
         <PropertyInterestFollowUpSheet
           visible
@@ -2820,6 +2924,16 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ownerReportButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.sm,
   },
   enquiryRow: {
     gap: spacing.sm,
