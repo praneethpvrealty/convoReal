@@ -34,7 +34,10 @@ import { Button } from '@/components/ui/button';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { cn } from '@/lib/utils';
 import { fixtureFromReview } from '@/lib/whatsapp/inbound/transcripts/fixture-export';
-import type { ReviewFeedback } from '@/lib/whatsapp/inbound/transcripts/review-feedback';
+import type {
+  FeedbackChange,
+  ReviewFeedback,
+} from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 import { BubbleFeedback } from './bubble-feedback';
 
 type Verdict = 'pass' | 'fail' | 'unscored';
@@ -125,9 +128,10 @@ export default function BotRepliesTab() {
   );
 
   const save = useMutation({
+    scope: { id: 'bot-thread-reviews' },
     mutationFn: async (args: {
       review: ThreadReview;
-      changes: { adminVerdict: AdminVerdict } | { feedback: ReviewFeedback[] };
+      changes: { adminVerdict: AdminVerdict } | { feedback: FeedbackChange };
     }) => {
       const res = await fetch('/api/admin/bot-thread-reviews', {
         method: 'PATCH',
@@ -166,7 +170,7 @@ export default function BotRepliesTab() {
   });
   const mark = (review: ThreadReview, adminVerdict: AdminVerdict) =>
     save.mutate({ review, changes: { adminVerdict } });
-  const saveFeedback = (review: ThreadReview, feedback: ReviewFeedback[]) =>
+  const saveFeedback = (review: ThreadReview, feedback: FeedbackChange) =>
     save.mutateAsync({ review, changes: { feedback } }).then(
       () => true,
       () => false
@@ -401,9 +405,7 @@ export default function BotRepliesTab() {
                               text={bubble.text}
                               feedback={review.admin_feedback}
                               busy={busy === review.id}
-                              onSave={(feedback) =>
-                                saveFeedback(review, feedback)
-                              }
+                              onSave={(change) => saveFeedback(review, change)}
                             />
                           </div>
                         );

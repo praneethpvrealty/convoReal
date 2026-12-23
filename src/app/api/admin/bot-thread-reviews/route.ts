@@ -20,7 +20,10 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { parseFeedback } from '@/lib/whatsapp/inbound/transcripts/review-feedback';
+import {
+  applyFeedbackChange,
+  type ReviewFeedback,
+} from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 
 const VERDICTS = ['fail', 'pass', 'unscored'] as const;
 const ADMIN_VERDICTS = ['good', 'bad'] as const;
@@ -134,7 +137,7 @@ export async function PATCH(request: Request) {
   if (body.feedback !== undefined) {
     const { data: thread, error: readError } = await supabaseAdmin()
       .from('bot_thread_reviews')
-      .select('transcript')
+      .select('transcript, admin_feedback')
       .eq('id', body.id)
       .maybeSingle();
     if (readError) {
@@ -147,10 +150,14 @@ export async function PATCH(request: Request) {
     if (!thread) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    const feedback = parseFeedback(
+    const row = thread as {
+      transcript: Array<{ sender: string }> | null;
+      admin_feedback: ReviewFeedback[] | null;
+    };
+    const feedback = applyFeedbackChange(
+      row.admin_feedback ?? [],
       body.feedback,
-      (thread as { transcript: Array<{ sender: string }> | null }).transcript ??
-        []
+      row.transcript ?? []
     );
     if (!feedback) {
       return NextResponse.json(

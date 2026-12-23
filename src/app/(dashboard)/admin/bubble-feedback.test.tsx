@@ -32,7 +32,7 @@ const press = (name: RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }));
 
 describe('[CNV-006] feedback on one message', () => {
-  it('starts a change from what the bot said and keeps other suggestions', async () => {
+  it('starts a change from what the bot said and sends only that change', async () => {
     const onSave = setup();
     press(/^Change/);
     expect(box().value).toBe('We are the brokerage');
@@ -40,23 +40,25 @@ describe('[CNV-006] feedback on one message', () => {
     expect((save as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(box(), { target: { value: 'This is Praneeth' } });
     fireEvent.click(save);
-    expect(onSave).toHaveBeenCalledWith([
-      other,
-      { action: 'change', message_index: 2, text: 'This is Praneeth' },
-    ]);
+    expect(onSave).toHaveBeenCalledWith({
+      action: 'change',
+      message_index: 2,
+      text: 'This is Praneeth',
+    });
     await vi.waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   });
 
-  it('replaces a change with a removal, which needs no reason', () => {
+  it('takes a removal without a reason', () => {
     const onSave = setup({
       feedback: [other, { action: 'change', message_index: 2, text: 'x' }],
     });
     press(/^Remove/);
     press(/^Save$/);
-    expect(onSave).toHaveBeenCalledWith([
-      other,
-      { action: 'remove', message_index: 2, text: '' },
-    ]);
+    expect(onSave).toHaveBeenCalledWith({
+      action: 'remove',
+      message_index: 2,
+      text: '',
+    });
   });
 
   it('keeps the draft when saving fails', async () => {
@@ -83,6 +85,10 @@ describe('[CNV-006] feedback on one message', () => {
     };
     const onSave = setup({ feedback: [other, mine] });
     press(/^Delete suggestion/);
-    expect(onSave).toHaveBeenCalledWith([other]);
+    expect(onSave).toHaveBeenCalledWith({
+      action: 'remove',
+      message_index: 2,
+      text: null,
+    });
   });
 });

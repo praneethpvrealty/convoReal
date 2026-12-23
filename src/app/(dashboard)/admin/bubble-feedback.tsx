@@ -8,8 +8,8 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   MAX_FEEDBACK_TEXT,
   feedbackActionsFor,
-  withFeedback,
   type FeedbackAction,
+  type FeedbackChange,
   type ReviewFeedback,
 } from '@/lib/whatsapp/inbound/transcripts/review-feedback';
 
@@ -19,7 +19,7 @@ interface BubbleFeedbackProps {
   text: string;
   feedback: ReviewFeedback[];
   busy: boolean;
-  onSave: (feedback: ReviewFeedback[]) => Promise<boolean>;
+  onSave: (change: FeedbackChange) => Promise<boolean>;
 }
 
 const ACTIONS = {
@@ -62,13 +62,11 @@ export function BubbleFeedback({
   };
   const save = async () => {
     if (!editing) return;
-    const saved = await onSave(
-      withFeedback(feedback, {
-        action: editing,
-        message_index: index,
-        text: draft.trim(),
-      })
-    );
+    const saved = await onSave({
+      action: editing,
+      message_index: index,
+      text: draft.trim(),
+    });
     if (saved) setEditing(null);
   };
   const incomplete =
@@ -90,7 +88,7 @@ export function BubbleFeedback({
             type="button"
             aria-label={`Delete suggestion: ${ACTIONS[item.action].saved}, message ${index}`}
             disabled={busy}
-            onClick={() => void onSave(feedback.filter((f) => f !== item))}
+            onClick={() => void onSave({ ...item, text: null })}
             className="text-sky-300 hover:text-white disabled:opacity-50"
           >
             <X className="h-3.5 w-3.5" />

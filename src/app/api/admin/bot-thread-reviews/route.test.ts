@@ -184,7 +184,7 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
         })
       );
     const change = { action: 'change', message_index: 1, text: ' I am Asha ' };
-    expect((await patch({ feedback: [change] })).status).toBe(200);
+    expect((await patch({ feedback: change })).status).toBe(200);
     const saved = [{ ...change, text: 'I am Asha' }];
     expect(tables.bot_thread_reviews[0]).toMatchObject({
       admin_verdict: 'bad',
@@ -199,16 +199,29 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
     });
     for (const feedback of [
       'text',
-      [{ ...change, message_index: 0 }],
-      [{ ...change, message_index: 2 }],
-      [{ ...change, text: ' ' }],
-      [{ ...change, action: 'shout' }],
+      [change],
+      { ...change, message_index: 0 },
+      { ...change, message_index: 2 },
+      { ...change, text: ' ' },
+      { ...change, action: 'shout' },
     ]) {
       expect((await patch({ feedback })).status).toBe(400);
     }
     expect((await patch({})).status).toBe(400);
-    expect((await patch({ id: 'nope', feedback: [] })).status).toBe(404);
+    expect((await patch({ id: 'nope', feedback: change })).status).toBe(404);
     expect(tables.bot_thread_reviews[0].admin_feedback).toEqual(saved);
+
+    const add = { action: 'add', message_index: 0, text: 'Hello' };
+    await patch({ feedback: add });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([
+      add,
+      ...saved,
+    ]);
+    const remove = { action: 'remove', message_index: 1, text: '' };
+    await patch({ feedback: remove });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add, remove]);
+    await patch({ feedback: { ...remove, text: null } });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add]);
   });
 
   it('rejects an unknown verdict and an unknown thread', async () => {

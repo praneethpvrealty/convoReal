@@ -10,7 +10,6 @@ export interface ReviewFeedback {
 }
 
 export const MAX_FEEDBACK_TEXT = 2000;
-const MAX_FEEDBACK_ITEMS = 100;
 
 /** Actions open to a message: only the bot's own can change or go. */
 export function feedbackActionsFor(sender: string): FeedbackAction[] {
@@ -23,7 +22,7 @@ const clashes = (a: ReviewFeedback, b: ReviewFeedback) =>
 
 /** One suggestion per message and action; a message is changed or
  *  removed, never both, so the newer of the two stands. */
-export function withFeedback(
+function withFeedback(
   items: ReviewFeedback[],
   next: ReviewFeedback
 ): ReviewFeedback[] {
@@ -32,34 +31,37 @@ export function withFeedback(
   );
 }
 
-/** The feedback as stored, or null when any item does not fit the thread. */
-export function parseFeedback(
+/** One edit to a thread's feedback; a null text deletes the suggestion. */
+export type FeedbackChange = Omit<ReviewFeedback, 'text'> & {
+  text: string | null;
+};
+
+/** The thread's feedback with one change applied, or null when the
+ *  change does not fit the thread. One at a time, so a browser holding
+ *  an old list never overwrites what was saved since. */
+export function applyFeedbackChange(
+  current: ReviewFeedback[],
   raw: unknown,
   transcript: Array<{ sender: string }>
 ): ReviewFeedback[] | null {
-  if (!Array.isArray(raw) || raw.length > MAX_FEEDBACK_ITEMS) return null;
-  let items: ReviewFeedback[] = [];
-  for (const entry of raw as unknown[]) {
-    if (!entry || typeof entry !== 'object') return null;
-    const { action, message_index, text } = entry as Record<string, unknown>;
-    if (!Number.isInteger(message_index) || typeof text !== 'string') {
-      return null;
-    }
-    const message = transcript[message_index as number];
-    if (
-      !message ||
-      !feedbackActionsFor(message.sender).includes(action as FeedbackAction)
-    ) {
-      return null;
-    }
-    const clean = text.trim();
-    if (clean.length > MAX_FEEDBACK_TEXT) return null;
-    if (!clean && action !== 'remove') return null;
-    items = withFeedback(items, {
-      action: action as FeedbackAction,
-      message_index: message_index as number,
-      text: clean,
-    });
+  if (!raw || typeof raw !== 'object') return null;
+  const change = raw as Record<string, unknown>;
+  const action = change.action as FeedbackAction;
+  const message_index = change.message_index as number;
+  if (!Number.isInteger(message_index)) return null;
+  const message = transcript[message_index];
+  if (!message || !feedbackActionsFor(message.sender).includes(action)) {
+    return null;
   }
-  return items;
+  if (change.text === null) {
+    return current.filter(
+      (item) => item.action !== action || item.message_index !== message_index
+    );
+  }
+  if (typeof change.text !== 'string') return null;
+  const text = change.text.trim();
+  if (text.length > MAX_FEEDBACK_TEXT || (!text && action !== 'remove')) {
+    return null;
+  }
+  return withFeedback(current, { action, message_index, text });
 }
