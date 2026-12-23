@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **See how the showcase popup performs.** Pulse → Enquiries now has a popup
+  funnel for the last 30 days: how many visitors saw the popup, started
+  typing, submitted, typed and left, or left it blank, for the viewing popup
+  and the Share dialog, on web and mobile. Counting starts from this release.
 - **Say what the bot should have written.** Each message in Admin → Bot
   replies now takes a suggestion: change it, remove it, or add a reply after
   it. Suggestions are saved beside the good or bad mark and feed the lessons

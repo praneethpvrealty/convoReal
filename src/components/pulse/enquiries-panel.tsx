@@ -34,6 +34,13 @@ import {
   type PulseEnquiryKind,
 } from '@/lib/pulse/enquiries';
 import {
+  GATE_FUNNEL_COLUMNS,
+  GATE_SURFACES,
+  GATE_SURFACE_LABELS,
+  gateConversion,
+} from '@/lib/pulse/enquiries';
+import { loadGateFunnel } from '@/lib/pulse/enquiries-queries';
+import {
   loadPulseEnquiries,
   loadPulseEnquiryCounts,
 } from '@/lib/pulse/enquiries-queries';
@@ -71,6 +78,11 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
   const countsQuery = useQuery({
     queryKey: ['pulse-enquiry-counts', accountId],
     queryFn: () => loadPulseEnquiryCounts(createClient(), accountId),
+    staleTime: 60_000,
+  });
+  const funnelQuery = useQuery({
+    queryKey: ['pulse-gate-funnel', accountId],
+    queryFn: () => loadGateFunnel(createClient(), accountId),
     staleTime: 60_000,
   });
   const kind = filter === 'all' ? null : filter;
@@ -119,6 +131,56 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
         Last {PULSE_ENQUIRY_COUNT_DAYS} days. Tap a tile to filter the list
         below.
       </p>
+
+      <div
+        className="rounded-xl border border-slate-800 bg-slate-900 p-5"
+        data-gate-funnel
+      >
+        <h2 className="flex items-center gap-2 text-sm font-black tracking-wider text-white uppercase">
+          <UserCheck className="size-4 text-rose-400" />
+          Popup funnel
+          <InfoHint text="Visitors who met the showcase popup, counted once each: how many saw it, started typing, submitted, typed and left, or left it blank. Counting began when this panel shipped." />
+        </h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-xs">
+            <thead>
+              <tr className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                <th className="py-1.5 pr-3 font-bold">Last 30 days</th>
+                {GATE_FUNNEL_COLUMNS.map((column) => (
+                  <th key={column.key} className="px-3 py-1.5 font-bold">
+                    {column.label}
+                  </th>
+                ))}
+                <th className="py-1.5 pl-3 font-bold">Conversion</th>
+              </tr>
+            </thead>
+            <tbody>
+              {GATE_SURFACES.map((surface) => (
+                <tr key={surface} className="border-t border-slate-800">
+                  <td className="py-2 pr-3 font-bold text-slate-300">
+                    {GATE_SURFACE_LABELS[surface]}
+                  </td>
+                  {GATE_FUNNEL_COLUMNS.map((column) => (
+                    <td
+                      key={column.key}
+                      className="px-3 py-2 text-base font-black text-white"
+                    >
+                      {funnelQuery.data
+                        ? funnelQuery.data[surface][column.key]
+                        : '…'}
+                    </td>
+                  ))}
+                  <td className="py-2 pl-3 text-base font-black text-white">
+                    {funnelQuery.data
+                      ? gateConversion(funnelQuery.data[surface])
+                      : '…'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

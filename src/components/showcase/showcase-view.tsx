@@ -1951,6 +1951,11 @@ export function ShowcaseView({
     }
   };
 
+  const trackGateStep = (
+    surface: 'viewing' | 'share',
+    step: 'shown' | 'started' | 'submitted'
+  ) => trackerRef.current?.track('gate', undefined, { surface, step });
+
   const handleCaptureSubmit = async (
     property: Property,
     name: string,
@@ -1970,6 +1975,7 @@ export function ShowcaseView({
       setShowViewCapture(false);
       setRatingCaptureFor(null);
       if (!filed) return;
+      if (intent === 'viewing_gate') trackGateStep('viewing', 'submitted');
       if (intent === 'high_rating')
         updateInterestStatus(property.id, 'interested');
       toast.success('Thanks! The agent will reach you on WhatsApp.');
@@ -2208,10 +2214,11 @@ export function ShowcaseView({
     }
     setShareGateSubmitting(true);
     try {
-      await submitVisitorInquiry(property, {
+      const filed = await submitVisitorInquiry(property, {
         ...identity,
         intent: 'share_capture',
       });
+      if (filed) trackGateStep('share', 'submitted');
     } catch (err) {
       console.error(err);
       toast.error('Could not save your number. Please try again.');
@@ -3646,6 +3653,7 @@ export function ShowcaseView({
           submitting={shareGateSubmitting}
           onShare={(identity) => handleShareGateShare(shareGateFor, identity)}
           onClose={() => setShareGateFor(null)}
+          onStep={(step) => trackGateStep('share', step)}
         />
       )}
 
@@ -3660,6 +3668,7 @@ export function ShowcaseView({
             handleCaptureSubmit(selectedProperty, name, phone, 'viewing_gate')
           }
           onBack={closePropertyModal}
+          onStep={(step) => trackGateStep('viewing', step)}
         />
       )}
 

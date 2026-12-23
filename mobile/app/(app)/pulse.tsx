@@ -38,8 +38,15 @@ import {
   fetchPulseViewedListings,
 } from '@/lib/pulse';
 import {
+  GATE_FUNNEL_COLUMNS,
+  GATE_SURFACES,
+  GATE_SURFACE_LABELS,
+  gateConversion,
+} from '@shared/lib/pulse/enquiries';
+import {
   ENQUIRY_KIND_ICONS,
   fetchPulseEnquiries,
+  fetchGateFunnel,
   fetchPulseEnquiryCounts,
 } from '@/lib/pulse-enquiries';
 import {
@@ -152,6 +159,11 @@ export default function PulseScreen() {
     retry: retryAnalyticsRequest,
   });
   const feedRows = useMemo(() => feed.data?.pages.flat() ?? [], [feed.data]);
+  const gateFunnel = useQuery({
+    queryKey: ['pulse-gate-funnel', accountId],
+    enabled: Boolean(accountId) && view === 'enquiries',
+    queryFn: () => fetchGateFunnel(accountId!),
+  });
   const enquiryCounts = useQuery({
     queryKey: ['pulse-enquiry-counts'],
     enabled: Boolean(accountId) && view === 'enquiries',
@@ -195,7 +207,11 @@ export default function PulseScreen() {
       stats.refetch(),
       top.refetch(),
       view === 'enquiries'
-        ? Promise.all([enquiryCounts.refetch(), enquiries.refetch()])
+        ? Promise.all([
+            enquiryCounts.refetch(),
+            gateFunnel.refetch(),
+            enquiries.refetch(),
+          ])
         : feed.refetch(),
     ])
   );
@@ -316,6 +332,32 @@ export default function PulseScreen() {
                   enquiries reach the Inbox and Today as well; everything else
                   is only here.
                 </Text>
+                <SectionLabel
+                  text="Popup funnel"
+                  style={{ marginTop: spacing.sm }}
+                />
+                {GATE_SURFACES.map((surface) => (
+                  <View key={surface} style={{ gap: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '700',
+                        color: colors.text,
+                      }}
+                    >
+                      {GATE_SURFACE_LABELS[surface]}
+                      {gateFunnel.data
+                        ? ` · ${gateConversion(gateFunnel.data[surface])} submitted`
+                        : ''}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                      {GATE_FUNNEL_COLUMNS.map(
+                        (column) =>
+                          `${column.label} ${gateFunnel.data ? gateFunnel.data[surface][column.key] : '…'}`
+                      ).join(' · ')}
+                    </Text>
+                  </View>
+                ))}
                 <SectionLabel
                   text="Enquiries & requests"
                   style={{ marginTop: spacing.sm }}
