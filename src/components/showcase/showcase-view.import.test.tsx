@@ -373,6 +373,7 @@ describe('showcase — add to my inventory', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /or play Quick Picks/ })
     );
+    await screen.findByRole('region', { name: 'Quick Picks' });
     const deck = () =>
       within(screen.getByRole('region', { name: 'Quick Picks' }));
     const first = deck().getByRole('heading', { level: 3 }).textContent;

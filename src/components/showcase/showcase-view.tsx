@@ -2,7 +2,14 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import {
+  startTransition,
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import ReactDOM from 'react-dom';
 import { storagePublicUrl } from '@/lib/storage/url';
 import {
@@ -78,12 +85,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PriceHint } from '@/components/ui/price-hint';
 import { Textarea } from '@/components/ui/textarea';
-import { AskPropertyChat } from '@/components/showcase/ask-property-chat';
 import { ShowcaseLeadBot } from '@/components/showcase/showcase-lead-bot';
-import { SimilarProperties } from '@/components/showcase/similar-properties';
 import { TeaserGate } from '@/components/showcase/teaser-gate';
-import { VisitorGate } from '@/components/showcase/visitor-gate';
-import { ShareGate } from '@/components/showcase/share-gate';
 import {
   AddToInventory,
   useShowcaseImportViewers,
@@ -94,7 +97,13 @@ import {
 } from '@/components/showcase/property-rating-bar';
 import { ArticlesSection } from '@/components/showcase/articles-section';
 import { readStored, removeStored, writeStored } from '@/lib/safe-storage';
-import { buildPublicBusinessProfile } from '@/lib/seo/business-profile';
+import {
+  LISTINGS_PER_BATCH,
+  availableFirst,
+  catalogueOverview,
+  newestFirst,
+  type CatalogueOverview,
+} from '@/lib/showcase/first-screen';
 import {
   locationCandidates,
   matchesSelectedLocation,
@@ -111,7 +120,6 @@ import {
 } from '@/lib/showcase/style';
 import { useBatchedList } from '@/hooks/useBatchedList';
 import { useShowcaseShortlist } from '@/hooks/useShowcaseShortlist';
-import { MAX_SHORTLIST_PROPERTIES } from '@/lib/showcase/shortlist';
 import {
   listingAvailabilityNotice,
   listingStatusInquiryLine,
@@ -133,7 +141,6 @@ import {
   visitorInquiryMessage,
   type VisitorInquiryIntent,
 } from '@/lib/showcase/visitor-capture';
-import { ShowcaseMap } from '@/components/showcase/showcase-map';
 import {
   DealFloorBoard,
   DealFloorHero,
@@ -141,28 +148,48 @@ import {
   DealFloorRefine,
   type DealFloorChip,
 } from '@/components/showcase/deal-floor-sections';
-import { QuickPicksDeck } from '@/components/showcase/quick-picks-deck';
 import { PlotFace } from '@/components/showcase/plot-face';
 import {
-  dealFloorKindCounts,
   dealFloorKindTypes,
-  featuredProperty,
   listedThisWeek,
-  newThisWeek,
-  newThisWeekPreviews,
-  topLocalities,
   withinBudget,
 } from '@/lib/showcase/deal-floor';
 import './showcase-designs.css';
 import { formatCurrency } from '@/lib/format/currency';
 
+const AskPropertyChat = dynamic(() =>
+  import('@/components/showcase/ask-property-chat').then(
+    (module) => module.AskPropertyChat
+  )
+);
+const SimilarProperties = dynamic(() =>
+  import('@/components/showcase/similar-properties').then(
+    (module) => module.SimilarProperties
+  )
+);
+const VisitorGate = dynamic(() =>
+  import('@/components/showcase/visitor-gate').then(
+    (module) => module.VisitorGate
+  )
+);
+const ShareGate = dynamic(() =>
+  import('@/components/showcase/share-gate').then((module) => module.ShareGate)
+);
+const ShowcaseMap = dynamic(() =>
+  import('@/components/showcase/showcase-map').then(
+    (module) => module.ShowcaseMap
+  )
+);
+const QuickPicksDeck = dynamic(() =>
+  import('@/components/showcase/quick-picks-deck').then(
+    (module) => module.QuickPicksDeck
+  )
+);
 const ServicesSection = dynamic(() =>
   import('@/components/showcase/services-section').then(
     (module) => module.ServicesSection
   )
 );
-
-const LISTINGS_PER_BATCH = 12;
 
 // Dwell-time cap for Pulse view_property events — a tab left open in the
 // background must not report hours of "viewing".
@@ -172,10 +199,19 @@ const MAX_DWELL_MS = 30 * 60 * 1000;
 // nudge them to rate it.
 const RATING_NUDGE_DELAY_MS = 7000;
 
+const NO_IDS: string[] = [];
+
 const trackPixelEvent = trackShowcasePixel;
 
 interface ShowcaseViewProps {
+  /** The whole catalogue, or only the first screen of it when `catalogue`
+   *  carries the rest. */
   properties: Property[];
+  /** Every listing, streamed in behind the first paint. */
+  catalogue?: Promise<Property[]>;
+  /** Totals and picks worked out from the whole catalogue on the server;
+   *  always sent with `catalogue`. */
+  overview?: CatalogueOverview;
   settings: ShowcaseSettings | null;
   accountId: string;
   /** The brokerage name (`accounts.name`), shown as the site title. */
@@ -262,7 +298,9 @@ function findInitialProperty(
 }
 
 export function ShowcaseView({
-  properties,
+  properties: firstProperties,
+  catalogue,
+  overview: serverOverview,
   settings,
   accountId,
   siteName: siteNameProp,
@@ -291,14 +329,44 @@ export function ShowcaseView({
   designFontClassName,
   showcase3dEnabled = false,
 }: ShowcaseViewProps) {
+  const [streamed, setStreamed] = useState<{
+    source: Promise<Property[]>;
+    properties: Property[] | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!catalogue) return;
+    let current = true;
+    catalogue.then(
+      (rows) => {
+        if (!current) return;
+        startTransition(() =>
+          setStreamed({ source: catalogue, properties: rows })
+        );
+      },
+      () => {
+        if (current) setStreamed({ source: catalogue, properties: null });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [catalogue]);
+  const arrived = streamed?.source === catalogue ? streamed : null;
+  const properties = arrived?.properties ?? firstProperties;
+  const catalogueReady = !catalogue || Boolean(arrived?.properties);
+  const catalogueFailed = arrived?.properties === null;
   const shortlistable = useMemo(
     () => properties.filter((p) => !listingAvailabilityNotice(p.status)),
     [properties]
   );
-  const shortlist = useShowcaseShortlist(accountId, shortlistable);
+  const shortlist = useShowcaseShortlist(
+    accountId,
+    shortlistable,
+    catalogueReady
+  );
   const toggleShortlist = (id: string) => {
     const adding = !shortlist.ids.includes(id);
-    if (adding && shortlist.ids.length >= MAX_SHORTLIST_PROPERTIES) {
+    if (adding && shortlist.full) {
       shortlist.toggle(id);
       return;
     }
@@ -502,7 +570,7 @@ export function ShowcaseView({
   const catalogIds = useMemo(() => properties.map((p) => p.id), [properties]);
   const catalogIdSet = useMemo(() => new Set(catalogIds), [catalogIds]);
   const { offersImport } = useShowcaseImportViewers(
-    catalogIds,
+    catalogueReady ? catalogIds : NO_IDS,
     importViewerSignedOut,
     markImportViewerSignedOut
   );
@@ -626,12 +694,13 @@ export function ShowcaseView({
   const [reshareCopied, setReshareCopied] = useState(false);
 
   const isStateLoadedRef = useRef(false);
+  const pendingPropertyIdRef = useRef<string | null>(null);
   const listingDeckRef = useRef<HTMLDivElement>(null);
   const dealFloorAnchorRef = useRef<HTMLDivElement>(null);
 
   // 1. Client-side mount hook to load state from URL and localStorage (retained for 7 days)
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || isStateLoadedRef.current) return;
 
     const urlParams = new URLSearchParams(window.location.search);
     const urlCategory = urlParams.get('category');
@@ -749,26 +818,20 @@ export function ShowcaseView({
     if (searchQueryToSet) setSearchQuery(searchQueryToSet);
     if (locationsToSet.length > 0) setSelectedLocations(locationsToSet);
 
-    if (propertyIdToSet) {
-      const match = properties.find(
-        (p) =>
-          p.id === propertyIdToSet ||
-          (p.property_code &&
-            p.property_code.toLowerCase() === propertyIdToSet.toLowerCase())
-      );
-      if (match) {
-        setSelectedProperty(match);
-      }
-    }
+    pendingPropertyIdRef.current = propertyIdToSet || null;
 
     isStateLoadedRef.current = true;
-  }, [
-    initialCategory,
-    initialPropertyId,
-    initialIds,
-    properties,
-    disableSavedState,
-  ]);
+  }, [initialCategory, initialPropertyId, initialIds, disableSavedState]);
+
+  // A listing remembered from the last visit may be outside the first
+  // screen, so it stays pending until the whole catalogue has arrived.
+  useEffect(() => {
+    const pendingId = pendingPropertyIdRef.current;
+    if (!pendingId) return;
+    const match = findInitialProperty(properties, pendingId);
+    if (match || catalogueReady) pendingPropertyIdRef.current = null;
+    if (match) setSelectedProperty((current) => current ?? match);
+  }, [properties, catalogueReady]);
 
   // 2. Hook to save state to localStorage whenever filters or property details modal changes
   useEffect(() => {
@@ -788,7 +851,9 @@ export function ShowcaseView({
       searchQuery,
       selectedLocations,
       selectedPropertyId:
-        selectedProperty?.property_code || selectedProperty?.id || null,
+        selectedProperty?.property_code ||
+        selectedProperty?.id ||
+        pendingPropertyIdRef.current,
     };
 
     writeStored('showcase_state', JSON.stringify(stateToSave));
@@ -1140,15 +1205,13 @@ export function ShowcaseView({
   // Fallback defaults if settings don't exist yet
   const siteName = siteNameProp || BRANDING.name;
   const displayPhone = referrerPhone || settings?.contact_phone || '';
-  const businessProfile = useMemo(
+  const overview = useMemo(
     () =>
-      buildPublicBusinessProfile(siteName, properties, {
-        description: settings?.public_business_description,
-        areasServed: settings?.public_areas_served,
-        propertyTypes: settings?.public_property_expertise,
-      }),
-    [siteName, properties, settings]
+      serverOverview ??
+      catalogueOverview(properties, siteName, settings, dealFloor),
+    [serverOverview, properties, siteName, settings, dealFloor]
   );
+  const { businessProfile, propertyTypes } = overview;
 
   /**
    * Where an enquiry tap goes — deliberately NOT displayPhone.
@@ -1254,32 +1317,6 @@ export function ShowcaseView({
     );
   }, [selectedProperty, isSelectedPropertyLand]);
 
-  // Get distinct property types
-  const propertyTypes = useMemo(() => {
-    const types = new Set<string>();
-    let hasResidential = false;
-    let hasCommercial = false;
-    let hasAgricultural = false;
-
-    properties.forEach((p) => {
-      if (p.type) {
-        types.add(p.type);
-        if (CATEGORY_SUBTYPES.Residential.includes(p.type))
-          hasResidential = true;
-        if (CATEGORY_SUBTYPES.Commercial.includes(p.type)) hasCommercial = true;
-        if (CATEGORY_SUBTYPES.Agricultural.includes(p.type))
-          hasAgricultural = true;
-      }
-    });
-
-    const list = ['All'];
-    if (hasResidential) list.push('Residential');
-    if (hasCommercial) list.push('Commercial');
-    if (hasAgricultural) list.push('Agricultural');
-
-    return [...list, ...Array.from(types)];
-  }, [properties]);
-
   // Format price helper
   const formatPrice = (amount: number) =>
     formatCurrency(amount, settings?.currency || 'INR');
@@ -1360,16 +1397,10 @@ export function ShowcaseView({
       result.sort((a, b) => (b.area_sqft || 0) - (a.area_sqft || 0));
     } else {
       // newest
-      result.sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
+      result.sort(newestFirst);
     }
 
-    return [
-      ...result.filter((p) => !listingAvailabilityNotice(p.status)),
-      ...result.filter((p) => listingAvailabilityNotice(p.status)),
-    ];
+    return availableFirst(result);
   }, [
     properties,
     pinnedIds,
@@ -1393,29 +1424,36 @@ export function ShowcaseView({
     sentinelRef: moreListingsRef,
   } = useBatchedList(filteredProperties, LISTINGS_PER_BATCH);
 
-  const dealFloorKinds = useMemo(
-    () => (dealFloor ? dealFloorKindCounts(properties) : []),
-    [dealFloor, properties]
-  );
+  const catalogueNarrowed =
+    selectedType !== 'All' ||
+    maxBudget !== null ||
+    recentOnly ||
+    rentalIncomeOnly ||
+    selectedListingType !== 'All' ||
+    minBeds !== 'All' ||
+    selectedLocations.length > 0 ||
+    nearbySearch !== null ||
+    searchQuery.trim() !== '';
+  const matchCount =
+    catalogueReady || pinnedIds.length > 0
+      ? filteredProperties.length
+      : catalogueNarrowed
+        ? null
+        : overview.total;
+
   const dealFloorFeatured = useMemo(
-    () => (dealFloor ? featuredProperty(properties) : null),
-    [dealFloor, properties]
-  );
-  const dealFloorLocalities = useMemo(
-    () => (dealFloor ? topLocalities(properties, 4) : []),
-    [dealFloor, properties]
-  );
-  const dealFloorNewCount = useMemo(
-    () => (dealFloor ? newThisWeek(properties) : 0),
-    [dealFloor, properties]
+    () => properties.find((p) => p.id === overview.featuredId) ?? null,
+    [properties, overview]
   );
   const dealFloorNewPreviews = useMemo(
-    () => (dealFloor ? newThisWeekPreviews(properties) : []),
-    [dealFloor, properties]
+    () =>
+      overview.newPreviewIds.flatMap(
+        (id) => properties.find((p) => p.id === id) ?? []
+      ),
+    [properties, overview]
   );
   const showRentalIncomeFilter =
-    rentalIncomeOnly ||
-    (pinnedIds.length === 0 && properties.some(propertyEarnsRent));
+    rentalIncomeOnly || (pinnedIds.length === 0 && overview.hasRentalIncome);
   const dealFloorChips: DealFloorChip[] = [];
   if (dealFloor) {
     const term = searchQuery.trim();
@@ -2084,15 +2122,12 @@ export function ShowcaseView({
   }, [selectedPropertyId, isAgentMode, ratings, viewingGated]);
 
   // Deep-linking mount logic
+  const deepLinkedRef = useRef<string | null>(null);
   useEffect(() => {
-    if (initialPropertyId) {
-      const match = properties.find(
-        (p) =>
-          p.id === initialPropertyId ||
-          (p.property_code &&
-            p.property_code.toLowerCase() === initialPropertyId.toLowerCase())
-      );
+    if (initialPropertyId && deepLinkedRef.current !== initialPropertyId) {
+      const match = findInitialProperty(properties, initialPropertyId);
       if (match) {
+        deepLinkedRef.current = initialPropertyId;
         setSelectedProperty(match);
         setActiveImageIdx(0);
         setSubmitSuccess(false);
@@ -2110,6 +2145,7 @@ export function ShowcaseView({
   }, [initialPropertyId, properties, settings?.currency]);
 
   const openPropertyModal = (property: Property) => {
+    pendingPropertyIdRef.current = null;
     setSelectedProperty(property);
     setActiveImageIdx(0);
     setSubmitSuccess(false);
@@ -2157,6 +2193,7 @@ export function ShowcaseView({
   };
 
   const closePropertyModal = () => {
+    pendingPropertyIdRef.current = null;
     setSelectedProperty(null);
 
     // Sync URL property_id parameter (remove it)
@@ -2353,8 +2390,8 @@ export function ShowcaseView({
           <DealFloorHero
             siteName={siteName}
             fontClassName={designFontClassName}
-            total={properties.length}
-            kinds={dealFloorKinds}
+            total={overview.total}
+            kinds={overview.kinds}
             selectedType={selectedType}
             onTypeChange={setSelectedType}
             locations={availableLocations}
@@ -2381,7 +2418,7 @@ export function ShowcaseView({
             nearbyError={nearbyError}
             maxBudget={maxBudget}
             onBudgetChange={setMaxBudget}
-            matchCount={filteredProperties.length}
+            matchCount={matchCount}
             onSeeMatches={() => {
               setDeckMode(false);
               scrollToListings();
@@ -2435,8 +2472,8 @@ export function ShowcaseView({
         {dealFloor && (
           <>
             <DealFloorKinds
-              total={properties.length}
-              kinds={dealFloorKinds}
+              total={overview.total}
+              kinds={overview.kinds}
               selectedType={selectedType}
               onSelect={(value) => {
                 setSelectedType(value);
@@ -2450,7 +2487,7 @@ export function ShowcaseView({
                 photosReady={heroSettled}
                 formatPrice={formatPrice}
                 onOpen={openPropertyModal}
-                newCount={dealFloorNewCount}
+                newCount={overview.newCount}
                 newPreviews={dealFloorNewPreviews}
                 recentOnly={recentOnly}
                 onSeeNew={() => {
@@ -2459,7 +2496,7 @@ export function ShowcaseView({
                   setDeckMode(false);
                   scrollToListings();
                 }}
-                localities={dealFloorLocalities}
+                localities={overview.localities}
                 onPickLocality={(name) => {
                   setNearbySearch(null);
                   setSelectedLocations([name]);
@@ -2954,9 +2991,11 @@ export function ShowcaseView({
         {dealFloor && (
           <div className="df-listings-head" ref={dealFloorAnchorRef}>
             <h2 className="df-serif">
-              {filteredProperties.length === properties.length
-                ? `All ${properties.length} listings`
-                : `${filteredProperties.length} of ${properties.length} listings`}
+              {matchCount === null
+                ? 'Finding matches…'
+                : matchCount === overview.total
+                  ? `All ${overview.total} listings`
+                  : `${matchCount} of ${overview.total} listings`}
             </h2>
             {!isAgentMode && (
               <div className="df-mode" role="group" aria-label="Browse mode">
@@ -3024,7 +3063,7 @@ export function ShowcaseView({
           data-map-view={mapView ? 'map' : 'list'}
         >
           {/* Listings Result Grid */}
-          {dealFloor && deckMode && !isAgentMode ? (
+          {dealFloor && deckMode && !isAgentMode && catalogueReady ? (
             <QuickPicksDeck
               key={filteredProperties.map((p) => p.id).join(':')}
               properties={filteredProperties}
@@ -3051,16 +3090,16 @@ export function ShowcaseView({
                 />
               )}
             />
-          ) : filteredProperties.length === 0 ? (
+          ) : filteredProperties.length === 0 && catalogueReady ? (
             <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-slate-900 bg-slate-900/10 py-20 text-center">
               <Building className="text-slate-750 mb-3 size-16 animate-pulse opacity-40" />
               <h3 className="mb-1 text-lg font-bold text-white">
-                {sellerPageSlug && properties.length === 0
+                {sellerPageSlug && overview.total === 0
                   ? 'No listings live right now'
                   : 'No matching properties found'}
               </h3>
               <p className="max-w-sm text-sm text-slate-400">
-                {sellerPageSlug && properties.length === 0
+                {sellerPageSlug && overview.total === 0
                   ? `Share your requirements and ${siteName} will reach out when a match comes up.`
                   : "We couldn't find any published properties matching your criteria. Try adjusting filters or search phrase."}
               </p>
@@ -3468,7 +3507,32 @@ export function ShowcaseView({
                   );
                 })}
               </div>
-              {hasMoreListings && (
+              {!catalogueReady && (
+                <div
+                  role="status"
+                  className="flex min-h-11 items-center justify-center gap-3 pt-8 text-sm text-slate-400"
+                >
+                  {catalogueFailed ? (
+                    <>
+                      Some listings could not be loaded.
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => window.location.reload()}
+                        className="min-h-11 px-6"
+                      >
+                        Reload
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Loading more listings…
+                    </>
+                  )}
+                </div>
+              )}
+              {catalogueReady && hasMoreListings && (
                 <div ref={moreListingsRef} className="flex justify-center pt-8">
                   <Button
                     type="button"

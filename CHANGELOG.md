@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **Showcase links open faster on phones.** A showcase with many listings
+  used to send every listing before showing anything. The page now appears
+  first and the rest of the catalogue loads behind it, with the same totals,
+  search and filters. The map, Quick Picks, property questions and similar
+  listings load only when they are needed.
 - **The WhatsApp assistant reads photos of deeds, khatas and adverts sent
   into a listing you have already started.** They used to be attached unread
   as listing photos. The assistant now fills the details still missing from

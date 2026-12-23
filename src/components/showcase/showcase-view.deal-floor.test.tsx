@@ -424,11 +424,12 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     ).toBeTruthy();
   });
 
-  it('plays Quick Picks against the live shortlist and offers the report after three picks', () => {
+  it('plays Quick Picks against the live shortlist and offers the report after three picks', async () => {
     renderDealFloor();
     fireEvent.click(
       screen.getByRole('button', { name: /or play Quick Picks/ })
     );
+    await screen.findByRole('region', { name: 'Quick Picks' });
     const deck = () =>
       within(screen.getByRole('region', { name: 'Quick Picks' }));
 
@@ -463,7 +464,7 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(screen.getByRole('dialog', { name: 'Your shortlist' })).toBeTruthy();
   });
 
-  it("keeps an earlier round's shortlist when a replayed pick is undone", () => {
+  it("keeps an earlier round's shortlist when a replayed pick is undone", async () => {
     localStorage.setItem(
       'showcase_shortlist:acct-1',
       JSON.stringify([villa.id])
@@ -473,6 +474,7 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /or play Quick Picks/ })
     );
+    await screen.findByRole('region', { name: 'Quick Picks' });
     const deck = () =>
       within(screen.getByRole('region', { name: 'Quick Picks' }));
 

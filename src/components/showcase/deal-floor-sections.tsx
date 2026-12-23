@@ -55,7 +55,7 @@ interface DealFloorHeroProps {
   nearbyError: string | null;
   maxBudget: number | null;
   onBudgetChange: (value: number | null) => void;
-  matchCount: number;
+  matchCount: number | null;
   onSeeMatches: () => void;
   onPlay: () => void;
 }
@@ -393,7 +393,9 @@ export function DealFloorHero({
       </h1>
       <div className="df-hero-actions">
         <button type="button" className="df-btn-accent" onClick={onSeeMatches}>
-          See {matchCount} {matchCount === 1 ? 'match' : 'matches'}
+          {matchCount === null
+            ? 'See matches'
+            : `See ${matchCount} ${matchCount === 1 ? 'match' : 'matches'}`}
           <ArrowRight className="size-5" />
         </button>
         {selectedLocation && !nearbyLabel && (

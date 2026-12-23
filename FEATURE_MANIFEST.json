@@ -4453,6 +4453,24 @@
               "case": "[PRP-099]"
             }
           ]
+        },
+        {
+          "id": "PRP-100",
+          "rule": "A showcase catalogue of more than 24 listings never holds back the first paint: the page sends the newest available batch, the featured and new-this-week picks, and every listing the link names (property_id, ids or a share token), with totals, kinds, localities and the business profile worked out from the whole catalogue, and streams the full list behind the visible page in the same response. Until the list arrives the page says it is loading and never that nothing matches, a saved shortlist keeps listings that have not arrived, and a listing the visitor closed stays closed; if the list never arrives the page offers a reload.",
+          "tests": [
+            {
+              "file": "src/lib/showcase/first-screen.test.ts",
+              "case": "[PRP-100]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.streamed-catalogue.test.tsx",
+              "case": "[PRP-100]"
+            }
+          ],
+          "guards": [
+            "src/lib/showcase/first-screen.ts",
+            "src/app/(showcase)/page.tsx"
+          ]
         }
       ]
     },

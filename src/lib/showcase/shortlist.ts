@@ -1,23 +1,25 @@
 export const MAX_SHORTLIST_PROPERTIES = 20;
 
+export function storedShortlistIds(raw: string | null): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return [
+      ...new Set(parsed.filter((id): id is string => typeof id === 'string')),
+    ];
+  } catch {
+    return [];
+  }
+}
+
 export function readShortlistIds(
   raw: string | null,
   availableIds: string[]
 ): string[] {
-  try {
-    const parsed: unknown = JSON.parse(raw || '[]');
-    if (!Array.isArray(parsed)) return [];
-    const available = new Set(availableIds);
-    return [
-      ...new Set(
-        parsed.filter(
-          (id): id is string => typeof id === 'string' && available.has(id)
-        )
-      ),
-    ].slice(0, MAX_SHORTLIST_PROPERTIES);
-  } catch {
-    return [];
-  }
+  const available = new Set(availableIds);
+  return storedShortlistIds(raw)
+    .filter((id) => available.has(id))
+    .slice(0, MAX_SHORTLIST_PROPERTIES);
 }
 
 export function parseInquiryPropertyIds(value: unknown): string[] | null {
