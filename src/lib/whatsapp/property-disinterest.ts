@@ -23,6 +23,7 @@ const DISINTEREST_PATTERNS = [
   /\b(?:i\s+)?(?:don'?t|dont|do\s+not)\s+(?:like|want|prefer)\s+(?:this|it|the\s+property|these)\b/i,
   /\b(?:not\s+looking\s+for\s+(?:this|that|these)|not\s+what\s+i(?:'m|\s+am)?\s+looking\s+for)\b/i,
   /\b(?:not\s+(?:suitable|fitting|matching)(?:\s+(?:for\s+me|for\s+us))?)\b/i,
+  /\b(?:not|won['’]?t\s+be)\s+(?:very\s+|too\s+|really\s+)?keen\s+on\s+(?:this|it|that|these)\b/i,
   /\b(?:doesn'?t|doesnt|does\s+not)\s+(?:suit|fit|work|match)(?:\s+(?:for\s+me|for\s+us|me|my\s+requirement))?\b/i,
   /\b(?:no\s+this\s+(?:doesn'?t|doesnt)\s+work|no\s+not\s+this|no\s+i\s+don'?t\s+want\s+this)\b/i,
   /\b(?:pass\s+on\s+this|drop\s+this|skip\s+this(?:\s+one)?|reject\s+this)\b/i,

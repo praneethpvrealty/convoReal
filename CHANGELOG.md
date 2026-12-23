@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 23 December 2026
 
+- **The bot follows up when it comes back on.** If a client said "next week I
+  will contact you" and you only acknowledged it, switching the bot back on (or
+  its pause running out) adds a call to your calendar for that date and asks the
+  client whether to schedule it. A visit, call, photo or property request you
+  answered with just "Ok" is picked up too.
 - **The bot asks what STOP means.** A buyer who sends only STOP is asked
   whether to stop updates on that property or all messages. Automated messages
   to them are held until they reply. Before, a buyer's STOP changed nothing.

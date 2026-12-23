@@ -38,12 +38,14 @@ import {
   carriesRequirementSignal,
   PROPERTY_TYPE_WORDS,
 } from '@/lib/ai/requirement-signal';
+import { SCHEDULED_CALL_EVENT_TYPE } from '@/lib/contacts/call-follow-up';
 import { captureStatedRequirement } from '@/lib/contacts/requirement-capture';
 import {
   CLIENT_QUESTION_PROMPT,
   parsePropertyOwnerName,
 } from '@/lib/journey/client-answer';
 import { parseCheckBackDate, quietUntilFrom } from '@/lib/journey/pitch-quiet';
+import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
 import {
   distinctiveTerms,
   rankClientCandidates,
@@ -253,6 +255,19 @@ export function buildCheckBackConfirmBody(args: {
   );
 }
 
+export function buildFollowUpCallBody(args: {
+  contactName?: string | null;
+  due: Date;
+  now?: Date;
+}): string {
+  const first = firstName(args.contactName);
+  const span = describeSpan(args.due, args.now ?? new Date());
+  return (
+    `📞 ${first ? `${first}, shall` : 'Shall'} I schedule a follow-up call ` +
+    `${span ? `${span}, on` : 'on'} *${format(args.due, 'EEEE, d MMMM')}*?`
+  );
+}
+
 export function buildCheckBackConfirmButtons(due: Date): InteractiveButton[] {
   return [
     {
@@ -364,6 +379,90 @@ async function planFollowup(args: {
     );
 }
 
+const FOLLOW_UP_CALL_TIME = '11:00';
+const FOLLOW_UP_CALL_MS = 30 * 60 * 1000;
+const CLOCK_TIME = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i;
+
+/** The call's start in IST: the time the client named, else 11 AM. */
+export function followUpCallStart(due: Date, text: string): Date {
+  const named = text.match(CLOCK_TIME);
+  const hour = named
+    ? (Number(named[1]) % 12) + (named[3].toLowerCase() === 'pm' ? 12 : 0)
+    : null;
+  const time =
+    named && Number(named[1]) <= 12 && Number(named[2] ?? 0) < 60
+      ? `${String(hour).padStart(2, '0')}:${named[2] ?? '00'}`
+      : FOLLOW_UP_CALL_TIME;
+  return new Date(`${format(due, 'yyyy-MM-dd')}T${time}:00+05:30`);
+}
+
+/**
+ * Puts the follow-up on the calendar as a Call, or moves the one this
+ * filed before when the client names another date. Returns false when
+ * there is no call on the calendar, so the caller files a to-do.
+ */
+async function fileFollowUpCall(args: {
+  db: SupabaseClient;
+  accountId: string;
+  agentUserId: string;
+  contact: { id: string; name?: string | null };
+  due: Date;
+  text: string;
+  create: boolean;
+}): Promise<boolean> {
+  const { db, accountId, contact } = args;
+  const start = followUpCallStart(args.due, args.text);
+  const times = {
+    start_time: start.toISOString(),
+    end_time: new Date(start.getTime() + FOLLOW_UP_CALL_MS).toISOString(),
+  };
+  const { data: filed, error: lookupError } = await db
+    .from('appointments')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contact.id)
+    .eq('event_type', SCHEDULED_CALL_EVENT_TYPE)
+    .eq('source', 'system')
+    .eq('status', 'scheduled')
+    .gte('start_time', new Date().toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (lookupError) {
+    console.error(
+      '[client-response] follow-up call lookup failed:',
+      lookupError.message
+    );
+    return false;
+  }
+  if (!filed && !args.create) return false;
+  const { error } = filed
+    ? await db
+        .from('appointments')
+        .update({
+          ...times,
+          agent_reminder_sent: false,
+          overdue_nudge_sent: false,
+        })
+        .eq('id', filed.id)
+        .eq('account_id', accountId)
+    : await db.from('appointments').insert({
+        account_id: accountId,
+        user_id: args.agentUserId,
+        assigned_to: args.agentUserId,
+        contact_id: contact.id,
+        contact_ids: [contact.id],
+        title: `Call ${contact.name?.trim() || 'the client'}`,
+        description: `They wrote: "${args.text.trim().slice(0, RESPONSE_REASON_LIMIT)}"`,
+        ...times,
+        event_type: SCHEDULED_CALL_EVENT_TYPE,
+        status: 'scheduled',
+        source: 'system',
+      });
+  if (error)
+    console.error('[client-response] follow-up call failed:', error.message);
+  return !error;
+}
+
 /**
  * A date the client typed: the quiet window, the journey event, the
  * follow-up to-do and the agent's notification, all before the client
@@ -377,6 +476,8 @@ async function recordTypedCheckBack(args: {
   itemId: string | null;
   text: string;
   due: Date;
+  /** Files the follow-up as a Call on this member's calendar. */
+  callFor?: string;
 }): Promise<void> {
   const { db, accountId, ownerUserId, contact, due } = args;
 
@@ -421,28 +522,41 @@ async function recordTypedCheckBack(args: {
   }
 
   const subjectName = contact.name || 'client';
-  await planFollowup({
+  const onCalendar = await fileFollowUpCall({
     db,
     accountId,
-    ownerUserId,
-    contactId: contact.id,
-    item,
-    subjectName,
-    label,
+    agentUserId: args.callFor ?? ownerUserId,
+    contact,
     due,
+    text: args.text,
+    create: Boolean(args.callFor),
   });
+  if (!onCalendar) {
+    await planFollowup({
+      db,
+      accountId,
+      ownerUserId,
+      contactId: contact.id,
+      item,
+      subjectName,
+      label,
+      due,
+    });
+  }
 
   await createNotification({
     accountId,
-    userId: ownerUserId,
+    userId: args.callFor ?? ownerUserId,
     type: 'new_message',
     title: `📅 ${subjectName}: check back on ${format(due, 'd MMM')}`,
-    body: item
-      ? `Follow-up to-do added for ${label}.`
-      : 'Follow-up to-do added.',
+    body: onCalendar
+      ? 'Follow-up call is on your calendar.'
+      : item
+        ? `Follow-up to-do added for ${label}.`
+        : 'Follow-up to-do added.',
     entityType: 'contact',
     entityId: contact.id,
-    link: `/journey?contact=${contact.id}`,
+    link: onCalendar ? '/calendar' : `/journey?contact=${contact.id}`,
   });
 }
 
@@ -599,6 +713,53 @@ export async function sendCheckBackConfirm(args: {
     customDbClient: args.db,
   });
   return res.success;
+}
+
+/**
+ * A date the client gave while the bot was paused, that the team only
+ * acknowledged. The call goes on the agent's calendar first, so it
+ * stands whether or not the client answers, and nothing is sent in
+ * quiet hours.
+ */
+export async function offerFollowUpCall(args: {
+  db: SupabaseClient;
+  accountId: string;
+  ownerUserId: string;
+  agentUserId: string;
+  contact: { id: string; name?: string | null };
+  conversationId: string;
+  text: string;
+  due: Date;
+  now?: Date;
+}): Promise<boolean> {
+  const now = args.now ?? new Date();
+  await recordTypedCheckBack({
+    db: args.db,
+    accountId: args.accountId,
+    ownerUserId: args.ownerUserId,
+    contact: args.contact,
+    itemId: null,
+    text: args.text,
+    due: args.due,
+    callFor: args.agentUserId,
+  });
+  const quiet = await resolveQuietPeriod(args.accountId, 'client', now);
+  if (quiet.isQuiet) return false;
+  return sendCheckBackConfirm({
+    db: args.db,
+    accountId: args.accountId,
+    ownerUserId: args.ownerUserId,
+    contactId: args.contact.id,
+    conversationId: args.conversationId,
+    reply: {
+      text: buildFollowUpCallBody({
+        contactName: args.contact.name,
+        due: args.due,
+        now,
+      }),
+      buttons: buildCheckBackConfirmButtons(args.due),
+    },
+  });
 }
 
 export type ClientAskOutcome =
