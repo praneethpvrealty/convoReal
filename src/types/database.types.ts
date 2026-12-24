@@ -11782,6 +11782,7 @@ export type Database = {
           account_id: string;
           created_at: string;
           id: string;
+          label: string | null;
           pinned_ids: string[] | null;
           updated_at: string | null;
           user_id: string | null;
@@ -11790,6 +11791,7 @@ export type Database = {
           account_id: string;
           created_at?: string;
           id?: string;
+          label?: string | null;
           pinned_ids?: string[] | null;
           updated_at?: string | null;
           user_id?: string | null;
@@ -11798,6 +11800,7 @@ export type Database = {
           account_id?: string;
           created_at?: string;
           id?: string;
+          label?: string | null;
           pinned_ids?: string[] | null;
           updated_at?: string | null;
           user_id?: string | null;

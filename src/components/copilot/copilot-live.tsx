@@ -28,6 +28,14 @@ import { useCopilot } from './copilot-context';
 import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
+  LIVE_SHARE_LINKS_FAILED,
+  liveResultToShareText,
+  liveShareListingIds,
+  readLiveShareLinks,
+  type LiveShareLinks,
+} from '@/lib/copilot/live/share-text';
+import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
+import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
@@ -95,6 +103,7 @@ export function CopilotLive() {
   const [draft, setDraft] = useState('');
   const [micBlocked, setMicBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [muted, setMuted] = useState(false);
   const [pointer, setPointer] = useState<{
     x: number;
@@ -549,6 +558,37 @@ export function CopilotLive() {
       setError('Could not copy. Select the text instead.');
     }
   };
+  const shareResult = async () => {
+    if (!result || sharing) return;
+    const ids = liveShareListingIds(result);
+    setSharing(true);
+    try {
+      let links: LiveShareLinks | null = null;
+      if (ids.length) {
+        const response = await fetch('/api/copilot/live/share-links', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: result.title, ids }),
+        });
+        links = response.ok
+          ? readLiveShareLinks(await response.json().catch(() => null))
+          : null;
+        if (!links) {
+          setError(LIVE_SHARE_LINKS_FAILED);
+          return;
+        }
+      }
+      const outcome = await shareOrCopyText(
+        liveResultToShareText(result, links),
+        navigator
+      );
+      if (outcome === 'copied') setCopied(true);
+    } catch {
+      setError(LIVE_SHARE_LINKS_FAILED);
+    } finally {
+      setSharing(false);
+    }
+  };
   const reviewBroadcast = () => {
     if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
       setError('That broadcast could not be opened. Ask for it again.');
@@ -752,6 +792,15 @@ export function CopilotLive() {
             >
               <Copy className="h-3.5 w-3.5" />
               {copied ? 'Copied' : 'Copy'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void shareResult()}
+              disabled={sharing}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {sharing ? 'Preparing' : 'Share'}
             </button>
             <button
               type="button"

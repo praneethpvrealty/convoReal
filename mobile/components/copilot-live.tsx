@@ -29,7 +29,10 @@ import {
   type CopilotTurn,
 } from '@/lib/copilot';
 import { liveAppHref, meteringLevel } from '@/lib/copilot-live';
-import { runCopilotLiveTurn } from '@/lib/copilot-live-transport';
+import {
+  fetchLiveShareLinks,
+  runCopilotLiveTurn,
+} from '@/lib/copilot-live-transport';
 import {
   readLiveMuted,
   saveLiveMuted,
@@ -40,6 +43,11 @@ import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
+import {
+  LIVE_SHARE_LINKS_FAILED,
+  liveResultToShareText,
+  liveShareListingIds,
+} from '@shared/lib/copilot/live/share-text';
 import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
@@ -99,6 +107,7 @@ export function CopilotLive({
   const [micBlocked, setMicBlocked] = useState(false);
   const [muted, setMuted] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const phaseRef = useRef<Phase>('idle');
   const pathnameRef = useRef(pathname);
@@ -488,10 +497,25 @@ export function CopilotLive({
       setError('Could not copy the result.');
     }
   };
-  const shareResult = () => {
-    if (!result) return;
+  const shareResult = async () => {
+    if (!result || sharing) return;
     haptic.tap();
-    Share.share({ message: liveResultToText(result) }).catch(() => {});
+    const ids = liveShareListingIds(result);
+    setSharing(true);
+    try {
+      const links = ids.length
+        ? await fetchLiveShareLinks(result.title, ids)
+        : null;
+      if (ids.length && !links) {
+        setError(LIVE_SHARE_LINKS_FAILED);
+        return;
+      }
+      await Share.share({ message: liveResultToShareText(result, links) });
+    } catch {
+      setError(LIVE_SHARE_LINKS_FAILED);
+    } finally {
+      setSharing(false);
+    }
   };
   const reviewBroadcast = () => {
     if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
@@ -797,7 +821,7 @@ export function CopilotLive({
             {(
               [
                 [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],
-                ['Share', 'share-outline', shareResult],
+                [sharing ? 'Preparing' : 'Share', 'share-outline', shareResult],
                 ['Helper chat', 'chatbubble-outline', sendResultToChat],
               ] as const
             ).map(([text, icon, onPress]) => (

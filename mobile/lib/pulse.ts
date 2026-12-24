@@ -109,7 +109,7 @@ async function fetchPulseFeedUnbounded(
       'id, contact_id, via_contact_id, property_id, session_key, share_id, event_type, metadata, created_at, ' +
         'contact:contacts!showcase_events_contact_id_fkey(id, name, phone, name_tag), ' +
         'via_contact:contacts!showcase_events_via_contact_id_fkey(id, name, phone), ' +
-        'property:properties(id, title), share:showcase_share_links(id, created_at)'
+        'property:properties(id, title), share:showcase_share_links(id, created_at, label)'
     );
   if (cursor) query = query.or(pulseFeedCursorFilter(cursor));
   const { data, error } = await query

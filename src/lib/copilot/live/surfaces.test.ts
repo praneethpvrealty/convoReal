@@ -15,6 +15,18 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-037] Share on both apps sends the listings with their links', () => {
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('liveShareListingIds(result)');
+      expect(live[surface]).toContain('liveResultToShareText(result, links)');
+      expect(live[surface]).toContain('setError(LIVE_SHARE_LINKS_FAILED)');
+    }
+    expect(live.web).toContain("fetch('/api/copilot/live/share-links'");
+    expect(read('mobile/lib/copilot-live-transport.ts')).toContain(
+      "apiFetch<unknown>('/api/copilot/live/share-links'"
+    );
+  });
+
   it('[CPL-036] both apps tell Live which listing or contact is open, and the route checks it', () => {
     expect(live.web).toContain(
       "shownLiveOpenRecord() ??\n        liveOpenRecord(pathnameRef.current ?? '', window.location.search)"

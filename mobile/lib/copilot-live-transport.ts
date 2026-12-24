@@ -6,7 +6,12 @@ import type {
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
 
-import { ApiError, apiBase } from './api';
+import {
+  readLiveShareLinks,
+  type LiveShareLinks,
+} from '@shared/lib/copilot/live/share-text';
+
+import { ApiError, apiBase, apiFetch } from './api';
 import { webPathnameFor, type CopilotTurn } from './copilot';
 import { supabase } from './supabase';
 
@@ -45,4 +50,22 @@ export async function runCopilotLiveTurn(
     },
     onEvent
   );
+}
+
+/** The listings' public pages for a shared result, or null when they could not be read. */
+export async function fetchLiveShareLinks(
+  title: string,
+  ids: string[]
+): Promise<LiveShareLinks | null> {
+  try {
+    return readLiveShareLinks(
+      await apiFetch<unknown>('/api/copilot/live/share-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, ids }),
+      })
+    );
+  } catch {
+    return null;
+  }
 }
