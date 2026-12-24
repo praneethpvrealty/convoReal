@@ -121,16 +121,7 @@ afterEach(() => {
 });
 
 describe('[PRP-095] viewing gate on the public showcase', () => {
-  it('opens the first listing freely, then asks an organic visitor for details and files the lead before opening the second', async () => {
-    renderShowcase();
-    await waitFor(() => expect(detail()).not.toBeNull());
-    expect(gate()).toBeNull();
-
-    localStorage.setItem(
-      'showcase_gate_views:acct-1',
-      JSON.stringify([first.id])
-    );
-    cleanup();
+  it('asks an organic visitor for details on the first listing they open and files the lead before opening it', async () => {
     renderShowcase({ initialPropertyId: second.id });
     await waitFor(() => expect(gate()).not.toBeNull());
     expect(detail()).toBeNull();
@@ -197,7 +188,7 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     expect(gate()).toBeNull();
   });
 
-  it('waits for a confirmed signed-out answer, and keeps one workspace\u2019s count and shared arrivals out of another\u2019s', async () => {
+  it('waits for a confirmed signed-out answer, and keeps one workspace\u2019s shared arrivals out of another\u2019s', async () => {
     localStorage.setItem(
       'showcase_gate_views:acct-1',
       JSON.stringify([first.id])
@@ -210,15 +201,16 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     cleanup();
     probe.signedOut = true;
     localStorage.clear();
-    localStorage.setItem('showcase_gate_views:acct-2', '["other-listing"]');
     localStorage.setItem('showcase_shared_arrival:acct-2', '1');
+    renderShowcase({ initialPropertyId: first.id });
+    await waitFor(() => expect(gate()).not.toBeNull());
+    expect(detail()).toBeNull();
+
+    cleanup();
+    localStorage.setItem('showcase_shared_arrival:acct-1', '1');
     renderShowcase({ initialPropertyId: first.id });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
-
-    cleanup();
-    renderShowcase({ initialPropertyId: second.id });
-    await waitFor(() => expect(gate()).not.toBeNull());
   });
 
   it('gates a listing whose agent the page inferred, and not one opened through an agent\u2019s own link', async () => {
@@ -256,10 +248,9 @@ describe('[PRP-095] share gate on the public showcase', () => {
     vi.stubGlobal('navigator', { ...navigator, share: shareMock });
   });
 
-  it('asks an organic visitor who taps Share to sign up as an agent, or to add their details before forwarding as a buyer', async () => {
-    renderShowcase();
-    await waitFor(() => expect(detail()).not.toBeNull());
-    tapShare();
+  it('asks an organic visitor who taps Share on a listing card to sign up as an agent, or to add their details before forwarding as a buyer', async () => {
+    renderShowcase({ initialPropertyId: undefined });
+    fireEvent.click((await screen.findAllByTitle('Share Listing'))[0]);
     await waitFor(() => expect(shareGate()).not.toBeNull());
     expect(shareMock).not.toHaveBeenCalled();
 

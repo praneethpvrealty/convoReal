@@ -12,7 +12,7 @@
 export const CAPTURE_AFTER_DISTINCT_VIEWS = 2;
 export const VISITOR_CAPTURE_DISMISSED_KEY = 'visitor_capture_dismissed';
 
-export const GATE_FREE_LISTINGS = 1;
+export const GATE_FREE_LISTINGS = 0;
 export const GATE_VIEWS_KEY = 'showcase_gate_views';
 export const SHARED_ARRIVAL_KEY = 'showcase_shared_arrival';
 const GATE_VIEWS_KEPT = 5;
@@ -65,9 +65,8 @@ export function recordGateView(viewOrder: string[], propertyId: string) {
 }
 
 /**
- * The viewing gate: an organic visitor opens the first listing freely
- * and is asked who they are before any other. A listing already opened
- * for free stays open.
+ * The viewing gate: an organic visitor is asked who they are before any
+ * listing opens, the first included.
  */
 export function isListingGated(args: {
   enabled: boolean;

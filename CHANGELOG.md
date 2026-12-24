@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **The showcase popup now asks on the first listing.** With the viewing gate
+  on, a visitor from search or a direct visit gives their name and WhatsApp
+  number before any listing opens; one listing used to open freely first.
 - **Clear any text field in one tap.** Every editable text field in the
   mobile app now shows a clear button while it holds text, including the
   search in Import from phone. Web search and lookup fields that lacked one
