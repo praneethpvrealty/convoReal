@@ -8,13 +8,17 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { fetchPropertyPage } from '@/app/(app)/(tabs)/properties';
 import { BottomSheet } from '@/components/sheet';
-import { EmptyState, SearchBar, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  EmptyState,
+  SearchBar,
+  SectionLabel,
+} from '@/components/ui';
 import { useAuthStore } from '@/lib/auth-store';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { formatInr } from '@/lib/format';
@@ -190,7 +194,7 @@ export function PropertyPickerSheet({
             <SectionLabel
               text={`Message — ${selected.length} selected · tap to edit`}
             />
-            <TextInput
+            <ClearableTextInput
               multiline
               scrollEnabled={false}
               value={message}

@@ -17,6 +17,7 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import { toast } from 'sonner';
 import { ChevronDown, LifeBuoy, Mail, MessageCircle } from 'lucide-react';
 
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { cn } from '@/lib/utils';
 
@@ -228,7 +229,7 @@ export default function SupportTab() {
                       </div>
                     ) : (
                       <div className="flex flex-col gap-2">
-                        <textarea
+                        <ClearableTextarea
                           value={draft}
                           onChange={(e) =>
                             setDrafts((d) => ({

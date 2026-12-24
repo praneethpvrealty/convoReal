@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -115,7 +116,7 @@ export function TagsField({
             </Pressable>
           </View>
         ))}
-        <TextInput
+        <ClearableTextInput
           value={input}
           onChangeText={onInputChange}
           onSubmitEditing={() => add(input)}

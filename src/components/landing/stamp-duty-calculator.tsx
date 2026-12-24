@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Landmark, MessageCircle, Receipt } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { formatInr } from '@/lib/guidance-value/units';
 import { GUIDANCE_TOOL_PATH } from '@/lib/marketing/public-tools';
 import { formatInrCompact, parseAmount } from '@/lib/tools/format';
@@ -71,7 +72,7 @@ export function StampDutyCalculator() {
               <label className={LABEL_CLASS} htmlFor="sd-price">
                 Sale price (consideration)
               </label>
-              <input
+              <ClearableInput
                 id="sd-price"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -89,7 +90,7 @@ export function StampDutyCalculator() {
               <label className={LABEL_CLASS} htmlFor="sd-guidance">
                 Guidance value (optional)
               </label>
-              <input
+              <ClearableInput
                 id="sd-guidance"
                 className={INPUT_CLASS}
                 inputMode="decimal"

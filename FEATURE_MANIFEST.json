@@ -3817,7 +3817,7 @@
         },
         {
           "id": "PRP-095",
-          "rule": "A workspace can turn on a viewing gate for its public showcase (showcase_settings.visitor_gate_enabled, off by default; Settings → Showcase on web, Public business profile on mobile, admins only). With it on, an anonymous visitor who arrived on no one's link opens the first listing freely and, on any other listing, gets a popup in place of the listing panel asking for a name and a ten-digit WhatsApp number; submitting files a Website Inquiry on that listing that says the lead came from search or a direct visit and carries the browser's Pulse session key, so the contact is created and the session's earlier anonymous Pulse activity is named, and every listing then opens. The count of opened listings is remembered on the device per workspace, so a reload does not reset it and another workspace's showcase on the same host does not share it, and a listing already opened freely stays open. The gate never appears for a visitor the showcase already knows, a visit that carries a contact link (v), a share (s), a share grant (g), a ref that resolved to an agent or a contact (never the listing agent the page infers for a plain listing link) or a seller page, any later visit to that workspace from a browser that once arrived that way, a co-broker view, a workspace member's internal view, a signed-in member of any brokerage (the gate waits for the member probe to answer signed out, and stays away when it fails), or a teaser-gated listing, which keeps its own request. The popup offers an agent a sign-up link to add the listings to their own inventory and share from there, and Back to all listings returns to the catalogue without filing anything. A listing behind the popup is not being viewed: Pulse records no view or dwell time for it, and the rating nudge waits, until the panel opens. The soft second-listing prompt of PRP-058 is not shown on a gated listing. With the gate on, Share on a listing card or in the listing panel opens a dialog for the same organic visitors instead of sharing, known to the showcase or not: an agent is sent to sign up (or sign in) on the app and share from their own inventory, and a buyer forwarding to family or a friend shares once the showcase has a name and ten-digit WhatsApp number, which a visitor not yet known gives in the dialog and which files a Website Inquiry on that listing saying they shared it; the dialog then stays open and the share itself runs from a fresh tap, never after the network call, so the native share sheet keeps its user activation, and it stays available whatever the inquiry answered. The link shared is the one Share always built, without a share grant. Share is unchanged for a visit that came through a shared link, a seller page or an agent's link, a signed-in member, an internal view, and a workspace with the gate off.",
+          "rule": "A workspace can turn on a viewing gate for its public showcase (showcase_settings.visitor_gate_enabled, off by default; Settings → Showcase on web, Public business profile on mobile, admins only). With it on, an anonymous visitor who arrived on no one's link gets, on every listing from the first one they open (GATE_FREE_LISTINGS is 0 since 24 December 2026; it was 1), a popup in place of the listing panel asking for a name and a ten-digit WhatsApp number; submitting files a Website Inquiry on that listing that says the lead came from search or a direct visit and carries the browser's Pulse session key, so the contact is created and the session's earlier anonymous Pulse activity is named, and every listing then opens. A listing a visitor opened freely before that date is asked for again. Whether a browser once arrived on someone's link is remembered on the device per workspace, so another workspace's showcase on the same host does not share it. The gate never appears for a visitor the showcase already knows, a visit that carries a contact link (v), a share (s), a share grant (g), a ref that resolved to an agent or a contact (never the listing agent the page infers for a plain listing link) or a seller page, any later visit to that workspace from a browser that once arrived that way, a co-broker view, a workspace member's internal view, a signed-in member of any brokerage (the gate waits for the member probe to answer signed out, and stays away when it fails), or a teaser-gated listing, which keeps its own request. The popup offers an agent a sign-up link to add the listings to their own inventory and share from there, and Back to all listings returns to the catalogue without filing anything. A listing behind the popup is not being viewed: Pulse records no view or dwell time for it, and the rating nudge waits, until the panel opens. The soft second-listing prompt of PRP-058 is not shown on a gated listing. With the gate on, Share on a listing card or in the listing panel opens a dialog for the same organic visitors instead of sharing, known to the showcase or not: an agent is sent to sign up (or sign in) on the app and share from their own inventory, and a buyer forwarding to family or a friend shares once the showcase has a name and ten-digit WhatsApp number, which a visitor not yet known gives in the dialog and which files a Website Inquiry on that listing saying they shared it; the dialog then stays open and the share itself runs from a fresh tap, never after the network call, so the native share sheet keeps its user activation, and it stays available whatever the inquiry answered. The link shared is the one Share always built, without a share grant. Share is unchanged for a visit that came through a shared link, a seller page or an agent's link, a signed-in member, an internal view, and a workspace with the gate off.",
           "tests": [
             {
               "file": "src/components/showcase/showcase-view.visitor-gate.test.tsx",
@@ -4452,6 +4452,65 @@
               "file": "src/app/api/properties/[id]/flyer/route.test.ts",
               "case": "[PRP-099]"
             }
+          ]
+        },
+        {
+          "id": "PRP-100",
+          "rule": "A showcase catalogue of more than 24 listings never holds back the first paint: the page sends the newest available batch, the featured and new-this-week picks, and every listing the link names (property_id, ids or a share token), with totals, kinds, localities and the business profile worked out from the whole catalogue, and streams the full list behind the visible page in the same response. Until the list arrives the page says it is loading and never that nothing matches, a saved shortlist keeps listings that have not arrived, and a listing the visitor closed stays closed; if the list never arrives the page offers a reload.",
+          "tests": [
+            {
+              "file": "src/lib/showcase/first-screen.test.ts",
+              "case": "[PRP-100]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.streamed-catalogue.test.tsx",
+              "case": "[PRP-100]"
+            }
+          ],
+          "guards": [
+            "src/lib/showcase/first-screen.ts",
+            "src/app/(showcase)/page.tsx"
+          ]
+        },
+        {
+          "id": "PRP-101",
+          "rule": "The public showcase shows a public listing photo at the width the screen needs, resized by Vercel in four widths and never by Supabase, and shows the original when the resized copy cannot be served. Only the public property-images bucket can be resized: a guarded or private photo is always served from its own checked address. Locking a photo, turning on confidential mode, or purging a cleaned-up listing also purges the resized copies, which otherwise expire within a day.",
+          "tests": [
+            {
+              "file": "src/lib/storage/photo-sizes.test.ts",
+              "case": "[PRP-101]"
+            },
+            {
+              "file": "src/components/showcase/listing-photo.test.tsx",
+              "case": "[PRP-101]"
+            },
+            {
+              "file": "src/lib/inventory/gated-photos.test.ts",
+              "case": "[PRP-101]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/photo-config.ts",
+            "src/lib/storage/purge-resized-photos.ts",
+            "src/app/api/properties/[id]/private-images/route.ts"
+          ]
+        },
+        {
+          "id": "PRP-102",
+          "rule": "A tap on the public showcase is answered before the page catches up with it: a filter, search or kind tile marks itself at once and the grid, match count and nearby note follow together in an interruptible update, opening a listing paints its photo and title first and the rest of the panel right after, and a grid card redraws only when its own details change. A listing opens without updating the page while it renders. No component styles itself by what its group contains, because the browser then restyles the whole page on every change.",
+          "tests": [
+            {
+              "file": "src/components/showcase/listing-card.test.tsx",
+              "case": "[PRP-102]"
+            },
+            {
+              "file": "src/components/ui/group-has.test.ts",
+              "case": "[PRP-102]"
+            }
+          ],
+          "guards": [
+            "src/components/showcase/listing-card.tsx",
+            "src/hooks/useStableActions.ts"
           ]
         }
       ]
@@ -7734,7 +7793,7 @@
         },
         {
           "id": "CPL-025",
-          "rule": "Helper Live opens the microphone only when the member opens Live or taps the mic, for one utterance at a time. It never starts listening again by itself: not after a result, an error, a failed transcript or Stop. If nobody speaks within eight seconds the microphone is released and nothing is sent. Opening an earlier result, opening the typing box, moving to another screen, hiding the app or tapping the mic before speaking releases it and discards what was heard, including a transcript still on its way. The transcriber is told the recording may hold no speech and reports whether the words were spoken to the Helper; only clear, direct speech runs by itself, background talk waits in the typing box for the member, and words returned for a recording with no speech are dropped.",
+          "rule": "Helper Live opens the microphone only when the member opens Live or taps the mic or the words beside it, for one utterance at a time. It never starts listening again by itself: not after a result, an error, a failed transcript or Stop. If nobody speaks within eight seconds the microphone is released and nothing is sent. Opening an earlier result, opening the typing box, moving to another screen, hiding the app or tapping the mic before speaking releases it and discards what was heard, including a transcript still on its way. The transcriber is told the recording may hold no speech and reports whether the words were spoken to the Helper; only clear, direct speech runs by itself, background talk waits in the typing box for the member, and words returned for a recording with no speech are dropped.",
           "tests": [
             {
               "file": "src/components/copilot/copilot-live.test.tsx",
@@ -8054,6 +8113,77 @@
             "src/app/api/copilot/live/route.ts",
             "src/components/copilot/copilot-live.tsx",
             "mobile/components/copilot-live.tsx"
+          ]
+        },
+        {
+          "id": "CPL-037",
+          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them, and none of the notes the card shows the member. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. When none of the listings has a public page the same clean list goes out without links. A result with no listings is shared as it reads on the card. Web and mobile behave the same.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/share-text.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/app/api/copilot/live/share-links/route.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/lib/pulse/visitor-label.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "mobile/lib/pulse-feed.test.ts",
+              "case": "[CPL-037]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/share-text.ts",
+            "src/app/api/copilot/live/share-links/route.ts",
+            "src/lib/inventory/showcase-share-mint.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts",
+            "src/lib/pulse/visitor-label.ts",
+            "mobile/lib/pulse-feed.ts"
+          ]
+        },
+        {
+          "id": "CPL-038",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/voice-activity.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-038]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/voice-activity.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "src/components/copilot/live-voice-wave.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/components/live-voice-wave.tsx",
+            "mobile/components/live-text-box.tsx",
+            "mobile/lib/copilot-live.ts"
           ]
         }
       ]
@@ -9665,6 +9795,24 @@
             {
               "file": "src/lib/requirements/list-limit.test.ts",
               "case": "[UIX-013]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-057",
+          "rule": "A text field that holds text offers a clear button that empties it in one tap. On mobile every editable field has one, through TextField, SearchBar or ClearableTextInput in mobile/components/ui.tsx, and a bare TextInput is allowed only for the one-time code and the two search boxes that draw their own; a read-only field shows none, and fields inside a scroll view keep taps (keyboardShouldPersistTaps) so the first tap clears instead of only closing the keyboard. On web every editable text field has one too: Input, Textarea, ClearableInput and ClearableTextarea draw it (src/components/ui/clearable-field.tsx) and clear through the field's own onChange, and a search or lookup field that needs more than emptying uses ClearInputButton, which also clears any contact link the typed name carried. Both keep the keyboard focus in the field. One-time codes, read-only fields, date and time pickers and number fields that cannot be empty have none, and a field with its own control on the right passes clearable={false}.",
+          "tests": [
+            {
+              "file": "src/components/ui/clear-input-button.test.tsx",
+              "case": "[UIX-057]"
+            },
+            {
+              "file": "src/components/ui/clearable-field.test.tsx",
+              "case": "[UIX-057]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[UIX-057]"
             }
           ]
         }

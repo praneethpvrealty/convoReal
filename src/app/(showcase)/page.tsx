@@ -51,6 +51,7 @@ import {
   SHOWCASE_STYLES,
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
+import { splitFirstScreen } from '@/lib/showcase/first-screen';
 import { dealFloorFontClassName } from '@/lib/showcase/deal-floor-fonts';
 
 interface PageProps {
@@ -58,6 +59,8 @@ interface PageProps {
     account_id?: string;
     preview_style?: string;
     ref?: string;
+    /** Hand-picked listings (codes or ids) a curated share opens on. */
+    ids?: string;
     agent_id?: string;
     property_id?: string;
     category?: string;
@@ -592,6 +595,18 @@ export default async function RootPage({ searchParams }: PageProps) {
     }
   );
 
+  const firstScreen = splitFirstScreen(propertiesWithAgent, {
+    siteName,
+    settings,
+    dealFloor: presentation.style === 'deal-floor',
+    keepKeys: [
+      targetProperty?.id ?? initialPropertyId,
+      ...(typeof resolvedParams.ids === 'string' && resolvedParams.ids
+        ? resolvedParams.ids.split(',')
+        : sharePinnedIds),
+    ],
+  });
+
   // Render
   return (
     <>
@@ -631,7 +646,9 @@ export default async function RootPage({ searchParams }: PageProps) {
           reach the gate. Translating here fixes the links already
           sent. */}
       <ShowcaseView
-        properties={propertiesWithAgent}
+        properties={firstScreen.properties}
+        catalogue={firstScreen.catalogue}
+        overview={firstScreen.overview}
         settings={settings}
         accountId={accountId}
         siteName={accountName}

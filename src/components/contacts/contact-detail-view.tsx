@@ -1,5 +1,6 @@
 'use client';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { approveListingPrompt } from '@/lib/contacts/approve-listing-prompt';
 import {
   approveLeadWithDetails,
@@ -87,6 +88,7 @@ import {
   toLanguageCode,
   type LanguageCode,
 } from '@/lib/languages';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Sheet,
   SheetContent,
@@ -2444,6 +2446,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       <Label className="text-xs text-slate-400">Referer</Label>
                       <div className="relative">
                         <Input
+                          clearable={false}
                           value={editReferrer}
                           onChange={(e) => {
                             setEditReferrer(e.target.value);
@@ -2457,11 +2460,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               200
                             );
                           }}
-                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-16 text-sm text-white"
+                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-22 text-sm text-white"
                           placeholder="Search existing contact or type a name..."
                         />
+                        <ClearInputButton
+                          value={editReferrer}
+                          onClear={() => {
+                            setEditReferrer('');
+                            setEditReferrerContactId(null);
+                          }}
+                          label="Clear referrer"
+                        />
                         {editReferrerContactId && (
-                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
+                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-9 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
                             Linked
                           </span>
                         )}
@@ -3784,7 +3795,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                         <label className="text-xs text-slate-400">
                           Duration (mins)
                         </label>
-                        <input
+                        <ClearableInput
                           type="number"
                           min="0"
                           placeholder="e.g. 5"

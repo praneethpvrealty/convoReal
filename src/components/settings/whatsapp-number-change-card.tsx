@@ -181,6 +181,7 @@ export function WhatsAppNumberChangeCard({
               </Label>
               <div className="flex items-center gap-2">
                 <Input
+                  clearable={false}
                   type="number"
                   min={1}
                   max={30}

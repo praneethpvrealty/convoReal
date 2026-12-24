@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { Loader2, MapPin, Sparkles } from 'lucide-react';
 import type { Property } from '@/types';
 import { formatInrCompact } from '@/lib/format/currency';
+import { storagePublicUrl } from '@/lib/storage/url';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
 
 interface SimilarPropertiesProps {
   accountId: string;
@@ -165,9 +167,9 @@ export function SimilarProperties({
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-slate-800">
                 {p.images?.[0] && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={p.images[0]}
+                  <ListingPhoto
+                    sizes="(max-width: 767px) 33vw, 240px"
+                    src={storagePublicUrl(p.images[0])}
                     alt={p.title}
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />

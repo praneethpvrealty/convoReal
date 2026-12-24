@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  AudioLines,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -22,11 +21,22 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { LiveVoiceWave } from '@/components/copilot/live-voice-wave';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
 import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
+import {
+  LIVE_SHARE_LINKS_FAILED,
+  liveResultToShareText,
+  liveShareFailure,
+  liveShareListingIds,
+  readLiveShareLinks,
+  type LiveShareLinks,
+} from '@/lib/copilot/live/share-text';
+import { shareOrCopyText } from '@/lib/inventory/share-or-copy';
 import {
   liveResultToText,
   LIVE_MAX_MESSAGE_CHARS,
@@ -84,6 +94,7 @@ export function CopilotLive() {
   const pathname = usePathname();
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const [expanded, setExpanded] = useState(false);
   const [task, setTask] = useState<string | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +106,7 @@ export function CopilotLive() {
   const [draft, setDraft] = useState('');
   const [micBlocked, setMicBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [muted, setMuted] = useState(false);
   const [pointer, setPointer] = useState<{
     x: number;
@@ -118,10 +130,18 @@ export function CopilotLive() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const turnActiveRef = useRef(false);
   const activityRef = useRef(createVoiceActivity());
+  const levelRef = useRef(0);
   const aliveRef = useRef(true);
   const runTurnRef = useRef<(message: string, viaVoice: boolean) => void>(
     () => {}
   );
+
+  const enter = useCallback((next: Phase) => {
+    levelRef.current = 0;
+    setPhase(next);
+    if (next === 'listening') setExpanded(true);
+    else if (next === 'idle' || next === 'working') setExpanded(false);
+  }, []);
 
   const releaseMic = useCallback(() => {
     if (tickRef.current != null) window.clearInterval(tickRef.current);
@@ -141,8 +161,8 @@ export function CopilotLive() {
       recorder.stop();
     }
     releaseMic();
-    if (aliveRef.current && !turnActiveRef.current) setPhase('idle');
-  }, [releaseMic]);
+    if (aliveRef.current && !turnActiveRef.current) enter('idle');
+  }, [enter, releaseMic]);
 
   useEffect(() => {
     if (pathnameRef.current === pathname) return;
@@ -245,7 +265,7 @@ export function CopilotLive() {
       setCaption('Thinking');
       setTyping(false);
       setDraft('');
-      setPhase('working');
+      enter('working');
       const history = historyRef.current.slice(-6);
       historyRef.current.push({ role: 'user', text: message });
 
@@ -268,7 +288,7 @@ export function CopilotLive() {
           void queueRef.current.then(() => {
             if (turn !== turnRef.current || handedOver) return;
             turnActiveRef.current = false;
-            setPhase('idle');
+            enter('idle');
             if (spoken) speak(spoken);
           });
         }
@@ -302,67 +322,70 @@ export function CopilotLive() {
         onEvent({ type: 'done' });
       });
     },
-    [play, result, speak, stopListening]
+    [enter, play, result, speak, stopListening]
   );
 
   useEffect(() => {
     runTurnRef.current = runTurn;
   }, [runTurn]);
 
-  const transcribe = useCallback(async (blob: Blob, capture: number) => {
-    const stale = () =>
-      !aliveRef.current ||
-      turnActiveRef.current ||
-      capture !== captureRef.current;
-    if (stale()) return;
-    if (blob.size < 1000) {
-      setPhase('idle');
-      return;
-    }
-    setPhase('understanding');
-    setCaption('Writing down what you said');
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(String(reader.result).split(',')[1] ?? '');
-        reader.onerror = () => reject(new Error('unreadable'));
-        reader.readAsDataURL(blob);
-      });
-      const response = await fetch('/api/copilot/transcribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          audio: { base64, mimeType: blob.type || 'audio/webm' },
-          platform: 'web',
-        }),
-      });
-      const payload = (await response.json().catch(() => ({}))) as {
-        data?: Partial<CopilotVoiceTranscript>;
-        error?: string;
-      };
+  const transcribe = useCallback(
+    async (blob: Blob, capture: number) => {
+      const stale = () =>
+        !aliveRef.current ||
+        turnActiveRef.current ||
+        capture !== captureRef.current;
       if (stale()) return;
-      const voice = payload.data;
-      if (response.status === 429) {
-        setError('You are speaking to me very fast. Give me a minute.');
-        setPhase('idle');
-      } else if (!voice?.transcript) {
-        setCaption(NOT_HEARD);
-        setPhase('idle');
-      } else if (voice.autoSend === true && voice.direct === true) {
-        runTurnRef.current(voice.transcript, true);
-      } else {
-        setDraft(voice.transcript);
-        setTyping(true);
-        setCaption('Is this what you said? Edit it and send.');
-        setPhase('idle');
+      if (blob.size < 1000) {
+        enter('idle');
+        return;
       }
-    } catch {
-      if (stale()) return;
-      setCaption(NOT_HEARD);
-      setPhase('idle');
-    }
-  }, []);
+      enter('understanding');
+      setCaption('Writing down what you said');
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () =>
+            resolve(String(reader.result).split(',')[1] ?? '');
+          reader.onerror = () => reject(new Error('unreadable'));
+          reader.readAsDataURL(blob);
+        });
+        const response = await fetch('/api/copilot/transcribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            audio: { base64, mimeType: blob.type || 'audio/webm' },
+            platform: 'web',
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          data?: Partial<CopilotVoiceTranscript>;
+          error?: string;
+        };
+        if (stale()) return;
+        const voice = payload.data;
+        if (response.status === 429) {
+          setError('You are speaking to me very fast. Give me a minute.');
+          enter('idle');
+        } else if (!voice?.transcript) {
+          setCaption(NOT_HEARD);
+          enter('idle');
+        } else if (voice.autoSend === true && voice.direct === true) {
+          runTurnRef.current(voice.transcript, true);
+        } else {
+          setDraft(voice.transcript);
+          setTyping(true);
+          setCaption('Is this what you said? Edit it and send.');
+          enter('idle');
+        }
+      } catch {
+        if (stale()) return;
+        setCaption(NOT_HEARD);
+        enter('idle');
+      }
+    },
+    [enter]
+  );
 
   const startListening = useCallback(async () => {
     if (turnActiveRef.current) return;
@@ -420,14 +443,15 @@ export function CopilotLive() {
       setTyping(false);
       setError(null);
       setCaption(null);
-      setPhase('listening');
+      enter('listening');
       const samples = new Uint8Array(analyser.fftSize);
       const openedAt = performance.now();
       tickRef.current = window.setInterval(() => {
         analyser.getByteTimeDomainData(samples);
         const now = performance.now();
-        const signal = activityRef.current.push(audioLevel(samples), now);
-        if (signal === 'speech-start') setPhase('hearing');
+        levelRef.current = audioLevel(samples);
+        const signal = activityRef.current.push(levelRef.current, now);
+        if (signal === 'speech-start') enter('hearing');
         else if (signal === 'speech-end') finishListeningRef.current();
         else if (
           !activityRef.current.speaking() &&
@@ -443,7 +467,7 @@ export function CopilotLive() {
       setTyping(true);
       setError(microphoneErrorMessage(err));
     }
-  }, [releaseMic, stopListening, transcribe]);
+  }, [enter, releaseMic, stopListening, transcribe]);
 
   const finishListening = useCallback(() => {
     const recorder = recorderRef.current;
@@ -451,9 +475,9 @@ export function CopilotLive() {
     if (!recorder || recorder.state !== 'recording') return;
     if (tickRef.current != null) window.clearInterval(tickRef.current);
     tickRef.current = null;
-    setPhase('understanding');
+    enter('understanding');
     recorder.stop();
-  }, []);
+  }, [enter]);
 
   useEffect(() => {
     finishListeningRef.current = finishListening;
@@ -494,8 +518,8 @@ export function CopilotLive() {
     setTask(null);
     setCaption(null);
     setPointer(null);
-    setPhase('idle');
-  }, []);
+    enter('idle');
+  }, [enter]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -518,6 +542,8 @@ export function CopilotLive() {
   };
 
   const working = phase === 'working';
+  const micOpen = phase === 'listening' || phase === 'hearing';
+  const waving = micOpen || phase === 'understanding';
   const label = working
     ? (task ?? 'Working')
     : phase === 'hearing'
@@ -540,6 +566,10 @@ export function CopilotLive() {
     else if (phase === 'listening') stopListening();
     else void startListening();
   };
+  const onWords = () => {
+    if (phase === 'idle' && !typing) onMic();
+    else setExpanded((open) => !open);
+  };
   const copyResult = async () => {
     if (!result) return;
     try {
@@ -547,6 +577,39 @@ export function CopilotLive() {
       setCopied(true);
     } catch {
       setError('Could not copy. Select the text instead.');
+    }
+  };
+  const shareResult = async () => {
+    if (!result || sharing) return;
+    const ids = liveShareListingIds(result);
+    let failure = LIVE_SHARE_LINKS_FAILED;
+    setSharing(true);
+    try {
+      let links: LiveShareLinks | null = null;
+      if (ids.length) {
+        const response = await fetch('/api/copilot/live/share-links', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: result.title, ids }),
+        });
+        links = response.ok
+          ? readLiveShareLinks(await response.json().catch(() => null))
+          : null;
+        if (!links) {
+          setError(liveShareFailure(response.status));
+          return;
+        }
+      }
+      failure = 'Could not copy. Select the text instead.';
+      const outcome = await shareOrCopyText(
+        liveResultToShareText(result, links),
+        navigator
+      );
+      if (outcome === 'copied') setCopied(true);
+    } catch {
+      setError(failure);
+    } finally {
+      setSharing(false);
     }
   };
   const reviewBroadcast = () => {
@@ -755,6 +818,15 @@ export function CopilotLive() {
             </button>
             <button
               type="button"
+              onClick={() => void shareResult()}
+              disabled={sharing}
+              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              {sharing ? 'Preparing' : 'Share'}
+            </button>
+            <button
+              type="button"
               onClick={sendResultToChat}
               className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
             >
@@ -777,129 +849,208 @@ export function CopilotLive() {
             {error}
           </p>
         )}
-        {typing && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              runTurn(draft, false);
-            }}
-            className="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-950/95 p-2 shadow-xl backdrop-blur-xl"
-          >
-            <input
-              autoFocus
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              maxLength={LIVE_MAX_MESSAGE_CHARS}
-              placeholder="Type what you want done"
-              aria-label="Task for the Helper"
-              className="min-w-0 flex-1 bg-transparent px-2 text-sm text-white placeholder:text-slate-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim()}
-              aria-label="Send task"
-              className="bg-primary text-primary-foreground flex h-8 w-8 items-center justify-center rounded-full disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
-        )}
         <div
           data-tour="copilot-live-bar"
-          className="border-primary/40 flex items-center gap-2 rounded-3xl border bg-slate-950/95 py-1.5 pr-1.5 pl-3 shadow-2xl shadow-black/50 backdrop-blur-xl"
+          className="border-primary/40 rounded-3xl border bg-slate-950/95 shadow-2xl shadow-black/50 backdrop-blur-xl"
         >
-          <button
-            type="button"
-            onClick={onMic}
-            disabled={working || phase === 'understanding'}
-            aria-label={micLabel}
+          <div
             className={cn(
-              'bg-primary/15 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-              phase === 'hearing' && 'bg-primary text-primary-foreground'
+              'grid transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none',
+              expanded && waving
+                ? 'grid-rows-[1fr] opacity-100'
+                : 'grid-rows-[0fr] opacity-0'
             )}
           >
-            {working || phase === 'understanding' ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : phase === 'idle' ? (
-              <Mic className="h-4 w-4" />
-            ) : (
-              <AudioLines
-                className={cn(
-                  'h-4 w-4',
-                  (phase === 'listening' || phase === 'hearing') &&
-                    'animate-pulse'
-                )}
-              />
-            )}
-          </button>
-          <div className="min-w-0 flex-1" aria-live="polite">
-            <p
-              className={cn(
-                'text-sm font-bold text-white',
-                working ? 'line-clamp-3' : 'truncate'
-              )}
-            >
-              {label}
-            </p>
-            {caption && (
-              <p className="truncate text-xs text-slate-400">{caption}</p>
-            )}
-          </div>
-          {working ? (
-            <button
-              type="button"
-              onClick={stopTurn}
-              className="flex h-8 items-center gap-1.5 rounded-full bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              Stop
-            </button>
-          ) : (
-            <>
-              {liveResults.length > 0 && shown == null && (
+            <div className="min-h-0 overflow-hidden">
+              {expanded && waving && (
                 <button
                   type="button"
-                  onClick={() => openResult(0)}
-                  aria-label="Show earlier results"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                  onClick={onWords}
+                  aria-label="Show less"
+                  className="flex w-full flex-col items-center gap-2 px-4 pt-2 pb-1"
                 >
-                  <History className="h-4 w-4" />
+                  <span className="h-1 w-8 rounded-full bg-slate-600" />
+                  <LiveVoiceWave
+                    levelRef={levelRef}
+                    count={60}
+                    className="h-14"
+                  />
                 </button>
+              )}
+            </div>
+          </div>
+          {typing && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                runTurn(draft, false);
+              }}
+              className="m-1.5 mb-0 flex items-end gap-2 rounded-2xl bg-slate-900 p-2"
+            >
+              <ClearableTextarea
+                autoFocus
+                rows={Math.min(
+                  expanded ? 8 : 3,
+                  Math.ceil(draft.length / 38) || 1
+                )}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onFocus={() => setExpanded(true)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key !== 'Enter' ||
+                    event.shiftKey ||
+                    event.nativeEvent.isComposing
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
+                  runTurn(draft, false);
+                }}
+                maxLength={LIVE_MAX_MESSAGE_CHARS}
+                placeholder="Type what you want done"
+                aria-label="Task for the Helper"
+                className={cn(
+                  'field-sizing-content min-w-0 flex-1 resize-none [scrollbar-width:thin] overflow-y-auto bg-transparent px-2 py-1 text-sm leading-relaxed text-white transition-[max-height] duration-200 placeholder:text-slate-500 focus:outline-none motion-reduce:transition-none',
+                  expanded ? 'max-h-56' : 'max-h-20'
+                )}
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim()}
+                aria-label="Send task"
+                className="bg-primary text-primary-foreground flex h-8 w-8 shrink-0 items-center justify-center rounded-full disabled:opacity-40"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </form>
+          )}
+          <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+            <span className="relative shrink-0">
+              {micOpen && (
+                <span
+                  aria-hidden
+                  data-slot="live-mic-pulse"
+                  className="bg-primary absolute inset-0 animate-ping rounded-full opacity-75 motion-reduce:hidden"
+                />
               )}
               <button
                 type="button"
-                onClick={() => {
-                  stopListening();
-                  setTyping((open) => !open);
-                }}
-                aria-label="Type instead"
-                aria-pressed={typing}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                onClick={onMic}
+                disabled={working || phase === 'understanding'}
+                aria-label={micLabel}
+                className={cn(
+                  'bg-primary/15 text-primary relative flex h-8 w-8 items-center justify-center rounded-full',
+                  phase === 'hearing' && 'bg-primary text-primary-foreground'
+                )}
               >
-                <Keyboard className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={toggleMuted}
-                aria-label={muted ? 'Read results aloud' : 'Stop reading aloud'}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                {muted ? (
-                  <VolumeX className="h-4 w-4" />
+                {working || phase === 'understanding' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Volume2 className="h-4 w-4" />
+                  <Mic className="h-4 w-4" />
                 )}
               </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={stopLive}
-            aria-label="End Helper Live"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
+            </span>
+            <div className="min-w-0 flex-1" aria-live="polite">
+              <button
+                type="button"
+                onClick={onWords}
+                aria-expanded={expanded}
+                className="block w-full cursor-pointer text-left"
+              >
+                <span
+                  className={cn(
+                    'block text-sm font-bold text-white',
+                    working
+                      ? expanded
+                        ? 'max-h-56 overflow-y-auto'
+                        : 'line-clamp-3'
+                      : 'truncate'
+                  )}
+                >
+                  {label}
+                </span>
+                {micOpen && !expanded ? (
+                  <LiveVoiceWave
+                    levelRef={levelRef}
+                    count={24}
+                    className="mt-0.5 h-4 w-fit"
+                  />
+                ) : (
+                  (caption || micOpen) && (
+                    <span
+                      className={cn(
+                        'block text-xs text-slate-400',
+                        !expanded && 'line-clamp-2'
+                      )}
+                    >
+                      {caption ??
+                        (phase === 'hearing'
+                          ? 'Tap the mic when done.'
+                          : 'Say what you need. Tap the mic to stop.')}
+                    </span>
+                  )
+                )}
+              </button>
+            </div>
+            {working ? (
+              <button
+                type="button"
+                onClick={stopTurn}
+                className="flex h-8 items-center gap-1.5 rounded-full bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Stop
+              </button>
+            ) : (
+              <>
+                {liveResults.length > 0 && shown == null && (
+                  <button
+                    type="button"
+                    onClick={() => openResult(0)}
+                    aria-label="Show earlier results"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <History className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopListening();
+                    setTyping((open) => !open);
+                  }}
+                  aria-label="Type instead"
+                  aria-pressed={typing}
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  <Keyboard className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMuted}
+                  aria-label={
+                    muted ? 'Read results aloud' : 'Stop reading aloud'
+                  }
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+                >
+                  {muted ? (
+                    <VolumeX className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4" />
+                  )}
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={stopLive}
+              aria-label="End Helper Live"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </>

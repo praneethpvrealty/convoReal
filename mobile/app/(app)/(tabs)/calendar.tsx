@@ -24,7 +24,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
@@ -44,6 +43,7 @@ import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { ContactPeekCard } from '@/components/contact-peek-card';
 import { EventDealLink } from '@/components/event-deal-link';
 import {
+  ClearableTextInput,
   ChoiceChip,
   EmptyState,
   FilterChip,
@@ -681,6 +681,7 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         testID="calendar-screen"
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -1151,7 +1152,7 @@ function TodoQuickAdd() {
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={styles.todoAddRow}>
-        <TextInput
+        <ClearableTextInput
           value={title}
           onChangeText={setTitle}
           placeholder="Add a task…"
@@ -1693,7 +1694,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
           >
             Edit task
           </Text>
-          <TextInput
+          <ClearableTextInput
             value={editTitle}
             onChangeText={setEditTitle}
             placeholder="Task title"
@@ -1708,7 +1709,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
               },
             ]}
           />
-          <TextInput
+          <ClearableTextInput
             multiline
             value={editDescription}
             onChangeText={setEditDescription}
@@ -2751,7 +2752,7 @@ function AppointmentDetail({
 
         {editingDetails ? (
           <View style={{ gap: spacing.md }}>
-            <TextInput
+            <ClearableTextInput
               value={editTitle}
               onChangeText={setEditTitle}
               placeholder="Event title"
@@ -2849,7 +2850,7 @@ function AppointmentDetail({
                 onClose={() => setDetailsPicker(null)}
               />
             ) : null}
-            <TextInput
+            <ClearableTextInput
               value={editLocation}
               onChangeText={setEditLocation}
               placeholder="Location or meeting link"
@@ -2864,7 +2865,7 @@ function AppointmentDetail({
                 },
               ]}
             />
-            <TextInput
+            <ClearableTextInput
               multiline
               value={editDescription}
               onChangeText={setEditDescription}
@@ -2943,7 +2944,7 @@ function AppointmentDetail({
                 </Pressable>
               </View>
             ))}
-            <TextInput
+            <ClearableTextInput
               value={contactSearch}
               onChangeText={setContactSearch}
               placeholder="Add participant — search name or phone"
@@ -3195,7 +3196,7 @@ function AppointmentDetail({
                         : '  — fill in after the event'}
                     </Text>
                   </Text>
-                  <TextInput
+                  <ClearableTextInput
                     multiline
                     value={notes[field.key]}
                     onChangeText={(next) =>

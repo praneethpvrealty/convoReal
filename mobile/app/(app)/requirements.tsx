@@ -12,7 +12,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -23,6 +22,7 @@ import { EnterRow, PressScale } from '@/components/motion';
 import { RequirementAgentShareSheet } from '@/components/requirement-agent-share-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
+  ClearableTextInput,
   Avatar,
   Banner,
   EmptyState,
@@ -672,7 +672,7 @@ export default function RequirementsScreen() {
                     </Text>
                   </Pressable>
                 </View>
-                <TextInput
+                <ClearableTextInput
                   value={bulkMessage}
                   onChangeText={(text) =>
                     setBulkOverride({ base: bulkDigest, text })

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { MapPin, Loader2 } from 'lucide-react';
 
@@ -146,6 +147,7 @@ export function LocalityAutocomplete({
       <div className="relative">
         <MapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
         <Input
+          clearable={false}
           value={value}
           disabled={disabled}
           onChange={(e) => handleInput(e.target.value)}
@@ -153,8 +155,13 @@ export function LocalityAutocomplete({
           placeholder={placeholder}
           className={
             className ??
-            'h-9 border-slate-700 bg-slate-800 pl-9 text-white placeholder:text-slate-500'
+            'h-9 border-slate-700 bg-slate-800 pr-9 pl-9 text-white placeholder:text-slate-500'
           }
+        />
+        <ClearInputButton
+          value={loading || disabled ? '' : value}
+          onClear={() => handleInput('')}
+          label="Clear locality"
         />
         {loading && (
           <Loader2 className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-slate-500" />

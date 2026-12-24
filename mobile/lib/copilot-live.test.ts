@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ apiFetch: vi.fn() }));
 
-import { liveAppHref, meteringLevel } from './copilot-live';
+import { liveAppHref, meteringLevel, scrollMark } from './copilot-live';
 
 describe('mobile Helper Live', () => {
   it('[CPL-020] opens the native screen for a record or a searched list', () => {
@@ -52,5 +52,14 @@ describe('mobile Helper Live', () => {
     expect(meteringLevel(-20)).toBeCloseTo(0.1, 5);
     expect(meteringLevel(-160)).toBeLessThan(0.001);
     expect(meteringLevel(undefined)).toBe(0);
+  });
+
+  it('[CPL-038] marks how far a long text has scrolled, and nothing when it fits', () => {
+    expect(scrollMark(96, 96, 0)).toBeNull();
+    expect(scrollMark(0, 300, 0)).toBeNull();
+    expect(scrollMark(100, 200, 0)).toEqual({ height: 50, top: 0 });
+    expect(scrollMark(100, 200, 50)).toEqual({ height: 50, top: 25 });
+    expect(scrollMark(100, 200, 900)).toEqual({ height: 50, top: 50 });
+    expect(scrollMark(100, 2000, 0)?.height).toBe(18);
   });
 });

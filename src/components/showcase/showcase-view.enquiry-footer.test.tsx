@@ -127,7 +127,7 @@ afterEach(() => {
 });
 
 describe('[PRP-058] showcase detail enquiry footer', () => {
-  it('keeps WhatsApp, exact location and enquire one tap away, and puts similar listings after the form', () => {
+  it('keeps WhatsApp, exact location and enquire one tap away, and puts similar listings after the form', async () => {
     renderShowcase();
     const footer = document.querySelector('[data-showcase-detail-actions]');
     expect(footer).not.toBeNull();
@@ -141,7 +141,7 @@ describe('[PRP-058] showcase detail enquiry footer', () => {
     expect(actions.getByRole('button', { name: /^enquire$/i })).toBeTruthy();
 
     const form = screen.getByText(/send instant inquiry/i);
-    const similar = screen.getByTestId('similar-properties');
+    const similar = await screen.findByTestId('similar-properties');
     expect(
       form.compareDocumentPosition(similar) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();

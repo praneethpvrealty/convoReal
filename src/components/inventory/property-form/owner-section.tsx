@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, Plus, Search, X } from 'lucide-react';
 import type { Contact } from '@/types';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { QuickAddContact } from '@/components/contacts/quick-add-contact';
@@ -161,6 +162,7 @@ export function OwnerSection({
           </Label>
           <div className="relative">
             <Input
+              clearable={false}
               type="text"
               placeholder="Search by name, phone or email..."
               value={ownerSearchInput}
@@ -170,9 +172,13 @@ export function OwnerSection({
               }}
               onFocus={() => setIsOwnerDropdownOpen(true)}
               readOnly={!!ownerContactId}
-              className={`h-9 border-slate-700 bg-slate-800 text-sm text-white placeholder:text-slate-500 ${
+              className={`h-9 border-slate-700 bg-slate-800 pr-9 text-sm text-white placeholder:text-slate-500 ${
                 ownerContactId ? 'cursor-default' : ''
               }`}
+            />
+            <ClearInputButton
+              value={ownerContactId ? '' : ownerSearchInput}
+              onClear={() => setOwnerSearchInput('')}
             />
             {ownerContactId && (
               <button
@@ -305,6 +311,7 @@ export function OwnerSection({
             <div className="relative">
               <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-500" />
               <Input
+                clearable={false}
                 type="text"
                 placeholder="Search Buyer or Agent by name, phone or email..."
                 value={contactSearchInput}

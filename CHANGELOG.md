@@ -17,14 +17,72 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
-#### 23 December 2026
+#### 24 December 2026
 
 - **The nightly bot review judges conversations more like you do.** It no
   longer blames the bot for an agent's messages or the normal welcome
   message, and reads owner updates as owner updates. A check-in counts as a
   fault when the client closed or rejected the property, is still waiting for
   an answer, or left two earlier check-ins unanswered.
+- **Helper Live shows that it is listening, and opens up when you touch it.**
+  While the mic is on, a ring pulses around it and a wave scrolls with your
+  voice, so you can see it is picking you up. Touch the bar to make it bigger
+  or smaller. The words it wrote down now wrap onto several lines and scroll,
+  and the box grows when you touch it, instead of one cut-off line you had to
+  drag through. While a task runs, touch it to read the whole task. You can
+  also tap the words beside the mic to start speaking. On web and mobile.
+- **Sharing a Helper Live result sends a clean list with a link for every
+  listing, and you can see who opened it.** Share used to send the card as
+  plain text, including notes meant for you ("Only the 100 most recent matches
+  were checked…"). When the result lists listings, Share now sends each one as
+  a numbered block with its details and the link to its own page on your
+  showcase, then one link that opens all of them with photos. Listings that
+  are sold or unpublished stay in the list without a link, because they have
+  no public page. Each share is recorded under the result's title, and Pulse
+  shows visits against it, for example: Guest via “Commercial properties in
+  ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
+  too. Copy is unchanged.
+- **Clear any web form field in one tap.** Text fields and notes across the
+  web app, the public pages and the owner and buyer portals now show a clear
+  button while they hold text, as the mobile app already does.
+- **The showcase popup now asks on the first listing.** With the viewing gate
+  on, a visitor from search or a direct visit gives their name and WhatsApp
+  number before any listing opens; one listing used to open freely first.
+- **Clear any text field in one tap.** Every editable text field in the
+  mobile app now shows a clear button while it holds text, including the
+  search in Import from phone. Web search and lookup fields that lacked one
+  have it too.
+- **The showcase reacts faster to taps.** Filtering, searching, shortlisting
+  and opening or closing a listing now respond in well under a fifth of a
+  second on a mid-range phone; filtering was the slowest at about 0.3 seconds.
+  A style rule that made the browser recheck the whole page on every change is
+  gone from every screen.
+- **Opening a listing on the showcase works again.** Since the evening of
+  23 December, tapping a listing replaced the page with an error screen.
+- **Showcase photos load at phone size.** A phone now downloads a listing
+  photo at about the width it shows, typically around half the data, and
+  falls back to the original if the smaller copy is unavailable. Hiding a
+  photo or making a listing confidential also removes its smaller copies.
+  Self-hosters outside Vercel: Next.js resizes the photos on your own server.
+  Floor plan previews in the listing editor, which were blank, show again.
+- **Security updates for the packages the site runs on.** Next.js moves from
+  16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
+  packages take their fixed versions. No screen changes.
+- **The email and input-checking packages are up to date.** Resend moves from 3
+  to 6 and Zod from 3 to 4, in the app and the MCP server, and shadcn takes its
+  fixed version. This clears every known high-severity flaw in the packages the
+  web app and MCP server ship. Emails keep the same content and reply address.
+- **Security updates for the phone app's packages.** Seven packages take their
+  fixed versions, which closes both flaws rated critical. No screen changes, and
+  installed apps get it over the air.
 
+#### 23 December 2026
+
+- **Showcase links open faster on phones.** A showcase with many listings
+  used to send every listing before showing anything. The page now appears
+  first and the rest of the catalogue loads behind it, with the same totals,
+  search and filters. The map, Quick Picks, property questions and similar
+  listings load only when they are needed.
 - **The WhatsApp assistant reads photos of deeds, khatas and adverts sent
   into a listing you have already started.** They used to be attached unread
   as listing photos. The assistant now fills the details still missing from

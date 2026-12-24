@@ -267,6 +267,7 @@ function ShortlistEnquiry({
                 <label className="block space-y-1 text-sm">
                   <span>Your name</span>
                   <Input
+                    aria-label="Your name"
                     required
                     maxLength={120}
                     autoComplete="name"
@@ -278,6 +279,7 @@ function ShortlistEnquiry({
                 <label className="block space-y-1 text-sm">
                   <span>Mobile number</span>
                   <Input
+                    aria-label="Mobile number"
                     required
                     type="tel"
                     maxLength={30}
@@ -290,6 +292,7 @@ function ShortlistEnquiry({
                 <label className="block space-y-1 text-sm">
                   <span>Email (optional)</span>
                   <Input
+                    aria-label="Email (optional)"
                     type="email"
                     maxLength={254}
                     autoComplete="email"
@@ -301,6 +304,7 @@ function ShortlistEnquiry({
                 <label className="block space-y-1 text-sm">
                   <span>Message (optional)</span>
                   <Textarea
+                    aria-label="Message (optional)"
                     maxLength={2000}
                     value={message}
                     disabled={pending}

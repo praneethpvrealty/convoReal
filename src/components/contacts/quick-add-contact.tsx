@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { DUPLICATE_PHONE } from '@/lib/contacts/phone-duplicate';
 import {
@@ -183,7 +184,7 @@ function QuickAddForm({
       )}
     >
       <p className="text-[11px] font-semibold text-slate-300">New contact</p>
-      <input
+      <ClearableInput
         autoFocus
         type="text"
         aria-label="New contact name"
@@ -193,7 +194,7 @@ function QuickAddForm({
         onKeyDown={onKeyDown}
         className={inputClass}
       />
-      <input
+      <ClearableInput
         type="tel"
         aria-label="New contact phone"
         placeholder="Phone number"
@@ -203,7 +204,7 @@ function QuickAddForm({
         className={inputClass}
       />
       {withEmail && (
-        <input
+        <ClearableInput
           type="email"
           aria-label="New contact email"
           placeholder="Email"

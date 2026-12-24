@@ -17,6 +17,7 @@ import { Loader2, Search } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -230,11 +231,13 @@ export function ProjectUnitsDialog({
         <div className="relative">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
           <Input
+            clearable={false}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search listings by title"
-            className="border-slate-800 bg-slate-950 pl-10 text-white"
+            className="border-slate-800 bg-slate-950 pr-9 pl-10 text-white"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
 
         <div className="max-h-[45vh] space-y-1 overflow-y-auto">

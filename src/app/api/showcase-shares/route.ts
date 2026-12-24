@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { mintShowcaseShareLink } from '@/lib/inventory/showcase-share-mint';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -39,18 +40,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await ctx.supabase
-      .from('showcase_share_links')
-      .insert({
-        account_id: ctx.accountId,
-        user_id: ctx.userId,
-        pinned_ids: pinnedIds.length > 0 ? pinnedIds : null,
-      })
-      .select('id')
-      .single();
-    if (error) throw error;
+    const id = await mintShowcaseShareLink(ctx.supabase, {
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      pinnedIds,
+    });
 
-    return NextResponse.json({ data: { id: data.id } });
+    return NextResponse.json({ data: { id } });
   } catch (err) {
     return toErrorResponse(err);
   }

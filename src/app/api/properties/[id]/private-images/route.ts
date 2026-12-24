@@ -12,6 +12,7 @@ import {
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { canViewExactLocation } from '@/lib/inventory/location-guard';
 import { storageObjectPath } from '@/lib/storage/url';
+import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
 
 const PUBLIC_BUCKET = 'property-images';
 const PRIVATE_BUCKET = 'property-images-private';
@@ -214,6 +215,7 @@ export async function POST(
     if (removeError) {
       console.warn('[POST private-images] Source remove failed:', removeError);
     }
+    await purgeResizedPhotos([objectPath]);
 
     return NextResponse.json({
       data: { images: nextImages, private_images: nextPrivate },

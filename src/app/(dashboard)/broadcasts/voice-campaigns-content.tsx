@@ -611,6 +611,7 @@ function CreateCampaignDialog({
             <div className="space-y-1.5">
               <Label htmlFor="vc-attempts">Max attempts</Label>
               <Input
+                clearable={false}
                 id="vc-attempts"
                 type="number"
                 min={1}

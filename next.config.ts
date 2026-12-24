@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs/config';
+import { listingPhotoImageConfig } from './src/lib/storage/photo-config';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -141,6 +142,8 @@ const SECURITY_HEADERS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  images: listingPhotoImageConfig(process.env.NEXT_PUBLIC_SUPABASE_URL),
+
   /**
    * Allow HMR and dev resources from the local network IP so you can
    * access the dev server from other devices on the same network

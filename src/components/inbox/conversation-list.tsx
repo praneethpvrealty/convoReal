@@ -29,6 +29,7 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { LoadError } from '@/components/ui/load-error';
 import { Input } from '@/components/ui/input';
@@ -739,11 +740,13 @@ export function ConversationList({
           <div className="relative flex-1">
             <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <Input
+              clearable={false}
               value={search}
               onChange={handleSearchChange}
               placeholder="Search conversations..."
-              className="border-slate-850 placeholder-slate-550 focus:border-primary/50 rounded-xl bg-slate-950/40 pl-9 text-sm text-white transition-all"
+              className="border-slate-850 placeholder-slate-550 focus:border-primary/50 rounded-xl bg-slate-950/40 pr-9 pl-9 text-sm text-white transition-all"
             />
+            <ClearInputButton value={search} onClear={() => setSearch('')} />
           </div>
           <FavoriteButton label="Inbox" href="/inbox" icon="MessageSquare" />
         </div>

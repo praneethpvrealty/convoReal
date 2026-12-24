@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import type { Contact, Property, ContactNote } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -318,10 +319,15 @@ export default function AgentsPage() {
           <div className="relative">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
             <Input
+              clearable={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search agents by name, company..."
-              className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pl-9 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+              className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pr-9 pl-9 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+            />
+            <ClearInputButton
+              value={searchQuery}
+              onClear={() => setSearchQuery('')}
             />
           </div>
         </div>

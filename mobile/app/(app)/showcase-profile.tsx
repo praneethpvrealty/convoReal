@@ -13,7 +13,12 @@ import {
 } from 'react-native';
 
 import { ConvoRealLoader } from '@/components/loader';
-import { Banner, PrimaryButton, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  Banner,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
@@ -269,10 +274,9 @@ function PublicProfileForm({
             Ask for name and WhatsApp number to keep viewing
           </Text>
           <Text style={[styles.hint, { color: colors.textMuted }]}>
-            A visitor who found the showcase on their own opens one listing
-            freely, then shares their details to open more, and Share asks
-            agents to sign up. Visitors who came through a shared link are never
-            asked.
+            A visitor who found the showcase on their own shares their details
+            before any listing opens, the first included, and Share asks agents
+            to sign up. Visitors who came through a shared link are never asked.
           </Text>
         </View>
         <Switch
@@ -352,7 +356,7 @@ function Field({
       <Text style={[styles.label, { color: colors.text, fontFamily: f.bold }]}>
         {label}
       </Text>
-      <TextInput
+      <ClearableTextInput
         {...inputProps}
         multiline={multiline}
         placeholderTextColor={colors.textFaint}
