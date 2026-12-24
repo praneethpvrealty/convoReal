@@ -36,7 +36,5 @@ export const paginationFields = {
 };
 
 export const idField = (what: string) =>
-  z
-    .string()
-    .uuid(`Must be a ${what} UUID`)
+  z.guid(`Must be a ${what} UUID`)
     .describe(`The ${what}'s id (UUID).`);

@@ -49,15 +49,11 @@ const DealsInput = z
       .enum(['open', 'won', 'lost'])
       .optional()
       .describe('Filter by deal outcome.'),
-    pipeline_id: z
-      .string()
-      .uuid()
+    pipeline_id: z.guid()
       .optional()
       .describe('Restrict to one pipeline.'),
-    stage_id: z.string().uuid().optional().describe('Restrict to one stage.'),
-    contact_id: z
-      .string()
-      .uuid()
+    stage_id: z.guid().optional().describe('Restrict to one stage.'),
+    contact_id: z.guid()
       .optional()
       .describe("Restrict to one contact's deals."),
     min_value: z

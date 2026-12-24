@@ -63,6 +63,10 @@ than a written entry. Newest first.
 - **Security updates for the packages the site runs on.** Next.js moves from
   16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
   packages take their fixed versions. No screen changes.
+- **The email and input-checking packages are up to date.** Resend moves from 3
+  to 6 and Zod from 3 to 4, in the app and the MCP server, and shadcn takes its
+  fixed version. This clears every known high-severity flaw in the packages the
+  web app and MCP server ship. Emails keep the same content and reply address.
 
 #### 23 December 2026
 

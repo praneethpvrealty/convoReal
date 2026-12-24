@@ -45,7 +45,7 @@ export async function sendTransactionalEmail(args: SendEmailArgs): Promise<{
       subject: args.subject,
       html: args.html,
       text: args.text,
-      reply_to: args.replyTo,
+      replyTo: args.replyTo,
       attachments: args.attachments?.map((file) => ({
         filename: file.filename,
         content: file.content,
