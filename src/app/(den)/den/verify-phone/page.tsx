@@ -188,6 +188,7 @@ export default function DenVerifyPhonePage() {
                   </button>
                 </div>
                 <Input
+                  clearable={false}
                   id="verify-otp"
                   type="text"
                   inputMode="numeric"

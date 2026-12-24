@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PriceHint } from '@/components/ui/price-hint';
@@ -501,7 +502,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <input
+          <ClearableInput
             value={state.name}
             onChange={(e) => patchTop('name', e.target.value)}
             placeholder="Untitled automation"
@@ -1230,6 +1231,7 @@ function StepEditor({
           </FieldBlock>
           <FieldBlock label="Value">
             <Input
+              clearable={false}
               type="number"
               value={(cfg.value as number) ?? 0}
               onChange={(e) => set({ value: Number(e.target.value) })}

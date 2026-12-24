@@ -134,6 +134,7 @@ export function ListingAudiencePicker({
         <div className="absolute z-30 mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 p-1 shadow-xl">
           <div className="relative p-1">
             <Input
+              clearable={false}
               autoFocus
               placeholder="Search listings by title or code..."
               value={query}

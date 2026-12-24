@@ -252,6 +252,7 @@ export function ShareInventoryDialog({
           <div className="relative">
             <Search className="absolute top-2.5 left-3 size-4 text-slate-500" />
             <Input
+              clearable={false}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search available inventory"

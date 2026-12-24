@@ -7715,3 +7715,74 @@ describe('[UIX-057] every mobile text field can be cleared in one tap', () => {
     ).toHaveLength(2);
   });
 });
+
+describe('[UIX-057] every web text field can be cleared in one tap', () => {
+  it('leaves a plain text input only where the field is a code box, a read-only link or draws its own button', () => {
+    const plainAllowed = [
+      'src/app/(auth)/login/page.tsx',
+      'src/app/(buyer)/buyer/login/page.tsx',
+      'src/app/(dashboard)/admin/extensions-tab.tsx',
+      'src/app/(dashboard)/admin/page.tsx',
+      'src/app/(den)/den/login/page.tsx',
+      'src/components/calendar/event-deal-link.tsx',
+      'src/components/calendar/subscribe-feed-dialog.tsx',
+      'src/components/inbox/forward-message-dialog.tsx',
+      'src/components/inventory/property-share-dialog.tsx',
+      'src/components/inventory/showcase-share-dialog.tsx',
+      'src/components/journey/add-items-dialog.tsx',
+      'src/components/layout/header.tsx',
+      'src/components/radar/manual-contact-picker.tsx',
+      'src/components/settings/referral-hub.tsx',
+      'src/components/showcase/deal-floor-sections.tsx',
+      'src/components/ui/clearable-field.tsx',
+      'src/components/ui/searchable-contact-multi-select.tsx',
+      'src/components/ui/searchable-contact-select.tsx',
+      'src/components/ui/searchable-property-select.tsx',
+      'src/components/ui/textarea.tsx',
+    ];
+    const notText = new Set([
+      'checkbox',
+      'radio',
+      'file',
+      'date',
+      'time',
+      'datetime-local',
+      'hidden',
+      'range',
+      'color',
+      'month',
+    ]);
+    const hasPlainField = (file: string) => {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX
+      );
+      const visit = (node: ts.Node): boolean => {
+        if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+          const tag = node.tagName.getText(source);
+          const type = node.attributes.properties
+            .filter(ts.isJsxAttribute)
+            .find((attribute) => attribute.name.getText(source) === 'type');
+          const value =
+            type?.initializer && ts.isStringLiteral(type.initializer)
+              ? type.initializer.text
+              : 'text';
+          if (tag === 'textarea' || (tag === 'input' && !notText.has(value)))
+            return true;
+        }
+        return (
+          ts.forEachChild(node, (child) => visit(child) || undefined) ?? false
+        );
+      };
+      return visit(source);
+    };
+    const plain = readdirSync(join(process.cwd(), 'src'), { recursive: true })
+      .map((file) => `src/${String(file)}`)
+      .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+      .filter(hasPlainField);
+    expect(plain.sort()).toEqual(plainAllowed.sort());
+  });
+});

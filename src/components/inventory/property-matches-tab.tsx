@@ -939,6 +939,7 @@ export function PropertyMatchesTab({
                         <div className="relative flex-1">
                           <Search className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-500" />
                           <Input
+                            clearable={false}
                             value={matchSearch}
                             onChange={(event) =>
                               setMatchSearch(event.target.value)

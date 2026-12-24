@@ -19,6 +19,7 @@ import {
   Ban,
   UserX,
 } from 'lucide-react';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { DEAD_CONTACT_NOTICE } from '@/lib/contacts/lifecycle';
 import { DO_NOT_CONTACT_NOTICE } from '@/lib/contacts/do-not-contact';
 import {
@@ -415,7 +416,7 @@ export function MessageComposer({
             <LayoutTemplate className="h-4 w-4" />
           </GatedButton>
 
-          <textarea
+          <ClearableTextarea
             ref={textareaRef}
             value={text}
             onChange={handleChange}

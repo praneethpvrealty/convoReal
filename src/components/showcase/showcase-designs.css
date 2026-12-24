@@ -758,7 +758,7 @@
   font: inherit;
   font-size: 0.9rem;
 }
-[data-showcase-design='deal-floor'] .df-ask-field button {
+[data-showcase-design='deal-floor'] .df-ask-field > button {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -951,7 +951,7 @@
   flex: 1;
   min-width: 0;
   min-height: 2.75rem;
-  padding: 0 0.8rem;
+  padding: 0 2rem 0 0.8rem;
   border-radius: 0.7rem;
   border: 1px solid #3a342c;
   background: #14120f;
@@ -963,7 +963,7 @@
   outline: 2px solid #ffb020;
   outline-offset: 1px;
 }
-.df-near-row button {
+.df-near-row > button {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -977,7 +977,7 @@
   font-weight: 800;
   cursor: pointer;
 }
-.df-near-row button:disabled {
+.df-near-row > button:disabled {
   opacity: 0.5;
   cursor: default;
 }

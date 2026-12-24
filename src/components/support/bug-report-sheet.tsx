@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LifeBuoy, Check, Loader2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import {
   BUG_SEVERITIES,
@@ -155,7 +156,7 @@ export function BugReportSheet() {
             >
               What do you need help with?
             </label>
-            <textarea
+            <ClearableTextarea
               id="bug-body"
               autoFocus
               rows={4}

@@ -616,6 +616,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
         <div className="grid items-center gap-2 sm:grid-cols-3">
           <span className="text-xs text-slate-300">₹ per $1</span>
           <Input
+            clearable={false}
             type="number"
             step="0.1"
             aria-label="INR per USD"

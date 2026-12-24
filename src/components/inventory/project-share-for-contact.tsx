@@ -110,6 +110,7 @@ export function ProjectShareForContact({
         <div className="relative">
           <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-500" />
           <Input
+            clearable={false}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search your projects"
