@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { MessageCircle, UserPlus } from 'lucide-react';
 import { LeadBot } from '@/components/chat/lead-bot';
 import { useLeadFunnel, type LeadFunnelApi } from '@/hooks/useLeadFunnel';
@@ -67,7 +67,7 @@ function priceLabel(property: Property): string {
   return property.price ? formatInrCompact(property.price) : 'Price on request';
 }
 
-export function ShowcaseLeadBot({
+export const ShowcaseLeadBot = memo(function ShowcaseLeadBot({
   variant,
   accountId,
   properties,
@@ -450,4 +450,4 @@ export function ShowcaseLeadBot({
       }
     />
   );
-}
+});
