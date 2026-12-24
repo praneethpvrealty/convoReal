@@ -8,9 +8,9 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import { ClearableTextInput } from '@/components/ui';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -146,6 +146,7 @@ export default function BotRulesScreen() {
     <>
       <Stack.Screen options={{ headerShown: true, title: 'Bot rule book' }} />
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={styles.container}
       >
@@ -169,7 +170,7 @@ export default function BotRulesScreen() {
           <Text style={[styles.hint, { color: colors.textMuted }]}>
             Rules shape replies only. They never start a new message.
           </Text>
-          <TextInput
+          <ClearableTextInput
             value={directive}
             onChangeText={setDirective}
             editable={canEdit && !saving}

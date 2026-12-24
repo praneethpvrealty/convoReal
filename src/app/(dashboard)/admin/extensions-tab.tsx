@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
 } from 'lucide-react';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Card,
   CardContent,
@@ -490,8 +491,9 @@ export default function ExtensionsTab() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name or owner email"
-                className="focus:border-primary w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white outline-none placeholder:text-slate-600"
+                className="focus:border-primary w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-9 pl-9 text-sm text-white outline-none placeholder:text-slate-600"
               />
+              <ClearInputButton value={search} onClear={() => setSearch('')} />
             </div>
 
             <div className="max-h-72 divide-y divide-slate-800 overflow-y-auto rounded-xl border border-slate-800">

@@ -16,11 +16,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import {
+  ClearableTextInput,
   ChoiceChip,
   Banner,
   PrimaryButton,
@@ -496,7 +496,7 @@ export default function NewBroadcastScreen() {
 
             {audienceType === 'csv' ? (
               <View style={{ gap: spacing.sm }}>
-                <TextInput
+                <ClearableTextInput
                   value={csvText}
                   onChangeText={setCsvText}
                   multiline

@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { formatCurrencyShort } from '@/lib/currency-utils';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -309,8 +310,9 @@ export function AddItemsDialog({
                 ? 'Search by title, code or locality…'
                 : 'Search by name or phone…'
             }
-            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pr-3 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
+            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pr-9 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
 
         {mode !== 'buyer' && (

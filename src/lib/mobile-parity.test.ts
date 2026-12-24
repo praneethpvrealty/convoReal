@@ -7666,3 +7666,38 @@ describe('land document types read the same on web and mobile', () => {
     expect(web).toContain('data-testid="land-document-type-chips"');
   });
 });
+
+describe('[UIX-057] every mobile text field can be cleared in one tap', () => {
+  it('leaves a bare TextInput only where the clear button is drawn by hand', () => {
+    const ownsItsInput = new Set([
+      'components/ui.tsx',
+      'components/otp-input.tsx',
+      'app/(app)/journey.tsx',
+      'app/(app)/property/[id].tsx',
+    ]);
+    const mobileRoot = join(process.cwd(), 'mobile');
+    const bare = ['app', 'components', 'lib'].flatMap((directory) =>
+      readdirSync(join(mobileRoot, directory), { recursive: true })
+        .map((file) => join(directory, String(file)))
+        .filter((file) => file.endsWith('.tsx') && !ownsItsInput.has(file))
+        .filter((file) => /<TextInput\s*\n/.test(mobileSource(file)))
+    );
+    expect(bare).toEqual([]);
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      "onPress={() => setQuery('')}"
+    );
+    expect(mobileSource('app/(app)/property/[id].tsx')).toContain(
+      "onPress={() => setSearchQuery('')}"
+    );
+  });
+
+  it('the shared fields clear their text and skip a read-only field', () => {
+    const ui = mobileSource('components/ui.tsx');
+    expect(ui).toContain(
+      'return Boolean(value && onChangeText && editable !== false);'
+    );
+    expect(
+      ui.match(/onPress=\{\(\) => props\.onChangeText\?\.\(''\)\}/g)
+    ).toHaveLength(2);
+  });
+});

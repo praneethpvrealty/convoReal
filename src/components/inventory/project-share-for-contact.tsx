@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Building2, Loader2, Search, Send, Smartphone } from 'lucide-react';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postProjectShare } from '@/components/inventory/project-share-dialog';
@@ -113,8 +114,9 @@ export function ProjectShareForContact({
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search your projects"
             aria-label="Search your projects"
-            className="h-9 border-slate-800 bg-slate-950 pl-8 text-xs"
+            className="h-9 border-slate-800 bg-slate-950 pr-9 pl-8 text-xs"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
       )}
 

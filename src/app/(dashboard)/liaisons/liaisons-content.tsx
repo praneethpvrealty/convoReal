@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { toast } from 'sonner';
 import type { Liaison } from '@/types';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -188,7 +189,11 @@ export default function LiaisonsContent() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search by name, service, area, phone..."
-            className="focus-visible:ring-primary border-slate-800 bg-slate-900/60 pl-9 text-sm text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+            className="focus-visible:ring-primary border-slate-800 bg-slate-900/60 pr-9 pl-9 text-sm text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+          />
+          <ClearInputButton
+            value={searchQuery}
+            onClear={() => setSearchQuery('')}
           />
         </div>
         <Button

@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Clear any text field in one tap.** Every editable text field in the
+  mobile app now shows a clear button while it holds text, including the
+  search in Import from phone. Web search and lookup fields that lacked one
+  have it too.
 - **Showcase photos load at phone size.** A phone now downloads a listing
   photo at about the width it shows, typically around half the data, and
   falls back to the original if the smaller copy is unavailable. Hiding a

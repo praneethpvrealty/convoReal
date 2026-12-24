@@ -6,10 +6,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import {
   ApiError,
   placeDetails,
@@ -202,7 +202,7 @@ export function AreasOfInterestInput({
               size={16}
               color={colors.textFaint}
             />
-            <TextInput
+            <ClearableTextInput
               value={input}
               onChangeText={setInput}
               placeholder="Add a locality…"

@@ -30,6 +30,7 @@ import {
   briefPrefPatch,
 } from '@/lib/contacts/brief-edit';
 import { LANGUAGE_CODES, languageDisplay } from '@/lib/languages';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Dialog,
   DialogContent,
@@ -796,10 +797,18 @@ export function ContactForm({
                     setTimeout(() => setShowReferrerSuggestions(false), 200);
                   }}
                   placeholder="Search existing contact or type a name..."
-                  className="animate-none border-slate-700 bg-slate-800 pr-16 text-white placeholder:text-slate-500"
+                  className="animate-none border-slate-700 bg-slate-800 pr-22 text-white placeholder:text-slate-500"
+                />
+                <ClearInputButton
+                  value={referrer}
+                  onClear={() => {
+                    setReferrer('');
+                    setReferrerContactId(null);
+                  }}
+                  label="Clear referrer"
                 />
                 {referrerContactId && (
-                  <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
+                  <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-9 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
                     Linked
                   </span>
                 )}
@@ -1323,7 +1332,11 @@ export function ContactForm({
                     value={propertySearch}
                     onChange={(e) => setPropertySearch(e.target.value)}
                     placeholder="Search properties to link..."
-                    className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pl-8 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+                    className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pr-9 pl-8 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+                  />
+                  <ClearInputButton
+                    value={propertySearch}
+                    onClear={() => setPropertySearch('')}
                   />
                 </div>
                 <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/20 p-2.5">

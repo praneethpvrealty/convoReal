@@ -7,10 +7,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import {
   dealOptionDetail,
@@ -236,7 +236,7 @@ export function EventDealLink({
         deal:
       </Text>
 
-      <TextInput
+      <ClearableTextInput
         value={search}
         onChangeText={setSearch}
         placeholder="Search deals by title"

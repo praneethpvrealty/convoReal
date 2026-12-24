@@ -555,9 +555,76 @@ export function SearchBar({
   );
 }
 
+function isClearable({
+  value,
+  editable,
+  onChangeText,
+}: React.ComponentProps<typeof TextInput>) {
+  return Boolean(value && onChangeText && editable !== false);
+}
+
+function ClearTextButton({
+  label,
+  onPress,
+  style,
+}: {
+  label?: string;
+  onPress: () => void;
+  style?: ViewStyle;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={label ? `Clear ${label}` : 'Clear text'}
+      style={style}
+    >
+      <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+    </Pressable>
+  );
+}
+
+/**
+ * A bare TextInput with the same clear button as TextField, for inputs
+ * that carry their own box styling. Flex sizing moves to the wrapper so
+ * the input keeps its place in a row.
+ */
+export const ClearableTextInput = forwardRef<
+  TextInput,
+  React.ComponentProps<typeof TextInput>
+>(function ClearableTextInput({ style, ...props }, ref) {
+  const { flex, minWidth, ...inputStyle } = StyleSheet.flatten(style) ?? {};
+  const clearable = isClearable(props);
+  return (
+    <View style={{ flex, minWidth }}>
+      <TextInput
+        ref={ref}
+        {...props}
+        style={[inputStyle, clearable ? { paddingRight: 36 } : null]}
+      />
+      {clearable ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            sharedStyles.clearOverlay,
+            props.multiline ? { paddingTop: 10 } : { justifyContent: 'center' },
+          ]}
+        >
+          <ClearTextButton
+            label={props.accessibilityLabel ?? props.placeholder}
+            onPress={() => props.onChangeText?.('')}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
 /**
  * The one text field: optional uppercase label above, optional
- * leading icon, consistent metrics. Replaces the five hand-rolled
+ * leading icon, clear button while it holds text, consistent metrics. Replaces the five hand-rolled
  * input styles that had drifted across login/contact/appointment/
  * template forms.
  */
@@ -567,7 +634,7 @@ export const TextField = forwardRef<
     label?: string;
     icon?: keyof typeof Ionicons.glyphMap;
   } & React.ComponentProps<typeof TextInput>
->(function TextField({ label, icon, ...props }, ref) {
+>(function TextField({ label, icon, style, ...props }, ref) {
   const { colors, fonts: f } = useTheme();
   const input = (
     <View
@@ -585,6 +652,7 @@ export const TextField = forwardRef<
           sharedStyles.fieldInput,
           { color: colors.text, fontFamily: f.regular },
           props.multiline ? { minHeight: 84, textAlignVertical: 'top' } : null,
+          style,
         ]}
         placeholderTextColor={colors.textFaint}
         accessibilityLabel={
@@ -595,6 +663,17 @@ export const TextField = forwardRef<
         }
         {...props}
       />
+      {isClearable(props) ? (
+        <ClearTextButton
+          label={label ?? props.placeholder}
+          onPress={() => props.onChangeText?.('')}
+          style={
+            props.multiline
+              ? { alignSelf: 'flex-start', marginTop: 12 }
+              : undefined
+          }
+        />
+      ) : null}
     </View>
   );
   if (!label) return input;
@@ -778,6 +857,7 @@ const sharedStyles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: 14,
   },
+  clearOverlay: { position: 'absolute', top: 0, right: 10, bottom: 0 },
   fieldInput: { flex: 1, paddingVertical: 12, fontSize: 15 },
   primaryButton: {
     flexDirection: 'row',

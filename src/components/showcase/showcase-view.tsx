@@ -81,6 +81,7 @@ import {
   OWN_PORTAL_LINK_LABEL,
   ownPortalSignupUrl,
 } from '@/lib/showcase/own-portal-link';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PriceHint } from '@/components/ui/price-hint';
@@ -2723,7 +2724,11 @@ export function ShowcaseView({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder='Search properties — "2 BHK villa" or "price > 50 Cr"'
-                  className="placeholder:text-slate-650 focus:border-primary focus:ring-primary w-full rounded-xl border-slate-900 bg-slate-950/60 pl-11 text-white transition-all focus:ring-1"
+                  className="placeholder:text-slate-650 focus:border-primary focus:ring-primary w-full rounded-xl border-slate-900 bg-slate-950/60 pr-9 pl-11 text-white transition-all focus:ring-1"
+                />
+                <ClearInputButton
+                  value={searchQuery}
+                  onClear={() => setSearchQuery('')}
                 />
               </div>
 
@@ -2740,7 +2745,15 @@ export function ShowcaseView({
                   aria-label="Search locations"
                   aria-controls="location-suggestions"
                   aria-expanded={showLocationMenu}
-                  className="placeholder:text-slate-650 focus:border-primary focus:ring-primary w-full rounded-xl border-slate-900 bg-slate-950/60 pl-11 text-white transition-all focus:ring-1"
+                  className="placeholder:text-slate-650 focus:border-primary focus:ring-primary w-full rounded-xl border-slate-900 bg-slate-950/60 pr-9 pl-11 text-white transition-all focus:ring-1"
+                />
+                <ClearInputButton
+                  value={locationQuery}
+                  onClear={() => {
+                    setLocationQuery('');
+                    setNearbyError(null);
+                  }}
+                  label="Clear location"
                 />
                 {showLocationMenu && (
                   <div
