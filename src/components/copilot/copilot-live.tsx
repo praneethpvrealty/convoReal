@@ -931,7 +931,7 @@ export function CopilotLive() {
                 <span
                   aria-hidden
                   data-slot="live-mic-pulse"
-                  className="bg-primary/40 absolute inset-0 animate-ping rounded-full motion-reduce:hidden"
+                  className="bg-primary absolute inset-0 animate-ping rounded-full opacity-75 motion-reduce:hidden"
                 />
               )}
               <button

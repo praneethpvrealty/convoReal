@@ -115,7 +115,7 @@ export function LiveMicPulse() {
   }, [progress, still]);
 
   const ring = useAnimatedStyle(() => ({
-    opacity: 0.4 * (1 - progress.value),
+    opacity: 0.6 * (1 - progress.value),
     transform: [{ scale: 1 + 0.45 * progress.value }],
   }));
 
