@@ -19,6 +19,8 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Opening a listing on the showcase works again.** Since the evening of
+  23 December, tapping a listing replaced the page with an error screen.
 - **Showcase photos load at phone size.** A phone now downloads a listing
   photo at about the width it shows, typically around half the data, and
   falls back to the original if the smaller copy is unavailable. Hiding a

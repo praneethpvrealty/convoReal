@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanup,
@@ -361,7 +362,43 @@ describe('AddToInventory', () => {
     await waitFor(() => expect(onSignedOut).toHaveBeenCalled());
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('[PRP-053] never updates the page while a newly opened listing is rendering', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <OpensListings />
+      </QueryClientProvider>
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    const reported = errors.mock.calls.map((call) => String(call[0]));
+    errors.mockRestore();
+    expect(reported).toEqual([]);
+  });
 });
+
+const PAGE_IDS = ['prop-a'];
+const noop = () => {};
+
+function OpensListings() {
+  const [open, setOpen] = useState(0);
+  useShowcaseImportViewers(PAGE_IDS, false, noop);
+  return (
+    <>
+      <button onClick={() => setOpen(12)}>open</button>
+      {Array.from({ length: open }, (_, i) => (
+        <AddToInventory
+          key={i}
+          propertyId={`opened-${i}`}
+          probe={false}
+          signedOut={false}
+          onSignedOut={noop}
+        />
+      ))}
+    </>
+  );
+}
 
 function Catalog({
   ids,
