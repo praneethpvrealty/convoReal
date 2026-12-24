@@ -16,6 +16,7 @@ import {
   Eye,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -1133,7 +1134,7 @@ export function OtherSettingsPanel() {
                     >
                       Auto-Reply Message Content
                     </Label>
-                    <textarea
+                    <ClearableTextarea
                       id="autoReplyText"
                       value={autoReplyText}
                       onChange={(e) => setAutoReplyText(e.target.value)}

@@ -2,6 +2,7 @@
 
 import type { RefObject } from 'react';
 import { AlertTriangle, Loader2, Plus, Tag, X } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -107,6 +108,7 @@ export function LocationSection({
         </Label>
         <div className="relative">
           <Input
+            clearable={false}
             id="prop-search-query"
             value={searchQuery}
             onChange={(e) => {
@@ -460,7 +462,7 @@ export function LocationSection({
                 </button>
               </span>
             ))}
-            <input
+            <ClearableInput
               id="prop-tags"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}

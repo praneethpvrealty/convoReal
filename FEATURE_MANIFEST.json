@@ -9729,10 +9729,14 @@
         },
         {
           "id": "UIX-057",
-          "rule": "A text field that holds text offers a clear button that empties it in one tap. On mobile every editable field has one, through TextField, SearchBar or ClearableTextInput in mobile/components/ui.tsx, and a bare TextInput is allowed only for the one-time code and the two search boxes that draw their own; a read-only field shows none, and fields inside a scroll view keep taps (keyboardShouldPersistTaps) so the first tap clears instead of only closing the keyboard. On web every search and lookup field has one, through ClearInputButton, which keeps the keyboard focus in the field and clears any contact link the typed name carried.",
+          "rule": "A text field that holds text offers a clear button that empties it in one tap. On mobile every editable field has one, through TextField, SearchBar or ClearableTextInput in mobile/components/ui.tsx, and a bare TextInput is allowed only for the one-time code and the two search boxes that draw their own; a read-only field shows none, and fields inside a scroll view keep taps (keyboardShouldPersistTaps) so the first tap clears instead of only closing the keyboard. On web every editable text field has one too: Input, Textarea, ClearableInput and ClearableTextarea draw it (src/components/ui/clearable-field.tsx) and clear through the field's own onChange, and a search or lookup field that needs more than emptying uses ClearInputButton, which also clears any contact link the typed name carried. Both keep the keyboard focus in the field. One-time codes, read-only fields, date and time pickers and number fields that cannot be empty have none, and a field with its own control on the right passes clearable={false}.",
           "tests": [
             {
               "file": "src/components/ui/clear-input-button.test.tsx",
+              "case": "[UIX-057]"
+            },
+            {
+              "file": "src/components/ui/clearable-field.test.tsx",
               "case": "[UIX-057]"
             },
             {

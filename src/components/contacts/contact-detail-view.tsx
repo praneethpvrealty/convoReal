@@ -1,5 +1,6 @@
 'use client';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { approveListingPrompt } from '@/lib/contacts/approve-listing-prompt';
 import {
   approveLeadWithDetails,
@@ -2445,6 +2446,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       <Label className="text-xs text-slate-400">Referer</Label>
                       <div className="relative">
                         <Input
+                          clearable={false}
                           value={editReferrer}
                           onChange={(e) => {
                             setEditReferrer(e.target.value);
@@ -3793,7 +3795,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                         <label className="text-xs text-slate-400">
                           Duration (mins)
                         </label>
-                        <input
+                        <ClearableInput
                           type="number"
                           min="0"
                           placeholder="e.g. 5"

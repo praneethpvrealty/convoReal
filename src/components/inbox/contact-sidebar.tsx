@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, createElement } from 'react';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { Contact, Deal, ContactNote, Tag } from '@/types';
@@ -425,7 +426,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
             <div className="mt-2">
               {/* Add note input */}
               <div className="flex gap-2">
-                <textarea
+                <ClearableTextarea
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   onKeyDown={(e) => {
@@ -516,7 +517,7 @@ function NoteCard({
       {isEditing ? (
         /* ── Edit mode ── */
         <div className="space-y-2">
-          <textarea
+          <ClearableTextarea
             autoFocus
             value={editingText}
             onChange={(e) => onEditingTextChange(e.target.value)}

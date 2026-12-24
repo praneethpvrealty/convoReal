@@ -192,6 +192,7 @@ export function ContactCleanupDialog({
                   >
                     <span className="text-xs text-slate-400">Quiet for</span>
                     <Input
+                      clearable={false}
                       type="number"
                       min={1}
                       max={3650}

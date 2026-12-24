@@ -23,6 +23,7 @@ import {
   ArrowUp,
   ArrowUpDown,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { useAuth } from '@/hooks/useAuth';
 import {
   nextLastActiveSort,
@@ -1208,7 +1209,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Display Name
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxDisplayName}
                   disabled={!sandboxIsEditing}
@@ -1226,7 +1227,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Phone Number ID
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxPhoneNumberId}
                   disabled={!sandboxIsEditing}
@@ -1240,7 +1241,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   WABA ID (Optional)
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxWabaId}
                   disabled={!sandboxIsEditing}
@@ -1254,7 +1255,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Permanent Access Token
                 </label>
-                <input
+                <ClearableInput
                   type="password"
                   value={sandboxAccessToken}
                   disabled={!sandboxIsEditing}
@@ -1277,7 +1278,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Webhook Verify Token
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxVerifyToken}
                   disabled={!sandboxIsEditing}

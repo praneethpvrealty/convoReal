@@ -129,6 +129,7 @@ export function TransactionWorkspaceIndex({
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <Input
+            clearable={false}
             placeholder="Search by buyer, property or bundle…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

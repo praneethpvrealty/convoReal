@@ -231,6 +231,7 @@ export function ShareDocumentsDialog({
                 </Label>
                 <div className="relative">
                   <Input
+                    clearable={false}
                     type="text"
                     placeholder="Search contacts by name or phone..."
                     value={shareContactSearchInput}

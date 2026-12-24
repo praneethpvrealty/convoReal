@@ -374,6 +374,7 @@ export function PropertyEmailShareDialog({
               <div className="relative">
                 <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-500" />
                 <Input
+                  clearable={false}
                   value={contactSearch}
                   onChange={(e) => setContactSearch(e.target.value)}
                   placeholder="Search contacts by name or email..."

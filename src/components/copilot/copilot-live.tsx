@@ -22,6 +22,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
@@ -785,7 +786,7 @@ export function CopilotLive() {
             }}
             className="flex items-center gap-2 rounded-2xl border border-slate-700 bg-slate-950/95 p-2 shadow-xl backdrop-blur-xl"
           >
-            <input
+            <ClearableInput
               autoFocus
               value={draft}
               onChange={(event) => setDraft(event.target.value)}

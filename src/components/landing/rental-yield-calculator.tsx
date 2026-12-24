@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, MessageCircle, Percent, Zap } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { formatInr } from '@/lib/guidance-value/units';
 import { STAMP_DUTY_TOOL_PATH } from '@/lib/marketing/public-tools';
 import { formatInrCompact, parseAmount } from '@/lib/tools/format';
@@ -66,7 +67,7 @@ export function RentalYieldCalculator() {
               <label className={LABEL_CLASS} htmlFor="ry-price">
                 Property price
               </label>
-              <input
+              <ClearableInput
                 id="ry-price"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -84,7 +85,7 @@ export function RentalYieldCalculator() {
               <label className={LABEL_CLASS} htmlFor="ry-rent">
                 Monthly rent
               </label>
-              <input
+              <ClearableInput
                 id="ry-rent"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -102,7 +103,7 @@ export function RentalYieldCalculator() {
               <label className={LABEL_CLASS} htmlFor="ry-expenses">
                 Yearly costs (optional)
               </label>
-              <input
+              <ClearableInput
                 id="ry-expenses"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -115,7 +116,7 @@ export function RentalYieldCalculator() {
               <label className={LABEL_CLASS} htmlFor="ry-vacancy">
                 Vacant months a year
               </label>
-              <input
+              <ClearableInput
                 id="ry-vacancy"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -131,7 +132,7 @@ export function RentalYieldCalculator() {
               <label className={LABEL_CLASS} htmlFor="ry-costs">
                 One-time purchase costs (optional)
               </label>
-              <input
+              <ClearableInput
                 id="ry-costs"
                 className={INPUT_CLASS}
                 inputMode="decimal"
