@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 24 December 2026
+
+- **Showcase photos load at phone size.** A phone now downloads a listing
+  photo at about the width it shows, typically around half the data, and
+  falls back to the original if the smaller copy is unavailable. Hiding a
+  photo or making a listing confidential also removes its smaller copies.
+  Self-hosters outside Vercel: Next.js resizes the photos on your own server.
+  Floor plan previews in the listing editor, which were blank, show again.
+
 #### 23 December 2026
 
 - **Showcase links open faster on phones.** A showcase with many listings

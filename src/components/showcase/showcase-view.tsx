@@ -156,6 +156,16 @@ import {
 } from '@/lib/showcase/deal-floor';
 import './showcase-designs.css';
 import { formatCurrency } from '@/lib/format/currency';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
+import {
+  fullWidthPhotoSizes,
+  listingPhotoSrcSet,
+} from '@/lib/storage/photo-sizes';
+
+const DETAIL_PHOTO_SIZES = fullWidthPhotoSizes(
+  '(max-width: 1023px) 100vw, 448px'
+);
+const CARD_PHOTO_SIZES = fullWidthPhotoSizes('50vw');
 
 const AskPropertyChat = dynamic(() =>
   import('@/components/showcase/ask-property-chat').then(
@@ -581,7 +591,12 @@ export function ShowcaseView({
     ? storagePublicUrl(selectedProperty.images[0])
     : null;
   if (initialHeroUrl) {
-    ReactDOM.preload(initialHeroUrl, { as: 'image', fetchPriority: 'high' });
+    ReactDOM.preload(initialHeroUrl, {
+      as: 'image',
+      fetchPriority: 'high',
+      imageSrcSet: listingPhotoSrcSet(initialHeroUrl),
+      imageSizes: DETAIL_PHOTO_SIZES,
+    });
   }
   const heroImageRef = useRef<HTMLImageElement>(null);
   const [heroSettled, setHeroSettled] = useState(!initialHeroUrl);
@@ -2611,8 +2626,8 @@ export function ShowcaseView({
               {projectInfo.images && projectInfo.images.length > 0 && (
                 <div className="mb-5 flex gap-3 overflow-x-auto pb-1">
                   {projectInfo.images.map((img, idx) => (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
+                    <ListingPhoto
+                      sizes="192px"
                       key={img}
                       src={storagePublicUrl(img)}
                       alt={`${hero?.highlight || 'Project'} photo ${idx + 1}`}
@@ -3176,8 +3191,8 @@ export function ShowcaseView({
                         className="showcase-listing-image relative h-52 w-full shrink-0 cursor-pointer overflow-hidden bg-slate-950"
                       >
                         {mainImage ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <ListingPhoto
+                            sizes={CARD_PHOTO_SIZES}
                             src={heroSettled ? mainImage : undefined}
                             alt={property.title}
                             loading="lazy"
@@ -3825,9 +3840,9 @@ export function ShowcaseView({
                           />
                         )
                       ) : (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          ref={heroImageRef}
+                        <ListingPhoto
+                          sizes={DETAIL_PHOTO_SIZES}
+                          imageRef={heroImageRef}
                           src={detailImages[activeImageIdx]}
                           alt={selectedProperty.title}
                           fetchPriority="high"
@@ -3893,8 +3908,8 @@ export function ShowcaseView({
                                 : 'border-transparent opacity-60 hover:opacity-100'
                             }`}
                           >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
+                            <ListingPhoto
+                              sizes="64px"
                               src={heroSettled ? imgUrl : undefined}
                               alt=""
                               loading="lazy"

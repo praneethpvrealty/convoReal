@@ -239,7 +239,10 @@ describe('[PRP-098] the photo the visitor came for loads first', () => {
         false
       );
     });
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    });
 
     it('holds every other photo until the shared one has loaded', () => {
       dealFloor('p-1');
@@ -250,8 +253,13 @@ describe('[PRP-098] the photo the visitor came for loads first', () => {
       expect(otherPhotosWithSource()).toBeGreaterThan(photos.length);
     });
 
-    it('stops holding when the shared photo fails', () => {
+    it('stops holding when the shared photo and its original both fail', () => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://proj.supabase.co');
       dealFloor('p-1');
+      expect(hero().hasAttribute('srcset')).toBe(true);
+      fireEvent.error(hero());
+      expect(hero().hasAttribute('srcset')).toBe(false);
+      expect(otherPhotosWithSource()).toBe(0);
       fireEvent.error(hero());
       expect(otherPhotosWithSource()).toBeGreaterThan(photos.length);
     });

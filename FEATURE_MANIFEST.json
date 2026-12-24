@@ -4471,6 +4471,29 @@
             "src/lib/showcase/first-screen.ts",
             "src/app/(showcase)/page.tsx"
           ]
+        },
+        {
+          "id": "PRP-101",
+          "rule": "The public showcase shows a public listing photo at the width the screen needs, resized by Vercel in four widths and never by Supabase, and shows the original when the resized copy cannot be served. Only the public property-images bucket can be resized: a guarded or private photo is always served from its own checked address. Locking a photo, turning on confidential mode, or purging a cleaned-up listing also purges the resized copies, which otherwise expire within a day.",
+          "tests": [
+            {
+              "file": "src/lib/storage/photo-sizes.test.ts",
+              "case": "[PRP-101]"
+            },
+            {
+              "file": "src/components/showcase/listing-photo.test.tsx",
+              "case": "[PRP-101]"
+            },
+            {
+              "file": "src/lib/inventory/gated-photos.test.ts",
+              "case": "[PRP-101]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/photo-config.ts",
+            "src/lib/storage/purge-resized-photos.ts",
+            "src/app/api/properties/[id]/private-images/route.ts"
+          ]
         }
       ]
     },
