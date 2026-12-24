@@ -120,7 +120,7 @@ it('sends a single request for the selection and clears only after success', asy
   fireEvent.click(
     screen.getByRole('button', { name: 'Enquire about selected' })
   );
-  fireEvent.change(screen.getByLabelText('Your name'), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Your name' }), {
     target: { value: 'Buyer' },
   });
   fireEvent.change(screen.getByLabelText('Mobile number'), {
@@ -155,7 +155,7 @@ it('retains the selection on failure and lets visitors remove properties before 
   fireEvent.click(
     screen.getByRole('button', { name: 'Remove Second home from shortlist' })
   );
-  fireEvent.change(screen.getByLabelText('Your name'), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Your name' }), {
     target: { value: 'Buyer' },
   });
   fireEvent.change(screen.getByLabelText('Mobile number'), {
@@ -168,7 +168,9 @@ it('retains the selection on failure and lets visitors remove properties before 
     expect(screen.getByRole('alert').textContent).toBe('Please try again')
   );
   expect(localStorage.getItem('showcase_shortlist:account')).toBe('["one"]');
-  expect(screen.getByLabelText('Your name').getAttribute('value')).not.toBe('');
+  expect(
+    screen.getByRole('textbox', { name: 'Your name' }).getAttribute('value')
+  ).not.toBe('');
 });
 
 it('keeps shortlisting usable when browser storage is blocked', () => {

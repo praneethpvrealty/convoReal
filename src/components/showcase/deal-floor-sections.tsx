@@ -14,6 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { cn } from '@/lib/utils';
 import {
@@ -641,7 +642,8 @@ export const DealFloorRefine = memo(function DealFloorRefine({
                 Search near a place
               </label>
               <div className="df-near-row">
-                <input
+                <ClearableInput
+                  className="flex-1"
                   id="df-near-input"
                   value={place}
                   onChange={(event) => setPlace(event.target.value)}
@@ -924,7 +926,9 @@ export const DealFloorBoard = memo(function DealFloorBoard({
           </span>
           <label className="df-ask-field">
             <span className="sr-only">Ask anything about these listings</span>
-            <input
+            <ClearableInput
+              aria-label="Ask anything about these listings"
+              className="flex-1"
               type="search"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}

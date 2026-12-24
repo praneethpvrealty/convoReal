@@ -2827,6 +2827,7 @@ export function ShowcaseView({
               <div className="relative lg:col-span-3">
                 <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" />
                 <Input
+                  clearable={false}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder='Search properties — "2 BHK villa" or "price > 50 Cr"'
@@ -2841,6 +2842,7 @@ export function ShowcaseView({
               <div className="relative lg:col-span-3">
                 <MapPin className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" />
                 <Input
+                  clearable={false}
                   value={locationQuery}
                   onChange={(e) => {
                     setLocationQuery(e.target.value);

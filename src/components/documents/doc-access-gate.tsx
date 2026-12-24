@@ -1,5 +1,6 @@
 'use client';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import React, { useState } from 'react';
 import {
   FileText,
@@ -223,7 +224,7 @@ export function DocAccessGate({
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
                 <KeyRound className="size-4" />
               </div>
-              <input
+              <ClearableInput
                 type="text"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

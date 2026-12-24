@@ -259,12 +259,6 @@ _The web template picker, requirements list and inbox gained retryable error sta
 - [ ] **Template picker load failure on mobile (§2.8)**: `mobile/components/template-picker.tsx` shows No approved text templates when the query fails; it should show a Retry instead, and list a template's button titles in its preview the way the web picker does.
 - [ ] **Requirements truncation on mobile (§2.8)**: `GET /api/requirements` now returns the newest 1000 with an `X-Total-Count` header; `mobile/lib/requirements.ts` should read it and show `requirementsTruncationNotice` from `src/lib/requirements/list-limit.ts` (dependency-free, importable through `@shared/`).
 
-### Deferred: clear button on web form fields
-
-- [ ] **Clear button on ordinary web form fields (§2.8)**: mobile clears any text field in one tap; web has it on search and lookup fields only (`src/components/ui/clear-input-button.tsx`), not on plain form inputs and text areas.
-
----
-
 ### Deferred: AI descriptions and listing document requests on mobile
 
 _The mobile property screen said "the full sharing flows live on the web for now" long after sharing, broadcasting and the product card reached mobile. Its footnote now names only what is still web-only._

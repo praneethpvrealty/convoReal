@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { formatDistanceToNowStrict } from 'date-fns';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCan } from '@/hooks/useCan';
@@ -2384,7 +2385,7 @@ export function PropertyShareDialog({
                       </span>
                     )}
                   </div>
-                  <textarea
+                  <ClearableTextarea
                     ref={messageRef}
                     value={currentMessage}
                     onChange={(e) => setMessageDraft(e.target.value)}
@@ -3356,6 +3357,7 @@ export function PropertyShareDialog({
             {/* Search Input */}
             <div className="relative">
               <Input
+                clearable={false}
                 placeholder="Search contacts by name or phone number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}

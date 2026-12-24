@@ -30,6 +30,9 @@ than a written entry. Newest first.
   shows visits against it, for example: Guest via “Commercial properties in
   ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
   too. Copy is unchanged.
+- **Clear any web form field in one tap.** Text fields and notes across the
+  web app, the public pages and the owner and buyer portals now show a clear
+  button while they hold text, as the mobile app already does.
 - **The showcase popup now asks on the first listing.** With the viewing gate
   on, a visitor from search or a direct visit gives their name and WhatsApp
   number before any listing opens; one listing used to open freely first.

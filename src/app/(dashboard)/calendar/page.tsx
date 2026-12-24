@@ -10,6 +10,10 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import {
+  ClearableInput,
+  ClearableTextarea,
+} from '@/components/ui/clearable-field';
 import { DEFAULT_EVENT_TYPE } from '@/lib/calendar/event-type-defaults';
 import {
   clientResponse,
@@ -1982,7 +1986,7 @@ export default function CalendarPage() {
               onSubmit={saveTodo}
               className="mb-4 flex flex-col gap-2 border-b border-slate-800 pb-4"
             >
-              <input
+              <ClearableInput
                 type="text"
                 placeholder="Add a to-do…"
                 aria-label="New to-do"
@@ -2274,7 +2278,7 @@ export default function CalendarPage() {
                   <label className="mb-1 block text-xs font-bold tracking-wider text-slate-400 uppercase">
                     Visit / Title *
                   </label>
-                  <input
+                  <ClearableInput
                     type="text"
                     required
                     placeholder="e.g. Site Visit - JP Nagar Plot"
@@ -2478,7 +2482,7 @@ export default function CalendarPage() {
                   <label className="mb-1 block text-xs font-bold tracking-wider text-slate-400 uppercase">
                     Location / Meeting Link
                   </label>
-                  <input
+                  <ClearableInput
                     type="text"
                     placeholder="e.g. JP Nagar 5th Phase, or Google Meet URL"
                     value={apptLocation}
@@ -2491,7 +2495,7 @@ export default function CalendarPage() {
                   <label className="mb-1 block text-xs font-bold tracking-wider text-slate-400 uppercase">
                     Notes / Description
                   </label>
-                  <textarea
+                  <ClearableTextarea
                     placeholder="Additional details regarding the client's interests, host requirements..."
                     value={apptDesc}
                     onChange={(e) => setApptDesc(e.target.value)}
@@ -2519,7 +2523,7 @@ export default function CalendarPage() {
                           </span>
                         )}
                       </label>
-                      <textarea
+                      <ClearableTextarea
                         placeholder={f.placeholder}
                         value={apptExtras[f.key]}
                         onChange={(e) =>
@@ -2618,7 +2622,7 @@ export default function CalendarPage() {
                   <label className="mb-1 block text-xs font-bold tracking-wider text-slate-400 uppercase">
                     Task Name *
                   </label>
-                  <input
+                  <ClearableInput
                     type="text"
                     required
                     placeholder="e.g. Send the EC copy to the advocate"
@@ -2632,7 +2636,7 @@ export default function CalendarPage() {
                   <label className="mb-1 block text-xs font-bold tracking-wider text-slate-400 uppercase">
                     Description / Notes
                   </label>
-                  <textarea
+                  <ClearableTextarea
                     placeholder="Task details..."
                     value={editTodoDesc}
                     onChange={(e) => setEditTodoDesc(e.target.value)}

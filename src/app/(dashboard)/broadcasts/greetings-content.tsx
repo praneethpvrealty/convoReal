@@ -1250,6 +1250,7 @@ function SendGreetingDialog({
               )}
               <div className="relative">
                 <Input
+                  clearable={false}
                   id="gr-contact-search"
                   value={contactSearch}
                   onChange={(event) => setContactSearch(event.target.value)}

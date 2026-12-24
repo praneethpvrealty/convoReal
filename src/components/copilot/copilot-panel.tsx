@@ -40,6 +40,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 import { TOURS } from '@/lib/copilot/tours';
 import { localizeTour } from '@/lib/copilot/tour-copy';
@@ -1076,7 +1077,7 @@ export function CopilotPanel() {
                         </button>
                       ))}
                     </div>
-                    <input
+                    <ClearableInput
                       value={supportDest}
                       onChange={(e) => setSupportDest(e.target.value)}
                       placeholder={
@@ -1239,7 +1240,7 @@ export function CopilotPanel() {
             void send(input);
           }}
         >
-          <input
+          <ClearableInput
             value={input}
             onChange={(e) => updateInput(e.target.value)}
             disabled={voicePhase !== 'idle'}
