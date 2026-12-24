@@ -155,7 +155,17 @@ export function useShowcaseImportViewers(
         })
       );
     check();
-    return queryClient.getQueryCache().subscribe(check);
+    // Only new answers matter. The cache also reports every observer that
+    // mounts, while React is rendering, and updating state from there
+    // re-renders the page until React gives up on it.
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' &&
+        event.action.type === 'success' &&
+        event.query.queryKey[0] === 'showcase-import'
+      )
+        check();
+    });
   }, [queryClient, ids]);
 
   return { offersImport: !signedOut && offersImport };
