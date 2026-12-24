@@ -48,6 +48,26 @@ describe('[PLS-003] visitor label', () => {
     ).toBe('Guest via link shared 2h ago · e3e4ba9d');
   });
 
+  it('[CPL-037] names a share that was given a name', () => {
+    expect(
+      pulseVisitorLabel(
+        {
+          contact: null,
+          via_contact: null,
+          share: {
+            id: 's-1',
+            created_at: '2026-09-26T10:00:00Z',
+            label: 'Commercial plots under ₹10 Cr',
+          },
+          session_key: session,
+        },
+        timeAgo
+      )
+    ).toBe(
+      'Guest via “Commercial plots under ₹10 Cr” shared 2h ago · e3e4ba9d'
+    );
+  });
+
   it('falls back to an anonymous guest', () => {
     expect(
       pulseVisitorLabel(

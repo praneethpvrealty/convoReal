@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Sharing a Helper Live result sends a clean list with a link for every
+  listing, and you can see who opened it.** Share used to send the card as
+  plain text, including notes meant for you ("Only the 100 most recent matches
+  were checked…"). When the result lists listings, Share now sends each one as
+  a numbered block with its details and the link to its own page on your
+  showcase, then one link that opens all of them with photos. Listings that
+  are sold or unpublished stay in the list without a link, because they have
+  no public page. Each share is recorded under the result's title, and Pulse
+  shows visits against it, for example: Guest via “Commercial properties in
+  ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
+  too. Copy is unchanged.
 - **Clear any web form field in one tap.** Text fields and notes across the
   web app, the public pages and the owner and buyer portals now show a clear
   button while they hold text, as the mobile app already does.

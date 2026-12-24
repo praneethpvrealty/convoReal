@@ -9,7 +9,7 @@ import type { Contact, ShowcaseEvent } from '@/lib/types';
 export interface PulseEvent extends ShowcaseEvent {
   contact: Pick<Contact, 'id' | 'name' | 'phone' | 'name_tag'> | null;
   property: { id: string; title: string } | null;
-  share?: { id: string; created_at: string } | null;
+  share?: { id: string; created_at: string; label?: string | null } | null;
   via_contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
 }
 
@@ -243,7 +243,9 @@ export function pulseVisitorLabelParts(
   }
   if (event.share) {
     return {
-      before: `Guest · link shared ${timeAgo(event.share.created_at)} · ${tail}`,
+      before: event.share.label
+        ? `Guest · “${event.share.label}” shared ${timeAgo(event.share.created_at)} · ${tail}`
+        : `Guest · link shared ${timeAgo(event.share.created_at)} · ${tail}`,
       contact: null,
       after: '',
     };

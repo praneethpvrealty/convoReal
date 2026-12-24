@@ -45,7 +45,9 @@ export function pulseVisitorLabelParts(
   }
   if (event.share) {
     return {
-      before: `Guest via link shared ${timeAgo(event.share.created_at)} · ${tail}`,
+      before: event.share.label
+        ? `Guest via “${event.share.label}” shared ${timeAgo(event.share.created_at)} · ${tail}`
+        : `Guest via link shared ${timeAgo(event.share.created_at)} · ${tail}`,
       contact: null,
       after: '',
     };
