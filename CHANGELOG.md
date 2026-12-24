@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Helper Live shows that it is listening, and opens up when you touch it.**
+  While the mic is on, a ring pulses around it and a wave scrolls with your
+  voice, so you can see it is picking you up. Touch the bar to make it bigger
+  or smaller. The words it wrote down now wrap onto several lines and scroll,
+  and the box grows when you touch it, instead of one cut-off line you had to
+  drag through. While a task runs, touch it to read the whole task. You can
+  also tap the words beside the mic to start speaking. On web and mobile.
 - **Sharing a Helper Live result sends a clean list with a link for every
   listing, and you can see who opened it.** Share used to send the card as
   plain text, including notes meant for you ("Only the 100 most recent matches

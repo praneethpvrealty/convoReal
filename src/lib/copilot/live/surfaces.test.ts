@@ -15,6 +15,33 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-038] both bars show the voice while the mic is open and open up when touched', () => {
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain(
+        "if (next === 'listening') setExpanded(true);"
+      );
+      expect(live[surface]).toContain("if (phase === 'idle' && !typing)");
+      expect(live[surface]).toContain('levelRef={levelRef}');
+      expect(live[surface]).toContain('Show less');
+    }
+    expect(live.mobile).toContain('{micOpen ? <LiveMicPulse /> : null}');
+    const box = read('mobile/components/live-text-box.tsx');
+    expect(box).toContain('multiline');
+    expect(box).toContain('onFocus={onTouch}');
+    expect(box).toContain('autoFocus={!value}');
+    for (const wave of [
+      'src/components/copilot/live-voice-wave.tsx',
+      'mobile/components/live-voice-wave.tsx',
+    ]) {
+      expect(read(wave)).toContain(
+        'nextVoiceBar(levelRef.current, tick, still)'
+      );
+    }
+    expect(read('mobile/components/live-voice-wave.tsx')).toContain(
+      'useReducedMotion()'
+    );
+  });
+
   it('[CPL-037] Share on both apps sends the listings with their links', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain('liveShareListingIds(result)');

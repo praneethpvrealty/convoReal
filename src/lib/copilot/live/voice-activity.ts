@@ -75,3 +75,29 @@ export function audioLevel(samples: ArrayLike<number>): number {
   }
   return Math.sqrt(sum / samples.length);
 }
+
+/** How often the listening wave moves one bar to the left. */
+export const VOICE_WAVE_TICK_MS = 100;
+export const VOICE_WAVE_REST = 0.1;
+
+/** Height, 0 to 1, of the next bar. An open but quiet microphone ripples. */
+export function nextVoiceBar(
+  level: number,
+  tick: number,
+  still = false
+): number {
+  const decibels = level > 0 ? 20 * Math.log10(level) : -100;
+  const loudness = Math.min(1, Math.max(0, (decibels + 45) / 40));
+  const ripple = still
+    ? VOICE_WAVE_REST
+    : VOICE_WAVE_REST + 0.06 * (1 + Math.sin(tick * 0.9));
+  return Math.max(loudness, ripple);
+}
+
+export function restingVoiceBars(count: number): number[] {
+  return Array.from({ length: count }, () => VOICE_WAVE_REST);
+}
+
+export function pushVoiceBar(bars: readonly number[], next: number): number[] {
+  return [...bars.slice(1), next];
+}

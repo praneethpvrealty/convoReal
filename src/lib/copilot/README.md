@@ -153,6 +153,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   the address, so those views call `showLiveOpenRecord` (`open-record.ts`)
   while they are open. A listing the member selected or named by code is
   handed to the model the same way.
+- **The bar while listening (CPL-038).** Both bars keep the last level the
+  microphone gave in `levelRef`; `LiveVoiceWave` samples it every
+  `VOICE_WAVE_TICK_MS` and scrolls one bar (`nextVoiceBar` in
+  `voice-activity.ts`, shared by web and mobile). `enter(phase)` opens the
+  panel for listening and closes it for idle and working; touching the words
+  toggles it.
 - **Sharing a result (CPL-037).** The card's Share button sends
   `liveResultToShareText` (`share-text.ts`). When the result lists listings,
   the client first posts their ids to `POST /api/copilot/live/share-links`,

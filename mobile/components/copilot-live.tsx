@@ -22,7 +22,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ClearableTextInput } from '@/components/ui';
+import { LiveTextBox } from '@/components/live-text-box';
+import {
+  LiveMicPulse,
+  LivePanel,
+  LiveVoiceWave,
+} from '@/components/live-voice-wave';
 import {
   transcribeCopilotAudio,
   type CopilotAnswer,
@@ -71,6 +76,7 @@ const METER_INTERVAL_MS = 100;
 const SCREEN_SETTLE_MS = 700;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
 const SPOKEN_MAX_CHARS = 400;
+const WAVE_PANEL_HEIGHT = 84;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -102,6 +108,7 @@ export function CopilotLive({
   const [shown, setShown] = useState<number | null>(null);
   const entry = shown == null ? null : (results[shown] ?? null);
   const result = entry?.result ?? null;
+  const [expanded, setExpanded] = useState(false);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [micBlocked, setMicBlocked] = useState(false);
@@ -120,6 +127,7 @@ export function CopilotLive({
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   const historyRef = useRef<CopilotTurn[]>([]);
   const activityRef = useRef(createVoiceActivity());
+  const levelRef = useRef(0);
   const segmentAtRef = useRef(0);
   const busyRecorderRef = useRef(false);
   const opsRef = useRef<Promise<void>>(Promise.resolve());
@@ -127,7 +135,10 @@ export function CopilotLive({
 
   const enter = useCallback((next: Phase) => {
     phaseRef.current = next;
+    levelRef.current = 0;
     setPhase(next);
+    if (next === 'listening') setExpanded(true);
+    else if (next === 'idle' || next === 'working') setExpanded(false);
   }, []);
 
   const recorderOp = useCallback((op: () => Promise<void>) => {
@@ -419,10 +430,9 @@ export function CopilotLive({
       return;
     }
     const now = Date.now();
-    const signal = activityRef.current.push(
-      meteringLevel(recorderState.metering),
-      now
-    );
+    const level = meteringLevel(recorderState.metering);
+    levelRef.current = level;
+    const signal = activityRef.current.push(level, now);
     if (signal === 'speech-start') {
       setCaption(null);
       setError(null);
@@ -456,6 +466,8 @@ export function CopilotLive({
   };
 
   const working = phase === 'working';
+  const micOpen = phase === 'listening' || phase === 'hearing';
+  const waving = micOpen || phase === 'understanding';
   const label = working
     ? (task ?? 'Working')
     : phase === 'hearing'
@@ -478,6 +490,14 @@ export function CopilotLive({
     if (phase === 'hearing') void finishUtterance();
     else if (phase === 'listening') stopListening();
     else void startListening();
+  };
+  const onWords = () => {
+    if (phase === 'idle' && !typing) {
+      onMic();
+      return;
+    }
+    haptic.tap();
+    setExpanded((open) => !open);
   };
   const toggleMuted = () => {
     haptic.tap();
@@ -866,187 +886,202 @@ export function CopilotLive({
             {error}
           </Text>
         ) : null}
-        {typing ? (
-          <View
-            style={[
-              styles.typing,
-              {
-                backgroundColor: colors.surfaceWell,
-                borderColor: colors.glassBorder,
-              },
-            ]}
-          >
-            <ClearableTextInput
-              autoFocus
-              value={draft}
-              onChangeText={setDraft}
-              maxLength={LIVE_MAX_MESSAGE_CHARS}
-              placeholder="Type what you want done"
-              placeholderTextColor={colors.textFaint}
-              accessibilityLabel="Task for the Helper"
-              returnKeyType="send"
-              onSubmitEditing={() => runTurn(draft, false)}
-              style={[
-                styles.input,
-                { color: colors.text, fontFamily: f.regular },
-              ]}
-            />
-            <Pressable
-              onPress={() => runTurn(draft, false)}
-              disabled={!draft.trim()}
-              accessibilityRole="button"
-              accessibilityLabel="Send task"
-              style={[
-                styles.round,
-                {
-                  backgroundColor: colors.primary,
-                  opacity: draft.trim() ? 1 : 0.4,
-                },
-              ]}
-            >
-              <Ionicons name="arrow-up" size={16} color={colors.onPrimary} />
-            </Pressable>
-          </View>
-        ) : null}
         <View
           style={[
-            styles.bar,
+            styles.shell,
             {
               backgroundColor: colors.surfaceWell,
               borderColor: colors.primary,
             },
           ]}
         >
-          <Pressable
-            onPress={onMic}
-            disabled={working || phase === 'understanding'}
-            accessibilityRole="button"
-            accessibilityLabel={micLabel}
-            style={[
-              styles.round,
-              {
-                backgroundColor:
-                  phase === 'hearing' ? colors.primary : colors.primarySoft,
-              },
-            ]}
-          >
-            {working || phase === 'understanding' ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons
-                name={phase === 'idle' ? 'mic-outline' : 'mic'}
-                size={16}
-                color={phase === 'hearing' ? colors.onPrimary : colors.primary}
-              />
-            )}
-          </Pressable>
-          <View style={styles.flex} accessibilityLiveRegion="polite">
-            <Text
-              numberOfLines={working ? 3 : 1}
-              style={{ color: colors.text, fontFamily: f.bold, fontSize: 14 }}
-            >
-              {label}
-            </Text>
-            {caption ? (
-              <Text
-                numberOfLines={1}
-                style={[type.caption, { color: colors.textMuted }]}
-              >
-                {caption}
-              </Text>
-            ) : phase === 'listening' || phase === 'hearing' ? (
-              <Text
-                numberOfLines={1}
-                style={[type.caption, { color: colors.textMuted }]}
-              >
-                {phase === 'hearing'
-                  ? 'Tap the mic when done.'
-                  : 'Say what you need. Tap the mic to stop.'}
-              </Text>
-            ) : null}
-          </View>
-          {working ? (
+          <LivePanel open={expanded && waving} height={WAVE_PANEL_HEIGHT}>
             <Pressable
-              onPress={stopTurn}
+              onPress={onWords}
               accessibilityRole="button"
-              style={[styles.stop, { backgroundColor: colors.danger }]}
+              accessibilityLabel="Show less"
+              style={styles.wavePanel}
             >
-              <Ionicons name="stop" size={12} color={colors.onDanger} />
-              <Text
-                style={{
-                  color: colors.onDanger,
-                  fontFamily: f.bold,
-                  fontSize: 12,
-                }}
-              >
-                Stop
-              </Text>
+              <View
+                style={[styles.handle, { backgroundColor: colors.textFaint }]}
+              />
+              {waving ? (
+                <LiveVoiceWave levelRef={levelRef} count={52} height={52} />
+              ) : null}
             </Pressable>
-          ) : (
-            <>
-              {results.length > 0 && shown == null ? (
+          </LivePanel>
+          {typing ? (
+            <View
+              style={[styles.typing, { backgroundColor: colors.primarySoft }]}
+            >
+              <LiveTextBox
+                value={draft}
+                onChangeText={setDraft}
+                onSubmit={() => runTurn(draft, false)}
+                open={expanded}
+                onTouch={() => setExpanded(true)}
+              />
+              <Pressable
+                onPress={() => runTurn(draft, false)}
+                disabled={!draft.trim()}
+                accessibilityRole="button"
+                accessibilityLabel="Send task"
+                style={[
+                  styles.round,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: draft.trim() ? 1 : 0.4,
+                  },
+                ]}
+              >
+                <Ionicons name="arrow-up" size={16} color={colors.onPrimary} />
+              </Pressable>
+            </View>
+          ) : null}
+          <View style={styles.bar}>
+            <View>
+              {micOpen ? <LiveMicPulse /> : null}
+              <Pressable
+                onPress={onMic}
+                disabled={working || phase === 'understanding'}
+                accessibilityRole="button"
+                accessibilityLabel={micLabel}
+                style={[
+                  styles.round,
+                  {
+                    backgroundColor:
+                      phase === 'hearing' ? colors.primary : colors.primarySoft,
+                  },
+                ]}
+              >
+                {working || phase === 'understanding' ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Ionicons
+                    name={phase === 'idle' ? 'mic-outline' : 'mic'}
+                    size={16}
+                    color={
+                      phase === 'hearing' ? colors.onPrimary : colors.primary
+                    }
+                  />
+                )}
+              </Pressable>
+            </View>
+            <Pressable
+              onPress={onWords}
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              accessibilityLiveRegion="polite"
+              style={styles.flex}
+            >
+              <Text
+                numberOfLines={working ? (expanded ? undefined : 3) : 1}
+                style={{ color: colors.text, fontFamily: f.bold, fontSize: 14 }}
+              >
+                {label}
+              </Text>
+              {micOpen && !expanded ? (
+                <LiveVoiceWave
+                  levelRef={levelRef}
+                  count={26}
+                  height={16}
+                  style={styles.smallWave}
+                />
+              ) : caption || micOpen ? (
+                <Text
+                  numberOfLines={expanded ? undefined : 2}
+                  style={[type.caption, { color: colors.textMuted }]}
+                >
+                  {caption ??
+                    (phase === 'hearing'
+                      ? 'Tap the mic when done.'
+                      : 'Say what you need. Tap the mic to stop.')}
+                </Text>
+              ) : null}
+            </Pressable>
+            {working ? (
+              <Pressable
+                onPress={stopTurn}
+                accessibilityRole="button"
+                style={[styles.stop, { backgroundColor: colors.danger }]}
+              >
+                <Ionicons name="stop" size={12} color={colors.onDanger} />
+                <Text
+                  style={{
+                    color: colors.onDanger,
+                    fontFamily: f.bold,
+                    fontSize: 12,
+                  }}
+                >
+                  Stop
+                </Text>
+              </Pressable>
+            ) : (
+              <>
+                {results.length > 0 && shown == null ? (
+                  <Pressable
+                    onPress={() => {
+                      haptic.tap();
+                      openResult(0);
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Show earlier results"
+                    style={styles.icon}
+                  >
+                    <Ionicons
+                      name="time-outline"
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+                ) : null}
                 <Pressable
                   onPress={() => {
-                    haptic.tap();
-                    openResult(0);
+                    stopListening();
+                    setTyping((open) => !open);
                   }}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Show earlier results"
+                  accessibilityLabel="Type instead"
                   style={styles.icon}
                 >
                   <Ionicons
-                    name="time-outline"
+                    name="keypad-outline"
                     size={18}
                     color={colors.textMuted}
                   />
                 </Pressable>
-              ) : null}
-              <Pressable
-                onPress={() => {
-                  stopListening();
-                  setTyping((open) => !open);
-                }}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel="Type instead"
-                style={styles.icon}
-              >
-                <Ionicons
-                  name="keypad-outline"
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-              <Pressable
-                onPress={toggleMuted}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  muted ? 'Read results aloud' : 'Stop reading aloud'
-                }
-                style={styles.icon}
-              >
-                <Ionicons
-                  name={muted ? 'volume-mute-outline' : 'volume-high-outline'}
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-            </>
-          )}
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              onClose();
-            }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="End Helper Live"
-            style={styles.icon}
-          >
-            <Ionicons name="close" size={18} color={colors.textMuted} />
-          </Pressable>
+                <Pressable
+                  onPress={toggleMuted}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    muted ? 'Read results aloud' : 'Stop reading aloud'
+                  }
+                  style={styles.icon}
+                >
+                  <Ionicons
+                    name={muted ? 'volume-mute-outline' : 'volume-high-outline'}
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              </>
+            )}
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                onClose();
+              }}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="End Helper Live"
+              style={styles.icon}
+            >
+              <Ionicons name="close" size={18} color={colors.textMuted} />
+            </Pressable>
+          </View>
         </View>
       </View>
     </View>
@@ -1062,16 +1097,23 @@ const styles = StyleSheet.create({
     right: spacing.md,
     gap: spacing.sm,
   },
+  shell: { borderWidth: 1, borderRadius: 24, elevation: 10 },
+  wavePanel: {
+    height: WAVE_PANEL_HEIGHT,
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingHorizontal: spacing.md,
+  },
+  handle: { width: 32, height: 4, borderRadius: 2, opacity: 0.4 },
+  smallWave: { alignSelf: 'flex-start', marginTop: 2 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: 24,
     paddingVertical: 6,
     paddingLeft: 8,
     paddingRight: 6,
-    elevation: 10,
   },
   round: {
     width: 34,
@@ -1096,14 +1138,14 @@ const styles = StyleSheet.create({
   },
   typing: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: spacing.sm,
-    borderWidth: 1,
-    borderRadius: radius.lg,
+    borderRadius: 18,
+    margin: 6,
+    marginBottom: 0,
     padding: 6,
     paddingLeft: spacing.md,
   },
-  input: { flex: 1, fontSize: 14, paddingVertical: 6 },
   error: {
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
