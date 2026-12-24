@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveResult } from './protocol';
 import {
+  LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_MAX_LISTINGS,
+  LIVE_SHARE_NOT_ALLOWED,
+  liveShareFailure,
   liveResultToShareText,
   liveShareListingIds,
   readLiveShareLinks,
@@ -99,6 +102,20 @@ describe('the message a shared Live result goes out as', () => {
     });
     expect(text).toContain(links.links[A]);
     expect(text).not.toContain('on one page');
+  });
+
+  it('[CPL-037] sends the same clean list without links when no listing has a public page', () => {
+    const text = liveResultToShareText(listings, { links: {}, allUrl: null });
+    expect(text).toContain('3. *Prime Commercial Site for Sale*');
+    expect(text).not.toContain('http');
+    expect(text).not.toContain('Only the 100 most recent');
+    expect(text).not.toContain('explicitly states');
+  });
+
+  it('[CPL-037] says a refusal is about access and anything else is worth another try', () => {
+    expect(liveShareFailure(403)).toBe(LIVE_SHARE_NOT_ALLOWED);
+    expect(liveShareFailure(500)).toBe(LIVE_SHARE_LINKS_FAILED);
+    expect(liveShareFailure(429)).toBe(LIVE_SHARE_LINKS_FAILED);
   });
 
   it('[CPL-037] keeps a result with no listings as it reads on the card, with bold headings', () => {

@@ -77,7 +77,7 @@ export function liveResultToShareText(
   result: LiveResult,
   share?: LiveShareLinks | null
 ): string {
-  if (share && Object.keys(share.links).length) {
+  if (share && liveShareListingIds(result).length) {
     return listingMessage(result, share);
   }
   const lines: string[] = [bold(result.title)];
@@ -117,6 +117,14 @@ export function readLiveShareLinks(raw: unknown): LiveShareLinks | null {
     allUrl:
       typeof allUrl === 'string' && /^https:\/\//.test(allUrl) ? allUrl : null,
   };
+}
+
+export const LIVE_SHARE_NOT_ALLOWED =
+  'Your access does not allow sharing listings. Ask an admin for agent access.';
+
+/** What to tell the member when the link endpoint refuses or fails. */
+export function liveShareFailure(status: number): string {
+  return status === 403 ? LIVE_SHARE_NOT_ALLOWED : LIVE_SHARE_LINKS_FAILED;
 }
 
 export const LIVE_SHARE_LINKS_FAILED =

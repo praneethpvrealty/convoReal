@@ -503,13 +503,14 @@ export function CopilotLive({
     const ids = liveShareListingIds(result);
     setSharing(true);
     try {
-      const links = ids.length
+      const made = ids.length
         ? await fetchLiveShareLinks(result.title, ids)
         : null;
-      if (ids.length && !links) {
-        setError(LIVE_SHARE_LINKS_FAILED);
+      if (made && !made.links) {
+        setError(made.error ?? LIVE_SHARE_LINKS_FAILED);
         return;
       }
+      const links = made?.links ?? null;
       await Share.share({ message: liveResultToShareText(result, links) });
     } catch {
       setError(LIVE_SHARE_LINKS_FAILED);

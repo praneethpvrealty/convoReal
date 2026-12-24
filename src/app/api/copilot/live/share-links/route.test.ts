@@ -31,50 +31,58 @@ let inserts: Array<Record<string, unknown>>;
 let reads: Array<{ account: unknown; ids: unknown }>;
 let insertError: { message: string } | null;
 let limited: boolean;
+let refused: boolean;
+let roleAsked: string | null;
 
 vi.mock('@/lib/auth/account', () => ({
-  getCurrentAccount: async () => ({
-    accountId: 'acc-1',
-    userId: 'user-1',
-    supabase: {
-      from: (table: string) =>
-        table === 'properties'
-          ? {
-              select: () => ({
-                eq: (_column: string, account: unknown) => ({
-                  in: (_id: string, ids: string[]) => {
-                    reads.push({ account, ids });
-                    return Promise.resolve({
-                      data: rows.filter((row) => ids.includes(row.id)),
-                      error: null,
-                    });
-                  },
-                }),
-              }),
-            }
-          : {
-              insert: (row: Record<string, unknown>) => {
-                inserts.push(row);
-                return {
-                  select: () => ({
-                    single: () =>
-                      Promise.resolve(
-                        insertError
-                          ? { data: null, error: insertError }
-                          : { data: { id: 'share-1' }, error: null }
-                      ),
-                  }),
-                };
-              },
-            },
-    },
-  }),
+  requireWriteRole: async (min: string) => {
+    roleAsked = min;
+    if (refused) throw new Error('Read-only members cannot make changes.');
+    return account;
+  },
   toErrorResponse: (err: unknown) =>
     Response.json(
       { error: err instanceof Error ? err.message : String(err) },
-      { status: 500 }
+      { status: refused ? 403 : 500 }
     ),
 }));
+
+const account = {
+  accountId: 'acc-1',
+  userId: 'user-1',
+  supabase: {
+    from: (table: string) =>
+      table === 'properties'
+        ? {
+            select: () => ({
+              eq: (_column: string, account: unknown) => ({
+                in: (_id: string, ids: string[]) => {
+                  reads.push({ account, ids });
+                  return Promise.resolve({
+                    data: rows.filter((row) => ids.includes(row.id)),
+                    error: null,
+                  });
+                },
+              }),
+            }),
+          }
+        : {
+            insert: (row: Record<string, unknown>) => {
+              inserts.push(row);
+              return {
+                select: () => ({
+                  single: () =>
+                    Promise.resolve(
+                      insertError
+                        ? { data: null, error: insertError }
+                        : { data: { id: 'share-1' }, error: null }
+                    ),
+                }),
+              };
+            },
+          },
+  },
+};
 
 vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: {} },
@@ -100,6 +108,8 @@ beforeEach(() => {
   reads = [];
   insertError = null;
   limited = false;
+  refused = false;
+  roleAsked = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -133,19 +143,20 @@ describe('POST /api/copilot/live/share-links', () => {
     ]);
   });
 
-  it('[CPL-037] still links the listings when the share cannot be recorded', async () => {
-    insertError = { message: 'read only' };
+  it('[CPL-037] hands out no link when the share cannot be recorded', async () => {
+    insertError = { message: 'insert refused' };
     const res = await POST(request({ title: 'Plots', ids: [A, B] }));
-    expect(await res.json()).toEqual({
-      data: {
-        shareId: null,
-        allUrl: 'https://acme.convoreal.com/?ids=PROP-2053%2CPROP-3011',
-        links: {
-          [A]: 'https://acme.convoreal.com/?property_id=PROP-2053',
-          [B]: 'https://acme.convoreal.com/?property_id=PROP-3011',
-        },
-      },
-    });
+    expect(res.status).toBe(500);
+    expect(JSON.stringify(await res.json())).not.toContain('https://');
+  });
+
+  it('[CPL-037] refuses a member who may not make changes before reading anything', async () => {
+    refused = true;
+    const res = await POST(request({ title: 'Plots', ids: [A, B] }));
+    expect(res.status).toBe(403);
+    expect(roleAsked).toBe('agent');
+    expect(reads).toEqual([]);
+    expect(inserts).toEqual([]);
   });
 
   it('[CPL-037] records nothing when no listing asked for is on the showcase', async () => {

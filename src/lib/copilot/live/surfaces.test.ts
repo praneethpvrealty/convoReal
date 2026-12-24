@@ -19,8 +19,11 @@ describe('Helper Live on web and mobile', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain('liveShareListingIds(result)');
       expect(live[surface]).toContain('liveResultToShareText(result, links)');
-      expect(live[surface]).toContain('setError(LIVE_SHARE_LINKS_FAILED)');
     }
+    expect(live.web).toContain('setError(liveShareFailure(response.status))');
+    expect(live.mobile).toContain(
+      'setError(made.error ?? LIVE_SHARE_LINKS_FAILED)'
+    );
     expect(live.web).toContain("fetch('/api/copilot/live/share-links'");
     expect(read('mobile/lib/copilot-live-transport.ts')).toContain(
       "apiFetch<unknown>('/api/copilot/live/share-links'"

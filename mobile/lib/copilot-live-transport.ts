@@ -7,6 +7,7 @@ import type {
 } from '@shared/lib/copilot/live/protocol';
 
 import {
+  liveShareFailure,
   readLiveShareLinks,
   type LiveShareLinks,
 } from '@shared/lib/copilot/live/share-text';
@@ -52,20 +53,24 @@ export async function runCopilotLiveTurn(
   );
 }
 
-/** The listings' public pages for a shared result, or null when they could not be read. */
+/** The listings' public pages for a shared result, or what to tell the member. */
 export async function fetchLiveShareLinks(
   title: string,
   ids: string[]
-): Promise<LiveShareLinks | null> {
+): Promise<{ links: LiveShareLinks | null; error?: string }> {
   try {
-    return readLiveShareLinks(
+    const links = readLiveShareLinks(
       await apiFetch<unknown>('/api/copilot/live/share-links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, ids }),
       })
     );
-  } catch {
-    return null;
+    return links ? { links } : { links: null, error: liveShareFailure(500) };
+  } catch (err) {
+    return {
+      links: null,
+      error: liveShareFailure(err instanceof ApiError ? err.status : 500),
+    };
   }
 }

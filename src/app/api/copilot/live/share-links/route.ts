@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import {
   LIVE_SHARE_MAX_TITLE_CHARS,
   readLiveShareListingIds,
@@ -24,7 +24,7 @@ interface ListingRow {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await getCurrentAccount();
+    const ctx = await requireWriteRole('agent');
     const limit = await checkRateLimit(
       `copilot-live-share:${ctx.userId}`,
       RATE_LIMITS.adminAction
@@ -69,16 +69,13 @@ export async function POST(req: NextRequest) {
       userId: ctx.userId,
       pinnedIds: codes,
       label: title,
-    }).catch((err: unknown) => {
-      console.error('[copilot-live-share] share was not recorded:', err);
-      return null;
     });
 
     const base = await accountShowcaseBase(ctx.supabase, ctx.accountId);
     const links = Object.fromEntries(
       listed.map((row) => {
         const url = propertyShowcaseUrl(base, row);
-        return [row.id, shareId ? `${url}&s=${shareId}` : url];
+        return [row.id, `${url}&s=${shareId}`];
       })
     );
     const allUrl =

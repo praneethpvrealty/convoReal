@@ -159,7 +159,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   which keeps the ones on the showcase, records one `showcase_share_links` row
   (pinned listings and the result's title as `label`) and returns each
   listing's public link carrying `?s=<share>`, plus one link for all of them.
-  Pulse names visits by that label. Copy is unchanged and makes no request.
+  Pulse names visits by that label. The route needs a member who may make
+  changes and fails when the share row cannot be written, so no link goes
+  out untracked. Copy is unchanged and makes no request.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

@@ -30,6 +30,7 @@ import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
   LIVE_SHARE_LINKS_FAILED,
   liveResultToShareText,
+  liveShareFailure,
   liveShareListingIds,
   readLiveShareLinks,
   type LiveShareLinks,
@@ -574,7 +575,7 @@ export function CopilotLive() {
           ? readLiveShareLinks(await response.json().catch(() => null))
           : null;
         if (!links) {
-          setError(LIVE_SHARE_LINKS_FAILED);
+          setError(liveShareFailure(response.status));
           return;
         }
       }
