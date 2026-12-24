@@ -165,7 +165,7 @@ import {
 const DETAIL_PHOTO_SIZES = fullWidthPhotoSizes(
   '(max-width: 1023px) 100vw, 448px'
 );
-const CARD_PHOTO_SIZES = fullWidthPhotoSizes('(max-width: 1023px) 50vw, 33vw');
+const CARD_PHOTO_SIZES = fullWidthPhotoSizes('50vw');
 
 const AskPropertyChat = dynamic(() =>
   import('@/components/showcase/ask-property-chat').then(
