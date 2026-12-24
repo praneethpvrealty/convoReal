@@ -111,3 +111,14 @@ export function buildShareFeedbackButtonsBody(
 ): string {
   return `Hi ${firstName}, this is ${sanitizeTemplateParam(senderLabel)}, following up on *${sanitizeTemplateParam(propertyTitle)}*, which I shared earlier.\n\nDid it match what you are looking for?`;
 }
+
+export function buildShareFeedbackListBody(
+  firstName: string,
+  propertyTitles: string[],
+  senderLabel: string
+): string {
+  const lines = propertyTitles.map(
+    (title, i) => `${i + 1}. *${sanitizeTemplateParam(title)}*`
+  );
+  return `Hi ${firstName}, this is ${sanitizeTemplateParam(senderLabel)}, following up on the properties I shared earlier:\n\n${lines.join('\n')}\n\nDid any of them match what you are looking for?`;
+}

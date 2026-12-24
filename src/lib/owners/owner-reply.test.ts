@@ -306,6 +306,8 @@ describe('[CNV-014] an owner asking who we are', () => {
       'Who are you?',
       'Which company is this',
       'who is this?',
+      'Who’s this',
+      'whos this',
       'What is your company name',
       'Your name please',
       'Please tell me your name and company name',

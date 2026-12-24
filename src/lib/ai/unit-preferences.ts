@@ -130,7 +130,7 @@ const FLOOR_RANGE_BEFORE = new RegExp(
   'i'
 );
 const FLOOR_RANGE_AFTER = new RegExp(
-  String.raw`\b${FLOOR_WORD}\s{0,3}(?:no\.?|number|:|-)?\s{0,3}(?:between\s{1,3}|from\s{1,3})?${ORDINAL}${RANGE_JOIN}${ORDINAL}\b(?!\.\d)(?!\s{0,3}(?:bhk|beds?\b|bedrooms?\b|br\b|rk\b|cr\b|crores?\b|l\b|lakhs?\b|lacs?\b|k\b|sq))`,
+  String.raw`\b${FLOOR_WORD}\s{0,3}(?:pref(?:erences?|erred)?\s{0,3}(?:is\s{1,3})?|range\s{0,3}(?:is\s{1,3})?)?(?:no\.?|number|:|-)?\s{0,3}(?:between\s{1,3}|from\s{1,3})?${ORDINAL}${RANGE_JOIN}${ORDINAL}\b(?!\.\d)(?!\s{0,3}(?:bhk|beds?\b|bedrooms?\b|br\b|rk\b|cr\b|crores?\b|l\b|lakhs?\b|lacs?\b|k\b|sq))`,
   'i'
 );
 const FLOOR_AT_LEAST = new RegExp(

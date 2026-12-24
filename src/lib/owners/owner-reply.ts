@@ -226,7 +226,7 @@ const IDENTITY_SUBJECT =
   "(?:details?|name|designation|introduction|(?:company|agency|firm)(?:'s)?\\s+(?:name|details?))";
 const IDENTITY_QUESTION = [
   /\bwho\s+(?:are|r)\s+(?:you|u)(?:\s+(?:people|guys|all|exactly|please|pls|sir|madam))?(?=\s*(?:$|[?.!,]))/i,
-  /\bwho\s+is\s+this(?:\s+(?:number|please|pls))?\s*[?.!]*\s*$/i,
+  /\bwho(?:\s+is|['’]?s)\s+this(?:\s+(?:number|please|pls))?\s*[?.!]*\s*$/i,
   /\bwho\s+am\s+i\s+(?:speaking|talking|chatting)\b/i,
   new RegExp(
     `\\b(?:(?:can|may|could)\\s+i\\s+(?:know|have|get|ask)|let\\s+me\\s+know|(?:tell|send|share|give)\\s+(?:me|us)|what(?:'s|\\s+is))\\b[^.?!\\n]{0,20}\\b(?:your|ur)\\s+${IDENTITY_SUBJECT}\\b`,

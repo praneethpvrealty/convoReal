@@ -309,6 +309,24 @@ describe('handleListingFeedbackReply', () => {
     });
   });
 
+  it('[INB-068] names the one listing it took off the list, and counts several', async () => {
+    const one = stubDb({
+      properties: [[{ id: P1, title: 'Corner Plot in HSR.' }]],
+    });
+    await handleListingFeedbackReply(baseArgs(one.db, `lfb_n_${P1}`));
+    expect(sendWhatsAppMessageAndPersist.mock.lastCall?.[0]).toMatchObject({
+      interactiveBody: expect.stringMatching(
+        /^No problem — \*Corner Plot in HSR\* is off your list and won't come back\./
+      ),
+    });
+
+    const two = stubDb({ properties: [[{ id: P1 }, { id: P2 }]] });
+    await handleListingFeedbackReply(baseArgs(two.db, `lfb_n_${P1}.${P2}`));
+    expect(sendWhatsAppMessageAndPersist.mock.lastCall?.[0]).toMatchObject({
+      interactiveBody: expect.stringContaining('those 2 are off your list'),
+    });
+  });
+
   it('[JRN-026] keeps the stamp when the rejection could not be written', async () => {
     const { db } = stubDb(
       { properties: [[{ id: P1 }, { id: P2 }]] },

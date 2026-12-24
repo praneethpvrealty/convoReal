@@ -1094,6 +1094,8 @@ export type AutomationTriggerConfig =
 
 export interface SendMessageStepConfig {
   text: string;
+  /** Skip the send when the contact's own message is the latest one. */
+  skip_if_waiting?: boolean;
 }
 
 export interface SendTemplateStepConfig {

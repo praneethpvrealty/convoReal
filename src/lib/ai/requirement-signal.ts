@@ -1,3 +1,5 @@
+import { unitPreferencesFromRequirement } from '@/lib/ai/unit-preferences';
+
 // The free test for "does this message state what someone is looking
 // for?", split out of buyer-qualification so the router can ask it
 // without importing the ladder that the router is consulted by.
@@ -279,6 +281,31 @@ export function splitRequirementSections(text: string): string[] {
     : sections;
 }
 
+const INVENTORY_NOUN =
+  '(?:commercials?|residentials?|plots?|sites?|lands?|flats?|apartments?|villas?|houses?|offices?|shops?|showrooms?|warehouses?|godowns?|buildings?|farm ?lands?|farm ?houses?|penthouses?|propert(?:y|ies)|listings?)';
+const FOR_OFFER = '(?:(?:is |are )?available|for (?:sale|rent|lease)|on rent)';
+const INVENTORY_ASK = new RegExp(
+  `^(?:(?:hi|hello|hey|ok(?:ay)?|sir|madam|pls|please)[,.!\\s]+)*(?:(?:(?:do|did) (?:you|u) have|have (?:you|u) got|(?:is|are) there|got)\\s+)?any\\s+(?:[a-z0-9]+\\s+){0,3}?${INVENTORY_NOUN}(?:\\s+(?:options?|spaces?|propert(?:y|ies)|buildings?|plots?|units?))?(?:\\s+${FOR_OFFER}){1,2}(?:\\s+(?:now|with (?:you|u)|(?:in|at|around)\\s+[a-z0-9 .'-]{2,40}))?\\s*[?.!]*$`,
+  'i'
+);
+
+/** "Any commercials available": asks what we hold of a kind, not
+ *  whether the listing in the thread is still on the market. */
+export function asksForInventory(text?: string | null): boolean {
+  const clean = (text || '').trim();
+  if (!clean || clean.split(/\s+/).length > 14) return false;
+  return INVENTORY_ASK.test(clean) && !LISTING_REFERENCE.test(clean);
+}
+
+const FLOOR_PREFERENCE =
+  /\bfloors?\s{0,3}(?:pref(?:erences?|erred)?|range)\b|\bprefer(?:red|ably|ring|ence)?\b[^.?!\n]{0,30}\bfloors?\b/i;
+
+function statesFloorPreference(text: string): boolean {
+  if (!FLOOR_PREFERENCE.test(text)) return false;
+  const { floor_min, floor_max } = unitPreferencesFromRequirement(text);
+  return floor_min != null || floor_max != null;
+}
+
 /**
  * True when an inbound message plausibly carries requirement detail —
  * a property type, a budget figure, a size, or an explicit "looking for".
@@ -290,6 +317,8 @@ export function carriesRequirementSignal(text?: string | null): boolean {
   return (
     PROPERTY_TYPE_SIGNAL.test(clean) ||
     statesBudget(clean) ||
-    SIZE_SIGNAL.test(clean)
+    SIZE_SIGNAL.test(clean) ||
+    statesFloorPreference(clean) ||
+    asksForInventory(clean)
   );
 }

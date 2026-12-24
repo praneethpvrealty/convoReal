@@ -24,6 +24,7 @@ import {
 import { parseOrdinalReferences } from '@/lib/ai/shortlist-reference';
 import {
   asksDetailsOfDescribedListing,
+  asksForInventory,
   asksListingAttribute,
   disputesSharedListing,
 } from '@/lib/ai/requirement-signal';
@@ -35,10 +36,16 @@ import {
   hasRequirementOnFile,
   sendRequirementConfirmAfterRegret,
 } from '@/lib/whatsapp/unavailable-brief-followup';
+import { listingTitleForMessage } from '@/lib/inventory/listing-title';
 import { createNotification } from '@/lib/notifications/create';
 import { fileChatLocationRequest } from '@/lib/inventory/location-requests';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import {
+  messageSenderLabel,
+  resolveMessageSender,
+} from '@/lib/whatsapp/message-sender';
+import { asksWhoWeAre } from '@/lib/owners/owner-reply';
 import { withListingLink } from '@/lib/whatsapp/listing-link-reply';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { latestTeamReply } from '@/lib/whatsapp/agent-takeover';
@@ -67,6 +74,28 @@ export function withoutHandovers(
       })
       .join('\n\n'),
   };
+}
+
+const IDENTITY_QUESTION_WORDS = 8;
+
+export function asksOnlyWhoWeAre(text: string | null | undefined): boolean {
+  const value = (text || '').trim();
+  return (
+    asksWhoWeAre(value) &&
+    value.split(/\s+/).length <= IDENTITY_QUESTION_WORDS &&
+    !requestsHumanContact(value)
+  );
+}
+
+export function buildIdentityAnswer(
+  senderLabel: string,
+  subject?: { title?: string | null; property_code?: string | null } | null
+): string {
+  const title = listingTitleForMessage(subject?.title);
+  const code = subject?.property_code?.trim();
+  return title
+    ? `Hello! This is ${senderLabel}. We are the brokerage handling the listing *${title}*${code ? ` (Property code: ${code})` : ''}. How can I help you with this property today?`
+    : `Hello! This is ${senderLabel}. How can I help you with your property search today?`;
 }
 
 export async function handoverAlreadyPromised(
@@ -105,12 +134,14 @@ export async function leadQuestion(
   // on it rather than guessing or going quiet.
   if (
     !flowConsumed &&
-    !buyerRequirementMessage &&
+    (!buyerRequirementMessage || asksForInventory(inboundText)) &&
     !ownerCheck.isOwner &&
     !isPropertyOwnerSender &&
     (tappedHumanRequest !== null ||
       (message.type === 'text' &&
         (looksLikeQuestion(inboundText) ||
+          asksForInventory(inboundText) ||
+          asksOnlyWhoWeAre(inboundText) ||
           // "Location road width" names the field it wants and nothing
           // else: not question-shaped, but a question about the listing.
           asksListingAttribute(inboundText) ||
@@ -182,7 +213,24 @@ export async function leadQuestion(
     let answer: LeadAnswer;
     let answers: LeadAnswer[];
     let answerSubjects: { title?: string | null }[];
-    if (photoRequest) {
+    if (asksOnlyWhoWeAre(leadText)) {
+      const sender = await resolveMessageSender(admin, accountId, [
+        assignedAgentUserId,
+        configOwnerUserId,
+      ]);
+      answer = {
+        text: buildIdentityAnswer(
+          messageSenderLabel(sender, 'en'),
+          subjects.length === 1 && subjects[0].status === 'Available'
+            ? subjects[0]
+            : null
+        ),
+        source: 'listing',
+        intent: 'identity',
+      };
+      answers = [answer];
+      answerSubjects = subjects.slice(0, 1);
+    } else if (photoRequest) {
       const sentPhotos = await sendSubjectPhotos({
         db: admin,
         accountId,
