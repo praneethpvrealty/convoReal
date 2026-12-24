@@ -2549,7 +2549,7 @@ export function ShowcaseView({
             fontClassName={designFontClassName}
             total={overview.total}
             kinds={overview.kinds}
-            selectedType={appliedFilters.selectedType}
+            selectedType={selectedType}
             onTypeChange={setSelectedType}
             locations={availableLocations}
             selectedLocation={selectedLocations[0] ?? null}
