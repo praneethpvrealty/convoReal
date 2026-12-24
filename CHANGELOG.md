@@ -22,6 +22,9 @@ than a written entry. Newest first.
 - **Security updates for the packages the site runs on.** Next.js moves from
   16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
   packages take their fixed versions. No screen changes.
+- **The showcase popup now asks on the first listing.** With the viewing gate
+  on, a visitor from search or a direct visit gives their name and WhatsApp
+  number before any listing opens; one listing used to open freely first.
 - **Clear any text field in one tap.** Every editable text field in the
   mobile app now shows a clear button while it holds text, including the
   search in Import from phone. Web search and lookup fields that lacked one
