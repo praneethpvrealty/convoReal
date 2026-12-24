@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Security updates for the packages the site runs on.** Next.js moves from
+  16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
+  packages take their fixed versions. No screen changes.
 - **Clear any text field in one tap.** Every editable text field in the
   mobile app now shows a clear button while it holds text, including the
   search in Import from phone. Web search and lookup fields that lacked one
