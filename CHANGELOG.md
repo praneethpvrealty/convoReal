@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **The showcase reacts faster to taps.** Filtering, searching, shortlisting
+  and opening or closing a listing now respond in well under a fifth of a
+  second on a mid-range phone; filtering was the slowest at about 0.3 seconds.
+  A style rule that made the browser recheck the whole page on every change is
+  gone from every screen.
 - **Opening a listing on the showcase works again.** Since the evening of
   23 December, tapping a listing replaced the page with an error screen.
 - **Showcase photos load at phone size.** A phone now downloads a listing

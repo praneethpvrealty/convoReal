@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -322,7 +322,7 @@ function LocalityBlank({
   );
 }
 
-export function DealFloorHero({
+export const DealFloorHero = memo(function DealFloorHero({
   siteName,
   fontClassName,
   total,
@@ -437,7 +437,7 @@ export function DealFloorHero({
       </p>
     </section>
   );
-}
+});
 
 const DEAL_TYPE_OPTIONS = [
   { value: 'All', label: 'Any deal type' },
@@ -540,7 +540,7 @@ interface DealFloorRefineProps {
   onClearChips: () => void;
 }
 
-export function DealFloorRefine({
+export const DealFloorRefine = memo(function DealFloorRefine({
   fontClassName,
   listingType,
   onListingTypeChange,
@@ -693,7 +693,7 @@ export function DealFloorRefine({
       {nearbyNote && <p className="df-refine-note">{nearbyNote}</p>}
     </div>
   );
-}
+});
 
 interface DealFloorKindsProps {
   total: number;
@@ -702,7 +702,7 @@ interface DealFloorKindsProps {
   onSelect: (value: string) => void;
 }
 
-export function DealFloorKinds({
+export const DealFloorKinds = memo(function DealFloorKinds({
   total,
   kinds,
   selectedType,
@@ -737,7 +737,7 @@ export function DealFloorKinds({
       </div>
     </section>
   );
-}
+});
 
 interface DealFloorBoardProps {
   featured: Property | null;
@@ -757,7 +757,7 @@ interface DealFloorBoardProps {
   onRequirements: () => void;
 }
 
-export function DealFloorBoard({
+export const DealFloorBoard = memo(function DealFloorBoard({
   featured,
   prioritizeFeatured,
   photosReady,
@@ -977,4 +977,4 @@ export function DealFloorBoard({
       </div>
     </section>
   );
-}
+});
