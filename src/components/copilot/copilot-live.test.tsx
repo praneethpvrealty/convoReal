@@ -413,14 +413,73 @@ describe('CopilotLive', () => {
         if (!direct) {
           await waitFor(() =>
             expect(
-              (screen.getByLabelText('Task for the Helper') as HTMLInputElement)
-                .value
+              (
+                screen.getByLabelText(
+                  'Task for the Helper'
+                ) as HTMLTextAreaElement
+              ).value
             ).toBe('List my buyers')
           );
           expect(fetchMock).toHaveBeenCalledTimes(1);
         }
       }
     );
+
+    it('[CPL-038] opens a wave that follows the voice, and closes and opens it on a tap', async () => {
+      respondWith([]);
+      const { container } = render(<CopilotLive />);
+      const words = await screen.findByRole('button', { name: /^Listening/ });
+      const heights = () =>
+        Array.from(
+          container.querySelectorAll<HTMLElement>(
+            '[data-slot="live-voice-wave"] span'
+          )
+        ).map((bar) => parseInt(bar.style.height, 10));
+      expect(words.getAttribute('aria-expanded')).toBe('true');
+      expect(
+        container.querySelector('[data-slot="live-mic-pulse"]')
+      ).not.toBeNull();
+      expect(Math.max(...heights())).toBeLessThan(25);
+      const open = heights().length;
+
+      level = 200;
+      await screen.findByText('Hearing you');
+      await waitFor(() => expect(Math.max(...heights())).toBeGreaterThan(80));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show less' }));
+      expect(words.getAttribute('aria-expanded')).toBe('false');
+      expect(heights().length).toBeGreaterThan(0);
+      expect(heights().length).toBeLessThan(open);
+      expect(live).toBe(1);
+      fireEvent.click(words);
+      expect(heights()).toHaveLength(open);
+      expect(live).toBe(1);
+    });
+
+    it('[CPL-038] starts listening from the words beside the mic, but not over a text being written', async () => {
+      respondWith([]);
+      render(<CopilotLive />);
+      await screen.findByText('Listening');
+      fireEvent.click(screen.getByRole('button', { name: 'Stop listening' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Tap the mic to speak' })
+      );
+      await screen.findByText('Listening');
+      expect(opened).toBe(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Type instead' }));
+      fireEvent.change(screen.getByLabelText('Task for the Helper'), {
+        target: { value: 'List my buyers' },
+      });
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Tap the mic to speak' })
+      );
+      expect(opened).toBe(2);
+      expect(
+        (screen.getByLabelText('Task for the Helper') as HTMLTextAreaElement)
+          .value
+      ).toBe('List my buyers');
+    });
 
     it('[CPL-025] discards what it was hearing when an earlier result is opened', async () => {
       respondWith([
@@ -637,6 +696,24 @@ describe('CopilotLive', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByText('Could not copy. Select the text instead.');
     Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('[CPL-038] wraps a long text, grows when touched, and sends on Enter but not on Shift and Enter', async () => {
+    const fetchMock = respondWith([{ type: 'done' }]);
+    render(<CopilotLive />);
+    const box = await screen.findByLabelText('Task for the Helper');
+    expect(box.tagName).toBe('TEXTAREA');
+    fireEvent.focus(box);
+    expect(box.className).toContain('max-h-56');
+    fireEvent.click(screen.getByRole('button', { name: 'Type a task' }));
+    expect(box.className).toContain('max-h-20');
+    fireEvent.focus(box);
+    expect(box.className).toContain('max-h-56');
+    fireEvent.change(box, { target: { value: 'List my buyers' } });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('[CPL-026] opens the rest of a capped list', async () => {

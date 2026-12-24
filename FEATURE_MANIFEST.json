@@ -7793,7 +7793,7 @@
         },
         {
           "id": "CPL-025",
-          "rule": "Helper Live opens the microphone only when the member opens Live or taps the mic, for one utterance at a time. It never starts listening again by itself: not after a result, an error, a failed transcript or Stop. If nobody speaks within eight seconds the microphone is released and nothing is sent. Opening an earlier result, opening the typing box, moving to another screen, hiding the app or tapping the mic before speaking releases it and discards what was heard, including a transcript still on its way. The transcriber is told the recording may hold no speech and reports whether the words were spoken to the Helper; only clear, direct speech runs by itself, background talk waits in the typing box for the member, and words returned for a recording with no speech are dropped.",
+          "rule": "Helper Live opens the microphone only when the member opens Live or taps the mic or the words beside it, for one utterance at a time. It never starts listening again by itself: not after a result, an error, a failed transcript or Stop. If nobody speaks within eight seconds the microphone is released and nothing is sent. Opening an earlier result, opening the typing box, moving to another screen, hiding the app or tapping the mic before speaking releases it and discards what was heard, including a transcript still on its way. The transcriber is told the recording may hold no speech and reports whether the words were spoken to the Helper; only clear, direct speech runs by itself, background talk waits in the typing box for the member, and words returned for a recording with no speech are dropped.",
           "tests": [
             {
               "file": "src/components/copilot/copilot-live.test.tsx",
@@ -8153,6 +8153,37 @@
             "mobile/lib/copilot-live-transport.ts",
             "src/lib/pulse/visitor-label.ts",
             "mobile/lib/pulse-feed.ts"
+          ]
+        },
+        {
+          "id": "CPL-038",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/voice-activity.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-038]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-038]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/voice-activity.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "src/components/copilot/live-voice-wave.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/components/live-voice-wave.tsx",
+            "mobile/components/live-text-box.tsx",
+            "mobile/lib/copilot-live.ts"
           ]
         }
       ]
