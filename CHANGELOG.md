@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **The nightly bot review judges conversations more like you do.** It no
+  longer blames the bot for an agent's messages or the normal welcome
+  message, and reads owner updates as owner updates. A check-in counts as a
+  fault when the client closed or rejected the property, is still waiting for
+  an answer, or left two earlier check-ins unanswered.
 - **Helper Live shows that it is listening, and opens up when you touch it.**
   While the mic is on, a ring pulses around it and a wave scrolls with your
   voice, so you can see it is picking you up. Touch the bar to make it bigger
