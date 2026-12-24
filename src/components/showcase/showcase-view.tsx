@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useCallback,
+  useDeferredValue,
 } from 'react';
 import ReactDOM from 'react-dom';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -43,9 +44,6 @@ import {
   MapPin,
   Loader2,
   LocateFixed,
-  BedDouble,
-  Bath,
-  Maximize2,
   Building,
   Phone,
   MessageCircle,
@@ -118,6 +116,7 @@ import {
   isAgencyShowcaseDesign,
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
+import { useStableActions } from '@/hooks/useStableActions';
 import { useBatchedList } from '@/hooks/useBatchedList';
 import { useShowcaseShortlist } from '@/hooks/useShowcaseShortlist';
 import {
@@ -148,7 +147,6 @@ import {
   DealFloorRefine,
   type DealFloorChip,
 } from '@/components/showcase/deal-floor-sections';
-import { PlotFace } from '@/components/showcase/plot-face';
 import {
   dealFloorKindTypes,
   listedThisWeek,
@@ -156,6 +154,10 @@ import {
 } from '@/lib/showcase/deal-floor';
 import './showcase-designs.css';
 import { formatCurrency } from '@/lib/format/currency';
+import {
+  ListingCard,
+  type ListingCardActions,
+} from '@/components/showcase/listing-card';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
 import {
   fullWidthPhotoSizes,
@@ -165,7 +167,6 @@ import {
 const DETAIL_PHOTO_SIZES = fullWidthPhotoSizes(
   '(max-width: 1023px) 100vw, 448px'
 );
-const CARD_PHOTO_SIZES = fullWidthPhotoSizes('50vw');
 
 const AskPropertyChat = dynamic(() =>
   import('@/components/showcase/ask-property-chat').then(
@@ -511,6 +512,10 @@ export function ShowcaseView({
     () => findInitialProperty(properties, initialPropertyId)
   );
   const [activeImageIdx, setActiveImageIdx] = useState(0);
+  // The photo and title paint on the tap; the rest of the panel follows
+  // in a second, interruptible render.
+  const selectedId = selectedProperty?.id;
+  const detailsReady = useDeferredValue(selectedId) === selectedId;
 
   // Detail-modal gallery: the listing video rides the photo carousel as
   // the last slide (index = images.length) instead of its own panel.
@@ -1333,11 +1338,58 @@ export function ShowcaseView({
   }, [selectedProperty, isSelectedPropertyLand]);
 
   // Format price helper
-  const formatPrice = (amount: number) =>
-    formatCurrency(amount, settings?.currency || 'INR');
+  const currency = settings?.currency || 'INR';
+  const formatPrice = useCallback(
+    (amount: number) => formatCurrency(amount, currency),
+    [currency]
+  );
+
+  const filters = useMemo(
+    () => ({
+      pinnedIds,
+      selectedType,
+      maxBudget,
+      recentOnly,
+      rentalIncomeOnly,
+      selectedListingType,
+      minBeds,
+      searchQuery,
+      selectedLocations,
+      nearbySearch,
+      sortBy,
+    }),
+    [
+      pinnedIds,
+      selectedType,
+      maxBudget,
+      recentOnly,
+      rentalIncomeOnly,
+      selectedListingType,
+      minBeds,
+      searchQuery,
+      selectedLocations,
+      nearbySearch,
+      sortBy,
+    ]
+  );
+  const appliedFilters = useDeferredValue(filters);
+  const appliedNearby = appliedFilters.nearbySearch;
 
   // Filter & Sort properties
   const filteredProperties = useMemo(() => {
+    const {
+      pinnedIds,
+      selectedType,
+      maxBudget,
+      recentOnly,
+      rentalIncomeOnly,
+      selectedListingType,
+      minBeds,
+      searchQuery,
+      selectedLocations,
+      nearbySearch,
+      sortBy,
+    } = appliedFilters;
     if (pinnedIds.length > 0) {
       return selectPinnedProperties(properties, pinnedIds);
     }
@@ -1416,21 +1468,7 @@ export function ShowcaseView({
     }
 
     return availableFirst(result);
-  }, [
-    properties,
-    pinnedIds,
-    dealFloor,
-    selectedType,
-    maxBudget,
-    recentOnly,
-    rentalIncomeOnly,
-    selectedListingType,
-    minBeds,
-    searchQuery,
-    selectedLocations,
-    nearbySearch,
-    sortBy,
-  ]);
+  }, [properties, dealFloor, appliedFilters]);
 
   const {
     visible: gridListings,
@@ -1469,55 +1507,65 @@ export function ShowcaseView({
   );
   const showRentalIncomeFilter =
     rentalIncomeOnly || (pinnedIds.length === 0 && overview.hasRentalIncome);
-  const dealFloorChips: DealFloorChip[] = [];
-  if (dealFloor) {
-    const term = searchQuery.trim();
-    if (term) {
-      dealFloorChips.push({
-        key: 'search',
-        label: `“${term}”`,
-        onRemove: () => setSearchQuery(''),
+  const dealFloorChips = useMemo(() => {
+    const chips: DealFloorChip[] = [];
+    if (dealFloor) {
+      const term = searchQuery.trim();
+      if (term) {
+        chips.push({
+          key: 'search',
+          label: `“${term}”`,
+          onRemove: () => setSearchQuery(''),
+        });
+      }
+      if (nearbySearch) {
+        chips.push({
+          key: 'near',
+          label: `Near ${nearbySearch.label} · ${SHOWCASE_NEARBY_RADIUS_KM} km`,
+          onRemove: () => setNearbySearch(null),
+        });
+      }
+      selectedLocations.slice(1).forEach((location) => {
+        chips.push({
+          key: `location:${location}`,
+          label: location,
+          onRemove: () =>
+            setSelectedLocations((current) =>
+              current.filter((selected) => selected !== location)
+            ),
+        });
       });
+      if (rentalIncomeOnly) {
+        chips.push({
+          key: 'rental-income',
+          label: RENTAL_INCOME_LABEL,
+          onRemove: () => setRentalIncomeOnly(false),
+        });
+      }
+      if (recentOnly) {
+        chips.push({
+          key: 'recent',
+          label: 'New this week',
+          onRemove: () => setRecentOnly(false),
+        });
+      }
     }
-    if (nearbySearch) {
-      dealFloorChips.push({
-        key: 'near',
-        label: `Near ${nearbySearch.label} · ${SHOWCASE_NEARBY_RADIUS_KM} km`,
-        onRemove: () => setNearbySearch(null),
-      });
-    }
-    selectedLocations.slice(1).forEach((location) => {
-      dealFloorChips.push({
-        key: `location:${location}`,
-        label: location,
-        onRemove: () =>
-          setSelectedLocations((current) =>
-            current.filter((selected) => selected !== location)
-          ),
-      });
-    });
-    if (rentalIncomeOnly) {
-      dealFloorChips.push({
-        key: 'rental-income',
-        label: RENTAL_INCOME_LABEL,
-        onRemove: () => setRentalIncomeOnly(false),
-      });
-    }
-    if (recentOnly) {
-      dealFloorChips.push({
-        key: 'recent',
-        label: 'New this week',
-        onRemove: () => setRecentOnly(false),
-      });
-    }
-  }
+    return chips;
+  }, [
+    dealFloor,
+    searchQuery,
+    nearbySearch,
+    selectedLocations,
+    rentalIncomeOnly,
+    recentOnly,
+  ]);
   const dealFloorNearbyNote =
-    dealFloor && nearbySearch
-      ? nearbySearch.results.length === 0
-        ? `No listings within ${SHOWCASE_NEARBY_RADIUS_KM} km of ${nearbySearch.label}.`
-        : nearbySearch.results.some((match) => match.tier === 'exact')
-          ? `Listings in ${nearbySearch.label} first, then nearby by distance.`
-          : `No listings in ${nearbySearch.label}, so these are the nearest.`
+    dealFloor && appliedNearby
+      ? appliedNearby.results.length === 0
+        ? `No listings within ${SHOWCASE_NEARBY_RADIUS_KM} km of ${appliedNearby.label}.`
+        : appliedNearby.results.some((match) => match.tier === 'exact')
+          ? `Listings in ${appliedNearby.label} first, then nearby by distance.`
+          : `No listings in ${appliedNearby.label}, so these are the nearest.`
       : null;
 
   const scrollToListings = () => {
@@ -1529,8 +1577,8 @@ export function ShowcaseView({
 
   const nearbyById = useMemo(
     () =>
-      new Map((nearbySearch?.results ?? []).map((match) => [match.id, match])),
-    [nearbySearch]
+      new Map((appliedNearby?.results ?? []).map((match) => [match.id, match])),
+    [appliedNearby]
   );
 
   const availableLocations = useMemo(
@@ -2254,6 +2302,100 @@ export function ShowcaseView({
     void shareListing(property);
   };
 
+  const unhideProperty = (property: Property) => {
+    const updated = { ...interestStatus };
+    delete updated[property.id];
+    setInterestStatus(updated);
+    writeStored('visitor_interests', JSON.stringify(updated));
+  };
+
+  const sectionActions = useStableActions({
+    pickLocation: (value: string | null) => {
+      setNearbySearch(null);
+      setSelectedLocations(value ? [value] : []);
+    },
+    requestNear: () => {
+      setDeckMode(false);
+      scrollToListings();
+      setNearOpen(true);
+    },
+    searchNear: async (query: string, placeLabel?: string) => {
+      const found = await searchNearby(query, placeLabel);
+      if (found) {
+        setDeckMode(false);
+        scrollToListings();
+      }
+      return found;
+    },
+    seeMatches: () => {
+      setDeckMode(false);
+      scrollToListings();
+    },
+    play: () => {
+      setDeckMode(true);
+      scrollToListings();
+    },
+    selectKind: (value: string) => {
+      setSelectedType(value);
+      scrollToListings();
+    },
+    open: openPropertyModal,
+    seeNew: () => {
+      setSortBy('newest');
+      setRecentOnly((current) => !current);
+      setDeckMode(false);
+      scrollToListings();
+    },
+    pickLocality: (name: string) => {
+      setNearbySearch(null);
+      setSelectedLocations([name]);
+      scrollToListings();
+    },
+    ask: (query: string) => {
+      setSearchQuery(query);
+      setDeckMode(false);
+      scrollToListings();
+    },
+    sendReport: () => setShortlistOpenRequest((n) => n + 1),
+    requirements: openRequirementsModal,
+    changeListingType: (value: string) =>
+      setSelectedListingType(
+        value as 'All' | 'Sale' | 'Rent' | 'JV/JD' | 'Built to Suit'
+      ),
+    changeNearOpen: (open: boolean) => {
+      setNearOpen(open);
+      if (!open) setNearbyError(null);
+    },
+    refineNear: searchNearby,
+    clearChips: () => {
+      setSearchQuery('');
+      setNearbySearch(null);
+      setSelectedLocations((current) => current.slice(0, 1));
+      setRecentOnly(false);
+      setRentalIncomeOnly(false);
+    },
+    botWhatsApp: () =>
+      trackPixelEvent('Contact', {
+        contact_method: 'whatsapp_assistant',
+      }),
+    botAccount: () =>
+      trackPixelEvent('CompleteRegistration', {
+        content_name: 'Buyer Den account',
+      }),
+  });
+
+  const cardActions = useStableActions<ListingCardActions>({
+    open: openPropertyModal,
+    share: handleShareListing,
+    toggleShortlist,
+    rate: submitRating,
+    toggleMissReason,
+    hide: hideProperty,
+    unhide: unhideProperty,
+    trackEnquiry: trackWhatsAppInquiry,
+    markSignedOut: markImportViewerSignedOut,
+  });
+
   const handleShareGateShare = async (
     property: Property,
     identity: { name: string; phone: string } | null
@@ -2407,41 +2549,21 @@ export function ShowcaseView({
             fontClassName={designFontClassName}
             total={overview.total}
             kinds={overview.kinds}
-            selectedType={selectedType}
+            selectedType={appliedFilters.selectedType}
             onTypeChange={setSelectedType}
             locations={availableLocations}
             selectedLocation={selectedLocations[0] ?? null}
-            onLocationChange={(value) => {
-              setNearbySearch(null);
-              setSelectedLocations(value ? [value] : []);
-            }}
+            onLocationChange={sectionActions.pickLocation}
             nearbyLabel={nearbySearch?.label ?? null}
-            onSearchNearRequest={() => {
-              setDeckMode(false);
-              scrollToListings();
-              setNearOpen(true);
-            }}
-            onSearchNear={async (query, placeLabel) => {
-              const found = await searchNearby(query, placeLabel);
-              if (found) {
-                setDeckMode(false);
-                scrollToListings();
-              }
-              return found;
-            }}
+            onSearchNearRequest={sectionActions.requestNear}
+            onSearchNear={sectionActions.searchNear}
             nearbyPending={nearbyPending}
             nearbyError={nearbyError}
             maxBudget={maxBudget}
             onBudgetChange={setMaxBudget}
             matchCount={matchCount}
-            onSeeMatches={() => {
-              setDeckMode(false);
-              scrollToListings();
-            }}
-            onPlay={() => {
-              setDeckMode(true);
-              scrollToListings();
-            }}
+            onSeeMatches={sectionActions.seeMatches}
+            onPlay={sectionActions.play}
           />
         ) : (
           <div className="showcase-hero animate-fade-in mx-auto mb-12 max-w-3xl text-center">
@@ -2490,10 +2612,7 @@ export function ShowcaseView({
               total={overview.total}
               kinds={overview.kinds}
               selectedType={selectedType}
-              onSelect={(value) => {
-                setSelectedType(value);
-                scrollToListings();
-              }}
+              onSelect={sectionActions.selectKind}
             />
             {!isAgentMode && (
               <DealFloorBoard
@@ -2501,30 +2620,17 @@ export function ShowcaseView({
                 prioritizeFeatured={!initialPropertyId}
                 photosReady={heroSettled}
                 formatPrice={formatPrice}
-                onOpen={openPropertyModal}
+                onOpen={sectionActions.open}
                 newCount={overview.newCount}
                 newPreviews={dealFloorNewPreviews}
                 recentOnly={recentOnly}
-                onSeeNew={() => {
-                  setSortBy('newest');
-                  setRecentOnly((current) => !current);
-                  setDeckMode(false);
-                  scrollToListings();
-                }}
+                onSeeNew={sectionActions.seeNew}
                 localities={overview.localities}
-                onPickLocality={(name) => {
-                  setNearbySearch(null);
-                  setSelectedLocations([name]);
-                  scrollToListings();
-                }}
-                onAsk={(query) => {
-                  setSearchQuery(query);
-                  setDeckMode(false);
-                  scrollToListings();
-                }}
+                onPickLocality={sectionActions.pickLocality}
+                onAsk={sectionActions.ask}
                 shortlistCount={shortlist.ids.length}
-                onSendReport={() => setShortlistOpenRequest((n) => n + 1)}
-                onRequirements={openRequirementsModal}
+                onSendReport={sectionActions.sendReport}
+                onRequirements={sectionActions.requirements}
               />
             )}
           </>
@@ -2903,7 +3009,7 @@ export function ShowcaseView({
               </div>
             )}
 
-            {nearbySearch && (
+            {appliedNearby && (
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-900/60 pt-3">
                 <span className="text-slate-550 text-xs font-bold tracking-wider uppercase">
                   Near:
@@ -2911,20 +3017,20 @@ export function ShowcaseView({
                 <button
                   type="button"
                   onClick={() => setNearbySearch(null)}
-                  aria-label={`Remove near ${nearbySearch.label}`}
+                  aria-label={`Remove near ${appliedNearby.label}`}
                   className="border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold transition-colors"
                 >
-                  {nearbySearch.label} · {SHOWCASE_NEARBY_RADIUS_KM} km
+                  {appliedNearby.label} · {SHOWCASE_NEARBY_RADIUS_KM} km
                   <X className="size-3" />
                 </button>
                 <span className="text-xs text-slate-400">
-                  {nearbySearch.results.length === 0
-                    ? `No listings within ${SHOWCASE_NEARBY_RADIUS_KM} km of ${nearbySearch.label}.`
-                    : nearbySearch.results.some(
+                  {appliedNearby.results.length === 0
+                    ? `No listings within ${SHOWCASE_NEARBY_RADIUS_KM} km of ${appliedNearby.label}.`
+                    : appliedNearby.results.some(
                           (match) => match.tier === 'exact'
                         )
-                      ? `Listings in ${nearbySearch.label} first, then nearby by distance.`
-                      : `No listings in ${nearbySearch.label} — showing the nearest ones.`}
+                      ? `Listings in ${appliedNearby.label} first, then nearby by distance.`
+                      : `No listings in ${appliedNearby.label} — showing the nearest ones.`}
                 </span>
               </div>
             )}
@@ -3037,11 +3143,7 @@ export function ShowcaseView({
           <DealFloorRefine
             fontClassName={designFontClassName}
             listingType={selectedListingType}
-            onListingTypeChange={(value) =>
-              setSelectedListingType(
-                value as 'All' | 'Sale' | 'Rent' | 'JV/JD' | 'Built to Suit'
-              )
-            }
+            onListingTypeChange={sectionActions.changeListingType}
             minBeds={minBeds}
             onMinBedsChange={setMinBeds}
             showRentalIncome={showRentalIncomeFilter}
@@ -3051,22 +3153,13 @@ export function ShowcaseView({
             onSortChange={setSortBy}
             nearbyActive={!!nearbySearch}
             nearOpen={nearOpen}
-            onNearOpenChange={(open) => {
-              setNearOpen(open);
-              if (!open) setNearbyError(null);
-            }}
-            onSearchNear={searchNearby}
+            onNearOpenChange={sectionActions.changeNearOpen}
+            onSearchNear={sectionActions.refineNear}
             nearbyPending={nearbyPending}
             nearbyError={nearbyError}
             nearbyNote={dealFloorNearbyNote}
             chips={dealFloorChips}
-            onClearChips={() => {
-              setSearchQuery('');
-              setNearbySearch(null);
-              setSelectedLocations((current) => current.slice(0, 1));
-              setRecentOnly(false);
-              setRentalIncomeOnly(false);
-            }}
+            onClearChips={sectionActions.clearChips}
           />
         )}
         <div
@@ -3127,398 +3220,35 @@ export function ShowcaseView({
                 className="showcase-listing-grid animate-fade-in-up grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
               >
                 {gridListings.map((property, propertyIndex) => {
-                  const hasImages =
-                    property.images && property.images.length > 0;
-                  const mainImage = hasImages
-                    ? storagePublicUrl(property.images[0])
-                    : null;
-                  const isLand = [
-                    'Residential Land/ Plot',
-                    'Commercial Plot',
-                    'Commercial Land',
-                    'Industrial Land',
-                    'Agricultural Land',
-                    'Land',
-                  ].includes(property.type);
-
-                  if (interestStatus[property.id] === 'not_interested') {
-                    return (
-                      <div
-                        key={property.id}
-                        className="flex h-52 flex-col items-center justify-center space-y-3 rounded-2xl border border-dashed border-slate-900 bg-slate-900/10 p-6 text-center transition-all duration-300"
-                      >
-                        <Building className="size-8 text-slate-700 opacity-40" />
-                        <div>
-                          <h4 className="line-clamp-1 text-sm font-bold text-slate-400">
-                            {property.title}
-                          </h4>
-                          <p className="text-[11px] text-slate-500">
-                            You marked this property as not interested.
-                          </p>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            const updated = { ...interestStatus };
-                            delete updated[property.id];
-                            setInterestStatus(updated);
-                            writeStored(
-                              'visitor_interests',
-                              JSON.stringify(updated)
-                            );
-                          }}
-                          className="border-slate-850 cursor-pointer bg-slate-950 px-3 py-1 text-xs font-semibold text-slate-300 hover:border-slate-700 hover:bg-slate-900"
-                        >
-                          Show property again
-                        </Button>
-                      </div>
-                    );
-                  }
-
+                  const nearby = nearbyById.get(property.id);
                   return (
-                    <div
+                    <ListingCard
                       key={property.id}
-                      className={`showcase-listing-card hover:shadow-primary/4 group relative flex flex-col overflow-hidden rounded-3xl border bg-slate-900/20 transition-all duration-500 hover:border-slate-800 hover:shadow-2xl ${
-                        interestStatus[property.id] === 'interested'
-                          ? 'border-emerald-500/35 shadow-lg ring-1 shadow-emerald-950/10 ring-emerald-500/20'
-                          : 'border-slate-900/60'
-                      }`}
-                    >
-                      {/* Image Container */}
-                      <div
-                        onClick={() => openPropertyModal(property)}
-                        className="showcase-listing-image relative h-52 w-full shrink-0 cursor-pointer overflow-hidden bg-slate-950"
-                      >
-                        {mainImage ? (
-                          <ListingPhoto
-                            sizes={CARD_PHOTO_SIZES}
-                            src={heroSettled ? mainImage : undefined}
-                            alt={property.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="showcase-listing-photo h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                          />
-                        ) : dealFloor ? (
-                          <PlotFace property={property} />
-                        ) : (
-                          <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-950 text-slate-600">
-                            <Building className="size-12 opacity-30" />
-                            <span className="text-[11px] font-semibold text-slate-500">
-                              No Photos Available
-                            </span>
-                          </div>
-                        )}
-
-                        {/* Subtle gradient overlay at the bottom of the image */}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/60 to-transparent" />
-
-                        {/* Overlay Category Tag */}
-                        <div className="showcase-listing-type text-primary absolute top-3 left-3 rounded-full border border-slate-800/80 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider uppercase backdrop-blur-md">
-                          {property.type}
-                        </div>
-
-                        <ListingStatusStamp
-                          status={property.status}
-                          listingType={property.listing_type}
-                        />
-
-                        {agencyDesign &&
-                          !listingAvailabilityNotice(property.status) && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              aria-label={`Shortlist ${property.title}`}
-                              aria-pressed={shortlist.ids.includes(property.id)}
-                              title={
-                                shortlist.ids.includes(property.id)
-                                  ? 'Remove from shortlist'
-                                  : 'Shortlist'
-                              }
-                              className="showcase-photo-shortlist absolute top-3 right-3 size-11 rounded-xl"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                toggleShortlist(property.id);
-                              }}
-                            >
-                              {shortlist.ids.includes(property.id) ? (
-                                <BookmarkCheck className="size-5" />
-                              ) : (
-                                <Bookmark className="size-5" />
-                              )}
-                            </Button>
-                          )}
-
-                        <div
-                          className="showcase-card-position"
-                          aria-hidden="true"
-                        >
-                          <span>
-                            {String(propertyIndex + 1).padStart(2, '0')}
-                          </span>
-                          <span className="showcase-card-position-divider">
-                            /
-                          </span>
-                          <span>
-                            {String(filteredProperties.length).padStart(2, '0')}
-                          </span>
-                        </div>
-
-                        {interestStatus[property.id] === 'interested' && (
-                          <div className="absolute top-3 right-3 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white uppercase shadow-md backdrop-blur-sm">
-                            Interested
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Body Content */}
-                      <div className="showcase-listing-body flex flex-1 flex-col justify-between p-5">
-                        <div>
-                          {agencyDesign && (
-                            <div className="mb-3">
-                              {' '}
-                              <span className="showcase-listing-price text-lg leading-tight font-black text-white">
-                                {property.listing_type === 'Rent' ||
-                                property.listing_type === 'Built to Suit' ? (
-                                  <span>
-                                    {formatPrice(property.rent_per_month || 0)}
-                                    /mo
-                                  </span>
-                                ) : property.listing_type === 'JV/JD' ? (
-                                  <span>
-                                    {property.owner_share_percent &&
-                                    property.builder_share_percent
-                                      ? `${property.owner_share_percent}:${property.builder_share_percent} share`
-                                      : 'Enquire'}
-                                  </span>
-                                ) : property.teaser_gated ? (
-                                  <span>
-                                    {property.price_band || 'On request'}
-                                  </span>
-                                ) : (
-                                  formatPrice(property.price)
-                                )}
-                              </span>
-                            </div>
-                          )}
-                          <div className="mb-1 flex items-center justify-between gap-2">
-                            <span className="truncate text-[10px] font-bold tracking-widest text-slate-500 uppercase">
-                              {property.project ? `🏢 ${property.project}` : ''}
-                            </span>
-                            {property.property_code && (
-                              <span className="shrink-0 rounded border border-slate-900/30 bg-slate-950/40 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-400">
-                                {property.property_code}
-                              </span>
-                            )}
-                          </div>
-                          <h3
-                            onClick={() => openPropertyModal(property)}
-                            className="showcase-listing-title group-hover:text-primary line-clamp-1 cursor-pointer text-base font-bold text-white transition-colors"
-                            title={property.title}
-                          >
-                            {property.title}
-                          </h3>
-                          <div className="mt-1 mb-3 flex items-center gap-1 text-xs text-slate-400">
-                            <MapPin className="text-slate-650 size-3.5 shrink-0" />
-                            <span className="truncate">
-                              {property.sublocality && property.city
-                                ? `${property.sublocality}, ${property.city}`
-                                : property.city ||
-                                  property.sublocality ||
-                                  'Location shared on inquiry'}
-                            </span>
-                            {nearbyById.get(property.id)?.tier === 'nearby' &&
-                              nearbyById.get(property.id)?.distance_km !=
-                                null && (
-                                <span className="bg-primary/10 text-primary ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold">
-                                  {nearbyById.get(property.id)?.distance_km} km
-                                  away
-                                </span>
-                              )}
-                          </div>
-
-                          {/* Specs Grid */}
-                          <div className="showcase-listing-facts text-slate-350 mb-4 grid grid-cols-3 gap-2 border-y border-slate-900/60 py-3 text-xs font-semibold">
-                            {[
-                              'Flat/ Apartment',
-                              'Residential House',
-                              'Villa',
-                              'Builder Floor Apartment',
-                              'Penthouse',
-                              'Studio Apartment',
-                              'Farm House',
-                              'House',
-                            ].includes(property.type) ? (
-                              <>
-                                <div className="flex flex-col items-center justify-center rounded-xl border border-slate-900/60 bg-slate-950/40 py-2">
-                                  <BedDouble className="mb-0.5 size-3.5 text-slate-500" />
-                                  <span>
-                                    {property.bedrooms
-                                      ? `${property.bedrooms} BHK`
-                                      : '--'}
-                                  </span>
-                                </div>
-                                <div className="flex flex-col items-center justify-center rounded-xl border border-slate-900/60 bg-slate-950/40 py-2">
-                                  <Bath className="mb-0.5 size-3.5 text-slate-500" />
-                                  <span>
-                                    {property.bathrooms
-                                      ? `${property.bathrooms} Bath`
-                                      : '--'}
-                                  </span>
-                                </div>
-                              </>
-                            ) : (
-                              <>
-                                <div className="col-span-2 flex flex-col items-center justify-center rounded-xl border border-slate-900/60 bg-slate-950/40 py-2">
-                                  <span className="text-[10px] text-slate-500">
-                                    Zoning
-                                  </span>
-                                  <span className="max-w-full truncate text-slate-300">
-                                    {property.land_zone || 'Residential'}
-                                  </span>
-                                </div>
-                              </>
-                            )}
-                            <div className="flex flex-col items-center justify-center rounded-xl border border-slate-900/60 bg-slate-950/40 py-2">
-                              <Maximize2 className="mb-0.5 size-3.5 text-slate-500" />
-                              <span className="max-w-full truncate">
-                                {isLand
-                                  ? property.land_area
-                                    ? `${property.land_area} ${property.land_area_unit || 'Sq.Ft.'}`
-                                    : '--'
-                                  : property.area_sqft
-                                    ? `${property.area_sqft} ${property.area_unit || 'Sq.Ft.'}`
-                                    : '--'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div>
-                          {!agencyDesign &&
-                            !listingAvailabilityNotice(property.status) && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                aria-label={`Shortlist ${property.title}`}
-                                aria-pressed={shortlist.ids.includes(
-                                  property.id
-                                )}
-                                onClick={() => toggleShortlist(property.id)}
-                                className="mb-3 min-h-11 w-full gap-2"
-                              >
-                                {shortlist.ids.includes(property.id) ? (
-                                  <BookmarkCheck className="size-4" />
-                                ) : (
-                                  <Bookmark className="size-4" />
-                                )}
-                                {shortlist.ids.includes(property.id)
-                                  ? 'Shortlisted'
-                                  : 'Shortlist'}
-                              </Button>
-                            )}
-                          {/* Quick rating bar — hidden in agent mode */}
-                          {!isAgentMode && (
-                            <div className="showcase-card-rating mb-3 border-b border-slate-900/60 pb-3">
-                              <PropertyRatingBar
-                                compact
-                                value={ratings[property.id]?.rating ?? null}
-                                missReasons={
-                                  ratings[property.id]?.miss_reasons ?? []
-                                }
-                                onRate={(rating) =>
-                                  submitRating(property, rating)
-                                }
-                                onToggleReason={(reason) =>
-                                  toggleMissReason(property, reason)
-                                }
-                                onHide={() => hideProperty(property)}
-                              />
-                            </div>
-                          )}
-
-                          {/* Price & Primary CTA */}
-                          <div className="showcase-card-actions mt-2 flex items-center justify-between gap-2 pt-2">
-                            <div className="showcase-card-footer-price flex flex-col">
-                              <span className="text-slate-550 text-[10px] font-bold tracking-wider uppercase">
-                                {property.listing_type === 'Rent' ||
-                                property.listing_type === 'Built to Suit'
-                                  ? 'Rent'
-                                  : property.listing_type === 'JV/JD'
-                                    ? 'JV / JD'
-                                    : property.teaser_gated
-                                      ? 'Guide Price'
-                                      : 'Price'}
-                              </span>
-                              <span className="showcase-listing-price text-lg leading-tight font-black text-white">
-                                {property.listing_type === 'Rent' ||
-                                property.listing_type === 'Built to Suit' ? (
-                                  <span>
-                                    {formatPrice(property.rent_per_month || 0)}
-                                    /mo
-                                  </span>
-                                ) : property.listing_type === 'JV/JD' ? (
-                                  <span>
-                                    {property.owner_share_percent &&
-                                    property.builder_share_percent
-                                      ? `${property.owner_share_percent}:${property.builder_share_percent} share`
-                                      : 'Enquire'}
-                                  </span>
-                                ) : property.teaser_gated ? (
-                                  <span>
-                                    {property.price_band || 'On request'}
-                                  </span>
-                                ) : (
-                                  formatPrice(property.price)
-                                )}
-                              </span>
-                            </div>
-
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <AddToInventory
-                                propertyId={property.id}
-                                title={property.title}
-                                variant="icon"
-                                probe={false}
-                                signedOut={importViewerSignedOut}
-                                onSignedOut={markImportViewerSignedOut}
-                              />
-                              {!isAgentMode &&
-                                (displayPhone ||
-                                  property.agent_details?.phone) && (
-                                  <a
-                                    href={getWhatsAppLink(property)}
-                                    onClick={() =>
-                                      trackWhatsAppInquiry(property)
-                                    }
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="hover:bg-green-550 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl bg-green-600 text-white shadow-md shadow-green-950/40 transition-all hover:scale-105"
-                                    title="Inquire via WhatsApp"
-                                  >
-                                    <MessageCircle className="text-green-650 size-4.5 fill-white" />
-                                  </a>
-                                )}
-                              <Button
-                                size="icon"
-                                onClick={(e) => handleShareListing(property, e)}
-                                className="hover:bg-slate-850 flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-900 bg-slate-950/60 text-slate-300 shadow-md transition-all hover:scale-105 hover:text-white"
-                                title="Share Listing"
-                              >
-                                <Share2 className="size-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                onClick={() => openPropertyModal(property)}
-                                className="hover:bg-slate-850 cursor-pointer rounded-xl border border-slate-900 bg-slate-950/60 text-xs font-semibold text-white"
-                              >
-                                Details
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                      property={property}
+                      position={propertyIndex + 1}
+                      total={filteredProperties.length}
+                      currency={settings?.currency || 'INR'}
+                      agencyDesign={agencyDesign}
+                      dealFloor={dealFloor}
+                      isAgentMode={isAgentMode}
+                      photosReady={heroSettled}
+                      signedOut={importViewerSignedOut}
+                      shortlisted={shortlist.ids.includes(property.id)}
+                      interest={interestStatus[property.id]}
+                      rating={ratings[property.id]}
+                      nearbyKm={
+                        nearby?.tier === 'nearby'
+                          ? (nearby.distance_km ?? null)
+                          : null
+                      }
+                      enquiryHref={
+                        !isAgentMode &&
+                        (displayPhone || property.agent_details?.phone)
+                          ? getWhatsAppLink(property)
+                          : null
+                      }
+                      actions={cardActions}
+                    />
                   );
                 })}
               </div>
@@ -3623,17 +3353,9 @@ export function ShowcaseView({
                 whatsappLink={catalogWhatsAppLink}
                 showcaseUrl={showcaseUrl}
                 referrerContactId={referrerContactId}
-                onSelectProperty={openPropertyModal}
-                onWhatsAppClick={() =>
-                  trackPixelEvent('Contact', {
-                    contact_method: 'whatsapp_assistant',
-                  })
-                }
-                onAccountClick={() =>
-                  trackPixelEvent('CompleteRegistration', {
-                    content_name: 'Buyer Den account',
-                  })
-                }
+                onSelectProperty={sectionActions.open}
+                onWhatsAppClick={sectionActions.botWhatsApp}
+                onAccountClick={sectionActions.botAccount}
               />
             )}
           </div>
@@ -4026,822 +3748,139 @@ export function ShowcaseView({
                     </div>
                   </div>
 
-                  {selectedAvailabilityNotice && (
-                    <div
-                      role="status"
-                      className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5"
-                    >
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
-                      <div>
-                        <h5 className="text-[11px] font-extrabold tracking-wider text-amber-500 uppercase">
-                          {selectedAvailabilityNotice.label}
-                        </h5>
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                          {selectedAvailabilityNotice.message}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                  {showViewCapture && !identifiedVisitor && !isAgentMode && (
-                    <VisitorCapturePrompt
-                      title="Browsing a few? Get the details on WhatsApp"
-                      body="Exact locations, documents and price updates for the listings you like, straight to your WhatsApp."
-                      submitLabel="Send me updates"
-                      initialName={visitorName}
-                      initialPhone={visitorPhone}
-                      submitting={captureSubmitting}
-                      onSubmit={(name, phone) =>
-                        handleCaptureSubmit(
-                          selectedProperty,
-                          name,
-                          phone,
-                          'browsing_capture'
-                        )
-                      }
-                      onDismiss={dismissBrowsingCapture}
-                    />
-                  )}
-
-                  {/* Price Box */}
-                  <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-900/80 bg-slate-950/65 p-4 backdrop-blur-md md:flex-row md:items-center">
-                    <div className="flex flex-col">
-                      <span className="text-slate-550 text-[10px] font-bold tracking-wider uppercase">
-                        {selectedProperty.listing_type === 'Rent' ||
-                        selectedProperty.listing_type === 'Built to Suit'
-                          ? 'Rent'
-                          : selectedProperty.listing_type === 'JV/JD'
-                            ? 'JV / JD'
-                            : 'Price'}
-                      </span>
-                      <span className="text-2xl leading-tight font-black text-white">
-                        {selectedProperty.listing_type === 'Rent' ||
-                        selectedProperty.listing_type === 'Built to Suit' ? (
-                          <span>
-                            {formatPrice(selectedProperty.rent_per_month || 0)}
-                            /mo
-                          </span>
-                        ) : selectedProperty.listing_type === 'JV/JD' ? (
-                          <span>
-                            {selectedProperty.owner_share_percent &&
-                            selectedProperty.builder_share_percent
-                              ? `${selectedProperty.owner_share_percent}:${selectedProperty.builder_share_percent} share`
-                              : 'Enquire'}
-                          </span>
-                        ) : (
-                          formatPrice(selectedProperty.price)
-                        )}
-                      </span>
-                      {(selectedProperty.listing_type === 'Rent' ||
-                        selectedProperty.listing_type === 'Built to Suit') &&
-                      (selectedProperty.maintenance ||
-                        selectedProperty.advance ||
-                        selectedProperty.gst) ? (
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400">
-                          {selectedProperty.maintenance &&
-                          selectedProperty.maintenance > 0 ? (
-                            <span>
-                              Maint: {formatPrice(selectedProperty.maintenance)}
-                            </span>
-                          ) : null}
-                          {selectedProperty.advance &&
-                          selectedProperty.advance > 0 ? (
-                            <span>
-                              Deposit: {formatPrice(selectedProperty.advance)}
-                            </span>
-                          ) : null}
-                          {selectedProperty.gst && selectedProperty.gst > 0 ? (
-                            <span>
-                              GST: {formatPrice(selectedProperty.gst)}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {selectedProperty.listing_type === 'JV/JD' &&
-                      (selectedProperty.jv_structure ||
-                        selectedProperty.goodwill_amount ||
-                        selectedProperty.price > 0) ? (
-                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400">
-                          {selectedProperty.jv_structure ? (
-                            <span>
-                              Structure: {selectedProperty.jv_structure}
-                            </span>
-                          ) : null}
-                          {selectedProperty.price > 0 ? (
-                            <span>
-                              Est. value: {formatPrice(selectedProperty.price)}
-                            </span>
-                          ) : null}
-                          {selectedProperty.goodwill_amount &&
-                          selectedProperty.goodwill_amount > 0 ? (
-                            <span>
-                              Goodwill:{' '}
-                              {formatPrice(selectedProperty.goodwill_amount)}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                    {!isAgentMode &&
-                      (displayPhone ||
-                        selectedProperty.agent_details?.phone) && (
-                        <a
-                          href={getWhatsAppLink(selectedProperty)}
-                          onClick={() => trackWhatsAppInquiry(selectedProperty)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="hover:bg-green-550 animate-pulse-slow flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-green-600 px-5 py-3 text-xs font-bold text-white shadow-md shadow-green-950/30 transition-all hover:scale-[1.02]"
+                  {detailsReady && (
+                    <>
+                      {selectedAvailabilityNotice && (
+                        <div
+                          role="status"
+                          className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5"
                         >
-                          <MessageCircle className="size-4 fill-white text-green-600" />
-                          WhatsApp Inquiry
-                        </a>
-                      )}
-                  </div>
-
-                  {/* Location on Map — agent mode, or a share grant that
-                    unmasked this link (?g=) */}
-                  {(isAgentMode || selectedProperty.location_revealed) &&
-                    selectedProperty.google_map_link &&
-                    (() => {
-                      const pin = propertyMapPin(selectedProperty);
-                      if (!pin) return null;
-                      return (
-                        <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/50 p-3.5">
-                          <div className="flex items-start gap-2.5">
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10">
-                              <MapPin className="size-4 text-amber-500" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <h5 className="text-[11px] font-extrabold tracking-wider text-amber-500 uppercase">
-                                Location on Map
-                              </h5>
-                              <a
-                                href={pin.mapUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={() =>
-                                  trackerRef.current?.track(
-                                    'map_click',
-                                    selectedProperty.id
-                                  )
-                                }
-                                className="mt-1.5 inline-flex items-center gap-1.5 text-xs break-all text-blue-400 underline underline-offset-2 hover:text-blue-300"
-                              >
-                                <MapPin className="size-3.5 shrink-0" />
-                                {pin.mapUrl.length > 60
-                                  ? pin.mapUrl.substring(0, 60) + '...'
-                                  : pin.mapUrl}
-                              </a>
-                            </div>
-                          </div>
-                          {pin.embedUrl && (
-                            <div className="h-40 overflow-hidden rounded-lg border border-slate-800 bg-slate-900">
-                              <iframe
-                                title="Property Location"
-                                src={pin.embedUrl}
-                                width="100%"
-                                height="100%"
-                                style={{ border: 0 }}
-                                allowFullScreen
-                                loading="lazy"
-                                referrerPolicy="no-referrer-when-downgrade"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-
-                  {/* Masked Exact Location Block — shown to buyers, and to
-                    co-broker (agent-mode) viewers when the listing's
-                    location is guarded. A share grant stands it down:
-                    there is nothing left to request. */}
-                  {!selectedProperty.location_revealed &&
-                    (!isAgentMode || selectedProperty.location_guarded) && (
-                      <div
-                        ref={locationBlockRef}
-                        className="border-slate-850 group relative space-y-2 overflow-hidden rounded-xl border bg-slate-950/50 p-3.5 backdrop-blur-sm"
-                      >
-                        <div className="from-primary/5 pointer-events-none absolute inset-0 bg-gradient-to-r via-transparent to-transparent" />
-                        <div className="flex items-start gap-2.5">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10">
-                            <MapPin className="size-4 text-amber-500" />
-                          </div>
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
                           <div>
                             <h5 className="text-[11px] font-extrabold tracking-wider text-amber-500 uppercase">
-                              Exact Address Masked
+                              {selectedAvailabilityNotice.label}
                             </h5>
-                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                              Street address & Google Maps pin link are hidden
-                              for privacy.
-                              {(selectedProperty.private_images_count ?? 0) >
-                                0 && !selectedProperty.private_images_revealed
-                                ? ` ${selectedProperty.private_images_count} more photo${(selectedProperty.private_images_count ?? 0) > 1 ? 's' : ''} and the exact location are shared on request.`
-                                : ' They are shared directly to your WhatsApp number on request approval.'}
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
+                              {selectedAvailabilityNotice.message}
                             </p>
                           </div>
                         </div>
-                        <div className="pl-9 font-mono text-[10px] text-slate-400 opacity-25 blur-[2px] filter select-none">
-                          Exact coordinates: 12.9348° N, 77.6189° E. Map pin:
-                          https://maps.google.com/?q=...
-                        </div>
-                        <div className="relative pl-9">
-                          {locReqSuccess === selectedProperty.id ? (
-                            <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-400">
-                              <CheckCircle className="size-3.5 shrink-0" />
-                              Request submitted — you&apos;ll receive the exact
-                              location on WhatsApp once approved.
-                            </div>
-                          ) : locReqOpen ? (
-                            <form
-                              onSubmit={handleLocReqSubmit}
-                              className="space-y-2"
-                            >
-                              <div className="grid grid-cols-2 gap-2">
-                                <Input
-                                  required
-                                  value={locReqName}
-                                  onChange={(e) =>
-                                    setLocReqName(e.target.value)
-                                  }
-                                  placeholder="Your Name"
-                                  className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                                />
-                                <Input
-                                  required
-                                  type="tel"
-                                  value={locReqPhone}
-                                  onChange={(e) =>
-                                    setLocReqPhone(e.target.value)
-                                  }
-                                  placeholder="WhatsApp Number"
-                                  className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                                />
-                              </div>
-                              <Button
-                                type="submit"
-                                disabled={locReqSubmitting}
-                                className="bg-primary hover:bg-primary-hover text-primary-foreground flex h-8 w-full items-center justify-center gap-2 text-xs font-bold"
-                              >
-                                {locReqSubmitting ? (
-                                  <div className="border-primary-foreground h-3.5 w-3.5 animate-spin rounded-full border-2 border-t-transparent" />
-                                ) : (
-                                  <Send className="size-3" />
-                                )}
-                                Request Exact Location
-                              </Button>
-                            </form>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setLocReqName(visitorName);
-                                setLocReqPhone(visitorPhone);
-                                setLocReqOpen(true);
-                              }}
-                              className="text-primary hover:text-primary/85 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold"
-                            >
-                              <MapPin className="size-3.5" />
-                              Request Exact Location
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                      )}
 
-                  {/* Co-broker re-share link — clean view only. Whoever
-                    holds a forwarded link mints their own attributed
-                    link here, keeping onward shares visible to the
-                    location-consent chain. Needs an attribution to hang
-                    the new hop from, so it is hidden on an unattributed
-                    visit rather than offering a form the API refuses. */}
-                  {isAgentMode && visitorRef && (
-                    <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/50 p-3.5">
-                      <div className="flex items-start gap-2.5">
-                        <div className="bg-primary/10 border-primary/20 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
-                          <Share2 className="text-primary size-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h5 className="text-primary text-[11px] font-extrabold tracking-wider uppercase">
-                            Forwarding this property?
-                          </h5>
-                          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                            Get your own share link. Location requests from
-                            people you share it with come to you first — their
-                            details stay private to you.
-                          </p>
-                        </div>
-                      </div>
-                      <div className="pl-9">
-                        {reshareLink ? (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center gap-2">
-                              <span className="flex-1 truncate rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-slate-300">
-                                {reshareLink}
+                      {showViewCapture &&
+                        !identifiedVisitor &&
+                        !isAgentMode && (
+                          <VisitorCapturePrompt
+                            title="Browsing a few? Get the details on WhatsApp"
+                            body="Exact locations, documents and price updates for the listings you like, straight to your WhatsApp."
+                            submitLabel="Send me updates"
+                            initialName={visitorName}
+                            initialPhone={visitorPhone}
+                            submitting={captureSubmitting}
+                            onSubmit={(name, phone) =>
+                              handleCaptureSubmit(
+                                selectedProperty,
+                                name,
+                                phone,
+                                'browsing_capture'
+                              )
+                            }
+                            onDismiss={dismissBrowsingCapture}
+                          />
+                        )}
+
+                      {/* Price Box */}
+                      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-900/80 bg-slate-950/65 p-4 backdrop-blur-md md:flex-row md:items-center">
+                        <div className="flex flex-col">
+                          <span className="text-slate-550 text-[10px] font-bold tracking-wider uppercase">
+                            {selectedProperty.listing_type === 'Rent' ||
+                            selectedProperty.listing_type === 'Built to Suit'
+                              ? 'Rent'
+                              : selectedProperty.listing_type === 'JV/JD'
+                                ? 'JV / JD'
+                                : 'Price'}
+                          </span>
+                          <span className="text-2xl leading-tight font-black text-white">
+                            {selectedProperty.listing_type === 'Rent' ||
+                            selectedProperty.listing_type ===
+                              'Built to Suit' ? (
+                              <span>
+                                {formatPrice(
+                                  selectedProperty.rent_per_month || 0
+                                )}
+                                /mo
                               </span>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={async () => {
-                                  try {
-                                    await navigator.clipboard.writeText(
-                                      reshareLink
-                                    );
-                                    setReshareCopied(true);
-                                    setTimeout(
-                                      () => setReshareCopied(false),
-                                      3000
-                                    );
-                                  } catch (err) {
-                                    console.error(
-                                      'Clipboard write failed:',
-                                      err
-                                    );
-                                    const textArea =
-                                      document.createElement('textarea');
-                                    textArea.value = reshareLink;
-                                    textArea.style.position = 'fixed';
-                                    textArea.style.opacity = '0';
-                                    document.body.appendChild(textArea);
-                                    textArea.focus();
-                                    textArea.select();
-                                    const copied =
-                                      typeof document.execCommand ===
-                                        'function' &&
-                                      document.execCommand('copy');
-                                    document.body.removeChild(textArea);
-                                    if (copied) {
-                                      setReshareCopied(true);
-                                      setTimeout(
-                                        () => setReshareCopied(false),
-                                        3000
-                                      );
-                                    } else {
-                                      toast.error(
-                                        'Could not copy the link. Please try again.'
-                                      );
-                                    }
-                                  }
-                                }}
-                                className="bg-primary hover:bg-primary-hover text-primary-foreground h-8 shrink-0 px-3 text-[11px] font-bold"
-                              >
-                                {reshareCopied ? 'Copied!' : 'Copy'}
-                              </Button>
-                            </div>
-                            <p className="text-[10px] text-slate-500">
-                              Also sent to your WhatsApp — forward it from
-                              there.
-                            </p>
-                          </div>
-                        ) : reshareOpen ? (
-                          <form
-                            onSubmit={handleReshareSubmit}
-                            className="space-y-2"
-                          >
-                            <div className="grid grid-cols-2 gap-2">
-                              <Input
-                                required
-                                value={reshareName}
-                                onChange={(e) => setReshareName(e.target.value)}
-                                placeholder="Your Name"
-                                className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                              />
-                              <Input
-                                required
-                                type="tel"
-                                value={resharePhone}
-                                onChange={(e) =>
-                                  setResharePhone(e.target.value)
-                                }
-                                placeholder="Your WhatsApp Number"
-                                className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                              />
-                            </div>
-                            <Button
-                              type="submit"
-                              disabled={reshareSubmitting}
-                              className="bg-primary hover:bg-primary-hover text-primary-foreground flex h-8 w-full items-center justify-center gap-2 text-xs font-bold"
-                            >
-                              {reshareSubmitting ? (
-                                <div className="border-primary-foreground h-3.5 w-3.5 animate-spin rounded-full border-2 border-t-transparent" />
-                              ) : (
-                                <Share2 className="size-3" />
-                              )}
-                              Get My Share Link
-                            </Button>
-                          </form>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReshareName(visitorName);
-                              setResharePhone(visitorPhone);
-                              setReshareOpen(true);
-                            }}
-                            className="text-primary hover:text-primary/85 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold"
-                          >
-                            <Share2 className="size-3.5" />
-                            Get My Share Link
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {isAgentMode && initialOnboardOffer && displayPhone && (
-                    <div className="border-primary/30 bg-primary/10 rounded-xl border p-3.5">
-                      <div className="flex items-start gap-2.5">
-                        <div className="border-primary/20 bg-primary/10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
-                          <FolderInput className="text-primary size-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <h5 className="text-primary text-[11px] font-extrabold tracking-wider uppercase">
-                            Share it with your branding
-                          </h5>
-                          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
-                            Request a ConvoReal invite. After you join with this
-                            WhatsApp number, the listing enters your Pending
-                            Review inventory with its source attribution intact.
-                          </p>
-                          <Button
-                            type="button"
-                            onClick={() => {
-                              const phone = displayPhone.replace(/\D/g, '');
-                              const title =
-                                selectedProperty?.title || 'this property';
-                              const code = selectedProperty?.property_code
-                                ? ` (${selectedProperty.property_code})`
-                                : '';
-                              const message = `Hi, I would like a ConvoReal invite so I can add and re-share ${title}${code} from my own inventory with my name or agency details.`;
-                              window.open(
-                                `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
-                                '_blank',
-                                'noopener'
-                              );
-                            }}
-                            className="bg-primary text-primary-foreground hover:bg-primary-hover mt-2 h-8 px-3 text-[11px] font-bold"
-                          >
-                            <UserPlus className="size-3.5" />
-                            Request ConvoReal Invite
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Grid Technical Specifications */}
-                  {hasSpecs && (
-                    <div>
-                      <h4 className="mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                        Specifications
-                      </h4>
-                      <div className="grid grid-cols-2 gap-3 text-xs">
-                        {selectedProperty.project && (
-                          <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                            <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                              Project Name
-                            </span>
-                            <span className="font-semibold text-slate-200">
-                              {selectedProperty.project}
-                            </span>
-                          </div>
-                        )}
-
-                        {isSelectedPropertyLand
-                          ? selectedProperty.land_area && (
-                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                                  Land Area
-                                </span>
-                                <span className="font-semibold text-slate-200">
-                                  {selectedProperty.land_area.toLocaleString(
-                                    'en-IN'
-                                  )}{' '}
-                                  {selectedProperty.land_area_unit || 'Sq.Ft.'}
-                                </span>
-                              </div>
-                            )
-                          : selectedProperty.area_sqft && (
-                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                                  Total Area
-                                </span>
-                                <span className="font-semibold text-slate-200">
-                                  {selectedProperty.area_sqft.toLocaleString(
-                                    'en-IN'
-                                  )}{' '}
-                                  {selectedProperty.area_unit || 'Sq.Ft.'}
-                                </span>
-                              </div>
-                            )}
-
-                        {selectedProperty.facing_direction && (
-                          <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                            <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                              Facing Direction
-                            </span>
-                            <span className="font-semibold text-slate-200">
-                              {selectedProperty.facing_direction}
-                            </span>
-                          </div>
-                        )}
-
-                        {selectedProperty.dimensions && (
-                          <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                            <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                              Dimensions
-                            </span>
-                            <span className="font-semibold text-slate-200">
-                              {selectedProperty.dimensions}
-                            </span>
-                          </div>
-                        )}
-
-                        {selectedProperty.land_zone && (
-                          <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                            <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                              Land Zone / Zoning
-                            </span>
-                            <span className="font-semibold text-slate-200">
-                              {selectedProperty.land_zone}
-                            </span>
-                          </div>
-                        )}
-
-                        {selectedProperty.road_width && (
-                          <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
-                            <span className="block text-[9px] font-bold text-slate-500 uppercase">
-                              Road Width
-                            </span>
-                            <span className="font-semibold text-slate-200">
-                              {selectedProperty.road_width}{' '}
-                              {selectedProperty.road_width_unit || 'Ft.'}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Description */}
-                  {selectedProperty.description && (
-                    <div>
-                      <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                        <FileText className="text-slate-650 size-3.5" />
-                        About Property
-                      </h4>
-                      <p className="text-slate-350 rounded-xl border border-slate-900 bg-slate-950/10 p-3 text-xs leading-relaxed whitespace-pre-line">
-                        {selectedProperty.description}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Nearby Highlights */}
-                  {selectedProperty.nearby_highlights &&
-                    selectedProperty.nearby_highlights.length > 0 && (
-                      <div>
-                        <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                          <Calendar className="text-slate-650 size-3.5" />
-                          Landmarks & Highlights
-                        </h4>
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {selectedProperty.nearby_highlights.map((hl) => (
-                            <span
-                              key={hl}
-                              className="border-slate-850 rounded border bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
-                            >
-                              📍 {hl}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                </div>
-
-                {/* ─── Documents — a share grant (?g=) delivers the files
-                   inline; otherwise buyers ask and the agent approves ─── */}
-                {grantedDocuments.length === 0 &&
-                  (selectedProperty.land_document_types?.length ?? 0) > 0 && (
-                    <div className="mt-4" data-testid="land-document-types">
-                      <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                        <FileText className="text-slate-650 size-3.5" />
-                        Land Documents Available
-                      </h4>
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {selectedProperty.land_document_types!.map((type) => (
-                          <span
-                            key={type}
-                            className="border-slate-850 inline-flex items-center gap-1 rounded border bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
-                          >
-                            <CheckCircle className="size-3 text-emerald-400" />
-                            {type}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                {grantedDocuments.length > 0 ? (
-                  <div className="mt-4 space-y-2">
-                    <h4 className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                      <FileText className="text-slate-650 size-3.5" />
-                      Property Documents ({grantedDocuments.length})
-                    </h4>
-                    {grantedDocuments.map((doc, idx) => (
-                      <a
-                        key={idx}
-                        href={doc.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="hover:bg-slate-850 hover:border-primary/40 group flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 transition-all"
-                      >
-                        <div className="flex items-center gap-3 truncate">
-                          <div className="bg-primary/10 border-primary/20 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border">
-                            <FileText className="text-primary size-4" />
-                          </div>
-                          <p className="group-hover:text-primary truncate text-xs font-semibold text-white transition-colors">
-                            {doc.title?.trim() ||
-                              documentDisplayName(doc.url, idx)}
-                          </p>
-                        </div>
-                        <Download className="group-hover:text-primary size-4 shrink-0 text-slate-500 transition-colors" />
-                      </a>
-                    ))}
-                  </div>
-                ) : !isAgentMode ? (
-                  <div className="mt-4">
-                    {docReqSuccess === selectedProperty.id ? (
-                      <div className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
-                        <CheckCircle className="mt-0.5 size-5 shrink-0 text-emerald-400" />
-                        <div>
-                          <p className="text-sm font-bold text-white">
-                            Request Submitted!
-                          </p>
-                          <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
-                            The agent will review your request and send the
-                            documents to your WhatsApp number once approved.
-                          </p>
-                        </div>
-                      </div>
-                    ) : docReqOpen ? (
-                      <form
-                        onSubmit={handleDocRequestSubmit}
-                        className="border-primary/20 space-y-3 rounded-xl border bg-slate-950/60 p-4"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <FileText className="text-primary size-4" />
-                            <h4 className="text-xs font-bold tracking-wider text-white uppercase">
-                              Request Property Documents
-                            </h4>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setDocReqOpen(false)}
-                            className="cursor-pointer text-slate-500 hover:text-slate-300"
-                          >
-                            <X className="size-4" />
-                          </button>
-                        </div>
-                        <p className="text-[11px] leading-relaxed text-slate-400">
-                          Enter your details below. The agent will review and
-                          send documents to your WhatsApp once approved.
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
-                          <Input
-                            required
-                            value={docReqName}
-                            onChange={(e) => setDocReqName(e.target.value)}
-                            placeholder="Your Name"
-                            className="border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                          />
-                          <Input
-                            required
-                            type="tel"
-                            value={docReqPhone}
-                            onChange={(e) => setDocReqPhone(e.target.value)}
-                            placeholder="WhatsApp Number"
-                            className="border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                          />
-                        </div>
-                        <Input
-                          type="email"
-                          value={docReqEmail}
-                          onChange={(e) => setDocReqEmail(e.target.value)}
-                          placeholder="Email Address (Optional)"
-                          className="w-full border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
-                        />
-                        <Button
-                          type="submit"
-                          disabled={docReqSubmitting}
-                          className="bg-primary hover:bg-primary-hover text-primary-foreground flex w-full items-center justify-center gap-2 text-xs font-bold"
-                        >
-                          {docReqSubmitting ? (
-                            <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
-                          ) : (
-                            <Send className="size-3.5" />
-                          )}
-                          Submit Document Request
-                        </Button>
-                      </form>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDocReqName(visitorName);
-                          setDocReqPhone(visitorPhone);
-                          setDocReqEmail(visitorEmail);
-                          setDocReqOpen(true);
-                        }}
-                        className="hover:border-primary/40 group flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 py-3 text-xs font-semibold text-slate-300 transition-all hover:bg-slate-900 hover:text-white"
-                      >
-                        <FileText className="text-primary size-4 transition-transform group-hover:scale-110" />
-                        Request Property Documents
-                      </button>
-                    )}
-                  </div>
-                ) : null}
-
-                {!selectedAvailabilityNotice && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={`Shortlist ${selectedProperty.title}`}
-                    aria-pressed={shortlist.ids.includes(selectedProperty.id)}
-                    onClick={() => toggleShortlist(selectedProperty.id)}
-                    className="mt-6 min-h-11 w-full gap-2"
-                  >
-                    {shortlist.ids.includes(selectedProperty.id) ? (
-                      <BookmarkCheck className="size-4" />
-                    ) : (
-                      <Bookmark className="size-4" />
-                    )}
-                    {shortlist.ids.includes(selectedProperty.id)
-                      ? 'Shortlisted'
-                      : 'Shortlist this property'}
-                  </Button>
-                )}
-
-                {/* Inquiry Form Block — hidden in agent mode */}
-                {!isAgentMode && (
-                  <div className="border-slate-850 mt-6 space-y-4 border-t pt-6">
-                    {/* Agent Profile & Direct Message option */}
-                    {selectedProperty.agent_details && (
-                      <div className="border-slate-850 space-y-3 rounded-xl border bg-slate-950/40 p-4">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
-                            Managing Agent
-                          </h4>
-                          <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-400 select-all">
-                            ID:{' '}
-                            {selectedProperty.agent_details.id.substring(0, 8)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            {selectedProperty.agent_details.avatar_url ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={storagePublicUrl(
-                                  selectedProperty.agent_details.avatar_url
-                                )}
-                                alt={selectedProperty.agent_details.name}
-                                className="size-10 rounded-full border border-slate-800 object-cover"
-                              />
+                            ) : selectedProperty.listing_type === 'JV/JD' ? (
+                              <span>
+                                {selectedProperty.owner_share_percent &&
+                                selectedProperty.builder_share_percent
+                                  ? `${selectedProperty.owner_share_percent}:${selectedProperty.builder_share_percent} share`
+                                  : 'Enquire'}
+                              </span>
                             ) : (
-                              <div className="bg-primary/25 border-primary/40 text-primary flex size-10 items-center justify-center rounded-full border text-sm font-black">
-                                {selectedProperty.agent_details.name
-                                  .charAt(0)
-                                  .toUpperCase()}
-                              </div>
+                              formatPrice(selectedProperty.price)
                             )}
-                            <div className="flex flex-col">
-                              <span className="text-xs font-bold text-white">
-                                {selectedProperty.agent_details.name}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                Listing Specialist
-                              </span>
+                          </span>
+                          {(selectedProperty.listing_type === 'Rent' ||
+                            selectedProperty.listing_type ===
+                              'Built to Suit') &&
+                          (selectedProperty.maintenance ||
+                            selectedProperty.advance ||
+                            selectedProperty.gst) ? (
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400">
+                              {selectedProperty.maintenance &&
+                              selectedProperty.maintenance > 0 ? (
+                                <span>
+                                  Maint:{' '}
+                                  {formatPrice(selectedProperty.maintenance)}
+                                </span>
+                              ) : null}
+                              {selectedProperty.advance &&
+                              selectedProperty.advance > 0 ? (
+                                <span>
+                                  Deposit:{' '}
+                                  {formatPrice(selectedProperty.advance)}
+                                </span>
+                              ) : null}
+                              {selectedProperty.gst &&
+                              selectedProperty.gst > 0 ? (
+                                <span>
+                                  GST: {formatPrice(selectedProperty.gst)}
+                                </span>
+                              ) : null}
                             </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <a
-                              href={`tel:${selectedProperty.agent_details.phone.replace(/\D/g, '')}`}
-                              onClick={() =>
-                                trackPixelEvent('Contact', {
-                                  content_name: selectedProperty.title,
-                                  content_ids: [
-                                    selectedProperty.property_code ||
-                                      selectedProperty.id,
-                                  ],
-                                  contact_method: 'phone',
-                                })
-                              }
-                              className="hover:bg-slate-850 text-slate-250 flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-[11px] font-semibold hover:text-white"
-                            >
-                              <Phone className="text-primary size-3" />
-                              Call
-                            </a>
+                          ) : null}
+                          {selectedProperty.listing_type === 'JV/JD' &&
+                          (selectedProperty.jv_structure ||
+                            selectedProperty.goodwill_amount ||
+                            selectedProperty.price > 0) ? (
+                            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-400">
+                              {selectedProperty.jv_structure ? (
+                                <span>
+                                  Structure: {selectedProperty.jv_structure}
+                                </span>
+                              ) : null}
+                              {selectedProperty.price > 0 ? (
+                                <span>
+                                  Est. value:{' '}
+                                  {formatPrice(selectedProperty.price)}
+                                </span>
+                              ) : null}
+                              {selectedProperty.goodwill_amount &&
+                              selectedProperty.goodwill_amount > 0 ? (
+                                <span>
+                                  Goodwill:{' '}
+                                  {formatPrice(
+                                    selectedProperty.goodwill_amount
+                                  )}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                        {!isAgentMode &&
+                          (displayPhone ||
+                            selectedProperty.agent_details?.phone) && (
                             <a
                               href={getWhatsAppLink(selectedProperty)}
                               onClick={() =>
@@ -4849,284 +3888,1013 @@ export function ShowcaseView({
                               }
                               target="_blank"
                               rel="noreferrer"
-                              className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 text-[11px] font-bold text-white shadow-md shadow-green-950/20 hover:bg-green-500"
+                              className="hover:bg-green-550 animate-pulse-slow flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-green-600 px-5 py-3 text-xs font-bold text-white shadow-md shadow-green-950/30 transition-all hover:scale-[1.02]"
                             >
-                              <MessageCircle className="text-green-650 size-3.5 fill-white" />
-                              Chat
+                              <MessageCircle className="size-4 fill-white text-green-600" />
+                              WhatsApp Inquiry
                             </a>
+                          )}
+                      </div>
+
+                      {/* Location on Map — agent mode, or a share grant that
+                    unmasked this link (?g=) */}
+                      {(isAgentMode || selectedProperty.location_revealed) &&
+                        selectedProperty.google_map_link &&
+                        (() => {
+                          const pin = propertyMapPin(selectedProperty);
+                          if (!pin) return null;
+                          return (
+                            <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/50 p-3.5">
+                              <div className="flex items-start gap-2.5">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10">
+                                  <MapPin className="size-4 text-amber-500" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <h5 className="text-[11px] font-extrabold tracking-wider text-amber-500 uppercase">
+                                    Location on Map
+                                  </h5>
+                                  <a
+                                    href={pin.mapUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={() =>
+                                      trackerRef.current?.track(
+                                        'map_click',
+                                        selectedProperty.id
+                                      )
+                                    }
+                                    className="mt-1.5 inline-flex items-center gap-1.5 text-xs break-all text-blue-400 underline underline-offset-2 hover:text-blue-300"
+                                  >
+                                    <MapPin className="size-3.5 shrink-0" />
+                                    {pin.mapUrl.length > 60
+                                      ? pin.mapUrl.substring(0, 60) + '...'
+                                      : pin.mapUrl}
+                                  </a>
+                                </div>
+                              </div>
+                              {pin.embedUrl && (
+                                <div className="h-40 overflow-hidden rounded-lg border border-slate-800 bg-slate-900">
+                                  <iframe
+                                    title="Property Location"
+                                    src={pin.embedUrl}
+                                    width="100%"
+                                    height="100%"
+                                    style={{ border: 0 }}
+                                    allowFullScreen
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer-when-downgrade"
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+
+                      {/* Masked Exact Location Block — shown to buyers, and to
+                    co-broker (agent-mode) viewers when the listing's
+                    location is guarded. A share grant stands it down:
+                    there is nothing left to request. */}
+                      {!selectedProperty.location_revealed &&
+                        (!isAgentMode || selectedProperty.location_guarded) && (
+                          <div
+                            ref={locationBlockRef}
+                            className="border-slate-850 group relative space-y-2 overflow-hidden rounded-xl border bg-slate-950/50 p-3.5 backdrop-blur-sm"
+                          >
+                            <div className="from-primary/5 pointer-events-none absolute inset-0 bg-gradient-to-r via-transparent to-transparent" />
+                            <div className="flex items-start gap-2.5">
+                              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10">
+                                <MapPin className="size-4 text-amber-500" />
+                              </div>
+                              <div>
+                                <h5 className="text-[11px] font-extrabold tracking-wider text-amber-500 uppercase">
+                                  Exact Address Masked
+                                </h5>
+                                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                                  Street address & Google Maps pin link are
+                                  hidden for privacy.
+                                  {(selectedProperty.private_images_count ??
+                                    0) > 0 &&
+                                  !selectedProperty.private_images_revealed
+                                    ? ` ${selectedProperty.private_images_count} more photo${(selectedProperty.private_images_count ?? 0) > 1 ? 's' : ''} and the exact location are shared on request.`
+                                    : ' They are shared directly to your WhatsApp number on request approval.'}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="pl-9 font-mono text-[10px] text-slate-400 opacity-25 blur-[2px] filter select-none">
+                              Exact coordinates: 12.9348° N, 77.6189° E. Map
+                              pin: https://maps.google.com/?q=...
+                            </div>
+                            <div className="relative pl-9">
+                              {locReqSuccess === selectedProperty.id ? (
+                                <div className="flex items-center gap-2 text-[11px] font-semibold text-emerald-400">
+                                  <CheckCircle className="size-3.5 shrink-0" />
+                                  Request submitted — you&apos;ll receive the
+                                  exact location on WhatsApp once approved.
+                                </div>
+                              ) : locReqOpen ? (
+                                <form
+                                  onSubmit={handleLocReqSubmit}
+                                  className="space-y-2"
+                                >
+                                  <div className="grid grid-cols-2 gap-2">
+                                    <Input
+                                      required
+                                      value={locReqName}
+                                      onChange={(e) =>
+                                        setLocReqName(e.target.value)
+                                      }
+                                      placeholder="Your Name"
+                                      className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                                    />
+                                    <Input
+                                      required
+                                      type="tel"
+                                      value={locReqPhone}
+                                      onChange={(e) =>
+                                        setLocReqPhone(e.target.value)
+                                      }
+                                      placeholder="WhatsApp Number"
+                                      className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                                    />
+                                  </div>
+                                  <Button
+                                    type="submit"
+                                    disabled={locReqSubmitting}
+                                    className="bg-primary hover:bg-primary-hover text-primary-foreground flex h-8 w-full items-center justify-center gap-2 text-xs font-bold"
+                                  >
+                                    {locReqSubmitting ? (
+                                      <div className="border-primary-foreground h-3.5 w-3.5 animate-spin rounded-full border-2 border-t-transparent" />
+                                    ) : (
+                                      <Send className="size-3" />
+                                    )}
+                                    Request Exact Location
+                                  </Button>
+                                </form>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setLocReqName(visitorName);
+                                    setLocReqPhone(visitorPhone);
+                                    setLocReqOpen(true);
+                                  }}
+                                  className="text-primary hover:text-primary/85 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold"
+                                >
+                                  <MapPin className="size-3.5" />
+                                  Request Exact Location
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                      {/* Co-broker re-share link — clean view only. Whoever
+                    holds a forwarded link mints their own attributed
+                    link here, keeping onward shares visible to the
+                    location-consent chain. Needs an attribution to hang
+                    the new hop from, so it is hidden on an unattributed
+                    visit rather than offering a form the API refuses. */}
+                      {isAgentMode && visitorRef && (
+                        <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/50 p-3.5">
+                          <div className="flex items-start gap-2.5">
+                            <div className="bg-primary/10 border-primary/20 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
+                              <Share2 className="text-primary size-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <h5 className="text-primary text-[11px] font-extrabold tracking-wider uppercase">
+                                Forwarding this property?
+                              </h5>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                                Get your own share link. Location requests from
+                                people you share it with come to you first —
+                                their details stay private to you.
+                              </p>
+                            </div>
+                          </div>
+                          <div className="pl-9">
+                            {reshareLink ? (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="flex-1 truncate rounded-lg border border-slate-800 bg-slate-900 px-2 py-1.5 font-mono text-[11px] text-slate-300">
+                                    {reshareLink}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(
+                                          reshareLink
+                                        );
+                                        setReshareCopied(true);
+                                        setTimeout(
+                                          () => setReshareCopied(false),
+                                          3000
+                                        );
+                                      } catch (err) {
+                                        console.error(
+                                          'Clipboard write failed:',
+                                          err
+                                        );
+                                        const textArea =
+                                          document.createElement('textarea');
+                                        textArea.value = reshareLink;
+                                        textArea.style.position = 'fixed';
+                                        textArea.style.opacity = '0';
+                                        document.body.appendChild(textArea);
+                                        textArea.focus();
+                                        textArea.select();
+                                        const copied =
+                                          typeof document.execCommand ===
+                                            'function' &&
+                                          document.execCommand('copy');
+                                        document.body.removeChild(textArea);
+                                        if (copied) {
+                                          setReshareCopied(true);
+                                          setTimeout(
+                                            () => setReshareCopied(false),
+                                            3000
+                                          );
+                                        } else {
+                                          toast.error(
+                                            'Could not copy the link. Please try again.'
+                                          );
+                                        }
+                                      }
+                                    }}
+                                    className="bg-primary hover:bg-primary-hover text-primary-foreground h-8 shrink-0 px-3 text-[11px] font-bold"
+                                  >
+                                    {reshareCopied ? 'Copied!' : 'Copy'}
+                                  </Button>
+                                </div>
+                                <p className="text-[10px] text-slate-500">
+                                  Also sent to your WhatsApp — forward it from
+                                  there.
+                                </p>
+                              </div>
+                            ) : reshareOpen ? (
+                              <form
+                                onSubmit={handleReshareSubmit}
+                                className="space-y-2"
+                              >
+                                <div className="grid grid-cols-2 gap-2">
+                                  <Input
+                                    required
+                                    value={reshareName}
+                                    onChange={(e) =>
+                                      setReshareName(e.target.value)
+                                    }
+                                    placeholder="Your Name"
+                                    className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                                  />
+                                  <Input
+                                    required
+                                    type="tel"
+                                    value={resharePhone}
+                                    onChange={(e) =>
+                                      setResharePhone(e.target.value)
+                                    }
+                                    placeholder="Your WhatsApp Number"
+                                    className="h-8 border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                                  />
+                                </div>
+                                <Button
+                                  type="submit"
+                                  disabled={reshareSubmitting}
+                                  className="bg-primary hover:bg-primary-hover text-primary-foreground flex h-8 w-full items-center justify-center gap-2 text-xs font-bold"
+                                >
+                                  {reshareSubmitting ? (
+                                    <div className="border-primary-foreground h-3.5 w-3.5 animate-spin rounded-full border-2 border-t-transparent" />
+                                  ) : (
+                                    <Share2 className="size-3" />
+                                  )}
+                                  Get My Share Link
+                                </Button>
+                              </form>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReshareName(visitorName);
+                                  setResharePhone(visitorPhone);
+                                  setReshareOpen(true);
+                                }}
+                                className="text-primary hover:text-primary/85 inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-bold"
+                              >
+                                <Share2 className="size-3.5" />
+                                Get My Share Link
+                              </button>
+                            )}
                           </div>
                         </div>
+                      )}
+
+                      {isAgentMode && initialOnboardOffer && displayPhone && (
+                        <div className="border-primary/30 bg-primary/10 rounded-xl border p-3.5">
+                          <div className="flex items-start gap-2.5">
+                            <div className="border-primary/20 bg-primary/10 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border">
+                              <FolderInput className="text-primary size-4" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <h5 className="text-primary text-[11px] font-extrabold tracking-wider uppercase">
+                                Share it with your branding
+                              </h5>
+                              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-300">
+                                Request a ConvoReal invite. After you join with
+                                this WhatsApp number, the listing enters your
+                                Pending Review inventory with its source
+                                attribution intact.
+                              </p>
+                              <Button
+                                type="button"
+                                onClick={() => {
+                                  const phone = displayPhone.replace(/\D/g, '');
+                                  const title =
+                                    selectedProperty?.title || 'this property';
+                                  const code = selectedProperty?.property_code
+                                    ? ` (${selectedProperty.property_code})`
+                                    : '';
+                                  const message = `Hi, I would like a ConvoReal invite so I can add and re-share ${title}${code} from my own inventory with my name or agency details.`;
+                                  window.open(
+                                    `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
+                                    '_blank',
+                                    'noopener'
+                                  );
+                                }}
+                                className="bg-primary text-primary-foreground hover:bg-primary-hover mt-2 h-8 px-3 text-[11px] font-bold"
+                              >
+                                <UserPlus className="size-3.5" />
+                                Request ConvoReal Invite
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Grid Technical Specifications */}
+                      {hasSpecs && (
+                        <div>
+                          <h4 className="mb-2 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                            Specifications
+                          </h4>
+                          <div className="grid grid-cols-2 gap-3 text-xs">
+                            {selectedProperty.project && (
+                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                  Project Name
+                                </span>
+                                <span className="font-semibold text-slate-200">
+                                  {selectedProperty.project}
+                                </span>
+                              </div>
+                            )}
+
+                            {isSelectedPropertyLand
+                              ? selectedProperty.land_area && (
+                                  <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                    <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                      Land Area
+                                    </span>
+                                    <span className="font-semibold text-slate-200">
+                                      {selectedProperty.land_area.toLocaleString(
+                                        'en-IN'
+                                      )}{' '}
+                                      {selectedProperty.land_area_unit ||
+                                        'Sq.Ft.'}
+                                    </span>
+                                  </div>
+                                )
+                              : selectedProperty.area_sqft && (
+                                  <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                    <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                      Total Area
+                                    </span>
+                                    <span className="font-semibold text-slate-200">
+                                      {selectedProperty.area_sqft.toLocaleString(
+                                        'en-IN'
+                                      )}{' '}
+                                      {selectedProperty.area_unit || 'Sq.Ft.'}
+                                    </span>
+                                  </div>
+                                )}
+
+                            {selectedProperty.facing_direction && (
+                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                  Facing Direction
+                                </span>
+                                <span className="font-semibold text-slate-200">
+                                  {selectedProperty.facing_direction}
+                                </span>
+                              </div>
+                            )}
+
+                            {selectedProperty.dimensions && (
+                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                  Dimensions
+                                </span>
+                                <span className="font-semibold text-slate-200">
+                                  {selectedProperty.dimensions}
+                                </span>
+                              </div>
+                            )}
+
+                            {selectedProperty.land_zone && (
+                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                  Land Zone / Zoning
+                                </span>
+                                <span className="font-semibold text-slate-200">
+                                  {selectedProperty.land_zone}
+                                </span>
+                              </div>
+                            )}
+
+                            {selectedProperty.road_width && (
+                              <div className="border-slate-850/40 rounded border bg-slate-950/20 p-2.5">
+                                <span className="block text-[9px] font-bold text-slate-500 uppercase">
+                                  Road Width
+                                </span>
+                                <span className="font-semibold text-slate-200">
+                                  {selectedProperty.road_width}{' '}
+                                  {selectedProperty.road_width_unit || 'Ft.'}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Description */}
+                      {selectedProperty.description && (
+                        <div>
+                          <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                            <FileText className="text-slate-650 size-3.5" />
+                            About Property
+                          </h4>
+                          <p className="text-slate-350 rounded-xl border border-slate-900 bg-slate-950/10 p-3 text-xs leading-relaxed whitespace-pre-line">
+                            {selectedProperty.description}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Nearby Highlights */}
+                      {selectedProperty.nearby_highlights &&
+                        selectedProperty.nearby_highlights.length > 0 && (
+                          <div>
+                            <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                              <Calendar className="text-slate-650 size-3.5" />
+                              Landmarks & Highlights
+                            </h4>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {selectedProperty.nearby_highlights.map((hl) => (
+                                <span
+                                  key={hl}
+                                  className="border-slate-850 rounded border bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
+                                >
+                                  📍 {hl}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                    </>
+                  )}
+                </div>
+                {detailsReady && (
+                  <>
+                    {/* ─── Documents — a share grant (?g=) delivers the files
+                   inline; otherwise buyers ask and the agent approves ─── */}
+                    {grantedDocuments.length === 0 &&
+                      (selectedProperty.land_document_types?.length ?? 0) >
+                        0 && (
+                        <div className="mt-4" data-testid="land-document-types">
+                          <h4 className="mb-1 flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                            <FileText className="text-slate-650 size-3.5" />
+                            Land Documents Available
+                          </h4>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {selectedProperty.land_document_types!.map(
+                              (type) => (
+                                <span
+                                  key={type}
+                                  className="border-slate-850 inline-flex items-center gap-1 rounded border bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-300"
+                                >
+                                  <CheckCircle className="size-3 text-emerald-400" />
+                                  {type}
+                                </span>
+                              )
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                    {grantedDocuments.length > 0 ? (
+                      <div className="mt-4 space-y-2">
+                        <h4 className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                          <FileText className="text-slate-650 size-3.5" />
+                          Property Documents ({grantedDocuments.length})
+                        </h4>
+                        {grantedDocuments.map((doc, idx) => (
+                          <a
+                            key={idx}
+                            href={doc.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="hover:bg-slate-850 hover:border-primary/40 group flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 transition-all"
+                          >
+                            <div className="flex items-center gap-3 truncate">
+                              <div className="bg-primary/10 border-primary/20 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border">
+                                <FileText className="text-primary size-4" />
+                              </div>
+                              <p className="group-hover:text-primary truncate text-xs font-semibold text-white transition-colors">
+                                {doc.title?.trim() ||
+                                  documentDisplayName(doc.url, idx)}
+                              </p>
+                            </div>
+                            <Download className="group-hover:text-primary size-4 shrink-0 text-slate-500 transition-colors" />
+                          </a>
+                        ))}
+                      </div>
+                    ) : !isAgentMode ? (
+                      <div className="mt-4">
+                        {docReqSuccess === selectedProperty.id ? (
+                          <div className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
+                            <CheckCircle className="mt-0.5 size-5 shrink-0 text-emerald-400" />
+                            <div>
+                              <p className="text-sm font-bold text-white">
+                                Request Submitted!
+                              </p>
+                              <p className="mt-0.5 text-xs leading-relaxed text-slate-400">
+                                The agent will review your request and send the
+                                documents to your WhatsApp number once approved.
+                              </p>
+                            </div>
+                          </div>
+                        ) : docReqOpen ? (
+                          <form
+                            onSubmit={handleDocRequestSubmit}
+                            className="border-primary/20 space-y-3 rounded-xl border bg-slate-950/60 p-4"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <FileText className="text-primary size-4" />
+                                <h4 className="text-xs font-bold tracking-wider text-white uppercase">
+                                  Request Property Documents
+                                </h4>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setDocReqOpen(false)}
+                                className="cursor-pointer text-slate-500 hover:text-slate-300"
+                              >
+                                <X className="size-4" />
+                              </button>
+                            </div>
+                            <p className="text-[11px] leading-relaxed text-slate-400">
+                              Enter your details below. The agent will review
+                              and send documents to your WhatsApp once approved.
+                            </p>
+                            <div className="grid grid-cols-2 gap-3">
+                              <Input
+                                required
+                                value={docReqName}
+                                onChange={(e) => setDocReqName(e.target.value)}
+                                placeholder="Your Name"
+                                className="border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                              />
+                              <Input
+                                required
+                                type="tel"
+                                value={docReqPhone}
+                                onChange={(e) => setDocReqPhone(e.target.value)}
+                                placeholder="WhatsApp Number"
+                                className="border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                              />
+                            </div>
+                            <Input
+                              type="email"
+                              value={docReqEmail}
+                              onChange={(e) => setDocReqEmail(e.target.value)}
+                              placeholder="Email Address (Optional)"
+                              className="w-full border-slate-800 bg-slate-900 text-xs text-white placeholder:text-slate-600"
+                            />
+                            <Button
+                              type="submit"
+                              disabled={docReqSubmitting}
+                              className="bg-primary hover:bg-primary-hover text-primary-foreground flex w-full items-center justify-center gap-2 text-xs font-bold"
+                            >
+                              {docReqSubmitting ? (
+                                <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
+                              ) : (
+                                <Send className="size-3.5" />
+                              )}
+                              Submit Document Request
+                            </Button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDocReqName(visitorName);
+                              setDocReqPhone(visitorPhone);
+                              setDocReqEmail(visitorEmail);
+                              setDocReqOpen(true);
+                            }}
+                            className="hover:border-primary/40 group flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-800 bg-slate-900/60 py-3 text-xs font-semibold text-slate-300 transition-all hover:bg-slate-900 hover:text-white"
+                          >
+                            <FileText className="text-primary size-4 transition-transform group-hover:scale-110" />
+                            Request Property Documents
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+
+                    {!selectedAvailabilityNotice && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label={`Shortlist ${selectedProperty.title}`}
+                        aria-pressed={shortlist.ids.includes(
+                          selectedProperty.id
+                        )}
+                        onClick={() => toggleShortlist(selectedProperty.id)}
+                        className="mt-6 min-h-11 w-full gap-2"
+                      >
+                        {shortlist.ids.includes(selectedProperty.id) ? (
+                          <BookmarkCheck className="size-4" />
+                        ) : (
+                          <Bookmark className="size-4" />
+                        )}
+                        {shortlist.ids.includes(selectedProperty.id)
+                          ? 'Shortlisted'
+                          : 'Shortlist this property'}
+                      </Button>
+                    )}
+
+                    {/* Inquiry Form Block — hidden in agent mode */}
+                    {!isAgentMode && (
+                      <div className="border-slate-850 mt-6 space-y-4 border-t pt-6">
+                        {/* Agent Profile & Direct Message option */}
+                        {selectedProperty.agent_details && (
+                          <div className="border-slate-850 space-y-3 rounded-xl border bg-slate-950/40 p-4">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                                Managing Agent
+                              </h4>
+                              <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-bold text-slate-400 select-all">
+                                ID:{' '}
+                                {selectedProperty.agent_details.id.substring(
+                                  0,
+                                  8
+                                )}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-4">
+                              <div className="flex items-center gap-3">
+                                {selectedProperty.agent_details.avatar_url ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={storagePublicUrl(
+                                      selectedProperty.agent_details.avatar_url
+                                    )}
+                                    alt={selectedProperty.agent_details.name}
+                                    className="size-10 rounded-full border border-slate-800 object-cover"
+                                  />
+                                ) : (
+                                  <div className="bg-primary/25 border-primary/40 text-primary flex size-10 items-center justify-center rounded-full border text-sm font-black">
+                                    {selectedProperty.agent_details.name
+                                      .charAt(0)
+                                      .toUpperCase()}
+                                  </div>
+                                )}
+                                <div className="flex flex-col">
+                                  <span className="text-xs font-bold text-white">
+                                    {selectedProperty.agent_details.name}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400">
+                                    Listing Specialist
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <a
+                                  href={`tel:${selectedProperty.agent_details.phone.replace(/\D/g, '')}`}
+                                  onClick={() =>
+                                    trackPixelEvent('Contact', {
+                                      content_name: selectedProperty.title,
+                                      content_ids: [
+                                        selectedProperty.property_code ||
+                                          selectedProperty.id,
+                                      ],
+                                      contact_method: 'phone',
+                                    })
+                                  }
+                                  className="hover:bg-slate-850 text-slate-250 flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-[11px] font-semibold hover:text-white"
+                                >
+                                  <Phone className="text-primary size-3" />
+                                  Call
+                                </a>
+                                <a
+                                  href={getWhatsAppLink(selectedProperty)}
+                                  onClick={() =>
+                                    trackWhatsAppInquiry(selectedProperty)
+                                  }
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-green-600 px-3 text-[11px] font-bold text-white shadow-md shadow-green-950/20 hover:bg-green-500"
+                                >
+                                  <MessageCircle className="text-green-650 size-3.5 fill-white" />
+                                  Chat
+                                </a>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Ask about this property — AI Q&A funnel */}
+                        {!selectedAvailabilityNotice && (
+                          <AskPropertyChat
+                            accountId={accountId}
+                            propertyId={selectedProperty.id}
+                            propertyTitle={selectedProperty.title}
+                            whatsappLink={getWhatsAppLink(selectedProperty)}
+                            prefillName={inquiryName}
+                            prefillPhone={inquiryPhone}
+                            onWhatsAppClick={() =>
+                              trackWhatsAppInquiry(selectedProperty)
+                            }
+                          />
+                        )}
+
+                        {!isAgentMode && (
+                          <PropertyRatingBar
+                            value={ratings[selectedProperty.id]?.rating ?? null}
+                            missReasons={
+                              ratings[selectedProperty.id]?.miss_reasons ?? []
+                            }
+                            onRate={(rating) =>
+                              submitRating(selectedProperty, rating)
+                            }
+                            onToggleReason={(reason) =>
+                              toggleMissReason(selectedProperty, reason)
+                            }
+                            onHide={() => {
+                              hideProperty(selectedProperty);
+                              closePropertyModal();
+                            }}
+                          />
+                        )}
+                        {!isAgentMode &&
+                          !identifiedVisitor &&
+                          !captureDismissed &&
+                          ratingCaptureFor === selectedProperty.id &&
+                          (ratings[selectedProperty.id]?.rating ?? 0) >=
+                            HIGH_INTEREST_RATING && (
+                            <VisitorCapturePrompt
+                              title="Sounds like a fit — want a call back?"
+                              body="Share your WhatsApp number and the agent will reach out about this property."
+                              submitLabel="Call me about this one"
+                              initialName={visitorName}
+                              initialPhone={visitorPhone}
+                              submitting={captureSubmitting}
+                              onSubmit={(name, phone) =>
+                                handleCaptureSubmit(
+                                  selectedProperty,
+                                  name,
+                                  phone,
+                                  'high_rating',
+                                  ratings[selectedProperty.id]?.rating ?? null
+                                )
+                              }
+                              onDismiss={() => {
+                                setRatingCaptureFor(null);
+                                dismissBrowsingCapture();
+                              }}
+                            />
+                          )}
+                        <div ref={inquiryFormRef} className="space-y-3">
+                          {submitSuccess ? (
+                            <div className="animate-zoom-in space-y-2 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-center">
+                              <CheckCircle className="mx-auto size-10 text-green-400" />
+                              <h4 className="text-sm font-bold text-white">
+                                Inquiry Submitted
+                              </h4>
+                              <p className="text-slate-350 text-xs leading-relaxed">
+                                Thank you for your interest! An agent has been
+                                assigned to review your inquiry and will reach
+                                out to you shortly.
+                              </p>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setSubmitSuccess(false)}
+                                className="mt-2 border-slate-800 text-xs text-slate-200"
+                              >
+                                Send another message
+                              </Button>
+                            </div>
+                          ) : identifiedVisitor ? (
+                            <div
+                              data-quick-enquiry
+                              className="border-slate-850 space-y-3 rounded-xl border bg-slate-950/40 p-4"
+                            >
+                              <h4 className="text-xs font-bold tracking-wider text-white uppercase">
+                                Interested in this property?
+                              </h4>
+                              <p className="text-[11px] leading-relaxed text-slate-400">
+                                We have your details as{' '}
+                                <strong className="text-slate-200">
+                                  {visitorName}
+                                </strong>{' '}
+                                · {visitorPhone}. One tap and the agent calls
+                                you back.
+                              </p>
+                              <div className="flex flex-col gap-2 sm:flex-row">
+                                <Button
+                                  type="button"
+                                  onClick={() =>
+                                    handleQuickInterest(selectedProperty)
+                                  }
+                                  disabled={submitting}
+                                  className="bg-primary hover:bg-primary-hover text-primary-foreground flex min-h-10 flex-1 items-center justify-center gap-1.5 text-xs font-bold"
+                                >
+                                  {submitting ? (
+                                    <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
+                                  ) : (
+                                    <Send className="size-3.5" />
+                                  )}
+                                  I&apos;m interested — call me
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => setEditingVisitor(true)}
+                                  className="min-h-10 border-slate-800 text-xs text-slate-300"
+                                >
+                                  Not you? Edit details
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <form
+                              onSubmit={handleInquirySubmit}
+                              className="space-y-3"
+                            >
+                              <h4 className="text-xs font-bold tracking-wider text-white uppercase">
+                                Send Instant Inquiry
+                              </h4>
+
+                              <div className="grid grid-cols-2 gap-3">
+                                <Input
+                                  required
+                                  value={inquiryName}
+                                  onChange={(e) =>
+                                    setInquiryName(e.target.value)
+                                  }
+                                  placeholder="Your Name"
+                                  className="border-slate-850 focus:border-primary bg-slate-950 text-xs text-white placeholder:text-slate-600"
+                                />
+                                <Input
+                                  required
+                                  type="tel"
+                                  value={inquiryPhone}
+                                  onChange={(e) =>
+                                    setInquiryPhone(e.target.value)
+                                  }
+                                  placeholder="Mobile Number"
+                                  className="border-slate-850 focus:border-primary bg-slate-950 text-xs text-white placeholder:text-slate-600"
+                                />
+                              </div>
+
+                              <Input
+                                type="email"
+                                value={inquiryEmail}
+                                onChange={(e) =>
+                                  setInquiryEmail(e.target.value)
+                                }
+                                placeholder="Email Address (Optional)"
+                                className="border-slate-850 focus:border-primary w-full bg-slate-950 text-xs text-white placeholder:text-slate-600"
+                              />
+
+                              <Textarea
+                                value={inquiryMessage}
+                                onChange={(e) =>
+                                  setInquiryMessage(e.target.value)
+                                }
+                                placeholder={`I am interested in "${selectedProperty.title}". Please share details.`}
+                                rows={2}
+                                className="border-slate-850 placeholder:text-slate-650 focus:border-primary min-h-[50px] w-full bg-slate-950 text-xs text-white"
+                              />
+
+                              <div className="flex flex-col gap-3 sm:flex-row">
+                                {(displayPhone ||
+                                  selectedProperty.agent_details?.phone) && (
+                                  <a
+                                    href={getWhatsAppLink(selectedProperty)}
+                                    onClick={() =>
+                                      trackWhatsAppInquiry(selectedProperty)
+                                    }
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-center text-xs font-bold text-white shadow-md shadow-emerald-950/20 transition-all hover:scale-[1.01] hover:bg-emerald-500"
+                                  >
+                                    <MessageCircle className="size-4 fill-white text-emerald-600" />
+                                    WhatsApp Inquiry
+                                  </a>
+                                )}
+                                <Button
+                                  type="submit"
+                                  disabled={submitting}
+                                  className="bg-primary hover:bg-primary-hover text-primary-foreground shadow-primary/20 flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold shadow-md"
+                                >
+                                  {submitting ? (
+                                    <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
+                                  ) : (
+                                    <Send className="size-3.5" />
+                                  )}
+                                  Submit Lead Form
+                                </Button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+
+                        {/* Similar properties — browse-more growth loop, after
+                      the enquiry so it never pulls a visitor away before
+                      they reach it */}
+                        {!sellerPageSlug && (
+                          <SimilarProperties
+                            accountId={accountId}
+                            currentProperty={selectedProperty}
+                            onSelect={openPropertyModal}
+                            agentMode={agentLookups}
+                          />
+                        )}
                       </div>
                     )}
 
-                    {/* Ask about this property — AI Q&A funnel */}
-                    {!selectedAvailabilityNotice && (
-                      <AskPropertyChat
-                        accountId={accountId}
-                        propertyId={selectedProperty.id}
-                        propertyTitle={selectedProperty.title}
-                        whatsappLink={getWhatsAppLink(selectedProperty)}
-                        prefillName={inquiryName}
-                        prefillPhone={inquiryPhone}
-                        onWhatsAppClick={() =>
-                          trackWhatsAppInquiry(selectedProperty)
-                        }
-                      />
-                    )}
-
-                    {!isAgentMode && (
-                      <PropertyRatingBar
-                        value={ratings[selectedProperty.id]?.rating ?? null}
-                        missReasons={
-                          ratings[selectedProperty.id]?.miss_reasons ?? []
-                        }
-                        onRate={(rating) =>
-                          submitRating(selectedProperty, rating)
-                        }
-                        onToggleReason={(reason) =>
-                          toggleMissReason(selectedProperty, reason)
-                        }
-                        onHide={() => {
-                          hideProperty(selectedProperty);
-                          closePropertyModal();
+                    {!isAgentMode && !selectedAvailabilityNotice && (
+                      <div
+                        data-showcase-detail-actions
+                        className="sticky bottom-0 z-10 -mx-6 mt-6 -mb-6 flex gap-2 border-t border-slate-800 bg-slate-950/90 px-4 pt-3 backdrop-blur"
+                        style={{
+                          paddingBottom:
+                            'calc(0.75rem + env(safe-area-inset-bottom))',
                         }}
-                      />
-                    )}
-                    {!isAgentMode &&
-                      !identifiedVisitor &&
-                      !captureDismissed &&
-                      ratingCaptureFor === selectedProperty.id &&
-                      (ratings[selectedProperty.id]?.rating ?? 0) >=
-                        HIGH_INTEREST_RATING && (
-                        <VisitorCapturePrompt
-                          title="Sounds like a fit — want a call back?"
-                          body="Share your WhatsApp number and the agent will reach out about this property."
-                          submitLabel="Call me about this one"
-                          initialName={visitorName}
-                          initialPhone={visitorPhone}
-                          submitting={captureSubmitting}
-                          onSubmit={(name, phone) =>
-                            handleCaptureSubmit(
-                              selectedProperty,
-                              name,
-                              phone,
-                              'high_rating',
-                              ratings[selectedProperty.id]?.rating ?? null
-                            )
-                          }
-                          onDismiss={() => {
-                            setRatingCaptureFor(null);
-                            dismissBrowsingCapture();
-                          }}
-                        />
-                      )}
-                    <div ref={inquiryFormRef} className="space-y-3">
-                      {submitSuccess ? (
-                        <div className="animate-zoom-in space-y-2 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-center">
-                          <CheckCircle className="mx-auto size-10 text-green-400" />
-                          <h4 className="text-sm font-bold text-white">
-                            Inquiry Submitted
-                          </h4>
-                          <p className="text-slate-350 text-xs leading-relaxed">
-                            Thank you for your interest! An agent has been
-                            assigned to review your inquiry and will reach out
-                            to you shortly.
-                          </p>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setSubmitSuccess(false)}
-                            className="mt-2 border-slate-800 text-xs text-slate-200"
+                      >
+                        {(displayPhone ||
+                          selectedProperty.agent_details?.phone) && (
+                          <a
+                            href={getWhatsAppLink(selectedProperty)}
+                            onClick={() =>
+                              trackWhatsAppInquiry(selectedProperty)
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label="WhatsApp the agent about this property"
+                            className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-green-600 px-3 text-xs font-bold text-white hover:bg-green-500"
                           >
-                            Send another message
-                          </Button>
-                        </div>
-                      ) : identifiedVisitor ? (
-                        <div
-                          data-quick-enquiry
-                          className="border-slate-850 space-y-3 rounded-xl border bg-slate-950/40 p-4"
-                        >
-                          <h4 className="text-xs font-bold tracking-wider text-white uppercase">
-                            Interested in this property?
-                          </h4>
-                          <p className="text-[11px] leading-relaxed text-slate-400">
-                            We have your details as{' '}
-                            <strong className="text-slate-200">
-                              {visitorName}
-                            </strong>{' '}
-                            · {visitorPhone}. One tap and the agent calls you
-                            back.
-                          </p>
-                          <div className="flex flex-col gap-2 sm:flex-row">
-                            <Button
+                            <MessageCircle className="size-4 fill-white text-green-600" />
+                            WhatsApp
+                          </a>
+                        )}
+                        {!selectedProperty.location_revealed &&
+                          locReqSuccess !== selectedProperty.id && (
+                            <button
                               type="button"
                               onClick={() =>
-                                handleQuickInterest(selectedProperty)
+                                requestExactLocation(selectedProperty)
                               }
-                              disabled={submitting}
-                              className="bg-primary hover:bg-primary-hover text-primary-foreground flex min-h-10 flex-1 items-center justify-center gap-1.5 text-xs font-bold"
+                              disabled={locReqSubmitting}
+                              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-bold text-amber-400 hover:bg-amber-500/20"
                             >
-                              {submitting ? (
-                                <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
-                              ) : (
-                                <Send className="size-3.5" />
-                              )}
-                              I&apos;m interested — call me
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => setEditingVisitor(true)}
-                              className="min-h-10 border-slate-800 text-xs text-slate-300"
-                            >
-                              Not you? Edit details
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <form
-                          onSubmit={handleInquirySubmit}
-                          className="space-y-3"
-                        >
-                          <h4 className="text-xs font-bold tracking-wider text-white uppercase">
-                            Send Instant Inquiry
-                          </h4>
-
-                          <div className="grid grid-cols-2 gap-3">
-                            <Input
-                              required
-                              value={inquiryName}
-                              onChange={(e) => setInquiryName(e.target.value)}
-                              placeholder="Your Name"
-                              className="border-slate-850 focus:border-primary bg-slate-950 text-xs text-white placeholder:text-slate-600"
-                            />
-                            <Input
-                              required
-                              type="tel"
-                              value={inquiryPhone}
-                              onChange={(e) => setInquiryPhone(e.target.value)}
-                              placeholder="Mobile Number"
-                              className="border-slate-850 focus:border-primary bg-slate-950 text-xs text-white placeholder:text-slate-600"
-                            />
-                          </div>
-
-                          <Input
-                            type="email"
-                            value={inquiryEmail}
-                            onChange={(e) => setInquiryEmail(e.target.value)}
-                            placeholder="Email Address (Optional)"
-                            className="border-slate-850 focus:border-primary w-full bg-slate-950 text-xs text-white placeholder:text-slate-600"
-                          />
-
-                          <Textarea
-                            value={inquiryMessage}
-                            onChange={(e) => setInquiryMessage(e.target.value)}
-                            placeholder={`I am interested in "${selectedProperty.title}". Please share details.`}
-                            rows={2}
-                            className="border-slate-850 placeholder:text-slate-650 focus:border-primary min-h-[50px] w-full bg-slate-950 text-xs text-white"
-                          />
-
-                          <div className="flex flex-col gap-3 sm:flex-row">
-                            {(displayPhone ||
-                              selectedProperty.agent_details?.phone) && (
-                              <a
-                                href={getWhatsAppLink(selectedProperty)}
-                                onClick={() =>
-                                  trackWhatsAppInquiry(selectedProperty)
-                                }
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 py-2 text-center text-xs font-bold text-white shadow-md shadow-emerald-950/20 transition-all hover:scale-[1.01] hover:bg-emerald-500"
-                              >
-                                <MessageCircle className="size-4 fill-white text-emerald-600" />
-                                WhatsApp Inquiry
-                              </a>
-                            )}
-                            <Button
-                              type="submit"
-                              disabled={submitting}
-                              className="bg-primary hover:bg-primary-hover text-primary-foreground shadow-primary/20 flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold shadow-md"
-                            >
-                              {submitting ? (
-                                <div className="border-primary-foreground h-4 w-4 animate-spin rounded-full border-2 border-t-transparent" />
-                              ) : (
-                                <Send className="size-3.5" />
-                              )}
-                              Submit Lead Form
-                            </Button>
-                          </div>
-                        </form>
-                      )}
-                    </div>
-
-                    {/* Similar properties — browse-more growth loop, after
-                      the enquiry so it never pulls a visitor away before
-                      they reach it */}
-                    {!sellerPageSlug && (
-                      <SimilarProperties
-                        accountId={accountId}
-                        currentProperty={selectedProperty}
-                        onSelect={openPropertyModal}
-                        agentMode={agentLookups}
-                      />
-                    )}
-                  </div>
-                )}
-
-                {!isAgentMode && !selectedAvailabilityNotice && (
-                  <div
-                    data-showcase-detail-actions
-                    className="sticky bottom-0 z-10 -mx-6 mt-6 -mb-6 flex gap-2 border-t border-slate-800 bg-slate-950/90 px-4 pt-3 backdrop-blur"
-                    style={{
-                      paddingBottom:
-                        'calc(0.75rem + env(safe-area-inset-bottom))',
-                    }}
-                  >
-                    {(displayPhone ||
-                      selectedProperty.agent_details?.phone) && (
-                      <a
-                        href={getWhatsAppLink(selectedProperty)}
-                        onClick={() => trackWhatsAppInquiry(selectedProperty)}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="WhatsApp the agent about this property"
-                        className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-green-600 px-3 text-xs font-bold text-white hover:bg-green-500"
-                      >
-                        <MessageCircle className="size-4 fill-white text-green-600" />
-                        WhatsApp
-                      </a>
-                    )}
-                    {!selectedProperty.location_revealed &&
-                      locReqSuccess !== selectedProperty.id && (
-                        <button
+                              <MapPin className="size-4" />
+                              Exact location
+                            </button>
+                          )}
+                        <Button
                           type="button"
-                          onClick={() => requestExactLocation(selectedProperty)}
-                          disabled={locReqSubmitting}
-                          className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-bold text-amber-400 hover:bg-amber-500/20"
+                          onClick={() =>
+                            identifiedVisitor
+                              ? handleQuickInterest(selectedProperty)
+                              : focusInquiryForm()
+                          }
+                          disabled={
+                            submitting || (identifiedVisitor && submitSuccess)
+                          }
+                          className="bg-primary hover:bg-primary-hover text-primary-foreground min-h-11 flex-1 rounded-xl text-xs font-bold"
                         >
-                          <MapPin className="size-4" />
-                          Exact location
-                        </button>
-                      )}
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        identifiedVisitor
-                          ? handleQuickInterest(selectedProperty)
-                          : focusInquiryForm()
-                      }
-                      disabled={
-                        submitting || (identifiedVisitor && submitSuccess)
-                      }
-                      className="bg-primary hover:bg-primary-hover text-primary-foreground min-h-11 flex-1 rounded-xl text-xs font-bold"
-                    >
-                      {identifiedVisitor
-                        ? submitSuccess
-                          ? 'Enquiry sent'
-                          : 'I’m interested'
-                        : 'Enquire'}
-                    </Button>
-                  </div>
+                          {identifiedVisitor
+                            ? submitSuccess
+                              ? 'Enquiry sent'
+                              : 'I’m interested'
+                            : 'Enquire'}
+                        </Button>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -5386,15 +5154,9 @@ export function ShowcaseView({
           showcaseUrl={showcaseUrl}
           referrerContactId={referrerContactId}
           sellerPage={sellerPageSlug}
-          onSelectProperty={openPropertyModal}
-          onWhatsAppClick={() =>
-            trackPixelEvent('Contact', { contact_method: 'whatsapp_assistant' })
-          }
-          onAccountClick={() =>
-            trackPixelEvent('CompleteRegistration', {
-              content_name: 'Buyer Den account',
-            })
-          }
+          onSelectProperty={sectionActions.open}
+          onWhatsAppClick={sectionActions.botWhatsApp}
+          onAccountClick={sectionActions.botAccount}
         />
       )}
     </div>

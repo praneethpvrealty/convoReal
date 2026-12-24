@@ -155,9 +155,6 @@ export function useShowcaseImportViewers(
         })
       );
     check();
-    // Only new answers matter. The cache also reports every observer that
-    // mounts, while React is rendering, and updating state from there
-    // re-renders the page until React gives up on it.
     return queryClient.getQueryCache().subscribe((event) => {
       if (
         event.type === 'updated' &&

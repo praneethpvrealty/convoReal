@@ -4494,6 +4494,24 @@
             "src/lib/storage/purge-resized-photos.ts",
             "src/app/api/properties/[id]/private-images/route.ts"
           ]
+        },
+        {
+          "id": "PRP-102",
+          "rule": "A tap on the public showcase is answered before the page catches up with it: a filter, search or kind tile marks itself at once and the grid, match count and nearby note follow together in an interruptible update, opening a listing paints its photo and title first and the rest of the panel right after, and a grid card redraws only when its own details change. A listing opens without updating the page while it renders. No component styles itself by what its group contains, because the browser then restyles the whole page on every change.",
+          "tests": [
+            {
+              "file": "src/components/showcase/listing-card.test.tsx",
+              "case": "[PRP-102]"
+            },
+            {
+              "file": "src/components/ui/group-has.test.ts",
+              "case": "[PRP-102]"
+            }
+          ],
+          "guards": [
+            "src/components/showcase/listing-card.tsx",
+            "src/hooks/useStableActions.ts"
+          ]
         }
       ]
     },

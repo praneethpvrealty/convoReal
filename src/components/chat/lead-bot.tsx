@@ -128,7 +128,7 @@ export function LeadBot({
         measure();
       }
     };
-    measure();
+    schedule();
     window.addEventListener('scroll', schedule, { passive: true });
     window.addEventListener('resize', schedule);
     return () => {
