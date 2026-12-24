@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 const state = vi.hoisted(() => ({
   alreadyTold: false,
+  notices: [] as { content_text: string | null }[],
   contactName: 'Ali Yousuff' as string | null,
   sends: [] as Record<string, unknown>[],
   sendResult: { success: true } as Record<string, unknown>,
@@ -45,7 +46,11 @@ function fakeDb() {
           return builder;
         },
         neq: () => builder,
+        gte: () => builder,
+        order: () => builder,
         limit: () => builder,
+        then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({ data: state.notices, error: null }).then(resolve),
         maybeSingle: async () => ({
           data:
             table === 'contacts'
@@ -71,6 +76,7 @@ const args = {
 
 beforeEach(() => {
   state.alreadyTold = false;
+  state.notices = [];
   state.contactName = 'Ali Yousuff';
   state.sends = [];
   state.sendResult = { success: true };
@@ -81,6 +87,29 @@ beforeEach(() => {
 });
 
 describe('replyListingUnavailableOnce', () => {
+  it('[CNV-009] stays quiet when the status notice template already named this listing', async () => {
+    state.notices = [
+      {
+        content_text:
+          'Hi Ali, this is a status update on your property enquiry:\n\nProperty: Corner Plot in BSK 6th Stage, Bangalore\n\nThe listing you enquired about is no longer available',
+      },
+    ];
+    const property = { title: 'Corner Plot in BSK 6th Stage.', status: 'Sold' };
+    expect(
+      await replyListingUnavailableOnce({ db: fakeDb(), ...args, property })
+    ).toBe('already_told');
+    expect(state.sends).toEqual([]);
+    expect(state.confirmCards).toEqual([]);
+
+    expect(
+      await replyListingUnavailableOnce({
+        db: fakeDb(),
+        ...args,
+        property: { title: 'Villa in Whitefield', status: 'Sold' },
+      })
+    ).toBe('sent');
+  });
+
   it('[CNV-009] says nothing about a live or unverified listing', async () => {
     for (const status of ['Available', 'Pending Review', null]) {
       expect(

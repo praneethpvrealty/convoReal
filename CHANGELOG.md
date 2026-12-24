@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **The bot fixes the faults your marked conversations showed.** A client sent
+  several properties now gets one follow-up about all of them. After "Not
+  interested" the reply names the property it removed. "Who's this" is
+  answered with your name and agency. "Any commercials available" gets
+  matching listings or your team, not facts about one property. A floor
+  preference is saved, and "above 1 crore also fine" raises the budget instead
+  of fixing it at 1 crore. A client already told a property is sold is not
+  told again, and the "just circling back" reminder is skipped while the
+  client is waiting for your answer.
 - **The nightly bot review judges conversations more like you do.** It no
   longer blames the bot for an agent's messages or the normal welcome
   message, and reads owner updates as owner updates. A check-in counts as a

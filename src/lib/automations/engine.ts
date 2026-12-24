@@ -357,6 +357,18 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<void> {
   }
 }
 
+async function contactIsWaiting(conversationId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin()
+    .from('messages')
+    .select('sender_type, status')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(10);
+  if (error) throw new Error(`could not read the thread: ${error.message}`);
+  const latest = (data ?? []).find((message) => message.status !== 'failed');
+  return latest?.sender_type === 'customer';
+}
+
 async function runStep(
   step: AutomationStep,
   args: ExecuteArgs
@@ -370,6 +382,9 @@ async function runStep(
       const text = interpolate(cfg.text, args);
       if (!text.trim()) throw new Error('send_message has empty text');
       const conversationId = await resolveConversationId(args);
+      if (cfg.skip_if_waiting && (await contactIsWaiting(conversationId))) {
+        return 'skipped: the contact wrote last and is waiting for an answer';
+      }
       const { whatsapp_message_id } = await engineSendText({
         accountId: args.automation.account_id,
         userId: args.automation.user_id,

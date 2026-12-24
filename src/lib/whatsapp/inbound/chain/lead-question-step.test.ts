@@ -47,7 +47,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { withListingLink } from '@/lib/whatsapp/listing-link-reply';
 import type { InboundChainContext } from './context';
 import { photoHandoverText } from '@/lib/ai/photo-request';
-import { leadQuestion, withoutHandovers } from './steps/lead-question';
+import {
+  buildIdentityAnswer,
+  leadQuestion,
+  withoutHandovers,
+} from './steps/lead-question';
 
 const conversationUpdates: unknown[] = [];
 let teamReplies: { sender_type: string; content_text: string }[] = [];
@@ -551,5 +555,58 @@ describe('[INB-011] a lead asking for our number', () => {
       expect.objectContaining({ text: reply })
     );
     expect(createNotification).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('[INB-070] "Who\'s this" is answered with a name', () => {
+  it('names the agent and the listing without asking the model', async () => {
+    vi.mocked(questionSubjectProperties).mockResolvedValue([
+      {
+        id: 'prop-1',
+        title: 'Commercial building on 100 feet road',
+        property_code: 'PROP-1',
+        status: 'Available',
+        is_published: true,
+      },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+
+    await expect(
+      leadQuestion(ctx({ inboundText: 'Who\u2019s this' }))
+    ).resolves.toBe('handled');
+
+    expect(answerLeadQuestion).not.toHaveBeenCalled();
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringMatching(
+          /^Hello! This is .+\. We are the brokerage handling the listing \*Commercial building on 100 feet road\* \(Property code: PROP-1\)\./
+        ),
+      })
+    );
+    expect(createNotification).not.toHaveBeenCalled();
+  });
+
+  it('introduces itself with no listing in the thread', () => {
+    expect(buildIdentityAnswer('Ravi from Acme Realty', null)).toBe(
+      'Hello! This is Ravi from Acme Realty. How can I help you with your property search today?'
+    );
+  });
+});
+
+describe('[INB-070] an inventory question the ladder left', () => {
+  it('still reaches a person instead of going unanswered', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: HANDOVER_TEXT,
+      source: 'handover',
+      intent: 'more_listings',
+    });
+    await expect(
+      leadQuestion(
+        ctx({
+          inboundText: 'Any commercials available',
+          buyerRequirementMessage: true,
+        })
+      )
+    ).resolves.toBe('handled');
+    expect(createNotification).toHaveBeenCalled();
   });
 });
