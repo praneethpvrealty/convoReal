@@ -598,6 +598,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} input price`}
               value={price.input}
               onChange={(e) => setModel(model, 'input', e.target.value)}
@@ -606,6 +607,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} output price`}
               value={price.output}
               onChange={(e) => setModel(model, 'output', e.target.value)}
