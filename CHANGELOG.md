@@ -60,6 +60,9 @@ than a written entry. Newest first.
   photo or making a listing confidential also removes its smaller copies.
   Self-hosters outside Vercel: Next.js resizes the photos on your own server.
   Floor plan previews in the listing editor, which were blank, show again.
+- **Security updates for the packages the site runs on.** Next.js moves from
+  16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
+  packages take their fixed versions. No screen changes.
 
 #### 23 December 2026
 
