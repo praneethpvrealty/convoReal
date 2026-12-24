@@ -308,7 +308,9 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(
       screen.getByRole('button', { name: 'Locality' }).textContent
     ).toContain('near Kasavanahalli');
-    expect(screen.getByRole('button', { name: /See 2 matches/ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /See 2 matches/ })
+    ).toBeTruthy();
     expect(
       screen.getByText(
         'Listings in Kasavanahalli first, then nearby by distance.'
@@ -575,7 +577,9 @@ describe('Deal Floor showcase design [PRP-020]', () => {
           String(url).startsWith('/api/public/properties/near?')
         )
     ).toBe(true);
-    expect(screen.getByRole('button', { name: /See 1 match$/ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /See 1 match$/ })
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Locality' }).textContent
     ).toContain('near Hebbal');
