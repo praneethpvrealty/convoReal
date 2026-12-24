@@ -166,7 +166,11 @@ export function GuidanceValueScreen({
   };
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.container}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={{ flex: 1 }}
+      contentContainerStyle={styles.container}
+    >
       <Text style={muted}>
         Upload the schedule of a Karnataka sale deed or an RTC (PDF or photo,
         under 4 MB). We read the location and extent and match it to the

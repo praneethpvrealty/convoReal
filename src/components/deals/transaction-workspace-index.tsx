@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Layers, Loader2, Search } from 'lucide-react';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { LoadError } from '@/components/ui/load-error';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
@@ -131,8 +132,9 @@ export function TransactionWorkspaceIndex({
             placeholder="Search by buyer, property or bundle…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="border-slate-700 bg-slate-950 pl-9"
+            className="border-slate-700 bg-slate-950 pr-9 pl-9"
           />
+          <ClearInputButton value={query} onClear={() => setQuery('')} />
         </div>
         <div className="flex gap-1 rounded-lg border border-slate-800 bg-slate-900/50 p-1">
           {RECORDS_SORTS.map((option) => (

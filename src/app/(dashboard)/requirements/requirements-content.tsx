@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { LoadError } from '@/components/ui/load-error';
 import {
   requirementsTruncationNotice,
@@ -957,8 +958,9 @@ export default function RequirementsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by client, phone, area, requirements or notes..."
-            className="border-slate-850 placeholder:text-slate-550 focus:border-primary/50 h-9.5 rounded-xl bg-slate-950/40 pl-9.5 text-white"
+            className="border-slate-850 placeholder:text-slate-550 focus:border-primary/50 h-9.5 rounded-xl bg-slate-950/40 pr-9 pl-9.5 text-white"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
 
         <div className="flex shrink-0 flex-wrap gap-3">

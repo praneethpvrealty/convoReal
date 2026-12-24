@@ -13,7 +13,12 @@ import {
 } from 'react-native';
 
 import { ConvoRealLoader } from '@/components/loader';
-import { Banner, PrimaryButton, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  Banner,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
@@ -351,7 +356,7 @@ function Field({
       <Text style={[styles.label, { color: colors.text, fontFamily: f.bold }]}>
         {label}
       </Text>
-      <TextInput
+      <ClearableTextInput
         {...inputProps}
         multiline={multiline}
         placeholderTextColor={colors.textFaint}

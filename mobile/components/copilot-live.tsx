@@ -18,11 +18,11 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ClearableTextInput } from '@/components/ui';
 import {
   transcribeCopilotAudio,
   type CopilotAnswer,
@@ -851,7 +851,7 @@ export function CopilotLive({
               },
             ]}
           >
-            <TextInput
+            <ClearableTextInput
               autoFocus
               value={draft}
               onChangeText={setDraft}

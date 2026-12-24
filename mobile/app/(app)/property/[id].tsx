@@ -444,6 +444,7 @@ export default function PropertyDetailScreen() {
   return (
     <View testID="property-detail-screen" style={{ flex: 1 }}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingBottom: BOTTOM_BAR_CLEARANCE + insets.bottom,

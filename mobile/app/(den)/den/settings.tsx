@@ -79,7 +79,11 @@ export default function DenSettingsScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.container}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={{ flex: 1 }}
+      contentContainerStyle={styles.container}
+    >
       {me.error ? (
         <Banner
           kind="error"

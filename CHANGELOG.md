@@ -22,6 +22,10 @@ than a written entry. Newest first.
 - **The showcase popup now asks on the first listing.** With the viewing gate
   on, a visitor from search or a direct visit gives their name and WhatsApp
   number before any listing opens; one listing used to open freely first.
+- **Clear any text field in one tap.** Every editable text field in the
+  mobile app now shows a clear button while it holds text, including the
+  search in Import from phone. Web search and lookup fields that lacked one
+  have it too.
 - **The showcase reacts faster to taps.** Filtering, searching, shortlisting
   and opening or closing a listing now respond in well under a fifth of a
   second on a mid-range phone; filtering was the slowest at about 0.3 seconds.

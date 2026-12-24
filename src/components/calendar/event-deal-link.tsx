@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Loader2, Plus, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { DealForm, type DealFormSeed } from '@/components/pipelines/deal-form';
 import {
   dealOptionDetail,
@@ -219,17 +220,20 @@ export function EventDealLink({
             Starts with this event&apos;s contacts and property. Or pick an
             existing deal:
           </p>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.preventDefault();
-            }}
-            placeholder="Search deals by title"
-            aria-label="Search deals"
-            className="focus:border-primary w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none"
-          />
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.preventDefault();
+              }}
+              placeholder="Search deals by title"
+              aria-label="Search deals"
+              className="focus:border-primary w-full rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 pr-9 text-sm text-white focus:outline-none"
+            />
+            <ClearInputButton value={search} onClear={() => setSearch('')} />
+          </div>
           {loading ? (
             <Loader2 className="text-primary h-4 w-4 animate-spin" />
           ) : !options?.length ? (

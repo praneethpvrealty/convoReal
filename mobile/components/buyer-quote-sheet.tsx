@@ -4,10 +4,10 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import { BottomSheet } from '@/components/sheet';
 import { BUDGET_UNIT_OPTIONS, budgetToRupees } from '@/lib/budget-amount';
 import { friendlyError } from '@/lib/errors';
@@ -69,7 +69,7 @@ export function BuyerQuoteSheet({
   return (
     <BottomSheet visible onClose={onClose} title={`Quote from ${contactName}`}>
       <View style={{ gap: spacing.md }}>
-        <TextInput
+        <ClearableTextInput
           autoFocus
           keyboardType="decimal-pad"
           value={amount}

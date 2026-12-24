@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import type { Contact, Property } from '@/types';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Dialog,
   DialogContent,
@@ -239,7 +240,11 @@ export function ShareDocumentsDialog({
                     }}
                     onFocus={() => setIsShareContactDropdownOpen(true)}
                     readOnly={!!selectedShareContact}
-                    className="bg-slate-850 h-9 border-slate-700 text-xs text-white placeholder:text-slate-500"
+                    className="bg-slate-850 h-9 border-slate-700 pr-9 text-xs text-white placeholder:text-slate-500"
+                  />
+                  <ClearInputButton
+                    value={selectedShareContact ? '' : shareContactSearchInput}
+                    onClear={() => setShareContactSearchInput('')}
                   />
                   {selectedShareContact && (
                     <button
