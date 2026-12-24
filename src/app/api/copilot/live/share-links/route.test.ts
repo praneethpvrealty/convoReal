@@ -42,6 +42,10 @@ let reads: Array<{ account: unknown; ids: unknown }>;
 let insertError: { message: string } | null;
 let limited: boolean;
 let refused: boolean;
+let settings: {
+  data: { currency: string } | null;
+  error: { message: string } | null;
+};
 let roleAsked: string | null;
 
 vi.mock('@/lib/auth/account', () => ({
@@ -76,21 +80,27 @@ const account = {
               }),
             }),
           }
-        : {
-            insert: (row: Record<string, unknown>) => {
-              inserts.push(row);
-              return {
-                select: () => ({
-                  single: () =>
-                    Promise.resolve(
-                      insertError
-                        ? { data: null, error: insertError }
-                        : { data: { id: 'share-1' }, error: null }
-                    ),
-                }),
-              };
+        : table === 'showcase_settings'
+          ? {
+              select: () => ({
+                eq: () => ({ maybeSingle: () => Promise.resolve(settings) }),
+              }),
+            }
+          : {
+              insert: (row: Record<string, unknown>) => {
+                inserts.push(row);
+                return {
+                  select: () => ({
+                    single: () =>
+                      Promise.resolve(
+                        insertError
+                          ? { data: null, error: insertError }
+                          : { data: { id: 'share-1' }, error: null }
+                      ),
+                  }),
+                };
+              },
             },
-          },
   },
 };
 
@@ -119,6 +129,7 @@ beforeEach(() => {
   insertError = null;
   limited = false;
   refused = false;
+  settings = { data: null, error: null };
   roleAsked = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -168,6 +179,20 @@ describe('POST /api/copilot/live/share-links', () => {
     const res = await POST(request({ title: 'Plots', ids: [A, B] }));
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain('https://');
+  });
+
+  it('[CPL-037] words prices in the currency of the account, and shares nothing when it cannot be read', async () => {
+    settings = { data: { currency: 'USD' }, error: null };
+    const res = await POST(request({ title: 'Plots', ids: [B] }));
+    expect((await res.json()).data.listings[B].facts).toBe(
+      'PROP-3011 · Available · $52,800,000 · BTM 4th Stage'
+    );
+    inserts = [];
+    settings = { data: null, error: { message: 'read refused' } };
+    expect((await POST(request({ title: 'Plots', ids: [B] }))).status).toBe(
+      500
+    );
+    expect(inserts).toEqual([]);
   });
 
   it('[CPL-037] refuses a member who may not make changes before reading anything', async () => {

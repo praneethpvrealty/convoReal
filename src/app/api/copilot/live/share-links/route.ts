@@ -61,6 +61,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const { data: settings, error: settingsError } = await ctx.supabase
+      .from('showcase_settings')
+      .select('currency')
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    const currency = settings?.currency || 'INR';
+
     const codes = listed.map((row) => row.property_code || row.id);
     const shareId = await mintShowcaseShareLink(ctx.supabase, {
       accountId: ctx.accountId,
@@ -77,7 +85,7 @@ export async function POST(req: NextRequest) {
       })
     );
     const listings = Object.fromEntries(
-      listed.map((row) => [row.id, listingShareText(row)])
+      listed.map((row) => [row.id, listingShareText(row, currency)])
     );
     const allUrl =
       listed.length > 1

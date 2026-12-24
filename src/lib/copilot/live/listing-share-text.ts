@@ -12,14 +12,15 @@ export const LISTING_SHARE_TEXT_COLUMNS =
 /**
  * One listing's title and facts line for a list sent to a buyer. A
  * teaser-gated listing is named only by its neutral headline and price
- * band, and a guarded location stays at its locality, as on its page.
+ * band, and a guarded location stays at its locality, as on its page. The
+ * band is drawn in rupees, so another currency goes out without one.
  */
 export function listingShareText(
   property: Property,
-  currency: string = 'INR'
+  currency: string
 ): { title: string; facts: string } {
   if (isTeaserGated(property)) {
-    const band = priceBand(property.price);
+    const band = currency === 'INR' ? priceBand(property.price) : null;
     return {
       title: teaserTitle(property),
       facts: ['Confidential listing', band ? `Guide price ${band}` : '']

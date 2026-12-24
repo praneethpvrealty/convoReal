@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Property } from '@/types';
-import { listingShareText } from './listing-share-text';
+import { listingShareText as textIn } from './listing-share-text';
+
+const listingShareText = (property: Property, currency = 'INR') =>
+  textIn(property, currency);
 
 describe('listingShareText', () => {
   const listing = {
@@ -58,5 +61,17 @@ describe('listingShareText', () => {
       listingShareText({ ...address, location_privacy: 'exact' } as Property)
         .facts
     ).toContain('12, 80 Feet Road');
+  });
+
+  it('[CPL-037] prices a listing in the account’s currency, and gives no rupee band in another', () => {
+    const dubai = { ...listing, price: 2_500_000 } as Property;
+    expect(listingShareText(dubai, 'AED').facts).toContain('2,500,000');
+    expect(listingShareText(dubai, 'AED').facts).not.toMatch(/₹|Lakh|Cr/);
+    expect(
+      listingShareText(
+        { ...dubai, showcase_visibility: 'teaser' } as Property,
+        'AED'
+      ).facts
+    ).toBe('Confidential listing');
   });
 });
