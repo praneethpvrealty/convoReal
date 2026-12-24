@@ -78,9 +78,6 @@ describe('the message a shared Live result goes out as', () => {
         'PROP-3011 · Available · ₹5.28 Cr · Vijaya Bank Layout',
         'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
         '',
-        '3. *Prime Commercial Site for Sale*',
-        'PROP-1645 · Sold · ₹9.6 Cr · JP Nagar 2nd Phase',
-        '',
         '📸 All 2 with photos on one page:',
         'https://acme.convoreal.com/?s=share-1',
       ].join('\n')
@@ -104,12 +101,57 @@ describe('the message a shared Live result goes out as', () => {
     expect(text).not.toContain('on one page');
   });
 
-  it('[CPL-037] sends the same clean list without links when no listing has a public page', () => {
-    const text = liveResultToShareText(listings, { links: {}, allUrl: null });
-    expect(text).toContain('3. *Prime Commercial Site for Sale*');
-    expect(text).not.toContain('http');
-    expect(text).not.toContain('Only the 100 most recent');
-    expect(text).not.toContain('explicitly states');
+  it('[CPL-037] says nothing of a listing without a public page, nor a heading left with none', () => {
+    const text = liveResultToShareText(listings, {
+      links: { [B]: links.links[B] },
+      allUrl: null,
+    });
+    expect(text).toBe(
+      [
+        '🏡 *Commercial properties in ₹5 Cr – ₹10 Cr range*',
+        '',
+        '*Commercial plots*',
+        '',
+        '1. *60×40 Semi-Commercial Plot in BTM 4th Stage*',
+        'PROP-3011 · Available · ₹5.28 Cr · Vijaya Bank Layout',
+        'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
+      ].join('\n')
+    );
+  });
+
+  it('[CPL-037] leaves the people on the card out of a message about listings', () => {
+    const text = liveResultToShareText(
+      {
+        title: 'Share the building',
+        groups: [
+          listings.groups[0],
+          {
+            heading: 'Who gets it',
+            items: [
+              {
+                label: 'Asha Rao',
+                subtitle: 'Buyer · hot · up to ₹6 Cr',
+                ref: { entity: 'contacts', id: B },
+              },
+            ],
+          },
+        ],
+        notes: [],
+      },
+      links
+    );
+    expect(text).toContain(links.links[A]);
+    expect(text).not.toContain('Asha');
+    expect(text).not.toContain('Who gets it');
+    expect(text).not.toContain('₹6 Cr');
+  });
+
+  it('[CPL-037] has no message at all when no listing has a public page or no links were read', () => {
+    expect(liveResultToShareText(listings, { links: {}, allUrl: null })).toBe(
+      ''
+    );
+    expect(liveResultToShareText(listings, null)).toBe('');
+    expect(liveResultToShareText(listings)).toBe('');
   });
 
   it('[CPL-037] says a refusal is about access and anything else is worth another try', () => {

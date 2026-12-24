@@ -46,6 +46,7 @@ describe('Helper Live on web and mobile', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain('liveShareListingIds(result)');
       expect(live[surface]).toContain('liveResultToShareText(result, links)');
+      expect(live[surface]).toContain('setError(LIVE_SHARE_NOTHING_PUBLIC)');
     }
     expect(live.web).toContain('setError(liveShareFailure(response.status))');
     expect(live.mobile).toContain(

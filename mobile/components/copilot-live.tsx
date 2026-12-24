@@ -50,6 +50,7 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
 import {
   LIVE_SHARE_LINKS_FAILED,
+  LIVE_SHARE_NOTHING_PUBLIC,
   liveResultToShareText,
   liveShareListingIds,
 } from '@shared/lib/copilot/live/share-text';
@@ -531,7 +532,12 @@ export function CopilotLive({
         return;
       }
       const links = made?.links ?? null;
-      await Share.share({ message: liveResultToShareText(result, links) });
+      const message = liveResultToShareText(result, links);
+      if (!message) {
+        setError(LIVE_SHARE_NOTHING_PUBLIC);
+        return;
+      }
+      await Share.share({ message });
     } catch {
       setError('Could not open the share screen. Use Copy instead.');
     } finally {

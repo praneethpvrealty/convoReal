@@ -41,43 +41,47 @@ function bold(text: string): string {
   return clean ? `*${clean}*` : '';
 }
 
-function listingMessage(result: LiveResult, share: LiveShareLinks): string {
+function listingMessage(
+  result: LiveResult,
+  share: LiveShareLinks | null | undefined
+): string {
   const lines: string[] = [`🏡 ${bold(result.title)}`];
-  let position = 0;
   let linked = 0;
   for (const group of result.groups) {
-    if (!group.items.length) continue;
-    if (group.heading) lines.push('', bold(group.heading));
-    for (const item of group.items) {
-      position += 1;
+    const items = group.items.flatMap((item) => {
       const url =
         item.ref?.entity === 'properties'
-          ? share.links[item.ref.id.toLowerCase()]
+          ? share?.links[item.ref.id.toLowerCase()]
           : undefined;
-      lines.push('', `${position}. ${bold(item.label)}`);
+      return url ? [{ ...item, url }] : [];
+    });
+    if (!items.length) continue;
+    if (group.heading) lines.push('', bold(group.heading));
+    for (const item of items) {
+      linked += 1;
+      lines.push('', `${linked}. ${bold(item.label)}`);
       if (item.subtitle) lines.push(item.subtitle);
-      if (url) {
-        linked += 1;
-        lines.push(url);
-      }
+      lines.push(item.url);
     }
   }
-  if (share.allUrl && linked > 1) {
+  if (!linked) return '';
+  if (share?.allUrl && linked > 1) {
     lines.push('', `📸 All ${linked} with photos on one page:`, share.allUrl);
   }
   return lines.join('\n');
 }
 
 /**
- * The message a shared result goes out as. With links it is written for
- * the person receiving it: each listing with its own page, and none of
- * the notes the card shows the member.
+ * The message a shared result goes out as. A result that lists listings is
+ * written for the person receiving it: only the listings with a public page,
+ * each with its link, and nothing else the card shows the member. It is empty
+ * when no listing has a page, and then nothing may be shared.
  */
 export function liveResultToShareText(
   result: LiveResult,
   share?: LiveShareLinks | null
 ): string {
-  if (share && liveShareListingIds(result).length) {
+  if (liveShareListingIds(result).length) {
     return listingMessage(result, share);
   }
   const lines: string[] = [bold(result.title)];
@@ -126,6 +130,9 @@ export const LIVE_SHARE_NOT_ALLOWED =
 export function liveShareFailure(status: number): string {
   return status === 403 ? LIVE_SHARE_NOT_ALLOWED : LIVE_SHARE_LINKS_FAILED;
 }
+
+export const LIVE_SHARE_NOTHING_PUBLIC =
+  'None of these listings is on your showcase, so nothing was shared. Only published listings that are available or under contract can be sent.';
 
 export const LIVE_SHARE_LINKS_FAILED =
   'Could not add the listing links, so nothing was shared. Try again.';
