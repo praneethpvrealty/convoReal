@@ -14,6 +14,7 @@ import {
 } from '@/lib/showcase/deal-floor';
 import { PlotFace } from '@/components/showcase/plot-face';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface QuickPicksDeckProps {
   properties: Property[];
@@ -219,7 +220,7 @@ export function QuickPicksDeck({
           <div className="df-deck-under" aria-hidden="true">
             {next.images?.[0] && (
               <ListingPhoto
-                sizes="(max-width: 767px) 70vw, 480px"
+                sizes={fullWidthPhotoSizes('480px')}
                 src={storagePublicUrl(next.images[0])}
                 alt=""
                 loading="lazy"
@@ -236,7 +237,7 @@ export function QuickPicksDeck({
           >
             {image ? (
               <ListingPhoto
-                sizes="(max-width: 767px) 70vw, 480px"
+                sizes={fullWidthPhotoSizes('480px')}
                 src={image}
                 alt={current.title}
               />

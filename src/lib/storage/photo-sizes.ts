@@ -30,3 +30,13 @@ export function listingPhotoSrcSet(url: string): string | undefined {
       `/_next/image?url=${encodeURIComponent(url)}&w=${width}&q=${LISTING_PHOTO_QUALITY} ${width}w`
   ).join(', ');
 }
+
+/**
+ * `sizes` for a photo that fills a phone's width. A very dense screen
+ * asks for about two pixels per point, not three: the extra detail is
+ * hard to see and nearly doubles the download. Every common phone lands
+ * on the 828px copy. `wider` covers screens from 768px.
+ */
+export function fullWidthPhotoSizes(wider: string): string {
+  return `(max-width: 767px) and (min-resolution: 2.5dppx) 64vw, (max-width: 767px) 100vw, ${wider}`;
+}

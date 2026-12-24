@@ -157,9 +157,15 @@ import {
 import './showcase-designs.css';
 import { formatCurrency } from '@/lib/format/currency';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
-import { listingPhotoSrcSet } from '@/lib/storage/photo-sizes';
+import {
+  fullWidthPhotoSizes,
+  listingPhotoSrcSet,
+} from '@/lib/storage/photo-sizes';
 
-const DETAIL_PHOTO_SIZES = '(max-width: 767px) 70vw, 60vw';
+const DETAIL_PHOTO_SIZES = fullWidthPhotoSizes(
+  '(max-width: 1023px) 100vw, 448px'
+);
+const CARD_PHOTO_SIZES = fullWidthPhotoSizes('(max-width: 1023px) 50vw, 33vw');
 
 const AskPropertyChat = dynamic(() =>
   import('@/components/showcase/ask-property-chat').then(
@@ -3186,7 +3192,7 @@ export function ShowcaseView({
                       >
                         {mainImage ? (
                           <ListingPhoto
-                            sizes="(max-width: 1023px) 50vw, 33vw"
+                            sizes={CARD_PHOTO_SIZES}
                             src={heroSettled ? mainImage : undefined}
                             alt={property.title}
                             loading="lazy"

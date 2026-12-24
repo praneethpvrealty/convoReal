@@ -38,6 +38,7 @@ import {
   type DealFloorKindCount,
 } from '@/lib/showcase/deal-floor';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface DealFloorHeroProps {
   siteName: string;
@@ -794,7 +795,7 @@ export function DealFloorBoard({
             onClick={() => onOpen(featured)}
           >
             <ListingPhoto
-              sizes="50vw"
+              sizes={fullWidthPhotoSizes('(max-width: 1023px) 100vw, 50vw')}
               src={
                 photosReady
                   ? storagePublicUrl(

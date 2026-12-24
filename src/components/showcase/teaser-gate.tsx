@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { storagePublicUrl } from '@/lib/storage/url';
 import type { Property } from '@/types';
 import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface TeaserGateProps {
   property: Property;
@@ -131,7 +132,7 @@ export function TeaserGate({
             {coverImage ? (
               <>
                 <ListingPhoto
-                  sizes="(max-width: 767px) 70vw, 512px"
+                  sizes={fullWidthPhotoSizes('512px')}
                   src={coverImage}
                   alt={property.title}
                   className="h-full w-full object-cover opacity-70"
