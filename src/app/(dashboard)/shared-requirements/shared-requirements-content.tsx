@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -302,8 +303,9 @@ export function SharedRequirementsContent({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search reference, brokerage, area or requirement"
-          className="border-slate-800 bg-slate-950/40 pl-9 text-white"
+          className="border-slate-800 bg-slate-950/40 pr-9 pl-9 text-white"
         />
+        <ClearInputButton value={search} onClear={() => setSearch('')} />
       </div>
 
       {list.isPending ? (

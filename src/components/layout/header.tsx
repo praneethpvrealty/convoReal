@@ -3,6 +3,7 @@
 import { useState, useEffect, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { useAuth } from '@/hooks/useAuth';
 import { useT } from '@/hooks/useLocale';
 import { LanguageToggle } from '@/components/layout/language-toggle';
@@ -235,6 +236,11 @@ export function Header({ onOpenSidebar }: HeaderProps) {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('search.placeholder')}
               className="w-full border-0 bg-transparent py-1 text-sm font-medium outline-none placeholder:text-slate-500"
+            />
+            <ClearInputButton
+              value={searchQuery}
+              onClear={() => setSearchQuery('')}
+              className="static mr-7 translate-y-0"
             />
             {searching && (
               <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-500" />

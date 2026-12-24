@@ -87,6 +87,7 @@ import {
   toLanguageCode,
   type LanguageCode,
 } from '@/lib/languages';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Sheet,
   SheetContent,
@@ -2457,11 +2458,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               200
                             );
                           }}
-                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-16 text-sm text-white"
+                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-22 text-sm text-white"
                           placeholder="Search existing contact or type a name..."
                         />
+                        <ClearInputButton
+                          value={editReferrer}
+                          onClear={() => {
+                            setEditReferrer('');
+                            setEditReferrerContactId(null);
+                          }}
+                          label="Clear referrer"
+                        />
                         {editReferrerContactId && (
-                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
+                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-9 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
                             Linked
                           </span>
                         )}

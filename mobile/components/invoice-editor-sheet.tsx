@@ -156,7 +156,11 @@ function InvoiceForm({
   }
 
   return (
-    <ScrollView style={sheetScrollArea} contentContainerStyle={styles.body}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      style={sheetScrollArea}
+      contentContainerStyle={styles.body}
+    >
       <Text
         style={[
           styles.hint,

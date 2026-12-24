@@ -35,6 +35,7 @@ import { InlineLoadError } from '@/components/load-error';
 import { LostReasonSheet } from '@/components/lost-reason-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
+  ClearableTextInput,
   ChoiceChip,
   EmptyState,
   FilterChip,
@@ -561,7 +562,7 @@ export default function DealWorkspaceScreen() {
         <Text style={[styles.sheetTitle, { color: colors.text }]}>
           Move to…
         </Text>
-        <ScrollView style={sheetScrollArea}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={sheetScrollArea}>
           {(stages ?? [])
             .filter((s) => s.id !== head?.stage_id)
             .map((s) => (
@@ -836,7 +837,10 @@ function BundleSheet({
             ) : bundleLoading || !bundle ? (
               <Loading />
             ) : (
-              <ScrollView style={sheetScrollArea}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={sheetScrollArea}
+              >
                 <Text
                   style={{
                     fontSize: 12.5,
@@ -931,7 +935,10 @@ function BundleSheet({
                 onChangeText={setName}
               />
             </View>
-            <ScrollView style={sheetScrollArea}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={sheetScrollArea}
+            >
               {isLoading ? (
                 <Loading />
               ) : candidates.length === 0 ? (
@@ -1231,7 +1238,10 @@ function OverviewTab({
     brokerage > 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <OverviewSection
         title="Next up"
         openLabel={label('milestones')}
@@ -3480,7 +3490,10 @@ function InvoicesTab({ dealId }: { dealId: string }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <Pressable
         onPress={create}
         disabled={busy === 'new'}
@@ -3835,7 +3848,10 @@ function DocumentsTab({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -4015,7 +4031,7 @@ function DocumentsTab({
 
               {expiryFor === doc.id && (
                 <View style={styles.extraction}>
-                  <TextInput
+                  <ClearableTextInput
                     value={expiryText}
                     onChangeText={setExpiryText}
                     placeholder="YYYY-MM-DD (blank to clear)"
@@ -4626,7 +4642,10 @@ function UpdatesTab({ dealId, canEdit }: { dealId: string; canEdit: boolean }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
         What each side has been told, frozen when it was published. A correction
         is a new update that names the one it replaces.

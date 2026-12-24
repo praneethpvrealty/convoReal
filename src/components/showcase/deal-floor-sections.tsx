@@ -14,6 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { cn } from '@/lib/utils';
 import {
   Popover,
@@ -276,6 +277,14 @@ function LocalityBlank({
                 options[activeIndex]?.onSelect();
               }
             }}
+          />
+          <ClearInputButton
+            value={query}
+            onClear={() => {
+              setQuery('');
+              setActive(0);
+            }}
+            className="static translate-y-0 text-current hover:text-current"
           />
           {nearbyPending && (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />

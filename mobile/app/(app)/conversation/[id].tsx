@@ -20,7 +20,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -50,7 +49,7 @@ import { PropertyPickerSheet } from '@/components/property-picker-sheet';
 import { MoveToEngineSheet } from '@/components/move-to-engine-sheet';
 import { TemplatePicker } from '@/components/template-picker';
 import { InlineLoadError, LoadErrorState } from '@/components/load-error';
-import { Avatar } from '@/components/ui';
+import { ClearableTextInput, Avatar } from '@/components/ui';
 import {
   ApiError,
   forwardMessage,
@@ -1983,7 +1982,7 @@ function Composer({
             />
           )}
         </Pressable>
-        <TextInput
+        <ClearableTextInput
           style={[
             styles.input,
             {

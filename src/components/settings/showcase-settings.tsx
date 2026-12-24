@@ -833,8 +833,8 @@ export function ShowcaseSettingsPanel() {
               Ask for name and WhatsApp number to keep viewing
             </Label>
             <p className="text-[11px] leading-relaxed text-slate-400">
-              A visitor who found the showcase on their own opens one listing
-              freely, then shares their details to open more. The lead lands in
+              A visitor who found the showcase on their own shares their details
+              before any listing opens, the first included. The lead lands in
               Contacts and their visit is named in Showcase Pulse. Visitors who
               came through a shared link, a seller page or an agent&apos;s
               personal link are never asked. The Share button on a listing asks
