@@ -78,13 +78,13 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
     signedInMember: false,
   };
 
-  it('leaves the first listing open and gates every other one', () => {
+  it('gates every listing, the first one and one opened before the rule changed included', () => {
     expect(isListingGated({ ...organic, propertyId: 'a', viewOrder: [] })).toBe(
-      false
+      true
     );
     expect(
       isListingGated({ ...organic, propertyId: 'a', viewOrder: ['a', 'b'] })
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isListingGated({ ...organic, propertyId: 'b', viewOrder: ['a', 'b'] })
     ).toBe(true);
