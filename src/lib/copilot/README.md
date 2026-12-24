@@ -153,6 +153,15 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   the address, so those views call `showLiveOpenRecord` (`open-record.ts`)
   while they are open. A listing the member selected or named by code is
   handed to the model the same way.
+- **Sharing a result (CPL-037).** The card's Share button sends
+  `liveResultToShareText` (`share-text.ts`). When the result lists listings,
+  the client first posts their ids to `POST /api/copilot/live/share-links`,
+  which keeps the ones on the showcase, records one `showcase_share_links` row
+  (pinned listings and the result's title as `label`) and returns each
+  listing's public link carrying `?s=<share>`, plus one link for all of them.
+  Pulse names visits by that label. The route needs a member who may make
+  changes and fails when the share row cannot be written, so no link goes
+  out untracked. Copy is unchanged and makes no request.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

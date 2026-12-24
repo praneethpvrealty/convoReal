@@ -482,6 +482,163 @@ describe('CopilotLive', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('[CPL-037] Share sends the listings with their links, fetched when Share is pressed', async () => {
+    const listing = '11111111-1111-4111-8111-111111111111';
+    const live = [
+      {
+        type: 'result',
+        result: {
+          title: 'Commercial plots',
+          groups: [
+            {
+              heading: 'Plots',
+              items: [
+                {
+                  label: 'BTM plot',
+                  subtitle: 'PROP-3011 · Available · ₹5.28 Cr',
+                  ref: { entity: 'properties', id: listing },
+                },
+              ],
+            },
+          ],
+          notes: ['Only the 100 most recent matches were checked.'],
+        },
+      },
+      { type: 'done' },
+    ] as LiveEvent[];
+    const fetchMock = vi.fn(async (url: unknown) =>
+      String(url).endsWith('/share-links')
+        ? {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                shareId: 'share-1',
+                allUrl: null,
+                links: {
+                  [listing]:
+                    'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
+                },
+              },
+            }),
+          }
+        : {
+            ok: true,
+            status: 200,
+            body: null,
+            text: async () => live.map(encodeLiveEvent).join(''),
+          }
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: share,
+    });
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('commercial plots');
+    await screen.findByText('Commercial plots', {}, { timeout: 4000 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/copilot/live/share-links',
+      expect.objectContaining({
+        body: JSON.stringify({ title: 'Commercial plots', ids: [listing] }),
+      })
+    );
+    expect(share).toHaveBeenCalledWith({
+      text: [
+        '🏡 *Commercial plots*',
+        '',
+        '*Plots*',
+        '',
+        '1. *BTM plot*',
+        'PROP-3011 · Available · ₹5.28 Cr',
+        'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
+      ].join('\n'),
+    });
+    Reflect.deleteProperty(navigator, 'share');
+  });
+
+  it('[CPL-037] shares nothing when the listing links cannot be added', async () => {
+    const listing = '11111111-1111-4111-8111-111111111111';
+    const live = [
+      {
+        type: 'result',
+        result: {
+          title: 'Commercial plots',
+          groups: [
+            {
+              items: [
+                {
+                  label: 'BTM plot',
+                  ref: { entity: 'properties', id: listing },
+                },
+              ],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ] as LiveEvent[];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: unknown) =>
+        String(url).endsWith('/share-links')
+          ? { ok: false, status: 500, json: async () => ({}) }
+          : {
+              ok: true,
+              status: 200,
+              body: null,
+              text: async () => live.map(encodeLiveEvent).join(''),
+            }
+      )
+    );
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: share,
+    });
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('commercial plots');
+    await screen.findByText('Commercial plots', {}, { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await screen.findByText(
+      'Could not add the listing links, so nothing was shared. Try again.'
+    );
+    expect(share).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, 'share');
+  });
+
+  it('[CPL-037] says the copy failed, not the links, when the browser can neither share nor copy', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Buyers',
+          groups: [{ items: [{ label: 'Asha' }] }],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('buyers');
+    await screen.findByText('Buyers', {}, { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await screen.findByText('Could not copy. Select the text instead.');
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
   it('[CPL-026] opens the rest of a capped list', async () => {
     respondWith([
       {

@@ -8114,6 +8114,46 @@
             "src/components/copilot/copilot-live.tsx",
             "mobile/components/copilot-live.tsx"
           ]
+        },
+        {
+          "id": "CPL-037",
+          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them, and none of the notes the card shows the member. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. When none of the listings has a public page the same clean list goes out without links. A result with no listings is shared as it reads on the card. Web and mobile behave the same.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/share-text.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/app/api/copilot/live/share-links/route.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "src/lib/pulse/visitor-label.test.ts",
+              "case": "[CPL-037]"
+            },
+            {
+              "file": "mobile/lib/pulse-feed.test.ts",
+              "case": "[CPL-037]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/share-text.ts",
+            "src/app/api/copilot/live/share-links/route.ts",
+            "src/lib/inventory/showcase-share-mint.ts",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "mobile/lib/copilot-live-transport.ts",
+            "src/lib/pulse/visitor-label.ts",
+            "mobile/lib/pulse-feed.ts"
+          ]
         }
       ]
     },
