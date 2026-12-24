@@ -681,6 +681,7 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         testID="calendar-screen"
         style={{ flex: 1 }}
         contentContainerStyle={{

@@ -7691,6 +7691,20 @@ describe('[UIX-057] every mobile text field can be cleared in one tap', () => {
     );
   });
 
+  it('screens whose fields sit in a child component keep taps while scrolling', () => {
+    for (const [file, testId] of [
+      ['app/(app)/(tabs)/calendar.tsx', 'calendar-screen'],
+      ['app/(app)/property/[id].tsx', 'property-detail-screen'],
+    ]) {
+      const source = mobileSource(file);
+      const around = source.indexOf(`testID="${testId}"`);
+      expect(around).toBeGreaterThan(-1);
+      expect(source.slice(around - 200, around + 300)).toMatch(
+        /<ScrollView[^>]*keyboardShouldPersistTaps="handled"/
+      );
+    }
+  });
+
   it('the shared fields clear their text and skip a read-only field', () => {
     const ui = mobileSource('components/ui.tsx');
     expect(ui).toContain(
