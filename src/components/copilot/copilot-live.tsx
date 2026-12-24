@@ -30,6 +30,7 @@ import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
   LIVE_SHARE_LINKS_FAILED,
+  LIVE_SHARE_NOTHING_PUBLIC,
   liveResultToShareText,
   liveShareFailure,
   liveShareListingIds,
@@ -600,11 +601,13 @@ export function CopilotLive() {
           return;
         }
       }
+      const message = liveResultToShareText(result, links);
+      if (!message) {
+        setError(LIVE_SHARE_NOTHING_PUBLIC);
+        return;
+      }
       failure = 'Could not copy. Select the text instead.';
-      const outcome = await shareOrCopyText(
-        liveResultToShareText(result, links),
-        navigator
-      );
+      const outcome = await shareOrCopyText(message, navigator);
       if (outcome === 'copied') setCopied(true);
     } catch {
       setError(failure);
