@@ -1469,6 +1469,27 @@ describe('[INB-070] a budget opened past its ceiling', () => {
     ).toEqual({ pref_budget_max: null, pref_budget_anchor: null });
   });
 
+  it('narrows the band when the lead turns the old figure down', () => {
+    for (const text of [
+      '1 crore is too much, max 40 lakh',
+      '1 crore is also too high, max 40 lakh',
+      'up to 40 lakh is fine',
+    ]) {
+      expect(
+        mergeKnownPreferences(
+          { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+          {
+            ...EMPTY_PREFERENCES,
+            budget_min: 5_000_000,
+            budget_max: 10_000_000,
+          },
+          text
+        ),
+        text
+      ).toMatchObject({ budget_min: null, budget_max: 4_000_000 });
+    }
+  });
+
   it('moves the band when the new figure replaces the old one', () => {
     const known = {
       ...EMPTY_PREFERENCES,

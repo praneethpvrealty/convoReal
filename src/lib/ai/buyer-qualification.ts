@@ -1295,8 +1295,9 @@ export function prefsFromContact(contact: Contact): ExtractedPreferences {
   };
 }
 
-const ALSO_FINE =
-  /\b(?:also|too|as well)\b|\b(?:is|are|will be|would be)\s+(?:fine|ok|okay|good)\b/i;
+const ALSO_FINE = /\b(?:also|as well)\b|\btoo\s*[.!]*\s*$/i;
+const REJECTS_FIGURE =
+  /\btoo\s+(?:much|high|costly|expensive|low|less)\b|\bnot\b|n['’]t\b|\b(?:costly|expensive)\b/i;
 
 function mergeBudgetBand(
   extracted: ExtractedPreferences,
@@ -1306,7 +1307,10 @@ function mergeBudgetBand(
   const min = extracted.budget_min ?? known.budget_min;
   const max = extracted.budget_max ?? known.budget_max;
   if (min == null || max == null) return { budget_min: min, budget_max: max };
-  const widens = ALSO_FINE.test(currentText) && statesBudget(currentText);
+  const widens =
+    ALSO_FINE.test(currentText) &&
+    !REJECTS_FIGURE.test(currentText) &&
+    statesBudget(currentText);
   if (
     extracted.budget_min != null &&
     extracted.budget_max == null &&
