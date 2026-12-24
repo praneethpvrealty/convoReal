@@ -513,7 +513,7 @@ export function CopilotLive({
       const links = made?.links ?? null;
       await Share.share({ message: liveResultToShareText(result, links) });
     } catch {
-      setError(LIVE_SHARE_LINKS_FAILED);
+      setError('Could not open the share screen. Use Copy instead.');
     } finally {
       setSharing(false);
     }

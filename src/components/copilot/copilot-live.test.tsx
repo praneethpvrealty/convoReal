@@ -614,6 +614,31 @@ describe('CopilotLive', () => {
     Reflect.deleteProperty(navigator, 'share');
   });
 
+  it('[CPL-037] says the copy failed, not the links, when the browser can neither share nor copy', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Buyers',
+          groups: [{ items: [{ label: 'Asha' }] }],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('buyers');
+    await screen.findByText('Buyers', {}, { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await screen.findByText('Could not copy. Select the text instead.');
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
   it('[CPL-026] opens the rest of a capped list', async () => {
     respondWith([
       {

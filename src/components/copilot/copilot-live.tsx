@@ -563,6 +563,7 @@ export function CopilotLive() {
   const shareResult = async () => {
     if (!result || sharing) return;
     const ids = liveShareListingIds(result);
+    let failure = LIVE_SHARE_LINKS_FAILED;
     setSharing(true);
     try {
       let links: LiveShareLinks | null = null;
@@ -580,13 +581,14 @@ export function CopilotLive() {
           return;
         }
       }
+      failure = 'Could not copy. Select the text instead.';
       const outcome = await shareOrCopyText(
         liveResultToShareText(result, links),
         navigator
       );
       if (outcome === 'copied') setCopied(true);
     } catch {
-      setError(LIVE_SHARE_LINKS_FAILED);
+      setError(failure);
     } finally {
       setSharing(false);
     }
