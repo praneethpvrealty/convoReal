@@ -6,6 +6,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollView,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import { keyboardRevealDelta } from '@/lib/keyboard-reveal';
@@ -20,7 +21,9 @@ import { keyboardRevealDelta } from '@/lib/keyboard-reveal';
  * is measured against the scroll view, so an input in a sheet above the
  * form fails that measurement and leaves the form where it is.
  */
-export function useKeyboardReveal(scrollRef: RefObject<ScrollView | null>) {
+export function useKeyboardReveal(
+  scrollRef: RefObject<ScrollViewInstance | null>
+) {
   const scrollY = useRef(0);
 
   useEffect(() => {

@@ -108,7 +108,7 @@ export default function BroadcastsScreen() {
           </Text>
         }
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <LoadErrorState
               title="Couldn’t load your campaigns"
               onRetry={() => void refetch()}

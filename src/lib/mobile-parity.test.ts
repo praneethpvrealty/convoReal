@@ -7027,7 +7027,7 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
     expect(credits).toContain('history.isError && transactions.length === 0');
 
     const broadcasts = mobileSource('app/(app)/broadcasts.tsx');
-    expect(broadcasts).toContain('isLoading ? null : isError ? (');
+    expect(broadcasts).toContain('isLoading ? undefined : isError ? (');
 
     const detail = mobileSource('app/(app)/broadcast/[id].tsx');
     expect(detail).toContain('recipientsFailed ? (');

@@ -27,6 +27,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
@@ -3243,7 +3244,7 @@ function TasksTab({
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<DealTaskRow['priority']>('medium');
   const [busy, setBusy] = useState<string | null>(null);
-  const titleInput = useRef<TextInput>(null);
+  const titleInput = useRef<TextInputInstance>(null);
 
   const {
     data: tasks = [],

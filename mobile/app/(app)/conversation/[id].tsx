@@ -830,7 +830,7 @@ export default function ConversationScreen() {
                   label="Couldn’t load earlier messages"
                   onRetry={() => void fetchOlderMessages()}
                 />
-              ) : null
+              ) : undefined
             }
             // A quoted message far up the page may not be measured yet:
             // land near it first, then ask again now that the rows in

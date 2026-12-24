@@ -12,7 +12,7 @@ import {
   StyleSheet,
   Text,
   View,
-  type ViewToken,
+  type ListViewToken,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
@@ -363,7 +363,7 @@ export default function DealsScreen() {
     null
   );
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
       if (jumpRef.current) return;
       const top = viewableItems.find((token) => token.section)?.section as
         FlatSection | undefined;

@@ -17,6 +17,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import { ClearableTextInput } from '@/components/ui';
@@ -154,7 +155,7 @@ export function CopilotSheet({
     send: (raw: string, heard?: string | null) => Promise<void>;
     busy: boolean;
   } | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const voicePrefixRef = useRef('');
   const voiceDraftRef = useRef(false);

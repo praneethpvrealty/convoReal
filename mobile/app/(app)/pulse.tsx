@@ -574,7 +574,7 @@ export default function PulseScreen() {
                   </Text>
                 )}
               </Pressable>
-            ) : null
+            ) : undefined
           ) : feed.hasNextPage ? (
             <Pressable
               onPress={() => feed.fetchNextPage()}
@@ -597,7 +597,7 @@ export default function PulseScreen() {
                 </Text>
               )}
             </Pressable>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <EnterRow index={index}>

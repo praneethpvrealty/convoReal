@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -184,7 +185,7 @@ export function JourneyBody() {
     subjectId: string;
     itemId: string;
   } | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const bucketOffsets = useRef(new Map<string, number>());
   const cardOffsets = useRef(new Map<string, number>());
   const revealedMove = useRef<string | null>(null);
@@ -252,7 +253,7 @@ export function JourneyBody() {
     accountId,
     mode
   );
-  const sourceChipsRef = useRef<ScrollView>(null);
+  const sourceChipsRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     sourceChipsRef.current?.scrollTo({ x: 0, animated: true });
   }, [enquirySource, mode, view]);

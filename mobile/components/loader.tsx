@@ -1,7 +1,18 @@
-import MaskedView from '@react-native-masked-view/masked-view';
+import NativeMaskedView from '@react-native-masked-view/masked-view';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactElement,
+} from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  type ViewProps,
+  type ViewStyle,
+} from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -13,6 +24,9 @@ import Animated, {
 
 import { useTheme } from '@/lib/theme';
 
+const MaskedView = NativeMaskedView as unknown as ComponentType<
+  ViewProps & { maskElement: ReactElement }
+>;
 const AnimatedGradient = Animated.createAnimatedComponent(LinearGradient);
 
 /**

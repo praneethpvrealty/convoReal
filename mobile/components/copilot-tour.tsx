@@ -18,6 +18,7 @@ import {
   View,
   type StyleProp,
   type ViewStyle,
+  type ViewInstance,
 } from 'react-native';
 
 import { useAuthStore } from '@/lib/auth-store';
@@ -55,8 +56,8 @@ interface TargetRect {
 interface TourContextValue {
   activeTour: MobileTour | null;
   startTour: (tourId: string) => void;
-  registerTarget: (id: string, ref: RefObject<View | null>) => void;
-  unregisterTarget: (id: string, ref: RefObject<View | null>) => void;
+  registerTarget: (id: string, ref: RefObject<ViewInstance | null>) => void;
+  unregisterTarget: (id: string, ref: RefObject<ViewInstance | null>) => void;
   /** The active step's target id when it advances on press. */
   pressTargetId: string | null;
   activeTargetId: string | null;
@@ -78,12 +79,14 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
 
-  const targets = useRef(new Map<string, Set<RefObject<View | null>>>());
+  const targets = useRef(
+    new Map<string, Set<RefObject<ViewInstance | null>>>()
+  );
   const navigatedFor = useRef<string | null>(null);
   const activeTourIdRef = useRef<string | null>(null);
 
   const registerTarget = useCallback(
-    (id: string, ref: RefObject<View | null>) => {
+    (id: string, ref: RefObject<ViewInstance | null>) => {
       const set = targets.current.get(id) ?? new Set();
       set.add(ref);
       targets.current.set(id, set);
@@ -91,7 +94,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
     []
   );
   const unregisterTarget = useCallback(
-    (id: string, ref: RefObject<View | null>) => {
+    (id: string, ref: RefObject<ViewInstance | null>) => {
       targets.current.get(id)?.delete(ref);
     },
     []
@@ -265,7 +268,7 @@ export function TourTarget({
 }) {
   const { registerTarget, unregisterTarget, pressTargetId, advance } =
     useCopilotTour();
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
 
   useEffect(() => {
     registerTarget(id, ref);
