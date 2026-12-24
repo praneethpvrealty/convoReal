@@ -28,6 +28,7 @@ import {
 } from '@/lib/journey/lead-interest';
 import { dropRejectedJourneyBranches } from '@/lib/journey/rejection-drop';
 import { greetingName } from '@/lib/contacts/greeting-name';
+import { listingTitleForMessage } from '@/lib/inventory/listing-title';
 import type { Property } from '@/types';
 
 /** Every id this module owns starts with this. */
@@ -308,10 +309,14 @@ export async function handleListingFeedbackReply(args: {
 
       const { data: owned } = await db
         .from('properties')
-        .select('id')
+        .select('id, title')
         .eq('account_id', accountId)
         .in('id', ids);
       const ownedIds = (owned ?? []).map((p) => p.id as string);
+      const onlyTitle =
+        owned?.length === 1
+          ? listingTitleForMessage(owned[0].title as string | null)
+          : '';
 
       if (ownedIds.length > 0) {
         await clearAgentMarkReasons(db, accountId, contact.id, ownedIds);
@@ -351,8 +356,13 @@ export async function handleListingFeedbackReply(args: {
         kind: 'interactive',
         senderType: 'bot',
         interactiveType: 'list',
-        interactiveBody:
-          "No problem — those are off your list and won't come back. What didn't fit? One tap helps me tune your matches.",
+        interactiveBody: `No problem — ${
+          onlyTitle
+            ? `*${onlyTitle}* is off your list`
+            : ownedIds.length > 1
+              ? `those ${ownedIds.length} are off your list`
+              : 'that one is off your list'
+        } and won't come back. What didn't fit? One tap helps me tune your matches.`,
         interactiveButtonLabel: 'Tell me',
         interactiveSections: [
           {

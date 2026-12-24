@@ -106,8 +106,11 @@ vi.mock('@/lib/ai/preference-extraction', async (importOriginal) => {
   };
 });
 
-const { processBuyerQualificationMessage } =
-  await import('./buyer-qualification');
+const {
+  processBuyerQualificationMessage,
+  mergeKnownPreferences,
+  clearedBandColumns,
+} = await import('./buyer-qualification');
 const { runSerializedInbound } =
   await import('@/lib/whatsapp/serialized-inbound');
 const { EMPTY_PREFERENCES, buildPreferenceSourceText, preferenceSourceHash } =
@@ -1410,5 +1413,134 @@ describe('[INB-048] a where-question about the shared listing is not filed', () 
     expect(recordLearnedFacts).not.toHaveBeenCalled();
     expect(sendRequirementReview).not.toHaveBeenCalled();
     expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('[INB-070] a budget opened past its ceiling', () => {
+  it('drops the old ceiling, keeps the floor and clears the stored maximum', async () => {
+    queues.contacts = [
+      contactRow({
+        requirements: 'Residential plot in Duo Layout',
+        pref_property_types: ['Residential Plot'],
+        pref_listing_types: ['Sale'],
+        pref_areas: ['Duo Layout'],
+        pref_budget_min: 5_000_000,
+        pref_budget_max: 10_000_000,
+      }),
+    ];
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'Above 1 crore also fine' },
+        { sender_type: 'bot', content_text: 'Nothing live fits this yet' },
+      ],
+      { count: 0 },
+    ];
+    extractContactPreferences.mockResolvedValue({
+      ...EMPTY_PREFERENCES,
+      property_types: ['Residential Plot'],
+      listing_types: ['Sale'],
+      areas: ['Duo Layout'],
+      budget_min: 10_000_000,
+    });
+
+    await processBuyerQualificationMessage(
+      'Above 1 crore also fine',
+      { id: 'c1', phone: '919000000000', name: 'Pramod' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+    expect(recordLearnedFacts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        facts: expect.arrayContaining([
+          { field: 'pref_budget_min', value: 5_000_000 },
+          { field: 'pref_budget_max', value: null },
+        ]),
+      })
+    );
+    expect(
+      clearedBandColumns(
+        { ...EMPTY_PREFERENCES, budget_min: 5_000_000, budget_max: 10_000_000 },
+        { ...EMPTY_PREFERENCES, budget_min: 5_000_000 }
+      )
+    ).toEqual({ pref_budget_max: null, pref_budget_anchor: null });
+  });
+
+  it('moves the band when the new figure replaces the old one', () => {
+    const known = {
+      ...EMPTY_PREFERENCES,
+      budget_min: 5_000_000,
+      budget_max: 10_000_000,
+    };
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_min: 20_000_000 },
+        known,
+        'Above 2 crore'
+      )
+    ).toMatchObject({ budget_min: 20_000_000, budget_max: null });
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+        known,
+        'under 40 lakhs'
+      )
+    ).toMatchObject({ budget_min: null, budget_max: 4_000_000 });
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+        known,
+        'under 40 lakhs also fine'
+      )
+    ).toMatchObject({ budget_min: null, budget_max: 10_000_000 });
+  });
+});
+
+describe('[INB-070] "Any commercials available" from a lead whose brief says so already', () => {
+  it('sends the next unsent listings instead of staying silent', async () => {
+    queues.contacts = [
+      contactRow({
+        requirements: 'Commercial building in Koramangala',
+        pref_property_types: ['Commercial Building'],
+        pref_listing_types: ['Sale'],
+        pref_areas: ['Koramangala'],
+      }),
+    ];
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'Any commercials available' },
+        { sender_type: 'bot', content_text: 'Happy to help!' },
+      ],
+      { count: 0 },
+    ];
+    extractContactPreferences.mockResolvedValue({
+      ...EMPTY_PREFERENCES,
+      property_types: ['Commercial Building'],
+      listing_types: ['Sale'],
+      areas: ['Koramangala'],
+    });
+    rankPropertiesForContact.mockResolvedValue([]);
+
+    const handled = await processBuyerQualificationMessage(
+      'Any commercials available',
+      { id: 'c1', phone: '919000000000', name: 'Pramod' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+    expect(handled).toBe(true);
+    expect(rankPropertiesForContact).toHaveBeenCalledWith(
+      expect.anything(),
+      'acct-1',
+      'c1',
+      expect.objectContaining({ excludeAlreadySent: true })
+    );
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
   });
 });

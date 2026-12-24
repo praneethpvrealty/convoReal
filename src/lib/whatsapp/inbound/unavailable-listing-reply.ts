@@ -2,6 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { unavailableListingReply } from '@/lib/inventory/listing-status';
 import { unavailableListingReplyWithShowcaseVariants } from '@/lib/inventory/unavailable-reply';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import { listingTitleForMessage } from '@/lib/inventory/listing-title';
+import { ENQUIRY_NOTICE_TEMPLATE_NAMES } from '@/lib/whatsapp/enquiry-notice-template';
+import { LISTING_AVAILABILITY_TEMPLATE_NAME } from '@/lib/whatsapp/listing-availability-template';
 import { sendRequirementConfirmAfterRegret } from '@/lib/whatsapp/unavailable-brief-followup';
 
 // The one answer a lead gets, inside their window, for a listing that
@@ -11,6 +14,34 @@ import { sendRequirementConfirmAfterRegret } from '@/lib/whatsapp/unavailable-br
 // already holds this exact reply in the thread hears nothing again.
 
 export type UnavailableListingReplyOutcome = 'sent' | 'already_told' | 'failed';
+
+const NOTICE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The status notice template a portal enquiry is answered with says
+ *  the same thing in other words, naming the listing. */
+async function noticeAlreadyHeld(
+  db: SupabaseClient,
+  conversationId: string,
+  propertyTitle: string | null
+): Promise<boolean> {
+  const title = listingTitleForMessage(propertyTitle);
+  if (!title) return false;
+  const { data } = await db
+    .from('messages')
+    .select('content_text')
+    .eq('conversation_id', conversationId)
+    .in('template_name', [
+      ...ENQUIRY_NOTICE_TEMPLATE_NAMES,
+      LISTING_AVAILABILITY_TEMPLATE_NAME,
+    ])
+    .neq('status', 'failed')
+    .gte('created_at', new Date(Date.now() - NOTICE_LOOKBACK_MS).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(10);
+  return ((data ?? []) as { content_text: string | null }[]).some((row) =>
+    row.content_text?.includes(title)
+  );
+}
 
 export async function replyListingUnavailableOnce(args: {
   db: SupabaseClient;
@@ -64,6 +95,8 @@ export async function replyListingUnavailableOnce(args: {
     .limit(1)
     .maybeSingle();
   if (alreadyTold) return 'already_told';
+  if (await noticeAlreadyHeld(db, conversationId, property.title))
+    return 'already_told';
 
   const result = await sendWhatsAppMessageAndPersist({
     accountId,
