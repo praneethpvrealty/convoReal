@@ -578,6 +578,12 @@ describe('CopilotLive', () => {
                   [listing]:
                     'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
                 },
+                listings: {
+                  [listing]: {
+                    title: 'Plot in BTM 4th Stage',
+                    facts: 'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
+                  },
+                },
               },
             }),
           }
@@ -609,12 +615,10 @@ describe('CopilotLive', () => {
     );
     expect(share).toHaveBeenCalledWith({
       text: [
-        '🏡 *Commercial plots*',
+        '🏡 *A listing for you*',
         '',
-        '*Plots*',
-        '',
-        '1. *BTM plot*',
-        'PROP-3011 · Available · ₹5.28 Cr',
+        '1. *Plot in BTM 4th Stage*',
+        'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
         'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
       ].join('\n'),
     });
@@ -706,7 +710,7 @@ describe('CopilotLive', () => {
               ok: true,
               status: 200,
               json: async () => ({
-                data: { shareId: null, allUrl: null, links: {} },
+                data: { shareId: null, allUrl: null, links: {}, listings: {} },
               }),
             }
           : {

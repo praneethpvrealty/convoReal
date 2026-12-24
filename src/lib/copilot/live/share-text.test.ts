@@ -53,9 +53,17 @@ const listings: LiveResult = {
 };
 
 const links = {
-  links: {
-    [A]: 'https://acme.convoreal.com/?property_id=PROP-2053&s=share-1',
-    [B]: 'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
+  listings: {
+    [A]: {
+      url: 'https://acme.convoreal.com/?property_id=PROP-2053&s=share-1',
+      title: 'Commercial building at Mangamapalya',
+      facts: 'PROP-2053 · Available · ₹5.40 Cr · Mangamapalya',
+    },
+    [B]: {
+      url: 'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
+      title: '60×40 Semi-Commercial Plot in BTM 4th Stage',
+      facts: 'PROP-3011 · Available · ₹5.28 Cr · Vijaya Bank Layout',
+    },
   },
   allUrl: 'https://acme.convoreal.com/?s=share-1',
 };
@@ -64,15 +72,11 @@ describe('the message a shared Live result goes out as', () => {
   it('[CPL-037] puts each listing on its own numbered block with its link', () => {
     expect(liveResultToShareText(listings, links)).toBe(
       [
-        '🏡 *Commercial properties in ₹5 Cr – ₹10 Cr range*',
+        '🏡 *2 listings for you*',
         '',
-        '*Rent yielding buildings*',
-        '',
-        '1. *Rent yielding Commercial building at Mangamapalya*',
-        'PROP-2053 · Available · ₹5.4 Cr · Mangamapalya',
+        '1. *Commercial building at Mangamapalya*',
+        'PROP-2053 · Available · ₹5.40 Cr · Mangamapalya',
         'https://acme.convoreal.com/?property_id=PROP-2053&s=share-1',
-        '',
-        '*Commercial plots*',
         '',
         '2. *60×40 Semi-Commercial Plot in BTM 4th Stage*',
         'PROP-3011 · Available · ₹5.28 Cr · Vijaya Bank Layout',
@@ -84,47 +88,23 @@ describe('the message a shared Live result goes out as', () => {
     );
   });
 
-  it('[CPL-037] leaves out what the card says to the member alone', () => {
-    const text = liveResultToShareText(listings, links);
-    expect(text).not.toContain('Only the 100 most recent');
-    expect(text).not.toContain('explicitly states');
-    expect(text).not.toContain('Found 3');
-    expect(text).not.toContain('more');
-  });
-
-  it('[CPL-037] gives no page for all when only one listing has a link', () => {
-    const text = liveResultToShareText(listings, {
-      links: { [A]: links.links[A] },
-      allUrl: links.allUrl,
-    });
-    expect(text).toContain(links.links[A]);
-    expect(text).not.toContain('on one page');
-  });
-
-  it('[CPL-037] says nothing of a listing without a public page, nor a heading left with none', () => {
-    const text = liveResultToShareText(listings, {
-      links: { [B]: links.links[B] },
-      allUrl: null,
-    });
-    expect(text).toBe(
-      [
-        '🏡 *Commercial properties in ₹5 Cr – ₹10 Cr range*',
-        '',
-        '*Commercial plots*',
-        '',
-        '1. *60×40 Semi-Commercial Plot in BTM 4th Stage*',
-        'PROP-3011 · Available · ₹5.28 Cr · Vijaya Bank Layout',
-        'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
-      ].join('\n')
-    );
-  });
-
-  it('[CPL-037] leaves the people on the card out of a message about listings', () => {
+  it('[CPL-037] never uses the words of the card, which can name a client and what they did', () => {
     const text = liveResultToShareText(
       {
-        title: 'Share the building',
+        title: '2 listings Asha Rao engaged with',
+        summary: 'Asha Rao looked at 2 listings.',
+        text: 'Asha Rao is negotiating on one.',
         groups: [
-          listings.groups[0],
+          {
+            heading: 'Listings Asha Rao engaged with',
+            items: [
+              {
+                label: 'Mangamapalya building, Asha’s pick',
+                subtitle: '2 views · Dropped after Negotiation',
+                ref: { entity: 'properties', id: A.toUpperCase() },
+              },
+            ],
+          },
           {
             heading: 'Who gets it',
             items: [
@@ -136,20 +116,31 @@ describe('the message a shared Live result goes out as', () => {
             ],
           },
         ],
-        notes: [],
+        notes: ['Asha Rao asked for a callback.'],
       },
       links
     );
-    expect(text).toContain(links.links[A]);
-    expect(text).not.toContain('Asha');
-    expect(text).not.toContain('Who gets it');
-    expect(text).not.toContain('₹6 Cr');
+    expect(text).toBe(
+      [
+        '🏡 *A listing for you*',
+        '',
+        '1. *Commercial building at Mangamapalya*',
+        'PROP-2053 · Available · ₹5.40 Cr · Mangamapalya',
+        'https://acme.convoreal.com/?property_id=PROP-2053&s=share-1',
+      ].join('\n')
+    );
+  });
+
+  it('[CPL-037] says nothing of a listing without a public page', () => {
+    const text = liveResultToShareText(listings, links);
+    expect(text).not.toContain('Prime Commercial Site');
+    expect(text).not.toContain('PROP-1645');
   });
 
   it('[CPL-037] has no message at all when no listing has a public page or no links were read', () => {
-    expect(liveResultToShareText(listings, { links: {}, allUrl: null })).toBe(
-      ''
-    );
+    expect(
+      liveResultToShareText(listings, { listings: {}, allUrl: null })
+    ).toBe('');
     expect(liveResultToShareText(listings, null)).toBe('');
     expect(liveResultToShareText(listings)).toBe('');
   });
@@ -227,7 +218,9 @@ describe('the listings a shared result names', () => {
 });
 
 describe('the link endpoint answer', () => {
-  it('[CPL-037] keeps only https links for listing ids', () => {
+  const words = { title: 'Plot', facts: 'PROP-1 · ₹1 Cr' };
+
+  it('[CPL-037] keeps only listings with an id, an https link and a title', () => {
     expect(
       readLiveShareLinks({
         data: {
@@ -236,18 +229,35 @@ describe('the link endpoint answer', () => {
           links: {
             [A.toUpperCase()]: 'https://acme.convoreal.com/?property_id=PROP-1',
             [B]: 'javascript:alert(1)',
+            [SOLD]: 'https://acme.convoreal.com/?property_id=PROP-3',
             nope: 'https://acme.convoreal.com/',
           },
+          listings: { [A.toUpperCase()]: words, [B]: words, nope: words },
         },
       })
     ).toEqual({
-      links: { [A]: 'https://acme.convoreal.com/?property_id=PROP-1' },
+      listings: {
+        [A]: {
+          url: 'https://acme.convoreal.com/?property_id=PROP-1',
+          ...words,
+        },
+      },
       allUrl: 'https://acme.convoreal.com/?s=share-1',
     });
+    expect(
+      readLiveShareLinks({
+        data: { links: {}, listings: {}, allUrl: 'http://x' },
+      })
+    ).toEqual({ listings: {}, allUrl: null });
+  });
+
+  it('[CPL-037] reads an answer without the listings as a failure, so the card is never used instead', () => {
     expect(readLiveShareLinks({ error: 'no' })).toBeNull();
     expect(readLiveShareLinks({ data: { links: null } })).toBeNull();
     expect(
-      readLiveShareLinks({ data: { links: {}, allUrl: 'http://x' } })
-    ).toEqual({ links: {}, allUrl: null });
+      readLiveShareLinks({
+        data: { links: { [A]: 'https://acme.convoreal.com/' }, allUrl: null },
+      })
+    ).toBeNull();
   });
 });

@@ -19,9 +19,15 @@ import {
   priceBand,
   teaserTitle,
 } from '@/lib/inventory/showcase-visibility';
-import { formatCurrency } from '@/lib/format/currency';
+import {
+  formatShareAmount,
+  locationLine,
+  priceLine,
+} from '@/lib/inventory/listing-lines';
 import { floorLabel } from '@/lib/inventory/floor-label';
 import { appendListingStatusNote } from '@/lib/inventory/listing-status';
+
+export { formatShareAmount } from '@/lib/inventory/listing-lines';
 
 export type ShareAudience = 'client' | 'agent';
 export type ShareDetailLevel = 'quick' | 'standard' | 'complete';
@@ -81,42 +87,6 @@ export function greetingName(name?: string | null): string | null {
   const rest = tokens.slice(i);
   if (rest.length > 0) return [title, ...rest].filter(Boolean).join(' ');
   return tokens.length > 0 ? tokens.join(' ') : null;
-}
-
-export function formatShareAmount(
-  amount: number | null | undefined,
-  currency: string = 'INR'
-): string {
-  const n = Number(amount);
-  if (!n || isNaN(n) || n <= 0) return '';
-  return formatCurrency(n, currency);
-}
-
-function priceLine(property: Property, currency: string): string {
-  if (
-    property.listing_type === 'Rent' ||
-    property.listing_type === 'Built to Suit'
-  ) {
-    const rent = formatShareAmount(property.rent_per_month, currency);
-    if (!rent) return 'Price on request';
-    const maint = formatShareAmount(property.maintenance, currency);
-    return maint ? `${rent}/mo + ${maint} maintenance` : `${rent}/mo`;
-  }
-  if (property.listing_type === 'JV/JD') {
-    if (property.owner_share_percent && property.builder_share_percent) {
-      return `JV — Owner ${property.owner_share_percent}% : Builder ${property.builder_share_percent}%`;
-    }
-    return 'JV/JD — terms on request';
-  }
-  return formatShareAmount(property.price, currency) || 'Price on request';
-}
-
-function locationLine(property: Property): string {
-  const locality = [property.sublocality, property.city, property.state]
-    .filter(Boolean)
-    .join(', ');
-  if (locality) return locality;
-  return isLocationGuarded(property) ? '' : property.location || '';
 }
 
 function areaParts(property: Property): string[] {

@@ -54,7 +54,10 @@ than a written entry. Newest first.
   a numbered block with its details and the link to its own page on your
   showcase, then one link that opens all of them with photos. Listings that
   are sold or unpublished are left out, and if none of them is on your
-  showcase nothing is shared and you are told why. Each share is recorded under the result's title, and Pulse
+  showcase nothing is shared and you are told why. The message opens with the
+  number of listings, not the result's title, and never carries a client's
+  name or what they viewed; a confidential listing goes out with only its
+  neutral headline and price band. Each share is recorded under the result's title, and Pulse
   shows visits against it, for example: Guest via “Commercial properties in
   ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
   too. Copy is unchanged.
