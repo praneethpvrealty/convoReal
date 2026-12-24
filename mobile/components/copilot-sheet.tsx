@@ -16,10 +16,10 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { CopilotEntityPicker } from '@/components/copilot-entity-picker';
 import { TourBodyText } from '@/components/copilot-tour';
@@ -1311,7 +1311,7 @@ export function CopilotSheet({
                       </Pressable>
                     ))}
                   </View>
-                  <TextInput
+                  <ClearableTextInput
                     value={supportDest}
                     onChangeText={setSupportDest}
                     placeholder={
@@ -1583,7 +1583,7 @@ export function CopilotSheet({
           </View>
         ) : null}
         <View style={styles.composerRow}>
-          <TextInput
+          <ClearableTextInput
             value={input}
             onChangeText={updateInput}
             placeholder="Ask… Use # properties, @ contacts, & events"

@@ -18,7 +18,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -52,6 +51,7 @@ import { PulseRing } from '@/components/motion';
 import { OptionSheet } from '@/components/option-sheet';
 import { LoadErrorState } from '@/components/load-error';
 import {
+  ClearableTextInput,
   Avatar,
   Banner,
   ChoiceChip,
@@ -2810,7 +2810,7 @@ function DoNotContactField({
       ) : null}
       {confirming && !value ? (
         <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
-          <TextInput
+          <ClearableTextInput
             value={draftReason}
             onChangeText={setDraftReason}
             maxLength={DO_NOT_CONTACT_REASON_MAX}

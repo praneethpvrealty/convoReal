@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, Loader2, MessageCircle, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -254,8 +255,9 @@ export function ShareInventoryDialog({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search available inventory"
-              className="border-slate-700 bg-slate-950 pl-9"
+              className="border-slate-700 bg-slate-950 pr-9 pl-9"
             />
+            <ClearInputButton value={search} onClear={() => setSearch('')} />
           </div>
 
           <div className="space-y-2 pb-2">

@@ -7,12 +7,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
-import { SectionLabel } from '@/components/ui';
+import { ClearableTextInput, SectionLabel } from '@/components/ui';
 import { pickAndUploadFloorPlan } from '@/lib/floor-plan-upload';
 import { isPlanPdf } from '@/lib/floor-plans';
 import { haptic } from '@/lib/haptics';
@@ -267,7 +266,7 @@ export function PropertyFloorPlans({
                 </ScrollView>
                 {selectedLandDocumentType(plan.floor, pickedOther.has(i)) ===
                 OTHER_LAND_DOCUMENT_TYPE ? (
-                  <TextInput
+                  <ClearableTextInput
                     value={
                       pickedOther.get(i) ?? customLandDocumentName(plan.floor)
                     }
@@ -282,7 +281,7 @@ export function PropertyFloorPlans({
                     '',
                   plan.area_sqft
                 ) ? (
-                  <TextInput
+                  <ClearableTextInput
                     value={plan.area_sqft}
                     onChangeText={(v) =>
                       update(i, 'area_sqft', v.replace(/[^0-9]/g, ''))
@@ -296,14 +295,14 @@ export function PropertyFloorPlans({
               </View>
             ) : (
               <View style={{ flex: 1, gap: spacing.xs }}>
-                <TextInput
+                <ClearableTextInput
                   value={plan.floor}
                   onChangeText={(v) => update(i, 'floor', v)}
                   placeholder={copy.namePlaceholder}
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, field]}
                 />
-                <TextInput
+                <ClearableTextInput
                   value={plan.area_sqft}
                   onChangeText={(v) =>
                     update(i, 'area_sqft', v.replace(/[^0-9]/g, ''))
@@ -334,7 +333,7 @@ export function PropertyFloorPlans({
             </Pressable>
           </View>
 
-          <TextInput
+          <ClearableTextInput
             value={plan.notes}
             onChangeText={(v) => update(i, 'notes', v)}
             placeholder={copy.notesPlaceholder}

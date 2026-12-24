@@ -12,6 +12,7 @@ import {
   Square,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -181,8 +182,9 @@ export function ListingBuyersPicker({
               placeholder="Search listings by title or code..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="h-8 border-slate-800 bg-slate-950 pl-8 text-xs text-slate-200 placeholder:text-slate-500"
+              className="h-8 border-slate-800 bg-slate-950 pr-9 pl-8 text-xs text-slate-200 placeholder:text-slate-500"
             />
+            <ClearInputButton value={query} onClear={() => setQuery('')} />
             <Search className="absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-slate-500" />
           </div>
 

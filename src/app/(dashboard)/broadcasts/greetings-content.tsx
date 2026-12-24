@@ -46,6 +46,7 @@ import {
 } from '@/lib/greetings/delivery';
 import { buildPersonalGreetingMessage } from '@/lib/greetings/personal-share';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { GatedButton } from '@/components/ui/gated-button';
 import { Input } from '@/components/ui/input';
@@ -1247,13 +1248,20 @@ function SendGreetingDialog({
                   ))}
                 </div>
               )}
-              <Input
-                id="gr-contact-search"
-                value={contactSearch}
-                onChange={(event) => setContactSearch(event.target.value)}
-                placeholder="Search by name or phone"
-                autoComplete="off"
-              />
+              <div className="relative">
+                <Input
+                  id="gr-contact-search"
+                  value={contactSearch}
+                  onChange={(event) => setContactSearch(event.target.value)}
+                  placeholder="Search by name or phone"
+                  autoComplete="off"
+                  className="pr-9"
+                />
+                <ClearInputButton
+                  value={contactSearch}
+                  onClear={() => setContactSearch('')}
+                />
+              </div>
               <QuickAddContact
                 query={contactSearch}
                 onCreated={(contact) => {

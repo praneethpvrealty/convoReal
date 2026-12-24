@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Forward, Loader2, Search, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Dialog,
   DialogContent,
@@ -207,8 +208,9 @@ export function ForwardMessageDialog({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search contacts by name or phone..."
             aria-label="Search contacts"
-            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-950 pr-3 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
+            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-950 pr-9 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
 
         {picked.length > 0 && (

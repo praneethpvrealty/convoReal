@@ -11,7 +11,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -47,7 +46,12 @@ import {
   type BuyerSourceListing,
 } from '@/components/listing-buyers-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { ChoiceChip, PrimaryButton, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  ChoiceChip,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { ENV } from '@/lib/env';
@@ -1097,7 +1101,7 @@ export function PropertyShareSheet({
         ) : null}
 
         <SectionLabel text="Message — tap to edit" />
-        <TextInput
+        <ClearableTextInput
           multiline
           scrollEnabled={false}
           value={message}

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { PrimaryButton } from '@/components/ui';
+import { ClearableTextInput, PrimaryButton } from '@/components/ui';
 import { addJourneyStageNote } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
 import { loadJourneyStageNotes } from '@/lib/journey-items';
@@ -72,7 +72,7 @@ export function JourneyNotesSheet({
         ) : null}
         {canEdit ? (
           <>
-            <TextInput
+            <ClearableTextInput
               multiline
               autoFocus
               value={noteText}
