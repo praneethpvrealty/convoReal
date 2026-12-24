@@ -193,6 +193,7 @@ export default function BuyerVerifyPhonePage() {
                   </button>
                 </div>
                 <Input
+                  clearable={false}
                   id="verify-otp"
                   type="text"
                   inputMode="numeric"

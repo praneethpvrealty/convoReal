@@ -598,6 +598,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} input price`}
               value={price.input}
               onChange={(e) => setModel(model, 'input', e.target.value)}
@@ -606,6 +607,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} output price`}
               value={price.output}
               onChange={(e) => setModel(model, 'output', e.target.value)}
@@ -616,6 +618,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
         <div className="grid items-center gap-2 sm:grid-cols-3">
           <span className="text-xs text-slate-300">₹ per $1</span>
           <Input
+            clearable={false}
             type="number"
             step="0.1"
             aria-label="INR per USD"

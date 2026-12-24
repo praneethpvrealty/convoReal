@@ -300,6 +300,7 @@ export function SharedRequirementsContent({
       <div className="relative">
         <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
         <Input
+          clearable={false}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search reference, brokerage, area or requirement"

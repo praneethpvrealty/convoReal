@@ -955,6 +955,7 @@ export default function RequirementsPage() {
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-500" />
           <Input
+            clearable={false}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by client, phone, area, requirements or notes..."

@@ -162,6 +162,7 @@ export function OwnerSection({
           </Label>
           <div className="relative">
             <Input
+              clearable={false}
               type="text"
               placeholder="Search by name, phone or email..."
               value={ownerSearchInput}
@@ -310,6 +311,7 @@ export function OwnerSection({
             <div className="relative">
               <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-500" />
               <Input
+                clearable={false}
                 type="text"
                 placeholder="Search Buyer or Agent by name, phone or email..."
                 value={contactSearchInput}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -416,7 +417,7 @@ export function Step2SelectAudience({
                   </option>
                 ))}
               </select>
-              <input
+              <ClearableInput
                 type="text"
                 value={audience.customField?.value ?? ''}
                 onChange={(e) => updateCustomField({ value: e.target.value })}

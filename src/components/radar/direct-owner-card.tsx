@@ -21,6 +21,7 @@ import {
   Unlock,
 } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import { matchUnlockCost } from '@/lib/den/costs';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -202,7 +203,7 @@ function BidWidget({
           Owner considers offers from {formatValue(minBid)}.
         </p>
       ) : null}
-      <input
+      <ClearableInput
         type="text"
         inputMode="numeric"
         placeholder={
@@ -214,7 +215,7 @@ function BidWidget({
         onChange={(e) => setAmount(e.target.value)}
         className="focus:border-primary h-8 w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 text-xs text-white outline-none placeholder:text-slate-600"
       />
-      <input
+      <ClearableInput
         type="text"
         placeholder="Message to the owner (optional)"
         value={message}

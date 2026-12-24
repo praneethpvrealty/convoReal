@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Lightbulb, Send, Sparkles, X } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 
 const COPILOT_ENABLED = process.env.NEXT_PUBLIC_COPILOT_ENABLED !== 'false';
@@ -233,7 +234,7 @@ export function PortalHelper({ audience }: PortalHelperProps) {
           void send(input);
         }}
       >
-        <input
+        <ClearableInput
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask me anything…"

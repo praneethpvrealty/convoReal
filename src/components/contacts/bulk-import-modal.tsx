@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import {
   Dialog,
   DialogContent,
@@ -202,7 +203,7 @@ export function BulkImportModal({
                     />
                   </TableCell>
                   <TableCell>
-                    <input
+                    <ClearableInput
                       type="text"
                       value={contact.name}
                       onChange={(e) =>
@@ -213,7 +214,7 @@ export function BulkImportModal({
                     />
                   </TableCell>
                   <TableCell>
-                    <input
+                    <ClearableInput
                       type="text"
                       value={contact.second_name}
                       onChange={(e) =>
@@ -225,7 +226,7 @@ export function BulkImportModal({
                     />
                   </TableCell>
                   <TableCell>
-                    <input
+                    <ClearableInput
                       type="text"
                       value={contact.name_tag}
                       onChange={(e) =>
@@ -241,7 +242,7 @@ export function BulkImportModal({
                     />
                   </TableCell>
                   <TableCell>
-                    <input
+                    <ClearableInput
                       type="text"
                       value={contact.phone}
                       onChange={(e) =>
@@ -252,7 +253,7 @@ export function BulkImportModal({
                     />
                   </TableCell>
                   <TableCell>
-                    <input
+                    <ClearableInput
                       type="text"
                       value={contact.email}
                       onChange={(e) =>

@@ -683,6 +683,7 @@ function CredentialsStep({ onConnected }: { onConnected: () => void }) {
           <Label className="text-slate-300">Permanent access token</Label>
           <div className="relative">
             <Input
+              clearable={false}
               type={showToken ? 'text' : 'password'}
               placeholder="Starts with EAA…"
               value={accessToken}

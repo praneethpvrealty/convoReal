@@ -785,6 +785,7 @@ export function ContactForm({
               </Label>
               <div className="relative">
                 <Input
+                  clearable={false}
                   id="cf-referrer"
                   value={referrer}
                   onChange={(e) => {
@@ -1329,6 +1330,7 @@ export function ContactForm({
                 <div className="relative">
                   <Search className="absolute top-1/2 left-2.5 size-3 -translate-y-1/2 text-slate-500" />
                   <Input
+                    clearable={false}
                     value={propertySearch}
                     onChange={(e) => setPropertySearch(e.target.value)}
                     placeholder="Search properties to link..."

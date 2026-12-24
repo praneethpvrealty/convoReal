@@ -1635,6 +1635,7 @@ export default function InventoryPage() {
             <div className="relative flex-1">
               <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
               <Input
+                clearable={false}
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -1871,6 +1872,7 @@ export default function InventoryPage() {
             <div className="relative">
               <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
               <Input
+                clearable={false}
                 autoFocus
                 value={search}
                 onChange={(e) => {

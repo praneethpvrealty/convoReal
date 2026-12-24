@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 import {
   Mic,
@@ -207,7 +208,7 @@ export function SmartAddBar({ onConfirm }: SmartAddBarProps) {
         className="focus-within:border-primary/60 flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-3 py-2 backdrop-blur transition-colors"
       >
         <Sparkles className="text-primary h-4 w-4 shrink-0" />
-        <input
+        <ClearableInput
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}

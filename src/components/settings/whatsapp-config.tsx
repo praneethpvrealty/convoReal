@@ -1125,6 +1125,7 @@ export function WhatsAppConfig() {
                 <Label className="text-slate-300">Permanent Access Token</Label>
                 <div className="relative">
                   <Input
+                    clearable={false}
                     type={showToken ? 'text' : 'password'}
                     placeholder="Enter your access token"
                     value={accessToken}
@@ -1633,6 +1634,7 @@ export function WhatsAppConfig() {
                   </Label>
                   <div className="relative">
                     <Input
+                      clearable={false}
                       type={showToken ? 'text' : 'password'}
                       placeholder="Enter your access token"
                       value={migrationToken}
