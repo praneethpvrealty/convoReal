@@ -13,6 +13,7 @@ import {
   tasteSummary,
 } from '@/lib/showcase/deal-floor';
 import { PlotFace } from '@/components/showcase/plot-face';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
 
 interface QuickPicksDeckProps {
   properties: Property[];
@@ -117,8 +118,8 @@ export function QuickPicksDeck({
               <li key={property.id}>
                 <button type="button" onClick={() => onOpen(property)}>
                   {property.images?.[0] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <ListingPhoto
+                      sizes="(max-width: 767px) 33vw, 160px"
                       src={storagePublicUrl(property.images[0])}
                       alt={property.title}
                       loading="lazy"
@@ -217,8 +218,8 @@ export function QuickPicksDeck({
         {next && (
           <div className="df-deck-under" aria-hidden="true">
             {next.images?.[0] && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <ListingPhoto
+                sizes="(max-width: 767px) 70vw, 480px"
                 src={storagePublicUrl(next.images[0])}
                 alt=""
                 loading="lazy"
@@ -234,8 +235,11 @@ export function QuickPicksDeck({
             aria-label={`Open ${current.title}`}
           >
             {image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={image} alt={current.title} />
+              <ListingPhoto
+                sizes="(max-width: 767px) 70vw, 480px"
+                src={image}
+                alt={current.title}
+              />
             ) : (
               <PlotFace property={current} />
             )}

@@ -9,6 +9,7 @@ import { appOrigin } from '@/lib/showcase/app-origin';
 import { storagePublicUrl } from '@/lib/storage/url';
 import { hasVisitorIdentity } from '@/lib/showcase/visitor-capture';
 import type { Property } from '@/types';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
 
 interface VisitorGateProps {
   property: Property;
@@ -72,8 +73,8 @@ export function VisitorGate({
           <div className="relative flex h-40 items-center justify-center overflow-hidden bg-slate-950">
             {coverImage && (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ListingPhoto
+                  sizes="(max-width: 767px) 70vw, 512px"
                   src={coverImage}
                   alt={property.title}
                   className="h-full w-full object-cover opacity-60"

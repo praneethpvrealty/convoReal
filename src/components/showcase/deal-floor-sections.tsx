@@ -37,6 +37,7 @@ import {
   MATCH_REPORT_SHORTLIST,
   type DealFloorKindCount,
 } from '@/lib/showcase/deal-floor';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
 
 interface DealFloorHeroProps {
   siteName: string;
@@ -792,8 +793,8 @@ export function DealFloorBoard({
             className="df-tile df-tile-featured"
             onClick={() => onOpen(featured)}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <ListingPhoto
+              sizes="50vw"
               src={
                 photosReady
                   ? storagePublicUrl(
@@ -840,8 +841,8 @@ export function DealFloorBoard({
                   </span>
                 )}
                 {[...newPreviews].reverse().map((property) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <ListingPhoto
+                    sizes="56px"
                     key={property.id}
                     src={
                       photosReady
