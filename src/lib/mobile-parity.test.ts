@@ -5928,6 +5928,40 @@ describe('[CTM-015] both contact lists select the one shared column spec', () =>
   });
 });
 
+describe('broadcast send list can be edited by name', () => {
+  it('[BRC-004] both composers open the same list and send the edited people as a contacts audience', () => {
+    const mobileSheet = mobileSource('components/send-list-sheet.tsx');
+    const webDialog = webSource('components/broadcasts/send-list-dialog.tsx');
+    expect(mobileSheet).toContain("from '@shared/lib/broadcasts/send-list'");
+    expect(webDialog).toContain("from '@/lib/broadcasts/send-list'");
+    for (const list of [mobileSheet, webDialog]) {
+      expect(list).toContain("'/api/broadcasts/audience-list'");
+      expect(list).toContain('JSON.stringify({ audience, optedInOnly })');
+      expect(list).toContain('sendListSummary(loaded, edits)');
+      expect(list).toContain('SEND_LIST_SKIP_LABELS[person.skip]');
+      expect(list).toContain('onSave(summary.ids)');
+      expect(list).toContain('excludeTagIds: audience.excludeTagIds');
+      expect(list).toMatch(/Discard (your )?changes/);
+    }
+
+    const mobile = mobileSource('app/(app)/broadcast-new.tsx');
+    const webStep = webSource(
+      'components/broadcasts/step2-select-audience.tsx'
+    );
+    const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');
+    for (const composer of [mobile, webStep]) {
+      expect(composer).toContain('Edit send list');
+      expect(composer).toContain('Your send list');
+      expect(composer).toContain('Picked by the Helper');
+    }
+    expect(mobile).toContain('setEditedIds(contactIds)');
+    expect(mobile).toContain(
+      'const pickedIds = onEditedList ? editedIds : helperIds;'
+    );
+    expect(webPage).toContain('setEditedContactIds(contactIds)');
+  });
+});
+
 describe('broadcast composer asks for a message, never a template', () => {
   it('[BRC-001] both composers carry the message on the shared template through the same preview and refusal wording', () => {
     const mobile = mobileSource('app/(app)/broadcast-new.tsx');

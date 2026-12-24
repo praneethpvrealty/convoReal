@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Edit who gets a broadcast before you send it.** Edit send list opens the
+  people behind the audience by name: untick anyone to leave them out, or
+  search to add someone. It works on the people the Helper picked, on all
+  contacts and on a tag, up to 1,000 people. Anyone your opt-in switch or
+  skipped tags will leave out is marked on the list. Your edited list sits
+  beside the Helper's original picks, so you can switch back. On web and
+  mobile.
 - **The nightly bot review judges conversations more like you do.** It no
   longer blames the bot for an agent's messages or the normal welcome
   message, and reads owner updates as owner updates. A check-in counts as a

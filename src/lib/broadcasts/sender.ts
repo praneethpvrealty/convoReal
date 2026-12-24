@@ -7,6 +7,8 @@ import { resolveLanguage } from '@/lib/whatsapp/template-language';
 import { metaLanguageCode } from '@/lib/languages';
 import { csvPhoneDigits } from '@/lib/broadcasts/csv-audience';
 import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
+import { contactFullName } from '@/lib/contacts/full-name';
+import { MAX_SEND_LIST, type SendList } from './send-list';
 import {
   loadEnquiryNoticeContext,
   resolveEnquiryNoticeParams,
@@ -362,6 +364,65 @@ export async function countAudienceOnServer(
     throw new Error(`Failed to count broadcast audience: ${error.message}`);
   }
   return Number(data ?? 0);
+}
+
+interface SendListRow {
+  id: string;
+  name: string | null;
+  second_name: string | null;
+  name_tag: string | null;
+  phone: string | null;
+  buyer_alerts_consent: string | null;
+}
+
+export async function listAudienceOnServer(
+  supabase: SupabaseClient,
+  accountId: string,
+  audience: AudienceConfig,
+  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+): Promise<SendList | null> {
+  const everyone = { ...audience, excludeTagIds: undefined };
+  const total = await countAudienceOnServer(supabase, accountId, everyone);
+  if (total > MAX_SEND_LIST) return null;
+
+  const narrowed = optedInOnly || (audience.excludeTagIds?.length ?? 0) > 0;
+  const [ids, receivingIds] = await Promise.all([
+    audienceContactIds(supabase, accountId, everyone, false),
+    narrowed
+      ? audienceContactIds(supabase, accountId, audience, optedInOnly)
+      : null,
+  ]);
+  const receiving = receivingIds ? new Set(receivingIds) : null;
+  const rows = await contactsByIds<SendListRow>(
+    supabase,
+    accountId,
+    ids,
+    'id, name, second_name, name_tag, phone, buyer_alerts_consent'
+  );
+
+  const people = rows
+    .map((row) => ({
+      id: row.id,
+      name: contactFullName(row) || null,
+      name_tag: row.name_tag,
+      phone: row.phone,
+      skip:
+        !receiving || receiving.has(row.id)
+          ? null
+          : optedInOnly && row.buyer_alerts_consent !== 'granted'
+            ? ('not_opted_in' as const)
+            : ('skipped_tag' as const),
+    }))
+    .sort((a, b) =>
+      (a.name ?? a.phone ?? '').localeCompare(b.name ?? b.phone ?? '')
+    );
+  return {
+    people,
+    leftOut:
+      audience.type === 'contacts'
+        ? new Set(audience.contactIds).size - people.length
+        : 0,
+  };
 }
 
 export interface DispatchOutcome {

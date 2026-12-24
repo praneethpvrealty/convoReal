@@ -56,6 +56,7 @@ export function ContactPickerSheet({
   onSelectMany,
   multiSelect = false,
   confirmLabel = 'Send',
+  confirmText,
   title = 'Choose a contact',
   hint,
   nudge,
@@ -82,6 +83,9 @@ export function ContactPickerSheet({
   onSelectMany?: (contacts: Contact[]) => void;
   multiSelect?: boolean;
   confirmLabel?: string;
+  /** The whole confirm button text, where "<label> to N contacts" does
+   *  not read right. */
+  confirmText?: (count: number) => string;
   title?: string;
   hint?: string;
   /** Secondary suggestion under the hint — e.g. pointing a one-at-a-time
@@ -746,7 +750,8 @@ export function ContactPickerSheet({
                 accessibilityLabel={
                   picked.length === 0
                     ? 'Select contacts first'
-                    : `${confirmLabel} to ${picked.length} contacts`
+                    : (confirmText?.(picked.length) ??
+                      `${confirmLabel} to ${picked.length} contacts`)
                 }
                 style={[
                   styles.confirm,
@@ -768,7 +773,8 @@ export function ContactPickerSheet({
                 >
                   {picked.length === 0
                     ? 'Select contacts'
-                    : `${confirmLabel} to ${picked.length} contact${picked.length === 1 ? '' : 's'}`}
+                    : (confirmText?.(picked.length) ??
+                      `${confirmLabel} to ${picked.length} contact${picked.length === 1 ? '' : 's'}`)}
                 </Text>
               </Pressable>
             ) : null}
