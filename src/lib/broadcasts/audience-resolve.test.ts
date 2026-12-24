@@ -6,7 +6,7 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: vi.fn(),
 }));
 
-const { countAudienceOnServer, resolveAudienceOnServer } =
+const { countAudienceOnServer, listAudienceOnServer, resolveAudienceOnServer } =
   await import('./sender');
 
 type Row = Record<string, unknown>;
@@ -434,5 +434,62 @@ describe('broadcast audience resolution', () => {
         optedInOnly: true,
       })
     ).toBe(0);
+  });
+});
+
+describe('broadcast send list', () => {
+  const people = [
+    contact('c1', { name: 'Ravi', second_name: 'Kumar' }),
+    contact('c2', { name: 'Asha', buyer_alerts_consent: 'granted' }),
+    contact('c3', { name: 'Meera', buyer_alerts_consent: 'granted' }),
+    contact('c4', { name: 'Opted out', buyer_alerts_consent: 'declined' }),
+    contact('other', { name: 'Elsewhere', account_id: 'a2' }),
+  ];
+  const tables = {
+    contacts: people,
+    contact_tags: [{ contact_id: 'c3', tag_id: 'closed' }],
+  };
+  const picked = {
+    type: 'contacts' as const,
+    contactIds: ['c1', 'c2', 'c3', 'c4', 'other'],
+  };
+
+  it('[BRC-004] names the picked people in order and says how many cannot be reached', async () => {
+    const list = await listAudienceOnServer(fakeDb(tables).db, 'a1', picked);
+    expect(list?.people.map((p) => [p.name, p.skip])).toEqual([
+      ['Asha', null],
+      ['Meera', null],
+      ['Ravi Kumar', null],
+    ]);
+    expect(list?.leftOut).toBe(2);
+  });
+
+  it('[BRC-004] marks who the opt-in switch and skipped tags leave out, matching the send', async () => {
+    const audience = { ...picked, excludeTagIds: ['closed'] };
+    const list = await listAudienceOnServer(fakeDb(tables).db, 'a1', audience, {
+      optedInOnly: true,
+    });
+    expect(list?.people.map((p) => [p.id, p.skip])).toEqual([
+      ['c2', null],
+      ['c3', 'skipped_tag'],
+      ['c1', 'not_opted_in'],
+    ]);
+    const sent = await resolveAudienceOnServer(
+      fakeDb(tables).db,
+      'a1',
+      'u1',
+      audience,
+      { optedInOnly: true }
+    );
+    expect(sent.map((c) => c.id)).toEqual(
+      list?.people.filter((p) => p.skip === null).map((p) => p.id)
+    );
+  });
+
+  it('[BRC-004] declines an audience too long to edit by name without reading its people', async () => {
+    const many = Array.from({ length: 1001 }, (_, i) => contact(`c${i}`));
+    const { db, inLengths } = fakeDb({ contacts: many });
+    expect(await listAudienceOnServer(db, 'a1', { type: 'all' })).toBeNull();
+    expect(inLengths).toEqual([]);
   });
 });

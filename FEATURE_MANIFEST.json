@@ -9650,6 +9650,41 @@
             },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[BRC-003]" }
           ]
+        },
+        {
+          "id": "BRC-004",
+          "rule": "Before sending, an agent can open the people behind a broadcast audience by name and edit them, on web (SendListDialog, from the Audience Summary) and mobile (SendListSheet, from Edit send list under the audience choices) alike. It covers the people the Helper picked, all contacts, a tag or a custom-field audience; a pasted list is edited in its own box. The agent unticks someone to take them off, ticks them again to put them back, and adds any contact by search; nobody appears twice. POST /api/broadcasts/audience-list resolves the names through the same broadcast_audience_contact_ids function the count and the send use, so nobody a broadcast can never reach is listed and the number of picked people left out is stated. Anyone the opt-in switch or a skipped tag will leave out stays on the list and is marked Not opted in or Skipped by tag, so turning that filter off later brings them back. Using the list turns the audience into a hand-picked contacts audience named Your send list, counted and confirmed like any other, while the Helper's original picks stay one tap away. Nothing changes until the list is used, an empty list or one over 1,000 people cannot be used, and closing with changes asks before discarding them. An audience of more than 1,000 people is not opened by name and says to narrow it by tag.",
+          "tests": [
+            {
+              "file": "src/lib/broadcasts/send-list.test.ts",
+              "case": "[BRC-004]"
+            },
+            {
+              "file": "src/lib/broadcasts/audience-resolve.test.ts",
+              "case": "[BRC-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/audience-list/route.test.ts",
+              "case": "[BRC-004]"
+            },
+            {
+              "file": "src/components/broadcasts/send-list-dialog.test.tsx",
+              "case": "[BRC-004]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[BRC-004]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcasts/send-list.ts",
+            "src/lib/broadcasts/sender.ts",
+            "src/app/api/broadcasts/audience-list/route.ts",
+            "src/components/broadcasts/send-list-dialog.tsx",
+            "src/components/broadcasts/step2-select-audience.tsx",
+            "mobile/components/send-list-sheet.tsx",
+            "mobile/app/(app)/broadcast-new.tsx"
+          ]
         }
       ]
     },

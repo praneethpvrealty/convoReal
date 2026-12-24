@@ -29,6 +29,7 @@ import {
 } from '@/components/ui';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { TourTarget } from '@/components/copilot-tour';
+import { SendListSheet } from '@/components/send-list-sheet';
 import { apiFetch, ApiError } from '@/lib/api';
 import {
   buildAudience,
@@ -71,7 +72,8 @@ import type { Tag } from '@/lib/types';
  * the web composer.
  *
  * Audience is All, by tag, or a pasted list of numbers; custom-field
- * filters stay on the web composer.
+ * filters stay on the web composer. Any audience but a pasted one can be
+ * opened by name and edited, which turns it into "Your send list".
  */
 export default function NewBroadcastScreen() {
   const { colors, fonts: f } = useTheme();
@@ -93,16 +95,23 @@ export default function NewBroadcastScreen() {
     () => null
   );
   const [prefill, setPrefill] = useState<BroadcastPrefill | null>(null);
+  const [editedIds, setEditedIds] = useState<string[] | null>(null);
+  const [onEditedList, setOnEditedList] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   if (offered && offered !== prefill) {
     setPrefill(offered);
     setName(offered.name);
     setMessage(offered.message);
     setAudienceType('contacts');
+    setEditedIds(null);
+    setOnEditedList(false);
+    setListOpen(false);
   }
   useEffect(() => {
     if (offered) clearBroadcastPrefill(offered);
   }, [offered]);
-  const pickedIds = prefill?.contactIds;
+  const helperIds = prefill?.contactIds;
+  const pickedIds = onEditedList ? editedIds : helperIds;
   const dialog = useAppDialog();
   const scrollRef = useRef<ScrollView>(null);
 
@@ -438,12 +447,24 @@ export default function NewBroadcastScreen() {
                 gap: spacing.sm,
               }}
             >
-              {pickedIds?.length ? (
+              {helperIds?.length ? (
                 <ChoiceChip
-                  label={`Picked by the Helper (${pickedIds.length})`}
-                  selected={audienceType === 'contacts'}
+                  label={`Picked by the Helper (${helperIds.length})`}
+                  selected={audienceType === 'contacts' && !onEditedList}
                   onPress={() => {
                     haptic.tap();
+                    setOnEditedList(false);
+                    setAudienceType('contacts');
+                  }}
+                />
+              ) : null}
+              {editedIds?.length ? (
+                <ChoiceChip
+                  label={`Your send list (${editedIds.length})`}
+                  selected={audienceType === 'contacts' && onEditedList}
+                  onPress={() => {
+                    haptic.tap();
+                    setOnEditedList(true);
                     setAudienceType('contacts');
                   }}
                 />
@@ -535,6 +556,49 @@ export default function NewBroadcastScreen() {
                   </Text>
                 ) : null}
               </View>
+            ) : null}
+
+            {audience !== null && audienceType !== 'csv' ? (
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  setListOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="See and edit the send list"
+                style={[
+                  styles.editList,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.semibold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Edit send list
+                  </Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                    See everyone by name, take people off or add more
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={colors.textFaint}
+                />
+              </Pressable>
             ) : null}
 
             <Pressable
@@ -686,12 +750,35 @@ export default function NewBroadcastScreen() {
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
+      {listOpen && audience !== null ? (
+        <SendListSheet
+          audience={audience}
+          optedInOnly={optedInOnly}
+          onClose={() => setListOpen(false)}
+          onSave={(contactIds) => {
+            setEditedIds(contactIds);
+            setOnEditedList(true);
+            setAudienceType('contacts');
+            setListOpen(false);
+          }}
+        />
+      ) : null}
       <AppDialog {...dialog.dialogProps} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  editList: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 48,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
