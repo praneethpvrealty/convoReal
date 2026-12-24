@@ -67,6 +67,9 @@ than a written entry. Newest first.
   to 6 and Zod from 3 to 4, in the app and the MCP server, and shadcn takes its
   fixed version. This clears every known high-severity flaw in the packages the
   web app and MCP server ship. Emails keep the same content and reply address.
+- **Security updates for the phone app's packages.** Seven packages take their
+  fixed versions, which closes both flaws rated critical. No screen changes, and
+  installed apps get it over the air.
 
 #### 23 December 2026
 
