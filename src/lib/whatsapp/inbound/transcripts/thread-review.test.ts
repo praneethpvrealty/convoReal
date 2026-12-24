@@ -1052,6 +1052,21 @@ describe('[CNV-006] check-in counts given to the judge', () => {
     ).toContain('1 earlier check-in(s)');
   });
 
+  it('takes a late tap on the check-in button as its answer', () => {
+    const late = (text: string) =>
+      promptOf([
+        checkIn('Villa', true),
+        checkIn('Villa', true),
+        { sender: 'bot', kind: 'text', text: 'Another update' },
+        reply(text),
+        checkIn('Villa'),
+      ]);
+    expect(late('🔘 Button: "Still considering it"')).toContain(
+      '0 earlier check-in(s)'
+    );
+    expect(late('Send the other one')).toContain('2 earlier check-in(s)');
+  });
+
   it('says nothing for a thread without a new check-in', () => {
     expect(promptOf([checkIn('Villa', true), reply('ok')])).not.toContain(
       'Fact:'

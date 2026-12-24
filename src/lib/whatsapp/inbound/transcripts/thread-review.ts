@@ -16,6 +16,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateJson } from '@/lib/ai/gemini';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { matchTemplateButton } from '@/lib/whatsapp/template-copy';
 import { JOURNEY_CHECKIN_TEMPLATE_NAMES } from '@/lib/whatsapp/journey-checkin-template';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import {
@@ -113,17 +114,30 @@ function ist(date: Date): string {
 }
 
 /** What the judge miscounts by itself: how many earlier check-ins in a
- *  row on the same enquiry went unanswered before each new one. */
+ *  row on the same enquiry went unanswered before each new one. A later
+ *  message counts as an answer only when it is a tap on the check-in's own
+ *  button; anything else may be about another property. */
 function checkInFacts(transcript: TranscriptMessage[]): string[] {
   const isCheckIn = (m: TranscriptMessage) =>
     !!m.templateName && JOURNEY_CHECKIN_TEMPLATE_NAMES.includes(m.templateName);
+  const isAnswered = (at: number) => {
+    if (transcript[at + 1]?.sender === 'customer') return true;
+    const rest = transcript.slice(at + 1);
+    const next = rest.findIndex(isCheckIn);
+    return rest.slice(0, next === -1 ? undefined : next).some((m) => {
+      if (m.sender !== 'customer') return false;
+      const tap = m.text.match(/^🔘 Button: "(.+)"$/)?.[1];
+      const action = matchTemplateButton(tap);
+      return action === 'still_considering' || action === 'close_enquiry';
+    });
+  };
   return transcript.flatMap((message, i) => {
     if (message.context || !isCheckIn(message)) return [];
     let unanswered = 0;
     for (let j = 0; j < i; j += 1) {
       const earlier = transcript[j];
       if (!isCheckIn(earlier) || earlier.text !== message.text) continue;
-      unanswered = transcript[j + 1].sender === 'customer' ? 0 : unanswered + 1;
+      unanswered = isAnswered(j) ? 0 : unanswered + 1;
     }
     return [
       `Fact: bubble [${i}] is a check-in; ${unanswered} earlier check-in(s) in a row on this same property went unanswered. This settles only the repeat part of fault 5: still check whether the person closed or rejected the property, or has a question or request nobody answered.`,
