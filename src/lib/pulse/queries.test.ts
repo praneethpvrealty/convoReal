@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PULSE_VIEWED_LISTINGS_LIMIT } from './feed-page';
 import { loadPulseViewedListings } from './queries';
-import { PULSE_LISTING_SORTS } from './viewed-listings';
+import {
+  DEFAULT_PULSE_LISTING_SORT,
+  PULSE_LISTING_PERIODS,
+  PULSE_LISTING_SORTS,
+} from './viewed-listings';
 
 function viewedRows(count: number) {
   return Array.from({ length: count }, (_, i) => ({
@@ -28,11 +32,17 @@ describe('[PLS-004] viewed listings', () => {
     const rows = viewedRows(12);
     const { rpc, db } = dbReturning(rows);
 
-    const listings = await loadPulseViewedListings(db, 'acc-1', 'views_desc');
+    const listings = await loadPulseViewedListings(
+      db,
+      'acc-1',
+      'views_desc',
+      'all'
+    );
 
-    expect(rpc).toHaveBeenCalledWith('pulse_viewed_properties', {
+    expect(rpc).toHaveBeenCalledWith('pulse_viewed_listings', {
       p_account_id: 'acc-1',
       p_sort: 'views_desc',
+      p_days: null,
       p_limit: PULSE_VIEWED_LISTINGS_LIMIT,
     });
     expect(PULSE_VIEWED_LISTINGS_LIMIT).toBeGreaterThanOrEqual(500);
@@ -43,14 +53,15 @@ describe('[PLS-004] viewed listings', () => {
 });
 
 describe('[PLS-005] viewed listings sort', () => {
-  it('offers views and last-viewed sorts in both directions, and most visitors', () => {
+  it('offers most visitors first, then views and last-viewed sorts in both directions', () => {
     expect(PULSE_LISTING_SORTS.map((option) => option.key)).toEqual([
+      'visitors_desc',
       'views_desc',
       'views_asc',
-      'visitors_desc',
       'recent_desc',
       'recent_asc',
     ]);
+    expect(DEFAULT_PULSE_LISTING_SORT).toBe('visitors_desc');
   });
 
   it.each(PULSE_LISTING_SORTS.map((option) => option.key))(
@@ -59,10 +70,10 @@ describe('[PLS-005] viewed listings sort', () => {
       const rows = viewedRows(3);
       const { rpc, db } = dbReturning(rows);
 
-      const listings = await loadPulseViewedListings(db, 'acc-1', sort);
+      const listings = await loadPulseViewedListings(db, 'acc-1', sort, '30d');
 
       expect(rpc).toHaveBeenCalledWith(
-        'pulse_viewed_properties',
+        'pulse_viewed_listings',
         expect.objectContaining({ p_sort: sort })
       );
       expect(listings.map((row) => row.propertyId)).toEqual(
@@ -74,8 +85,29 @@ describe('[PLS-005] viewed listings sort', () => {
   it('carries each listing’s last view time', async () => {
     const { db } = dbReturning(viewedRows(1));
 
-    const [listing] = await loadPulseViewedListings(db, 'acc-1', 'recent_desc');
+    const [listing] = await loadPulseViewedListings(
+      db,
+      'acc-1',
+      'recent_desc',
+      '30d'
+    );
 
     expect(listing.lastViewedAt).toBe('2026-10-01T10:00:00Z');
   });
+});
+
+describe('[PLS-019] viewed listings period', () => {
+  it.each([...PULSE_LISTING_PERIODS])(
+    'passes the $key period to the database as $days days',
+    async ({ key, days }) => {
+      const { rpc, db } = dbReturning(viewedRows(2));
+
+      await loadPulseViewedListings(db, 'acc-1', 'visitors_desc', key);
+
+      expect(rpc).toHaveBeenCalledWith(
+        'pulse_viewed_listings',
+        expect.objectContaining({ p_days: days })
+      );
+    }
+  );
 });

@@ -5395,8 +5395,8 @@ describe('[PLS-004] mobile Showcase Pulse lists every viewed listing like web', 
     expect(screen).toContain(
       "accessibilityActions={[{ name: 'openProperty', label: 'Open property' }]}"
     );
-    expect(screen).toContain(
-      'setViewersFor({ id: p.propertyId, title: p.title })'
+    expect(screen).toMatch(
+      /setViewersFor\(\{\s+id: p\.propertyId,\s+title: p\.title,\s+\}\)/
     );
   });
 });
@@ -5405,13 +5405,56 @@ describe('[PLS-005] mobile Showcase Pulse sorts viewed listings like web', () =>
   it('uses the shared sort options and sends the chosen sort to the database', () => {
     const fetcher = mobileSource('lib/pulse.ts');
     expect(fetcher).toContain("from '@shared/lib/pulse/viewed-listings'");
-    expect(fetcher).toContain("rpc('pulse_viewed_properties'");
+    expect(fetcher).toContain("rpc('pulse_viewed_listings'");
     expect(fetcher).toContain('p_sort: sort');
     const screen = mobileSource('app/(app)/pulse.tsx');
     expect(screen).toContain('PULSE_LISTING_SORTS.map(');
+    expect(screen).toContain('DEFAULT_PULSE_LISTING_SORT');
+    expect(screen).toContain('pulseListingCounts(listing, sort)');
     expect(screen).toContain(
       'Last viewed {formatTimeAgo(listing.lastViewedAt)}'
     );
+  });
+});
+
+describe('[PLS-019] mobile Showcase Pulse counts viewed listings over the same period as web', () => {
+  it('uses the shared periods and sends the chosen period to the database', () => {
+    const fetcher = mobileSource('lib/pulse.ts');
+    expect(fetcher).toContain('p_days: pulseListingPeriodDays(period)');
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('PULSE_LISTING_PERIODS.map(');
+    expect(screen).toContain('DEFAULT_PULSE_LISTING_PERIOD');
+    expect(screen).toContain(
+      "queryKey: ['pulse-viewed-listings', listingSort, listingPeriod]"
+    );
+    expect(screen).toContain('pulseListingsEmptyText(listingPeriod)');
+    const web = readFileSync(
+      join(process.cwd(), 'src/app/(dashboard)/pulse/pulse-content.tsx'),
+      'utf8'
+    );
+    expect(web).toContain('PULSE_LISTING_PERIODS.map(');
+    expect(web).toContain('DEFAULT_PULSE_LISTING_PERIOD');
+  });
+});
+
+describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', () => {
+  it('remembers the choice under the shared key and loads nothing while hidden', () => {
+    const preference = mobileSource('lib/pulse-listings-preference.ts');
+    expect(preference).toContain("from '@shared/lib/pulse/viewed-listings'");
+    expect(preference).toContain('PULSE_LISTINGS_HIDDEN_STORAGE_KEY');
+    expect(preference).toContain('parsePulseListingsHidden(stored)');
+    expect(preference).toContain('serializePulseListingsHidden(next)');
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('usePulseListingsHidden()');
+    expect(screen).toContain('const listingsShown = listingsHidden === false;');
+    expect(screen).toContain('enabled: Boolean(accountId) && listingsShown');
+    expect(screen).toContain("'Show viewed listings'");
+    expect(screen).toContain("'Hide viewed listings'");
+    const web = readFileSync(
+      join(process.cwd(), 'src/hooks/usePulseListingsHidden.ts'),
+      'utf8'
+    );
+    expect(web).toContain('PULSE_LISTINGS_HIDDEN_STORAGE_KEY');
   });
 });
 

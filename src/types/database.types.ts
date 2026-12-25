@@ -14828,6 +14828,23 @@ export type Database = {
           views_count: number;
         }[];
       };
+      pulse_viewed_listings: {
+        Args: {
+          p_account_id: string;
+          p_days?: number;
+          p_limit?: number;
+          p_sort?: string;
+        };
+        Returns: {
+          last_viewed_at: string;
+          price: number;
+          property_code: string;
+          property_id: string;
+          title: string;
+          unique_views_count: number;
+          views_count: number;
+        }[];
+      };
       pulse_viewed_properties: {
         Args: { p_account_id: string; p_limit?: number; p_sort?: string };
         Returns: {

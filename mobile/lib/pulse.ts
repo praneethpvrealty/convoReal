@@ -8,7 +8,9 @@ import {
 import { withAnalyticsTimeout } from '@/lib/analytics-request';
 import { supabase } from '@/lib/supabase';
 import {
+  pulseListingPeriodDays,
   toPulseViewedListing,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
   type PulseViewedListingRow,
@@ -74,21 +76,24 @@ async function fetchPulseStatsUnbounded(
 
 export async function fetchPulseViewedListings(
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
   return withAnalyticsTimeout(
-    fetchPulseViewedListingsUnbounded(accountId, sort),
+    fetchPulseViewedListingsUnbounded(accountId, sort, period),
     'Showcase Pulse viewed listings'
   );
 }
 
 async function fetchPulseViewedListingsUnbounded(
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
-  const { data, error } = await supabase.rpc('pulse_viewed_properties', {
+  const { data, error } = await supabase.rpc('pulse_viewed_listings', {
     p_account_id: accountId,
     p_sort: sort,
+    p_days: pulseListingPeriodDays(period),
     p_limit: PULSE_VIEWED_LISTINGS_LIMIT,
   });
   if (error) throw error;

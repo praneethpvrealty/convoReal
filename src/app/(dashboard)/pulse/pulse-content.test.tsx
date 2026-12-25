@@ -7,10 +7,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HydratedShowcaseEvent, PulseStats } from '@/lib/pulse/queries';
 import { PULSE_FEED_PAGE_SIZE } from '@/lib/pulse/feed-page';
+import { PULSE_LISTINGS_HIDDEN_STORAGE_KEY } from '@/lib/pulse/viewed-listings';
 import PulseContent from './pulse-content';
 
 const pulse = vi.hoisted(() => ({
@@ -100,6 +102,7 @@ function renderPulse(client: QueryClient) {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   pulse.loadPulseStats.mockReset();
   pulse.loadPulseFeed.mockReset();
   pulse.loadPulseViewedListings.mockReset();
@@ -214,6 +217,118 @@ describe('[PLS-004] viewed listing actions', () => {
     await waitFor(() =>
       expect(pulse.viewersDialog).toHaveBeenLastCalledWith('prop-1')
     );
+  });
+});
+
+describe('[PLS-019] viewed listings period', () => {
+  it('opens on the last 30 days ranked by unique visitors and reloads for another period', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    renderPulse(newClient());
+
+    const period = await screen.findByRole('group', {
+      name: 'Viewed listings period',
+    });
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'acct-1',
+        'visitors_desc',
+        '30d'
+      )
+    );
+    expect(
+      within(period)
+        .getByRole('button', { name: '30 days' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(
+      await screen.findByText('No properties viewed in the last 30 days.')
+    ).toBeTruthy();
+
+    fireEvent.click(within(period).getByRole('button', { name: 'All time' }));
+
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'acct-1',
+        'visitors_desc',
+        'all'
+      )
+    );
+  });
+
+  it('leads each row with the count the list is ranked by', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseViewedListings.mockResolvedValue([
+      {
+        propertyId: 'prop-1',
+        title: 'Corner Plot',
+        propertyCode: 'PROP-2577',
+        price: 103900000,
+        viewsCount: 9,
+        uniqueViewsCount: 4,
+        lastViewedAt: new Date().toISOString(),
+      },
+    ]);
+    renderPulse(newClient());
+
+    const visitors = await screen.findByText('4 unique visitors');
+    expect(
+      visitors.compareDocumentPosition(screen.getByText('9 views')) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Most views' }));
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByText('9 views')
+          .compareDocumentPosition(screen.getByText('4 unique visitors')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    );
+  });
+});
+
+describe('[PLS-020] hiding viewed listings', () => {
+  it('collapses the panel, remembers the choice and loads no listings while hidden', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    const first = renderPulse(newClient());
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Hide viewed listings' })
+    );
+
+    expect(
+      screen.queryByRole('group', { name: 'Sort viewed listings' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('group', { name: 'Viewed listings period' })
+    ).toBeNull();
+    expect(localStorage.getItem(PULSE_LISTINGS_HIDDEN_STORAGE_KEY)).toBe('1');
+
+    first.unmount();
+    pulse.loadPulseViewedListings.mockClear();
+    renderPulse(newClient());
+
+    const show = await screen.findByRole('button', {
+      name: 'Show viewed listings',
+    });
+    expect(pulse.loadPulseViewedListings).not.toHaveBeenCalled();
+
+    fireEvent.click(show);
+
+    expect(
+      await screen.findByRole('group', { name: 'Sort viewed listings' })
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenCalledTimes(1)
+    );
+    expect(localStorage.getItem(PULSE_LISTINGS_HIDDEN_STORAGE_KEY)).toBe('0');
   });
 });
 

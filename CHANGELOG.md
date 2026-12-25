@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **Viewed listings in Showcase Pulse show what is getting attention now.**
+  The list used to rank every listing by its all-time views, so a listing
+  nobody had opened in months stayed on top and one visitor reopening a
+  listing pushed it up. It now counts the last 30 days by default (switch to
+  7 days or All time), ranks by unique visitors unless you pick another sort,
+  and each row leads with the number the list is ranked by. A Hide / Show
+  control on the heading collapses the list, and the app remembers the choice
+  on that device. On web and mobile. **Migration required:**
+  `20261225090445_pulse_viewed_listings_period.sql`.
 - **The mobile inbox scrolls smoothly again.** On the new Android build a
   scroll would stop after a short way and a chat row could slide sideways,
   showing Archive through it. Rows now move only on a sideways swipe, and
