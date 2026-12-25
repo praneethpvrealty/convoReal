@@ -1,4 +1,5 @@
 import type { Contact, ShowcaseEvent } from '@/lib/types';
+import type { WidgetSummaryLine } from '@/lib/widget-summaries';
 
 /**
  * Pure timeline logic for Showcase Pulse — web parity with
@@ -103,6 +104,42 @@ export function groupEventsByVisitor(
   }
 
   return Array.from(groups.values());
+}
+
+const ACTIVITY_ACTIONS: Record<PulseEvent['event_type'], string> = {
+  open: 'Opened the showcase catalog',
+  view_property: 'Viewed',
+  gallery: 'Opened the photo gallery for',
+  map_click: 'Tapped the map pin for',
+  search: 'Searched for',
+  shortlist: 'Shortlisted',
+  whatsapp_click: 'Tapped WhatsApp on',
+};
+
+export function pulseActivityAction(type: PulseEvent['event_type']): string {
+  return ACTIVITY_ACTIONS[type] ?? 'Interacted with';
+}
+
+/** An activity row as one plain line, for surfaces that cannot link. */
+export function pulseActivityText(
+  event: Pick<PulseEvent, 'event_type' | 'metadata' | 'property'>
+): string {
+  const action = pulseActivityAction(event.event_type);
+  const what = event.property?.title ?? 'a property';
+  switch (event.event_type) {
+    case 'open':
+      return action;
+    case 'search':
+      return typeof event.metadata.query === 'string' && event.metadata.query
+        ? `${action} “${event.metadata.query}”`
+        : 'Searched the showcase';
+    case 'shortlist':
+      return event.metadata.action === 'remove'
+        ? `Removed ${what} from their shortlist`
+        : `${action} ${what}`;
+    default:
+      return `${action} ${what}`;
+  }
 }
 
 /** "45s dwell" / "2m 10s dwell"; empty when the beacon carried no duration. */
@@ -259,4 +296,31 @@ export function pulseVisitorLabel(
 ): string {
   const parts = pulseVisitorLabelParts(event, timeAgo);
   return `${parts.before}${parts.contact?.label ?? ''}${parts.after}`;
+}
+
+/** Rows read for the Pulse widget: enough that one busy visitor does not
+ *  crowd out the others, far short of a full timeline page. */
+export const PULSE_WIDGET_FEED_SIZE = 40;
+
+const PULSE_WIDGET_LINES = 4;
+
+/** The latest visitors, newest first, one line each. A forwarded-link
+ *  guest is named by the sender, never as the sender (PLS-003). */
+export function pulseWidgetLines(
+  feed: PulseEvent[],
+  timeLabel: (iso: string) => string
+): WidgetSummaryLine[] {
+  return groupEventsByVisitor(dedupeConsecutiveEvents(feed))
+    .slice(0, PULSE_WIDGET_LINES)
+    .map(({ latestEvent }) => {
+      const { before, contact } = pulseVisitorLabelParts(
+        latestEvent,
+        timeLabel
+      );
+      return {
+        title: contact ? `${before}${contact.label}` : 'Guest',
+        detail: pulseActivityText(latestEvent),
+        time: timeLabel(latestEvent.created_at),
+      };
+    });
 }

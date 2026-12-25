@@ -201,7 +201,7 @@ Web (`src/`) and mobile (`mobile/`) are two surfaces of one product, not two pro
 | Cron              | Vercel Cron                                                     | `vercel.json`                                                                             |
 | Analytics         | Vercel Analytics                                                | `@vercel/analytics`                                                                       |
 | CI                | GitHub Actions                                                  | `.github/workflows/ci.yml` — path-filtered, tiered; see §12                               |
-| Mobile            | Expo ~57 / React Native 0.86 / React 19.2.7                     | `mobile/` directory, separate package.json and lockfile                                   |
+| Mobile            | Expo ~58 / React Native 0.88 / React 19.3.0                     | `mobile/` directory, separate package.json and lockfile                                   |
 | Browser extension | Chrome portal autofill                                          | `extension/portal-autofill/`                                                              |
 | MCP server        | @modelcontextprotocol/sdk (stdio)                               | `mcp/` directory, own package.json and lockfile; a client of `/api/v1`                    |
 

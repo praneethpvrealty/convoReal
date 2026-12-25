@@ -63,7 +63,7 @@ export async function speakAloud(text: string): Promise<void> {
     });
     if (mine.signal.aborted || AppState.currentState !== 'active') return;
     const file = new File(Paths.cache, `helper-live-${Date.now()}.wav`);
-    file.write(bytes);
+    file.writeSync(bytes);
     const next = createAudioPlayer({ uri: file.uri });
     clip = file;
     player = next;

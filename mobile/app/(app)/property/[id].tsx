@@ -14,6 +14,7 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import { BlurView } from 'expo-blur';
@@ -172,7 +173,7 @@ export default function PropertyDetailScreen() {
   // Must run before the loading early-return — hooks can't come after
   // a conditional return (hook count would change between renders).
   const insets = useSafeAreaInsets();
-  const pagerRef = useRef<ScrollView>(null);
+  const pagerRef = useRef<ScrollViewInstance>(null);
   const openedShareRequestRef = useRef<string | null>(null);
   const [activeImage, setActiveImage] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);

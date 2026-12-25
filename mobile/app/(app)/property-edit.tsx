@@ -12,6 +12,7 @@ import {
   Switch,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
@@ -236,7 +237,7 @@ export default function PropertyEditScreen() {
 function EditForm({ property }: { property: Property }) {
   const { colors, fonts: f } = useTheme();
   const dialog = useAppDialog();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
   const onScroll = useKeyboardReveal(scrollRef);
   const [photosBusy, setPhotosBusy] = useState(false);

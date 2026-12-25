@@ -19,6 +19,7 @@ import {
   Switch,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import {
@@ -445,7 +446,7 @@ function ContactCard({ contact }: { contact: Contact }) {
   const [languageOpen, setLanguageOpen] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const headerHeight = useHeaderHeight();
   const onScroll = useKeyboardReveal(scrollRef);
   const source = resolveRequirementSource(contact);
@@ -1815,7 +1816,7 @@ function ContactEditor({
 }) {
   const { colors, dark, fonts: f } = useTheme();
   const headerHeight = useHeaderHeight();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const onScroll = useKeyboardReveal(scrollRef);
   const source = resolveRequirementSource(contact);
   const [name, setName] = useState(contact.name ?? '');

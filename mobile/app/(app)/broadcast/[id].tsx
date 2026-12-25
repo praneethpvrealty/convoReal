@@ -335,7 +335,7 @@ export default function BroadcastDetailScreen() {
                 color={colors.primary}
                 style={{ paddingVertical: spacing.lg }}
               />
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             recipientsFailed ? (

@@ -961,7 +961,7 @@ export default function ContactsScreen() {
                 label="Couldn’t load more contacts"
                 onRetry={() => void fetchNextPage()}
               />
-            ) : null
+            ) : undefined
           }
           // Renders nothing when every ad is mapped, so a clean account
           // pays no space for it — and it sits above the queue of leads

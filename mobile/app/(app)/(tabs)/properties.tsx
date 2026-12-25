@@ -668,7 +668,7 @@ export default function PropertiesScreen() {
                 style={{ paddingVertical: spacing.lg }}
                 accessibilityLabel="Loading more properties"
               />
-            ) : null
+            ) : undefined
           }
           onEndReachedThreshold={0.4}
           refreshControl={

@@ -40,6 +40,12 @@ than a written entry. Newest first.
   Live again. Guides and chat, above the Live bar, opens the full Helper with
   its chat, examples and step-by-step guides, and Type instead is still on the
   bar for when you cannot speak. On web and mobile.
+- **See who is viewing your listings from your phone's home screen.** A new
+  Pulse widget shows how many times your showcase links were opened today and
+  how many properties were viewed. Make it taller to see your latest visitors
+  and what each one last did. Tap it to open Showcase Pulse. You can also add
+  it to My widgets on the app's Overview screen. The home-screen widget needs
+  the next app build; it cannot arrive as an over-the-air update.
 
 #### 24 December 2026
 
@@ -118,6 +124,10 @@ than a written entry. Newest first.
 - **Security updates for the phone app's packages.** Seven packages take their
   fixed versions, which closes both flaws rated critical. No screen changes, and
   installed apps get it over the air.
+- **The mobile app moves to Expo SDK 58** (React Native 0.88, React 19.3),
+  which clears the last known flaw in the installed app. Installed apps need
+  a new build before they get another over-the-air update. Android release
+  builds stay unminified, as before.
 
 #### 23 December 2026
 

@@ -17,6 +17,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import {
@@ -113,7 +114,7 @@ export default function NewBroadcastScreen() {
   const helperIds = prefill?.contactIds;
   const pickedIds = onEditedList ? editedIds : helperIds;
   const dialog = useAppDialog();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   // The template every hand-written broadcast rides on. An account
   // with no row yet gets one submitted to Meta here, on its own, and a

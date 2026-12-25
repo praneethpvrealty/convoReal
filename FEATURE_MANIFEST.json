@@ -7296,6 +7296,28 @@
               "case": "[PLS-017]"
             }
           ]
+        },
+        {
+          "id": "PLS-018",
+          "rule": "The mobile app offers a Pulse widget on the Overview screen and on the Android and iOS home screens: showcase link opens today, property views today and, where the widget is tall enough, up to four latest visitors with what each last did, a forwarded-link guest named as a guest via the sender. The counts are scoped to the signed-in account and a count that failed is never shown as 0. Tapping it opens Showcase Pulse. Every widget in the app's registry has an Android provider and an iOS widget with the same copy, and a deep link that opens the screen it summarizes.",
+          "tests": [
+            {
+              "file": "mobile/lib/widget-summaries.test.ts",
+              "case": "[PLS-018]"
+            },
+            {
+              "file": "mobile/lib/pulse-feed.test.ts",
+              "case": "[PLS-018]"
+            },
+            {
+              "file": "mobile/lib/home-widgets.test.ts",
+              "case": "[PLS-018]"
+            },
+            {
+              "file": "mobile/lib/native-intent.test.ts",
+              "case": "[PLS-018]"
+            }
+          ]
         }
       ]
     },

@@ -5,7 +5,7 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import { Link, Stack, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,7 +17,13 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Swipeable } from 'react-native-gesture-handler';
+import Swipeable, {
+  type SwipeableMethods,
+} from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, {
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -535,7 +541,7 @@ export default function InboxScreen() {
                 label="Couldn’t load more conversations"
                 onRetry={() => void fetchNextPage()}
               />
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             loadFailed ? (
@@ -818,7 +824,7 @@ function ConversationRow({
   const closeReasonLabel = conversationCloseReasonLabel(
     conversation.close_reason
   );
-  const swipeRef = useRef<Swipeable>(null);
+  const swipeRef = useRef<SwipeableMethods>(null);
 
   // Delivery ticks for the last message, WhatsApp-style — only when we
   // sent it. Keyed on last_message_at so a new message refreshes it; the
@@ -854,32 +860,34 @@ function ConversationRow({
     <Swipeable
       ref={swipeRef}
       overshootRight={false}
-      renderRightActions={() => (
-        <Pressable
-          onPress={toggleArchive}
-          accessibilityRole="button"
-          accessibilityLabel={
-            archived ? 'Unarchive conversation' : 'Archive conversation'
-          }
-          style={[
-            styles.swipeAction,
-            { backgroundColor: archived ? colors.primary : colors.warning },
-          ]}
-        >
-          <Ionicons
-            name={archived ? 'arrow-undo' : 'archive'}
-            size={20}
-            color={archived ? colors.onPrimary : colors.onWarning}
-          />
-          <Text
+      renderRightActions={(progress) => (
+        <SwipeReveal progress={progress}>
+          <Pressable
+            onPress={toggleArchive}
+            accessibilityRole="button"
+            accessibilityLabel={
+              archived ? 'Unarchive conversation' : 'Archive conversation'
+            }
             style={[
-              styles.swipeActionText,
-              { color: archived ? colors.onPrimary : colors.onWarning },
+              styles.swipeAction,
+              { backgroundColor: archived ? colors.primary : colors.warning },
             ]}
           >
-            {archived ? 'Unarchive' : 'Archive'}
-          </Text>
-        </Pressable>
+            <Ionicons
+              name={archived ? 'arrow-undo' : 'archive'}
+              size={20}
+              color={archived ? colors.onPrimary : colors.onWarning}
+            />
+            <Text
+              style={[
+                styles.swipeActionText,
+                { color: archived ? colors.onPrimary : colors.onWarning },
+              ]}
+            >
+              {archived ? 'Unarchive' : 'Archive'}
+            </Text>
+          </Pressable>
+        </SwipeReveal>
       )}
     >
       {/* PressScale + router.push instead of Link asChild: gives iOS
@@ -1023,6 +1031,27 @@ function ConversationRow({
   );
 }
 
+/**
+ * The row's actions sit behind it at all times, and the row is
+ * translucent, so they stay invisible until the row starts to move.
+ */
+function SwipeReveal({
+  progress,
+  children,
+}: {
+  progress: SharedValue<number>;
+  children: ReactNode;
+}) {
+  const revealed = useAnimatedStyle(() => ({
+    opacity: progress.value > 0 ? 1 : 0,
+  }));
+  return (
+    <Animated.View style={[styles.swipeReveal, revealed]}>
+      {children}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   contentFrame: {
     width: '100%',
@@ -1099,6 +1128,7 @@ const styles = StyleSheet.create({
   },
   pillText: { fontSize: 11 },
   tick: { marginRight: 3 },
+  swipeReveal: { flexDirection: 'row' },
   swipeAction: {
     justifyContent: 'center',
     alignItems: 'center',

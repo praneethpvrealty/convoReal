@@ -18,6 +18,7 @@ import {
   Text,
   View,
   type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 
 import { QuickAddContact } from '@/components/quick-add-contact';
@@ -121,7 +122,7 @@ export default function NewAppointmentScreen() {
   const [property, setProperty] = useState<LinkedProperty | null>(null);
   const [propertyCleared, setPropertyCleared] = useState(false);
   const [propertySearch, setPropertySearch] = useState('');
-  const locationRef = useRef<TextInput>(null);
+  const locationRef = useRef<TextInputInstance>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [voice, setVoice] = useState<{

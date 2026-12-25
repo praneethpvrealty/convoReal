@@ -1,6 +1,10 @@
+import { ensureProfile } from '@/lib/auth-store';
 import { bubbleTime, chatListTime, formatInr } from '@/lib/format';
 import type { WidgetId } from '@/lib/home-widgets';
+import { fetchPulseFeed } from '@/lib/pulse';
+import { PULSE_WIDGET_FEED_SIZE, pulseWidgetLines } from '@/lib/pulse-feed';
 import { supabase } from '@/lib/supabase';
+import type { ShowcaseEventType } from '@/lib/types';
 
 /** One glanceable line pair per widget — shared by the in-app dashboard
  *  cards and the Android home-screen widgets so both always agree. */
@@ -13,8 +17,8 @@ export interface WidgetSummaryLine {
 export interface WidgetSummary {
   value: string;
   sub: string;
-  /** Latest items behind the number — currently only the inbox widget
-   *  fills this (most recent chats, newest first). */
+  /** Latest items behind the number, newest first — filled by the inbox
+   *  widget (recent chats) and the Pulse widget (recent visitors). */
   lines?: WidgetSummaryLine[];
 }
 
@@ -150,6 +154,32 @@ async function broadcastsSummary(): Promise<WidgetSummary> {
     : { value: '0', sub: 'no campaigns yet' };
 }
 
+async function pulseSummary(): Promise<WidgetSummary> {
+  const profile = await ensureProfile();
+  if (!profile) throw new Error('No workspace profile');
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const countToday = (eventType: ShowcaseEventType) =>
+    supabase
+      .from('showcase_events')
+      .select('id', { count: 'exact', head: true })
+      .eq('account_id', profile.account_id)
+      .eq('event_type', eventType)
+      .gte('created_at', start.toISOString());
+  const [opens, views, feed] = await Promise.all([
+    countToday('open'),
+    countToday('view_property'),
+    fetchPulseFeed(null, PULSE_WIDGET_FEED_SIZE),
+  ]);
+  if (opens.error) throw opens.error;
+  if (views.error) throw views.error;
+  return {
+    value: String(opens.count ?? 0),
+    sub: `opens today · ${views.count ?? 0} views`,
+    lines: pulseWidgetLines(feed, chatListTime),
+  };
+}
+
 export async function fetchWidgetSummary(id: WidgetId): Promise<WidgetSummary> {
   switch (id) {
     case 'inbox':
@@ -164,6 +194,8 @@ export async function fetchWidgetSummary(id: WidgetId): Promise<WidgetSummary> {
       return dealsSummary();
     case 'broadcasts':
       return broadcastsSummary();
+    case 'pulse':
+      return pulseSummary();
   }
 }
 

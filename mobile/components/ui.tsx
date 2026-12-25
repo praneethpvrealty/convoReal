@@ -11,6 +11,7 @@ import {
   View,
   type TextStyle,
   type ViewStyle,
+  type TextInputInstance,
 } from 'react-native';
 
 import { avatarHue, initials, priceInWords } from '@/lib/format';
@@ -592,7 +593,7 @@ function ClearTextButton({
  * the input keeps its place in a row.
  */
 export const ClearableTextInput = forwardRef<
-  TextInput,
+  TextInputInstance,
   React.ComponentProps<typeof TextInput>
 >(function ClearableTextInput({ style, ...props }, ref) {
   const { flex, minWidth, ...inputStyle } = StyleSheet.flatten(style) ?? {};
@@ -629,7 +630,7 @@ export const ClearableTextInput = forwardRef<
  * template forms.
  */
 export const TextField = forwardRef<
-  TextInput,
+  TextInputInstance,
   {
     label?: string;
     icon?: keyof typeof Ionicons.glyphMap;

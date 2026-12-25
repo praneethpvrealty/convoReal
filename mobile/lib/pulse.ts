@@ -117,16 +117,18 @@ export async function fetchPulseSharedLinks(
 
 /** Newest events first, one page at a time — the same pages the web timeline loads. */
 export async function fetchPulseFeed(
-  cursor: PulseFeedCursor | null = null
+  cursor: PulseFeedCursor | null = null,
+  limit: number = PULSE_FEED_PAGE_SIZE
 ): Promise<PulseEvent[]> {
   return withAnalyticsTimeout(
-    fetchPulseFeedUnbounded(cursor),
+    fetchPulseFeedUnbounded(cursor, limit),
     'Showcase Pulse activity'
   );
 }
 
 async function fetchPulseFeedUnbounded(
-  cursor: PulseFeedCursor | null
+  cursor: PulseFeedCursor | null,
+  limit: number
 ): Promise<PulseEvent[]> {
   let query = supabase
     .from('showcase_events')
@@ -140,7 +142,7 @@ async function fetchPulseFeedUnbounded(
   const { data, error } = await query
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(PULSE_FEED_PAGE_SIZE);
+    .limit(limit);
   if (error) throw error;
 
   type Row = Omit<

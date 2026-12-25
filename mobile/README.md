@@ -1,6 +1,6 @@
 # ConvoReal Mobile (Android / iOS companion app)
 
-React Native + Expo (SDK 57) companion app for the ConvoReal web Engine, per
+React Native + Expo (SDK 58) companion app for the ConvoReal web Engine, per
 [`docs/mobile-app-implementation-plan.md`](../docs/mobile-app-implementation-plan.md).
 This directory is a self-contained npm project inside the monorepo — see the
 plan's "Repository Strategy" section for why the app lives here and not in a
@@ -103,10 +103,10 @@ npm start              # scan the QR code with Expo Go on Android
 ```
 
 Expo Go is enough for non-push development in Phases 1–2. The project tracks the
-**latest stable SDK (57)** — the same one the current Expo Go supports.
+**latest stable SDK (58)** — the same one the current Expo Go supports.
 Caveat learned the hard way: the Play Store sometimes serves a stale
 Expo Go build; if the app under Settings shows a "Supported SDK" older
-than 57, install the latest Expo Go APK directly from
+than 58, install the latest Expo Go APK directly from
 [expo.dev/go](https://expo.dev/go). Remote push notifications require an
 installed EAS development, preview or production build — Expo Go dropped
 remote push support on Android in SDK 53+. Android preview builds are

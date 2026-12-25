@@ -120,7 +120,7 @@ export default function VoiceCampaignsScreen() {
           </Text>
         }
         ListEmptyComponent={
-          isLoading ? null : (
+          isLoading ? undefined : (
             <EmptyState
               icon="call-outline"
               title="No voice campaigns yet"

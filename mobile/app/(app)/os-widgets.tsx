@@ -146,7 +146,7 @@ function OsWidgetCard({ id }: { id: WidgetId }) {
   });
 
   const previewWidth = Math.min(width - spacing.lg * 2 - spacing.md * 2, 340);
-  const previewHeight = id === 'inbox' ? 200 : 120;
+  const previewHeight = id === 'inbox' || id === 'pulse' ? 200 : 120;
   const palette = osWidgetPalette(dark);
   // WidgetPreview calls the native renderer the moment it mounts and
   // logs a red "not linked" error where the module is missing (Expo Go,

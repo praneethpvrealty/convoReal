@@ -220,7 +220,7 @@ export default function GreetingsScreen() {
           </View>
         }
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <EmptyState
               icon="cloud-offline-outline"
               title="Couldn’t load greetings"
