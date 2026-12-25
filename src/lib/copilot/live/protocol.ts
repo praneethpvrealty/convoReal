@@ -6,6 +6,8 @@ export interface LiveResultItem {
   navigateTo?: string;
   /** The record behind the row, so a follow-up can act on it. */
   ref?: { entity: string; id: string };
+  /** The person can be ticked in or out; the value is where they stand. */
+  tick?: boolean;
 }
 
 export interface LiveResultGroup {
@@ -35,6 +37,16 @@ export interface LiveBroadcast {
   contactIds: string[];
 }
 
+/** What a broadcast could not deliver, sent on from the member's own
+ *  WhatsApp, one chat at a time. The ticked rows are the people. */
+export interface LiveFollowUp {
+  broadcastId: string;
+  name: string;
+  /** May hold FOLLOW_UP_NAME where the person's name belongs. */
+  message: string;
+  listing?: { id: string; title: string };
+}
+
 /** The app's own Share screen, opened with the listing and people picked. */
 export interface LiveShare {
   navigateTo: string;
@@ -54,6 +66,7 @@ export interface LiveResult {
   groups: LiveResultGroup[];
   notes: string[];
   broadcast?: LiveBroadcast;
+  followUp?: LiveFollowUp;
   /** Opens the Share screen at once; nothing is sent from the card. */
   share?: LiveShare;
   /** The rows are choices: tapping one runs this task again about that row. */
@@ -129,6 +142,7 @@ export function liveResultToText(result: LiveResult): string {
   const lines: string[] = [result.title];
   if (result.text) lines.push('', result.text);
   if (result.broadcast) lines.push('', `Draft: ${result.broadcast.message}`);
+  if (result.followUp) lines.push('', `Draft: ${result.followUp.message}`);
   for (const group of result.groups) {
     if (group.heading) lines.push('', group.heading);
     for (const item of group.items) {

@@ -26,13 +26,17 @@ const OPEN_SCREEN: Array<{ path: RegExp; entity: string }> = [
     entity: 'properties',
   },
   { path: new RegExp(`^/contact/(${RECORD_ID})/?$`, 'i'), entity: 'contacts' },
+  {
+    path: new RegExp(`^/broadcasts?/(${RECORD_ID})/?$`, 'i'),
+    entity: 'broadcasts',
+  },
 ];
 const OPEN_PARAM: Array<{ path: string; param: string; entity: string }> = [
   { path: '/inventory', param: 'propertyId', entity: 'properties' },
   { path: '/contacts', param: 'contactId', entity: 'contacts' },
 ];
 
-/** The listing or contact open on screen, so "this" has a meaning. */
+/** The record open on screen, so "this" has a meaning. */
 export function liveOpenRecord(
   pathname: string,
   search = ''

@@ -319,6 +319,7 @@ export interface BroadcastRecipient {
     | 'failed'
     | 'rate_limited';
   error_message?: string | null;
+  personal_sent_at?: string | null;
   contact?: Contact | null;
 }
 

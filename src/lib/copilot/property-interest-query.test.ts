@@ -127,13 +127,14 @@ describe('findCopilotPropertyInterest', () => {
       'eq',
       ['account_id', 'acct-1'],
     ]);
-    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v3', {
+    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v5', {
       p_account_id: 'acct-1',
       p_property_ids: [PROPERTY_ID],
       p_contact_ids: [],
       p_since: null,
       p_signal: 'any',
       p_limit: 10,
+      p_roles: [],
     });
     expect(result.properties).toEqual([
       {
@@ -207,13 +208,14 @@ describe('findCopilotPropertyInterest', () => {
       { supabase: client, accountId: 'acct-1' },
       query
     );
-    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v3', {
+    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v5', {
       p_account_id: 'acct-1',
       p_property_ids: [],
       p_contact_ids: [],
       p_since: '2026-10-09T18:30:00.000Z',
       p_signal: 'enquired',
       p_limit: 6,
+      p_roles: [],
     });
     expect(result.matches).toHaveLength(1);
   });
@@ -245,7 +247,7 @@ describe('findCopilotPropertyInterest', () => {
       )
     ).rejects.toThrow('boom');
     expect(rpc).toHaveBeenCalledWith(
-      'copilot_property_interest_v3',
+      'copilot_property_interest_v5',
       expect.objectContaining({
         p_property_ids: [],
         p_contact_ids: ['c1'],
@@ -312,7 +314,7 @@ describe('findCopilotPropertyInterest', () => {
       PROPERTY_ID,
     ]);
     expect(rpc).toHaveBeenCalledWith(
-      'copilot_property_interest_v3',
+      'copilot_property_interest_v5',
       expect.objectContaining({ p_property_ids: [PROPERTY_ID] })
     );
   });
@@ -386,7 +388,7 @@ describe('findCopilotPropertyInterest', () => {
     ]);
     expect(calls).toContainEqual(['limit', [12]]);
     expect(rpc).toHaveBeenCalledWith(
-      'copilot_property_interest_v3',
+      'copilot_property_interest_v5',
       expect.objectContaining({ p_limit: 10 })
     );
   });
@@ -429,15 +431,20 @@ describe('findCopilotInterestAudience', () => {
       { supabase: client, accountId: 'acct-1' },
       query
     );
-    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v4', {
+    expect(rpc).toHaveBeenCalledWith('copilot_property_interest_v5', {
       p_account_id: 'acct-1',
       p_property_ids: [PROPERTY_ID],
       p_contact_ids: [],
       p_since: null,
       p_signal: 'any',
       p_limit: 500,
+      p_roles: [],
     });
-    expect(audience.contactIds).toEqual(['c1', 'c2']);
+    expect(audience.matches.map((match) => match.contactId)).toEqual([
+      'c1',
+      'c2',
+      'c1',
+    ]);
     expect(audience.total).toBe(17);
   });
 
@@ -467,7 +474,7 @@ describe('findCopilotInterestAudience', () => {
       ['account_id', 'acct-1'],
     ]);
     expect(rpc).toHaveBeenCalledWith(
-      'copilot_property_interest_v4',
+      'copilot_property_interest_v5',
       expect.objectContaining({ p_property_ids: ids })
     );
   });
@@ -479,7 +486,7 @@ describe('findCopilotInterestAudience', () => {
         { supabase: client, accountId: 'acct-1' },
         query
       )
-    ).toEqual({ properties: [], contactIds: [], total: 0 });
+    ).toEqual({ properties: [], matches: [], total: 0 });
     expect(rpc).not.toHaveBeenCalled();
   });
 });

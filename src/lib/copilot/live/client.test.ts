@@ -144,6 +144,9 @@ describe('the record open on screen', () => {
       entity: 'contacts',
       id,
     });
+    for (const path of [`/broadcasts/${id}`, `/broadcast/${id}`]) {
+      expect(liveOpenRecord(path)).toEqual({ entity: 'broadcasts', id });
+    }
     expect(liveOpenRecord('/inventory', `?page=0&propertyId=${id}`)).toEqual({
       entity: 'properties',
       id,

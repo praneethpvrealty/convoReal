@@ -10,6 +10,7 @@ import {
   Keyboard,
   Loader2,
   Megaphone,
+  MessageCircle,
   MessageSquareText,
   MessagesSquare,
   Mic,
@@ -22,6 +23,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { LiveFollowUp } from '@/components/copilot/live-follow-up';
+import { LivePeopleGroup } from '@/components/copilot/live-people-group';
 import { LiveShareTo } from '@/components/copilot/live-share-to';
 import { LiveVoiceWave } from '@/components/copilot/live-voice-wave';
 import { ClearableTextarea } from '@/components/ui/clearable-field';
@@ -29,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
 import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
+import { LIVE_FOLLOW_UP_START } from '@/lib/copilot/live/follow-up';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
   LIVE_SHARE_LINKS_FAILED,
@@ -49,6 +53,7 @@ import {
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
   type LivePicked,
+  type LiveResult,
 } from '@/lib/copilot/live/protocol';
 import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
 import {
@@ -56,6 +61,12 @@ import {
   liveScreenGroups,
   type LiveResultEntry,
 } from '@/lib/copilot/live/results';
+import {
+  liveTickedPeople,
+  markLivePersonSent,
+  tickLiveGroup,
+  tickLivePerson,
+} from '@/lib/copilot/live/ticks';
 import {
   audioLevel,
   createVoiceActivity,
@@ -116,8 +127,14 @@ async function recordShare(share: LiveShareLinks): Promise<boolean> {
 }
 
 export function CopilotLive() {
-  const { stopLive, openPanel, handAnswer, liveResults, addLiveResult } =
-    useCopilot();
+  const {
+    stopLive,
+    openPanel,
+    handAnswer,
+    liveResults,
+    addLiveResult,
+    editLiveResult,
+  } = useCopilot();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -137,6 +154,8 @@ export function CopilotLive() {
   const [sharing, setSharing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [following, setFollowing] = useState(false);
+  const stepping = following && !!result?.followUp;
   const [muted, setMuted] = useState(false);
   const [pointer, setPointer] = useState<{
     x: number;
@@ -203,6 +222,7 @@ export function CopilotLive() {
   const openResult = (index: number) => {
     stopListening();
     setCopied(false);
+    setFollowing(false);
     setShown(index);
   };
 
@@ -242,6 +262,7 @@ export function CopilotLive() {
       } else if (event.type === 'result') {
         addLiveResult({ task: message, result: event.result });
         setCopied(false);
+        setFollowing(false);
         if (event.result.share) {
           setCaption('Opening Share');
           setShown(null);
@@ -555,12 +576,13 @@ export function CopilotLive() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (choosing) setShareFor(null);
+      else if (stepping) setFollowing(false);
       else if (result) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choosing, result, stopLive]);
+  }, [choosing, stepping, result, stopLive]);
 
   const toggleMuted = () => {
     const next = !muted;
@@ -676,6 +698,15 @@ export function CopilotLive() {
     setShown(null);
     router.push('/broadcasts/new');
   };
+  const openRecord = (navigateTo: string) => {
+    setShown(null);
+    router.push(navigateTo);
+  };
+  const chosen =
+    result?.broadcast?.contactIds.length ??
+    (result ? liveTickedPeople(result).length : 0);
+  const editShown = (edit: (shownResult: LiveResult) => LiveResult) =>
+    editLiveResult((kept, index) => (index === shown ? edit(kept) : kept));
   const openShare = () => {
     if (!result?.share) return;
     setShown(null);
@@ -757,6 +788,7 @@ export function CopilotLive() {
               type="button"
               onClick={() => {
                 setShareFor(null);
+                setFollowing(false);
                 setShown(null);
               }}
               aria-label="Close result"
@@ -768,7 +800,7 @@ export function CopilotLive() {
           <div
             className={cn(
               'flex-1 overflow-y-auto px-5 py-4',
-              choosing && 'shrink-[99] max-sm:hidden'
+              (choosing || stepping) && 'shrink-[99] max-sm:hidden'
             )}
           >
             {result.text && (
@@ -781,44 +813,61 @@ export function CopilotLive() {
                 key={groupIndex}
                 className={groupIndex || result.text ? 'mt-5' : undefined}
               >
-                {group.heading && (
+                {group.heading && !(result.broadcast || result.followUp) && (
                   <p className="mb-2 text-xs font-bold tracking-wide text-slate-400 uppercase">
                     {group.heading}
                   </p>
                 )}
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {group.items.map((item, itemIndex) => (
-                    <button
-                      key={itemIndex}
-                      type="button"
-                      disabled={!item.navigateTo && !(result.pick && item.ref)}
-                      onClick={() => {
-                        if (result.pick && item.ref) {
-                          runTurn(result.pick.task, false, item.ref);
-                          return;
+                {result.broadcast || result.followUp ? (
+                  <LivePeopleGroup
+                    key={`${entry?.task}:${shown}:${groupIndex}`}
+                    group={group}
+                    busy={stepping}
+                    onTick={(id) =>
+                      editShown((kept) => tickLivePerson(kept, id))
+                    }
+                    onTickAll={(on) =>
+                      editShown((kept) => tickLiveGroup(kept, groupIndex, on))
+                    }
+                    onOpen={openRecord}
+                  />
+                ) : (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {group.items.map((item, itemIndex) => (
+                      <button
+                        key={itemIndex}
+                        type="button"
+                        disabled={
+                          !item.navigateTo && !(result.pick && item.ref)
                         }
-                        if (!item.navigateTo) return;
-                        setShown(null);
-                        router.push(item.navigateTo);
-                      }}
-                      className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-white">
-                          {item.label}
-                        </span>
-                        {item.subtitle && (
-                          <span className="line-clamp-2 text-xs text-slate-400">
-                            {item.subtitle}
+                        onClick={() => {
+                          if (result.pick && item.ref) {
+                            runTurn(result.pick.task, false, item.ref);
+                            return;
+                          }
+                          if (!item.navigateTo) return;
+                          setShown(null);
+                          router.push(item.navigateTo);
+                        }}
+                        className="hover:border-primary/50 group flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-left disabled:cursor-default"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-white">
+                            {item.label}
                           </span>
+                          {item.subtitle && (
+                            <span className="line-clamp-2 text-xs text-slate-400">
+                              {item.subtitle}
+                            </span>
+                          )}
+                        </span>
+                        {item.navigateTo && (
+                          <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
                         )}
-                      </span>
-                      {item.navigateTo && (
-                        <ChevronRight className="group-hover:text-primary h-4 w-4 shrink-0 text-slate-600" />
-                      )}
-                    </button>
-                  ))}
-                </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {group.total != null && group.total > group.items.length && (
                   <p className="mt-2 text-xs text-slate-400">
                     Showing {group.items.length} of {group.total}.
@@ -858,6 +907,20 @@ export function CopilotLive() {
               onSkip={() => void shareResult()}
               onClose={() => setShareFor(null)}
             />
+          ) : stepping && result.followUp ? (
+            <LiveFollowUp
+              result={result}
+              followUp={result.followUp}
+              onSent={(contactId) => {
+                const { broadcastId } = result.followUp!;
+                editLiveResult((kept) =>
+                  kept.followUp?.broadcastId === broadcastId
+                    ? markLivePersonSent(kept, contactId)
+                    : kept
+                );
+              }}
+              onClose={() => setFollowing(false)}
+            />
           ) : (
             <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
               {result.share && (
@@ -874,10 +937,25 @@ export function CopilotLive() {
                 <button
                   type="button"
                   onClick={reviewBroadcast}
-                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                  disabled={!chosen}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
                 >
                   <Megaphone className="h-3.5 w-3.5" />
                   Review and send
+                </button>
+              )}
+              {result.followUp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopListening();
+                    setFollowing(true);
+                  }}
+                  disabled={!chosen}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" />
+                  {LIVE_FOLLOW_UP_START}
                 </button>
               )}
               <button

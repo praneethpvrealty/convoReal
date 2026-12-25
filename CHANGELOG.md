@@ -19,6 +19,23 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **"Send it to the buyers" now means buyers only.** When you ask Helper Live
+  to message buyers, agents or owners, it picks only people with that role and
+  tells you how many of the others it left out. People known only from a bulk
+  portal import, where one person was logged against many unrelated listings
+  within a minute, no longer count as interested.
+- **See everyone before a broadcast goes out.** The card now lists every
+  person with their role and the reason they were picked. Untick anyone you
+  don't want. Weaker matches start unticked, and people who said Stop or Not
+  interested, are marked Do not contact, or have no phone number are left out.
+- **Reach the people a broadcast missed, from your own WhatsApp.** Tell Helper
+  Live "send this from my personal WhatsApp to the people it didn't reach". It
+  finds the broadcast, shows who missed it and why, then opens their chats one
+  at a time with the message and their own link to the listing ready. You press
+  send in WhatsApp and come back for the next person. Each one is noted on the
+  contact and shows in Pulse under Shared links, and the business number does
+  not message them again when you retry the broadcast. On web and mobile.
+  **Migration required:** `20261225083000_copilot_live_audience.sql`.
 - **The mobile inbox scrolls smoothly again.** On the new Android build a
   scroll would stop after a short way and a chat row could slide sideways,
   showing Archive through it. Rows now move only on a sideways swipe, and

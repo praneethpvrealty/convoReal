@@ -1,4 +1,5 @@
 import { formatInrCompact } from '@/lib/format/currency';
+import { broadcastFollowUpMessage } from '../../broadcasts/personal-follow-up';
 import { entityHref } from '../entities';
 
 export type LiveFilterKind = 'text' | 'number' | 'date' | 'boolean';
@@ -74,6 +75,19 @@ function day(value: unknown, withTime = false): string | null {
     ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
     timeZone: 'Asia/Kolkata',
   }).format(date);
+}
+
+/** The words of a hand-written broadcast, so it can be told from others. */
+function broadcastSaid(row: LiveRow): string | null {
+  const said = broadcastFollowUpMessage(
+    {
+      template_name: String(row.template_name ?? ''),
+      template_variables:
+        (row.template_variables as Record<string, { value?: unknown }>) ?? null,
+    },
+    null
+  );
+  return said ? `said “${said.slice(0, 100)}”` : null;
 }
 
 function joined(row: LiveRow, key: string): LiveRow | null {
@@ -313,16 +327,20 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
     singular: 'broadcast',
     plural: 'broadcasts',
     about:
-      'WhatsApp broadcast campaigns with their status and sent, delivered, read and replied counts.',
+      'WhatsApp broadcast campaigns with their status, sent, delivered, read, replied and failed counts, and what a hand-written one said.',
     table: 'broadcasts',
     select:
-      'id, name, template_name, status, scheduled_at, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, created_at',
+      'id, name, template_name, template_variables, status, scheduled_at, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, created_at',
     filters: {
       status: { column: 'status', kind: 'text' },
       created: { column: 'created_at', kind: 'date' },
       scheduled: { column: 'scheduled_at', kind: 'date' },
     },
-    sorts: { newest: 'created_at', replies: 'replied_count' },
+    sorts: {
+      newest: 'created_at',
+      replies: 'replied_count',
+      failed: 'failed_count',
+    },
     defaultSort: { column: 'created_at', ascending: false },
     page: '/broadcasts',
     title: (row) => text(row.name) ?? 'Untitled broadcast',
@@ -332,8 +350,10 @@ export const LIVE_ENTITIES: readonly LiveEntity[] = [
       `${amount(row.sent_count) ?? 0} sent`,
       `${amount(row.read_count) ?? 0} read`,
       `${amount(row.replied_count) ?? 0} replied`,
+      amount(row.failed_count) ? `${amount(row.failed_count)} failed` : null,
+      broadcastSaid(row),
     ],
-    href: () => '/broadcasts',
+    href: (row) => `/broadcasts/${encodeURIComponent(String(row.id))}`,
   },
   {
     key: 'liaisons',

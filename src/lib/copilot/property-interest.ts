@@ -43,6 +43,8 @@ export interface PropertyInterestQuery {
   portal?: boolean;
   /** The member asked for everyone, so the longer list is returned. */
   full?: boolean;
+  /** Only contacts with one of these classifications. */
+  roles?: string[];
 }
 
 export interface InterestProperty {
@@ -74,6 +76,8 @@ export interface PropertyInterestMatch {
   interested: boolean;
   journeyStage: string | null;
   journeyStatus: string | null;
+  /** Known only because the member shared the listing; no sign of interest. */
+  sharedOnly?: boolean;
   lastAt: string | null;
   /** The contact's WhatsApp thread, when one exists. */
   conversationId: string | null;
@@ -91,7 +95,7 @@ export interface PropertyInterestResult {
 /** Everyone behind an interest answer, for a broadcast. */
 export interface PropertyInterestAudience {
   properties: InterestProperty[];
-  contactIds: string[];
+  matches: PropertyInterestMatch[];
   total: number;
   closest?: boolean;
 }
@@ -698,6 +702,7 @@ function formatDay(value: string | null): string | null {
 }
 
 export function interestReasonLabel(match: PropertyInterestMatch): string {
+  if (match.sharedOnly) return 'You shared it, no reply yet';
   const parts: string[] = [];
   if (match.enquired) parts.push('Enquired');
   if (match.viewsCount > 0) {

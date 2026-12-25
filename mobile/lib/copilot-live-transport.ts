@@ -1,7 +1,14 @@
 import { fetch as streamingFetch } from 'expo/fetch';
 import { streamLiveTurn } from '@shared/lib/copilot/live/client';
+import {
+  liveFollowUpBody,
+  liveFollowUpPath,
+  readLiveFollowUpChat,
+  type LiveFollowUpChat,
+} from '@shared/lib/copilot/live/follow-up';
 import type {
   LiveEvent,
+  LiveFollowUp,
   LivePicked,
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
@@ -88,6 +95,37 @@ export async function recordLiveShare(share: LiveShareLinks): Promise<boolean> {
         body: JSON.stringify({ property_ids: batch }),
       });
     }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The chat for one person a broadcast did not reach. */
+export async function prepareLiveFollowUp(
+  followUp: LiveFollowUp,
+  contactId: string
+): Promise<LiveFollowUpChat | null> {
+  return readLiveFollowUpChat(
+    await apiFetch<unknown>(liveFollowUpPath(followUp), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: liveFollowUpBody(followUp, contactId),
+    })
+  );
+}
+
+/** The member pressed send in their own WhatsApp. */
+export async function recordLiveFollowUp(
+  followUp: LiveFollowUp,
+  contactId: string
+): Promise<boolean> {
+  try {
+    await apiFetch(liveFollowUpPath(followUp), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: liveFollowUpBody(followUp, contactId),
+    });
     return true;
   } catch {
     return false;

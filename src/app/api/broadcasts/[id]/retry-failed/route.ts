@@ -78,6 +78,7 @@ export async function POST(
       )
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
+      .is('personal_sent_at', null)
       .or(`retry_after.is.null,retry_after.lte.${now}`)
       .lte('retry_count', MAX_RETRIES - 1);
 
@@ -102,7 +103,8 @@ export async function POST(
     await ctx.supabase
       .from('broadcast_recipients')
       .update({ status: 'pending' })
-      .in('id', retryableIds);
+      .in('id', retryableIds)
+      .is('personal_sent_at', null);
 
     let succeeded = 0;
     let failed = 0;
