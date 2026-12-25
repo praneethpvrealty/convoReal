@@ -11,6 +11,7 @@ import {
   Loader2,
   Megaphone,
   MessageSquareText,
+  MessagesSquare,
   Mic,
   MousePointer2,
   Send,
@@ -90,7 +91,8 @@ function navTarget(navigateTo: string): HTMLElement | null {
 }
 
 export function CopilotLive() {
-  const { stopLive, handAnswer, liveResults, addLiveResult } = useCopilot();
+  const { stopLive, openPanel, handAnswer, liveResults, addLiveResult } =
+    useCopilot();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -851,6 +853,19 @@ export function CopilotLive() {
           <p className="rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
             {error}
           </p>
+        )}
+        {!working && (
+          <button
+            type="button"
+            onClick={() => {
+              stopLive();
+              openPanel();
+            }}
+            className="flex h-8 items-center gap-1.5 self-end rounded-full border border-slate-700 bg-slate-950/95 px-3 text-xs font-semibold text-slate-200 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800 hover:text-white"
+          >
+            <MessagesSquare className="text-primary h-3.5 w-3.5" />
+            Guides and chat
+          </button>
         )}
         <div
           data-tour="copilot-live-bar"
