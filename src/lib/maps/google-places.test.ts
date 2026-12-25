@@ -99,7 +99,7 @@ describe('geocodeAddress', () => {
 
     const geo = await geocodeAddress('  HSR   Layout, Bengaluru ');
 
-    expect(lookups).toEqual([['geocode', 'hsr layout, bengaluru']]);
+    expect(lookups).toEqual([['geocode', 'in|hsr layout, bengaluru']]);
     expect(geo).toEqual({
       latitude: 12.9,
       longitude: 77.6,
@@ -113,6 +113,13 @@ describe('geocodeAddress', () => {
     await geocodeAddress('Meridian Park');
     const url = new URL(fetchMock.mock.calls[0][0] as string);
     expect(url.searchParams.get('components')).toBe('country:IN');
+  });
+
+  it('[PRP-018] does not reuse answers cached before the India limit', async () => {
+    geocodeResponse({ status: 'ZERO_RESULTS', results: [] });
+    await geocodeAddress('Meridian Park');
+    expect(lookups).not.toContainEqual(['geocode', 'meridian park']);
+    expect(lookups).toEqual([['geocode', 'in|meridian park']]);
   });
 
   it('[PRP-018] does not pin an unknown address at the middle of the country', async () => {

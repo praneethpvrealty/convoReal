@@ -309,7 +309,7 @@ async function fetchReverseGeocode(
 export async function geocodeAddress(
   address: string
 ): Promise<GeocodedLocation | null> {
-  return cachedLookup('geocode', normalizeLookupKey(address), () =>
+  return cachedLookup('geocode', `in|${normalizeLookupKey(address)}`, () =>
     fetchGeocodeAddress(address)
   );
 }
