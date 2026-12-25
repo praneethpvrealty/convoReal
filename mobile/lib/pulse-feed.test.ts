@@ -10,8 +10,10 @@ import {
   pulseFeedCursorFilter,
   activityPropertyRoute,
   contactScreenRoute,
+  pulseActivityText,
   pulseVisitorLabel,
   pulseVisitorLabelParts,
+  pulseWidgetLines,
   visitorContactRoute,
   type PulseEvent,
 } from './pulse-feed';
@@ -435,5 +437,81 @@ describe('[PLS-011] activity property link', () => {
     expect(
       activityPropertyRoute({ event_type: 'view_property', property: null })
     ).toBeNull();
+  });
+});
+
+describe('[PLS-017] Pulse widget lines', () => {
+  const property = { id: 'p-1', title: 'Hebbal Villa' };
+  const ravi = { id: 'c-1', name: 'Ravi', phone: '+911', name_tag: null };
+  const time = (iso: string) => iso.slice(11, 16);
+
+  it('shows each visitor once, newest first, with their latest action', () => {
+    const feed = [
+      evt({
+        id: '4',
+        created_at: '2026-01-01T10:20:00Z',
+        contact: ravi,
+        event_type: 'view_property',
+        property,
+      }),
+      evt({
+        id: '3',
+        created_at: '2026-01-01T10:10:00Z',
+        session_key: 'sess-2',
+      }),
+      evt({ id: '2', created_at: '2026-01-01T10:00:00Z', contact: ravi }),
+    ];
+    expect(pulseWidgetLines(feed, time)).toEqual([
+      { title: 'Ravi', detail: 'Viewed Hebbal Villa', time: '10:20' },
+      { title: 'Guest', detail: 'Opened the showcase catalog', time: '10:10' },
+    ]);
+  });
+
+  it('never names a forwarded-link guest as the sender', () => {
+    const [line] = pulseWidgetLines(
+      [
+        evt({
+          id: '1',
+          created_at: '2026-01-01T10:00:00Z',
+          via_contact: { id: 'c-1', name: 'Ravi', phone: '+911' },
+        }),
+      ],
+      time
+    );
+    expect(line.title).toBe('Guest via Ravi');
+  });
+
+  it('stops at four visitors and is empty without activity', () => {
+    const feed = Array.from({ length: 6 }, (_, i) =>
+      evt({
+        id: String(i),
+        created_at: `2026-01-01T10:0${6 - i}:00Z`,
+        session_key: `sess-${i}`,
+      })
+    );
+    expect(pulseWidgetLines(feed, time)).toHaveLength(4);
+    expect(pulseWidgetLines([], time)).toEqual([]);
+  });
+
+  it('words searches and shortlist removals as the timeline does', () => {
+    const at = { id: '1', created_at: '2026-01-01T10:00:00Z' };
+    expect(
+      pulseActivityText(
+        evt({ ...at, event_type: 'search', metadata: { query: '3 bhk' } })
+      )
+    ).toBe('Searched for “3 bhk”');
+    expect(pulseActivityText(evt({ ...at, event_type: 'search' }))).toBe(
+      'Searched the showcase'
+    );
+    expect(
+      pulseActivityText(
+        evt({
+          ...at,
+          event_type: 'shortlist',
+          property,
+          metadata: { action: 'remove' },
+        })
+      )
+    ).toBe('Removed Hebbal Villa from their shortlist');
   });
 });

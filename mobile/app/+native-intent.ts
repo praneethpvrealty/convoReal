@@ -65,6 +65,7 @@ export function redirectSystemPath({
     if (p === '/radar') return '/radar';
     if (p === '/requirements') return '/requirements';
     if (p === '/broadcasts') return '/broadcasts';
+    if (p === '/pulse') return '/pulse';
     if (p === '/settings') return '/more';
     if (p === '' || p === '/' || p === '/dashboard') return '/';
 
