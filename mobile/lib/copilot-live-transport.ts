@@ -8,6 +8,7 @@ import type {
 
 import {
   liveShareFailure,
+  liveShareRecordBatches,
   readLiveShareLinks,
   type LiveShareLinks,
 } from '@shared/lib/copilot/live/share-text';
@@ -56,14 +57,15 @@ export async function runCopilotLiveTurn(
 /** The listings' public pages for a shared result, or what to tell the member. */
 export async function fetchLiveShareLinks(
   title: string,
-  ids: string[]
+  ids: string[],
+  contactId?: string
 ): Promise<{ links: LiveShareLinks | null; error?: string }> {
   try {
     const links = readLiveShareLinks(
       await apiFetch<unknown>('/api/copilot/live/share-links', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, ids }),
+        body: JSON.stringify({ title, ids, contactId }),
       })
     );
     return links ? { links } : { links: null, error: liveShareFailure(500) };
@@ -72,5 +74,22 @@ export async function fetchLiveShareLinks(
       links: null,
       error: liveShareFailure(err instanceof ApiError ? err.status : 500),
     };
+  }
+}
+
+/** Adds the listings that went out to the contact's own share history. */
+export async function recordLiveShare(share: LiveShareLinks): Promise<boolean> {
+  if (!share.recipient) return false;
+  try {
+    for (const batch of liveShareRecordBatches(share)) {
+      await apiFetch(`/api/contacts/${share.recipient.id}/share-listings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ property_ids: batch }),
+      });
+    }
+    return true;
+  } catch {
+    return false;
   }
 }

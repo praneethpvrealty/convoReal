@@ -21,6 +21,7 @@ import {
 import { TourTarget } from '@/components/copilot-tour';
 import { EnterRow, PressScale } from '@/components/motion';
 import { PropertyViewersSheet } from '@/components/property-viewers-sheet';
+import { PulseSharedLinkCard } from '@/components/pulse-shared-link';
 import {
   Avatar,
   EmptyState,
@@ -34,6 +35,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { formatInr } from '@/lib/format';
 import {
   fetchPulseFeed,
+  fetchPulseSharedLinks,
   fetchPulseStats,
   fetchPulseViewedListings,
 } from '@/lib/pulse';
@@ -70,6 +72,11 @@ import {
   type PulseViewedListing,
 } from '@shared/lib/pulse/viewed-listings';
 import {
+  nextPulseSharedLinkCursor,
+  type PulseSharedLinkCursor,
+  type PulseSharedLinkRow,
+} from '@shared/lib/pulse/shared-links';
+import {
   dedupeConsecutiveEvents,
   formatDwellTime,
   formatTimeAgo,
@@ -98,10 +105,11 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
  */
 
 type FeedFilter = 'all' | 'property_views' | 'identified';
-type PulseView = 'activity' | 'enquiries';
+type PulseView = 'activity' | 'shares' | 'enquiries';
 
 const PULSE_VIEWS: { key: PulseView; label: string }[] = [
   { key: 'activity', label: 'Visitor activity' },
+  { key: 'shares', label: 'Shared links' },
   { key: 'enquiries', label: 'Enquiries & requests' },
 ];
 
@@ -186,6 +194,19 @@ export default function PulseScreen() {
     [enquiries.data, enquiryFilter]
   );
 
+  const shares = useInfiniteQuery({
+    queryKey: ['pulse-shared-links', accountId],
+    enabled: Boolean(accountId) && view === 'shares',
+    queryFn: ({ pageParam }) => fetchPulseSharedLinks(accountId!, pageParam),
+    initialPageParam: null as PulseSharedLinkCursor | null,
+    getNextPageParam: (last) => nextPulseSharedLinkCursor(last) ?? undefined,
+    retry: retryAnalyticsRequest,
+  });
+  const shareRows = useMemo(
+    () => shares.data?.pages.flat() ?? [],
+    [shares.data]
+  );
+
   const events = useMemo(() => {
     const rows = feedRows.filter((evt) => {
       if (filter === 'identified') return Boolean(evt.contact);
@@ -212,7 +233,9 @@ export default function PulseScreen() {
             gateFunnel.refetch(),
             enquiries.refetch(),
           ])
-        : feed.refetch(),
+        : view === 'shares'
+          ? shares.refetch()
+          : feed.refetch(),
     ])
   );
   const statWidth = width < 500 ? '47%' : '30%';
@@ -224,8 +247,14 @@ export default function PulseScreen() {
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Showcase Pulse' }} />
 
-      <FlatList<VisitorActivityGroup | PulseEnquiryRow>
-        data={view === 'enquiries' ? enquiryRows : events}
+      <FlatList<VisitorActivityGroup | PulseEnquiryRow | PulseSharedLinkRow>
+        data={
+          view === 'enquiries'
+            ? enquiryRows
+            : view === 'shares'
+              ? shareRows
+              : events
+        }
         keyExtractor={(item) =>
           'kind' in item ? `${item.kind}:${item.id}` : item.id
         }
@@ -373,6 +402,12 @@ export default function PulseScreen() {
                   ))}
                 </View>
               </>
+            ) : view === 'shares' ? (
+              <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
+                Who you shared a list with, whether they opened it, and how long
+                they looked at each listing. A link made for a person counts as
+                opened when their own phone or computer opens it.
+              </Text>
             ) : (
               <>
                 {anyLoading ? (
@@ -530,6 +565,18 @@ export default function PulseScreen() {
                 }
               />
             )
+          ) : view === 'shares' ? (
+            shares.isLoading ? (
+              <InlineStatus text="Loading shared links…" loading />
+            ) : shares.isError ? (
+              <InlineStatus text="Shared links unavailable. Pull to retry." />
+            ) : (
+              <EmptyState
+                icon="share-social-outline"
+                title="Nothing shared yet"
+                subtitle="Ask Helper Live for a list and tap Share."
+              />
+            )
           ) : feed.isLoading ? (
             <InlineStatus text="Loading visitor activity…" loading />
           ) : feed.isError ? (
@@ -575,6 +622,30 @@ export default function PulseScreen() {
                 )}
               </Pressable>
             ) : null
+          ) : view === 'shares' ? (
+            shares.hasNextPage ? (
+              <Pressable
+                onPress={() => shares.fetchNextPage()}
+                disabled={shares.isFetchingNextPage}
+                accessibilityRole="button"
+                accessibilityLabel="Load older shares"
+                style={[styles.loadOlder, { borderColor: colors.border }]}
+              >
+                {shares.isFetchingNextPage ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Load older shares
+                  </Text>
+                )}
+              </Pressable>
+            ) : null
           ) : feed.hasNextPage ? (
             <Pressable
               onPress={() => feed.fetchNextPage()}
@@ -603,6 +674,8 @@ export default function PulseScreen() {
           <EnterRow index={index}>
             {'kind' in item ? (
               <EnquiryRow row={item} />
+            ) : 'opened_by_recipient' in item ? (
+              <PulseSharedLinkCard row={item} />
             ) : (
               <VisitorActivityCard
                 visitor={item}

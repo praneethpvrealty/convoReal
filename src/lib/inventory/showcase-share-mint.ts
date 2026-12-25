@@ -13,6 +13,7 @@ export async function mintShowcaseShareLink(
     userId: string;
     pinnedIds: readonly string[];
     label?: string | null;
+    contactId?: string | null;
   }
 ): Promise<string> {
   const label = input.label?.replace(/\s+/g, ' ').trim() ?? '';
@@ -25,6 +26,7 @@ export async function mintShowcaseShareLink(
       ...(label
         ? { label: label.slice(0, SHOWCASE_SHARE_LABEL_MAX_CHARS) }
         : {}),
+      ...(input.contactId ? { contact_id: input.contactId } : {}),
     })
     .select('id')
     .single();

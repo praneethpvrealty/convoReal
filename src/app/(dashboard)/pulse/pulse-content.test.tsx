@@ -18,6 +18,11 @@ const pulse = vi.hoisted(() => ({
   loadPulseFeed: vi.fn(),
   loadPulseViewedListings: vi.fn(),
   viewersDialog: vi.fn(),
+  loadPulseSharedLinks: vi.fn(),
+}));
+
+vi.mock('@/lib/pulse/shared-links-queries', () => ({
+  loadPulseSharedLinks: pulse.loadPulseSharedLinks,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -100,6 +105,7 @@ afterEach(() => {
   pulse.loadPulseViewedListings.mockReset();
   pulse.loadPulseViewedListings.mockResolvedValue([]);
   pulse.viewersDialog.mockReset();
+  pulse.loadPulseSharedLinks.mockReset();
 });
 
 describe('Showcase Pulse tab loading', () => {
@@ -208,5 +214,89 @@ describe('[PLS-004] viewed listing actions', () => {
     await waitFor(() =>
       expect(pulse.viewersDialog).toHaveBeenLastCalledWith('prop-1')
     );
+  });
+});
+
+describe('[PLS-017] shared links view', () => {
+  const share = {
+    id: 'share-1',
+    created_at: new Date().toISOString(),
+    label: '1 commercial property in North Bangalore',
+    contact_id: 'c1',
+    contact_name: 'Divya Herle',
+    contact_phone: null,
+    listings_shared: 1,
+    opened_by_recipient: true,
+    visitors: 1,
+    other_visitors: 0,
+    opens: 2,
+    dwell_ms: 200_000,
+    first_opened_at: new Date().toISOString(),
+    last_opened_at: new Date().toISOString(),
+    known_visitors: [],
+    listings: [
+      {
+        property_id: 'prop-1',
+        title: 'Corner Plot',
+        property_code: 'PROP-1236',
+        views: 2,
+        dwell_ms: 200_000,
+        photo_opens: 0,
+        map_taps: 0,
+        whatsapp_taps: 0,
+      },
+    ],
+  };
+
+  it('shows who a list was for, whether they opened it and the time per listing, and refreshes', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseSharedLinks.mockResolvedValue([
+      share,
+      {
+        ...share,
+        id: 'share-2',
+        label: 'Plots in BTM',
+        opened_by_recipient: false,
+        visitors: 0,
+        opens: 0,
+        dwell_ms: 0,
+        last_opened_at: null,
+        listings: [],
+      },
+    ]);
+    renderPulse(newClient());
+    const tab = await screen.findByRole('tab', { name: 'Shared links' });
+    expect(pulse.loadPulseSharedLinks).not.toHaveBeenCalled();
+    fireEvent.click(tab);
+
+    expect(await screen.findByText(/Opened 2 times/)).toBeTruthy();
+    expect(screen.getByText('Not opened yet')).toBeTruthy();
+    expect(screen.getByText('3m 20s looking at 1 listing')).toBeTruthy();
+    expect(screen.getByText('3m 20s · 2 views')).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Open Divya Herle' })[0]
+        .getAttribute('href')
+    ).toBe('/contacts?contactId=c1');
+    expect(
+      screen.getByRole('link', { name: 'Corner Plot' }).getAttribute('href')
+    ).toBe('/inventory?propertyId=prop-1');
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh Stats/ }));
+    await waitFor(() =>
+      expect(pulse.loadPulseSharedLinks).toHaveBeenCalledTimes(2)
+    );
+  });
+
+  it('says when the shares could not be loaded', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseSharedLinks.mockRejectedValue(new Error('down'));
+    renderPulse(newClient());
+    fireEvent.click(await screen.findByRole('tab', { name: 'Shared links' }));
+    expect(
+      await screen.findByText(/Shared links could not be loaded/)
+    ).toBeTruthy();
   });
 });

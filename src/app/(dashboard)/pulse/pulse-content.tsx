@@ -3,7 +3,11 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   Activity,
@@ -26,6 +30,7 @@ import {
   Bookmark,
   MessageCircle,
   Inbox,
+  Share2,
 } from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
@@ -63,14 +68,16 @@ import {
 import { TabSkeleton } from '@/components/dashboard/skeleton';
 import { PropertyViewersDialog } from '@/components/pulse/property-viewers-dialog';
 import { EnquiriesPanel } from '@/components/pulse/enquiries-panel';
+import { SharedLinksPanel } from '@/components/pulse/shared-links-panel';
 import { formatInrCompact } from '@/lib/format/currency';
 import { formatDate } from '@/lib/format/date';
 
 type FeedFilter = 'all' | 'property_views' | 'identified';
-type PulseView = 'activity' | 'enquiries';
+type PulseView = 'activity' | 'shares' | 'enquiries';
 
 const PULSE_VIEWS: Array<{ key: PulseView; label: string }> = [
   { key: 'activity', label: 'Visitor activity' },
+  { key: 'shares', label: 'Shared links' },
   { key: 'enquiries', label: 'Enquiries & requests' },
 ];
 
@@ -111,6 +118,7 @@ function cursorKey(cursor: PulseFeedCursor | null): string | null {
 
 export default function PulsePage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { accountId } = useAuth();
   const [olderActivity, setOlderActivity] = useState<OlderActivity | null>(
     null
@@ -406,6 +414,9 @@ export default function PulsePage() {
           onClick={() => {
             void pulseQuery.refetch();
             void listingsQuery.refetch();
+            void queryClient.invalidateQueries({
+              queryKey: ['pulse-shared-links'],
+            });
           }}
           disabled={!accountId || pulseQuery.isFetching}
           className="shrink-0 cursor-pointer rounded-xl text-xs font-bold text-slate-400 hover:bg-slate-900/40 hover:text-white"
@@ -489,6 +500,8 @@ export default function PulsePage() {
               >
                 {option.key === 'activity' ? (
                   <TrendingUp className="size-3.5" />
+                ) : option.key === 'shares' ? (
+                  <Share2 className="size-3.5" />
                 ) : (
                   <Inbox className="size-3.5" />
                 )}
@@ -499,6 +512,8 @@ export default function PulsePage() {
 
           {view === 'enquiries' && accountId ? (
             <EnquiriesPanel accountId={accountId} />
+          ) : view === 'shares' && accountId ? (
+            <SharedLinksPanel accountId={accountId} timeAgo={formatTimeAgo} />
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
               {/* Left/Middle: visitor activity */}

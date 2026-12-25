@@ -75,7 +75,7 @@ describe('Helper Live on web and mobile', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain('liveShareListingIds(result)');
       expect(live[surface]).toContain('liveResultToShareText(result, links)');
-      expect(live[surface]).toContain('setError(LIVE_SHARE_NOTHING_PUBLIC)');
+      expect(live[surface]).toContain('setError(liveShareNothing(links))');
     }
     expect(live.web).toContain('setError(liveShareFailure(response.status))');
     expect(live.mobile).toContain(
@@ -84,6 +84,22 @@ describe('Helper Live on web and mobile', () => {
     expect(live.web).toContain("fetch('/api/copilot/live/share-links'");
     expect(read('mobile/lib/copilot-live-transport.ts')).toContain(
       "apiFetch<unknown>('/api/copilot/live/share-links'"
+    );
+  });
+
+  it('[CPL-040] both apps ask who a list is for, open that person’s chat and record it', () => {
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('setShareFor(entry)');
+      expect(live[surface]).toContain('liveShareChatUrl(links, message)');
+      expect(live[surface]).toContain('setCaption(liveShareReady(links))');
+      expect(live[surface]).toContain('setError(LIVE_SHARE_NOT_RECORDED)');
+    }
+    expect(live.web).toContain('<LiveShareTo');
+    expect(live.mobile).toContain('<ContactPickerSheet');
+    expect(live.mobile).toContain('onSkip={() => void shareResult()}');
+    expect(live.mobile).toContain('recentWhenEmpty');
+    expect(read('mobile/lib/copilot-live-transport.ts')).toContain(
+      '/share-listings`'
     );
   });
 

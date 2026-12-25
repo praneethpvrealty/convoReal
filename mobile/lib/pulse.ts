@@ -13,6 +13,11 @@ import {
   type PulseViewedListing,
   type PulseViewedListingRow,
 } from '@shared/lib/pulse/viewed-listings';
+import {
+  PULSE_SHARED_LINKS_PAGE_SIZE,
+  type PulseSharedLinkCursor,
+  type PulseSharedLinkRow,
+} from '@shared/lib/pulse/shared-links';
 
 /**
  * Web parity: the Showcase Pulse page (src/lib/pulse/queries.ts). The
@@ -88,6 +93,26 @@ async function fetchPulseViewedListingsUnbounded(
   });
   if (error) throw error;
   return ((data ?? []) as PulseViewedListingRow[]).map(toPulseViewedListing);
+}
+
+/** Web parity: loadPulseSharedLinks in src/lib/pulse/shared-links-queries.ts. */
+export async function fetchPulseSharedLinks(
+  accountId: string,
+  cursor: PulseSharedLinkCursor | null = null
+): Promise<PulseSharedLinkRow[]> {
+  return withAnalyticsTimeout(
+    (async () => {
+      const { data, error } = await supabase.rpc('pulse_shared_links', {
+        p_account_id: accountId,
+        p_before: cursor?.before ?? null,
+        p_before_id: cursor?.beforeId ?? null,
+        p_limit: PULSE_SHARED_LINKS_PAGE_SIZE,
+      });
+      if (error) throw error;
+      return (data ?? []) as PulseSharedLinkRow[];
+    })(),
+    'Showcase Pulse shared links'
+  );
 }
 
 /** Newest events first, one page at a time — the same pages the web timeline loads. */
