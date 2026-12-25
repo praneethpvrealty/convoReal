@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAPTURE_AFTER_DISTINCT_VIEWS,
+  SHARED_VISIT_WINDOW_MS,
   arrivedOnSharedLink,
   buildGateLeadAlert,
   gateInquirySource,
   hasVisitorIdentity,
   isListingGated,
   isShareGated,
+  isSharedVisitActive,
   parseGateViews,
   recordGateView,
   shouldOfferBrowsingCapture,
@@ -91,6 +93,17 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
     expect(
       isListingGated({ ...organic, propertyId: 'c', viewOrder: ['a'] })
     ).toBe(true);
+  });
+
+  it('counts a shared visit as over after 30 idle minutes, and ignores the permanent mark older visits left', () => {
+    const now = Date.UTC(2026, 11, 25, 15, 32);
+    const at = (ms: number) => String(now - ms);
+    expect(isSharedVisitActive(at(0), now)).toBe(true);
+    expect(isSharedVisitActive(at(SHARED_VISIT_WINDOW_MS - 1), now)).toBe(true);
+    expect(isSharedVisitActive(at(SHARED_VISIT_WINDOW_MS), now)).toBe(false);
+    expect(isSharedVisitActive(at(-60_000), now)).toBe(false);
+    for (const stored of [null, '', '1', 'yes'])
+      expect(isSharedVisitActive(stored, now)).toBe(false);
   });
 
   it('never gates when the workspace has it off, or for anyone who is not an anonymous organic visitor', () => {

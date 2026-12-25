@@ -15,6 +15,7 @@ export const VISITOR_CAPTURE_DISMISSED_KEY = 'visitor_capture_dismissed';
 export const GATE_FREE_LISTINGS = 0;
 export const GATE_VIEWS_KEY = 'showcase_gate_views';
 export const SHARED_ARRIVAL_KEY = 'showcase_shared_arrival';
+export const SHARED_VISIT_WINDOW_MS = 30 * 60 * 1000;
 const GATE_VIEWS_KEPT = 5;
 
 export type VisitorInquiryIntent =
@@ -27,8 +28,8 @@ export type VisitorInquiryIntent =
 /**
  * A visit that came through somebody's link: a per-contact share, a
  * generic share, a share grant, a ref that named an agent or contact,
- * or a seller's page. Its
- * leads belong to whoever shared it, so the viewing gate never asks.
+ * or a seller's page. Its leads belong to whoever shared it, so the
+ * viewing gate does not ask during that visit.
  */
 export function arrivedOnSharedLink(args: {
   visitorRef?: string | null;
@@ -44,6 +45,14 @@ export function arrivedOnSharedLink(args: {
     args.referredByLink ||
     args.sellerPageSlug
   );
+}
+
+export function isSharedVisitActive(
+  lastSeenAt: string | null,
+  now: number
+): boolean {
+  const elapsed = now - Number(lastSeenAt ?? NaN);
+  return elapsed >= 0 && elapsed < SHARED_VISIT_WINDOW_MS;
 }
 
 export function parseGateViews(stored: string | null): string[] {

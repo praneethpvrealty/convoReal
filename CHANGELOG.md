@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **The showcase popup now asks visitors who come back on their own.** A
+  browser that had once opened a shared link was never asked again. It is now
+  left alone only for that visit: returning later without a shared link brings
+  up the popup, and opening a shared link still goes straight to the listing.
 - **A personal WhatsApp follow-up no longer goes around a WhatsApp limit.**
   When WhatsApp held a broadcast message back, because the person had reached
   their marketing limit or the business number was rate limited, Helper Live

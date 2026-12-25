@@ -156,7 +156,7 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     expect(detail()).not.toBeNull();
   });
 
-  it('never asks a visitor who came on a shared link, now or on a later organic visit from the same browser', async () => {
+  it('does not ask a visitor who came on a shared link during that visit, and asks when the same browser returns later without one', async () => {
     localStorage.setItem(
       'showcase_gate_views:acct-1',
       JSON.stringify([first.id])
@@ -167,6 +167,22 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
 
     cleanup();
     renderShowcase({ initialPropertyId: second.id });
+    await waitFor(() => expect(detail()).not.toBeNull());
+    expect(gate()).toBeNull();
+
+    for (const stale of [String(Date.now() - 31 * 60 * 1000), '1']) {
+      cleanup();
+      localStorage.setItem('showcase_shared_arrival:acct-1', stale);
+      renderShowcase({ initialPropertyId: second.id });
+      await waitFor(() => expect(gate()).not.toBeNull());
+      expect(detail()).toBeNull();
+      expect(localStorage.getItem('showcase_shared_arrival:acct-1')).toBe(
+        stale
+      );
+    }
+
+    cleanup();
+    renderShowcase({ initialPropertyId: second.id, shareId: 'share-1' });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();
   });
@@ -201,13 +217,13 @@ describe('[PRP-095] viewing gate on the public showcase', () => {
     cleanup();
     probe.signedOut = true;
     localStorage.clear();
-    localStorage.setItem('showcase_shared_arrival:acct-2', '1');
+    localStorage.setItem('showcase_shared_arrival:acct-2', String(Date.now()));
     renderShowcase({ initialPropertyId: first.id });
     await waitFor(() => expect(gate()).not.toBeNull());
     expect(detail()).toBeNull();
 
     cleanup();
-    localStorage.setItem('showcase_shared_arrival:acct-1', '1');
+    localStorage.setItem('showcase_shared_arrival:acct-1', String(Date.now()));
     renderShowcase({ initialPropertyId: first.id });
     await waitFor(() => expect(detail()).not.toBeNull());
     expect(gate()).toBeNull();

@@ -130,6 +130,7 @@ import { VisitorCapturePrompt } from '@/components/showcase/visitor-capture-prom
 import {
   GATE_VIEWS_KEY,
   SHARED_ARRIVAL_KEY,
+  isSharedVisitActive,
   VISITOR_CAPTURE_DISMISSED_KEY,
   arrivedOnSharedLink,
   hasVisitorIdentity,
@@ -1015,16 +1016,18 @@ export function ShowcaseView({
   }, [accountId]);
 
   useEffect(() => {
-    const shared = arrivedOnSharedLink({
-      visitorRef,
-      shareId,
-      shareGrantToken,
-      referredByLink,
-      sellerPageSlug,
-    });
     const key = `${SHARED_ARRIVAL_KEY}:${accountId}`;
-    if (shared) writeStored(key, '1');
-    setSharedArrival(shared || readStored(key) === '1');
+    const now = Date.now();
+    const shared =
+      arrivedOnSharedLink({
+        visitorRef,
+        shareId,
+        shareGrantToken,
+        referredByLink,
+        sellerPageSlug,
+      }) || isSharedVisitActive(readStored(key), now);
+    if (shared) writeStored(key, String(now));
+    setSharedArrival(shared);
   }, [
     accountId,
     visitorRef,
@@ -1032,6 +1035,7 @@ export function ShowcaseView({
     shareGrantToken,
     referredByLink,
     sellerPageSlug,
+    selectedPropertyId,
   ]);
 
   useEffect(() => {
