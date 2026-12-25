@@ -122,6 +122,11 @@ vi.mock('@/lib/buyer/shared-listings', () => ({
 }));
 vi.mock('@/lib/buyer/auth', () => ({ buyerAdmin: () => ({}) }));
 
+import { FOLLOW_UP_LIMIT_REFUSAL } from '@/lib/broadcasts/personal-follow-up';
+import {
+  EXPERIMENT_SUPPRESSION_MESSAGE,
+  MARKETING_SUPPRESSION_MESSAGE,
+} from '@/lib/whatsapp/delivery-failure';
 import { PATCH, POST } from './route';
 
 const call = (
@@ -202,34 +207,68 @@ describe('POST /api/broadcasts/[id]/personal', () => {
     expect(state.writes).toEqual([]);
   });
 
-  it('[CPL-044] takes a rate-limited person out of the automatic retry before opening their chat', async () => {
-    state.recipient = { id: 'r1', status: 'rate_limited' };
-    expect((await call(POST, ask)).status).toBe(200);
-    expect(state.writes).toEqual([
-      {
-        table: 'broadcast_recipients',
-        kind: 'update',
-        value: { status: 'failed' },
-        filters: [
-          ['eq', 'id', 'r1'],
-          ['eq', 'status', 'rate_limited'],
-        ],
-      },
-    ]);
+  it.each([
+    ['Meta dropped it under the frequency cap', '[Error 131049] Not delivered'],
+    ['Meta holds the number in an experiment', '(#130472) Experiment'],
+    ['the stored frequency-cap wording', MARKETING_SUPPRESSION_MESSAGE],
+    ['the stored experiment wording', EXPERIMENT_SUPPRESSION_MESSAGE],
+    ['a rate limit ended the retries', '[Error 131056] Pair rate limit hit'],
+  ])(
+    '[CPL-045] opens no chat when %s, and writes nothing',
+    async (_, error_message) => {
+      state.recipient = { id: 'r1', status: 'failed', error_message };
+      const response = await call(POST, ask);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: FOLLOW_UP_LIMIT_REFUSAL });
+      expect(mint).not.toHaveBeenCalled();
+      expect(state.writes).toEqual([]);
+    }
+  );
 
-    state.retryWon = true;
-    const refused = await call(POST, ask);
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({
-      error: 'The business number is trying them again now.',
-    });
+  it('[CPL-045] opens no chat while the business number is retrying, and leaves that retry alone', async () => {
+    state.recipient = { id: 'r1', status: 'rate_limited' };
+    const response = await call(POST, ask);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: FOLLOW_UP_LIMIT_REFUSAL });
+    expect(mint).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
   });
 
-  it('[CPL-044] leaves the automatic retry in place when the chat cannot be prepared', async () => {
-    state.recipient = { id: 'r1', status: 'rate_limited' };
-    mint.mockRejectedValueOnce(new Error('no link'));
-    expect((await call(POST, ask)).status).toBe(500);
+  it('[CPL-045] opens no chat while Meta’s marketing pause on the contact stands, whatever failed', async () => {
+    const paused = (until: string) => ({
+      id: 'r1',
+      status: 'failed',
+      error_message: 'Template parameter missing',
+      contact: { whatsapp_marketing_suppressed_until: until },
+    });
+    state.recipient = paused('2999-01-01T00:00:00Z');
+    const response = await call(POST, ask);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: FOLLOW_UP_LIMIT_REFUSAL });
+    expect(mint).not.toHaveBeenCalled();
+
+    state.recipient = paused('2026-01-01T00:00:00Z');
+    expect((await call(POST, ask)).status).toBe(200);
     expect(state.writes).toEqual([]);
+  });
+
+  it('[CPL-045] never counts an opened chat as sent: only the member saying it went is recorded', async () => {
+    for (let opened = 0; opened < 3; opened += 1) {
+      expect((await call(POST, ask)).status).toBe(200);
+    }
+    expect(state.writes).toEqual([]);
+    expect(logShare).not.toHaveBeenCalled();
+    expect(mirror).not.toHaveBeenCalled();
+
+    expect((await call(PATCH, ask)).status).toBe(200);
+    expect(state.writes.map(({ table, kind }) => [table, kind])).toEqual([
+      ['broadcast_recipients', 'update'],
+      ['contact_notes', 'insert'],
+    ]);
+    expect(state.writes[0].value).toMatchObject({
+      personal_sent_at: expect.any(String),
+    });
+    expect(logShare).toHaveBeenCalledTimes(1);
   });
 
   it('[CPL-044] refuses someone who must not be messaged, was reached, or was already messaged', async () => {

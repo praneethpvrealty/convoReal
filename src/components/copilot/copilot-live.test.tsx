@@ -386,6 +386,59 @@ describe('CopilotLive', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('[CPL-045] shows why the server opened no chat, and a skipped person is never recorded as sent', async () => {
+    const onSent = vi.fn();
+    const tab = { location: { href: '' }, opener: {}, close: vi.fn() };
+    vi.stubGlobal('open', () => tab);
+    const fetchMock = vi.fn<
+      (url: string, init: { method: string }) => Promise<Response>
+    >(async () =>
+      Response.json(
+        { error: 'WhatsApp is limiting messages to them.' },
+        { status: 409 }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const followUp = { broadcastId: 'b1', name: 'Update', message: 'Hello' };
+    render(
+      <LiveFollowUp
+        result={{
+          title: '',
+          notes: [],
+          followUp,
+          groups: [
+            {
+              items: PEOPLE.slice(0, 1).map((item) => ({
+                ...item,
+                tick: true,
+              })),
+            },
+          ],
+        }}
+        followUp={followUp}
+        onSent={onSent}
+        onClose={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Asha’s chat' }));
+    expect(
+      await screen.findByText('WhatsApp is limiting messages to them.')
+    ).toBeTruthy();
+    expect(tab.location.href).toBe('');
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /^Sent/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /chat/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(
+      screen.getByText('Nothing was marked as sent, 1 skipped.')
+    ).toBeTruthy();
+    expect(fetchMock.mock.calls.map(([, init]) => init.method)).toEqual([
+      'POST',
+    ]);
+    expect(onSent).not.toHaveBeenCalled();
+  });
+
   it('[CPL-031] shows a written answer in the card and stays open', async () => {
     respondWith([
       {

@@ -146,11 +146,18 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   model answers `followUp` with a broadcast handle. `findLiveUnreached` lists
   the `failed` and `rate_limited` recipients. The clients walk the ticked
   people one chat at a time (`follow-up.ts`): `POST
-/api/broadcasts/[id]/personal` checks the person again, takes them out of the
-  automatic retry and returns their `wa.me` link with a tracked listing link;
-  `PATCH` records the send once the member says it went. `personal_sent_at`
-  keeps Retry from messaging them again. Nothing is known about delivery on a
-  personal number, only whether the link was opened.
+/api/broadcasts/[id]/personal` checks the person again and returns their
+  `wa.me` link with a tracked listing link, writing nothing; `PATCH` records
+  the send once the member says it went. `personal_sent_at` keeps Retry from
+  messaging them again. Nothing is known about delivery on a personal number,
+  only whether the link was opened.
+- **Never around a WhatsApp limit (CPL-045).** `undeliveredReason` marks a
+  recipient `limit` when Meta dropped the message under a marketing limit
+  (131049, 130472), when the business number was rate limited or is still
+  retrying, or when the contact's `whatsapp_marketing_suppressed_until` is in
+  the future. The card leaves them out with that reason and no tick, and the
+  `POST` refuses with 409: a second number must not be used to get around a
+  limit. Retry failed on the broadcast is the way back once it lifts.
 - **Choices, never "#" (CPL-030).** A share or complete instruction with
   nothing selected is no longer handed to the Helper's "select it with #"
   reply: the model looks the name up and replies `choose` when unsure. The

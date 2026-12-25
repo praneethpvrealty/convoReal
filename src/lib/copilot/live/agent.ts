@@ -307,7 +307,7 @@ export function buildLiveSystemPrompt(input: {
     '- A broadcast reply only prepares it. The member reviews the message and the people and presses Send themselves.',
     '',
     "SENDING ON FROM THE MEMBER'S OWN WHATSAPP",
-    '- "Send this from my personal WhatsApp to the people it didn\'t reach", "message the failed ones from my own number": reply {"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "only if the member said what to write"}}. The app lists who did not get that broadcast and why, leaves out agents and anyone who asked to stop, and opens the chats one by one. Never use "broadcast", "message" or "share" for this.',
+    '- "Send this from my personal WhatsApp to the people it didn\'t reach", "message the failed ones from my own number": reply {"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "only if the member said what to write"}}. The app lists who did not get that broadcast and why, leaves out agents, anyone who asked to stop and anyone WhatsApp is limiting messages to, and opens the chats one by one. Never use "broadcast", "message" or "share" for this.',
     '- "broadcast" is one row of a broadcasts list: o1.1 when a broadcast is open on screen, otherwise the one the member named, otherwise the newest one with failed messages. Each row shows what it said. Several could be meant: "choose".',
     '- When what it said offers one listing, find that listing first with find_records on properties (its project or area) and pass it as "listing", so each person gets their own tracked link. Leave "listing" out when none clearly matches.',
     '',
@@ -989,6 +989,8 @@ async function buildBroadcastResult(
 export const LIVE_NOBODY_TITLE = 'Nobody to message';
 export const LIVE_FOLLOW_UP_NOTE =
   'Nothing has been sent. Each chat opens in your own WhatsApp with the message written, and you press send there.';
+export const LIVE_FOLLOW_UP_LIMIT_NOTE =
+  'People under a WhatsApp limit get no chat: a second number must not be used to get around the limit. Use Retry failed on the broadcast once it lifts or they reply.';
 export const LIVE_FOLLOW_UP_NO_LINK =
   'No listing link is added, because I could not tell which listing it was about. Ask again and name the listing to add one.';
 
@@ -1059,6 +1061,8 @@ async function buildFollowUpResult(
     engaged: true,
   });
   const failed = missed.people.length + missed.followedUp;
+  const offered = sorted.ticked.length + sorted.unticked.length > 0;
+  const limited = missed.people.some(({ blocked }) => blocked === 'limit');
   return {
     title: liveFollowUpTitle(sorted.ticked.length),
     summary: [
@@ -1069,8 +1073,12 @@ async function buildFollowUpResult(
       .filter(Boolean)
       .join(' '),
     groups: livePeopleGroups(sorted),
-    notes: [LIVE_FOLLOW_UP_NOTE, ...(listing ? [] : [LIVE_FOLLOW_UP_NO_LINK])],
-    ...(sorted.ticked.length || sorted.unticked.length
+    notes: [
+      ...(offered ? [LIVE_FOLLOW_UP_NOTE] : []),
+      ...(offered && !listing ? [LIVE_FOLLOW_UP_NO_LINK] : []),
+      ...(limited ? [LIVE_FOLLOW_UP_LIMIT_NOTE] : []),
+    ],
+    ...(offered
       ? {
           followUp: {
             broadcastId: missed.id,

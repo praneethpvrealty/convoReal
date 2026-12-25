@@ -8474,7 +8474,7 @@
         },
         {
           "id": "CPL-044",
-          "rule": "Helper Live can follow up a broadcast from the member's own WhatsApp with the people it did not reach, on web and mobile. The broadcast is the one on screen, one the member names or one they tap, and only recipients whose message failed or was limited are listed, under the rules of CPL-041 to CPL-043 plus numbers WhatsApp cannot reach. Chats open one at a time with the message and the person's own tracked listing link, nothing is sent by the app, and a send is recorded only when the member says it went. Before a chat opens the server checks the broadcast, the recipient and the person again and takes them out of the automatic retry; a person recorded as messaged is never retried from the business number, by hand or automatically, even when the record is made while a retry is running, or messaged this way twice. If the business number was retrying or had reached them when the member's send was recorded, the note says they may have both. The send is noted on the contact and written to the share history. The app says it cannot see delivery on a personal number.",
+          "rule": "Helper Live can follow up a broadcast from the member's own WhatsApp with the people it did not reach, on web and mobile. The broadcast is the one on screen, one the member names or one they tap, and only recipients whose message failed or was limited are listed, under the rules of CPL-041 to CPL-043 plus numbers WhatsApp cannot reach and the WhatsApp limits of CPL-045. Chats open one at a time with the message and the person's own tracked listing link, nothing is sent by the app, and a send is recorded only when the member says it went. Before a chat opens the server checks the broadcast, the recipient and the person again; a person recorded as messaged is never retried from the business number, by hand or automatically, even when the record is made while a retry is running, or messaged this way twice. If the business number was retrying or had reached them when the member's send was recorded, the note says they may have both. The send is noted on the contact and written to the share history. The app says it cannot see delivery on a personal number.",
           "tests": [
             {
               "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
@@ -8528,6 +8528,53 @@
             "src/app/api/broadcasts/[id]/retry-failed/route.ts",
             "src/lib/broadcasts/sender.ts",
             "src/lib/copilot/live/follow-up.ts",
+            "src/components/copilot/live-follow-up.tsx",
+            "mobile/components/live-follow-up.tsx"
+          ]
+        },
+        {
+          "id": "CPL-045",
+          "rule": "A personal WhatsApp follow-up is never offered for someone WhatsApp is limiting messages to, because a second number must not be used to get around a WhatsApp limit. That covers a recipient whose message Meta dropped under a marketing limit (131049 or 130472, as a code or as the stored wording), a recipient the business number was rate limited on (130429, 131056, or a row still waiting for its automatic retry), and any recipient whose contact has a standing marketing pause, whatever made the message fail. The card lists them as left out with the limit as the reason and no tick, even when the member names them, and the server refuses their chat with 409, mints no link and writes nothing. Opening a chat writes nothing for anyone and leaves an automatic retry alone, and skipping one makes no request: a send is recorded only by the PATCH the client makes after the chat was opened and the member says it went.",
+          "tests": [
+            {
+              "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/broadcasts/personal-follow-up.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/copilot/live/people-query.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/copilot/live/people.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent-people.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/copilot/live/follow-up.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-045]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-045]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcasts/personal-send.ts",
+            "src/lib/broadcasts/personal-follow-up.ts",
+            "src/lib/copilot/live/people-query.ts",
+            "src/lib/copilot/live/people.ts",
+            "src/lib/copilot/live/agent.ts",
             "src/components/copilot/live-follow-up.tsx",
             "mobile/components/live-follow-up.tsx"
           ]

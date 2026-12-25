@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   broadcastFollowUpMessage,
   undeliveredReason,
+  type UndeliveredRow,
 } from '../../broadcasts/personal-follow-up';
 import type { LivePeopleQuery, LivePerson, LivePersonSource } from './people';
 
@@ -70,10 +71,8 @@ export interface LiveUnreached {
   followedUp: number;
 }
 
-interface RecipientRow {
+interface RecipientRow extends UndeliveredRow {
   contact_id: string | null;
-  error_message: string | null;
-  retry_after: string | null;
   personal_sent_at: string | null;
 }
 
@@ -95,7 +94,9 @@ export async function findLiveUnreached(
   const [recipients, template] = await Promise.all([
     ctx.supabase
       .from('broadcast_recipients')
-      .select('contact_id, error_message, retry_after, personal_sent_at')
+      .select(
+        'contact_id, status, error_message, retry_after, personal_sent_at, contact:contacts(whatsapp_marketing_suppressed_until)'
+      )
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
       .order('created_at', { ascending: true })

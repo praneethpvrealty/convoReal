@@ -58,6 +58,32 @@ function sort(
 const names = (items: Array<{ label: string }>) =>
   items.map((item) => item.label);
 
+describe('a person WhatsApp is limiting', () => {
+  it('[CPL-045] is left out with the limit as the reason and cannot be ticked, even when named', () => {
+    const limited: LivePersonSource = {
+      reason: 'WhatsApp marketing limit until 26 Dec, 10:00 am',
+      strength: 'strong',
+      blocked: 'limit',
+    };
+    const sorted = sort(
+      [
+        [person('1', { name: 'Tarini Rao' }), limited],
+        [person('2'), enquired],
+      ],
+      'Message Tarini and the buyers of Meridian Park'
+    );
+    expect(names(sorted.ticked)).toEqual(['Person 2']);
+    expect(sorted.left).toEqual([
+      expect.objectContaining({
+        label: 'Tarini Rao',
+        subtitle: 'Buyer · WhatsApp marketing limit until 26 Dec, 10:00 am',
+      }),
+    ]);
+    expect(sorted.left[0].tick).toBeUndefined();
+    expect(sorted.leftOut).toBe('I left out 1 under a WhatsApp limit.');
+  });
+});
+
 describe('readLiveAudience', () => {
   it.each([
     [
