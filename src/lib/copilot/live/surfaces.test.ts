@@ -242,11 +242,9 @@ describe('Helper Live on web and mobile', () => {
           step.indexOf('\n  };', step.indexOf(`const ${name} = `))
         );
       expect(step.split(record)).toHaveLength(2);
-      expect(body('onPrimary')).toMatch(
-        new RegExp(
-          `if \\(run\\.opened\\) \\{[^}]*${record.replace(/[()]/g, '\\$&')}`
-        )
-      );
+      const [before, opened] = body('onPrimary').split('if (run.opened) {');
+      expect(before).not.toContain(record);
+      expect(opened.slice(0, opened.indexOf(record))).not.toContain('}');
       for (const quiet of ['openChat', 'onSecondary']) {
         expect(body(quiet)).not.toContain(record);
         expect(body(quiet)).not.toContain('onSent(');
