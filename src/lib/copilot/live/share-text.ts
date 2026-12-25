@@ -6,9 +6,16 @@ export const LIVE_SHARE_MAX_TITLE_CHARS = 120;
 const RECORD_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The public pages a shared result links to, keyed by listing id. */
+/** A listing as a buyer may read it, never as the card words it. */
+export interface LiveShareListing {
+  url: string;
+  title: string;
+  facts: string;
+}
+
+/** The listings a shared result sends, keyed by listing id. */
 export interface LiveShareLinks {
-  links: Record<string, string>;
+  listings: Record<string, LiveShareListing>;
   /** One page that opens every linked listing. */
   allUrl?: string | null;
 }
@@ -41,45 +48,40 @@ function bold(text: string): string {
   return clean ? `*${clean}*` : '';
 }
 
-function listingMessage(result: LiveResult, share: LiveShareLinks): string {
-  const lines: string[] = [`🏡 ${bold(result.title)}`];
-  let position = 0;
-  let linked = 0;
-  for (const group of result.groups) {
-    if (!group.items.length) continue;
-    if (group.heading) lines.push('', bold(group.heading));
-    for (const item of group.items) {
-      position += 1;
-      const url =
-        item.ref?.entity === 'properties'
-          ? share.links[item.ref.id.toLowerCase()]
-          : undefined;
-      lines.push('', `${position}. ${bold(item.label)}`);
-      if (item.subtitle) lines.push(item.subtitle);
-      if (url) {
-        linked += 1;
-        lines.push(url);
-      }
-    }
-  }
-  if (share.allUrl && linked > 1) {
-    lines.push('', `📸 All ${linked} with photos on one page:`, share.allUrl);
+function listingMessage(
+  ids: string[],
+  share: LiveShareLinks | null | undefined
+): string {
+  const listings = ids.flatMap((id) => share?.listings[id] ?? []);
+  const count = listings.length;
+  if (!count) return '';
+  const lines = [
+    `🏡 ${bold(count === 1 ? 'A listing for you' : `${count} listings for you`)}`,
+  ];
+  listings.forEach(({ title, facts, url }, index) => {
+    lines.push('', `${index + 1}. ${bold(title)}`);
+    if (facts) lines.push(facts);
+    lines.push(url);
+  });
+  if (share?.allUrl && count > 1) {
+    lines.push('', `📸 All ${count} with photos on one page:`, share.allUrl);
   }
   return lines.join('\n');
 }
 
 /**
- * The message a shared result goes out as. With links it is written for
- * the person receiving it: each listing with its own page, and none of
- * the notes the card shows the member.
+ * The message a shared result goes out as. A result that lists listings is
+ * written for the person receiving it: only the listings with a public page,
+ * worded by the server for a buyer. The card's own title, headings and rows
+ * can name a client or say what they did, so none of them is used. It is
+ * empty when no listing has a page, and then nothing may be shared.
  */
 export function liveResultToShareText(
   result: LiveResult,
   share?: LiveShareLinks | null
 ): string {
-  if (share && liveShareListingIds(result).length) {
-    return listingMessage(result, share);
-  }
+  const ids = liveShareListingIds(result);
+  if (ids.length) return listingMessage(ids, share);
   const lines: string[] = [bold(result.title)];
   if (result.text) lines.push('', result.text);
   if (result.broadcast) lines.push('', `Draft: ${result.broadcast.message}`);
@@ -102,17 +104,35 @@ export function liveResultToShareText(
 export function readLiveShareLinks(raw: unknown): LiveShareLinks | null {
   const data = (raw as { data?: unknown } | null)?.data;
   if (!data || typeof data !== 'object') return null;
-  const { links, allUrl } = data as { links?: unknown; allUrl?: unknown };
+  const { links, listings, allUrl } = data as {
+    links?: unknown;
+    listings?: unknown;
+    allUrl?: unknown;
+  };
   if (!links || typeof links !== 'object') return null;
-  const entries = Object.entries(links as Record<string, unknown>).filter(
-    (entry): entry is [string, string] =>
-      RECORD_ID.test(entry[0]) &&
-      typeof entry[1] === 'string' &&
-      /^https:\/\//.test(entry[1])
-  );
+  if (!listings || typeof listings !== 'object') return null;
+  const texts = listings as Record<
+    string,
+    { title?: unknown; facts?: unknown } | null
+  >;
   return {
-    links: Object.fromEntries(
-      entries.map(([id, url]) => [id.toLowerCase(), url])
+    listings: Object.fromEntries(
+      Object.entries(links as Record<string, unknown>).flatMap(([id, url]) => {
+        const title = texts[id]?.title;
+        const facts = texts[id]?.facts;
+        return RECORD_ID.test(id) &&
+          typeof url === 'string' &&
+          /^https:\/\//.test(url) &&
+          typeof title === 'string' &&
+          title.trim()
+          ? [
+              [
+                id.toLowerCase(),
+                { url, title, facts: typeof facts === 'string' ? facts : '' },
+              ],
+            ]
+          : [];
+      })
     ),
     allUrl:
       typeof allUrl === 'string' && /^https:\/\//.test(allUrl) ? allUrl : null,
@@ -126,6 +146,9 @@ export const LIVE_SHARE_NOT_ALLOWED =
 export function liveShareFailure(status: number): string {
   return status === 403 ? LIVE_SHARE_NOT_ALLOWED : LIVE_SHARE_LINKS_FAILED;
 }
+
+export const LIVE_SHARE_NOTHING_PUBLIC =
+  'None of these listings is on your showcase, so nothing was shared. Only published listings that are available or under contract can be sent.';
 
 export const LIVE_SHARE_LINKS_FAILED =
   'Could not add the listing links, so nothing was shared. Try again.';

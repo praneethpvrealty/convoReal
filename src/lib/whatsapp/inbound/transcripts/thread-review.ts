@@ -16,6 +16,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateJson } from '@/lib/ai/gemini';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { matchTemplateButton } from '@/lib/whatsapp/template-copy';
+import { JOURNEY_CHECKIN_TEMPLATE_NAMES } from '@/lib/whatsapp/journey-checkin-template';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
 import {
   checkTranscript,
@@ -90,16 +92,57 @@ export interface ReviewRunResult {
 }
 
 export const JUDGE_SYSTEM = [
-  'You review WhatsApp conversations between a real-estate brokerage bot and a property buyer in India.',
-  'Read the whole thread as the buyer did. Score it from 0 to 100 and list concrete issues.',
-  'Fail-worthy issues: the bot contradicts itself between bubbles; repeats a point it already made; promises properties and shows none; answers a tapped button with something else; sends more bubbles than the buyer wrote for; praises itself; greets a new lead as if they had been away; leaves the buyer with no next step and no link to browse; is rude, pushy or confusing.',
-  'Do not penalise a template message for its fixed wording, a short acknowledgement, or a legitimate "nothing fits yet" that names alternatives or a link.',
-  'Bubbles marked (context) were reviewed before: read them to judge the ones that follow, and do not score or list issues on them.',
+  'You review WhatsApp conversations between a real-estate brokerage and one person in India. BOT messages are automatic, AGENT messages are written or sent by a human.',
+  'Judge only what the BOT did in the bubbles not marked (context). Read context bubbles and AGENT bubbles to understand the conversation, but never fail the thread for what the AGENT sent or failed to send.',
+  'First decide who the person is. Buyer-activity updates, owner consent requests and location access requests go to an owner or a referring agent, not a buyer; judge those messages as owner updates.',
+  'A thread is FINE unless you can name one of the faults below and point to the bubble. FAULTS:',
+  "1. The bot answers a question or a tapped button with something else, misreads the request, or leaves the person's last question or request unanswered while sending something automatic.",
+  '2. The person asks who is writing and the bot does not give a name and the agency.',
+  '3. The bot contradicts itself, or states a wrong budget, place or requirement back to the person.',
+  '4. The bot says the same thing again within one exchange: the same listing declared sold or unavailable twice, or several near-identical bubbles in a row.',
+  "5. A CHECK-IN (a check-in on an enquiry) when any of these holds: the person closed, rejected or dropped that property; the person's last question or request is still unanswered; or two or more earlier check-ins on the same property went unanswered.",
+  '6. A status update on a property after the bot confirmed that enquiry is closed.',
+  '7. The bot promises properties and shows none, praises its own engine, welcomes a brand-new lead back, or is rude or pushy.',
+  '8. A free-form reply that leaves the person with no next step.',
+  'NOT FAULTS: the first welcome message asking for requirements and budget (it carries a Show Properties button); fixed template wording and generic greetings; a template that carries buttons, which is a next step in itself; a first or second check-in on a property the person has not closed or rejected; a request to verify the requirement on file; a single follow-up after sharing a property; an honest "nothing fits yet"; an owner update repeated on different days; the welcome message sent again on a later day, because the person made a new portal enquiry; a short acknowledgement.',
+  'Score 85-100 when there is no fault, 70-84 for a small blemish that is not in the fault list, 40-69 for one fault, 0-39 for several faults or a serious one. Never score below 70 without naming a fault from the list.',
   'Reply with JSON only: {"score": <0-100>, "summary": "<one sentence>", "issues": [{"kind": "<contradiction|repetition|promise-unkept|wrong-answer|too-many-bubbles|self-praise|wrong-greeting|dead-end|tone|other>", "message_index": <index of the bubble or null>, "note": "<what is wrong, in one sentence>"}]}',
-].join(' ');
+].join('\n');
 
 function ist(date: Date): string {
   return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+}
+
+/** What the judge miscounts by itself: how many earlier check-ins in a
+ *  row on the same enquiry went unanswered before each new one. A later
+ *  message counts as an answer only when it is a tap on the check-in's own
+ *  button; anything else may be about another property. */
+function checkInFacts(transcript: TranscriptMessage[]): string[] {
+  const isCheckIn = (m: TranscriptMessage) =>
+    !!m.templateName && JOURNEY_CHECKIN_TEMPLATE_NAMES.includes(m.templateName);
+  const isAnswered = (at: number) => {
+    if (transcript[at + 1]?.sender === 'customer') return true;
+    const rest = transcript.slice(at + 1);
+    const next = rest.findIndex(isCheckIn);
+    return rest.slice(0, next === -1 ? undefined : next).some((m) => {
+      if (m.sender !== 'customer') return false;
+      const tap = m.text.match(/^🔘 Button: "(.+)"$/)?.[1];
+      const action = matchTemplateButton(tap);
+      return action === 'still_considering' || action === 'close_enquiry';
+    });
+  };
+  return transcript.flatMap((message, i) => {
+    if (message.context || !isCheckIn(message)) return [];
+    let unanswered = 0;
+    for (let j = 0; j < i; j += 1) {
+      const earlier = transcript[j];
+      if (!isCheckIn(earlier) || earlier.text !== message.text) continue;
+      unanswered = isAnswered(j) ? 0 : unanswered + 1;
+    }
+    return [
+      `Fact: bubble [${i}] is a check-in; ${unanswered} earlier check-in(s) in a row on this same property went unanswered. This settles only the repeat part of fault 5: still check whether the person closed or rejected the property, or has a question or request nobody answered.`,
+    ];
+  });
 }
 
 export function buildJudgePrompt(
@@ -114,6 +157,7 @@ export function buildJudgePrompt(
     `Lead created: ${context.contactCreatedAt ?? 'unknown'}. Reviewed at: ${context.now}.`,
     'Thread:',
     ...lines,
+    ...checkInFacts(transcript),
   ].join('\n\n');
 }
 

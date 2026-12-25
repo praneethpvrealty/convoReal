@@ -19,6 +19,27 @@ than a written entry. Newest first.
 
 #### 24 December 2026
 
+- **Edit who gets a broadcast before you send it.** Edit send list opens the
+  people behind the audience by name: untick anyone to leave them out, or
+  search to add someone. It works on the people the Helper picked, on all
+  contacts and on a tag, up to 1,000 people. Anyone your opt-in switch or
+  skipped tags will leave out is marked on the list. Your edited list sits
+  beside the Helper's original picks, so you can switch back. On web and
+  mobile.
+- **The bot fixes the faults your marked conversations showed.** A client sent
+  several properties now gets one follow-up about all of them. After "Not
+  interested" the reply names the property it removed. "Who's this" is
+  answered with your name and agency. "Any commercials available" gets
+  matching listings or your team, not facts about one property. A floor
+  preference is saved, and "above 1 crore also fine" raises the budget instead
+  of fixing it at 1 crore. A client already told a property is sold is not
+  told again, and the "just circling back" reminder is skipped while the
+  client is waiting for your answer.
+- **The nightly bot review judges conversations more like you do.** It no
+  longer blames the bot for an agent's messages or the normal welcome
+  message, and reads owner updates as owner updates. A check-in counts as a
+  fault when the client closed or rejected the property, is still waiting for
+  an answer, or left two earlier check-ins unanswered.
 - **Helper Live shows that it is listening, and opens up when you touch it.**
   While the mic is on, a ring pulses around it and a wave scrolls with your
   voice, so you can see it is picking you up. Touch the bar to make it bigger
@@ -32,8 +53,11 @@ than a written entry. Newest first.
   were checked…"). When the result lists listings, Share now sends each one as
   a numbered block with its details and the link to its own page on your
   showcase, then one link that opens all of them with photos. Listings that
-  are sold or unpublished stay in the list without a link, because they have
-  no public page. Each share is recorded under the result's title, and Pulse
+  are sold or unpublished are left out, and if none of them is on your
+  showcase nothing is shared and you are told why. The message opens with the
+  number of listings, not the result's title, and never carries a client's
+  name or what they viewed; a confidential listing goes out with only its
+  neutral headline and price band. Each share is recorded under the result's title, and Pulse
   shows visits against it, for example: Guest via “Commercial properties in
   ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
   too. Copy is unchanged.

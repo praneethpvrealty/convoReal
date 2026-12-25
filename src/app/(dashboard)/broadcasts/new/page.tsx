@@ -39,6 +39,9 @@ export default function NewBroadcastPage() {
   const [currentStep, setCurrentStep] = useState(0);
   const [message, setMessage] = useState('');
   const [audience, setAudience] = useState<AudienceConfig | null>(null);
+  const [editedContactIds, setEditedContactIds] = useState<string[] | null>(
+    null
+  );
   const [optedInOnly, setOptedInOnly] = useState(false);
   const [name, setName] = useState('');
   const sentRef = useRef(false);
@@ -53,6 +56,7 @@ export default function NewBroadcastPage() {
     setPrefill(offered);
     setMessage(offered.message);
     setAudience({ type: 'contacts', contactIds: offered.contactIds });
+    setEditedContactIds(null);
     setName(offered.name);
     setCurrentStep(0);
   }
@@ -224,7 +228,17 @@ export default function NewBroadcastPage() {
             <Step2SelectAudience
               audience={audience}
               pickedContactIds={prefill?.contactIds}
+              editedContactIds={editedContactIds}
+              optedInOnly={optedInOnly}
               onUpdate={setAudience}
+              onEditList={(contactIds) => {
+                setEditedContactIds(contactIds);
+                setAudience({
+                  type: 'contacts',
+                  contactIds,
+                  excludeTagIds: audience?.excludeTagIds,
+                });
+              }}
               onNext={() => setCurrentStep(2)}
               onBack={() => setCurrentStep(0)}
             />

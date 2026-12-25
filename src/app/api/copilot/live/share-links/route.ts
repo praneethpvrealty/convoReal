@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import {
+  LISTING_SHARE_TEXT_COLUMNS,
+  listingShareText,
+} from '@/lib/copilot/live/listing-share-text';
+import {
   LIVE_SHARE_MAX_TITLE_CHARS,
   readLiveShareListingIds,
 } from '@/lib/copilot/live/share-text';
@@ -14,13 +18,7 @@ import {
 import { propertyShowcaseUrl } from '@/lib/share-message-builder';
 import { accountShowcaseBase } from '@/lib/showcase/account-showcase-url';
 import { isListedOnShowcase } from '@/lib/showcase/listed-statuses';
-
-interface ListingRow {
-  id: string;
-  property_code: string | null;
-  is_published: boolean | null;
-  status: string | null;
-}
+import type { Property } from '@/types';
 
 export async function POST(req: NextRequest) {
   try {
@@ -49,19 +47,27 @@ export async function POST(req: NextRequest) {
 
     const { data, error } = await ctx.supabase
       .from('properties')
-      .select('id, property_code, is_published, status')
+      .select(`id, is_published, ${LISTING_SHARE_TEXT_COLUMNS}`)
       .eq('account_id', ctx.accountId)
       .in('id', ids);
     if (error) throw error;
-    const rows = (data ?? []) as ListingRow[];
+    const rows = (data ?? []) as unknown as Property[];
     const listed = ids.flatMap((id) =>
       rows.filter((row) => row.id === id && isListedOnShowcase(row))
     );
     if (!listed.length) {
       return NextResponse.json({
-        data: { shareId: null, allUrl: null, links: {} },
+        data: { shareId: null, allUrl: null, links: {}, listings: {} },
       });
     }
+
+    const { data: settings, error: settingsError } = await ctx.supabase
+      .from('showcase_settings')
+      .select('currency')
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+    if (settingsError) throw settingsError;
+    const currency = settings?.currency || 'INR';
 
     const codes = listed.map((row) => row.property_code || row.id);
     const shareId = await mintShowcaseShareLink(ctx.supabase, {
@@ -78,6 +84,9 @@ export async function POST(req: NextRequest) {
         return [row.id, `${url}&s=${shareId}`];
       })
     );
+    const listings = Object.fromEntries(
+      listed.map((row) => [row.id, listingShareText(row, currency)])
+    );
     const allUrl =
       listed.length > 1
         ? applyShowcaseScope(base, {
@@ -88,7 +97,9 @@ export async function POST(req: NextRequest) {
           })
         : null;
 
-    return NextResponse.json({ data: { shareId, allUrl, links } });
+    return NextResponse.json({
+      data: { shareId, allUrl, links, listings },
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

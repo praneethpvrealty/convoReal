@@ -85,6 +85,8 @@ function makeDb(
   opts: {
     lastCustomerMessageAt?: string | null;
     share?: Row;
+    moreShares?: Row[];
+    propertiesById?: Record<string, Row>;
     property?: Row | null;
     propertyError?: boolean;
     failMarks?: number;
@@ -112,12 +114,24 @@ function makeDb(
         contacts: { id: CONTACT_ID, name: 'Asha' },
         ...opts.share,
       } as Row,
+      ...(opts.moreShares ?? []).map((row): Row => ({
+        account_id: ACCOUNT_ID,
+        contact_id: CONTACT_ID,
+        created_at: SHARE_CREATED_AT,
+        recipient_kind: 'buyer',
+        feedback_status: 'pending',
+        feedback_sent_at: null,
+        created_by: 'agent-1',
+        contacts: { id: CONTACT_ID, name: 'Asha' },
+        ...row,
+      })),
     ],
   };
 
   function builder(table: string) {
     const filters: Record<string, unknown> = {};
     const ors: string[] = [];
+    const ins: [string, unknown[]][] = [];
     const lowerBounds: [string, string][] = [];
     let columns: string[] | null = null;
     let patch: Row | null = null;
@@ -125,6 +139,7 @@ function makeDb(
       const rows = state.shares.filter(
         (r) =>
           Object.entries(filters).every(([k, v]) => r[k] === v) &&
+          ins.every(([k, values]) => values.includes(r[k])) &&
           ors.every((expr) => matchesOr(r, expr))
       );
       for (const r of rows) Object.assign(r, patch);
@@ -143,7 +158,10 @@ function makeDb(
         ors.push(expr);
         return b;
       },
-      in: () => b,
+      in: (column: string, values: unknown[]) => {
+        ins.push([column, values]);
+        return b;
+      },
       lte: () => b,
       gte: (column: string, value: string) => {
         lowerBounds.push([column, value]);
@@ -163,7 +181,13 @@ function makeDb(
         if (table === 'properties') {
           return opts.propertyError
             ? { data: null, error: { message: 'timeout' } }
-            : { data: opts.property ?? null, error: null };
+            : {
+                data:
+                  opts.propertiesById?.[String(filters.id)] ??
+                  opts.property ??
+                  null,
+                error: null,
+              };
         }
         if (table === 'accounts') {
           return {
@@ -431,6 +455,107 @@ describe('processShareFeedbackFollowups', () => {
     expect(h.send.mock.calls[0][0]).toMatchObject({
       kind: 'template',
       templateName: 'property_share_feedback',
+    });
+  });
+
+  describe('[INB-067] one request per contact', () => {
+    const SECOND = '22222222-2222-4333-8444-555555555555';
+    const THIRD = '33333333-2222-4333-8444-555555555555';
+    const shortlist = {
+      moreShares: [
+        { id: 'share-2', property_id: SECOND },
+        { id: 'share-3', property_id: THIRD },
+      ],
+      propertiesById: {
+        [PROPERTY_ID]: { id: PROPERTY_ID, title: 'Corner Plot' },
+        [SECOND]: { id: SECOND, title: 'Office Floor' },
+        [THIRD]: { id: THIRD, title: 'Retail Building' },
+      },
+    };
+    const openWindow = () =>
+      new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    it('asks about a shortlist of three in one message listing all three', async () => {
+      const db = makeDb({ lastCustomerMessageAt: openWindow(), ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send).toHaveBeenCalledTimes(1);
+      const sent = h.send.mock.calls[0][0];
+      expect(sent).toMatchObject({
+        kind: 'interactive',
+        interactiveType: 'list',
+      });
+      expect(sent.interactiveBody).toContain(
+        '1. *Corner Plot*\n2. *Office Floor*\n3. *Retail Building*'
+      );
+      expect(
+        sent.interactiveSections[0].rows.map((row: { id: string }) => row.id)
+      ).toEqual([
+        `lfb_y_${PROPERTY_ID}`,
+        `lfb_y_${SECOND}`,
+        `lfb_y_${THIRD}`,
+        `lfb_n_${PROPERTY_ID}.${SECOND}.${THIRD}`,
+        'lfb_form',
+      ]);
+      expect(db.state.shares.map((share) => share.feedback_status)).toEqual([
+        'sent',
+        'sent',
+        'sent',
+      ]);
+    });
+
+    it('sends one template for the shortlist once the window has closed', async () => {
+      const db = makeDb({ lastCustomerMessageAt: null, ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send).toHaveBeenCalledTimes(1);
+      expect(h.send.mock.calls[0][0]).toMatchObject({ kind: 'template' });
+      expect(
+        db.state.shares.every((share) => share.feedback_status === 'sent')
+      ).toBe(true);
+    });
+
+    it('leaves out a listing above the stated budget and still asks about the rest', async () => {
+      const db = makeDb({
+        lastCustomerMessageAt: openWindow(),
+        contactBudgetMax: 10_000_000,
+        moreShares: [{ id: 'share-2', property_id: SECOND }],
+        propertiesById: {
+          [PROPERTY_ID]: {
+            id: PROPERTY_ID,
+            title: 'Corner Plot',
+            price: 90_000_000,
+          },
+          [SECOND]: { id: SECOND, title: 'Office Floor', price: 9_000_000 },
+        },
+      });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send.mock.calls[0][0]).toMatchObject({
+        interactiveType: 'buttons',
+        interactiveBody: expect.stringContaining('*Office Floor*'),
+      });
+      expect(db.state.shares.map((share) => share.feedback_status)).toEqual([
+        'skipped',
+        'sent',
+      ]);
+    });
+
+    it('releases every share when the one send is refused', async () => {
+      h.send.mockResolvedValue({ success: false, error: 'rate limited' });
+      const db = makeDb({ lastCustomerMessageAt: openWindow(), ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(0);
+      expect(
+        db.state.shares.every(
+          (share) =>
+            share.feedback_status === 'pending' &&
+            share.feedback_sent_at === null
+        )
+      ).toBe(true);
     });
   });
 

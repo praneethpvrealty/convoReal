@@ -5,6 +5,7 @@ import { lookupConversation } from '@/lib/conversations/resolve';
 import { withContactConversationLease } from '@/lib/conversations/outbound-lease';
 import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
 import { templateButtonLabel } from '@/lib/whatsapp/template-copy';
+import { buildListingFeedbackSections } from '@/lib/whatsapp/listing-feedback';
 import { resolveSendLanguage } from '@/lib/whatsapp/template-language';
 import type { InteractiveButton } from '@/lib/whatsapp/meta-api';
 import {
@@ -64,6 +65,7 @@ export async function findFeedbackSharePropertyId(
   return otherError || other ? null : propertyId;
 }
 
+const MAX_LISTED_PROPERTIES = 3;
 export const SHARE_FEEDBACK_CLAIM_STALE_MS = 15 * 60 * 1000;
 export const SHARE_FEEDBACK_CLAIM_GRACE_MS = 30 * 60 * 1000;
 
@@ -110,108 +112,146 @@ export async function processShareFeedbackFollowups(
 
   if (!shares || shares.length === 0) return 0;
 
+  const byContact = new Map<string, PendingShare[]>();
+  for (const share of shares as PendingShare[]) {
+    const key = `${share.account_id}:${share.contact_id}`;
+    byContact.set(key, [...(byContact.get(key) ?? []), share]);
+  }
+
   let sentCount = 0;
 
-  for (const share of shares) {
+  for (const group of byContact.values()) {
     const claimedAt = new Date().toISOString();
-    const staleBefore = new Date(
-      Date.now() - SHARE_FEEDBACK_CLAIM_STALE_MS
-    ).toISOString();
-    const { data: claimed, error: claimError } = await db
-      .from('property_shares')
-      .update({ feedback_sent_at: claimedAt })
-      .eq('id', share.id)
-      .eq('account_id', share.account_id)
-      .eq('feedback_status', 'pending')
-      .or(`feedback_sent_at.is.null,feedback_sent_at.lt.${staleBefore}`)
-      .select('id')
-      .maybeSingle();
-    if (claimError) {
-      console.error(
-        `[share-feedback] Failed to claim share ${share.id}:`,
-        claimError
-      );
-      continue;
+    const claimed: PendingShare[] = [];
+    for (const share of group) {
+      if (await claimShare(db, share, claimedAt)) claimed.push(share);
     }
-    if (!claimed) continue;
+    if (claimed.length === 0) continue;
 
-    const release = () =>
-      db
-        .from('property_shares')
-        .update({ feedback_sent_at: null })
-        .eq('id', share.id)
-        .eq('account_id', share.account_id)
-        .eq('feedback_status', 'pending')
-        .eq('feedback_sent_at', claimedAt);
-
+    const { account_id: accountId, contact_id: contactId } = claimed[0];
     const outcome = await withContactConversationLease(
       db,
-      share.account_id,
-      share.contact_id,
-      () => sendShareFeedback(db, share)
+      accountId,
+      contactId,
+      () => sendShareFeedback(db, claimed)
     );
     if (outcome.status === 'ran' && outcome.value === 'sent') {
       sentCount++;
     } else if (outcome.status !== 'ran' || outcome.value === 'retry') {
-      await release();
+      await db
+        .from('property_shares')
+        .update({ feedback_sent_at: null })
+        .in(
+          'id',
+          claimed.map((share) => share.id)
+        )
+        .eq('account_id', accountId)
+        .eq('feedback_status', 'pending')
+        .eq('feedback_sent_at', claimedAt);
     }
   }
 
   return sentCount;
 }
 
+interface PendingShare {
+  id: string;
+  account_id: string;
+  contact_id: string;
+  property_id: string | null;
+  created_at: string;
+  created_by?: string | null;
+}
+
+interface SharedProperty {
+  id: string;
+  title: string | null;
+  price: number | null;
+  rent_per_month: number | null;
+  listing_type: string | null;
+}
+
+async function claimShare(
+  db: SupabaseClient,
+  share: PendingShare,
+  claimedAt: string
+): Promise<boolean> {
+  const staleBefore = new Date(
+    Date.now() - SHARE_FEEDBACK_CLAIM_STALE_MS
+  ).toISOString();
+  const { data, error } = await db
+    .from('property_shares')
+    .update({ feedback_sent_at: claimedAt })
+    .eq('id', share.id)
+    .eq('account_id', share.account_id)
+    .eq('feedback_status', 'pending')
+    .or(`feedback_sent_at.is.null,feedback_sent_at.lt.${staleBefore}`)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[share-feedback] Failed to claim share ${share.id}:`, error);
+  }
+  return !error && !!data;
+}
+
+async function skipShares(
+  db: SupabaseClient,
+  shares: PendingShare[]
+): Promise<void> {
+  if (shares.length === 0) return;
+  await db
+    .from('property_shares')
+    .update({ feedback_status: 'skipped', feedback_sent_at: null })
+    .in(
+      'id',
+      shares.map((share) => share.id)
+    )
+    .eq('account_id', shares[0].account_id);
+}
+
+/** One request for everything a contact was sent: a shortlist of three
+ *  used to earn three follow-ups in the same second. */
 async function sendShareFeedback(
   db: SupabaseClient,
-  share: {
-    id: string;
-    account_id: string;
-    contact_id: string;
-    property_id: string | null;
-    created_at: string;
-    created_by?: string | null;
-  }
+  claimed: PendingShare[]
 ): Promise<'sent' | 'skipped' | 'retry'> {
+  const { account_id: accountId, contact_id: contactId } = claimed[0];
   const { conversation, error: replyError } = await lookupConversation<{
     last_customer_message_at: string | null;
   }>(db, {
-    accountId: share.account_id,
-    contactId: share.contact_id,
+    accountId,
+    contactId,
     columns: 'last_customer_message_at',
   });
 
   if (replyError) {
     console.error(
-      `[share-feedback] Failed to check replies for share ${share.id}:`,
+      `[share-feedback] Failed to check replies for contact ${contactId}:`,
       replyError
     );
     return 'retry';
   }
 
-  const hasReplied =
-    !!conversation?.last_customer_message_at &&
-    conversation.last_customer_message_at >= share.created_at;
-
-  if (hasReplied) {
-    await db
-      .from('property_shares')
-      .update({ feedback_status: 'skipped', feedback_sent_at: null })
-      .eq('id', share.id)
-      .eq('account_id', share.account_id);
-    return 'skipped';
-  }
+  const lastReplyAt = conversation?.last_customer_message_at;
+  const answered = claimed.filter(
+    (share) => !!lastReplyAt && lastReplyAt >= share.created_at
+  );
+  await skipShares(db, answered);
+  const unanswered = claimed.filter((share) => !answered.includes(share));
+  if (unanswered.length === 0) return 'skipped';
 
   const { data: config } = await db
     .from('whatsapp_config')
     .select('user_id')
-    .eq('account_id', share.account_id)
+    .eq('account_id', accountId)
     .maybeSingle();
   if (!config) return 'retry';
 
   const { data: contactRow } = await db
     .from('contacts')
     .select(`preferred_language, assigned_agent_id, ${STATED_BUDGET_COLUMNS}`)
-    .eq('id', share.contact_id)
-    .eq('account_id', share.account_id)
+    .eq('id', contactId)
+    .eq('account_id', accountId)
     .maybeSingle();
   const contact = contactRow as unknown as
     | (StatedBudgetFields & {
@@ -222,19 +262,14 @@ async function sendShareFeedback(
     | null;
   if (!contact) return 'retry';
 
-  let sharedProperty: {
-    id: string;
-    title: string | null;
-    price: number | null;
-    rent_per_month: number | null;
-    listing_type: string | null;
-  } | null = null;
-  if (share.property_id) {
+  const properties = new Map<string, SharedProperty>();
+  for (const share of unanswered) {
+    if (!share.property_id || properties.has(share.property_id)) continue;
     const { data, error: propertyError } = await db
       .from('properties')
       .select('id, title, price, rent_per_month, listing_type')
       .eq('id', share.property_id)
-      .eq('account_id', share.account_id)
+      .eq('account_id', accountId)
       .maybeSingle();
     if (propertyError) {
       console.error(
@@ -243,21 +278,22 @@ async function sendShareFeedback(
       );
       return 'retry';
     }
-    sharedProperty = data;
+    if (data) properties.set(share.property_id, data as SharedProperty);
   }
 
-  if (listingExceedsStatedBudget(sharedProperty, contact)) {
-    await db
-      .from('property_shares')
-      .update({ feedback_status: 'skipped', feedback_sent_at: null })
-      .eq('id', share.id)
-      .eq('account_id', share.account_id);
-    return 'skipped';
-  }
+  const propertyOf = (share: PendingShare): SharedProperty | null =>
+    (share.property_id && properties.get(share.property_id)) || null;
+  const overBudget = unanswered.filter((share) =>
+    listingExceedsStatedBudget(propertyOf(share), contact)
+  );
+  await skipShares(db, overBudget);
+  const shares = unanswered.filter((share) => !overBudget.includes(share));
+  if (shares.length === 0) return 'skipped';
 
   const {
     buildShareFeedbackParams,
     buildShareFeedbackButtonsBody,
+    buildShareFeedbackListBody,
     shareFeedbackFirstName,
     pickShareFeedbackTemplate,
     renderShareFeedbackBody,
@@ -267,7 +303,7 @@ async function sendShareFeedback(
   const { data: templates } = await db
     .from('message_templates')
     .select('name, language, category, status, body_text')
-    .eq('account_id', share.account_id)
+    .eq('account_id', accountId)
     .in('name', SHARE_FEEDBACK_TEMPLATE_NAMES)
     .eq('status', 'APPROVED');
 
@@ -276,8 +312,8 @@ async function sendShareFeedback(
   const templateLanguage =
     templateRow?.language || contact.preferred_language || 'en_US';
 
-  const sender = await resolveMessageSender(db, share.account_id, [
-    share.created_by,
+  const sender = await resolveMessageSender(db, accountId, [
+    shares.find((share) => share.created_by)?.created_by,
     contact.assigned_agent_id as string | null | undefined,
   ]);
   const params = buildShareFeedbackParams(
@@ -286,37 +322,31 @@ async function sendShareFeedback(
     templateRow?.body_text as string | null | undefined
   );
 
-  const property =
-    sharedProperty &&
-    isWithinCustomerWindow(conversation?.last_customer_message_at) &&
-    (await resolveSendLanguage(db, share.account_id, share.contact_id)) === 'en'
-      ? sharedProperty
-      : null;
+  const freeForm =
+    isWithinCustomerWindow(lastReplyAt) &&
+    (await resolveSendLanguage(db, accountId, contactId)) === 'en';
+  const named = freeForm
+    ? [...new Set(shares.map(propertyOf))].filter(
+        (property): property is SharedProperty => !!property?.title
+      )
+    : [];
+  const allNamed =
+    named.length > 0 && shares.every((share) => !!propertyOf(share)?.title);
+  const base = {
+    accountId,
+    userId: config.user_id,
+    contactId,
+    senderType: 'bot' as const,
+    customDbClient: db,
+  };
+  const firstName = shareFeedbackFirstName(contact.name);
 
   let feedbackMessageId: string | null = null;
   try {
-    const result = property?.title
+    const result = !allNamed
       ? await sendWhatsAppMessageAndPersist({
-          accountId: share.account_id,
-          userId: config.user_id,
-          contactId: share.contact_id,
-          kind: 'interactive',
-          senderType: 'bot',
-          interactiveType: 'buttons',
-          interactiveBody: buildShareFeedbackButtonsBody(
-            shareFeedbackFirstName(contact.name),
-            property.title,
-            messageSenderLabel(sender, 'en')
-          ),
-          interactiveButtons: shareFeedbackButtons(property.id),
-          customDbClient: db,
-        })
-      : await sendWhatsAppMessageAndPersist({
-          accountId: share.account_id,
-          userId: config.user_id,
-          contactId: share.contact_id,
+          ...base,
           kind: 'template',
-          senderType: 'bot',
           templateName,
           templateLanguage,
           templateParams: params,
@@ -325,11 +355,41 @@ async function sendShareFeedback(
             templateLanguage,
             templateRow?.body_text as string | null | undefined
           ),
-          customDbClient: db,
-        });
+        })
+      : named.length === 1
+        ? await sendWhatsAppMessageAndPersist({
+            ...base,
+            kind: 'interactive',
+            interactiveType: 'buttons',
+            interactiveBody: buildShareFeedbackButtonsBody(
+              firstName,
+              named[0].title ?? '',
+              messageSenderLabel(sender, 'en')
+            ),
+            interactiveButtons: shareFeedbackButtons(named[0].id),
+          })
+        : await sendWhatsAppMessageAndPersist({
+            ...base,
+            kind: 'interactive',
+            interactiveType: 'list',
+            interactiveBody: buildShareFeedbackListBody(
+              firstName,
+              named
+                .slice(0, MAX_LISTED_PROPERTIES)
+                .map((property) => property.title ?? ''),
+              messageSenderLabel(sender, 'en')
+            ),
+            interactiveButtonLabel: 'Pick one',
+            interactiveSections: buildListingFeedbackSections(
+              named.slice(0, MAX_LISTED_PROPERTIES).map(({ id, title }) => ({
+                property: { id, title: title ?? '' },
+              })),
+              { includeFormRow: true }
+            ),
+          });
     if (result?.success === false) {
       console.error(
-        `[share-feedback] Feedback template for share ${share.id} was not sent:`,
+        `[share-feedback] Feedback request to contact ${contactId} was not sent:`,
         result.error
       );
       return 'retry';
@@ -337,7 +397,7 @@ async function sendShareFeedback(
     feedbackMessageId = result?.whatsappMessageId ?? null;
   } catch (err) {
     console.error(
-      `[share-feedback] Failed to send feedback template for share ${share.id}:`,
+      `[share-feedback] Failed to send feedback request to contact ${contactId}:`,
       err
     );
     return 'retry';
@@ -352,11 +412,14 @@ async function sendShareFeedback(
         feedback_sent_at: sentAt,
         feedback_message_id: feedbackMessageId,
       })
-      .eq('id', share.id)
-      .eq('account_id', share.account_id);
+      .in(
+        'id',
+        shares.map((share) => share.id)
+      )
+      .eq('account_id', accountId);
     if (!markError) break;
     console.error(
-      `[share-feedback] Failed to mark share ${share.id} sent (attempt ${attempt}):`,
+      `[share-feedback] Failed to mark shares to contact ${contactId} sent (attempt ${attempt}):`,
       markError
     );
   }

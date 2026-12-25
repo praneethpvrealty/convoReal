@@ -33,8 +33,10 @@ import {
 import { buildPropertyAlertParams } from '@/lib/whatsapp/property-alert-template';
 import { isEnquiryBudgetAnchor } from '@/lib/matching';
 import {
+  asksForInventory,
   carriesRequirementSignal,
   splitRequirementSections,
+  statesBudget,
 } from '@/lib/ai/requirement-signal';
 import {
   applySizeAnchor,
@@ -1293,9 +1295,64 @@ export function prefsFromContact(contact: Contact): ExtractedPreferences {
   };
 }
 
+const ALSO_FINE = /\b(?:also|as well)\b|\btoo\s*[.!]*\s*$/i;
+const REJECTS_FIGURE =
+  /\btoo\s+(?:much|high|costly|expensive|low|less)\b|\bnot\b|n['’]t\b|\b(?:costly|expensive)\b/i;
+
+function mergeBudgetBand(
+  extracted: ExtractedPreferences,
+  known: ExtractedPreferences,
+  currentText = ''
+): Pick<ExtractedPreferences, 'budget_min' | 'budget_max'> {
+  const min = extracted.budget_min ?? known.budget_min;
+  const max = extracted.budget_max ?? known.budget_max;
+  if (min == null || max == null) return { budget_min: min, budget_max: max };
+  const widens =
+    ALSO_FINE.test(currentText) &&
+    !REJECTS_FIGURE.test(currentText) &&
+    statesBudget(currentText);
+  if (
+    extracted.budget_min != null &&
+    extracted.budget_max == null &&
+    max <= min
+  )
+    return {
+      budget_min: widens ? known.budget_min : min,
+      budget_max: null,
+    };
+  if (extracted.budget_max != null && extracted.budget_min == null && max < min)
+    return {
+      budget_min: null,
+      budget_max: widens ? known.budget_max : max,
+    };
+  return { budget_min: min, budget_max: max };
+}
+
+const BAND_COLUMNS = [
+  ['pref_budget_min', 'budget_min'],
+  ['pref_budget_max', 'budget_max'],
+  ['pref_land_area_min_sqft', 'land_area_min_sqft'],
+  ['pref_land_area_max_sqft', 'land_area_max_sqft'],
+] as const;
+
+/** A learned fact can only set a value, so a bound the lead's newer
+ *  words crossed is cleared here or it is read back on the next turn. */
+export function clearedBandColumns(
+  stored: ExtractedPreferences,
+  prefs: ExtractedPreferences
+): Record<string, null> {
+  const cleared: Record<string, null> = {};
+  for (const [column, key] of BAND_COLUMNS) {
+    if (stored[key] != null && prefs[key] == null) cleared[column] = null;
+  }
+  if ('pref_budget_max' in cleared) cleared.pref_budget_anchor = null;
+  return cleared;
+}
+
 export function mergeKnownPreferences(
   extracted: ExtractedPreferences,
-  known: ExtractedPreferences
+  known: ExtractedPreferences,
+  currentText = ''
 ): ExtractedPreferences {
   const arrayOrKnown = <T>(values: T[], fallback: T[]): T[] =>
     values.length ? values : fallback;
@@ -1328,8 +1385,7 @@ export function mergeKnownPreferences(
     ),
     bhk_min: extracted.bhk_min ?? known.bhk_min,
     bhk_max: extracted.bhk_max ?? known.bhk_max,
-    budget_min: extracted.budget_min ?? known.budget_min,
-    budget_max: extracted.budget_max ?? known.budget_max,
+    ...mergeBudgetBand(extracted, known, currentText),
     land_area_min_sqft: sizeMin,
     land_area_max_sqft: sizeMax,
     areas: arrayOrKnown(extracted.areas, known.areas),
@@ -1363,7 +1419,7 @@ export function mergeCurrentTurnPreferences(
   known: ExtractedPreferences,
   currentText: string
 ): ExtractedPreferences {
-  const merged = mergeKnownPreferences(extracted, known);
+  const merged = mergeKnownPreferences(extracted, known, currentText);
   const currentIntent = listingTypesFromCurrentTurn(currentText);
   return {
     ...merged,
@@ -1797,7 +1853,7 @@ export async function processBuyerQualificationMessage(
 
     // "More site": nothing to file and nothing to ask — the next
     // listings this lead has not been sent, or an honest "that's all".
-    if (routeLeadMessage(text) === 'more_listings') {
+    const sendMoreListings = async (): Promise<boolean> => {
       if (humanActive) return false;
       if (await supersededByLaterMessage(db, conversation.id, metaMessageId))
         return true;
@@ -1834,7 +1890,8 @@ export async function processBuyerQualificationMessage(
         );
       }
       return true;
-    }
+    };
+    if (routeLeadMessage(text) === 'more_listings') return sendMoreListings();
 
     // A bare answer ("Devanahalli") carries no signal of its own — it
     // only means something because THE LADDER asked its question
@@ -1950,7 +2007,7 @@ export async function processBuyerQualificationMessage(
         !storedAreasDiffer(contact, restated) &&
         preferenceSignature(extracted) === preferenceSignature(prefs)
       )
-        return false;
+        return asksForInventory(text) ? sendMoreListings() : false;
 
       prefs = extracted;
 
@@ -2000,6 +2057,7 @@ export async function processBuyerQualificationMessage(
           requirements,
           pref_source_hash: hash,
           pref_extracted_at: new Date().toISOString(),
+          ...clearedBandColumns(storedPreferences, prefs),
         })
         .eq('id', contact.id)
         .eq('account_id', accountId);

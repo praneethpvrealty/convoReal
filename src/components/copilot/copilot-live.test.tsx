@@ -578,6 +578,12 @@ describe('CopilotLive', () => {
                   [listing]:
                     'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
                 },
+                listings: {
+                  [listing]: {
+                    title: 'Plot in BTM 4th Stage',
+                    facts: 'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
+                  },
+                },
               },
             }),
           }
@@ -609,12 +615,10 @@ describe('CopilotLive', () => {
     );
     expect(share).toHaveBeenCalledWith({
       text: [
-        '🏡 *Commercial plots*',
+        '🏡 *A listing for you*',
         '',
-        '*Plots*',
-        '',
-        '1. *BTM plot*',
-        'PROP-3011 · Available · ₹5.28 Cr',
+        '1. *Plot in BTM 4th Stage*',
+        'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
         'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
       ].join('\n'),
     });
@@ -669,6 +673,65 @@ describe('CopilotLive', () => {
     await screen.findByText(
       'Could not add the listing links, so nothing was shared. Try again.'
     );
+    expect(share).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, 'share');
+  });
+
+  it('[CPL-037] shares nothing and says why when no listing has a public page', async () => {
+    const live = [
+      {
+        type: 'result',
+        result: {
+          title: 'Draft plots',
+          groups: [
+            {
+              items: [
+                {
+                  label: 'Unpublished plot',
+                  subtitle: 'PROP-9 · Available · ₹3 Cr',
+                  ref: {
+                    entity: 'properties',
+                    id: '11111111-1111-4111-8111-111111111111',
+                  },
+                },
+              ],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ] as LiveEvent[];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: unknown) =>
+        String(url).endsWith('/share-links')
+          ? {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                data: { shareId: null, allUrl: null, links: {}, listings: {} },
+              }),
+            }
+          : {
+              ok: true,
+              status: 200,
+              body: null,
+              text: async () => live.map(encodeLiveEvent).join(''),
+            }
+      )
+    );
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: share,
+    });
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('draft plots');
+    await screen.findByText('Draft plots', {}, { timeout: 4000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await screen.findByText(/None of these listings is on your showcase/);
     expect(share).not.toHaveBeenCalled();
     Reflect.deleteProperty(navigator, 'share');
   });

@@ -8,12 +8,22 @@ const DRAFT = '44444444-4444-4444-8444-444444444444';
 const rows = [
   {
     id: B,
+    title: 'BTM plot',
+    type: 'Commercial Plot',
+    price: 52_800_000,
+    sublocality: 'BTM 4th Stage',
+    location: '12, 5th Cross, BTM 4th Stage',
     property_code: 'PROP-3011',
     is_published: true,
     status: 'Available',
   },
   {
     id: A,
+    title: 'Owner’s building opposite the metro',
+    type: 'Commercial Building',
+    price: 54_000_000,
+    sublocality: 'Mangamapalya',
+    showcase_visibility: 'teaser',
     property_code: 'PROP-2053',
     is_published: true,
     status: 'Under Contract',
@@ -32,6 +42,10 @@ let reads: Array<{ account: unknown; ids: unknown }>;
 let insertError: { message: string } | null;
 let limited: boolean;
 let refused: boolean;
+let settings: {
+  data: { currency: string } | null;
+  error: { message: string } | null;
+};
 let roleAsked: string | null;
 
 vi.mock('@/lib/auth/account', () => ({
@@ -66,21 +80,27 @@ const account = {
               }),
             }),
           }
-        : {
-            insert: (row: Record<string, unknown>) => {
-              inserts.push(row);
-              return {
-                select: () => ({
-                  single: () =>
-                    Promise.resolve(
-                      insertError
-                        ? { data: null, error: insertError }
-                        : { data: { id: 'share-1' }, error: null }
-                    ),
-                }),
-              };
+        : table === 'showcase_settings'
+          ? {
+              select: () => ({
+                eq: () => ({ maybeSingle: () => Promise.resolve(settings) }),
+              }),
+            }
+          : {
+              insert: (row: Record<string, unknown>) => {
+                inserts.push(row);
+                return {
+                  select: () => ({
+                    single: () =>
+                      Promise.resolve(
+                        insertError
+                          ? { data: null, error: insertError }
+                          : { data: { id: 'share-1' }, error: null }
+                      ),
+                  }),
+                };
+              },
             },
-          },
   },
 };
 
@@ -109,6 +129,7 @@ beforeEach(() => {
   insertError = null;
   limited = false;
   refused = false;
+  settings = { data: null, error: null };
   roleAsked = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -130,6 +151,16 @@ describe('POST /api/copilot/live/share-links', () => {
           [A]: 'https://acme.convoreal.com/?property_id=PROP-2053&s=share-1',
           [B]: 'https://acme.convoreal.com/?property_id=PROP-3011&s=share-1',
         },
+        listings: {
+          [A]: {
+            title: 'Commercial Building in Mangamapalya',
+            facts: 'Confidential listing · Guide price ₹5 Cr – ₹5.5 Cr',
+          },
+          [B]: {
+            title: 'BTM plot',
+            facts: 'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
+          },
+        },
       },
     });
     expect(reads).toEqual([{ account: 'acc-1', ids: [A, B, SOLD, DRAFT] }]);
@@ -150,6 +181,20 @@ describe('POST /api/copilot/live/share-links', () => {
     expect(JSON.stringify(await res.json())).not.toContain('https://');
   });
 
+  it('[CPL-037] words prices in the currency of the account, and shares nothing when it cannot be read', async () => {
+    settings = { data: { currency: 'USD' }, error: null };
+    const res = await POST(request({ title: 'Plots', ids: [B] }));
+    expect((await res.json()).data.listings[B].facts).toBe(
+      'PROP-3011 · Available · $52,800,000 · BTM 4th Stage'
+    );
+    inserts = [];
+    settings = { data: null, error: { message: 'read refused' } };
+    expect((await POST(request({ title: 'Plots', ids: [B] }))).status).toBe(
+      500
+    );
+    expect(inserts).toEqual([]);
+  });
+
   it('[CPL-037] refuses a member who may not make changes before reading anything', async () => {
     refused = true;
     const res = await POST(request({ title: 'Plots', ids: [A, B] }));
@@ -162,7 +207,7 @@ describe('POST /api/copilot/live/share-links', () => {
   it('[CPL-037] records nothing when no listing asked for is on the showcase', async () => {
     const res = await POST(request({ title: 'Sold ones', ids: [SOLD, DRAFT] }));
     expect(await res.json()).toEqual({
-      data: { shareId: null, allUrl: null, links: {} },
+      data: { shareId: null, allUrl: null, links: {}, listings: {} },
     });
     expect(inserts).toEqual([]);
   });

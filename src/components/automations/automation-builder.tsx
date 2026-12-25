@@ -1131,6 +1131,14 @@ function StepEditor({
             aria-invalid={invalid('text')}
             className="min-h-24 bg-slate-800 text-white"
           />
+          <label className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-300">
+            <span>Skip if the contact is still waiting for an answer</span>
+            <Switch
+              checked={cfg.skip_if_waiting === true}
+              onCheckedChange={(checked) => set({ skip_if_waiting: checked })}
+              aria-label="Skip if the contact is still waiting for an answer"
+            />
+          </label>
         </FieldBlock>
       );
     case 'send_template':

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { unitPreferencesFromRequirement } from './unit-preferences';
 import {
+  asksForInventory,
   asksAboutSharedListing,
   disputesSharedListing,
   asksListingAttribute,
@@ -297,5 +299,51 @@ describe('[INB-048] asksWhereListingIs', () => {
     'Where are villas for rent?',
   ])('does not read %s as one', (text) => {
     expect(asksWhereListingIs(text)).toBe(false);
+  });
+});
+
+describe('[INB-070] asksForInventory', () => {
+  it('reads a question about what we hold of a kind', () => {
+    for (const text of [
+      'Any commercials available',
+      'any plots available?',
+      'Hi, do you have any flats for rent in HSR Layout',
+      'Is there any commercial building for sale',
+    ]) {
+      expect(asksForInventory(text), text).toBe(true);
+      expect(carriesRequirementSignal(text), text).toBe(true);
+    }
+  });
+
+  it('leaves questions about the listing in the thread alone', () => {
+    for (const text of [
+      'Is this available?',
+      'Available?',
+      'Is any parking available',
+      'any flats available in this building?',
+      'Any update',
+    ]) {
+      expect(asksForInventory(text), text).toBe(false);
+    }
+  });
+});
+
+describe('[INB-070] a stated floor preference is a requirement', () => {
+  it('reads a floor range given as a preference', () => {
+    expect(carriesRequirementSignal('Floor preference 5-18')).toBe(true);
+    expect(carriesRequirementSignal('Prefer 5th to 10th floor')).toBe(true);
+    expect(
+      unitPreferencesFromRequirement('Floor preference 5-18')
+    ).toMatchObject({ floor_min: 5, floor_max: 18 });
+  });
+
+  it('does not read a floor question or a bare mention as one', () => {
+    for (const text of [
+      'Which floor?',
+      'Is it on the 5th floor?',
+      '5th floor?',
+    ]) {
+      expect(carriesRequirementSignal(text), text).toBe(false);
+    }
   });
 });
