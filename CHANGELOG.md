@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **The property map opens on your busiest city.** It used to zoom out until
+  every listing fitted, so one listing pinned in the wrong country left you
+  looking at the whole world. It now opens on the city with the most listings
+  in your results. Other listings are still on the map when you move or zoom
+  out, and searching a place still shows everything around it. Listings whose
+  address or map link only names a place are now matched inside India, so
+  "Meridian Park" no longer lands in Florida. On web and mobile.
 - **A tighter Helper Live panel while it listens.** The panel that opens above
   the Live bar left an empty band over the voice wave. It is now only as tall
   as the wave needs, so less of the screen is covered. On web and mobile.

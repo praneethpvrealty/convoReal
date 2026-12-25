@@ -2939,8 +2939,12 @@
         },
         {
           "id": "PRP-018",
-          "rule": "A listing's map pin comes from its map link first: coordinates carried by the link, or by the URL a short link redirects to, are used as they are. A link that names a place instead of a point (/maps/place/<name>, ?q=<address>) is geocoded by that name when a Google Maps key is configured, on create, on a map-link edit and in the pin-repair script, without a redirect hop when the name is already in the link. A link that resolves to neither (a dead link landing on the Maps home page) gives no pin and costs no Geocoding call, and resolving a link never throws.",
+          "rule": "A listing's map pin comes from its map link first: coordinates carried by the link, or by the URL a short link redirects to, are used as they are. A link that names a place instead of a point (/maps/place/<name>, ?q=<address>) is geocoded by that name when a Google Maps key is configured, on create, on a map-link edit and in the pin-repair script, without a redirect hop when the name is already in the link. A link that resolves to neither (a dead link landing on the Maps home page) gives no pin and costs no Geocoding call, and resolving a link never throws. An address or place name is only ever matched inside India, and an answer that is just the country itself gives no pin.",
           "tests": [
+            {
+              "file": "src/lib/maps/google-places.test.ts",
+              "case": "[PRP-018]"
+            },
             {
               "file": "src/lib/maps/resolve-location.test.ts",
               "case": "[PRP-018]"
@@ -10288,6 +10292,24 @@
             {
               "file": "src/components/inventory/showcase-share-dialog.test.tsx",
               "case": "[UIX-044]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-045",
+          "rule": "The property map opens zoomed to the city with the most listings in the current results: busiestAreaPins in src/lib/inventory/map-focus.ts picks the pin with the most others within 25 km and the map fits that group, so a listing in another city or pinned in the wrong place never zooms it out. Every pin is still drawn. When a place is searched, or no two pins are near each other, it fits them all. Same on the web inventory map, the showcase map and mobile.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/map-focus.test.ts",
+              "case": "[UIX-045]"
+            },
+            {
+              "file": "src/components/inventory/property-map-view.test.tsx",
+              "case": "[UIX-045]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[UIX-045]"
             }
           ]
         }
