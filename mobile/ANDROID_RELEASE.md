@@ -5,26 +5,37 @@ Google Play path: what the repo already has, what changed for Play's
 policies, and the exact order to run things in. Builds and signing run
 on EAS; nothing needs Android Studio.
 
-Publisher: an organization Play developer account, so there is no
-12-tester / 14-day closed-test requirement — internal testing can be
-promoted straight to production.
+Publisher: **not confirmed yet.** The account type decides the path:
+
+- **Organization account** — needs a D-U-N-S number (free from Dun &
+  Bradstreet, up to 30 days), a registration document whose name
+  matches the D-U-N-S profile, a representative's government ID and a
+  verified website. The 12-tester rule below is written for personal
+  accounts only.
+- **Personal account** — a new one must run a closed test with at least
+  12 testers opted in for 14 days in a row before it can apply for
+  production. Internal testing works without this.
+
+Google's pages: [account types](https://support.google.com/googleplay/android-developer/answer/13634885),
+[required information](https://support.google.com/googleplay/android-developer/answer/13628312),
+[testing requirement](https://support.google.com/googleplay/android-developer/answer/14151465).
 
 ## Readiness audit
 
 ### Ready
 
-| Item              | State                                                                                                                                          |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Package name      | `com.convoreal.app` (`app.json` → `android.package`). Permanent once the first bundle is uploaded                                              |
-| Target API        | compileSdk / targetSdk 36 from React Native 0.86, above Play's current minimum                                                                 |
-| Build profile     | `production` in `eas.json`: `app-bundle` (.aab), `autoIncrement`, `appVersionSource: "remote"`, so EAS owns `versionCode`                      |
-| Marketing version | `1.0.0` — it is public on the store listing                                                                                                    |
-| Signing           | EAS-managed upload keystore (the July production build already used it). Play App Signing holds the real signing key                           |
-| Account deletion  | In the app (More → Delete account; Den → Settings) and on the web at `/privacy#data-deletion`, which Play asks for as the "Delete account URL" |
-| Privacy policy    | `/privacy` now has a mobile-app section matching the Data safety answers below                                                                 |
-| App Links         | `intentFilters` with `autoVerify`; the site serves `/.well-known/assetlinks.json` from `ANDROID_APP_CERT_SHA256`                               |
-| OTA updates       | `.github/workflows/eas-update.yml` publishes to `preview` and `production`, skipping a channel with no build at the current runtime            |
-| Submit config     | `eas.json` → `submit.production.android`: `internal` track, `draft` release, so `eas submit` never publishes to users by itself                |
+| Item              | State                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Package name      | `com.convoreal.app` (`app.json` → `android.package`). Permanent once the first bundle is uploaded                                                                                                 |
+| Target API        | targetSdk 36, compileSdk 37 from React Native 0.88. Play has required 36 since 31 Aug 2026 and moves to 37 in August 2027                                                                         |
+| Build profile     | `production` in `eas.json`: `app-bundle` (.aab), `autoIncrement`, `appVersionSource: "remote"`, so EAS owns `versionCode`                                                                         |
+| Marketing version | `1.0.0` — it is public on the store listing                                                                                                                                                       |
+| Signing           | EAS-managed upload keystore (the production builds already use it). Play App Signing holds the real signing key                                                                                   |
+| Account deletion  | In the app (More → Delete account; Den → Settings) and on the web at `/privacy#data-deletion`, which Play asks for as the "Delete account URL"                                                    |
+| Privacy policy    | `/privacy` now has a mobile-app section matching the Data safety answers below                                                                                                                    |
+| App Links         | `intentFilters` with `autoVerify`; the site serves `/.well-known/assetlinks.json` from `ANDROID_APP_CERT_SHA256`, which already lists the EAS upload key; the Play signing key is added in step 4 |
+| OTA updates       | `.github/workflows/eas-update.yml` publishes to `preview` and `production`, skipping a channel with no build at the current runtime                                                               |
+| Submit config     | `eas.json` → `submit.production.android`: `internal` track, `draft` release, so `eas submit` never publishes to users by itself                                                                   |
 
 ### Changed for Play policy
 
@@ -38,8 +49,9 @@ to action are gone. The app must not tell users to go to the website to
 pay either — that is also steering. Owners buy on the web dashboard,
 and purchases appear in the app straight away.
 
-**Permissions.** The merged manifest was checked with
-`expo prebuild -p android`. Removed:
+**Permissions.** Rechecked on 25 Dec 2026 on Expo SDK 58 with
+`expo prebuild -p android` and the libraries' own manifests; the
+upgrade and the Pulse widget added nothing that needs a declaration. Removed:
 
 - `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, added by
   `expo-audio` for background playback the app never uses
@@ -49,14 +61,17 @@ and purchases appear in the app straight away.
 - `WRITE_CONTACTS`, added by `expo-contacts` — the app only reads the
   contacts a user picks.
 
-What remains: internet, coarse/fine location (foreground only), read
-contacts, record audio, biometrics, vibrate, notifications, and storage
-read/write capped at API 32 for the image picker on old devices.
+What remains: internet and network state, coarse/fine location
+(foreground only), read contacts, record audio and audio settings,
+camera, biometrics, vibrate, notifications, start at boot (to restore
+scheduled notifications), and storage read/write capped at API 32 for
+the image picker on old devices.
 
-These are native changes, so they moved the runtime fingerprint. The
-preview APKs already installed stop receiving OTA updates until they
-install a new preview build — run the **EAS Preview Build** workflow
-once after this lands.
+`expo-location` also lists two services typed `location`, but without
+the `FOREGROUND_SERVICE` permissions they cannot run in the foreground
+and the app never starts them. If Play Console still asks for a
+foreground-service declaration after the upload, that is where it comes
+from.
 
 ## Steps, in order
 
@@ -72,6 +87,10 @@ cd mobile
 eas build -p android --profile production
 ```
 
+Build from current `main`. Production build v27 (29 Oct 2026) predates
+the Expo 58 upgrade and must not be uploaded: it is on an older runtime
+and would never receive an OTA update.
+
 ### 3. First upload by hand
 
 Google's API cannot create an app's first release, so `eas submit`
@@ -79,14 +98,23 @@ fails until one exists. Download the `.aab` from the EAS build page and
 upload it under Testing → Internal testing → Create release. Add the
 team as internal testers.
 
+A phone with the sideloaded test APK must uninstall it before
+installing from Play: Play signs with a different key, and Android
+refuses to replace one with the other. Data lives on the server, so
+signing in again brings it back.
+
 ### 4. App signing fingerprint → App Links
 
 Play Console → Test and release → App integrity → App signing: copy
 the SHA-256 of the **app signing key** and of the **upload key**. Set
 both, comma-separated, as `ANDROID_APP_CERT_SHA256` on the Vercel
 production project and redeploy. The signing key covers Play installs;
-the upload key (the EAS keystore) covers sideloaded preview APKs.
+the upload key (the EAS keystore) covers sideloaded preview APKs and is
+already set, so keep it and add the signing key.
 Check `https://www.convoreal.com/.well-known/assetlinks.json` lists them.
+
+Add the signing key's SHA-1 to the Google Maps key's Android
+restrictions as well, or maps stay blank in the Play install.
 
 ### 5. Service account, so later submits are one command
 
@@ -103,25 +131,23 @@ From then on: `eas submit -p android --profile production --latest`.
 
 ### 6. Store listing
 
-Main store listing needs:
-
-- App icon 512×512 PNG (scale `assets/images/icon.png`).
-- Feature graphic 1024×500.
-- At least 2 phone screenshots (16:9 or 9:16, 1080px wide works).
-- Short description (80 chars) and full description (4000 chars).
+The text, icon and feature graphic are in `docs/play-store/`
+(`listing.md` has every field). They sit outside `mobile/` so that
+editing them does not publish an OTA update. Still needed: 2 to 8 phone
+screenshots, taken in the demo workspace.
 
 ### 7. App content
 
-| Section                | Answer                                                                                                     |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Privacy policy         | `https://www.convoreal.com/privacy`                                                                        |
-| App access             | Restricted — provide a demo staff login (email + password) with sample data, and note WhatsApp is optional |
-| Ads                    | No ads                                                                                                     |
-| Content rating         | Questionnaire: utility/productivity, no user-to-user public content, no violence                           |
-| Target audience        | 18 and over                                                                                                |
-| Data safety            | See below                                                                                                  |
-| Government / financial | No / No                                                                                                    |
-| Delete account URL     | `https://www.convoreal.com/privacy#data-deletion`                                                          |
+| Section                | Answer                                                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Privacy policy         | `https://www.convoreal.com/privacy`                                                                                                                                                                                       |
+| App access             | Restricted — provide a demo staff login (email + password) with sample data, whose phone number is already verified, or the reviewer stops at a WhatsApp code they cannot receive. Keep the password in Play Console only |
+| Ads                    | No ads                                                                                                                                                                                                                    |
+| Content rating         | Questionnaire: utility/productivity, no user-to-user public content, no violence                                                                                                                                          |
+| Target audience        | 18 and over                                                                                                                                                                                                               |
+| Data safety            | See below                                                                                                                                                                                                                 |
+| Government / financial | No / No                                                                                                                                                                                                                   |
+| Delete account URL     | `https://www.convoreal.com/privacy#data-deletion`                                                                                                                                                                         |
 
 **Data safety.** Data is encrypted in transit; users can request
 deletion; nothing is shared with third parties in Google's sense
@@ -133,7 +159,8 @@ is a user-initiated transfer).
 | Name, email, phone number        | Yes       | Account management, app functionality | No       |
 | Contacts                         | Yes       | App functionality (picked contacts)   | Yes      |
 | Approximate and precise location | Yes       | App functionality (nearby listings)   | Yes      |
-| Photos                           | Yes       | App functionality                     | Yes      |
+| Photos and videos                | Yes       | App functionality                     | Yes      |
+| Files and documents              | Yes       | App functionality                     | Yes      |
 | Voice or sound recordings        | Yes       | App functionality                     | Yes      |
 | Other in-app messages            | Yes       | App functionality                     | No       |
 | Crash logs, diagnostics          | Yes       | Analytics (stability)                 | No       |
@@ -141,7 +168,8 @@ is a user-initiated transfer).
 
 ### 8. Promote to production
 
-Once internal testers have signed off: Release → Production → Create
+A personal account must finish the 12-tester closed test first. Once
+testers have signed off: Release → Production → Create
 release from the internal build, rollout 20% first. New apps get a
 review that can take up to a week.
 
