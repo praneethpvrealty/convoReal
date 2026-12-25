@@ -164,7 +164,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `VOICE_WAVE_TICK_MS` and scrolls one bar (`nextVoiceBar` in
   `voice-activity.ts`, shared by web and mobile). `enter(phase)` opens the
   panel for listening and closes it for idle and working; touching the words
-  toggles it.
+  toggles it. On mobile `liveDockBottom` (`mobile/lib/copilot-live.ts`) puts
+  the bar above the floating tab bar on a tab screen and at the bottom edge
+  elsewhere, and `liveResultMaxHeight` ends the result card above it.
 - **Sharing a result (CPL-037).** The card's Share button sends
   `liveResultToShareText` (`share-text.ts`). When the result lists listings,
   the client first posts their ids to `POST /api/copilot/live/share-links`,

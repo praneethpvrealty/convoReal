@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **Helper Live no longer sits on top of the tabs.** In the mobile app the
+  Live bar used to lie over the tab bar, with the tab names showing underneath
+  it. It now sits just above the tab bar, so the tabs stay readable and
+  tappable while Live is open, and a result card ends above the bar.
 - **Say who a shared list is for, and see if they opened it.** Share on a
   Helper Live result now asks "Who is this for?". Pick or add a contact and
   their own WhatsApp chat opens with a greeting and links made for them, and
