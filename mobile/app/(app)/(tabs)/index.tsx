@@ -5,7 +5,7 @@ import {
   useQuery,
 } from '@tanstack/react-query';
 import { Link, Stack, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,13 +17,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Swipeable, {
-  type SwipeableMethods,
-} from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, {
-  useAnimatedStyle,
-  type SharedValue,
-} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -34,6 +27,7 @@ import {
 import { EnterRow, PressScale } from '@/components/motion';
 import { NotificationBell } from '@/components/notification-bell';
 import { SetupChecklist } from '@/components/setup-checklist';
+import { SwipeRow, type SwipeRowHandle } from '@/components/swipe-row';
 import { TourTarget } from '@/components/copilot-tour';
 import { InlineLoadError, LoadErrorState } from '@/components/load-error';
 import {
@@ -824,7 +818,7 @@ function ConversationRow({
   const closeReasonLabel = conversationCloseReasonLabel(
     conversation.close_reason
   );
-  const swipeRef = useRef<SwipeableMethods>(null);
+  const swipeRef = useRef<SwipeRowHandle>(null);
 
   // Delivery ticks for the last message, WhatsApp-style — only when we
   // sent it. Keyed on last_message_at so a new message refreshes it; the
@@ -857,38 +851,36 @@ function ConversationRow({
   }
 
   return (
-    <Swipeable
+    <SwipeRow
       ref={swipeRef}
-      overshootRight={false}
-      renderRightActions={(progress) => (
-        <SwipeReveal progress={progress}>
-          <Pressable
-            onPress={toggleArchive}
-            accessibilityRole="button"
-            accessibilityLabel={
-              archived ? 'Unarchive conversation' : 'Archive conversation'
-            }
+      actionWidth={SWIPE_ACTION_WIDTH + spacing.lg}
+      action={
+        <Pressable
+          onPress={toggleArchive}
+          accessibilityRole="button"
+          accessibilityLabel={
+            archived ? 'Unarchive conversation' : 'Archive conversation'
+          }
+          style={[
+            styles.swipeAction,
+            { backgroundColor: archived ? colors.primary : colors.warning },
+          ]}
+        >
+          <Ionicons
+            name={archived ? 'arrow-undo' : 'archive'}
+            size={20}
+            color={archived ? colors.onPrimary : colors.onWarning}
+          />
+          <Text
             style={[
-              styles.swipeAction,
-              { backgroundColor: archived ? colors.primary : colors.warning },
+              styles.swipeActionText,
+              { color: archived ? colors.onPrimary : colors.onWarning },
             ]}
           >
-            <Ionicons
-              name={archived ? 'arrow-undo' : 'archive'}
-              size={20}
-              color={archived ? colors.onPrimary : colors.onWarning}
-            />
-            <Text
-              style={[
-                styles.swipeActionText,
-                { color: archived ? colors.onPrimary : colors.onWarning },
-              ]}
-            >
-              {archived ? 'Unarchive' : 'Archive'}
-            </Text>
-          </Pressable>
-        </SwipeReveal>
-      )}
+            {archived ? 'Unarchive' : 'Archive'}
+          </Text>
+        </Pressable>
+      }
     >
       {/* PressScale + router.push instead of Link asChild: gives iOS
           press feedback (scale) and avoids the Slot flat-style rule. */}
@@ -1027,30 +1019,11 @@ function ConversationRow({
           ) : null}
         </View>
       </PressScale>
-    </Swipeable>
+    </SwipeRow>
   );
 }
 
-/**
- * The row's actions sit behind it at all times, and the row is
- * translucent, so they stay invisible until the row starts to move.
- */
-function SwipeReveal({
-  progress,
-  children,
-}: {
-  progress: SharedValue<number>;
-  children: ReactNode;
-}) {
-  const revealed = useAnimatedStyle(() => ({
-    opacity: progress.value > 0 ? 1 : 0,
-  }));
-  return (
-    <Animated.View style={[styles.swipeReveal, revealed]}>
-      {children}
-    </Animated.View>
-  );
-}
+const SWIPE_ACTION_WIDTH = 96;
 
 const styles = StyleSheet.create({
   contentFrame: {
@@ -1128,12 +1101,11 @@ const styles = StyleSheet.create({
   },
   pillText: { fontSize: 11 },
   tick: { marginRight: 3 },
-  swipeReveal: { flexDirection: 'row' },
   swipeAction: {
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
-    width: 96,
+    width: SWIPE_ACTION_WIDTH,
     marginRight: spacing.lg,
     marginBottom: spacing.md - 2,
     borderRadius: radius.lg,
