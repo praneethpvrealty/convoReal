@@ -28,6 +28,8 @@ than a written entry. Newest first.
   person with their role and the reason they were picked. Untick anyone you
   don't want. Weaker matches start unticked, and people who said Stop or Not
   interested, are marked Do not contact, or have no phone number are left out.
+  The draft also no longer places the listing you are offering inside the
+  project you used to pick the people.
 - **Reach the people a broadcast missed, from your own WhatsApp.** Tell Helper
   Live "send this from my personal WhatsApp to the people it didn't reach". It
   finds the broadcast, shows who missed it and why, then opens their chats one

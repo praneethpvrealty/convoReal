@@ -440,5 +440,8 @@ describe('Helper Live personal WhatsApp follow-up', () => {
     expect(prompt).toContain('"followUp"');
     expect(prompt).toContain('leave nobody out');
     expect(prompt).toContain('Do not add a classification filter');
+    expect(prompt).toContain(
+      'The project that picks the people is often a different one'
+    );
   });
 });
