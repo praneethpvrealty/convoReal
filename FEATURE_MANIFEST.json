@@ -7278,6 +7278,24 @@
               "case": "[PLS-014]"
             }
           ]
+        },
+        {
+          "id": "PLS-017",
+          "rule": "Pulse has a Shared links view on web and mobile that lists, newest first in keyset pages, every named or addressed share and every other showcase share that was opened, from one account-guarded function (pulse_shared_links): who it was for, whether they opened it, how many times and when last, the time spent and each listing looked at with its time, photo, map and WhatsApp taps. A share made for a contact counts as opened only by a device known as that contact's (PLS-003); a visit on any other device is said to be on another device and may be a forward, and never adds to the contact's own opens or time once they have visited. One view counts for at most 30 minutes because the public beacon is not trusted to cap it. An unopened share is listed as Not opened yet.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/shared-links.test.ts",
+              "case": "[PLS-017]"
+            },
+            {
+              "file": "src/app/(dashboard)/pulse/pulse-content.test.tsx",
+              "case": "[PLS-017]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PLS-017]"
+            }
+          ]
         }
       ]
     },
@@ -8247,6 +8265,28 @@
             "mobile/components/live-voice-wave.tsx",
             "mobile/components/live-text-box.tsx",
             "mobile/lib/copilot-live.ts"
+          ]
+        },
+        {
+          "id": "CPL-039",
+          "rule": "Share on a Helper Live result that lists listings first asks Who is this for? on web and mobile: a contact can be found or added, or the step skipped, and skipping shares as CPL-037 says. For a chosen contact the server checks the contact belongs to the account, refuses one marked Do not contact, leaves buyers-only listings out when they are an agent and says so, tags every link with both the share and the contact, and keeps the contact on the share. The message greets them by first name, never by a phone number, and opens in their own WhatsApp chat; without a usable number it goes to the share screen or clipboard. Nothing is sent when the answer does not name the contact. The listings are then added to the contact's share history through the route the Showcase share uses, and a failure to do so is said.",
+          "tests": [
+            {
+              "file": "src/app/api/copilot/live/share-links/route.test.ts",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/lib/copilot/live/share-text.test.ts",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-039]"
+            }
           ]
         }
       ]

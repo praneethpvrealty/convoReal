@@ -168,6 +168,16 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Pulse names visits by that label. The route needs a member who may make
   changes and fails when the share row cannot be written, so no link goes
   out untracked. Copy is unchanged and makes no request.
+- **Who a share is for (CPL-039).** When the result lists listings, Share
+  first shows "Who is this for?" (`live-share-to.tsx` on web,
+  `ContactPickerSheet` on mobile). A chosen contact goes to the same route as
+  `contactId`: it answers 404 for a contact outside the account and 409 for one
+  marked Do not contact, leaves buyers-only listings out for an agent
+  (`withheld`), adds `&v=<contact>` to every link and stores `contact_id` on
+  the share row. `liveShareChatUrl` opens their WhatsApp chat, then the client
+  posts the listings to `/api/contacts/[id]/share-listings`. Web opens the tab
+  before the request, because a later one is blocked as a pop-up. Pulse's
+  Shared links view (`pulse_shared_links`, PLS-017) reads the result.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

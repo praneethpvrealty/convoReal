@@ -4,6 +4,8 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const SOLD = '33333333-3333-4333-8333-333333333333';
 const DRAFT = '44444444-4444-4444-8444-444444444444';
+const BUYERS_ONLY = '55555555-5555-4555-8555-555555555555';
+const CONTACT = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
 const rows = [
   {
@@ -35,6 +37,14 @@ const rows = [
     is_published: false,
     status: 'Available',
   },
+  {
+    id: BUYERS_ONLY,
+    title: 'Direct client villa',
+    property_code: 'PROP-77',
+    is_published: true,
+    status: 'Available',
+    showcase_audience: 'buyers_only',
+  },
 ];
 
 let inserts: Array<Record<string, unknown>>;
@@ -47,6 +57,9 @@ let settings: {
   error: { message: string } | null;
 };
 let roleAsked: string | null;
+let contact: Record<string, unknown> | null;
+let contactError: { message: string } | null;
+let contactReads: Array<Record<string, unknown>>;
 
 vi.mock('@/lib/auth/account', () => ({
   requireWriteRole: async (min: string) => {
@@ -80,27 +93,43 @@ const account = {
               }),
             }),
           }
-        : table === 'showcase_settings'
+        : table === 'contacts'
           ? {
               select: () => ({
-                eq: () => ({ maybeSingle: () => Promise.resolve(settings) }),
+                eq: (first: string, accountId: unknown) => ({
+                  eq: (second: string, id: unknown) => ({
+                    maybeSingle: () => {
+                      contactReads.push({ [first]: accountId, [second]: id });
+                      return Promise.resolve({
+                        data: contact,
+                        error: contactError,
+                      });
+                    },
+                  }),
+                }),
               }),
             }
-          : {
-              insert: (row: Record<string, unknown>) => {
-                inserts.push(row);
-                return {
-                  select: () => ({
-                    single: () =>
-                      Promise.resolve(
-                        insertError
-                          ? { data: null, error: insertError }
-                          : { data: { id: 'share-1' }, error: null }
-                      ),
-                  }),
-                };
+          : table === 'showcase_settings'
+            ? {
+                select: () => ({
+                  eq: () => ({ maybeSingle: () => Promise.resolve(settings) }),
+                }),
+              }
+            : {
+                insert: (row: Record<string, unknown>) => {
+                  inserts.push(row);
+                  return {
+                    select: () => ({
+                      single: () =>
+                        Promise.resolve(
+                          insertError
+                            ? { data: null, error: insertError }
+                            : { data: { id: 'share-1' }, error: null }
+                        ),
+                    }),
+                  };
+                },
               },
-            },
   },
 };
 
@@ -131,6 +160,15 @@ beforeEach(() => {
   refused = false;
   settings = { data: null, error: null };
   roleAsked = null;
+  contact = {
+    id: CONTACT,
+    name: 'Mrs Divya Herle',
+    phone: '+91 90000 00001',
+    classification: 'Buyer',
+    do_not_contact: false,
+  };
+  contactError = null;
+  contactReads = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
@@ -161,6 +199,8 @@ describe('POST /api/copilot/live/share-links', () => {
             facts: 'PROP-3011 · Available · ₹5.28 Cr · BTM 4th Stage',
           },
         },
+        recipient: null,
+        withheld: 0,
       },
     });
     expect(reads).toEqual([{ account: 'acc-1', ids: [A, B, SOLD, DRAFT] }]);
@@ -207,7 +247,14 @@ describe('POST /api/copilot/live/share-links', () => {
   it('[CPL-037] records nothing when no listing asked for is on the showcase', async () => {
     const res = await POST(request({ title: 'Sold ones', ids: [SOLD, DRAFT] }));
     expect(await res.json()).toEqual({
-      data: { shareId: null, allUrl: null, links: {}, listings: {} },
+      data: {
+        shareId: null,
+        allUrl: null,
+        links: {},
+        listings: {},
+        recipient: null,
+        withheld: 0,
+      },
     });
     expect(inserts).toEqual([]);
   });
@@ -227,6 +274,73 @@ describe('POST /api/copilot/live/share-links', () => {
     limited = true;
     expect((await POST(request({ ids: [A] }))).status).toBe(429);
     expect(reads).toEqual([]);
+    expect(inserts).toEqual([]);
+  });
+});
+
+describe('[CPL-039] a share made for one contact', () => {
+  it('[CPL-039] tags every link with the contact and records who it was for', async () => {
+    const res = await POST(
+      request({ title: 'Plots', ids: [A, B], contactId: CONTACT })
+    );
+    const { data } = await res.json();
+    expect(contactReads).toEqual([{ account_id: 'acc-1', id: CONTACT }]);
+    expect(data.links[A]).toBe(
+      `https://acme.convoreal.com/?property_id=PROP-2053&s=share-1&v=${CONTACT}`
+    );
+    expect(data.allUrl).toBe(
+      `https://acme.convoreal.com/?s=share-1&v=${CONTACT}`
+    );
+    expect(data.recipient).toEqual({
+      id: CONTACT,
+      name: 'Divya',
+      phone: '919000000001',
+    });
+    expect(inserts).toEqual([
+      expect.objectContaining({ contact_id: CONTACT, account_id: 'acc-1' }),
+    ]);
+  });
+
+  it('[CPL-039] greets a contact saved under their number by no name', async () => {
+    contact = { ...contact, name: '+91 90000 00001' };
+    const res = await POST(
+      request({ title: 'Plots', ids: [A], contactId: CONTACT })
+    );
+    expect((await res.json()).data.recipient.name).toBe('');
+  });
+
+  it('[CPL-039] refuses a contact who is not in the account, marked Do not contact, or malformed, and records nothing', async () => {
+    const ask = (contactId: unknown) =>
+      POST(request({ title: 'Plots', ids: [A], contactId }));
+    contact = { ...contact, do_not_contact: true };
+    expect((await ask(CONTACT)).status).toBe(409);
+    contact = null;
+    expect((await ask(CONTACT)).status).toBe(404);
+    contactError = { message: 'read refused' };
+    expect((await ask(CONTACT)).status).toBe(500);
+    expect((await ask('someone')).status).toBe(400);
+    expect(inserts).toEqual([]);
+    expect(reads).toEqual([]);
+  });
+
+  it('[CPL-039] leaves buyers-only listings out of a share to an agent, and shares them with a buyer', async () => {
+    const ask = async (ids: string[]) =>
+      (
+        await (
+          await POST(request({ title: 'Mixed', ids, contactId: CONTACT }))
+        ).json()
+      ).data;
+    expect(Object.keys((await ask([B, BUYERS_ONLY])).links)).toEqual([
+      B,
+      BUYERS_ONLY,
+    ]);
+    contact = { ...contact, classification: 'Agent' };
+    const mixed = await ask([B, BUYERS_ONLY]);
+    expect(Object.keys(mixed.links)).toEqual([B]);
+    expect(mixed.withheld).toBe(1);
+    inserts = [];
+    const none = await ask([BUYERS_ONLY]);
+    expect(none).toMatchObject({ shareId: null, links: {}, withheld: 1 });
     expect(inserts).toEqual([]);
   });
 });

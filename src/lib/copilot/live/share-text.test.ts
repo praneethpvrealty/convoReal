@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveResult } from './protocol';
 import {
+  LIVE_SHARE_BUYERS_ONLY,
+  LIVE_SHARE_CHAT_LISTINGS,
+  LIVE_SHARE_CONTACT_GONE,
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_MAX_LISTINGS,
   LIVE_SHARE_NOT_ALLOWED,
+  LIVE_SHARE_NOTHING_PUBLIC,
+  LIVE_SHARE_RECORD_BATCH,
+  liveShareChatUrl,
   liveShareFailure,
   liveResultToShareText,
   liveShareListingIds,
+  liveShareNothing,
+  liveShareReady,
+  liveShareRecordBatches,
+  readLiveShareContactId,
   readLiveShareLinks,
   readLiveShareListingIds,
 } from './share-text';
+import { DO_NOT_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/do-not-contact';
+import { MAX_SHARED_LISTINGS } from '@/lib/buyer/shared-listings';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -243,12 +255,14 @@ describe('the link endpoint answer', () => {
         },
       },
       allUrl: 'https://acme.convoreal.com/?s=share-1',
+      recipient: null,
+      withheld: 0,
     });
     expect(
       readLiveShareLinks({
         data: { links: {}, listings: {}, allUrl: 'http://x' },
       })
-    ).toEqual({ listings: {}, allUrl: null });
+    ).toEqual({ listings: {}, allUrl: null, recipient: null, withheld: 0 });
   });
 
   it('[CPL-037] reads an answer without the listings as a failure, so the card is never used instead', () => {
@@ -259,5 +273,113 @@ describe('the link endpoint answer', () => {
         data: { links: { [A]: 'https://acme.convoreal.com/' }, allUrl: null },
       })
     ).toBeNull();
+  });
+});
+
+describe('[CPL-039] a share made for one person', () => {
+  const divya = {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    name: 'Divya',
+    phone: '919000000001',
+  };
+  const id = (n: number) =>
+    `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
+  const many = (count: number) => ({
+    result: {
+      title: 'Plots',
+      groups: [
+        {
+          items: Array.from({ length: count }, (_, n) => ({
+            label: `Plot ${n}`,
+            ref: { entity: 'properties' as const, id: id(n) },
+          })),
+        },
+      ],
+      notes: [],
+    } as LiveResult,
+    share: {
+      listings: Object.fromEntries(
+        Array.from({ length: count }, (_, n) => [
+          id(n),
+          {
+            url: `https://acme.convoreal.com/?p=${n}`,
+            title: `T${n}`,
+            facts: '',
+          },
+        ])
+      ),
+      allUrl: 'https://acme.convoreal.com/?s=share-1',
+    },
+  });
+
+  it('[CPL-039] greets them by name, and greets nobody when the record has no real name', () => {
+    const named = liveResultToShareText(listings, {
+      ...links,
+      recipient: divya,
+    });
+    expect(named.startsWith('Hi Divya!\n\n🏡 *2 listings for you*')).toBe(true);
+    const unnamed = liveResultToShareText(listings, {
+      ...links,
+      recipient: { ...divya, name: '' },
+    });
+    expect(unnamed.startsWith('🏡 *2 listings for you*')).toBe(true);
+  });
+
+  it('[CPL-039] keeps a long list short enough for a chat link and points to the page for the rest', () => {
+    const { result, share } = many(14);
+    const text = liveResultToShareText(result, { ...share, recipient: divya });
+    expect(text).toContain(`${LIVE_SHARE_CHAT_LISTINGS}. *T9*`);
+    expect(text).not.toContain('*T10*');
+    expect(text).toContain('…and 4 more on the page below.');
+    expect(text).toContain('*14 listings for you*');
+    expect(text.endsWith(share.allUrl)).toBe(true);
+    expect(liveResultToShareText(result, share)).toContain('14. *T13*');
+  });
+
+  it('[CPL-039] opens a chat only with a usable number', () => {
+    const share = { ...links, recipient: divya };
+    expect(liveShareChatUrl(share, 'Hi & bye')).toBe(
+      'https://wa.me/919000000001?text=Hi%20%26%20bye'
+    );
+    expect(
+      liveShareChatUrl({ ...share, recipient: { ...divya, phone: null } }, 'x')
+    ).toBeNull();
+    expect(liveShareChatUrl(links, 'x')).toBeNull();
+  });
+
+  it('[CPL-039] reads the person and the held back listings from the answer, and no malformed one', () => {
+    const answer = (recipient: unknown, withheld?: unknown) =>
+      readLiveShareLinks({
+        data: { links: {}, listings: {}, recipient, withheld },
+      });
+    expect(answer(divya, 2)).toMatchObject({ recipient: divya, withheld: 2 });
+    expect(answer({ ...divya, phone: '12' })?.recipient?.phone).toBeNull();
+    expect(answer({ ...divya, id: 'nope' })?.recipient).toBeNull();
+    expect(answer(undefined, 'x')).toMatchObject({
+      recipient: null,
+      withheld: 0,
+    });
+    expect(readLiveShareContactId(divya.id.toUpperCase())).toBe(divya.id);
+    expect(readLiveShareContactId('1')).toBeNull();
+  });
+
+  it('[CPL-039] records every listing that went out, in batches the contact route takes', () => {
+    expect(LIVE_SHARE_RECORD_BATCH).toBeLessThanOrEqual(MAX_SHARED_LISTINGS);
+    const { share } = many(60);
+    const batches = liveShareRecordBatches(share);
+    expect(batches.map((batch) => batch.length)).toEqual([25, 25, 10]);
+    expect(new Set(batches.flat()).size).toBe(60);
+  });
+
+  it('[CPL-039] says why nothing went out, and what was left out', () => {
+    expect(liveShareFailure(404)).toBe(LIVE_SHARE_CONTACT_GONE);
+    expect(liveShareFailure(409)).toBe(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+    expect(liveShareNothing({ listings: {}, withheld: 1 })).toBe(
+      LIVE_SHARE_BUYERS_ONLY
+    );
+    expect(liveShareNothing({ listings: {} })).toBe(LIVE_SHARE_NOTHING_PUBLIC);
+    const ready = liveShareReady({ ...links, recipient: divya, withheld: 1 });
+    expect(ready).toContain('Ready for Divya.');
+    expect(ready).toContain('Left out 1 buyers-only listing');
   });
 });

@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotLive } from './copilot-live';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
@@ -52,6 +53,25 @@ function respondWith(events: LiveEvent[]) {
   }));
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
+}
+
+function renderLive() {
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <CopilotLive />
+    </QueryClientProvider>
+  );
+}
+
+function shareWithoutAPerson() {
+  fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Share without choosing a person' })
+  );
 }
 
 function typeTask(text: string) {
@@ -600,14 +620,14 @@ describe('CopilotLive', () => {
       configurable: true,
       value: share,
     });
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('commercial plots');
     await screen.findByText('Commercial plots', {}, { timeout: 4000 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    shareWithoutAPerson();
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(fetchMock).toHaveBeenLastCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       '/api/copilot/live/share-links',
       expect.objectContaining({
         body: JSON.stringify({ title: 'Commercial plots', ids: [listing] }),
@@ -665,11 +685,11 @@ describe('CopilotLive', () => {
       configurable: true,
       value: share,
     });
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('commercial plots');
     await screen.findByText('Commercial plots', {}, { timeout: 4000 });
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    shareWithoutAPerson();
     await screen.findByText(
       'Could not add the listing links, so nothing was shared. Try again.'
     );
@@ -726,14 +746,204 @@ describe('CopilotLive', () => {
       configurable: true,
       value: share,
     });
-    render(<CopilotLive />);
+    renderLive();
     await screen.findByLabelText('Task for the Helper');
     typeTask('draft plots');
     await screen.findByText('Draft plots', {}, { timeout: 4000 });
-    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    shareWithoutAPerson();
     await screen.findByText(/None of these listings is on your showcase/);
     expect(share).not.toHaveBeenCalled();
     Reflect.deleteProperty(navigator, 'share');
+  });
+
+  describe('[CPL-039] Share asks who the list is for', () => {
+    const listing = '11111111-1111-4111-8111-111111111111';
+    const divya = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    const result = [
+      {
+        type: 'result',
+        result: {
+          title: 'Commercial plots',
+          groups: [
+            {
+              items: [
+                {
+                  label: 'BTM plot',
+                  ref: { entity: 'properties', id: listing },
+                },
+              ],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ] as LiveEvent[];
+    const linked = {
+      shareId: 'share-1',
+      allUrl: null,
+      links: {
+        [listing]: `https://acme.convoreal.com/?property_id=PROP-3011&s=share-1&v=${divya}`,
+      },
+      listings: { [listing]: { title: 'Plot in BTM', facts: 'PROP-3011' } },
+      recipient: { id: divya, name: 'Divya', phone: '919000000001' },
+      withheld: 0,
+    };
+
+    function serve(share: { status: number; data?: unknown }, recorded = true) {
+      const fetchMock = vi.fn<
+        (input: unknown, init?: RequestInit) => Promise<unknown>
+      >(async (input) => {
+        const url = String(input);
+        const answer = (status: number, body: unknown) => ({
+          ok: status < 400,
+          status,
+          json: async () => body,
+        });
+        if (url.endsWith('/share-links'))
+          return answer(share.status, { data: share.data });
+        if (url.endsWith('/share-listings'))
+          return answer(recorded ? 200 : 500, {});
+        if (url.startsWith('/api/copilot/entities'))
+          return answer(200, {
+            data: [
+              {
+                kind: 'contact',
+                id: divya,
+                symbol: '@',
+                label: 'Divya Herle',
+                subtitle: 'Others',
+                href: '/contacts',
+              },
+            ],
+          });
+        return {
+          ok: true,
+          status: 200,
+          body: null,
+          text: async () => result.map(encodeLiveEvent).join(''),
+        };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    function chatTab() {
+      const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+      const open = vi
+        .spyOn(window, 'open')
+        .mockReturnValue(tab as unknown as Window);
+      return { tab, open };
+    }
+
+    async function pickDivya() {
+      renderLive();
+      await screen.findByLabelText('Task for the Helper');
+      typeTask('commercial plots');
+      await screen.findByText('Commercial plots', {}, { timeout: 4000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+      expect(screen.getByText('Who is this for?')).toBeTruthy();
+      fireEvent.click(await screen.findByText('Divya Herle'));
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('[CPL-039] opens the chosen person’s own chat with their link and records the share', async () => {
+      const fetchMock = serve({ status: 200, data: linked });
+      const { tab, open } = chatTab();
+      await pickDivya();
+      expect(open).toHaveBeenCalledWith('', '_blank');
+      await waitFor(() => expect(tab.location.href).not.toBe(''));
+      const chat = new URL(tab.location.href);
+      expect(chat.origin + chat.pathname).toBe('https://wa.me/919000000001');
+      expect(chat.searchParams.get('text')).toBe(
+        [
+          'Hi Divya!',
+          '',
+          '🏡 *A listing for you*',
+          '',
+          '1. *Plot in BTM*',
+          'PROP-3011',
+          linked.links[listing],
+        ].join('\n')
+      );
+      expect(tab.opener).toBeNull();
+      expect(tab.close).not.toHaveBeenCalled();
+      const bodyOf = (path: string) =>
+        JSON.parse(
+          String(
+            fetchMock.mock.calls.find(([url]) =>
+              String(url).endsWith(path)
+            )![1]!.body
+          )
+        );
+      expect(bodyOf('/share-links')).toEqual({
+        title: 'Commercial plots',
+        ids: [listing],
+        contactId: divya,
+      });
+      await waitFor(() =>
+        expect(bodyOf(`/api/contacts/${divya}/share-listings`)).toEqual({
+          property_ids: [listing],
+        })
+      );
+      expect(screen.queryByText('Who is this for?')).toBeNull();
+      await screen.findByText(/Ready for Divya/);
+    });
+
+    it('[CPL-039] goes back to the result, not past it, on Escape', async () => {
+      const fetchMock = serve({ status: 200, data: linked });
+      renderLive();
+      await screen.findByLabelText('Task for the Helper');
+      typeTask('commercial plots');
+      await screen.findByText('Commercial plots', {}, { timeout: 4000 });
+      fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByText('Who is this for?')).toBeNull();
+      expect(screen.getByText('Commercial plots')).toBeTruthy();
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith('/share-links')
+        )
+      ).toBe(false);
+    });
+
+    it('[CPL-039] sends nothing to a person marked Do not contact', async () => {
+      const fetchMock = serve({ status: 409 });
+      const { tab } = chatTab();
+      await pickDivya();
+      await screen.findByText(/marked Do not contact/);
+      expect(tab.close).toHaveBeenCalled();
+      expect(tab.location.href).toBe('');
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).endsWith('/share-listings')
+        )
+      ).toBe(false);
+    });
+
+    it('[CPL-039] never sends an answer that does not name the person as theirs', async () => {
+      serve({ status: 200, data: { ...linked, recipient: null } });
+      const { tab } = chatTab();
+      await pickDivya();
+      await screen.findByText(/Could not add the listing links/);
+      expect(tab.location.href).toBe('');
+      expect(tab.close).toHaveBeenCalled();
+    });
+
+    it('[CPL-039] copies the message when the browser blocks the chat, and says when it could not be recorded', async () => {
+      serve({ status: 200, data: linked }, false);
+      vi.spyOn(window, 'open').mockReturnValue(null);
+      const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+      await pickDivya();
+      await screen.findByText(/could not be added to this contact/);
+      expect(writeText.mock.calls[0][0]).toContain('Hi Divya!');
+      Reflect.deleteProperty(navigator, 'clipboard');
+    });
   });
 
   it('[CPL-037] says the copy failed, not the links, when the browser can neither share nor copy', async () => {

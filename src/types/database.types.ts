@@ -11780,6 +11780,7 @@ export type Database = {
       showcase_share_links: {
         Row: {
           account_id: string;
+          contact_id: string | null;
           created_at: string;
           id: string;
           label: string | null;
@@ -11789,6 +11790,7 @@ export type Database = {
         };
         Insert: {
           account_id: string;
+          contact_id?: string | null;
           created_at?: string;
           id?: string;
           label?: string | null;
@@ -11798,6 +11800,7 @@ export type Database = {
         };
         Update: {
           account_id?: string;
+          contact_id?: string | null;
           created_at?: string;
           id?: string;
           label?: string | null;
@@ -11818,6 +11821,13 @@ export type Database = {
             columns: ['account_id'];
             isOneToOne: false;
             referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'showcase_share_links_contact_id_fkey';
+            columns: ['contact_id'];
+            isOneToOne: false;
+            referencedRelation: 'contacts';
             referencedColumns: ['id'];
           },
         ];
@@ -14771,6 +14781,32 @@ export type Database = {
           phone: string;
           sessions_count: number;
           views_count: number;
+        }[];
+      };
+      pulse_shared_links: {
+        Args: {
+          p_account_id: string;
+          p_before?: string;
+          p_before_id?: string;
+          p_limit?: number;
+        };
+        Returns: {
+          contact_id: string;
+          contact_name: string;
+          contact_phone: string;
+          created_at: string;
+          dwell_ms: number;
+          first_opened_at: string;
+          id: string;
+          known_visitors: Json;
+          label: string;
+          last_opened_at: string;
+          listings: Json;
+          listings_shared: number;
+          opened_by_recipient: boolean;
+          opens: number;
+          other_visitors: number;
+          visitors: number;
         }[];
       };
       pulse_stats: {

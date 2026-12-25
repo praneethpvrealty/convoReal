@@ -17,6 +17,18 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 25 December 2026
+
+- **Say who a shared list is for, and see if they opened it.** Share on a
+  Helper Live result now asks "Who is this for?". Pick or add a contact and
+  their own WhatsApp chat opens with a greeting and links made for them, and
+  the listings are added to their share history. Skip the step to share as
+  before. Pulse has a new Shared links view: who each list was for, whether
+  they opened it, how many times, and how long they spent on each listing. If
+  the link is opened on a device we don't know as theirs, Pulse says so
+  instead of counting it as them. On web and mobile. **Migration required:**
+  `20261225040000_showcase_share_link_recipient.sql`.
+
 #### 24 December 2026
 
 - **Edit who gets a broadcast before you send it.** Edit send list opens the
