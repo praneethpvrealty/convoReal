@@ -215,6 +215,8 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
       return `/(app)/(tabs)/calendar?eventId=${encodeURIComponent(eventId)}`;
     }
   }
+  const broadcastId = route?.match(/^\/broadcasts\/([^/?]+)$/)?.[1];
+  if (broadcastId) return `/(app)/broadcast/${broadcastId}`;
   return (route && APP_HREF[route]) || null;
 }
 

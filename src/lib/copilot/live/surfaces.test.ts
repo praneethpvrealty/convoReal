@@ -188,6 +188,55 @@ describe('Helper Live on web and mobile', () => {
     }
   );
 
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-043] %s lists everyone with a tick, and the ticks decide who gets it',
+    (surface) => {
+      const group = read(
+        surface === 'web'
+          ? 'src/components/copilot/live-people-group.tsx'
+          : 'mobile/components/live-people-group.tsx'
+      );
+      expect(live[surface]).toContain('<LivePeopleGroup');
+      expect(live[surface]).toContain('tickLivePerson(kept, id)');
+      expect(live[surface]).toContain('tickLiveGroup(kept, groupIndex, on)');
+      expect(group).toContain('LIVE_GROUP_SHOWN');
+      expect(group).toContain('checkbox');
+      expect(group).toContain("'Untick all' : 'Tick all'");
+      expect(group).toContain('Show all {group.items.length}');
+      expect(group).toContain('{item.subtitle}');
+    }
+  );
+
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-044] %s goes through the people a broadcast did not reach one chat at a time',
+    (surface) => {
+      const step = read(
+        surface === 'web'
+          ? 'src/components/copilot/live-follow-up.tsx'
+          : 'mobile/components/live-follow-up.tsx'
+      );
+      expect(live[surface]).toContain('<LiveFollowUp');
+      expect(live[surface]).toContain('{LIVE_FOLLOW_UP_START}');
+      expect(live[surface]).toContain('markLivePersonSent(kept, contactId)');
+      expect(step).toContain('startLiveFollowUp(result)');
+      expect(step).toContain('{words.secondary}');
+      expect(step).toContain("nextLiveFollowUp(run, 'skipped')");
+      expect(step).toContain('onSent(person.id)');
+      expect(step).toContain('Open again');
+    }
+  );
+
+  it('[CPL-044] both broadcast screens show who was messaged personally and never retry them', () => {
+    const web = read('src/app/(dashboard)/broadcasts/[id]/page.tsx');
+    const mobile = read('mobile/app/(app)/broadcast/[id].tsx');
+    for (const page of [web, mobile]) {
+      expect(page).toContain('PERSONAL_FOLLOW_UP_LABEL');
+      expect(page).toContain('personal_sent_at');
+      expect(page).toContain('hasRetryableRecipients(');
+    }
+    expect(mobile).toContain(".is('personal_sent_at', null)");
+  });
+
   it('[CPL-029] both composers send the picked people as a contacts audience', () => {
     expect(composer.web).toContain(
       "setAudience({ type: 'contacts', contactIds: offered.contactIds })"

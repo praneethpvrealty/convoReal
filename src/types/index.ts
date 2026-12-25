@@ -1031,6 +1031,8 @@ export interface BroadcastRecipient {
   error_message?: string;
   retry_count?: number;
   retry_after?: string | null;
+  /** Set once a member sent the message from their own WhatsApp instead. */
+  personal_sent_at?: string | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.

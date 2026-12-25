@@ -39,6 +39,7 @@ import {
   retryFailedSummary,
   type RetryFailedResult,
 } from '@shared/lib/broadcast-status';
+import { PERSONAL_FOLLOW_UP_LABEL } from '@shared/lib/broadcasts/personal-follow-up';
 import { LoadErrorState } from '@/components/load-error';
 import {
   type KeysetCursor,
@@ -144,7 +145,8 @@ export default function BroadcastDetailScreen() {
         .from('broadcast_recipients')
         .select('id', { count: 'exact', head: true })
         .eq('broadcast_id', id)
-        .in('status', [...RETRYABLE_RECIPIENT_STATUSES]);
+        .in('status', [...RETRYABLE_RECIPIENT_STATUSES])
+        .is('personal_sent_at', null);
       if (error) throw error;
       return count ?? 0;
     },
@@ -371,7 +373,11 @@ export default function BroadcastDetailScreen() {
                   >
                     {name}
                   </Text>
-                  {item.error_message ? (
+                  {item.personal_sent_at ? (
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                      {PERSONAL_FOLLOW_UP_LABEL}
+                    </Text>
+                  ) : item.error_message ? (
                     <Text
                       style={{ fontSize: 12, color: colors.danger }}
                       numberOfLines={1}

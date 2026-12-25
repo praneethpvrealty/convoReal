@@ -540,9 +540,29 @@ async function dispatchClaimedRecipients(
     id: string;
     contact_id: string;
     retry_count?: number | null;
+    personal_sent_at?: string | null;
     contact?: Contact;
   };
-  const claimed = (claimedRows ?? []) as ClaimedRecipient[];
+  const rows = (claimedRows ?? []) as ClaimedRecipient[];
+  const claimed = rows.filter((r) => !r.personal_sent_at);
+  if (claimed.length < rows.length) {
+    // A member messaged them from their own WhatsApp while a retry was
+    // still settling, which put the row back in the queue.
+    const { error: heldErr } = await supabase
+      .from('broadcast_recipients')
+      .update({ status: 'failed', retry_after: null })
+      .in(
+        'id',
+        rows.filter((r) => r.personal_sent_at).map((r) => r.id)
+      )
+      .select('id');
+    if (heldErr) {
+      console.error(
+        `[Broadcast Sender] Could not close personally messaged recipients for ${broadcastId}:`,
+        heldErr.message
+      );
+    }
+  }
   let recipients: ClaimedRecipient[] = [];
   if (claimed.length > 0) {
     const { data: contactRows } = await supabase

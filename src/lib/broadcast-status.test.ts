@@ -81,6 +81,15 @@ describe('[UIX-007] broadcast detail actions and filters', () => {
     expect(hasRetryableRecipients([{ status: 'rate_limited' }])).toBe(true);
   });
 
+  it('[CPL-044] does not offer to retry someone already messaged from a personal WhatsApp', () => {
+    const personal = {
+      status: 'failed',
+      personal_sent_at: '2026-12-25T06:00:00Z',
+    };
+    expect(hasRetryableRecipients([personal])).toBe(false);
+    expect(hasRetryableRecipients([personal, { status: 'failed' }])).toBe(true);
+  });
+
   it('summarises a retry in one sentence', () => {
     expect(
       retryFailedSummary({

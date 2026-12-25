@@ -112,12 +112,15 @@ export const RETRYABLE_RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'rate_limited',
 ];
 
-/** Retry failed is offered while any recipient failed or was rate-limited. */
+/** Retry failed is offered while any recipient failed or was rate-limited
+ *  and nobody has messaged them from a personal WhatsApp since. */
 export function hasRetryableRecipients(
-  recipients: readonly { status: string }[]
+  recipients: readonly { status: string; personal_sent_at?: string | null }[]
 ): boolean {
-  return recipients.some((r) =>
-    (RETRYABLE_RECIPIENT_STATUSES as readonly string[]).includes(r.status)
+  return recipients.some(
+    (r) =>
+      !r.personal_sent_at &&
+      (RETRYABLE_RECIPIENT_STATUSES as readonly string[]).includes(r.status)
   );
 }
 

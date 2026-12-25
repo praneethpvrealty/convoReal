@@ -17,7 +17,9 @@ import {
 import { liveEntity } from './catalog';
 import { SCHEDULE_TIME_ASK } from '../commands';
 import type { LiveEvent } from './protocol';
+import type { LivePeopleQuery, LivePerson } from './people';
 import type { LiveRecordResult } from './records';
+import type { PropertyInterestMatch } from '../property-interest';
 
 const contacts = liveEntity('contacts')!;
 
@@ -34,6 +36,51 @@ function found(names: string[], total = names.length): LiveRecordResult {
     total,
     ignored: [],
     partial: false,
+  };
+}
+
+/** Everyone asked about, as buyers with a clear link unless said otherwise. */
+function knownAs(records: Record<string, Partial<LivePerson>>) {
+  return vi.fn(async (query: LivePeopleQuery) =>
+    query.contactIds.map((id) => ({
+      id,
+      name: `Contact ${id}`,
+      phone: '+919800000001',
+      role: 'Buyer',
+      doNotContact: false,
+      saidStop: false,
+      updatesOff: false,
+      closed: false,
+      turnedDown: false,
+      bulkOnly: false,
+      namedIn: ['requirement'],
+      ...records[id],
+    }))
+  );
+}
+
+function interestedIn(
+  id: string,
+  over: Partial<PropertyInterestMatch> = {}
+): PropertyInterestMatch {
+  return {
+    propertyId: LISTING_ID,
+    propertyTitle: 'Plot in Duo South County',
+    propertyCode: 'PROP-2888',
+    contactId: id,
+    label: `Contact ${id}`,
+    classification: 'Buyer',
+    enquired: true,
+    viewsCount: 0,
+    shortlisted: false,
+    visited: false,
+    liked: false,
+    interested: false,
+    journeyStage: null,
+    journeyStatus: null,
+    lastAt: null,
+    conversationId: null,
+    ...over,
   };
 }
 
@@ -57,11 +104,9 @@ function setup(replies: string[], overrides: Partial<LiveAgentInput> = {}) {
       matches: [],
       total: 0,
     })),
-    audience: vi.fn(async () => ({
-      properties: [],
-      contactIds: [],
-      total: 0,
-    })),
+    audience: vi.fn(async () => ({ properties: [], matches: [], total: 0 })),
+    people: knownAs({}),
+    unreached: vi.fn(async () => null),
     chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...overrides,
@@ -135,7 +180,9 @@ function interested(total: number) {
 function everyone(count: number, total = count) {
   return vi.fn(async () => ({
     properties: [],
-    contactIds: Array.from({ length: count }, (_, index) => `c${index + 1}`),
+    matches: Array.from({ length: count }, (_, index) =>
+      interestedIn(`c${index + 1}`)
+    ),
     total,
   }));
 }
@@ -177,14 +224,16 @@ describe('Helper Live broadcasts, choices and answers', () => {
         'Are you still considering the plot in Duo South County? Tell us and we will share the latest.',
       contactIds: Array.from({ length: 17 }, (_, index) => `c${index + 1}`),
     });
-    expect(result.groups[0]).toMatchObject({
-      heading: 'Who gets it',
-      total: 17,
+    expect(result.groups).toHaveLength(1);
+    expect(result.groups[0].heading).toBe('Who gets it');
+    expect(result.groups[0].items).toHaveLength(17);
+    expect(result.groups[0].items[16]).toEqual({
+      label: 'Contact c17',
+      subtitle: 'Buyer · Enquired · Plot in Duo South County',
+      navigateTo: '/contacts?contactId=c17',
+      ref: { entity: 'contacts', id: 'c17' },
+      tick: true,
     });
-    expect(result.groups[0].items.map((item) => item.label)).toEqual([
-      'Selva',
-      'Kiran',
-    ]);
     expect(result.notes).toEqual([LIVE_BROADCAST_NOTE]);
   });
 

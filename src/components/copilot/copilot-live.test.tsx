@@ -11,6 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotLive } from './copilot-live';
+import { LiveFollowUp } from './live-follow-up';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 import {
   clearBroadcastPrefill,
@@ -29,7 +30,8 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('./copilot-context', async () => {
   const React = await import('react');
-  const { rememberLiveResult } = await import('@/lib/copilot/live/results');
+  const { editLiveResults, rememberLiveResult } =
+    await import('@/lib/copilot/live/results');
   return {
     useCopilot: () => {
       const [liveResults, setLiveResults] = React.useState<
@@ -40,7 +42,19 @@ vi.mock('./copilot-context', async () => {
           setLiveResults((entries) => rememberLiveResult(entries, entry)),
         []
       );
-      return { stopLive, openPanel, handAnswer, liveResults, addLiveResult };
+      const editLiveResult = React.useCallback(
+        (edit: Parameters<typeof editLiveResults>[1]) =>
+          setLiveResults((entries) => editLiveResults(entries, edit)),
+        []
+      );
+      return {
+        stopLive,
+        openPanel,
+        handAnswer,
+        liveResults,
+        addLiveResult,
+        editLiveResult,
+      };
     },
   };
 });
@@ -177,6 +191,199 @@ describe('CopilotLive', () => {
     clearBroadcastPrefill(offered!);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(handAnswer).not.toHaveBeenCalled();
+  });
+
+  const PEOPLE = ['Asha', 'Bala', 'Charu', 'Dev'].map((label, index) => ({
+    label,
+    subtitle: 'Buyer · Enquired',
+    navigateTo: `/contacts?contactId=${label}`,
+    ref: {
+      entity: 'contacts',
+      id: `00000000-0000-4000-8000-00000000000${index}`,
+    },
+  }));
+
+  it('[CPL-043] shows everyone with the reason, and sends to exactly the people ticked', async () => {
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Broadcast to 2 people',
+          summary: 'I left out 1 agent.',
+          groups: [
+            {
+              heading: 'Who gets it',
+              items: PEOPLE.slice(0, 2).map((item) => ({
+                ...item,
+                tick: true,
+              })),
+            },
+            {
+              heading: 'Weaker matches, not ticked',
+              items: [{ ...PEOPLE[2], tick: false }],
+            },
+            { heading: 'Left out', items: [PEOPLE[3]] },
+          ],
+          notes: [],
+          broadcast: {
+            name: 'Check in',
+            message: 'Hello',
+            contactIds: PEOPLE.slice(0, 2).map((item) => item.ref.id),
+          },
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Message all the buyers of Meridian Park');
+    const box = async (name: string) =>
+      (await screen.findByRole('checkbox', { name })) as HTMLElement;
+    expect((await box('Asha')).getAttribute('aria-checked')).toBe('true');
+    expect((await box('Charu')).getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByRole('checkbox', { name: 'Dev' })).toBeNull();
+    expect(screen.getByText('Dev')).toBeTruthy();
+
+    fireEvent.click(await box('Asha'));
+    fireEvent.click(await box('Charu'));
+    expect(screen.getByText('Broadcast to 2 people')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Review and send' }));
+    const offered = pendingBroadcastPrefill();
+    expect(offered?.contactIds).toEqual([PEOPLE[1].ref.id, PEOPLE[2].ref.id]);
+    clearBroadcastPrefill(offered!);
+  });
+
+  it('[CPL-044] opens one chat at a time in the member’s own WhatsApp and records it only when they say it was sent', async () => {
+    const events: LiveEvent[] = [
+      {
+        type: 'result',
+        result: {
+          title: 'Message 2 people from your WhatsApp',
+          groups: [
+            {
+              heading: 'Who gets it',
+              items: PEOPLE.slice(0, 2).map((item) => ({
+                ...item,
+                tick: true,
+              })),
+            },
+          ],
+          notes: [],
+          followUp: {
+            broadcastId: 'b1',
+            name: 'Harbour View update',
+            message: 'The owner has agreed.',
+            listing: { id: 'p1', title: 'Harbour View' },
+          },
+        },
+      },
+      { type: 'done' },
+    ];
+    const calls: Array<{ method: string; contact: string }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: { method: string; body: string }) => {
+        if (url !== '/api/broadcasts/b1/personal') {
+          return {
+            ok: true,
+            status: 200,
+            body: null,
+            text: async () => events.map(encodeLiveEvent).join(''),
+          };
+        }
+        const contact = JSON.parse(init.body).contact_id;
+        calls.push({ method: init.method, contact });
+        return Response.json({
+          data: { url: `https://wa.me/919800000001?text=${contact}` },
+        });
+      })
+    );
+    const tabs: Array<{ location: { href: string }; closed: boolean }> = [];
+    vi.stubGlobal('open', () => {
+      const tab = {
+        location: { href: '' },
+        opener: {},
+        closed: false,
+        close() {
+          tab.closed = true;
+        },
+      };
+      tabs.push(tab);
+      return tab;
+    });
+    const [asha, bala] = PEOPLE.map((item) => item.ref.id);
+
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Send it from my personal WhatsApp to those it did not reach');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Start in my WhatsApp' })
+    );
+    expect(calls).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Asha’s chat' }));
+    const sentAsha = await screen.findByRole('button', {
+      name: 'Sent. Open Bala’s chat',
+    });
+    expect(calls).toEqual([{ method: 'POST', contact: asha }]);
+    expect(tabs[0].location.href).toContain(asha);
+
+    fireEvent.click(sentAsha);
+    await screen.findByRole('button', { name: 'Sent. Finish' });
+    expect(calls.slice(1)).toEqual([
+      { method: 'PATCH', contact: asha },
+      { method: 'POST', contact: bala },
+    ]);
+    expect(tabs[1].location.href).toContain(bala);
+    expect(
+      screen.getByText('Message 1 person from your WhatsApp')
+    ).toBeTruthy();
+    expect(screen.getByText('Sent from your WhatsApp')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'I did not send it' }));
+    expect(
+      screen.getByText(/^1 sent from your WhatsApp, 1 skipped\./)
+    ).toBeTruthy();
+    expect(calls).toHaveLength(3);
+  });
+
+  it('[CPL-044] does not count a chat the browser blocked as opened', async () => {
+    const onSent = vi.fn();
+    vi.stubGlobal('open', () => null);
+    const fetchMock = vi.fn(async () =>
+      Response.json({ data: { url: 'https://wa.me/919800000001?text=Hi' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const followUp = { broadcastId: 'b1', name: 'Update', message: 'Hello' };
+    render(
+      <LiveFollowUp
+        result={{
+          title: '',
+          notes: [],
+          followUp,
+          groups: [
+            {
+              items: PEOPLE.slice(0, 1).map((item) => ({
+                ...item,
+                tick: true,
+              })),
+            },
+          ],
+        }}
+        followUp={followUp}
+        onSent={onSent}
+        onClose={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Asha’s chat' }));
+    const link = await screen.findByRole('link', { name: 'Open chat' });
+    expect(screen.queryByRole('button', { name: /^Sent/ })).toBeNull();
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Sent. Finish' })
+    );
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('[CPL-031] shows a written answer in the card and stays open', async () => {

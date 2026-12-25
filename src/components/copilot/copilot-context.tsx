@@ -28,7 +28,9 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { getTour, type Tour, type TourStep } from '@/lib/copilot/tours';
 import type { AnswerResult } from '@/lib/copilot/engine';
+import type { LiveResult } from '@/lib/copilot/live/protocol';
 import {
+  editLiveResults,
   rememberLiveResult,
   type LiveResultEntry,
 } from '@/lib/copilot/live/results';
@@ -58,6 +60,9 @@ interface CopilotContextValue {
   clearHandoff: () => void;
   liveResults: LiveResultEntry[];
   addLiveResult: (entry: LiveResultEntry) => void;
+  editLiveResult: (
+    edit: (result: LiveResult, index: number) => LiveResult
+  ) => void;
 }
 
 export interface CopilotHandoff {
@@ -145,6 +150,11 @@ export function CopilotProvider({
   const addLiveResult = useCallback(
     (entry: LiveResultEntry) =>
       setLiveResults((entries) => rememberLiveResult(entries, entry)),
+    []
+  );
+  const editLiveResult = useCallback(
+    (edit: (result: LiveResult, index: number) => LiveResult) =>
+      setLiveResults((entries) => editLiveResults(entries, edit)),
     []
   );
   const handAnswer = useCallback((next: CopilotHandoff) => {
@@ -334,6 +344,7 @@ export function CopilotProvider({
       clearHandoff,
       liveResults,
       addLiveResult,
+      editLiveResult,
     }),
     [
       panelOpen,
@@ -352,6 +363,7 @@ export function CopilotProvider({
       clearHandoff,
       liveResults,
       addLiveResult,
+      editLiveResult,
     ]
   );
 

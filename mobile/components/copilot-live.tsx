@@ -25,6 +25,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
+import { LiveFollowUp } from '@/components/live-follow-up';
+import { LivePeopleGroup } from '@/components/live-people-group';
 import { LiveTextBox } from '@/components/live-text-box';
 import {
   LiveMicPulse,
@@ -59,6 +61,7 @@ import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
+import { LIVE_FOLLOW_UP_START } from '@shared/lib/copilot/live/follow-up';
 import {
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_NOT_RECORDED,
@@ -76,6 +79,7 @@ import {
   LIVE_MAX_MESSAGE_CHARS,
   type LiveEvent,
   type LivePicked,
+  type LiveResult,
 } from '@shared/lib/copilot/live/protocol';
 import { offerBroadcastPrefill } from '@shared/lib/broadcasts/prefill';
 import {
@@ -83,6 +87,12 @@ import {
   liveScreenGroups,
   type LiveResultEntry,
 } from '@shared/lib/copilot/live/results';
+import {
+  liveTickedPeople,
+  markLivePersonSent,
+  tickLiveGroup,
+  tickLivePerson,
+} from '@shared/lib/copilot/live/ticks';
 import {
   createVoiceActivity,
   LISTEN_WINDOW_MS,
@@ -105,9 +115,13 @@ export function CopilotLive({
   onAnswer,
   results,
   onResult,
+  onEditResult,
 }: {
   results: LiveResultEntry[];
   onResult: (entry: LiveResultEntry) => void;
+  onEditResult: (
+    edit: (result: LiveResult, index: number) => LiveResult
+  ) => void;
   onClose: () => void;
   onOpenHelper: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
@@ -138,6 +152,8 @@ export function CopilotLive({
   const [sharing, setSharing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [following, setFollowing] = useState(false);
+  const stepping = following && !!result?.followUp;
 
   const phaseRef = useRef<Phase>('idle');
   const pathnameRef = useRef(pathname);
@@ -252,6 +268,7 @@ export function CopilotLive({
   const openResult = (index: number) => {
     stopListening();
     setCopied(false);
+    setFollowing(false);
     setShown(index);
   };
 
@@ -271,6 +288,7 @@ export function CopilotLive({
         haptic.success();
         onResult({ task: message, result: event.result });
         setCopied(false);
+        setFollowing(false);
         const shareHref = event.result.share
           ? liveAppHref(event.result.share.navigateTo)
           : null;
@@ -603,6 +621,18 @@ export function CopilotLive({
     setShown(null);
     router.push('/(app)/broadcast-new');
   };
+  const openRecord = (navigateTo: string) => {
+    const href = liveAppHref(navigateTo);
+    if (!href) return;
+    haptic.tap();
+    setShown(null);
+    router.push(href as Href);
+  };
+  const chosen =
+    result?.broadcast?.contactIds.length ??
+    (result ? liveTickedPeople(result).length : 0);
+  const editShown = (edit: (shownResult: LiveResult) => LiveResult) =>
+    onEditResult((kept, index) => (index === shown ? edit(kept) : kept));
   const openShare = () => {
     const href = result?.share ? liveAppHref(result.share.navigateTo) : null;
     if (!href) return;
@@ -667,7 +697,10 @@ export function CopilotLive({
               ) : null}
             </View>
             <Pressable
-              onPress={() => setShown(null)}
+              onPress={() => {
+                setFollowing(false);
+                setShown(null);
+              }}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Close result"
@@ -711,7 +744,7 @@ export function CopilotLive({
             </View>
           ) : null}
           <ScrollView
-            style={styles.resultScroll}
+            style={[styles.resultScroll, stepping && styles.hidden]}
             contentContainerStyle={styles.resultBody}
           >
             {result.text ? (
@@ -724,74 +757,93 @@ export function CopilotLive({
             ) : null}
             {result.groups.map((group, groupIndex) => (
               <View key={groupIndex} style={styles.group}>
-                {group.heading ? (
-                  <Text
-                    style={[
-                      type.caption,
-                      styles.heading,
-                      { color: colors.textFaint },
-                    ]}
-                  >
-                    {group.heading}
-                  </Text>
-                ) : null}
-                {group.items.map((item, itemIndex) => {
-                  const href = liveAppHref(item.navigateTo);
-                  const choice = result.pick && item.ref ? item.ref : null;
-                  return (
-                    <Pressable
-                      key={itemIndex}
-                      disabled={!href && !choice}
-                      onPress={() => {
-                        if (choice && result.pick) {
-                          haptic.tap();
-                          runTurn(result.pick.task, false, choice);
-                          return;
-                        }
-                        if (!href) return;
-                        haptic.tap();
-                        setShown(null);
-                        router.push(href as Href);
-                      }}
-                      accessibilityRole="button"
-                      style={[
-                        styles.item,
-                        {
-                          borderColor: colors.border,
-                          backgroundColor: colors.surfaceSunken,
-                        },
-                      ]}
-                    >
-                      <View style={styles.flex}>
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            color: colors.text,
-                            fontFamily: f.semibold,
-                            fontSize: 14,
+                {result.broadcast || result.followUp ? (
+                  <LivePeopleGroup
+                    key={`${entry?.task}:${shown}:${groupIndex}`}
+                    group={group}
+                    onTick={(id) =>
+                      editShown((kept) => tickLivePerson(kept, id))
+                    }
+                    onTickAll={(on) =>
+                      editShown((kept) => tickLiveGroup(kept, groupIndex, on))
+                    }
+                    onOpen={openRecord}
+                  />
+                ) : (
+                  <>
+                    {group.heading ? (
+                      <Text
+                        style={[
+                          type.caption,
+                          styles.heading,
+                          { color: colors.textFaint },
+                        ]}
+                      >
+                        {group.heading}
+                      </Text>
+                    ) : null}
+                    {group.items.map((item, itemIndex) => {
+                      const href = liveAppHref(item.navigateTo);
+                      const choice = result.pick && item.ref ? item.ref : null;
+                      return (
+                        <Pressable
+                          key={itemIndex}
+                          disabled={!href && !choice}
+                          onPress={() => {
+                            if (choice && result.pick) {
+                              haptic.tap();
+                              runTurn(result.pick.task, false, choice);
+                              return;
+                            }
+                            if (!href) return;
+                            haptic.tap();
+                            setShown(null);
+                            router.push(href as Href);
                           }}
+                          accessibilityRole="button"
+                          style={[
+                            styles.item,
+                            {
+                              borderColor: colors.border,
+                              backgroundColor: colors.surfaceSunken,
+                            },
+                          ]}
                         >
-                          {item.label}
-                        </Text>
-                        {item.subtitle ? (
-                          <Text
-                            numberOfLines={2}
-                            style={[type.caption, { color: colors.textMuted }]}
-                          >
-                            {item.subtitle}
-                          </Text>
-                        ) : null}
-                      </View>
-                      {href || choice ? (
-                        <Ionicons
-                          name="chevron-forward"
-                          size={16}
-                          color={colors.textFaint}
-                        />
-                      ) : null}
-                    </Pressable>
-                  );
-                })}
+                          <View style={styles.flex}>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                color: colors.text,
+                                fontFamily: f.semibold,
+                                fontSize: 14,
+                              }}
+                            >
+                              {item.label}
+                            </Text>
+                            {item.subtitle ? (
+                              <Text
+                                numberOfLines={2}
+                                style={[
+                                  type.caption,
+                                  { color: colors.textMuted },
+                                ]}
+                              >
+                                {item.subtitle}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {href || choice ? (
+                            <Ionicons
+                              name="chevron-forward"
+                              size={16}
+                              color={colors.textFaint}
+                            />
+                          ) : null}
+                        </Pressable>
+                      );
+                    })}
+                  </>
+                )}
                 {group.total != null && group.total > group.items.length ? (
                   <Text style={[type.caption, { color: colors.textMuted }]}>
                     Showing {group.items.length} of {group.total}.
@@ -843,92 +895,150 @@ export function CopilotLive({
               </View>
             ) : null}
           </ScrollView>
-          <View style={[styles.actions, { borderTopColor: colors.border }]}>
-            {result.share ? (
-              <Pressable
-                onPress={openShare}
-                accessibilityRole="button"
-                style={[
-                  styles.action,
-                  {
-                    borderColor: colors.primary,
-                    backgroundColor: colors.primary,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="share-social-outline"
-                  size={14}
-                  color={colors.onPrimary}
-                />
-                <Text
-                  style={{
-                    color: colors.onPrimary,
-                    fontFamily: f.bold,
-                    fontSize: 12.5,
-                  }}
+          {stepping && result.followUp ? (
+            <LiveFollowUp
+              result={result}
+              followUp={result.followUp}
+              onSent={(contactId) => {
+                const { broadcastId } = result.followUp!;
+                onEditResult((kept) =>
+                  kept.followUp?.broadcastId === broadcastId
+                    ? markLivePersonSent(kept, contactId)
+                    : kept
+                );
+              }}
+              onClose={() => setFollowing(false)}
+            />
+          ) : (
+            <View style={[styles.actions, { borderTopColor: colors.border }]}>
+              {result.share ? (
+                <Pressable
+                  onPress={openShare}
+                  accessibilityRole="button"
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
                 >
-                  Open Share
-                </Text>
-              </Pressable>
-            ) : null}
-            {result.broadcast ? (
-              <Pressable
-                onPress={reviewBroadcast}
-                accessibilityRole="button"
-                style={[
-                  styles.action,
-                  {
-                    borderColor: colors.primary,
-                    backgroundColor: colors.primary,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="megaphone-outline"
-                  size={14}
-                  color={colors.onPrimary}
-                />
-                <Text
-                  style={{
-                    color: colors.onPrimary,
-                    fontFamily: f.bold,
-                    fontSize: 12.5,
-                  }}
+                  <Ionicons
+                    name="share-social-outline"
+                    size={14}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    Open Share
+                  </Text>
+                </Pressable>
+              ) : null}
+              {result.broadcast ? (
+                <Pressable
+                  onPress={reviewBroadcast}
+                  disabled={!chosen}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !chosen }}
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                      opacity: chosen ? 1 : 0.5,
+                    },
+                  ]}
                 >
-                  Review and send
-                </Text>
-              </Pressable>
-            ) : null}
-            {(
-              [
-                [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],
-                [sharing ? 'Preparing' : 'Share', 'share-outline', startShare],
-                ['Helper chat', 'chatbubble-outline', sendResultToChat],
-              ] as const
-            ).map(([text, icon, onPress]) => (
-              <Pressable
-                key={icon}
-                onPress={() => void onPress()}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  icon === 'chatbubble-outline' ? 'Send to Helper chat' : text
-                }
-                style={[styles.action, { borderColor: colors.border }]}
-              >
-                <Ionicons name={icon} size={14} color={colors.textMuted} />
-                <Text
-                  style={{
-                    color: colors.text,
-                    fontFamily: f.semibold,
-                    fontSize: 12.5,
+                  <Ionicons
+                    name="megaphone-outline"
+                    size={14}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    Review and send
+                  </Text>
+                </Pressable>
+              ) : null}
+              {result.followUp ? (
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    stopListening();
+                    setFollowing(true);
                   }}
+                  disabled={!chosen}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !chosen }}
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                      opacity: chosen ? 1 : 0.5,
+                    },
+                  ]}
                 >
-                  {text}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+                  <Ionicons
+                    name="logo-whatsapp"
+                    size={14}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {LIVE_FOLLOW_UP_START}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {(
+                [
+                  [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],
+                  [
+                    sharing ? 'Preparing' : 'Share',
+                    'share-outline',
+                    startShare,
+                  ],
+                  ['Helper chat', 'chatbubble-outline', sendResultToChat],
+                ] as const
+              ).map(([text, icon, onPress]) => (
+                <Pressable
+                  key={icon}
+                  onPress={() => void onPress()}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    icon === 'chatbubble-outline' ? 'Send to Helper chat' : text
+                  }
+                  style={[styles.action, { borderColor: colors.border }]}
+                >
+                  <Ionicons name={icon} size={14} color={colors.textMuted} />
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontFamily: f.semibold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {text}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
         </View>
       ) : null}
 
@@ -1288,6 +1398,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   resultScroll: { flexGrow: 0, flexShrink: 1 },
+  hidden: { display: 'none' },
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
