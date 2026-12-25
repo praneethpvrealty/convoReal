@@ -5256,6 +5256,42 @@ describe('[PLS-001] mobile Showcase Pulse feed paging matches web', () => {
   });
 });
 
+describe('[PLS-017] mobile Showcase Pulse shared links view reads the shared rules', () => {
+  const root = process.cwd();
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+
+  it('shows the same shares, wording and paging as web', () => {
+    const card = read('mobile/components/pulse-shared-link.tsx');
+    const panel = read('src/components/pulse/shared-links-panel.tsx');
+    for (const symbol of [
+      'sharedLinkRecipient(row)',
+      'sharedLinkContactId(row)',
+      'sharedLinkState(row)',
+      'sharedLinkStatus(row, ',
+      'sharedLinkTimeSpent(row)',
+      'sharedLinkListingDetail(listing)',
+      'sharedLinkNote(row)',
+    ]) {
+      expect(card).toContain(symbol);
+      expect(panel).toContain(symbol);
+    }
+    const screen = read('mobile/app/(app)/pulse.tsx');
+    const web = read('src/app/(dashboard)/pulse/pulse-content.tsx');
+    for (const page of [screen, web]) {
+      expect(page).toContain("{ key: 'shares', label: 'Shared links' }");
+    }
+    expect(screen).toContain('nextPulseSharedLinkCursor(last)');
+    expect(screen).toContain("'opened_by_recipient' in item");
+    for (const fetcher of [
+      read('mobile/lib/pulse.ts'),
+      read('src/lib/pulse/shared-links-queries.ts'),
+    ]) {
+      expect(fetcher).toContain("rpc('pulse_shared_links'");
+      expect(fetcher).toContain('p_before_id: cursor?.beforeId ?? null');
+    }
+  });
+});
+
 describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules', () => {
   const root = process.cwd();
   const read = (path: string) => readFileSync(join(root, path), 'utf8');

@@ -440,7 +440,7 @@ describe('[PLS-011] activity property link', () => {
   });
 });
 
-describe('[PLS-017] Pulse widget lines', () => {
+describe('[PLS-018] Pulse widget lines', () => {
   const property = { id: 'p-1', title: 'Hebbal Villa' };
   const ravi = { id: 'c-1', name: 'Ravi', phone: '+911', name_tag: null };
   const time = (iso: string) => iso.slice(11, 16);

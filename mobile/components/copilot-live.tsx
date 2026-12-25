@@ -13,15 +13,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
+  Linking,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { LiveTextBox } from '@/components/live-text-box';
 import {
   LiveMicPulse,
@@ -33,9 +36,15 @@ import {
   type CopilotAnswer,
   type CopilotTurn,
 } from '@/lib/copilot';
-import { liveAppHref, meteringLevel } from '@/lib/copilot-live';
+import {
+  liveAppHref,
+  liveDockBottom,
+  liveResultMaxHeight,
+  meteringLevel,
+} from '@/lib/copilot-live';
 import {
   fetchLiveShareLinks,
+  recordLiveShare,
   runCopilotLiveTurn,
 } from '@/lib/copilot-live-transport';
 import {
@@ -50,9 +59,15 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
 import {
   LIVE_SHARE_LINKS_FAILED,
-  LIVE_SHARE_NOTHING_PUBLIC,
+  LIVE_SHARE_NOT_RECORDED,
+  LIVE_SHARE_SKIP,
+  LIVE_SHARE_WHO,
+  LIVE_SHARE_WHO_HINT,
   liveResultToShareText,
+  liveShareChatUrl,
   liveShareListingIds,
+  liveShareNothing,
+  liveShareReady,
 } from '@shared/lib/copilot/live/share-text';
 import {
   liveResultToText,
@@ -75,6 +90,7 @@ type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
 const METER_INTERVAL_MS = 100;
 const SCREEN_SETTLE_MS = 700;
+const SHEET_CLOSE_MS = 400;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
 const SPOKEN_MAX_CHARS = 400;
 const WAVE_PANEL_HEIGHT = 84;
@@ -84,6 +100,7 @@ const wait = (ms: number) =>
 
 export function CopilotLive({
   onClose,
+  onOpenHelper,
   onAnswer,
   results,
   onResult,
@@ -91,10 +108,12 @@ export function CopilotLive({
   results: LiveResultEntry[];
   onResult: (entry: LiveResultEntry) => void;
   onClose: () => void;
+  onOpenHelper: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
 }) {
   const { colors, fonts: f, type } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
   const pathname = usePathname();
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
@@ -116,6 +135,8 @@ export function CopilotLive({
   const [muted, setMuted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
+  const choosing = entry != null && shareFor === entry;
 
   const phaseRef = useRef<Phase>('idle');
   const pathnameRef = useRef(pathname);
@@ -467,6 +488,8 @@ export function CopilotLive({
   };
 
   const working = phase === 'working';
+  const resultTop = insets.top + spacing.lg;
+  const dockBottom = liveDockBottom(pathname, insets.bottom);
   const micOpen = phase === 'listening' || phase === 'hearing';
   const waving = micOpen || phase === 'understanding';
   const label = working
@@ -518,31 +541,57 @@ export function CopilotLive({
       setError('Could not copy the result.');
     }
   };
-  const shareResult = async () => {
+  const shareResult = async (contactId?: string) => {
     if (!result || sharing) return;
     haptic.tap();
     const ids = liveShareListingIds(result);
+    setShareFor(null);
+    setError(null);
     setSharing(true);
     try {
-      const made = ids.length
-        ? await fetchLiveShareLinks(result.title, ids)
-        : null;
+      // The share screen cannot open over a sheet that is still closing.
+      const [made] = await Promise.all([
+        ids.length ? fetchLiveShareLinks(result.title, ids, contactId) : null,
+        ids.length ? wait(SHEET_CLOSE_MS) : null,
+      ]);
       if (made && !made.links) {
         setError(made.error ?? LIVE_SHARE_LINKS_FAILED);
         return;
       }
       const links = made?.links ?? null;
-      const message = liveResultToShareText(result, links);
-      if (!message) {
-        setError(LIVE_SHARE_NOTHING_PUBLIC);
+      if (contactId && !links?.recipient) {
+        setError(LIVE_SHARE_LINKS_FAILED);
         return;
       }
-      await Share.share({ message });
+      const message = liveResultToShareText(result, links);
+      if (!message) {
+        setError(liveShareNothing(links));
+        return;
+      }
+      const chatUrl = liveShareChatUrl(links, message);
+      if (chatUrl) await Linking.openURL(chatUrl);
+      else {
+        const outcome = await Share.share({ message });
+        if (outcome.action === Share.dismissedAction) return;
+      }
+      if (links?.recipient) {
+        setCaption(liveShareReady(links));
+        if (!(await recordLiveShare(links))) setError(LIVE_SHARE_NOT_RECORDED);
+      }
     } catch {
       setError('Could not open the share screen. Use Copy instead.');
     } finally {
       setSharing(false);
     }
+  };
+  const startShare = () => {
+    if (!result || sharing) return;
+    if (!liveShareListingIds(result).length) {
+      void shareResult();
+      return;
+    }
+    haptic.tap();
+    setShareFor(entry);
   };
   const reviewBroadcast = () => {
     if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
@@ -577,7 +626,12 @@ export function CopilotLive({
           style={[
             styles.result,
             {
-              top: insets.top + spacing.lg,
+              top: resultTop,
+              maxHeight: liveResultMaxHeight(
+                screenHeight,
+                resultTop,
+                dockBottom
+              ),
               backgroundColor: colors.surfaceWell,
               borderColor: colors.glassBorder,
             },
@@ -848,7 +902,7 @@ export function CopilotLive({
             {(
               [
                 [copied ? 'Copied' : 'Copy', 'copy-outline', copyResult],
-                [sharing ? 'Preparing' : 'Share', 'share-outline', shareResult],
+                [sharing ? 'Preparing' : 'Share', 'share-outline', startShare],
                 ['Helper chat', 'chatbubble-outline', sendResultToChat],
               ] as const
             ).map(([text, icon, onPress]) => (
@@ -877,9 +931,20 @@ export function CopilotLive({
         </View>
       ) : null}
 
+      <ContactPickerSheet
+        visible={choosing}
+        onClose={() => setShareFor(null)}
+        title={LIVE_SHARE_WHO}
+        hint={LIVE_SHARE_WHO_HINT}
+        skipLabel={LIVE_SHARE_SKIP}
+        onSkip={() => void shareResult()}
+        onSelect={(contact) => void shareResult(contact.id)}
+        recentWhenEmpty
+      />
+
       <View
         pointerEvents="box-none"
-        style={[styles.dock, { bottom: insets.bottom + spacing.lg }]}
+        style={[styles.dock, { bottom: dockBottom }]}
       >
         {error ? (
           <Text
@@ -892,6 +957,39 @@ export function CopilotLive({
             {error}
           </Text>
         ) : null}
+        {working ? null : (
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              onOpenHelper();
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            testID="copilot-live-helper"
+            style={[
+              styles.helperLink,
+              {
+                backgroundColor: colors.surfaceWell,
+                borderColor: colors.glassBorder,
+              },
+            ]}
+          >
+            <Ionicons
+              name="chatbubbles-outline"
+              size={14}
+              color={colors.primary}
+            />
+            <Text
+              style={{
+                color: colors.text,
+                fontFamily: f.semibold,
+                fontSize: 12.5,
+              }}
+            >
+              Guides and chat
+            </Text>
+          </Pressable>
+        )}
         <View
           style={[
             styles.shell,
@@ -1104,6 +1202,17 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   shell: { borderWidth: 1, borderRadius: 24, elevation: 10 },
+  helperLink: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: spacing.md,
+    height: 32,
+    elevation: 10,
+  },
   wavePanel: {
     height: WAVE_PANEL_HEIGHT,
     alignItems: 'center',
@@ -1162,7 +1271,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
-    maxHeight: '68%',
     borderWidth: 1,
     borderRadius: radius.lg,
     overflow: 'hidden',

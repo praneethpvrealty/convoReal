@@ -19,6 +19,24 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **Helper Live no longer sits on top of the tabs.** In the mobile app the
+  Live bar used to lie over the tab bar, with the tab names showing underneath
+  it. It now sits just above the tab bar, so the tabs stay readable and
+  tappable while Live is open, and a result card ends above the bar.
+- **Say who a shared list is for, and see if they opened it.** Share on a
+  Helper Live result now asks "Who is this for?". Pick or add a contact and
+  their own WhatsApp chat opens with a greeting and links made for them, and
+  the listings are added to their share history. Skip the step to share as
+  before. Pulse has a new Shared links view: who each list was for, whether
+  they opened it, how many times, and how long they spent on each listing. If
+  the link is opened on a device we don't know as theirs, Pulse says so
+  instead of counting it as them. On web and mobile. **Migration required:**
+  `20261225040000_showcase_share_link_recipient.sql`.
+- **One tap to talk to the Helper.** The Helper button now starts Helper Live
+  straight away, listening, instead of opening a sheet where you tapped Helper
+  Live again. Guides and chat, above the Live bar, opens the full Helper with
+  its chat, examples and step-by-step guides, and Type instead is still on the
+  bar for when you cannot speak. On web and mobile.
 - **See who is viewing your listings from your phone's home screen.** A new
   Pulse widget shows how many times your showcase links were opened today and
   how many properties were viewed. Make it taller to see your latest visitors

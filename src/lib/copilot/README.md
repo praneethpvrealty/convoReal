@@ -91,12 +91,18 @@ contacts when the member asked for all of them (six otherwise).
 
 ## Helper Live (talk to it, watch it work)
 
-`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps **Live**
-in the Helper, then speaks or types a task ("list the buyers of Meridian
+`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps the
+Helper button, which starts Live at once (CPL-039), then speaks or types a task ("list the buyers of Meridian
 Park", "deals above 2 crore", "what visits do I have this week"). The Helper
 shows the task with a Stop button, opens the screens it reads, and ends with a
 result card of tappable records and honest caveats (CPL-020 to CPL-022).
 
+- **One tap to Live (CPL-039).** `launcherTarget` (`live/client.ts`,
+  shared by web and mobile) decides what the Helper button opens: Live, or the
+  Helper where Live is off and on mobile while a tour points at the button.
+  **Guides and chat** above the Live bar opens the full Helper, which still
+  has its own Helper Live row; **Type instead** stays on the bar. The web
+  sidebar entry still opens the Helper.
 - **Turn-based over HTTP, not a streaming voice provider.** One utterance is
   one request; the route streams newline-delimited `LiveEvent`s
   (`protocol.ts`): `task`, `status`, `navigate`, `result`, `answer`, `error`,
@@ -158,7 +164,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `VOICE_WAVE_TICK_MS` and scrolls one bar (`nextVoiceBar` in
   `voice-activity.ts`, shared by web and mobile). `enter(phase)` opens the
   panel for listening and closes it for idle and working; touching the words
-  toggles it.
+  toggles it. On mobile `liveDockBottom` (`mobile/lib/copilot-live.ts`) puts
+  the bar above the floating tab bar on a tab screen and at the bottom edge
+  elsewhere, and `liveResultMaxHeight` ends the result card above it.
 - **Sharing a result (CPL-037).** The card's Share button sends
   `liveResultToShareText` (`share-text.ts`). When the result lists listings,
   the client first posts their ids to `POST /api/copilot/live/share-links`,
@@ -168,6 +176,16 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Pulse names visits by that label. The route needs a member who may make
   changes and fails when the share row cannot be written, so no link goes
   out untracked. Copy is unchanged and makes no request.
+- **Who a share is for (CPL-040).** When the result lists listings, Share
+  first shows "Who is this for?" (`live-share-to.tsx` on web,
+  `ContactPickerSheet` on mobile). A chosen contact goes to the same route as
+  `contactId`: it answers 404 for a contact outside the account and 409 for one
+  marked Do not contact, leaves buyers-only listings out for an agent
+  (`withheld`), adds `&v=<contact>` to every link and stores `contact_id` on
+  the share row. `liveShareChatUrl` opens their WhatsApp chat, then the client
+  posts the listings to `/api/contacts/[id]/share-listings`. Web opens the tab
+  before the request, because a later one is blocked as a pop-up. Pulse's
+  Shared links view (`pulse_shared_links`, PLS-017) reads the result.
 - **No invented actions (CPL-035).** The Helper's written answer can only
   guide. `honest-reply.ts` replaces a reply that claims something was sent or
   changed, and that reply is not cached.

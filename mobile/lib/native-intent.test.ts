@@ -36,7 +36,7 @@ describe('[CAL-015] Google Calendar sign-in return', () => {
   });
 });
 
-describe('[PLS-017] home-screen widget taps', () => {
+describe('[PLS-018] home-screen widget taps', () => {
   it.each(WIDGET_IDS)('opens the screen the %s widget summarizes', (id) => {
     expect(
       redirectSystemPath({

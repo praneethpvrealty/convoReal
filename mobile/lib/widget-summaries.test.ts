@@ -40,7 +40,7 @@ vi.mock('./supabase', () => ({
 import { PULSE_WIDGET_FEED_SIZE } from './pulse-feed';
 import { fetchWidgetSummary } from './widget-summaries';
 
-describe('[PLS-017] Pulse widget summary', () => {
+describe('[PLS-018] Pulse widget summary', () => {
   beforeEach(() => {
     state.profile = { account_id: 'acc-1' };
     state.counts = {

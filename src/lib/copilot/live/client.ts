@@ -65,6 +65,18 @@ interface LiveResponse {
   text: () => Promise<string>;
 }
 
+export type LauncherTarget = 'live' | 'helper';
+
+export function launcherTarget({
+  liveEnabled,
+  tourOnLauncher = false,
+}: {
+  liveEnabled: boolean;
+  tourOnLauncher?: boolean;
+}): LauncherTarget {
+  return liveEnabled && !tourOnLauncher ? 'live' : 'helper';
+}
+
 export const LIVE_BUSY_MESSAGE =
   'You are asking very fast. Give me a minute and try again.';
 export const LIVE_FAILED_MESSAGE = 'That did not work. Please try again.';

@@ -128,7 +128,7 @@ describe('OS widget mappings', () => {
   });
 });
 
-describe('[PLS-017] native widget declarations match the registry', () => {
+describe('[PLS-018] native widget declarations match the registry', () => {
   const read = (path: string) =>
     readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 

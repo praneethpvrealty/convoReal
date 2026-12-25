@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  launcherTarget,
   liveOpenRecord,
   LIVE_BUSY_MESSAGE,
   LIVE_FAILED_MESSAGE,
@@ -102,6 +103,19 @@ describe('Helper Live client', () => {
     expect(
       (await run(200, encodeLiveEvent({ type: 'task', title: 'A' }))).at(-1)
     ).toEqual({ type: 'done' });
+  });
+});
+
+describe('what the Helper button opens', () => {
+  it('[CPL-039] a plain tap starts Helper Live', () => {
+    expect(launcherTarget({ liveEnabled: true })).toBe('live');
+  });
+
+  it('[CPL-039] opens the Helper where Live is off or a tour points at the button', () => {
+    expect(launcherTarget({ liveEnabled: false })).toBe('helper');
+    expect(launcherTarget({ liveEnabled: true, tourOnLauncher: true })).toBe(
+      'helper'
+    );
   });
 });
 

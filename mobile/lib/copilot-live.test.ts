@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('./api', () => ({ apiFetch: vi.fn() }));
 
-import { liveAppHref, meteringLevel, scrollMark } from './copilot-live';
+import { tabBarTop } from './copilot-fab';
+import {
+  liveAppHref,
+  liveDockBottom,
+  liveResultMaxHeight,
+  meteringLevel,
+  scrollMark,
+} from './copilot-live';
 
 describe('mobile Helper Live', () => {
   it('[CPL-020] opens the native screen for a record or a searched list', () => {
@@ -45,6 +52,26 @@ describe('mobile Helper Live', () => {
     expect(liveAppHref('/inbox?c=v1&draft=See%20you%20Sunday')).toBe(
       '/(app)/conversation/v1?draftText=See%20you%20Sunday'
     );
+  });
+
+  it('[CPL-038] sits above the tab bar on a tab screen and at the screen edge elsewhere', () => {
+    for (const tab of ['/', '/contacts', '/properties', '/calendar', '/more']) {
+      expect(liveDockBottom(tab, 0)).toBe(tabBarTop(0) + 12);
+      expect(liveDockBottom(tab, 34)).toBe(tabBarTop(34) + 12);
+    }
+    expect(liveDockBottom('/property/p1', 34)).toBe(50);
+    expect(liveDockBottom('/deals', 0)).toBe(16);
+  });
+
+  it('[CPL-038] keeps a result card clear of the bar wherever the bar sits', () => {
+    const top = 62;
+    const edge = liveDockBottom('/property/p1', 34);
+    const tabs = liveDockBottom('/properties', 34);
+    expect(liveResultMaxHeight(844, top, edge)).toBe(552);
+    expect(liveResultMaxHeight(844, top, tabs)).toBe(482);
+    expect(top + liveResultMaxHeight(844, top, tabs) + 180 + tabs).toBe(844);
+    expect(liveResultMaxHeight(1200, top, edge)).toBeCloseTo(816);
+    expect(liveResultMaxHeight(480, top, tabs)).toBe(200);
   });
 
   it('[CPL-022] turns a decibel reading into a 0 to 1 level', () => {

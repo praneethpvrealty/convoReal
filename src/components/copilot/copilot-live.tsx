@@ -11,6 +11,7 @@ import {
   Loader2,
   Megaphone,
   MessageSquareText,
+  MessagesSquare,
   Mic,
   MousePointer2,
   Send,
@@ -21,6 +22,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
+import { LiveShareTo } from '@/components/copilot/live-share-to';
 import { LiveVoiceWave } from '@/components/copilot/live-voice-wave';
 import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
@@ -30,10 +32,14 @@ import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
   LIVE_SHARE_LINKS_FAILED,
-  LIVE_SHARE_NOTHING_PUBLIC,
+  LIVE_SHARE_NOT_RECORDED,
   liveResultToShareText,
+  liveShareChatUrl,
   liveShareFailure,
   liveShareListingIds,
+  liveShareNothing,
+  liveShareReady,
+  liveShareRecordBatches,
   readLiveShareLinks,
   type LiveShareLinks,
 } from '@/lib/copilot/live/share-text';
@@ -48,6 +54,7 @@ import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
 import {
   liveResultPosition,
   liveScreenGroups,
+  type LiveResultEntry,
 } from '@/lib/copilot/live/results';
 import {
   audioLevel,
@@ -89,8 +96,28 @@ function navTarget(navigateTo: string): HTMLElement | null {
   return box.width > 0 && box.height > 0 ? el : null;
 }
 
+async function recordShare(share: LiveShareLinks): Promise<boolean> {
+  try {
+    for (const batch of liveShareRecordBatches(share)) {
+      const response = await fetch(
+        `/api/contacts/${share.recipient!.id}/share-listings`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ property_ids: batch }),
+        }
+      );
+      if (!response.ok) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function CopilotLive() {
-  const { stopLive, handAnswer, liveResults, addLiveResult } = useCopilot();
+  const { stopLive, openPanel, handAnswer, liveResults, addLiveResult } =
+    useCopilot();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -108,6 +135,8 @@ export function CopilotLive() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
+  const choosing = entry != null && shareFor === entry;
   const [muted, setMuted] = useState(false);
   const [pointer, setPointer] = useState<{
     x: number;
@@ -525,12 +554,13 @@ export function CopilotLive() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (result) setShown(null);
+      if (choosing) setShareFor(null);
+      else if (result) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [result, stopLive]);
+  }, [choosing, result, stopLive]);
 
   const toggleMuted = () => {
     const next = !muted;
@@ -580,10 +610,14 @@ export function CopilotLive() {
       setError('Could not copy. Select the text instead.');
     }
   };
-  const shareResult = async () => {
+  const shareResult = async (contactId?: string) => {
     if (!result || sharing) return;
     const ids = liveShareListingIds(result);
+    // A tab opened after the request would be blocked as a pop-up.
+    const chat = contactId ? window.open('', '_blank') : null;
     let failure = LIVE_SHARE_LINKS_FAILED;
+    let handedOver = false;
+    setError(null);
     setSharing(true);
     try {
       let links: LiveShareLinks | null = null;
@@ -591,29 +625,48 @@ export function CopilotLive() {
         const response = await fetch('/api/copilot/live/share-links', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: result.title, ids }),
+          body: JSON.stringify({ title: result.title, ids, contactId }),
         });
         links = response.ok
           ? readLiveShareLinks(await response.json().catch(() => null))
           : null;
-        if (!links) {
+        if (!links || (contactId && !links.recipient)) {
           setError(liveShareFailure(response.status));
           return;
         }
       }
       const message = liveResultToShareText(result, links);
       if (!message) {
-        setError(LIVE_SHARE_NOTHING_PUBLIC);
+        setError(liveShareNothing(links));
         return;
       }
       failure = 'Could not copy. Select the text instead.';
-      const outcome = await shareOrCopyText(message, navigator);
-      if (outcome === 'copied') setCopied(true);
+      const chatUrl = liveShareChatUrl(links, message);
+      if (chat && chatUrl) {
+        chat.opener = null;
+        chat.location.href = chatUrl;
+        handedOver = true;
+      } else {
+        const outcome = await shareOrCopyText(message, navigator);
+        if (outcome === 'cancelled') return;
+        if (outcome === 'copied') setCopied(true);
+      }
+      setShareFor(null);
+      if (links?.recipient) {
+        setCaption(liveShareReady(links));
+        if (!(await recordShare(links))) setError(LIVE_SHARE_NOT_RECORDED);
+      }
     } catch {
       setError(failure);
     } finally {
+      if (!handedOver) chat?.close();
       setSharing(false);
     }
+  };
+  const startShare = () => {
+    if (!result) return;
+    if (liveShareListingIds(result).length) setShareFor(entry);
+    else void shareResult();
   };
   const reviewBroadcast = () => {
     if (!result?.broadcast || !offerBroadcastPrefill(result.broadcast)) {
@@ -702,14 +755,22 @@ export function CopilotLive() {
             )}
             <button
               type="button"
-              onClick={() => setShown(null)}
+              onClick={() => {
+                setShareFor(null);
+                setShown(null);
+              }}
               aria-label="Close result"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div
+            className={cn(
+              'flex-1 overflow-y-auto px-5 py-4',
+              choosing && 'shrink-[99] max-sm:hidden'
+            )}
+          >
             {result.text && (
               <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-200">
                 {result.text}
@@ -790,53 +851,62 @@ export function CopilotLive() {
               </div>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
-            {result.share && (
+          {choosing ? (
+            <LiveShareTo
+              busy={sharing}
+              onPick={(contactId) => void shareResult(contactId)}
+              onSkip={() => void shareResult()}
+              onClose={() => setShareFor(null)}
+            />
+          ) : (
+            <div className="flex flex-wrap gap-2 border-t border-slate-800/80 px-5 py-3">
+              {result.share && (
+                <button
+                  type="button"
+                  onClick={openShare}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Open Share
+                </button>
+              )}
+              {result.broadcast && (
+                <button
+                  type="button"
+                  onClick={reviewBroadcast}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                >
+                  <Megaphone className="h-3.5 w-3.5" />
+                  Review and send
+                </button>
+              )}
               <button
                 type="button"
-                onClick={openShare}
-                className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                onClick={() => void copyResult()}
+                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={startShare}
+                disabled={sharing}
+                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
               >
                 <Share2 className="h-3.5 w-3.5" />
-                Open Share
+                {sharing ? 'Preparing' : 'Share'}
               </button>
-            )}
-            {result.broadcast && (
               <button
                 type="button"
-                onClick={reviewBroadcast}
-                className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90"
+                onClick={sendResultToChat}
+                className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
               >
-                <Megaphone className="h-3.5 w-3.5" />
-                Review and send
+                <MessageSquareText className="h-3.5 w-3.5" />
+                Send to Helper chat
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void copyResult()}
-              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-            >
-              <Copy className="h-3.5 w-3.5" />
-              {copied ? 'Copied' : 'Copy'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void shareResult()}
-              disabled={sharing}
-              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
-            >
-              <Share2 className="h-3.5 w-3.5" />
-              {sharing ? 'Preparing' : 'Share'}
-            </button>
-            <button
-              type="button"
-              onClick={sendResultToChat}
-              className="flex h-8 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-            >
-              <MessageSquareText className="h-3.5 w-3.5" />
-              Send to Helper chat
-            </button>
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -851,6 +921,19 @@ export function CopilotLive() {
           <p className="rounded-xl border border-rose-500/30 bg-rose-950/90 px-3 py-2 text-xs text-rose-200">
             {error}
           </p>
+        )}
+        {!working && (
+          <button
+            type="button"
+            onClick={() => {
+              stopLive();
+              openPanel();
+            }}
+            className="flex h-8 items-center gap-1.5 self-end rounded-full border border-slate-700 bg-slate-950/95 px-3 text-xs font-semibold text-slate-200 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800 hover:text-white"
+          >
+            <MessagesSquare className="text-primary h-3.5 w-3.5" />
+            Guides and chat
+          </button>
         )}
         <div
           data-tour="copilot-live-bar"
