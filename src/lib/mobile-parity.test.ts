@@ -7317,6 +7317,21 @@ describe('[UIX-035] the property map says when its results are capped', () => {
   });
 });
 
+describe('[UIX-045] the property map opens on the busiest city', () => {
+  it('[UIX-045] both maps zoom with the shared helper unless a place is searched', () => {
+    const mobile = mobileSource('app/(app)/properties-map.tsx');
+    expect(mobile).toContain(
+      "import { busiestAreaPins } from '@shared/lib/inventory/map-focus';"
+    );
+    expect(mobile).toContain('near ? pinned : busiestAreaPins(pinned)');
+    const web = webSource('components/inventory/property-map-view.tsx');
+    expect(web).toContain(
+      "import { busiestAreaPins } from '@/lib/inventory/map-focus';"
+    );
+    expect(web).toContain('center ? pinned : busiestAreaPins(pinned)');
+  });
+});
+
 describe("[PRP-055] the broadcast picker opens on the listing's ranked buyers", () => {
   const mobileSheet = mobileSource('components/property-share-sheet.tsx');
   const mobilePicker = mobileSource('components/contact-picker-sheet.tsx');

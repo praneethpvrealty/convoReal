@@ -21,6 +21,7 @@ import { cardListRequest } from '@/lib/property-card-request';
 import { propertyFiltersKey } from '@/lib/property-filters';
 import { usePropertySearch } from '@/lib/property-search-store';
 import { mapPin, radius, spacing, useTheme, fonts } from '@/lib/theme';
+import { busiestAreaPins } from '@shared/lib/inventory/map-focus';
 import { cappedResultsNotice } from '@shared/lib/inventory/result-cap';
 import type { PropertiesResponse, Property } from '@/lib/types';
 
@@ -87,9 +88,10 @@ export default function PropertiesMapScreen() {
 
   useEffect(() => {
     if (pinned.length === 0) return;
+    const focus = near ? pinned : busiestAreaPins(pinned);
     const t = setTimeout(() => {
       mapRef.current?.fitToCoordinates(
-        pinned.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
+        focus.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
         {
           edgePadding: { top: 80, right: 60, bottom: 120, left: 60 },
           animated: true,
@@ -97,7 +99,7 @@ export default function PropertiesMapScreen() {
       );
     }, 350);
     return () => clearTimeout(t);
-  }, [pinned]);
+  }, [pinned, near]);
 
   return (
     <View style={{ flex: 1 }}>

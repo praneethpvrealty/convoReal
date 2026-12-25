@@ -21,6 +21,7 @@ import { Loader2, MapPinOff } from 'lucide-react';
 import { formatCurrencyShort } from '@/lib/currency-utils';
 import { useT } from '@/hooks/useLocale';
 import { LoadError } from '@/components/ui/load-error';
+import { busiestAreaPins } from '@/lib/inventory/map-focus';
 import { cappedResultsNotice } from '@/lib/inventory/result-cap';
 import type { Property } from '@/types';
 
@@ -241,7 +242,7 @@ export function PropertyMapView({
 
     if (pinned.length > 0) {
       const bounds = new maps.LatLngBounds();
-      for (const p of pinned)
+      for (const p of center ? pinned : busiestAreaPins(pinned))
         bounds.extend({ lat: p.latitude, lng: p.longitude });
       if (center)
         bounds.extend({ lat: center.latitude, lng: center.longitude });

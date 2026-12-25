@@ -108,6 +108,28 @@ describe('geocodeAddress', () => {
     });
   });
 
+  it('[PRP-018] only accepts places in India', async () => {
+    geocodeResponse({ status: 'ZERO_RESULTS', results: [] });
+    await geocodeAddress('Meridian Park');
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(url.searchParams.get('components')).toBe('country:IN');
+  });
+
+  it('[PRP-018] does not pin an unknown address at the middle of the country', async () => {
+    geocodeResponse({
+      status: 'OK',
+      results: [
+        {
+          place_id: 'india',
+          formatted_address: 'India',
+          types: ['country', 'political'],
+          geometry: { location: { lat: 20.593684, lng: 78.96288 } },
+        },
+      ],
+    });
+    await expect(geocodeAddress('Meridian Park')).resolves.toBeNull();
+  });
+
   it('[PRP-025] resolves ZERO_RESULTS to null so the miss can be cached', async () => {
     geocodeResponse({ status: 'ZERO_RESULTS', results: [] });
     await expect(geocodeAddress('nowhere at all')).resolves.toBeNull();

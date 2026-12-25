@@ -319,7 +319,7 @@ async function fetchGeocodeAddress(
 ): Promise<GeocodedLocation | null> {
   const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
   url.searchParams.set('address', address);
-  url.searchParams.set('region', 'in');
+  url.searchParams.set('components', 'country:IN');
   url.searchParams.set('key', apiKey());
 
   const res = await fetchWithTimeout(url.toString());
@@ -331,6 +331,7 @@ async function fetchGeocodeAddress(
     results?: Array<{
       place_id?: string;
       formatted_address?: string;
+      types?: string[];
       geometry?: { location?: { lat?: number; lng?: number } };
     }>;
   };
@@ -345,6 +346,7 @@ async function fetchGeocodeAddress(
   if (!first || loc?.lat === undefined || loc?.lng === undefined) {
     return null;
   }
+  if (first.types?.includes('country')) return null;
 
   return {
     latitude: loc.lat,
