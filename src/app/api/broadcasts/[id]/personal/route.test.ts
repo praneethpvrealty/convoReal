@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   person: null as Record<string, unknown> | null,
   listed: [] as Array<Record<string, unknown>>,
   retryWon: false,
-  reachedMeanwhile: false,
+  movedTo: null as string | null,
   writes: [] as Array<{
     table: string;
     kind: string;
@@ -54,7 +54,14 @@ function table(name: string) {
       const won =
         name !== 'broadcast_recipients' ||
         (!state.retryWon &&
-          !(state.reachedMeanwhile && write.value.status === 'failed'));
+          filters.every(
+            ([step, key, values]) =>
+              step !== 'in' ||
+              key !== 'status' ||
+              (values as string[]).includes(
+                state.movedTo ?? String(state.recipient?.status)
+              )
+          ));
       return { data: won ? [{ id: 'row' }] : [], error: null };
     }
     state.reads.push({ table: name, filters });
@@ -141,7 +148,7 @@ beforeEach(() => {
     refused: false,
     limited: false,
     retryWon: false,
-    reachedMeanwhile: false,
+    movedTo: null,
     writes: [],
     reads: [],
     broadcast: { id: BROADCAST, name: 'Harbour View update' },
@@ -282,8 +289,8 @@ describe('PATCH /api/broadcasts/[id]/personal', () => {
       value: { personal_sent_at: expect.any(String), status: 'failed' },
       filters: [
         ['eq', 'id', 'r1'],
-        ['in', 'status', ['failed', 'rate_limited', 'pending']],
         ['is', 'personal_sent_at', null],
+        ['in', 'status', ['failed', 'rate_limited']],
       ],
     });
     expect(state.writes[1]).toMatchObject({
@@ -310,18 +317,26 @@ describe('PATCH /api/broadcasts/[id]/personal', () => {
     expect(mirror).toHaveBeenCalledTimes(1);
   });
 
-  it('[CPL-044] says so when the business number reached them in the meantime', async () => {
-    state.recipient = { id: 'r1', status: 'sent', personal_sent_at: null };
-    state.reachedMeanwhile = true;
-    expect((await call(PATCH, ask)).status).toBe(200);
-    expect(state.writes[1].value).toEqual({
-      personal_sent_at: expect.any(String),
-    });
-    expect(state.writes[2].value.note_text).toBe(
-      '📱 Sent from personal WhatsApp: “Harbour View update”. The business number was messaging them too.'
-    );
-    expect(logShare).toHaveBeenCalledTimes(1);
-  });
+  it.each([
+    ['pending', { status: 'failed' }],
+    ['sending', {}],
+    ['delivered', {}],
+  ])(
+    '[CPL-044] says they may have both when the business number got to them meanwhile (%s)',
+    async (movedTo, change) => {
+      state.movedTo = movedTo;
+      expect((await call(PATCH, ask)).status).toBe(200);
+      const [mark, note] = state.writes.slice(-2);
+      expect(mark.value).toEqual({
+        personal_sent_at: expect.any(String),
+        ...change,
+      });
+      expect(note.value.note_text).toBe(
+        '📱 Sent from personal WhatsApp: “Harbour View update”. The business number was messaging them too, so they may have both.'
+      );
+      expect(logShare).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('[CPL-044] records one send once', async () => {
     state.recipient = {
@@ -334,6 +349,7 @@ describe('PATCH /api/broadcasts/[id]/personal', () => {
     state.retryWon = true;
     expect((await call(PATCH, ask)).status).toBe(200);
     expect(state.writes.map((write) => write.table)).toEqual([
+      'broadcast_recipients',
       'broadcast_recipients',
       'broadcast_recipients',
     ]);

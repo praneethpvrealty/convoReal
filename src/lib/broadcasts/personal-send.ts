@@ -38,6 +38,15 @@ export class PersonalSendError extends Error {
 }
 
 const UNREACHED = ['failed', 'rate_limited'];
+const ANY_STATUS = [
+  ...UNREACHED,
+  'pending',
+  'sending',
+  'sent',
+  'delivered',
+  'read',
+  'replied',
+];
 
 async function loadRecipient(ctx: SendContext, send: PersonalSend) {
   const { data: broadcast, error } = await ctx.supabase
@@ -173,10 +182,31 @@ export async function preparePersonalSend(
 }
 
 /**
- * Written once the member says the message went out, and only once. A row
- * waiting for a retry is taken out of it. One the business number has since
- * reached is recorded too, because the person did get both.
+ * Null when it was recorded already. A `pending` row belongs to a running
+ * retry: it is taken out of it, but its message may already be on the way.
  */
+async function markPersonallySent(
+  ctx: SendContext,
+  recipientId: string
+): Promise<'missed' | 'maybe_both' | null> {
+  const sent = { personal_sent_at: new Date().toISOString() };
+  const mark = async (statuses: string[], change: { status?: string }) => {
+    const { data, error } = await ctx.supabase
+      .from('broadcast_recipients')
+      .update({ ...sent, ...change })
+      .eq('id', recipientId)
+      .is('personal_sent_at', null)
+      .in('status', statuses)
+      .select('id');
+    if (error) throw error;
+    return Boolean(data?.length);
+  };
+  if (await mark(UNREACHED, { status: 'failed' })) return 'missed';
+  if (await mark(['pending'], { status: 'failed' })) return 'maybe_both';
+  return (await mark(ANY_STATUS, {})) ? 'maybe_both' : null;
+}
+
+/** Written once the member says the message went out, and only once. */
 export async function recordPersonalSend(
   ctx: SendContext,
   send: PersonalSend
@@ -193,25 +223,8 @@ export async function recordPersonalSend(
   if (!contact) {
     throw new PersonalSendError('That contact is no longer available.', 404);
   }
-  const sentAt = new Date().toISOString();
-  const { data: missed, error } = await ctx.supabase
-    .from('broadcast_recipients')
-    .update({ personal_sent_at: sentAt, status: 'failed' })
-    .eq('id', recipient.id)
-    .in('status', [...UNREACHED, 'pending'])
-    .is('personal_sent_at', null)
-    .select('id');
-  if (error) throw error;
-  if (!missed?.length) {
-    const { data: reached, error: reachedError } = await ctx.supabase
-      .from('broadcast_recipients')
-      .update({ personal_sent_at: sentAt })
-      .eq('id', recipient.id)
-      .is('personal_sent_at', null)
-      .select('id');
-    if (reachedError) throw reachedError;
-    if (!reached?.length) return { recorded: true, logged: true };
-  }
+  const marked = await markPersonallySent(ctx, recipient.id);
+  if (!marked) return { recorded: true, logged: true };
 
   const { data: note, error: noteError } = await ctx.supabase
     .from('contact_notes')
@@ -219,7 +232,10 @@ export async function recordPersonalSend(
       account_id: ctx.accountId,
       contact_id: contact.id,
       user_id: ctx.userId,
-      note_text: personalFollowUpNote(broadcast.name ?? '', !missed?.length),
+      note_text: personalFollowUpNote(
+        broadcast.name ?? '',
+        marked === 'maybe_both'
+      ),
     })
     .select('id');
   if (noteError) {

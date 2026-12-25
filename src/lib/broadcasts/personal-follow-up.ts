@@ -110,11 +110,11 @@ export function undeliveredReason(
 
 export function personalFollowUpNote(
   broadcastName: string,
-  alsoFromBusiness = false
+  maybeBoth = false
 ): string {
   const sent = `📱 Sent from personal WhatsApp: “${singleLineMessage(broadcastName) || 'a broadcast'}”`;
-  return alsoFromBusiness
-    ? `${sent}. The business number was messaging them too.`
+  return maybeBoth
+    ? `${sent}. The business number was messaging them too, so they may have both.`
     : `${sent}, which WhatsApp did not deliver from the business number.`;
 }
 
