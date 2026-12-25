@@ -953,13 +953,13 @@ export function CopilotLive() {
                   type="button"
                   onClick={onWords}
                   aria-label="Show less"
-                  className="flex w-full flex-col items-center gap-2 px-4 pt-2 pb-1"
+                  className="flex w-full flex-col items-center gap-1.5 px-4 pt-1.5 pb-1"
                 >
                   <span className="h-1 w-8 rounded-full bg-slate-600" />
                   <LiveVoiceWave
                     levelRef={levelRef}
                     count={60}
-                    className="h-14"
+                    className="h-7"
                   />
                 </button>
               )}
