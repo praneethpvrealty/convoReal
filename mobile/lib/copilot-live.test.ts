@@ -20,6 +20,7 @@ describe('mobile Helper Live', () => {
       '/(app)/(tabs)/contacts?search=Meridian%20Park'
     );
     expect(liveAppHref('/pipelines?dealId=d1')).toBe('/(app)/deal/d1');
+    expect(liveAppHref('/broadcasts/b1')).toBe('/(app)/broadcast/b1');
     expect(liveAppHref('/inventory?propertyId=p1')).toBe('/(app)/property/p1');
   });
 

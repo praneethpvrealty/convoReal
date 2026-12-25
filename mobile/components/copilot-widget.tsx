@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CopilotLive } from '@/components/copilot-live';
 import {
+  editLiveResults,
   rememberLiveResult,
   type LiveResultEntry,
 } from '@shared/lib/copilot/live/results';
@@ -317,6 +318,9 @@ export function CopilotWidget() {
           results={liveResults}
           onResult={(entry) =>
             setLiveResults((entries) => rememberLiveResult(entries, entry))
+          }
+          onEditResult={(edit) =>
+            setLiveResults((entries) => editLiveResults(entries, edit))
           }
           onClose={() => setLive(false)}
           onOpenHelper={() => {

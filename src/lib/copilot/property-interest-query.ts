@@ -34,6 +34,7 @@ interface InterestRow {
   interested: boolean | null;
   journey_stage: string | null;
   journey_status: string | null;
+  shared_only: boolean | null;
   last_at: string | null;
   conversation_id: string | null;
   total: number | string | null;
@@ -303,6 +304,52 @@ async function visibleConversationIds(
   return new Set((data ?? []).map((row) => row.id as string));
 }
 
+async function interestRows(
+  ctx: SearchContext,
+  query: PropertyInterestQuery,
+  scope: { propertyIds: string[]; contactIds: string[]; limit: number }
+): Promise<InterestRow[]> {
+  const { data, error } = await ctx.supabase.rpc(
+    'copilot_property_interest_v5',
+    {
+      p_account_id: ctx.accountId,
+      p_property_ids: scope.propertyIds,
+      p_contact_ids: scope.contactIds,
+      p_since: query.since,
+      p_signal: query.signal,
+      p_limit: scope.limit,
+      p_roles: query.roles ?? [],
+    }
+  );
+  if (error) throw new Error(error.message);
+  return (data ?? []) as InterestRow[];
+}
+
+function toMatch(
+  row: InterestRow,
+  conversationId: string | null
+): PropertyInterestMatch {
+  return {
+    propertyId: row.property_id,
+    propertyTitle: row.property_title,
+    propertyCode: row.property_code,
+    contactId: row.contact_id,
+    label: contactLabel(row),
+    classification: row.classification,
+    enquired: Boolean(row.enquired),
+    viewsCount: toNumber(row.views_count),
+    shortlisted: Boolean(row.shortlisted),
+    visited: Boolean(row.visited),
+    liked: Boolean(row.liked),
+    interested: Boolean(row.interested),
+    journeyStage: row.journey_stage,
+    journeyStatus: row.journey_status,
+    ...(row.shared_only ? { sharedOnly: true } : {}),
+    lastAt: row.last_at,
+    conversationId,
+  };
+}
+
 export async function findCopilotPropertyInterest(
   ctx: SearchContext,
   query: PropertyInterestQuery
@@ -323,45 +370,24 @@ export async function findCopilotPropertyInterest(
   const limit = query.full
     ? PROPERTY_INTEREST_FULL_LIMIT
     : PROPERTY_INTEREST_LIMIT;
-  const { data, error } = await ctx.supabase.rpc(
-    'copilot_property_interest_v3',
-    {
-      p_account_id: ctx.accountId,
-      p_property_ids: properties.map((property) => property.id),
-      p_contact_ids: contacts.map((contact) => contact.id),
-      p_since: query.since,
-      p_signal: query.signal,
-      p_limit: limit,
-    }
-  );
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as InterestRow[];
+  const rows = await interestRows(ctx, query, {
+    propertyIds: properties.map((property) => property.id),
+    contactIds: contacts.map((contact) => contact.id),
+    limit,
+  });
   const visibleThreads = await visibleConversationIds(
     ctx,
     rows.map((row) => row.conversation_id),
     limit
   );
-  const matches: PropertyInterestMatch[] = rows.map((row) => ({
-    propertyId: row.property_id,
-    propertyTitle: row.property_title,
-    propertyCode: row.property_code,
-    contactId: row.contact_id,
-    label: contactLabel(row),
-    classification: row.classification,
-    enquired: Boolean(row.enquired),
-    viewsCount: toNumber(row.views_count),
-    shortlisted: Boolean(row.shortlisted),
-    visited: Boolean(row.visited),
-    liked: Boolean(row.liked),
-    interested: Boolean(row.interested),
-    journeyStage: row.journey_stage,
-    journeyStatus: row.journey_status,
-    lastAt: row.last_at,
-    conversationId:
+  const matches = rows.map((row) =>
+    toMatch(
+      row,
       row.conversation_id && visibleThreads.has(row.conversation_id)
         ? row.conversation_id
-        : null,
-  }));
+        : null
+    )
+  );
   return {
     properties,
     contacts,
@@ -383,24 +409,20 @@ export async function findCopilotInterestAudience(
     : await resolveProperties(ctx, query);
   const flag = closest ? { closest } : {};
   if (!properties.length && !query.across) {
-    return { properties, contactIds: [], total: 0, ...flag };
+    return { properties, matches: [], total: 0, ...flag };
   }
-  const { data, error } = await ctx.supabase.rpc(
-    'copilot_property_interest_v4',
+  const rows = await interestRows(
+    ctx,
+    { ...query, roles: [] },
     {
-      p_account_id: ctx.accountId,
-      p_property_ids: properties.map((property) => property.id),
-      p_contact_ids: [],
-      p_since: query.since,
-      p_signal: query.signal,
-      p_limit: PROPERTY_INTEREST_AUDIENCE_LIMIT,
+      propertyIds: properties.map((property) => property.id),
+      contactIds: [],
+      limit: PROPERTY_INTEREST_AUDIENCE_LIMIT,
     }
   );
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Array<Pick<InterestRow, 'contact_id' | 'total'>>;
   return {
     properties,
-    contactIds: [...new Set(rows.map((row) => row.contact_id))],
+    matches: rows.map((row) => toMatch(row, null)),
     total: toNumber(rows[0]?.total ?? 0),
     ...flag,
   };

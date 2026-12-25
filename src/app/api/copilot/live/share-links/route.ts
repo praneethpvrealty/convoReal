@@ -1,9 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
-import {
-  LISTING_SHARE_TEXT_COLUMNS,
-  listingShareText,
-} from '@/lib/copilot/live/listing-share-text';
+import { listingShareText } from '@/lib/copilot/live/listing-share-text';
 import {
   LIVE_SHARE_CONTACT_GONE,
   LIVE_SHARE_MAX_TITLE_CHARS,
@@ -16,21 +13,16 @@ import {
 } from '@/lib/contacts/do-not-contact';
 import { greetingName } from '@/lib/contacts/greeting-name';
 import { hasRealName } from '@/lib/inventory/share-recipients';
-import { withheldFromCoBrokers } from '@/lib/inventory/showcase-audience';
-import { mintShowcaseShareLink } from '@/lib/inventory/showcase-share-mint';
+import { applyShowcaseScope } from '@/lib/inventory/showcase-share-scope';
 import {
-  applyShowcaseScope,
-  withShowcaseVisitor,
-} from '@/lib/inventory/showcase-share-scope';
+  shareableListings,
+  trackedListingLinks,
+} from '@/lib/inventory/tracked-listing-links';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
-import { propertyShowcaseUrl } from '@/lib/share-message-builder';
-import { accountShowcaseBase } from '@/lib/showcase/account-showcase-url';
-import { isListedOnShowcase } from '@/lib/showcase/listed-statuses';
-import type { Property } from '@/types';
 
 interface Recipient {
   id: string;
@@ -97,25 +89,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const { data, error } = await ctx.supabase
-      .from('properties')
-      .select(
-        `id, is_published, showcase_audience, ${LISTING_SHARE_TEXT_COLUMNS}`
-      )
-      .eq('account_id', ctx.accountId)
-      .in('id', ids);
-    if (error) throw error;
-    const rows = (data ?? []) as unknown as Property[];
-    const onShowcase = ids.flatMap((id) =>
-      rows.filter((row) => row.id === id && isListedOnShowcase(row))
-    );
-    const held = new Set(
-      withheldFromCoBrokers(onShowcase, {
-        coBrokerAudience: false,
-        recipients: contact ? [contact] : [],
-      })
-    );
-    const listed = onShowcase.filter((row) => !held.has(row));
+    const { listed, withheld } = await shareableListings(ctx, ids, contact);
     const recipient = contact
       ? {
           id: contact.id,
@@ -131,7 +105,7 @@ export async function POST(req: NextRequest) {
           links: {},
           listings: {},
           recipient,
-          withheld: held.size,
+          withheld,
         },
       });
     }
@@ -144,22 +118,11 @@ export async function POST(req: NextRequest) {
     if (settingsError) throw settingsError;
     const currency = settings?.currency || 'INR';
 
-    const codes = listed.map((row) => row.property_code || row.id);
-    const shareId = await mintShowcaseShareLink(ctx.supabase, {
-      accountId: ctx.accountId,
-      userId: ctx.userId,
-      pinnedIds: codes,
+    const { shareId, base, codes, links } = await trackedListingLinks(ctx, {
+      listed,
       label: title,
       contactId: contact?.id,
     });
-
-    const base = await accountShowcaseBase(ctx.supabase, ctx.accountId);
-    const links = Object.fromEntries(
-      listed.map((row) => {
-        const url = `${propertyShowcaseUrl(base, row)}&s=${shareId}`;
-        return [row.id, contact ? withShowcaseVisitor(url, contact.id) : url];
-      })
-    );
     const listings = Object.fromEntries(
       listed.map((row) => [row.id, listingShareText(row, currency)])
     );
@@ -181,7 +144,7 @@ export async function POST(req: NextRequest) {
         links,
         listings,
         recipient,
-        withheld: held.size,
+        withheld,
       },
     });
   } catch (err) {

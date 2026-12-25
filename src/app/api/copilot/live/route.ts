@@ -28,6 +28,10 @@ import {
   runLiveTurn,
   type LiveHelperSubject,
 } from '@/lib/copilot/live/agent';
+import {
+  findLivePeople,
+  findLiveUnreached,
+} from '@/lib/copilot/live/people-query';
 import { findLiveChats, findLiveRecords } from '@/lib/copilot/live/records';
 import {
   mergeEntities,
@@ -146,6 +150,8 @@ export async function POST(req: NextRequest) {
               records: (query) => findLiveRecords(ctx, query),
               interest: (query) => findCopilotPropertyInterest(ctx, query),
               audience: (query) => findCopilotInterestAudience(ctx, query),
+              people: (query) => findLivePeople(ctx, query),
+              unreached: (broadcastId) => findLiveUnreached(ctx, broadcastId),
               helper,
             });
           }

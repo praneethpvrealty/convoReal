@@ -49,6 +49,8 @@ import {
   RECIPIENT_STATUS_FILTERS,
   retryFailedSummary,
 } from '@/lib/broadcast-status';
+import { PERSONAL_FOLLOW_UP_LABEL } from '@/lib/broadcasts/personal-follow-up';
+import { cn } from '@/lib/utils';
 
 interface StatCardProps {
   label: string;
@@ -626,8 +628,17 @@ export default function BroadcastDetailPage() {
                           ? new Date(recipient.read_at).toLocaleString()
                           : '-'}
                       </TableCell>
-                      <TableCell className="max-w-xs truncate text-xs text-red-400">
-                        {recipient.error_message ?? '-'}
+                      <TableCell
+                        className={cn(
+                          'max-w-xs truncate text-xs',
+                          recipient.personal_sent_at
+                            ? 'text-slate-300'
+                            : 'text-red-400'
+                        )}
+                      >
+                        {recipient.personal_sent_at
+                          ? PERSONAL_FOLLOW_UP_LABEL
+                          : (recipient.error_message ?? '-')}
                       </TableCell>
                     </TableRow>
                   );
