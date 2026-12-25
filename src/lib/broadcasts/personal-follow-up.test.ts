@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   broadcastFollowUpMessage,
+  cutText,
   FOLLOW_UP_MESSAGE_MAX,
   FOLLOW_UP_NAME,
   limitFollowUp,
@@ -90,6 +91,16 @@ describe('limitFollowUp', () => {
     }
     const whole = `${'x'.repeat(limit - FOLLOW_UP_NAME.length)}${FOLLOW_UP_NAME}`;
     expect(limitFollowUp(`${whole} and more`)).toBe(whole);
+  });
+});
+
+describe('cutText', () => {
+  it('[CPL-044] never leaves half an emoji, which would break the chat link', () => {
+    const text = 'x'.repeat(FOLLOW_UP_MESSAGE_MAX - 1);
+    expect(limitFollowUp(`${text}📸 and more`)).toBe(text);
+    expect(cutText('ab📸', 3)).toBe('ab');
+    expect(cutText('ab📸', 4)).toBe('ab📸');
+    expect(cutText('ab📸', 120)).toBe('ab📸');
   });
 });
 

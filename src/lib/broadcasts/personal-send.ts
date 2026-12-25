@@ -15,6 +15,7 @@ import {
 } from '@/lib/whatsapp/message-sender';
 import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import {
+  cutText,
   personalFollowUpNote,
   personalFollowUpText,
   undeliveredReason,
@@ -163,7 +164,7 @@ export async function preparePersonalSend(
     ? (
         await trackedListingLinks(ctx, {
           listed: [listing],
-          label: (broadcast.name ?? '').slice(0, 120),
+          label: cutText(broadcast.name ?? '', 120),
           contactId: person.id,
         })
       ).links[listing.id]

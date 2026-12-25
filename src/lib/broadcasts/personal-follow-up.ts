@@ -8,12 +8,16 @@ import {
 export const FOLLOW_UP_NAME = '{{name}}';
 export const FOLLOW_UP_MESSAGE_MAX = 1500;
 
+/** The first `max` characters, never ending in half an emoji. */
+export function cutText(text: string, max: number): string {
+  return text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
+}
+
 /** The message within its limit, never ending in part of the name's place. */
 export function limitFollowUp(message: string): string {
   const text = message.trim();
   if (text.length <= FOLLOW_UP_MESSAGE_MAX) return text;
-  return text
-    .slice(0, FOLLOW_UP_MESSAGE_MAX)
+  return cutText(text, FOLLOW_UP_MESSAGE_MAX)
     .replace(/\{\{?[a-z]*\}?$/, '')
     .trimEnd();
 }
