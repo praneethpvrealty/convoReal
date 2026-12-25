@@ -19,6 +19,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,7 +36,12 @@ import {
   type CopilotAnswer,
   type CopilotTurn,
 } from '@/lib/copilot';
-import { liveAppHref, meteringLevel } from '@/lib/copilot-live';
+import {
+  liveAppHref,
+  liveDockBottom,
+  liveResultMaxHeight,
+  meteringLevel,
+} from '@/lib/copilot-live';
 import {
   fetchLiveShareLinks,
   recordLiveShare,
@@ -107,6 +113,7 @@ export function CopilotLive({
 }) {
   const { colors, fonts: f, type } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
   const pathname = usePathname();
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
@@ -481,6 +488,8 @@ export function CopilotLive({
   };
 
   const working = phase === 'working';
+  const resultTop = insets.top + spacing.lg;
+  const dockBottom = liveDockBottom(pathname, insets.bottom);
   const micOpen = phase === 'listening' || phase === 'hearing';
   const waving = micOpen || phase === 'understanding';
   const label = working
@@ -617,7 +626,12 @@ export function CopilotLive({
           style={[
             styles.result,
             {
-              top: insets.top + spacing.lg,
+              top: resultTop,
+              maxHeight: liveResultMaxHeight(
+                screenHeight,
+                resultTop,
+                dockBottom
+              ),
               backgroundColor: colors.surfaceWell,
               borderColor: colors.glassBorder,
             },
@@ -930,7 +944,7 @@ export function CopilotLive({
 
       <View
         pointerEvents="box-none"
-        style={[styles.dock, { bottom: insets.bottom + spacing.lg }]}
+        style={[styles.dock, { bottom: dockBottom }]}
       >
         {error ? (
           <Text
@@ -1257,7 +1271,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.md,
     right: spacing.md,
-    maxHeight: '68%',
     borderWidth: 1,
     borderRadius: radius.lg,
     overflow: 'hidden',

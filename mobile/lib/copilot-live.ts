@@ -1,4 +1,38 @@
 import { appHrefForWebRoute } from './copilot';
+import { tabBarTop } from './copilot-fab';
+
+const TAB_PATHNAMES = new Set([
+  '/',
+  '/contacts',
+  '/properties',
+  '/calendar',
+  '/more',
+]);
+const DOCK_EDGE_GAP = 16;
+const DOCK_TAB_BAR_GAP = 12;
+const DOCK_RESERVE = 180;
+const RESULT_MIN_HEIGHT = 200;
+const RESULT_MAX_SHARE = 0.68;
+
+export function liveDockBottom(pathname: string, insetBottom: number): number {
+  return TAB_PATHNAMES.has(pathname)
+    ? tabBarTop(insetBottom) + DOCK_TAB_BAR_GAP
+    : insetBottom + DOCK_EDGE_GAP;
+}
+
+export function liveResultMaxHeight(
+  screenHeight: number,
+  top: number,
+  dockBottom: number
+): number {
+  return Math.max(
+    RESULT_MIN_HEIGHT,
+    Math.min(
+      screenHeight * RESULT_MAX_SHARE,
+      screenHeight - top - dockBottom - DOCK_RESERVE
+    )
+  );
+}
 
 export function liveAppHref(route: string | undefined): string | null {
   if (!route) return null;
