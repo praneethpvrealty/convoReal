@@ -16,9 +16,11 @@ import {
 import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import {
   cutText,
+  FOLLOW_UP_LIMIT_REFUSAL,
   personalFollowUpNote,
   personalFollowUpText,
   undeliveredReason,
+  type UndeliveredRow,
 } from './personal-follow-up';
 
 type SendContext = Pick<AccountContext, 'supabase' | 'accountId' | 'userId'>;
@@ -60,7 +62,9 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
   if (!broadcast) throw new PersonalSendError('Broadcast not found', 404);
   const { data, error: recipientError } = await ctx.supabase
     .from('broadcast_recipients')
-    .select('id, status, personal_sent_at, error_message, retry_after')
+    .select(
+      'id, status, personal_sent_at, error_message, retry_after, contact:contacts(whatsapp_marketing_suppressed_until)'
+    )
     .eq('broadcast_id', send.broadcastId)
     .eq('contact_id', send.contactId)
     .order('created_at', { ascending: true })
@@ -72,21 +76,19 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
   }
   return {
     broadcast: broadcast as { id: string; name: string | null },
-    recipient: data as {
+    recipient: data as unknown as UndeliveredRow & {
       id: string;
       status: string;
       personal_sent_at: string | null;
-      error_message: string | null;
-      retry_after: string | null;
     },
   };
 }
 
 /**
- * The chat for one person a broadcast did not reach. A rate-limited row is
- * still owned by the automatic retry, so it is taken out of that queue before
- * the chat is handed over: otherwise both numbers could message them. That is
- * the last step, so a failure on the way leaves the retry in place.
+ * The chat for one person a broadcast did not reach. Nobody WhatsApp is
+ * limiting gets one, whether Meta dropped the marketing message or the
+ * business number is rate limited and retrying. Opening a chat records
+ * nothing: only `recordPersonalSend` writes that a message went.
  */
 export async function preparePersonalSend(
   ctx: SendContext,
@@ -129,6 +131,9 @@ export async function preparePersonalSend(
   if (person.closed) {
     throw new PersonalSendError('That contact is closed or archived.', 409);
   }
+  if (undelivered.blocked === 'limit') {
+    throw new PersonalSendError(FOLLOW_UP_LIMIT_REFUSAL, 409);
+  }
   if (undelivered.blocked) {
     throw new PersonalSendError(`${undelivered.reason}.`, 409);
   }
@@ -161,21 +166,6 @@ export async function preparePersonalSend(
     message: send.message,
     link,
   });
-  if (recipient.status === 'rate_limited') {
-    const { data: held, error } = await ctx.supabase
-      .from('broadcast_recipients')
-      .update({ status: 'failed' })
-      .eq('id', recipient.id)
-      .eq('status', 'rate_limited')
-      .select('id');
-    if (error) throw error;
-    if (!held?.length) {
-      throw new PersonalSendError(
-        'The business number is trying them again now.',
-        409
-      );
-    }
-  }
   return {
     name: person.name,
     url: `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,

@@ -125,6 +125,7 @@ describe('findLiveUnreached', () => {
           contactId: 'c1',
           strength: 'strong',
           reason: 'WhatsApp marketing limit',
+          blocked: 'limit',
         },
         {
           contactId: 'c2',
@@ -143,6 +144,55 @@ describe('findLiveUnreached', () => {
       'broadcast_recipients',
       'in',
       ['status', ['failed', 'rate_limited']],
+    ]);
+  });
+
+  it('[CPL-045] marks everyone WhatsApp is limiting, from the row and from the contact’s standing pause', async () => {
+    const { client, calls } = clientWith({
+      broadcasts: {
+        id: 'b1',
+        name: 'Harbour View update',
+        template_name: 'agency_update_notice',
+        template_language: 'en',
+        template_variables: { '3': { type: 'static', value: 'Agreed.' } },
+        total_recipients: 4,
+      },
+      broadcast_recipients: [
+        recipient('c1', { status: 'rate_limited' }),
+        recipient('c2', {
+          status: 'failed',
+          error_message: 'Template parameter missing',
+          contact: {
+            whatsapp_marketing_suppressed_until: '2026-12-26T04:30:00Z',
+          },
+        }),
+        recipient('c3', {
+          status: 'failed',
+          contact: [
+            { whatsapp_marketing_suppressed_until: '2026-12-24T04:30:00Z' },
+          ],
+        }),
+      ],
+      message_templates: { body_text: 'Hi {{1}}: {{3}}' },
+    });
+    const missed = await findLiveUnreached(
+      { supabase: client, accountId: 'acct-1' },
+      'b1',
+      NOW
+    );
+    expect(missed?.people.map(({ blocked }) => blocked)).toEqual([
+      'limit',
+      'limit',
+      undefined,
+    ]);
+    expect(
+      calls.find(
+        ([table, step]) => table === 'broadcast_recipients' && step === 'select'
+      )?.[2]
+    ).toEqual([
+      expect.stringMatching(
+        /status.*contact:contacts\(whatsapp_marketing_suppressed_until\)/
+      ),
     ]);
   });
 

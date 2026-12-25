@@ -3,6 +3,7 @@ import {
   buildLiveSystemPrompt,
   isLiveBroadcast,
   isLiveFollowUp,
+  LIVE_FOLLOW_UP_LIMIT_NOTE,
   LIVE_FOLLOW_UP_NO_LINK,
   LIVE_FOLLOW_UP_NOTE,
   LIVE_NOBODY_TITLE,
@@ -273,7 +274,7 @@ describe('Helper Live personal WhatsApp follow-up', () => {
     followedUp: 1,
     people: ['Asha', 'Bala', 'Charu', 'Dev', 'Esha'].map((contactId) => ({
       contactId,
-      reason: 'WhatsApp marketing limit',
+      reason: 'Did not arrive',
       strength: 'strong',
       ...(contactId === 'Dev'
         ? {
@@ -358,16 +359,74 @@ describe('Helper Live personal WhatsApp follow-up', () => {
       listing: { id: OFFERED, title: 'Harbour View' },
     });
     expect(rowsOf(result, 'Who gets it')).toEqual([
-      'Asha: Buyer · WhatsApp marketing limit',
+      'Asha: Buyer · Did not arrive',
     ]);
     expect(rowsOf(result, 'Weaker matches, not ticked')).toEqual([
-      'Esha: Buyer · WhatsApp marketing limit · known only from a bulk portal import',
+      'Esha: Buyer · Did not arrive · known only from a bulk portal import',
     ]);
     expect(result.summary).toBe(
       '“Harbour View update” did not reach 6 of 34. 1 already messaged. I left out 1 agent, 1 who asked to stop messages and 1 whose number WhatsApp cannot reach.'
     );
     expect(result.notes).toEqual([LIVE_FOLLOW_UP_NOTE]);
     expect(result.broadcast).toBeUndefined();
+  });
+
+  it('[CPL-045] offers no chat for anyone WhatsApp is limiting, even one the member names', async () => {
+    const limit = (contactId: string, reason: string) => ({
+      contactId,
+      reason,
+      strength: 'strong' as const,
+      blocked: 'limit' as const,
+    });
+    const some = await run([{ followUp: { broadcast: 'r1.1' } }], {
+      message: `${FOLLOW_UP_ASK}, Bala included`,
+      records: finder([SENT]),
+      unreached: vi.fn(async () => ({
+        ...missed,
+        followedUp: 0,
+        people: [
+          missed.people[0],
+          limit('Bala', 'WhatsApp marketing limit until 26 Dec, 10:00 am'),
+          limit(
+            'Charu',
+            'WhatsApp rate limit, the business number is retrying'
+          ),
+        ],
+      })),
+      people: known({}),
+    });
+    expect(rowsOf(some.result, 'Who gets it')).toEqual([
+      'Asha: Buyer · Did not arrive',
+    ]);
+    expect(rowsOf(some.result, 'Left out')).toEqual([
+      'Bala: Buyer · WhatsApp marketing limit until 26 Dec, 10:00 am',
+      'Charu: Buyer · WhatsApp rate limit, the business number is retrying',
+    ]);
+    expect(
+      some.result.groups.at(-1)?.items.every((item) => item.tick == null)
+    ).toBe(true);
+    expect(some.result.summary).toContain(
+      'I left out 2 under a WhatsApp limit.'
+    );
+    expect(some.result.notes).toEqual([
+      LIVE_FOLLOW_UP_NOTE,
+      LIVE_FOLLOW_UP_NO_LINK,
+      LIVE_FOLLOW_UP_LIMIT_NOTE,
+    ]);
+
+    const none = await run([{ followUp: { broadcast: 'r1.1' } }], {
+      message: FOLLOW_UP_ASK,
+      records: finder([SENT]),
+      unreached: vi.fn(async () => ({
+        ...missed,
+        followedUp: 0,
+        people: [limit('Bala', 'WhatsApp marketing limit')],
+      })),
+      people: known({}),
+    });
+    expect(none.result.title).toBe('Personal WhatsApp: nobody ticked');
+    expect(none.result.followUp).toBeUndefined();
+    expect(none.result.notes).toEqual([LIVE_FOLLOW_UP_LIMIT_NOTE]);
   });
 
   it('[CPL-044] uses the broadcast open on screen without looking for another', async () => {

@@ -226,6 +226,37 @@ describe('Helper Live on web and mobile', () => {
     }
   );
 
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-045] %s records a send only after the chat was opened and the member says it went',
+    (surface) => {
+      const step = read(
+        surface === 'web'
+          ? 'src/components/copilot/live-follow-up.tsx'
+          : 'mobile/components/live-follow-up.tsx'
+      );
+      const record =
+        surface === 'web' ? "call('PATCH'," : 'recordLiveFollowUp(followUp,';
+      const body = (name: string) =>
+        step.slice(
+          step.indexOf(`const ${name} = `),
+          step.indexOf('\n  };', step.indexOf(`const ${name} = `))
+        );
+      expect(step.split(record)).toHaveLength(2);
+      const [before, opened] = body('onPrimary').split('if (run.opened) {');
+      expect(before).not.toContain(record);
+      expect(opened.slice(0, opened.indexOf(record))).not.toContain('}');
+      for (const quiet of ['openChat', 'onSecondary']) {
+        expect(body(quiet)).not.toContain(record);
+        expect(body(quiet)).not.toContain('onSent(');
+      }
+      expect(body('openChat')).toMatch(
+        surface === 'web'
+          ? /typeof reason === 'string' \? reason/
+          : /err\.message/
+      );
+    }
+  );
+
   it('[CPL-044] both broadcast screens show who was messaged personally and never retry them', () => {
     const web = read('src/app/(dashboard)/broadcasts/[id]/page.tsx');
     const mobile = read('mobile/app/(app)/broadcast/[id].tsx');

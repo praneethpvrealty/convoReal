@@ -57,6 +57,18 @@ describe('personal WhatsApp follow-up, one chat at a time', () => {
     );
   });
 
+  it('[CPL-045] counts a send only when the member says it went: opening or skipping a chat is not one', () => {
+    let run = openedLiveFollowUp(startLiveFollowUp(result));
+    expect(run.sent).toBe(0);
+    run = nextLiveFollowUp(run, 'skipped');
+    run = nextLiveFollowUp(run, 'skipped');
+    expect(run).toMatchObject({ sent: 0, skipped: 2 });
+    expect(liveFollowUpPerson(run)).toBeNull();
+    expect(liveFollowUpDone(run)).toBe(
+      'Nothing was marked as sent, 2 skipped.'
+    );
+  });
+
   it('[CPL-044] asks for one person’s chat with the listing it is about', () => {
     expect(liveFollowUpPath(followUp)).toBe('/api/broadcasts/b1/personal');
     expect(JSON.parse(liveFollowUpBody(followUp, 'c1'))).toEqual({

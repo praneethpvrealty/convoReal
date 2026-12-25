@@ -124,7 +124,7 @@ export interface LivePersonSource {
   /** The words that were searched. */
   text?: string;
   /** Set when the message cannot reach them whatever their record says. */
-  blocked?: 'stop' | 'number';
+  blocked?: 'stop' | 'number' | 'limit';
 }
 
 type LeftOut =
@@ -135,6 +135,7 @@ type LeftOut =
   | 'closed'
   | 'phone'
   | 'number'
+  | 'limit'
   | 'bulk'
   | 'role';
 
@@ -149,6 +150,7 @@ const LEFT_OUT_WORDS: Record<Exclude<LeftOut, 'role'>, [string, string]> = {
     'WhatsApp cannot reach this number',
     'whose number WhatsApp cannot reach',
   ],
+  limit: ['Under a WhatsApp limit', 'under a WhatsApp limit'],
   bulk: [
     'Known only from a bulk portal import',
     'known only from a bulk portal import',
@@ -197,6 +199,7 @@ function whyLeftOut(
   if (person.closed) return 'closed';
   if (!person.phone?.trim()) return 'phone';
   if (source.blocked === 'number') return 'number';
+  if (source.blocked === 'limit') return 'limit';
   if (!asked && !isLiveAudienceRole(audience, person.role)) return 'role';
   if (
     source.strength === 'words' &&
@@ -280,7 +283,13 @@ export function sortLivePeople(input: {
     const why = whyLeftOut(person, source, audience, asked);
     if (why) {
       gone.push({ why, role: person.role });
-      left.push(row(why === 'role' ? source.reason : LEFT_OUT_WORDS[why][0]));
+      left.push(
+        row(
+          why === 'role' || why === 'limit'
+            ? source.reason
+            : LEFT_OUT_WORDS[why][0]
+        )
+      );
       continue;
     }
     let reason = source.reason;

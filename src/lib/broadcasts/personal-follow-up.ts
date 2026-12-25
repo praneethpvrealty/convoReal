@@ -90,13 +90,30 @@ export function personalFollowUpText(input: {
 export interface UndeliveredRow {
   error_message: string | null;
   retry_after: string | null;
+  status?: string | null;
+  /** The contact, for the marketing pause Meta's last refusal left on it. */
+  contact?: PausedContact | PausedContact[] | null;
 }
 
-/** Why a broadcast message did not arrive, in words a member can act on. */
+interface PausedContact {
+  whatsapp_marketing_suppressed_until: string | null;
+}
+
+export type UndeliveredBlock = 'stop' | 'number' | 'limit';
+
+const MARKETING_LIMIT = /marketing (?:messages|templates)|131049|130472/i;
+const RATE_LIMIT = /130429|131056|rate limit|too many requests/i;
+
+/**
+ * Why a broadcast message did not arrive, in words a member can act on.
+ * `limit` is WhatsApp holding the message back: a marketing cap on the
+ * person, or a rate limit on the business number. Meta warns against using
+ * a second number to get around either, so such a person gets no chat.
+ */
 export function undeliveredReason(
   row: UndeliveredRow,
   now: Date = new Date()
-): { reason: string; blocked?: 'stop' | 'number' } {
+): { reason: string; blocked?: UndeliveredBlock } {
   const error = row.error_message?.replace(/\s+/g, ' ').trim() ?? '';
   if (/opted out|stop alerts/i.test(error)) {
     return { reason: 'Asked to stop messages', blocked: 'stop' };
@@ -107,23 +124,43 @@ export function undeliveredReason(
       blocked: 'number',
     };
   }
-  if (/marketing (?:messages|templates)|131049|130472/i.test(error)) {
-    const until = row.retry_after ? new Date(row.retry_after) : null;
+  const marketing = MARKETING_LIMIT.test(error);
+  const contact = Array.isArray(row.contact) ? row.contact[0] : row.contact;
+  const until = [
+    marketing ? row.retry_after : null,
+    contact?.whatsapp_marketing_suppressed_until,
+  ]
+    .flatMap((iso) => (iso ? [new Date(iso)] : []))
+    .filter((date) => date > now)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  if (marketing || until) {
     return {
-      reason:
-        until && until > now
-          ? `WhatsApp marketing limit until ${new Intl.DateTimeFormat('en-IN', {
-              timeZone: 'Asia/Kolkata',
-              day: 'numeric',
-              month: 'short',
-              hour: 'numeric',
-              minute: '2-digit',
-            }).format(until)}`
-          : 'WhatsApp marketing limit',
+      reason: until
+        ? `WhatsApp marketing limit until ${new Intl.DateTimeFormat('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: 'numeric',
+            month: 'short',
+            hour: 'numeric',
+            minute: '2-digit',
+          }).format(until)}`
+        : 'WhatsApp marketing limit',
+      blocked: 'limit',
     };
+  }
+  if (row.status === 'rate_limited') {
+    return {
+      reason: 'WhatsApp rate limit, the business number is retrying',
+      blocked: 'limit',
+    };
+  }
+  if (RATE_LIMIT.test(error)) {
+    return { reason: 'WhatsApp rate limit', blocked: 'limit' };
   }
   return { reason: error ? error.slice(0, 120) : 'Did not arrive' };
 }
+
+export const FOLLOW_UP_LIMIT_REFUSAL =
+  'WhatsApp is limiting messages to them, and another number must not be used to get around that. Use Retry failed on the broadcast once the limit lifts or they reply.';
 
 export function personalFollowUpNote(
   broadcastName: string,

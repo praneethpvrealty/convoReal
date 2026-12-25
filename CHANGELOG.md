@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **A personal WhatsApp follow-up no longer goes around a WhatsApp limit.**
+  When WhatsApp held a broadcast message back, because the person had reached
+  their marketing limit or the business number was rate limited, Helper Live
+  used to offer their chat from your own number all the same. Those people are
+  now listed as left out with the limit as the reason, cannot be ticked, and
+  the server refuses to open their chat. Use Retry failed on the broadcast once
+  the limit lifts or they reply. Opening a chat also no longer takes anyone out
+  of an automatic retry, and only pressing Sent records a message as sent. On
+  web and mobile.
 - **Viewed listings in Showcase Pulse show what is getting attention now.**
   The list used to rank every listing by its all-time views, so a listing
   nobody had opened in months stayed on top and one visitor reopening a

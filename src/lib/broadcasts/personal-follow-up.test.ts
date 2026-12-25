@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EXPERIMENT_SUPPRESSION_MESSAGE,
+  MARKETING_SUPPRESSION_MESSAGE,
+  MarketingPausedError,
+} from '../whatsapp/delivery-failure';
+import {
   broadcastFollowUpMessage,
   cutText,
   FOLLOW_UP_MESSAGE_MAX,
@@ -128,13 +133,14 @@ describe('undeliveredReason', () => {
       reason: expect.stringMatching(
         /^WhatsApp marketing limit until 26 Dec, 10:00\sam$/i
       ),
+      blocked: 'limit',
     });
     expect(
       undeliveredReason(
         { error_message: '[Error 131049] Not delivered', retry_after: null },
         now
       )
-    ).toEqual({ reason: 'WhatsApp marketing limit' });
+    ).toEqual({ reason: 'WhatsApp marketing limit', blocked: 'limit' });
     expect(
       undeliveredReason(
         {
@@ -153,5 +159,84 @@ describe('undeliveredReason', () => {
     expect(
       undeliveredReason({ error_message: null, retry_after: null }, now)
     ).toEqual({ reason: 'Did not arrive' });
+  });
+
+  it.each([
+    ['the frequency cap as Meta reports it', '[Error 131049] Not delivered'],
+    ['the experiment block as Meta reports it', '(#130472) User in experiment'],
+    ['the stored frequency-cap wording', MARKETING_SUPPRESSION_MESSAGE],
+    ['the stored experiment wording', EXPERIMENT_SUPPRESSION_MESSAGE],
+    [
+      'a send refused while the pause stands',
+      new MarketingPausedError(131049, null).message,
+    ],
+    ['a throughput limit', '[Error 130429] Rate limit hit'],
+    ['a pair rate limit', '(#131056) Pair rate limit hit'],
+    ['a plain rate-limit reply', 'Too many requests'],
+  ])('[CPL-045] blocks a personal chat after %s', (_, error_message) => {
+    expect(
+      undeliveredReason({ error_message, retry_after: null }, now).blocked
+    ).toBe('limit');
+  });
+
+  it('[CPL-045] blocks a row the business number is still retrying and a contact whose marketing pause stands', () => {
+    expect(
+      undeliveredReason(
+        { error_message: null, retry_after: null, status: 'rate_limited' },
+        now
+      )
+    ).toEqual({
+      reason: 'WhatsApp rate limit, the business number is retrying',
+      blocked: 'limit',
+    });
+    expect(
+      undeliveredReason(
+        {
+          error_message: 'Template parameter missing',
+          retry_after: null,
+          contact: {
+            whatsapp_marketing_suppressed_until: '2026-12-26T04:30:00Z',
+          },
+        },
+        now
+      )
+    ).toEqual({
+      reason: expect.stringMatching(/^WhatsApp marketing limit until 26 Dec/),
+      blocked: 'limit',
+    });
+    expect(
+      undeliveredReason(
+        {
+          error_message: 'Template parameter missing',
+          retry_after: null,
+          contact: [
+            { whatsapp_marketing_suppressed_until: '2026-12-24T04:30:00Z' },
+          ],
+        },
+        now
+      )
+    ).toEqual({ reason: 'Template parameter missing' });
+  });
+
+  it('[CPL-045] keeps a stop or a dead number as the reason when a limit also applies', () => {
+    const paused = {
+      contact: { whatsapp_marketing_suppressed_until: '2026-12-26T04:30:00Z' },
+    };
+    expect(
+      undeliveredReason(
+        { error_message: 'Contact opted out', retry_after: null, ...paused },
+        now
+      ).blocked
+    ).toBe('stop');
+    expect(
+      undeliveredReason(
+        {
+          error_message: 'Message undeliverable',
+          retry_after: null,
+          ...paused,
+        },
+        now
+      ).blocked
+    ).toBe('number');
   });
 });
