@@ -23,6 +23,7 @@ import {
   nextPulseSharedLinkCursor,
   sharedLinkListingDetail,
   sharedLinkNote,
+  sharedLinkContactId,
   sharedLinkRecipient,
   sharedLinkState,
   sharedLinkStatus,
@@ -103,6 +104,7 @@ export function SharedLinksPanel({
           {rows.map((row) => {
             const look = STATE_LOOK[sharedLinkState(row)];
             const recipient = sharedLinkRecipient(row);
+            const contactId = sharedLinkContactId(row);
             const spent = sharedLinkTimeSpent(row);
             const note = sharedLinkNote(row);
             return (
@@ -111,9 +113,9 @@ export function SharedLinksPanel({
                 className="rounded-xl border border-slate-800 bg-slate-950/20 p-3.5"
               >
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                  {recipient && row.contact_id ? (
+                  {contactId ? (
                     <Link
-                      href={contactDetailsHref(row.contact_id)}
+                      href={contactDetailsHref(contactId)}
                       aria-label={`Open ${recipient}`}
                       className="border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-black"
                     >
@@ -122,7 +124,7 @@ export function SharedLinksPanel({
                     </Link>
                   ) : (
                     <span className="text-[11px] font-bold text-slate-400">
-                      No person chosen
+                      {recipient}
                     </span>
                   )}
                   <span

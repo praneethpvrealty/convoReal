@@ -5,6 +5,7 @@ import {
   PULSE_SHARED_LINKS_PAGE_SIZE,
   formatTimeSpent,
   nextPulseSharedLinkCursor,
+  sharedLinkContactId,
   sharedLinkListingDetail,
   sharedLinkNote,
   sharedLinkRecipient,
@@ -114,12 +115,28 @@ describe('[PLS-017] what a shared link says about the person it was for', () => 
       visitors: 2,
       other_visitors: 2,
     };
-    expect(sharedLinkRecipient(open)).toBeNull();
+    expect(sharedLinkRecipient(open)).toBe('No person chosen');
+    expect(sharedLinkContactId(open)).toBeNull();
     expect(sharedLinkState(open)).toBe('opened');
     expect(sharedLinkStatus(open, ago)).toBe(
       'Opened by 2 visitors · last 5m ago'
     );
     expect(sharedLinkNote(open)).toBe('');
+  });
+
+  it('says a contact the member may not see is one, without a name or a way to open them', () => {
+    const hidden: PulseSharedLinkRow = {
+      ...opened,
+      contact_name: null,
+      contact_phone: null,
+    };
+    expect(sharedLinkRecipient(hidden)).toBe('A contact you can’t see');
+    expect(sharedLinkContactId(hidden)).toBeNull();
+    expect(sharedLinkContactId(opened)).toBe('c1');
+    expect(sharedLinkStatus(hidden, ago)).toBe('Opened 3 times · last 5m ago');
+    expect(sharedLinkNote({ ...hidden, opened_by_recipient: false })).toContain(
+      'This may be this contact on a new phone'
+    );
   });
 
   it('names a share by its title, its size or as the showcase link', () => {
@@ -158,14 +175,37 @@ describe('[PLS-017] the shared links query', () => {
     expect(nextPulseSharedLinkCursor([waiting])).toBeNull();
   });
 
-  it('answers members of the account only, and never trusts the beacon’s time', () => {
-    const sql = readFileSync(
-      resolve(
-        __dirname,
-        '../../../supabase/migrations/20261225040000_showcase_share_link_recipient.sql'
-      ),
-      'utf8'
+  const sql = readFileSync(
+    resolve(
+      __dirname,
+      '../../../supabase/migrations/20261225040000_showcase_share_link_recipient.sql'
+    ),
+    'utf8'
+  );
+
+  it('gives names and phones only through the rules contacts_select applies', () => {
+    const visible = sql.slice(
+      sql.indexOf('  visible AS ('),
+      sql.indexOf('  counted AS (')
     );
+    for (const rule of [
+      "me.org_role IN ('org_manager', 'org_coordinator')",
+      'c.assigned_agent_id = me.user_id',
+      'c.assigned_team_id = me.team_id',
+      "me.org_role IN ('org_manager', 'org_leader')",
+      'c.account_id = p_account_id',
+    ]) {
+      expect(visible).toContain(rule);
+    }
+    const rest = sql.replace(visible, '');
+    expect(rest).not.toMatch(/\bc\.phone\b/);
+    expect(rest).toContain('LEFT JOIN visible n ON n.id = s.recipient_id');
+    expect(rest).toContain('JOIN visible c ON c.id = k.visitor_id');
+    expect(rest.match(/JOIN contacts/g)).toHaveLength(1);
+    expect(rest).toMatch(/WHEN s\.user_id = \(SELECT auth\.uid\(\)\)/);
+  });
+
+  it('answers members of the account only, and never trusts the beacon’s time', () => {
     expect(sql).toContain('AND is_account_member(p_account_id)');
     expect(sql).toMatch(
       /REVOKE ALL ON FUNCTION public\.pulse_shared_links\([^)]*\) FROM PUBLIC, anon/

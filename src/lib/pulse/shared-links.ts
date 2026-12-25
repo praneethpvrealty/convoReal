@@ -22,6 +22,7 @@ export interface PulseSharedLinkRow {
   created_at: string;
   label: string | null;
   contact_id: string | null;
+  /** Null beside a contact_id: a contact this member may not see. */
   contact_name: string | null;
   contact_phone: string | null;
   listings_shared: number;
@@ -81,11 +82,19 @@ export function sharedLinkTitle(row: PulseSharedLinkRow): string {
   );
 }
 
+/** Who the share was for, as this member may know them. */
 export function sharedLinkRecipient(
-  row: Pick<PulseSharedLinkRow, 'contact_id' | 'contact_name' | 'contact_phone'>
+  row: Pick<PulseSharedLinkRow, 'contact_id' | 'contact_name'>
+): string {
+  if (!row.contact_id) return 'No person chosen';
+  return row.contact_name || 'A contact you can’t see';
+}
+
+/** The contact to open from the row; null when there is none to open. */
+export function sharedLinkContactId(
+  row: Pick<PulseSharedLinkRow, 'contact_id' | 'contact_name'>
 ): string | null {
-  if (!row.contact_id) return null;
-  return row.contact_name || row.contact_phone || 'Contact';
+  return row.contact_name ? row.contact_id : null;
 }
 
 export type SharedLinkState = 'waiting' | 'opened' | 'elsewhere';

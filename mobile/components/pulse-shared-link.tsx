@@ -11,6 +11,7 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import {
   sharedLinkListingDetail,
   sharedLinkNote,
+  sharedLinkContactId,
   sharedLinkRecipient,
   sharedLinkState,
   sharedLinkStatus,
@@ -42,7 +43,7 @@ export function PulseSharedLinkCard({ row }: { row: PulseSharedLinkRow }) {
   const recipient = sharedLinkRecipient(row);
   const spent = sharedLinkTimeSpent(row);
   const note = sharedLinkNote(row);
-  const contactId = row.contact_id;
+  const contactId = sharedLinkContactId(row);
 
   return (
     <View
@@ -51,7 +52,7 @@ export function PulseSharedLinkCard({ row }: { row: PulseSharedLinkRow }) {
         { backgroundColor: colors.glass, borderColor: colors.glassBorder },
       ]}
     >
-      {recipient && contactId ? (
+      {contactId ? (
         <Pressable
           onPress={() => router.push(contactScreenRoute(contactId))}
           hitSlop={6}
@@ -80,7 +81,7 @@ export function PulseSharedLinkCard({ row }: { row: PulseSharedLinkRow }) {
         </Pressable>
       ) : (
         <Text style={{ fontSize: 12, color: colors.textMuted }}>
-          No person chosen
+          {recipient}
         </Text>
       )}
       <Text style={{ fontSize: 14, fontFamily: f.bold, color: colors.text }}>

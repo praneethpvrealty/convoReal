@@ -5265,6 +5265,7 @@ describe('[PLS-017] mobile Showcase Pulse shared links view reads the shared rul
     const panel = read('src/components/pulse/shared-links-panel.tsx');
     for (const symbol of [
       'sharedLinkRecipient(row)',
+      'sharedLinkContactId(row)',
       'sharedLinkState(row)',
       'sharedLinkStatus(row, ',
       'sharedLinkTimeSpent(row)',

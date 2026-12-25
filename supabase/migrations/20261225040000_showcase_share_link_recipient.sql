@@ -28,6 +28,12 @@ CREATE INDEX IF NOT EXISTS idx_showcase_share_links_contact
 -- beacon is not trusted to cap a view, so each one counts for at most 30
 -- minutes. A share nobody named and nobody opened is left out: the
 -- Showcase share screen records one every time it is opened.
+--
+-- The function is SECURITY DEFINER, so contact names and phones follow the
+-- contacts_select policy (20261128043424) through the visible CTE. For a
+-- contact the caller may not see, contact_id comes back with no name, so
+-- the row can say so. A share's title can name a client too, so it is
+-- given only to whoever made the share, a manager or a coordinator.
 CREATE OR REPLACE FUNCTION public.pulse_shared_links(
   p_account_id UUID,
   p_before TIMESTAMPTZ DEFAULT NULL,
@@ -57,15 +63,26 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  WITH shares AS (
+  WITH me AS (
+    SELECT p.user_id, p.team_id, p.org_role
+    FROM profiles p
+    WHERE p.user_id = (SELECT auth.uid())
+      AND p.account_id = p_account_id
+  ),
+  shares AS (
     SELECT
       s.id,
       s.created_at,
-      s.label,
+      CASE
+        WHEN s.user_id = (SELECT auth.uid())
+          OR EXISTS (
+            SELECT 1 FROM me
+            WHERE me.org_role IN ('org_manager', 'org_coordinator')
+          )
+        THEN s.label
+      END AS label,
       COALESCE(cardinality(s.pinned_ids), 0) AS listings_shared,
-      c.id AS recipient_id,
-      c.name AS recipient_name,
-      c.phone AS recipient_phone
+      c.id AS recipient_id
     FROM showcase_share_links s
     LEFT JOIN contacts c
       ON c.id = s.contact_id
@@ -111,6 +128,30 @@ AS $$
       ON e.account_id = p_account_id
      AND e.share_id = s.id
   ),
+  visible AS (
+    SELECT
+      c.id,
+      COALESCE(NULLIF(btrim(c.name), ''), c.phone, c.email, 'Contact') AS name,
+      c.phone
+    FROM contacts c
+    CROSS JOIN me
+    WHERE c.account_id = p_account_id
+      AND c.id IN (
+        SELECT s.recipient_id FROM shares s
+        UNION
+        SELECT v.visitor_id FROM visits v
+      )
+      AND (
+        me.org_role IN ('org_manager', 'org_coordinator')
+        OR c.assigned_agent_id = me.user_id
+        OR (c.assigned_team_id IS NOT NULL AND c.assigned_team_id = me.team_id)
+        OR (
+          c.assigned_agent_id IS NULL
+          AND c.assigned_team_id IS NULL
+          AND me.org_role IN ('org_manager', 'org_leader')
+        )
+      )
+  ),
   counted AS (
     SELECT v.* FROM visits v WHERE v.by_recipient OR NOT v.recipient_seen
   ),
@@ -147,9 +188,7 @@ AS $$
       WHERE v.visitor_id IS NOT NULL
         AND NOT v.by_recipient
     ) k
-    JOIN contacts c
-      ON c.id = k.visitor_id
-     AND c.account_id = p_account_id
+    JOIN visible c ON c.id = k.visitor_id
     GROUP BY k.share_id
   ),
   looked_at AS (
@@ -192,8 +231,8 @@ AS $$
     s.created_at,
     s.label,
     s.recipient_id,
-    s.recipient_name,
-    s.recipient_phone,
+    n.name,
+    n.phone,
     s.listings_shared,
     COALESCE(a.opened_by_recipient, FALSE),
     COALESCE(a.visitors, 0),
@@ -205,6 +244,7 @@ AS $$
     COALESCE(k.known_visitors, '[]'::jsonb),
     COALESCE(r.listings, '[]'::jsonb)
   FROM shares s
+  LEFT JOIN visible n ON n.id = s.recipient_id
   LEFT JOIN everyone a ON a.share_id = s.id
   LEFT JOIN totals t ON t.share_id = s.id
   LEFT JOIN known k ON k.share_id = s.id
