@@ -1,4 +1,4 @@
-// WidgetKit extension for the six ConvoReal home-screen widgets.
+// WidgetKit extension for the seven ConvoReal home-screen widgets.
 // The app writes a JSON blob into the shared App Group defaults from
 // lib/os-widget-updates.ts — appGroup and storeKey here must match the
 // constants there, and summary keys are the WidgetId values from
@@ -231,6 +231,21 @@ struct BroadcastsWidget: Widget {
   }
 }
 
+struct PulseWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(
+      kind: "ConvoRealPulse",
+      provider: SummaryProvider(
+        id: "pulse", placeholderValue: "8", placeholderSub: "opens today · 21 views")
+    ) { entry in
+      SummaryWidgetView(label: "Pulse", deepLink: "convoreal:///pulse", entry: entry)
+    }
+    .configurationDisplayName("Pulse")
+    .description("Today's visits to your showcase links")
+    .supportedFamilies([.systemSmall, .systemMedium])
+  }
+}
+
 @main
 struct ConvoRealWidgetBundle: WidgetBundle {
   var body: some Widget {
@@ -240,5 +255,6 @@ struct ConvoRealWidgetBundle: WidgetBundle {
     PropertiesWidget()
     DealsWidget()
     BroadcastsWidget()
+    PulseWidget()
   }
 }

@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 25 December 2026
+
+- **See who is viewing your listings from your phone's home screen.** A new
+  Pulse widget shows how many times your showcase links were opened today and
+  how many properties were viewed. Make it taller to see your latest visitors
+  and what each one last did. Tap it to open Showcase Pulse. You can also add
+  it to My widgets on the app's Overview screen. The home-screen widget needs
+  the next app build; it cannot arrive as an over-the-air update.
+
 #### 24 December 2026
 
 - **Edit who gets a broadcast before you send it.** Edit send list opens the

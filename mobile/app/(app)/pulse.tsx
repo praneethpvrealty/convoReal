@@ -75,6 +75,7 @@ import {
   formatTimeAgo,
   activityPropertyRoute,
   contactScreenRoute,
+  pulseActivityAction,
   pulseVisitorLabel,
   pulseVisitorLabelParts,
   groupEventsByVisitor,
@@ -1024,7 +1025,8 @@ function ActivityLine({ event }: { event: DedupedPulseEvent }) {
     event.event_type === 'view_property'
       ? formatDwellTime(event.metadata.duration_ms)
       : '';
-  const { icon, tint, action } = describe(event.event_type, colors);
+  const { icon, tint } = describe(event.event_type, colors);
+  const action = pulseActivityAction(event.event_type);
   const shortlistRemoval =
     event.event_type === 'shortlist' && event.metadata.action === 'remove';
 
@@ -1063,52 +1065,44 @@ function describe(
 ): {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   tint: string;
-  action: string;
 } {
   switch (type) {
     case 'open':
       return {
         icon: 'open-outline',
         tint: colors.primary,
-        action: 'Opened the showcase catalog',
       };
     case 'view_property':
-      return { icon: 'eye-outline', tint: colors.success, action: 'Viewed' };
+      return { icon: 'eye-outline', tint: colors.success };
     case 'gallery':
       return {
         icon: 'images-outline',
         tint: colors.mintText,
-        action: 'Opened the photo gallery for',
       };
     case 'map_click':
       return {
         icon: 'location-outline',
         tint: colors.warning,
-        action: 'Tapped the map pin for',
       };
     case 'search':
       return {
         icon: 'search-outline',
         tint: colors.primary,
-        action: 'Searched for',
       };
     case 'shortlist':
       return {
         icon: 'bookmark-outline',
         tint: colors.success,
-        action: 'Shortlisted',
       };
     case 'whatsapp_click':
       return {
         icon: 'logo-whatsapp',
         tint: colors.success,
-        action: 'Tapped WhatsApp on',
       };
     default:
       return {
         icon: 'hand-left-outline',
         tint: colors.textMuted,
-        action: 'Interacted with',
       };
   }
 }

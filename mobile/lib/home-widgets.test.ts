@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -126,6 +128,48 @@ describe('OS widget mappings', () => {
   });
 });
 
+describe('[PLS-017] native widget declarations match the registry', () => {
+  const read = (path: string) =>
+    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+  it('declares an Android provider for every widget, with the same copy', () => {
+    const plugins = JSON.parse(read('app.json')).expo.plugins as unknown[];
+    const plugin = plugins.find(
+      (entry) =>
+        Array.isArray(entry) && entry[0] === 'react-native-android-widget'
+    ) as [
+      string,
+      { widgets: { name: string; label: string; description: string }[] },
+    ];
+    expect(
+      plugin[1].widgets.map(({ name, label, description }) => ({
+        name,
+        label,
+        description,
+      }))
+    ).toEqual(
+      WIDGET_IDS.map((id) => ({
+        name: OS_WIDGET_NAMES[id],
+        label: WIDGET_DEFS[id].label,
+        description: WIDGET_DEFS[id].description,
+      }))
+    );
+  });
+
+  it('declares an iOS widget for every id, with the same link and copy', () => {
+    const swift = read('targets/widgets/index.swift');
+    const bundle = swift.slice(swift.indexOf('struct ConvoRealWidgetBundle'));
+    for (const id of WIDGET_IDS) {
+      expect(swift).toContain(`id: "${id}", placeholderValue:`);
+      expect(swift).toContain(
+        `deepLink: "convoreal://${WIDGET_DEEP_LINKS[id]}"`
+      );
+      expect(swift).toContain(`.description("${WIDGET_DEFS[id].description}")`);
+      expect(bundle).toContain(`${OS_WIDGET_NAMES[id]}Widget()`);
+    }
+  });
+});
+
 describe('availableWidgets', () => {
   it('returns the registry order minus chosen widgets', () => {
     expect(availableWidgets(['calendar', 'inbox'])).toEqual([
@@ -133,6 +177,7 @@ describe('availableWidgets', () => {
       'properties',
       'deals',
       'broadcasts',
+      'pulse',
     ]);
   });
 
