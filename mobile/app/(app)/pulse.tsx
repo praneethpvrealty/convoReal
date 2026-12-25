@@ -65,9 +65,15 @@ import {
   type PulseEnquiryFilter,
   type PulseEnquiryRow,
 } from '@shared/lib/pulse/enquiries';
+import { usePulseListingsHidden } from '@/lib/pulse-listings-preference';
 import {
+  DEFAULT_PULSE_LISTING_PERIOD,
   DEFAULT_PULSE_LISTING_SORT,
+  PULSE_LISTING_PERIODS,
   PULSE_LISTING_SORTS,
+  pulseListingCounts,
+  pulseListingsEmptyText,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
 } from '@shared/lib/pulse/viewed-listings';
@@ -152,10 +158,16 @@ export default function PulseScreen() {
     queryFn: () => fetchPulseStats(accountId!),
     retry: retryAnalyticsRequest,
   });
+  const [listingPeriod, setListingPeriod] = useState<PulseListingPeriod>(
+    DEFAULT_PULSE_LISTING_PERIOD
+  );
+  const [listingsHidden, setListingsHidden] = usePulseListingsHidden();
+  const listingsShown = listingsHidden === false;
   const top = useQuery({
-    queryKey: ['pulse-viewed-listings', listingSort],
-    enabled: Boolean(accountId),
-    queryFn: () => fetchPulseViewedListings(accountId!, listingSort),
+    queryKey: ['pulse-viewed-listings', listingSort, listingPeriod],
+    enabled: Boolean(accountId) && listingsShown,
+    queryFn: () =>
+      fetchPulseViewedListings(accountId!, listingSort, listingPeriod),
     placeholderData: keepPreviousData,
     retry: retryAnalyticsRequest,
   });
@@ -227,7 +239,7 @@ export default function PulseScreen() {
   const pull = usePullRefresh(() =>
     Promise.all([
       stats.refetch(),
-      top.refetch(),
+      listingsShown ? top.refetch() : null,
       view === 'enquiries'
         ? Promise.all([
             enquiryCounts.refetch(),
@@ -417,75 +429,131 @@ export default function PulseScreen() {
                   <InlineStatus text="Some engagement data could not be loaded. Pull to retry." />
                 ) : null}
 
-                <SectionLabel
-                  text={
-                    top.data && top.data.length > 0
-                      ? `Viewed listings (${top.data.length})`
-                      : 'Viewed listings'
-                  }
-                />
-                <View style={styles.filters}>
-                  {PULSE_LISTING_SORTS.map((option) => (
-                    <FilterChip
-                      key={option.key}
-                      label={option.label}
-                      active={listingSort === option.key}
-                      onPress={() => {
-                        setListingSort(option.key);
-                        setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
-                      }}
-                    />
-                  ))}
-                </View>
-                {top.isLoading ? (
-                  <InlineStatus text="Loading viewed listings…" loading />
-                ) : top.isError ? (
-                  <InlineStatus text="Viewed listings unavailable. Pull to retry." />
-                ) : !top.data || top.data.length === 0 ? (
-                  <Text
-                    style={[
-                      styles.quiet,
-                      { color: colors.textFaint, borderColor: colors.border },
-                    ]}
-                  >
-                    No properties viewed yet.
-                  </Text>
-                ) : (
-                  <ScrollView
-                    nestedScrollEnabled
-                    key={listingSort}
-                    style={[
-                      styles.listingScroller,
-                      top.isPlaceholderData && { opacity: 0.6 },
-                    ]}
-                    contentContainerStyle={{ gap: spacing.sm }}
-                    accessibilityLabel="Viewed listings"
-                    scrollEventThrottle={100}
-                    onScroll={({ nativeEvent }) => {
-                      const total = top.data.length;
-                      setRenderedListings((rendered) =>
-                        nextRenderedListingCount(rendered, total, {
-                          offsetY: nativeEvent.contentOffset.y,
-                          viewportHeight: nativeEvent.layoutMeasurement.height,
-                          contentHeight: nativeEvent.contentSize.height,
-                        })
-                      );
-                    }}
-                  >
-                    {top.data.slice(0, renderedListings).map((p) => (
-                      <TopListingCard
-                        key={p.propertyId}
-                        listing={p}
-                        onPress={() =>
-                          setViewersFor({ id: p.propertyId, title: p.title })
-                        }
-                        onOpenProperty={() =>
-                          router.push(`/(app)/property/${p.propertyId}`)
-                        }
+                <View style={styles.sectionHead}>
+                  <SectionLabel
+                    text={
+                      listingsShown && top.data && top.data.length > 0
+                        ? `Viewed listings (${top.data.length})`
+                        : 'Viewed listings'
+                    }
+                  />
+                  {listingsHidden === null ? null : (
+                    <Pressable
+                      onPress={() => setListingsHidden(!listingsHidden)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        listingsHidden
+                          ? 'Show viewed listings'
+                          : 'Hide viewed listings'
+                      }
+                      accessibilityState={{ expanded: !listingsHidden }}
+                      style={styles.sectionToggle}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontFamily: f.bold,
+                          color: colors.primary,
+                        }}
+                      >
+                        {listingsHidden ? 'Show' : 'Hide'}
+                      </Text>
+                      <Ionicons
+                        name={listingsHidden ? 'chevron-down' : 'chevron-up'}
+                        size={14}
+                        color={colors.primary}
                       />
-                    ))}
-                  </ScrollView>
-                )}
+                    </Pressable>
+                  )}
+                </View>
+                {listingsShown ? (
+                  <>
+                    <View style={styles.filters}>
+                      {PULSE_LISTING_PERIODS.map((option) => (
+                        <FilterChip
+                          key={option.key}
+                          label={option.label}
+                          active={listingPeriod === option.key}
+                          onPress={() => {
+                            setListingPeriod(option.key);
+                            setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
+                          }}
+                        />
+                      ))}
+                    </View>
+                    <View style={styles.filters}>
+                      {PULSE_LISTING_SORTS.map((option) => (
+                        <FilterChip
+                          key={option.key}
+                          label={option.label}
+                          active={listingSort === option.key}
+                          onPress={() => {
+                            setListingSort(option.key);
+                            setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
+                          }}
+                        />
+                      ))}
+                    </View>
+                    {top.isLoading ? (
+                      <InlineStatus text="Loading viewed listings…" loading />
+                    ) : top.isError ? (
+                      <InlineStatus text="Viewed listings unavailable. Pull to retry." />
+                    ) : !top.data || top.data.length === 0 ? (
+                      <Text
+                        style={[
+                          styles.quiet,
+                          {
+                            color: colors.textFaint,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        {pulseListingsEmptyText(listingPeriod)}
+                      </Text>
+                    ) : (
+                      <ScrollView
+                        nestedScrollEnabled
+                        key={`${listingSort}:${listingPeriod}`}
+                        style={[
+                          styles.listingScroller,
+                          top.isPlaceholderData && { opacity: 0.6 },
+                        ]}
+                        contentContainerStyle={{ gap: spacing.sm }}
+                        accessibilityLabel="Viewed listings"
+                        scrollEventThrottle={100}
+                        onScroll={({ nativeEvent }) => {
+                          const total = top.data.length;
+                          setRenderedListings((rendered) =>
+                            nextRenderedListingCount(rendered, total, {
+                              offsetY: nativeEvent.contentOffset.y,
+                              viewportHeight:
+                                nativeEvent.layoutMeasurement.height,
+                              contentHeight: nativeEvent.contentSize.height,
+                            })
+                          );
+                        }}
+                      >
+                        {top.data.slice(0, renderedListings).map((p) => (
+                          <TopListingCard
+                            key={p.propertyId}
+                            listing={p}
+                            sort={listingSort}
+                            onPress={() =>
+                              setViewersFor({
+                                id: p.propertyId,
+                                title: p.title,
+                              })
+                            }
+                            onOpenProperty={() =>
+                              router.push(`/(app)/property/${p.propertyId}`)
+                            }
+                          />
+                        ))}
+                      </ScrollView>
+                    )}
+                  </>
+                ) : null}
 
                 <SectionLabel
                   text="Visitor activity"
@@ -760,10 +828,12 @@ function InlineStatus({
 
 function TopListingCard({
   listing,
+  sort,
   onPress,
   onOpenProperty,
 }: {
   listing: PulseViewedListing;
+  sort: PulseListingSort;
   onPress: () => void;
   onOpenProperty: () => void;
 }) {
@@ -802,9 +872,9 @@ function TopListingCard({
       </View>
       <View style={[styles.listingFoot, { borderTopColor: colors.border }]}>
         <Text style={{ fontSize: 12, color: colors.textMuted }}>
-          {listing.uniqueViewsCount} unique visitor
-          {listing.uniqueViewsCount === 1 ? '' : 's'} · {listing.viewsCount}{' '}
-          view{listing.viewsCount === 1 ? '' : 's'}
+          {pulseListingCounts(listing, sort)
+            .map((count) => count.text)
+            .join(' · ')}
         </Text>
         <Text
           style={{ fontSize: 12, fontFamily: f.bold, color: colors.primary }}
@@ -1244,6 +1314,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sectionToggle: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   countTile: {
     borderWidth: 1,
     borderRadius: radius.lg,

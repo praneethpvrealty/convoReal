@@ -7,7 +7,9 @@ import {
   type PulseFeedCursor,
 } from './feed-page';
 import {
+  pulseListingPeriodDays,
   toPulseViewedListing,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
   type PulseViewedListingRow,
@@ -68,11 +70,13 @@ export async function loadPulseStats(
 export async function loadPulseViewedListings(
   db: DB,
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
-  const { data, error } = await db.rpc('pulse_viewed_properties', {
+  const { data, error } = await db.rpc('pulse_viewed_listings', {
     p_account_id: accountId,
     p_sort: sort,
+    p_days: pulseListingPeriodDays(period),
     p_limit: PULSE_VIEWED_LISTINGS_LIMIT,
   });
   if (error) throw error;

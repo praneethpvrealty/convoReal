@@ -7089,7 +7089,7 @@
         },
         {
           "id": "PLS-004",
-          "rule": "The viewed listings panel on web and mobile lists every property with at least one showcase view, most viewed first, up to the shared 500-listing bound, inside its own scroller with the listing count in its heading; each listing still opens its viewers, and carries an Open property action that opens that property's details.",
+          "rule": "The viewed listings panel on web and mobile lists every property with at least one showcase view in the chosen period (PLS-019), up to the shared 500-listing bound, inside its own scroller with the listing count in its heading; each listing still opens its viewers, and carries an Open property action that opens that property's details.",
           "tests": [
             { "file": "src/lib/pulse/queries.test.ts", "case": "[PLS-004]" },
             {
@@ -7102,10 +7102,48 @@
         },
         {
           "id": "PLS-005",
-          "rule": "The viewed listings panel on web and mobile can be sorted by most views, fewest views, most unique visitors, latest viewed or earliest viewed; the database applies the order before the listing bound, and every listing shows when it was last viewed.",
+          "rule": "The viewed listings panel on web and mobile opens ranked by most unique visitors, so one visitor reopening a listing does not lift it, and can be sorted by most views, fewest views, latest viewed or earliest viewed; the database applies the order before the listing bound, every listing shows when it was last viewed, and each row leads with the count the list is ranked by (views under the two views sorts, unique visitors otherwise).",
           "tests": [
             { "file": "src/lib/pulse/queries.test.ts", "case": "[PLS-005]" },
+            {
+              "file": "src/lib/pulse/viewed-listings.test.ts",
+              "case": "[PLS-005]"
+            },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[PLS-005]" }
+          ]
+        },
+        {
+          "id": "PLS-019",
+          "rule": "The viewed listings panel on web and mobile counts only the views inside a period chosen from one shared list: the last 7 days, the last 30 days (the default) or all time. The database applies the period before ranking and before the listing bound, so a listing with no view in the period is not listed, and its views, unique visitors and last-viewed time cover that period only. An empty period says so by name. The rows come from one account-guarded SQL function (pulse_viewed_listings), granted to signed-in members only; pulse_viewed_properties stays for app builds that still call it.",
+          "tests": [
+            { "file": "src/lib/pulse/queries.test.ts", "case": "[PLS-019]" },
+            {
+              "file": "src/lib/pulse/viewed-listings.test.ts",
+              "case": "[PLS-019]"
+            },
+            {
+              "file": "src/app/(dashboard)/pulse/pulse-content.test.tsx",
+              "case": "[PLS-019]"
+            },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[PLS-019]" }
+          ],
+          "guards": [
+            "supabase/migrations/20261225090445_pulse_viewed_listings_period.sql"
+          ]
+        },
+        {
+          "id": "PLS-020",
+          "rule": "The viewed listings panel on web and mobile has a Hide / Show control on its heading. Hidden, the panel shows only its heading and that control, loads no listings, and leaves visitor activity directly under the view tabs on mobile; the choice is remembered on that device or browser under one shared storage key and the panel is shown when nothing is stored.",
+          "tests": [
+            {
+              "file": "src/lib/pulse/viewed-listings.test.ts",
+              "case": "[PLS-020]"
+            },
+            {
+              "file": "src/app/(dashboard)/pulse/pulse-content.test.tsx",
+              "case": "[PLS-020]"
+            },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[PLS-020]" }
           ]
         },
         {
