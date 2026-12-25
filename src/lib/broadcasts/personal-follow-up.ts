@@ -51,7 +51,10 @@ export function broadcastFollowUpMessage(
 
 /** The message with the person's name where the broadcast had it. */
 export function namedFollowUp(message: string, name: string | null): string {
-  return message.replaceAll(FOLLOW_UP_NAME, greetingName(name) || 'there');
+  return message.replaceAll(
+    FOLLOW_UP_NAME,
+    () => greetingName(name) || 'there'
+  );
 }
 
 export function personalFollowUpText(input: {

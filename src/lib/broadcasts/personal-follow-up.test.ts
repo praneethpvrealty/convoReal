@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   broadcastFollowUpMessage,
   FOLLOW_UP_NAME,
+  namedFollowUp,
   personalFollowUpText,
   undeliveredReason,
 } from './personal-follow-up';
@@ -72,6 +73,14 @@ describe('personalFollowUpText', () => {
         link: null,
       })
     ).toBe('Hi there, happy Diwali!');
+  });
+});
+
+describe('namedFollowUp', () => {
+  it('[CPL-044] writes a name with replacement characters as it is', () => {
+    expect(namedFollowUp(`Hi ${FOLLOW_UP_NAME}!`, "Raj$&$'")).toBe(
+      "Hi Raj$&$'!"
+    );
   });
 });
 
