@@ -73,13 +73,13 @@ export function LiveFollowUp({
         return;
       }
       setChat(ready);
-      setRun(openedLiveFollowUp(at));
       if (tab) {
         tab.opener = null;
         tab.location.href = ready.url;
         handedOver = true;
+        setRun(openedLiveFollowUp(at));
       } else {
-        setError('Your browser blocked the chat. Use Open again.');
+        setError('Your browser blocked the chat. Press Open chat.');
       }
     } catch {
       setError(LIVE_FOLLOW_UP_NOT_OPENED);
@@ -190,10 +190,14 @@ export function LiveFollowUp({
                 href={chat.url}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  setError(null);
+                  setRun(openedLiveFollowUp(run));
+                }}
                 className="flex h-9 items-center gap-1.5 rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                Open again
+                {run.opened ? 'Open again' : 'Open chat'}
               </a>
             )}
           </>

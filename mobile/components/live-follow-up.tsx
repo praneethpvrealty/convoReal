@@ -225,7 +225,7 @@ export function LiveFollowUp({
                   fontSize: 13,
                 }}
               >
-                Open again
+                {run.opened ? 'Open again' : 'Open chat'}
               </Text>
             </Pressable>
           ) : null}

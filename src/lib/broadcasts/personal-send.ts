@@ -17,6 +17,7 @@ import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import {
   personalFollowUpNote,
   personalFollowUpText,
+  undeliveredReason,
 } from './personal-follow-up';
 
 type SendContext = Pick<AccountContext, 'supabase' | 'accountId' | 'userId'>;
@@ -49,7 +50,7 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
   if (!broadcast) throw new PersonalSendError('Broadcast not found', 404);
   const { data, error: recipientError } = await ctx.supabase
     .from('broadcast_recipients')
-    .select('id, status, personal_sent_at')
+    .select('id, status, personal_sent_at, error_message, retry_after')
     .eq('broadcast_id', send.broadcastId)
     .eq('contact_id', send.contactId)
     .order('created_at', { ascending: true })
@@ -65,6 +66,8 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
       id: string;
       status: string;
       personal_sent_at: string | null;
+      error_message: string | null;
+      retry_after: string | null;
     },
   };
 }
@@ -102,13 +105,21 @@ export async function preparePersonalSend(
   if (person.doNotContact) {
     throw new PersonalSendError(DO_NOT_CONTACT_BLOCKED_MESSAGE, 409);
   }
-  if (person.saidStop || person.updatesOff || person.turnedDown) {
+  const undelivered = undeliveredReason(recipient);
+  if (person.saidStop || person.updatesOff || undelivered.blocked === 'stop') {
+    throw new PersonalSendError('They asked to stop messages.', 409);
+  }
+  if (person.turnedDown) {
     throw new PersonalSendError(
-      person.turnedDown
-        ? 'They said they are not interested in this listing.'
-        : 'They asked to stop messages.',
+      'They said they are not interested in this listing.',
       409
     );
+  }
+  if (person.closed) {
+    throw new PersonalSendError('That contact is closed or archived.', 409);
+  }
+  if (undelivered.blocked) {
+    throw new PersonalSendError(`${undelivered.reason}.`, 409);
   }
   const phone = dialableAudiencePhone(person.phone).replace(/\D/g, '');
   if (!phone) {
@@ -161,7 +172,11 @@ export async function preparePersonalSend(
   };
 }
 
-/** Written once the member says the message went out, and only once. */
+/**
+ * Written once the member says the message went out, and only once. A row
+ * waiting for a retry is taken out of it. One the business number has since
+ * reached is recorded too, because the person did get both.
+ */
 export async function recordPersonalSend(
   ctx: SendContext,
   send: PersonalSend
@@ -178,14 +193,25 @@ export async function recordPersonalSend(
   if (!contact) {
     throw new PersonalSendError('That contact is no longer available.', 404);
   }
-  const { data: marked, error } = await ctx.supabase
+  const sentAt = new Date().toISOString();
+  const { data: missed, error } = await ctx.supabase
     .from('broadcast_recipients')
-    .update({ personal_sent_at: new Date().toISOString() })
+    .update({ personal_sent_at: sentAt, status: 'failed' })
     .eq('id', recipient.id)
+    .in('status', [...UNREACHED, 'pending'])
     .is('personal_sent_at', null)
     .select('id');
   if (error) throw error;
-  if (!marked?.length) return { recorded: true, logged: true };
+  if (!missed?.length) {
+    const { data: reached, error: reachedError } = await ctx.supabase
+      .from('broadcast_recipients')
+      .update({ personal_sent_at: sentAt })
+      .eq('id', recipient.id)
+      .is('personal_sent_at', null)
+      .select('id');
+    if (reachedError) throw reachedError;
+    if (!reached?.length) return { recorded: true, logged: true };
+  }
 
   const { data: note, error: noteError } = await ctx.supabase
     .from('contact_notes')
@@ -193,7 +219,7 @@ export async function recordPersonalSend(
       account_id: ctx.accountId,
       contact_id: contact.id,
       user_id: ctx.userId,
-      note_text: personalFollowUpNote(broadcast.name ?? ''),
+      note_text: personalFollowUpNote(broadcast.name ?? '', !missed?.length),
     })
     .select('id');
   if (noteError) {

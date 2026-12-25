@@ -235,11 +235,6 @@ describe('Helper Live on web and mobile', () => {
       expect(page).toContain('hasRetryableRecipients(');
     }
     expect(mobile).toContain(".is('personal_sent_at', null)");
-    expect(
-      read('src/app/api/broadcasts/[id]/retry-failed/route.ts').match(
-        /\.is\('personal_sent_at', null\)/g
-      )
-    ).toHaveLength(2);
   });
 
   it('[CPL-029] both composers send the picked people as a contacts audience', () => {

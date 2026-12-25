@@ -11,6 +11,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotLive } from './copilot-live';
+import { LiveFollowUp } from './live-follow-up';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 import {
   clearBroadcastPrefill,
@@ -343,6 +344,46 @@ describe('CopilotLive', () => {
       screen.getByText(/^1 sent from your WhatsApp, 1 skipped\./)
     ).toBeTruthy();
     expect(calls).toHaveLength(3);
+  });
+
+  it('[CPL-044] does not count a chat the browser blocked as opened', async () => {
+    const onSent = vi.fn();
+    vi.stubGlobal('open', () => null);
+    const fetchMock = vi.fn(async () =>
+      Response.json({ data: { url: 'https://wa.me/919800000001?text=Hi' } })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const followUp = { broadcastId: 'b1', name: 'Update', message: 'Hello' };
+    render(
+      <LiveFollowUp
+        result={{
+          title: '',
+          notes: [],
+          followUp,
+          groups: [
+            {
+              items: PEOPLE.slice(0, 1).map((item) => ({
+                ...item,
+                tick: true,
+              })),
+            },
+          ],
+        }}
+        followUp={followUp}
+        onSent={onSent}
+        onClose={() => {}}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open Asha’s chat' }));
+    const link = await screen.findByRole('link', { name: 'Open chat' });
+    expect(screen.queryByRole('button', { name: /^Sent/ })).toBeNull();
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Sent. Finish' })
+    );
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('[CPL-031] shows a written answer in the card and stays open', async () => {

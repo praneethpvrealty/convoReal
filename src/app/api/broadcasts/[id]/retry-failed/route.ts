@@ -82,10 +82,10 @@ export async function POST(
       .or(`retry_after.is.null,retry_after.lte.${now}`)
       .lte('retry_count', MAX_RETRIES - 1);
 
-    const retryable = (retryableRaw ?? []) as unknown as RetryableRecipient[];
+    const found = (retryableRaw ?? []) as unknown as RetryableRecipient[];
 
     if (fetchErr) throw fetchErr;
-    if (retryable.length === 0) {
+    if (found.length === 0) {
       return NextResponse.json({
         retried: 0,
         message: 'No retryable recipients found',
@@ -99,19 +99,41 @@ export async function POST(
        row-count check on each write would add noise without telling the
        caller anything it does not already report. */
     // Mark all as pending before starting so they don't get double-queued
-    const retryableIds = retryable.map((r) => r.id);
-    await ctx.supabase
+    const { data: queued, error: queueErr } = await ctx.supabase
       .from('broadcast_recipients')
       .update({ status: 'pending' })
-      .in('id', retryableIds)
-      .is('personal_sent_at', null);
+      .in(
+        'id',
+        found.map((r) => r.id)
+      )
+      .in('status', ['failed', 'rate_limited'])
+      .is('personal_sent_at', null)
+      .select('id');
+    if (queueErr) throw queueErr;
+    const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
+    const retryable = found.filter((r) => queuedIds.has(r.id));
 
     let succeeded = 0;
     let failed = 0;
     let rateLimited = 0;
 
     for (let i = 0; i < retryable.length; i += BATCH_SIZE) {
-      const batch = retryable.slice(i, i + BATCH_SIZE);
+      // A long retry leaves people waiting, and a member can message one of
+      // them from their own WhatsApp in the meantime.
+      const { data: waiting, error: waitingErr } = await ctx.supabase
+        .from('broadcast_recipients')
+        .select('id')
+        .in(
+          'id',
+          retryable.slice(i, i + BATCH_SIZE).map((r) => r.id)
+        )
+        .eq('status', 'pending')
+        .is('personal_sent_at', null);
+      if (waitingErr) throw waitingErr;
+      const waitingIds = new Set((waiting ?? []).map((r) => r.id as string));
+      const batch = retryable
+        .slice(i, i + BATCH_SIZE)
+        .filter((r) => waitingIds.has(r.id));
 
       const apiRecipients = batch
         .filter((r) => r.contact?.phone)

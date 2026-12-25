@@ -108,8 +108,14 @@ export function undeliveredReason(
   return { reason: error ? error.slice(0, 120) : 'Did not arrive' };
 }
 
-export function personalFollowUpNote(broadcastName: string): string {
-  return `📱 Sent from personal WhatsApp: “${singleLineMessage(broadcastName) || 'a broadcast'}”, which WhatsApp did not deliver from the business number.`;
+export function personalFollowUpNote(
+  broadcastName: string,
+  alsoFromBusiness = false
+): string {
+  const sent = `📱 Sent from personal WhatsApp: “${singleLineMessage(broadcastName) || 'a broadcast'}”`;
+  return alsoFromBusiness
+    ? `${sent}. The business number was messaging them too.`
+    : `${sent}, which WhatsApp did not deliver from the business number.`;
 }
 
 export const PERSONAL_FOLLOW_UP_LABEL = 'Sent from a personal WhatsApp';
