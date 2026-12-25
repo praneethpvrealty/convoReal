@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **The mobile inbox scrolls smoothly again.** On the new Android build a
+  scroll would stop after a short way and a chat row could slide sideways,
+  showing Archive through it. Rows now move only on a sideways swipe, and
+  Archive slides in beside the row instead of sitting behind it. Installed
+  apps on the new build get this over the air.
 - **The property map opens on your busiest city.** It used to zoom out until
   every listing fitted, so one listing pinned in the wrong country left you
   looking at the whole world. It now opens on the city with the most listings

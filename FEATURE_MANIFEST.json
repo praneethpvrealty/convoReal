@@ -1330,6 +1330,16 @@
               "case": "[INB-071]"
             }
           ]
+        },
+        {
+          "id": "INB-072",
+          "rule": "Scrolling the mobile inbox never moves a conversation row sideways or stops the list. A row slides left to uncover Archive (Unarchive in the Archived view) only on a sideways swipe: its pan takes the touch after 14 points of sideways travel and gives it up for good after 12 points of vertical travel, so a scroll that drifts sideways stays a scroll. The row never moves right of its resting place or further left than the action is wide, rests open when released past half the action or flicked left and closed otherwise, and closes when the open row is tapped, swiped back or its action is pressed. The action slides in beside the row rather than sitting behind it, so the translucent row never shows it. No mobile screen uses gesture-handler's ReanimatedSwipeable, whose pan has no vertical fail offset and is not cancelled when the list takes the touch.",
+          "tests": [
+            {
+              "file": "mobile/lib/swipe-row.test.ts",
+              "case": "[INB-072]"
+            }
+          ]
         }
       ]
     },
