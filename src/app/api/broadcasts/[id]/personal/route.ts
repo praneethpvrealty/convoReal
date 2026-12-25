@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
-import { FOLLOW_UP_MESSAGE_MAX } from '@/lib/broadcasts/personal-follow-up';
+import { limitFollowUp } from '@/lib/broadcasts/personal-follow-up';
 import {
   PersonalSendError,
   preparePersonalSend,
@@ -48,9 +48,7 @@ async function readBody(request: NextRequest, { params }: RouteParams) {
     contactId: contactId.toLowerCase(),
     propertyId: propertyId?.toLowerCase() ?? null,
     message:
-      typeof body?.message === 'string'
-        ? body.message.trim().slice(0, FOLLOW_UP_MESSAGE_MAX)
-        : '',
+      typeof body?.message === 'string' ? limitFollowUp(body.message) : '',
   };
 }
 

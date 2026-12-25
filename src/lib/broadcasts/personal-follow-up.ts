@@ -8,6 +8,16 @@ import {
 export const FOLLOW_UP_NAME = '{{name}}';
 export const FOLLOW_UP_MESSAGE_MAX = 1500;
 
+/** The message within its limit, never ending in part of the name's place. */
+export function limitFollowUp(message: string): string {
+  const text = message.trim();
+  if (text.length <= FOLLOW_UP_MESSAGE_MAX) return text;
+  return text
+    .slice(0, FOLLOW_UP_MESSAGE_MAX)
+    .replace(/\{\{?[a-z]*\}?$/, '')
+    .trimEnd();
+}
+
 interface StoredVariable {
   type?: unknown;
   value?: unknown;
@@ -46,7 +56,7 @@ export function broadcastFollowUpMessage(
     whole = false;
     return '';
   });
-  return whole ? text.trim().slice(0, FOLLOW_UP_MESSAGE_MAX) : null;
+  return whole ? limitFollowUp(text) : null;
 }
 
 /** The message with the person's name where the broadcast had it. */

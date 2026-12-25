@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   broadcastFollowUpMessage,
+  FOLLOW_UP_MESSAGE_MAX,
   FOLLOW_UP_NAME,
+  limitFollowUp,
   namedFollowUp,
   personalFollowUpText,
   undeliveredReason,
@@ -73,6 +75,21 @@ describe('personalFollowUpText', () => {
         link: null,
       })
     ).toBe('Hi there, happy Diwali!');
+  });
+});
+
+describe('limitFollowUp', () => {
+  it('[CPL-044] never cuts the name placeholder in half', () => {
+    const limit = FOLLOW_UP_MESSAGE_MAX;
+    expect(limitFollowUp(`  Hi ${FOLLOW_UP_NAME}  `)).toBe(
+      `Hi ${FOLLOW_UP_NAME}`
+    );
+    for (let kept = 1; kept < FOLLOW_UP_NAME.length; kept += 1) {
+      const text = 'x'.repeat(limit - kept);
+      expect(limitFollowUp(`${text}${FOLLOW_UP_NAME} and more`)).toBe(text);
+    }
+    const whole = `${'x'.repeat(limit - FOLLOW_UP_NAME.length)}${FOLLOW_UP_NAME}`;
+    expect(limitFollowUp(`${whole} and more`)).toBe(whole);
   });
 });
 
