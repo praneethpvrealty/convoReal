@@ -8436,7 +8436,7 @@
         },
         {
           "id": "CPL-044",
-          "rule": "Helper Live can follow up a broadcast from the member's own WhatsApp with the people it did not reach, on web and mobile. The broadcast is the one on screen, one the member names or one they tap, and only recipients whose message failed or was limited are listed, under the rules of CPL-041 to CPL-043 plus numbers WhatsApp cannot reach. Chats open one at a time with the message and the person's own tracked listing link, nothing is sent by the app, and a send is recorded only when the member says it went. Before a chat opens the server checks the broadcast, the recipient and the person again and takes them out of the automatic retry; a person recorded as messaged is never retried from the business number, even when the record is made while a retry is running, or messaged this way twice. If the business number was retrying or had reached them when the member's send was recorded, the note says they may have both. The send is noted on the contact and written to the share history. The app says it cannot see delivery on a personal number.",
+          "rule": "Helper Live can follow up a broadcast from the member's own WhatsApp with the people it did not reach, on web and mobile. The broadcast is the one on screen, one the member names or one they tap, and only recipients whose message failed or was limited are listed, under the rules of CPL-041 to CPL-043 plus numbers WhatsApp cannot reach. Chats open one at a time with the message and the person's own tracked listing link, nothing is sent by the app, and a send is recorded only when the member says it went. Before a chat opens the server checks the broadcast, the recipient and the person again and takes them out of the automatic retry; a person recorded as messaged is never retried from the business number, by hand or automatically, even when the record is made while a retry is running, or messaged this way twice. If the business number was retrying or had reached them when the member's send was recorded, the note says they may have both. The send is noted on the contact and written to the share history. The app says it cannot see delivery on a personal number.",
           "tests": [
             {
               "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
@@ -8444,6 +8444,10 @@
             },
             {
               "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[CPL-044]"
+            },
+            {
+              "file": "src/lib/broadcasts/dispatch-lease.test.ts",
               "case": "[CPL-044]"
             },
             {
@@ -8484,6 +8488,7 @@
             "src/lib/broadcasts/personal-follow-up.ts",
             "src/app/api/broadcasts/[id]/personal/route.ts",
             "src/app/api/broadcasts/[id]/retry-failed/route.ts",
+            "src/lib/broadcasts/sender.ts",
             "src/lib/copilot/live/follow-up.ts",
             "src/components/copilot/live-follow-up.tsx",
             "mobile/components/live-follow-up.tsx"

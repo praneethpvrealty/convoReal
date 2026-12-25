@@ -218,8 +218,18 @@ describe('POST /api/broadcasts/[id]/personal', () => {
     ]);
 
     state.retryWon = true;
-    expect((await call(POST, ask)).status).toBe(409);
-    expect(mint).toHaveBeenCalledTimes(1);
+    const refused = await call(POST, ask);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      error: 'The business number is trying them again now.',
+    });
+  });
+
+  it('[CPL-044] leaves the automatic retry in place when the chat cannot be prepared', async () => {
+    state.recipient = { id: 'r1', status: 'rate_limited' };
+    mint.mockRejectedValueOnce(new Error('no link'));
+    expect((await call(POST, ask)).status).toBe(500);
+    expect(state.writes).toEqual([]);
   });
 
   it('[CPL-044] refuses someone who must not be messaged, was reached, or was already messaged', async () => {

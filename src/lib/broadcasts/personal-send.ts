@@ -85,7 +85,8 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
 /**
  * The chat for one person a broadcast did not reach. A rate-limited row is
  * still owned by the automatic retry, so it is taken out of that queue before
- * the chat is handed over: otherwise both numbers could message them.
+ * the chat is handed over: otherwise both numbers could message them. That is
+ * the last step, so a failure on the way leaves the retry in place.
  */
 export async function preparePersonalSend(
   ctx: SendContext,
@@ -141,21 +142,6 @@ export async function preparePersonalSend(
         classification: person.role,
       })
     : null;
-  if (recipient.status === 'rate_limited') {
-    const { data: held, error } = await ctx.supabase
-      .from('broadcast_recipients')
-      .update({ status: 'failed' })
-      .eq('id', recipient.id)
-      .eq('status', 'rate_limited')
-      .select('id');
-    if (error) throw error;
-    if (!held?.length) {
-      throw new PersonalSendError(
-        'The business number is trying them again now.',
-        409
-      );
-    }
-  }
   const sender = await resolveMessageSender(ctx.supabase, ctx.accountId, [
     ctx.userId,
   ]);
@@ -175,6 +161,21 @@ export async function preparePersonalSend(
     message: send.message,
     link,
   });
+  if (recipient.status === 'rate_limited') {
+    const { data: held, error } = await ctx.supabase
+      .from('broadcast_recipients')
+      .update({ status: 'failed' })
+      .eq('id', recipient.id)
+      .eq('status', 'rate_limited')
+      .select('id');
+    if (error) throw error;
+    if (!held?.length) {
+      throw new PersonalSendError(
+        'The business number is trying them again now.',
+        409
+      );
+    }
+  }
   return {
     name: person.name,
     url: `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,
