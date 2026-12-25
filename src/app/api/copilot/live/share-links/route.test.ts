@@ -278,8 +278,8 @@ describe('POST /api/copilot/live/share-links', () => {
   });
 });
 
-describe('[CPL-039] a share made for one contact', () => {
-  it('[CPL-039] tags every link with the contact and records who it was for', async () => {
+describe('[CPL-040] a share made for one contact', () => {
+  it('[CPL-040] tags every link with the contact and records who it was for', async () => {
     const res = await POST(
       request({ title: 'Plots', ids: [A, B], contactId: CONTACT })
     );
@@ -301,7 +301,7 @@ describe('[CPL-039] a share made for one contact', () => {
     ]);
   });
 
-  it('[CPL-039] greets a contact saved under their number by no name', async () => {
+  it('[CPL-040] greets a contact saved under their number by no name', async () => {
     contact = { ...contact, name: '+91 90000 00001' };
     const res = await POST(
       request({ title: 'Plots', ids: [A], contactId: CONTACT })
@@ -309,7 +309,7 @@ describe('[CPL-039] a share made for one contact', () => {
     expect((await res.json()).data.recipient.name).toBe('');
   });
 
-  it('[CPL-039] refuses a contact who is not in the account, marked Do not contact, or malformed, and records nothing', async () => {
+  it('[CPL-040] refuses a contact who is not in the account, marked Do not contact, or malformed, and records nothing', async () => {
     const ask = (contactId: unknown) =>
       POST(request({ title: 'Plots', ids: [A], contactId }));
     contact = { ...contact, do_not_contact: true };
@@ -323,7 +323,7 @@ describe('[CPL-039] a share made for one contact', () => {
     expect(reads).toEqual([]);
   });
 
-  it('[CPL-039] leaves buyers-only listings out of a share to an agent, and shares them with a buyer', async () => {
+  it('[CPL-040] leaves buyers-only listings out of a share to an agent, and shares them with a buyer', async () => {
     const ask = async (ids: string[]) =>
       (
         await (

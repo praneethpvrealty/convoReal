@@ -91,12 +91,18 @@ contacts when the member asked for all of them (six otherwise).
 
 ## Helper Live (talk to it, watch it work)
 
-`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps **Live**
-in the Helper, then speaks or types a task ("list the buyers of Meridian
+`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps the
+Helper button, which starts Live at once (CPL-039), then speaks or types a task ("list the buyers of Meridian
 Park", "deals above 2 crore", "what visits do I have this week"). The Helper
 shows the task with a Stop button, opens the screens it reads, and ends with a
 result card of tappable records and honest caveats (CPL-020 to CPL-022).
 
+- **One tap to Live (CPL-039).** `launcherTarget` (`live/client.ts`,
+  shared by web and mobile) decides what the Helper button opens: Live, or the
+  Helper where Live is off and on mobile while a tour points at the button.
+  **Guides and chat** above the Live bar opens the full Helper, which still
+  has its own Helper Live row; **Type instead** stays on the bar. The web
+  sidebar entry still opens the Helper.
 - **Turn-based over HTTP, not a streaming voice provider.** One utterance is
   one request; the route streams newline-delimited `LiveEvent`s
   (`protocol.ts`): `task`, `status`, `navigate`, `result`, `answer`, `error`,
@@ -168,7 +174,7 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   Pulse names visits by that label. The route needs a member who may make
   changes and fails when the share row cannot be written, so no link goes
   out untracked. Copy is unchanged and makes no request.
-- **Who a share is for (CPL-039).** When the result lists listings, Share
+- **Who a share is for (CPL-040).** When the result lists listings, Share
   first shows "Who is this for?" (`live-share-to.tsx` on web,
   `ContactPickerSheet` on mobile). A chosen contact goes to the same route as
   `contactId`: it answers 404 for a contact outside the account and 409 for one

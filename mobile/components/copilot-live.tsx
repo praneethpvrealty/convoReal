@@ -94,6 +94,7 @@ const wait = (ms: number) =>
 
 export function CopilotLive({
   onClose,
+  onOpenHelper,
   onAnswer,
   results,
   onResult,
@@ -101,6 +102,7 @@ export function CopilotLive({
   results: LiveResultEntry[];
   onResult: (entry: LiveResultEntry) => void;
   onClose: () => void;
+  onOpenHelper: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
 }) {
   const { colors, fonts: f, type } = useTheme();
@@ -941,6 +943,39 @@ export function CopilotLive({
             {error}
           </Text>
         ) : null}
+        {working ? null : (
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              onOpenHelper();
+            }}
+            hitSlop={6}
+            accessibilityRole="button"
+            testID="copilot-live-helper"
+            style={[
+              styles.helperLink,
+              {
+                backgroundColor: colors.surfaceWell,
+                borderColor: colors.glassBorder,
+              },
+            ]}
+          >
+            <Ionicons
+              name="chatbubbles-outline"
+              size={14}
+              color={colors.primary}
+            />
+            <Text
+              style={{
+                color: colors.text,
+                fontFamily: f.semibold,
+                fontSize: 12.5,
+              }}
+            >
+              Guides and chat
+            </Text>
+          </Pressable>
+        )}
         <View
           style={[
             styles.shell,
@@ -1153,6 +1188,17 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   shell: { borderWidth: 1, borderRadius: 24, elevation: 10 },
+  helperLink: {
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: spacing.md,
+    height: 32,
+    elevation: 10,
+  },
   wavePanel: {
     height: WAVE_PANEL_HEIGHT,
     alignItems: 'center',

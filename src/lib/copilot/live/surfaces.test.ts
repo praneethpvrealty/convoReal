@@ -15,6 +15,35 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-039] the Helper button starts Live on both apps, and both bars lead to the full Helper', () => {
+    const web = read('src/components/copilot/copilot-widget.tsx');
+    const mobile = read('mobile/components/copilot-widget.tsx');
+    expect(web).toContain(
+      "launcherTarget({ liveEnabled: COPILOT_LIVE_ENABLED }) === 'live'"
+    );
+    expect(mobile).toContain(
+      "import { launcherTarget } from '@shared/lib/copilot/live/client';"
+    );
+    expect(mobile).toContain('liveEnabled: liveEnabled === true,');
+    expect(mobile).toContain('tourOnLauncher: tourOnButton,');
+    expect(mobile).toContain("queryKey: ['copilot', 'live-enabled']");
+    expect(mobile).toMatch(
+      /onOpenHelper=\{\(\) => \{\s+setLive\(false\);\s+setOpen\(true\);/
+    );
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('Guides and chat');
+      expect(live[surface]).toContain('Type instead');
+    }
+    expect(live.web).toMatch(/stopLive\(\);\s+openPanel\(\);/);
+    expect(live.mobile).toContain('onOpenHelper();');
+    expect(read('mobile/components/copilot-sheet.tsx')).toContain(
+      'testID="copilot-live-start"'
+    );
+    expect(read('src/components/copilot/copilot-panel.tsx')).toContain(
+      'data-tour="copilot-live"'
+    );
+  });
+
   it('[CPL-038] both bars show the voice while the mic is open and open up when touched', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain(
@@ -58,7 +87,7 @@ describe('Helper Live on web and mobile', () => {
     );
   });
 
-  it('[CPL-039] both apps ask who a list is for, open that person’s chat and record it', () => {
+  it('[CPL-040] both apps ask who a list is for, open that person’s chat and record it', () => {
     for (const surface of ['web', 'mobile'] as const) {
       expect(live[surface]).toContain('setShareFor(entry)');
       expect(live[surface]).toContain('liveShareChatUrl(links, message)');

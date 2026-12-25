@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQuery } from '@tanstack/react-query';
 import { router, usePathname, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -18,6 +19,7 @@ import {
   rememberLiveResult,
   type LiveResultEntry,
 } from '@shared/lib/copilot/live/results';
+import { launcherTarget } from '@shared/lib/copilot/live/client';
 import { CopilotSheet } from '@/components/copilot-sheet';
 import { TourTarget, useCopilotTour } from '@/components/copilot-tour';
 import {
@@ -31,7 +33,11 @@ import {
   type CopilotFabFrame,
   type CopilotFabPlacement,
 } from '@/lib/copilot-fab';
-import { appHrefForWebRoute, type CopilotAnswer } from '@/lib/copilot';
+import {
+  appHrefForWebRoute,
+  fetchLiveEnabled,
+  type CopilotAnswer,
+} from '@/lib/copilot';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
 import { nudgeCtaTarget } from '@/lib/copilot-nudges';
 import { ENV } from '@/lib/env';
@@ -41,8 +47,9 @@ import { useT } from '@/lib/use-t';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
 // ------------------------------------------------------------------
-// The floating helper button + its chat sheet. Mounted once in the
-// Engine layout inside CopilotTourProvider. The button keeps out of
+// The floating helper button, Helper Live and the chat sheet. Mounted
+// once in the Engine layout inside CopilotTourProvider. A tap starts
+// Helper Live; its bar opens the sheet. The button keeps out of
 // screens where it would sit on a composer or a full-screen flow —
 // detail and editor screens reach the helper from a list screen.
 // Drag it anywhere; it snaps to the nearer edge and remembers where.
@@ -83,6 +90,11 @@ export function CopilotWidget() {
     message: string;
     answer: CopilotAnswer;
   } | null>(null);
+  const { data: liveEnabled } = useQuery({
+    queryKey: ['copilot', 'live-enabled'],
+    queryFn: fetchLiveEnabled,
+    staleTime: 10 * 60_000,
+  });
   const { width, height } = useWindowDimensions();
   const [saved, setSaved] = useState<CopilotFabPlacement>(() =>
     defaultCopilotFabPlacement(insets.bottom)
@@ -269,7 +281,16 @@ export function CopilotWidget() {
             <Pressable
               onPress={() => {
                 haptic.tap();
-                setOpen(true);
+                if (
+                  launcherTarget({
+                    liveEnabled: liveEnabled === true,
+                    tourOnLauncher: tourOnButton,
+                  }) === 'live'
+                ) {
+                  setLive(true);
+                } else {
+                  setOpen(true);
+                }
               }}
               accessibilityRole="button"
               accessibilityLabel={t('copilot.open')}
@@ -298,6 +319,10 @@ export function CopilotWidget() {
             setLiveResults((entries) => rememberLiveResult(entries, entry))
           }
           onClose={() => setLive(false)}
+          onOpenHelper={() => {
+            setLive(false);
+            setOpen(true);
+          }}
           onAnswer={(message, answer) => {
             setLive(false);
             setHandoff({ message, answer });

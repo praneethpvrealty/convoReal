@@ -276,7 +276,7 @@ describe('the link endpoint answer', () => {
   });
 });
 
-describe('[CPL-039] a share made for one person', () => {
+describe('[CPL-040] a share made for one person', () => {
   const divya = {
     id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     name: 'Divya',
@@ -312,7 +312,7 @@ describe('[CPL-039] a share made for one person', () => {
     },
   });
 
-  it('[CPL-039] greets them by name, and greets nobody when the record has no real name', () => {
+  it('[CPL-040] greets them by name, and greets nobody when the record has no real name', () => {
     const named = liveResultToShareText(listings, {
       ...links,
       recipient: divya,
@@ -325,7 +325,7 @@ describe('[CPL-039] a share made for one person', () => {
     expect(unnamed.startsWith('🏡 *2 listings for you*')).toBe(true);
   });
 
-  it('[CPL-039] keeps a long list short enough for a chat link and points to the page for the rest', () => {
+  it('[CPL-040] keeps a long list short enough for a chat link and points to the page for the rest', () => {
     const { result, share } = many(14);
     const text = liveResultToShareText(result, { ...share, recipient: divya });
     expect(text).toContain(`${LIVE_SHARE_CHAT_LISTINGS}. *T9*`);
@@ -336,7 +336,7 @@ describe('[CPL-039] a share made for one person', () => {
     expect(liveResultToShareText(result, share)).toContain('14. *T13*');
   });
 
-  it('[CPL-039] opens a chat only with a usable number', () => {
+  it('[CPL-040] opens a chat only with a usable number', () => {
     const share = { ...links, recipient: divya };
     expect(liveShareChatUrl(share, 'Hi & bye')).toBe(
       'https://wa.me/919000000001?text=Hi%20%26%20bye'
@@ -347,7 +347,7 @@ describe('[CPL-039] a share made for one person', () => {
     expect(liveShareChatUrl(links, 'x')).toBeNull();
   });
 
-  it('[CPL-039] reads the person and the held back listings from the answer, and no malformed one', () => {
+  it('[CPL-040] reads the person and the held back listings from the answer, and no malformed one', () => {
     const answer = (recipient: unknown, withheld?: unknown) =>
       readLiveShareLinks({
         data: { links: {}, listings: {}, recipient, withheld },
@@ -363,7 +363,7 @@ describe('[CPL-039] a share made for one person', () => {
     expect(readLiveShareContactId('1')).toBeNull();
   });
 
-  it('[CPL-039] records every listing that went out, in batches the contact route takes', () => {
+  it('[CPL-040] records every listing that went out, in batches the contact route takes', () => {
     expect(LIVE_SHARE_RECORD_BATCH).toBeLessThanOrEqual(MAX_SHARED_LISTINGS);
     const { share } = many(60);
     const batches = liveShareRecordBatches(share);
@@ -371,7 +371,7 @@ describe('[CPL-039] a share made for one person', () => {
     expect(new Set(batches.flat()).size).toBe(60);
   });
 
-  it('[CPL-039] says why nothing went out, and what was left out', () => {
+  it('[CPL-040] says why nothing went out, and what was left out', () => {
     expect(liveShareFailure(404)).toBe(LIVE_SHARE_CONTACT_GONE);
     expect(liveShareFailure(409)).toBe(DO_NOT_CONTACT_BLOCKED_MESSAGE);
     expect(liveShareNothing({ listings: {}, withheld: 1 })).toBe(

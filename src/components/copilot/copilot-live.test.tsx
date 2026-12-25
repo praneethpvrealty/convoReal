@@ -19,6 +19,7 @@ import {
 
 const push = vi.fn();
 const stopLive = vi.fn();
+const openPanel = vi.fn();
 const handAnswer = vi.fn();
 
 vi.mock('next/navigation', () => ({
@@ -39,7 +40,7 @@ vi.mock('./copilot-context', async () => {
           setLiveResults((entries) => rememberLiveResult(entries, entry)),
         []
       );
-      return { stopLive, handAnswer, liveResults, addLiveResult };
+      return { stopLive, openPanel, handAnswer, liveResults, addLiveResult };
     },
   };
 });
@@ -84,6 +85,7 @@ describe('CopilotLive', () => {
   beforeEach(() => {
     push.mockClear();
     stopLive.mockClear();
+    openPanel.mockClear();
     handAnswer.mockClear();
     window.localStorage.clear();
   });
@@ -317,6 +319,25 @@ describe('CopilotLive', () => {
       await screen.findByRole('button', { name: 'End Helper Live' })
     );
     expect(stopLive).toHaveBeenCalled();
+  });
+
+  it('[CPL-039] opens the Helper panel from the bar, and hides the way there while a task runs', async () => {
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    fireEvent.click(screen.getByRole('button', { name: 'Guides and chat' }));
+
+    expect(stopLive).toHaveBeenCalledOnce();
+    expect(openPanel).toHaveBeenCalledOnce();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    typeTask('Deals above 2 crore');
+    await screen.findByText('Stop');
+    expect(
+      screen.queryByRole('button', { name: 'Guides and chat' })
+    ).toBeNull();
   });
 
   describe('microphone', () => {
@@ -756,7 +777,7 @@ describe('CopilotLive', () => {
     Reflect.deleteProperty(navigator, 'share');
   });
 
-  describe('[CPL-039] Share asks who the list is for', () => {
+  describe('[CPL-040] Share asks who the list is for', () => {
     const listing = '11111111-1111-4111-8111-111111111111';
     const divya = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     const result = [
@@ -848,7 +869,7 @@ describe('CopilotLive', () => {
 
     afterEach(() => vi.restoreAllMocks());
 
-    it('[CPL-039] opens the chosen person’s own chat with their link and records the share', async () => {
+    it('[CPL-040] opens the chosen person’s own chat with their link and records the share', async () => {
       const fetchMock = serve({ status: 200, data: linked });
       const { tab, open } = chatTab();
       await pickDivya();
@@ -891,7 +912,7 @@ describe('CopilotLive', () => {
       await screen.findByText(/Ready for Divya/);
     });
 
-    it('[CPL-039] goes back to the result, not past it, on Escape', async () => {
+    it('[CPL-040] goes back to the result, not past it, on Escape', async () => {
       const fetchMock = serve({ status: 200, data: linked });
       renderLive();
       await screen.findByLabelText('Task for the Helper');
@@ -908,7 +929,7 @@ describe('CopilotLive', () => {
       ).toBe(false);
     });
 
-    it('[CPL-039] sends nothing to a person marked Do not contact', async () => {
+    it('[CPL-040] sends nothing to a person marked Do not contact', async () => {
       const fetchMock = serve({ status: 409 });
       const { tab } = chatTab();
       await pickDivya();
@@ -922,7 +943,7 @@ describe('CopilotLive', () => {
       ).toBe(false);
     });
 
-    it('[CPL-039] never sends an answer that does not name the person as theirs', async () => {
+    it('[CPL-040] never sends an answer that does not name the person as theirs', async () => {
       serve({ status: 200, data: { ...linked, recipient: null } });
       const { tab } = chatTab();
       await pickDivya();
@@ -931,7 +952,7 @@ describe('CopilotLive', () => {
       expect(tab.close).toHaveBeenCalled();
     });
 
-    it('[CPL-039] copies the message when the browser blocks the chat, and says when it could not be recorded', async () => {
+    it('[CPL-040] copies the message when the browser blocks the chat, and says when it could not be recorded', async () => {
       serve({ status: 200, data: linked }, false);
       vi.spyOn(window, 'open').mockReturnValue(null);
       const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});

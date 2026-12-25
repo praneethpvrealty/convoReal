@@ -28,6 +28,11 @@ than a written entry. Newest first.
   the link is opened on a device we don't know as theirs, Pulse says so
   instead of counting it as them. On web and mobile. **Migration required:**
   `20261225040000_showcase_share_link_recipient.sql`.
+- **One tap to talk to the Helper.** The Helper button now starts Helper Live
+  straight away, listening, instead of opening a sheet where you tapped Helper
+  Live again. Guides and chat, above the Live bar, opens the full Helper with
+  its chat, examples and step-by-step guides, and Type instead is still on the
+  bar for when you cannot speak. On web and mobile.
 
 #### 24 December 2026
 
