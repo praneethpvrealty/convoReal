@@ -94,6 +94,10 @@ than a written entry. Newest first.
 - **Security updates for the phone app's packages.** Seven packages take their
   fixed versions, which closes both flaws rated critical. No screen changes, and
   installed apps get it over the air.
+- **The mobile app moves to Expo SDK 58** (React Native 0.88, React 19.3),
+  which clears the last known flaw in the installed app. Installed apps need
+  a new build before they get another over-the-air update. Android release
+  builds stay unminified, as before.
 
 #### 23 December 2026
 
