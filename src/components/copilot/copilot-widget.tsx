@@ -4,7 +4,8 @@
 // The floating helper button (bottom-right on every dashboard page)
 // plus the proactive-nudge speech bubble that appears above it.
 // Drag the button anywhere; it snaps to the nearer edge and remembers
-// where it was left.
+// where it was left. A click starts Helper Live, whose bar opens the
+// panel; with Live switched off the click opens the panel.
 // Hidden while a tour is showing — the overlay owns the screen then.
 // Kill switch: set NEXT_PUBLIC_COPILOT_ENABLED=false to disable the
 // whole copilot without a deploy rollback (defaults to on).
@@ -25,6 +26,7 @@ import { CopilotLive } from './copilot-live';
 import { useCopilotNudges } from '@/hooks/useCopilotNudges';
 import { useT } from '@/hooks/useLocale';
 import { COPILOT_ENABLED, COPILOT_LIVE_ENABLED } from '@/lib/copilot/config';
+import { launcherTarget } from '@/lib/copilot/live/client';
 import { readStored, writeStored } from '@/lib/safe-storage';
 import {
   LAUNCHER_EDGE_PX,
@@ -99,6 +101,7 @@ export function CopilotWidget() {
     activeTour,
     stepIndex,
     liveActive,
+    startLive,
   } = useCopilot();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const router = useRouter();
@@ -168,7 +171,11 @@ export function CopilotWidget() {
       suppressClick.current = false;
       return;
     }
-    openPanel();
+    if (launcherTarget({ liveEnabled: COPILOT_LIVE_ENABLED }) === 'live') {
+      startLive();
+    } else {
+      openPanel();
+    }
   };
 
   // Auto-hide: dismissing clears the nudge in the hook, so the bubble

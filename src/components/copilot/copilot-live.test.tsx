@@ -18,6 +18,7 @@ import {
 
 const push = vi.fn();
 const stopLive = vi.fn();
+const openPanel = vi.fn();
 const handAnswer = vi.fn();
 
 vi.mock('next/navigation', () => ({
@@ -38,7 +39,7 @@ vi.mock('./copilot-context', async () => {
           setLiveResults((entries) => rememberLiveResult(entries, entry)),
         []
       );
-      return { stopLive, handAnswer, liveResults, addLiveResult };
+      return { stopLive, openPanel, handAnswer, liveResults, addLiveResult };
     },
   };
 });
@@ -64,6 +65,7 @@ describe('CopilotLive', () => {
   beforeEach(() => {
     push.mockClear();
     stopLive.mockClear();
+    openPanel.mockClear();
     handAnswer.mockClear();
     window.localStorage.clear();
   });
@@ -297,6 +299,25 @@ describe('CopilotLive', () => {
       await screen.findByRole('button', { name: 'End Helper Live' })
     );
     expect(stopLive).toHaveBeenCalled();
+  });
+
+  it('[CPL-039] opens the Helper panel from the bar, and hides the way there while a task runs', async () => {
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    fireEvent.click(screen.getByRole('button', { name: 'Guides and chat' }));
+
+    expect(stopLive).toHaveBeenCalledOnce();
+    expect(openPanel).toHaveBeenCalledOnce();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    typeTask('Deals above 2 crore');
+    await screen.findByText('Stop');
+    expect(
+      screen.queryByRole('button', { name: 'Guides and chat' })
+    ).toBeNull();
   });
 
   describe('microphone', () => {

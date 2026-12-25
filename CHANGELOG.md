@@ -17,6 +17,14 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 25 December 2026
+
+- **One tap to talk to the Helper.** The Helper button now starts Helper Live
+  straight away, listening, instead of opening a sheet where you tapped Helper
+  Live again. Guides and chat, above the Live bar, opens the full Helper with
+  its chat, examples and step-by-step guides, and Type instead is still on the
+  bar for when you cannot speak. On web and mobile.
+
 #### 24 December 2026
 
 - **Edit who gets a broadcast before you send it.** Edit send list opens the

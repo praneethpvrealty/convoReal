@@ -7288,7 +7288,7 @@
       "invariants": [
         {
           "id": "CPL-001",
-          "rule": "The floating AI helper button can be dragged anywhere on web and mobile without opening the helper, snaps to the nearer side edge, stays clear of the header and tab bar, remembers its position on the device, and still opens the helper on a plain tap.",
+          "rule": "The floating AI helper button can be dragged anywhere on web and mobile without opening the helper, snaps to the nearer side edge, stays clear of the header and tab bar, remembers its position on the device, and still opens on a plain tap: Helper Live, or the Helper where Live is off (CPL-039).",
           "tests": [
             {
               "file": "src/lib/copilot/launcher-placement.test.ts",
@@ -8247,6 +8247,35 @@
             "mobile/components/live-voice-wave.tsx",
             "mobile/components/live-text-box.tsx",
             "mobile/lib/copilot-live.ts"
+          ]
+        },
+        {
+          "id": "CPL-039",
+          "rule": "A plain tap on the Helper button starts Helper Live at once on web and mobile, with the microphone open, so speaking a task takes one tap. Above the Live bar a Guides and chat control opens the full Helper (chat, Try saying, guides, Help Centre), which still offers Helper Live, and the bar keeps Type instead for a task that cannot be said aloud; the control is hidden only while a task runs. Where Live is switched off, and on mobile while a tour points at the button, the tap opens the Helper as before. The sidebar entry on web still opens the Helper.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/client.test.ts",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/components/copilot/copilot-widget.test.tsx",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-039]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-039]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/client.ts",
+            "src/components/copilot/copilot-widget.tsx",
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-widget.tsx",
+            "mobile/components/copilot-live.tsx"
           ]
         }
       ]
