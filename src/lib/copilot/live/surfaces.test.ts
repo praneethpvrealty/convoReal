@@ -54,6 +54,10 @@ describe('Helper Live on web and mobile', () => {
       expect(live[surface]).toContain('Show less');
     }
     expect(live.mobile).toContain('{micOpen ? <LiveMicPulse /> : null}');
+    expect(live.mobile).toContain('height={LIVE_WAVE_PANEL_HEIGHT}');
+    expect(live.mobile).toContain('height={LIVE_WAVE_HEIGHT}');
+    expect(live.mobile).toContain('height: LIVE_WAVE_PANEL_HEIGHT,');
+    expect(live.web).toMatch(/count=\{60\}\s+className="h-7"/);
     const box = read('mobile/components/live-text-box.tsx');
     expect(box).toContain('multiline');
     expect(box).toContain('onFocus={onTouch}');

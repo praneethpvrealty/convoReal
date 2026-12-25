@@ -37,6 +37,8 @@ import {
   type CopilotTurn,
 } from '@/lib/copilot';
 import {
+  LIVE_WAVE_HEIGHT,
+  LIVE_WAVE_PANEL_HEIGHT,
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
@@ -93,7 +95,6 @@ const SCREEN_SETTLE_MS = 700;
 const SHEET_CLOSE_MS = 400;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
 const SPOKEN_MAX_CHARS = 400;
-const WAVE_PANEL_HEIGHT = 84;
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -999,7 +1000,7 @@ export function CopilotLive({
             },
           ]}
         >
-          <LivePanel open={expanded && waving} height={WAVE_PANEL_HEIGHT}>
+          <LivePanel open={expanded && waving} height={LIVE_WAVE_PANEL_HEIGHT}>
             <Pressable
               onPress={onWords}
               accessibilityRole="button"
@@ -1010,7 +1011,11 @@ export function CopilotLive({
                 style={[styles.handle, { backgroundColor: colors.textFaint }]}
               />
               {waving ? (
-                <LiveVoiceWave levelRef={levelRef} count={52} height={52} />
+                <LiveVoiceWave
+                  levelRef={levelRef}
+                  count={52}
+                  height={LIVE_WAVE_HEIGHT}
+                />
               ) : null}
             </Pressable>
           </LivePanel>
@@ -1214,10 +1219,10 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   wavePanel: {
-    height: WAVE_PANEL_HEIGHT,
+    height: LIVE_WAVE_PANEL_HEIGHT,
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingTop: spacing.sm,
+    gap: 6,
+    paddingTop: 6,
     paddingHorizontal: spacing.md,
   },
   handle: { width: 32, height: 4, borderRadius: 2, opacity: 0.4 },

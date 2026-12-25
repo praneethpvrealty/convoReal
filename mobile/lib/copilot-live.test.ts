@@ -4,6 +4,8 @@ vi.mock('./api', () => ({ apiFetch: vi.fn() }));
 
 import { tabBarTop } from './copilot-fab';
 import {
+  LIVE_WAVE_HEIGHT,
+  LIVE_WAVE_PANEL_HEIGHT,
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
@@ -67,11 +69,17 @@ describe('mobile Helper Live', () => {
     const top = 62;
     const edge = liveDockBottom('/property/p1', 34);
     const tabs = liveDockBottom('/properties', 34);
-    expect(liveResultMaxHeight(844, top, edge)).toBe(552);
-    expect(liveResultMaxHeight(844, top, tabs)).toBe(482);
-    expect(top + liveResultMaxHeight(844, top, tabs) + 180 + tabs).toBe(844);
+    const dock = LIVE_WAVE_PANEL_HEIGHT + 96;
+    expect(liveResultMaxHeight(844, top, edge)).toBeCloseTo(844 * 0.68);
+    expect(liveResultMaxHeight(844, top, tabs)).toBe(518);
+    expect(top + liveResultMaxHeight(844, top, tabs) + dock + tabs).toBe(844);
     expect(liveResultMaxHeight(1200, top, edge)).toBeCloseTo(816);
     expect(liveResultMaxHeight(480, top, tabs)).toBe(200);
+  });
+
+  it('[CPL-038] opens a listening panel only as tall as its handle and wave', () => {
+    expect(LIVE_WAVE_HEIGHT).toBe(28);
+    expect(LIVE_WAVE_PANEL_HEIGHT).toBe(48);
   });
 
   it('[CPL-022] turns a decibel reading into a 0 to 1 level', () => {

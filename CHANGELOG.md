@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 25 December 2026
 
+- **A tighter Helper Live panel while it listens.** The panel that opens above
+  the Live bar left an empty band over the voice wave. It is now only as tall
+  as the wave needs, so less of the screen is covered. On web and mobile.
 - **Helper Live no longer sits on top of the tabs.** In the mobile app the
   Live bar used to lie over the tab bar, with the tab names showing underneath
   it. It now sits just above the tab bar, so the tabs stay readable and
