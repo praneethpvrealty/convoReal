@@ -155,7 +155,7 @@ describe('findLiveUnreached', () => {
         template_name: 'agency_update_notice',
         template_language: 'en',
         template_variables: { '3': { type: 'static', value: 'Agreed.' } },
-        total_recipients: 4,
+        total_recipients: 5,
       },
       broadcast_recipients: [
         recipient('c1', { status: 'rate_limited' }),
@@ -168,10 +168,12 @@ describe('findLiveUnreached', () => {
         }),
         recipient('c3', {
           status: 'failed',
+          error_message: 'Template parameter missing',
           contact: [
             { whatsapp_marketing_suppressed_until: '2026-12-24T04:30:00Z' },
           ],
         }),
+        recipient('c4', { status: 'failed' }),
       ],
       message_templates: { body_text: 'Hi {{1}}: {{3}}' },
     });
@@ -184,6 +186,7 @@ describe('findLiveUnreached', () => {
       'limit',
       'limit',
       undefined,
+      'unknown',
     ]);
     expect(
       calls.find(

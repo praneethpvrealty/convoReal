@@ -1,3 +1,4 @@
+import type { UndeliveredBlock } from '../../broadcasts/personal-follow-up';
 import { entityHref } from '../entities';
 import type { LiveResultGroup, LiveResultItem } from './protocol';
 
@@ -124,7 +125,7 @@ export interface LivePersonSource {
   /** The words that were searched. */
   text?: string;
   /** Set when the message cannot reach them whatever their record says. */
-  blocked?: 'stop' | 'number' | 'limit';
+  blocked?: UndeliveredBlock;
 }
 
 type LeftOut =
@@ -136,6 +137,7 @@ type LeftOut =
   | 'phone'
   | 'number'
   | 'limit'
+  | 'unknown'
   | 'bulk'
   | 'role';
 
@@ -151,6 +153,10 @@ const LEFT_OUT_WORDS: Record<Exclude<LeftOut, 'role'>, [string, string]> = {
     'whose number WhatsApp cannot reach',
   ],
   limit: ['Under a WhatsApp limit', 'under a WhatsApp limit'],
+  unknown: [
+    'WhatsApp gave no reason it did not arrive',
+    'whose message failed with no reason given',
+  ],
   bulk: [
     'Known only from a bulk portal import',
     'known only from a bulk portal import',
@@ -200,6 +206,7 @@ function whyLeftOut(
   if (!person.phone?.trim()) return 'phone';
   if (source.blocked === 'number') return 'number';
   if (source.blocked === 'limit') return 'limit';
+  if (source.blocked === 'unknown') return 'unknown';
   if (!asked && !isLiveAudienceRole(audience, person.role)) return 'role';
   if (
     source.strength === 'words' &&

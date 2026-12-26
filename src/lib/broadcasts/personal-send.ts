@@ -17,6 +17,7 @@ import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import {
   cutText,
   FOLLOW_UP_LIMIT_REFUSAL,
+  FOLLOW_UP_UNEXPLAINED_REFUSAL,
   personalFollowUpNote,
   personalFollowUpText,
   undeliveredReason,
@@ -87,8 +88,9 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
 /**
  * The chat for one person a broadcast did not reach. Nobody WhatsApp is
  * limiting gets one, whether Meta dropped the marketing message or the
- * business number is rate limited and retrying. Opening a chat records
- * nothing: only `recordPersonalSend` writes that a message went.
+ * business number is rate limited and retrying, and neither does anyone
+ * whose failure has no known reason. Opening a chat records nothing: only
+ * `recordPersonalSend` writes that a message went.
  */
 export async function preparePersonalSend(
   ctx: SendContext,
@@ -133,6 +135,9 @@ export async function preparePersonalSend(
   }
   if (undelivered.blocked === 'limit') {
     throw new PersonalSendError(FOLLOW_UP_LIMIT_REFUSAL, 409);
+  }
+  if (undelivered.blocked === 'unknown') {
+    throw new PersonalSendError(FOLLOW_UP_UNEXPLAINED_REFUSAL, 409);
   }
   if (undelivered.blocked) {
     throw new PersonalSendError(`${undelivered.reason}.`, 409);

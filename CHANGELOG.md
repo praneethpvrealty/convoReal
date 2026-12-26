@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 26 December 2026
+
+- **No personal WhatsApp follow-up when the failure has no known reason.**
+  Some older broadcasts hold people WhatsApp blocked under its marketing limit
+  without the reason saved next to their name, so Helper Live still offered
+  their chat from your own number. Anyone whose message failed with no known
+  reason is now left out and the server refuses their chat. Use Retry failed
+  on the broadcast instead. On web and mobile.
+
 #### 25 December 2026
 
 - **The showcase popup now asks visitors who come back on their own.** A

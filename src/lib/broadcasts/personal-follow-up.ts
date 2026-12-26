@@ -99,16 +99,20 @@ interface PausedContact {
   whatsapp_marketing_suppressed_until: string | null;
 }
 
-export type UndeliveredBlock = 'stop' | 'number' | 'limit';
+export type UndeliveredBlock = 'stop' | 'number' | 'limit' | 'unknown';
 
 const MARKETING_LIMIT = /marketing (?:messages|templates)|131049|130472/i;
 const RATE_LIMIT = /130429|131056|rate limit|too many requests/i;
+const UNEXPLAINED =
+  /^(?:unknown error|delivery failed|whatsapp could not deliver this message\.?)?$/i;
 
 /**
  * Why a broadcast message did not arrive, in words a member can act on.
  * `limit` is WhatsApp holding the message back: a marketing cap on the
  * person, or a rate limit on the business number. Meta warns against using
  * a second number to get around either, so such a person gets no chat.
+ * `unknown` gets none either: broadcasts from before the reason was copied
+ * to the recipient hold marketing caps with nothing stored.
  */
 export function undeliveredReason(
   row: UndeliveredRow,
@@ -156,11 +160,20 @@ export function undeliveredReason(
   if (RATE_LIMIT.test(error)) {
     return { reason: 'WhatsApp rate limit', blocked: 'limit' };
   }
-  return { reason: error ? error.slice(0, 120) : 'Did not arrive' };
+  if (UNEXPLAINED.test(error)) {
+    return {
+      reason: 'WhatsApp gave no reason it did not arrive',
+      blocked: 'unknown',
+    };
+  }
+  return { reason: error.slice(0, 120) };
 }
 
 export const FOLLOW_UP_LIMIT_REFUSAL =
   'WhatsApp is limiting messages to them, and another number must not be used to get around that. Use Retry failed on the broadcast once the limit lifts or they reply.';
+
+export const FOLLOW_UP_UNEXPLAINED_REFUSAL =
+  'WhatsApp gave no reason this did not arrive, so it may be holding messages back and another number must not be used to get around that. Use Retry failed on the broadcast instead.';
 
 export function personalFollowUpNote(
   broadcastName: string,
