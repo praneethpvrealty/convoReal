@@ -82,6 +82,32 @@ describe('a person WhatsApp is limiting', () => {
     expect(sorted.left[0].tick).toBeUndefined();
     expect(sorted.leftOut).toBe('I left out 1 under a WhatsApp limit.');
   });
+
+  it('[CPL-045] is left out the same way when WhatsApp gave no reason', () => {
+    const sorted = sort(
+      [
+        [
+          person('1', { name: 'Tarini Rao' }),
+          {
+            reason: 'WhatsApp gave no reason it did not arrive',
+            strength: 'strong',
+            blocked: 'unknown',
+          },
+        ],
+      ],
+      'Message Tarini and the buyers of Meridian Park'
+    );
+    expect(sorted.ticked).toEqual([]);
+    expect(sorted.left).toEqual([
+      expect.objectContaining({
+        subtitle: 'Buyer · WhatsApp gave no reason it did not arrive',
+      }),
+    ]);
+    expect(sorted.left[0].tick).toBeUndefined();
+    expect(sorted.leftOut).toBe(
+      'I left out 1 whose message failed with no reason given.'
+    );
+  });
 });
 
 describe('readLiveAudience', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deliveryFailureUpdate,
   EXPERIMENT_SUPPRESSION_MESSAGE,
   MARKETING_SUPPRESSION_MESSAGE,
   MarketingPausedError,
@@ -157,9 +158,33 @@ describe('undeliveredReason', () => {
       ).blocked
     ).toBe('stop');
     expect(
-      undeliveredReason({ error_message: null, retry_after: null }, now)
-    ).toEqual({ reason: 'Did not arrive' });
+      undeliveredReason(
+        { error_message: 'Template parameter missing', retry_after: null },
+        now
+      )
+    ).toEqual({ reason: 'Template parameter missing' });
   });
+
+  it.each([
+    ['nothing was stored', null],
+    ['only spaces were stored', '  '],
+    [
+      'Meta gave no detail',
+      deliveryFailureUpdate([{ code: 130429 }]).error_info,
+    ],
+    ['only the fallback was stored', 'Delivery failed'],
+    ['the send reported no error text', 'Unknown error'],
+  ])(
+    '[CPL-045] blocks a personal chat when the reason is unknown: %s',
+    (_, error_message) => {
+      expect(
+        undeliveredReason({ error_message, retry_after: null }, now)
+      ).toEqual({
+        reason: 'WhatsApp gave no reason it did not arrive',
+        blocked: 'unknown',
+      });
+    }
+  );
 
   it.each([
     ['the frequency cap as Meta reports it', '[Error 131049] Not delivered'],

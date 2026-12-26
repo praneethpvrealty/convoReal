@@ -157,7 +157,9 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   retrying, or when the contact's `whatsapp_marketing_suppressed_until` is in
   the future. The card leaves them out with that reason and no tick, and the
   `POST` refuses with 409: a second number must not be used to get around a
-  limit. Retry failed on the broadcast is the way back once it lifts.
+  limit. Retry failed on the broadcast is the way back once it lifts. A failed
+  recipient with no known reason is `unknown` and refused the same way: older
+  broadcasts hold marketing limits with nothing stored on the recipient.
 - **Choices, never "#" (CPL-030).** A share or complete instruction with
   nothing selected is no longer handed to the Helper's "select it with #"
   reply: the model looks the name up and replies `choose` when unsure. The

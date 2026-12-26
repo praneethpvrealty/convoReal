@@ -122,7 +122,10 @@ vi.mock('@/lib/buyer/shared-listings', () => ({
 }));
 vi.mock('@/lib/buyer/auth', () => ({ buyerAdmin: () => ({}) }));
 
-import { FOLLOW_UP_LIMIT_REFUSAL } from '@/lib/broadcasts/personal-follow-up';
+import {
+  FOLLOW_UP_LIMIT_REFUSAL,
+  FOLLOW_UP_UNEXPLAINED_REFUSAL,
+} from '@/lib/broadcasts/personal-follow-up';
 import {
   EXPERIMENT_SUPPRESSION_MESSAGE,
   MARKETING_SUPPRESSION_MESSAGE,
@@ -157,7 +160,12 @@ beforeEach(() => {
     writes: [],
     reads: [],
     broadcast: { id: BROADCAST, name: 'Harbour View update' },
-    recipient: { id: 'r1', status: 'failed', personal_sent_at: null },
+    recipient: {
+      id: 'r1',
+      status: 'failed',
+      personal_sent_at: null,
+      error_message: 'Template parameter missing',
+    },
     listed: [{ id: LISTING }],
     person: {
       id: CONTACT,
@@ -251,6 +259,24 @@ describe('POST /api/broadcasts/[id]/personal', () => {
     expect((await call(POST, ask)).status).toBe(200);
     expect(state.writes).toEqual([]);
   });
+
+  it.each([
+    ['no reason was stored', null],
+    ['Meta gave no detail', 'WhatsApp could not deliver this message.'],
+    ['only the fallback was stored', 'Delivery failed'],
+  ])(
+    '[CPL-045] opens no chat when %s, because it may have been a limit',
+    async (_, error_message) => {
+      state.recipient = { id: 'r1', status: 'failed', error_message };
+      const response = await call(POST, ask);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({
+        error: FOLLOW_UP_UNEXPLAINED_REFUSAL,
+      });
+      expect(mint).not.toHaveBeenCalled();
+      expect(state.writes).toEqual([]);
+    }
+  );
 
   it('[CPL-045] never counts an opened chat as sent: only the member saying it went is recorded', async () => {
     for (let opened = 0; opened < 3; opened += 1) {
