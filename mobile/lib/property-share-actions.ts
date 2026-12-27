@@ -33,9 +33,9 @@ import type { Contact, Property } from '@/lib/types';
  *  A write the route reports as failed is retried there.
  *  A share is something the agent sent, not something the contact asked
  *  about, so it never touches last_inquired_property_id ("Contacted
- *  about"). Best-effort: failures don't block the WhatsApp hand-off the
- *  caller is about to make. Resolves false when the ledger could not
- *  record the share, so the caller can say so. */
+ *  about"). Called once the agent says they sent it, never when the chat
+ *  opens. Best-effort: resolves false when the ledger could not record
+ *  the share, so the caller can say so. */
 export async function logExternalShare(
   contact: Contact,
   property: Property
@@ -44,7 +44,7 @@ export async function logExternalShare(
   // account and the user from the session it is called with. It must
   // not wait on the profile below, which is what left a share unrecorded
   // whenever the store had not loaded one.
-  // The caller hands off to WhatsApp straight after this starts, and the
+  // The agent can go back to WhatsApp straight after this starts, and the
   // OS suspends the app with the request in flight: the server records
   // the share but the answer never arrives. A failed round is posted
   // again once the app is back in front; the write is idempotent. The

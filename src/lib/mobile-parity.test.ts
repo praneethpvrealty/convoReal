@@ -476,6 +476,60 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
+  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    const mobile = mobileSource('components/property-share-sheet.tsx');
+    const body = (source: string, from: string, to: string) => {
+      const start = source.indexOf(from);
+      const end = source.indexOf(to, start);
+      expect(start, from).toBeGreaterThan(-1);
+      expect(end, to).toBeGreaterThan(start);
+      return source.slice(start, end);
+    };
+
+    const webOpen = body(
+      web,
+      'const handleWhatsAppPersonal =',
+      'const answerOpenedChat ='
+    );
+    expect(webOpen).not.toContain('captureSharesToJourney(');
+    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    expect(checked).toBeGreaterThan(-1);
+    expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
+    expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
+
+    const mobileOpen = body(
+      mobile,
+      'async function shareExternalWithContact(',
+      'function answerOpenedChat('
+    );
+    expect(mobileOpen).toContain('await openPersonalChat(');
+    expect(mobileOpen).not.toContain('logExternalShare(');
+    expect(mobileOpen).not.toContain('onShared');
+    expect(mobileOpen).not.toContain('onClose()');
+    const mobileAnswer = body(
+      mobile,
+      'function answerOpenedChat(',
+      'async function sendViaConvoReal('
+    );
+    expect(mobileAnswer.indexOf('if (!sent)')).toBeLessThan(
+      mobileAnswer.indexOf('logExternalShare(contact, property)')
+    );
+
+    for (const [source, path] of [
+      [webSource('lib/inventory/share-log.ts'), '/personal-chat`'],
+      [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
+    ]) {
+      expect(source).toContain(path);
+      expect(source).toContain('personalChatRefusal(');
+    }
+    for (const source of [web, mobile]) {
+      expect(source).toContain('personalShareQuestion(');
+      expect(source).toContain('PERSONAL_SHARE_SENT');
+      expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
+    }
+  });
+
   it('[PRP-012] previews the listing template and lets the agent lead with a saved photo on both surfaces', () => {
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const mobileActions = mobileSource('lib/property-share-actions.ts');
@@ -7018,6 +7072,33 @@ describe('[ACC-009] mobile sign-in sends the same auth phone as web', () => {
   });
 });
 
+describe('[ACC-020] account deletion is reachable before the phone is verified', () => {
+  const verify = mobileSource('app/(app)/verify-phone.tsx');
+  const more = mobileSource('app/(app)/(tabs)/more.tsx');
+
+  it('[ACC-020] offers the same delete row on the phone gate and the More tab', () => {
+    expect(mobileSource('app/(app)/_layout.tsx')).toContain(
+      "if (!isPhoneVerified(session) && pathname !== '/verify-phone') {"
+    );
+    for (const screen of [verify, more]) {
+      expect(screen).toContain(
+        "import { DeleteAccountRow } from '@/components/delete-account-row';"
+      );
+      expect(screen).toMatch(
+        /<DeleteAccountRow\s+consequence=\{deleteAccountConsequence\(profile\?\.account_role\)\}\s+onDelete=\{deleteAccount\}\s+\/>/
+      );
+      expect(screen).not.toContain('stay with your organisation');
+    }
+  });
+
+  it('[ACC-020] shows the row at both verification stages, beside sign out', () => {
+    const afterForm = verify.slice(verify.indexOf('</GlassCard>'));
+    expect(afterForm).toContain('onPress={() => signOut()}');
+    expect(afterForm).toContain('<DeleteAccountRow');
+    expect(afterForm).not.toContain("stage === '");
+  });
+});
+
 describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
   const thread = mobileSource('app/(app)/conversation/[id].tsx');
   const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
@@ -7975,5 +8056,13 @@ describe('[UIX-057] every web text field can be cleared in one tap', () => {
       .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
       .filter(hasPlainField);
     expect(plain.sort()).toEqual(plainAllowed.sort());
+  });
+});
+
+describe('credit balance', () => {
+  it('[CRD-007] mobile reads the balance through the endpoint that refills it', () => {
+    const hook = mobileSource('lib/use-credits.ts');
+    expect(hook).toContain("'/api/billing/credits'");
+    expect(hook).not.toContain(".from('credit_wallets')");
   });
 });

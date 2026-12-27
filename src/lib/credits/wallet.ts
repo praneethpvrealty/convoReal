@@ -5,7 +5,13 @@
 // ============================================================
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { addMonths } from 'date-fns';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  isDatedToTermEnd,
+  refillWithinPaidTerm,
+  type PaidTerm,
+} from './monthly-reset';
 import type { CreditWallet } from './types';
 
 function generateReferralCode(seed: string): string {
@@ -78,29 +84,41 @@ export async function getOrCreateWallet(
     wallet = created as CreditWallet;
   }
 
-  // Lazy credit reset check for Starter plan:
-  // If the wallet reset time is null or in the past, and they are on the starter plan,
-  // we reset their monthly credits to 100, and set next monthly reset.
+  // Lazy monthly refill, for the plans no monthly charge refills: Starter,
+  // and a quarterly or annual plan inside the term it has paid for.
   const now = new Date();
-  if (!wallet.monthly_reset_at || new Date(wallet.monthly_reset_at) <= now) {
-    // Fetch plan limits to determine plan
-    const { data: limits } = await supabase
-      .from('account_plan_limits')
-      .select('plan')
+  const resetAt = wallet.monthly_reset_at;
+  const overdue = !resetAt || new Date(resetAt) <= now;
+  if (overdue || isDatedToTermEnd(resetAt, now)) {
+    const { data: subscription, error: subscriptionErr } = await supabase
+      .from('subscriptions')
+      .select('plan, billing_cycle, current_period_start, current_period_end')
       .eq('account_id', accountId)
       .maybeSingle();
+    if (subscriptionErr) {
+      console.error(
+        '[getOrCreateWallet] Plan lookup failed:',
+        subscriptionErr.message
+      );
+      return wallet;
+    }
 
-    if (limits?.plan === 'starter' || !limits) {
-      const nextReset = new Date();
-      nextReset.setMonth(nextReset.getMonth() + 1);
+    const starterRefill = overdue
+      ? { amount: 100, resetAt: addMonths(now, 1).toISOString() }
+      : null;
+    const refill =
+      !subscription || subscription.plan === 'starter'
+        ? starterRefill
+        : refillWithinPaidTerm(subscription as PaidTerm, now, overdue);
 
+    if (refill) {
       const { error: rpcErr } = await supabase.rpc(
         'grant_subscription_credits_tx',
         {
           p_account_id: accountId,
-          p_monthly_amount: 100,
+          p_monthly_amount: refill.amount,
           p_bonus_delta: 0,
-          p_reset_at: nextReset.toISOString(),
+          p_reset_at: refill.resetAt,
         }
       );
 

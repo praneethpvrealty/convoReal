@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 
+import { apiFetch } from './api';
 import { useAuthStore } from './auth-store';
 import { queryClient } from './query';
 import { supabase, uniqueChannel } from './supabase';
@@ -12,9 +13,11 @@ export interface CreditsState {
 
 /**
  * Mobile mirror of the web's useCredits (src/hooks/useCredits.ts):
- * credit_wallets.total_credits for the account, kept live via a
- * Realtime UPDATE subscription. The plan's gated-burn rule: at 0,
- * AI-assisted actions lock and purchasing happens on the web.
+ * the account's credit balance, kept live via a Realtime UPDATE
+ * subscription on credit_wallets. Read through the API, not the table,
+ * because that read refills a month that has come due. The plan's
+ * gated-burn rule: at 0, AI-assisted actions lock and purchasing
+ * happens on the web.
  */
 export function useCredits(): CreditsState {
   const accountId = useAuthStore((s) => s.profile?.account_id);
@@ -22,15 +25,8 @@ export function useCredits(): CreditsState {
   const { data, isLoading } = useQuery({
     queryKey: ['credits', accountId],
     enabled: Boolean(accountId),
-    queryFn: async () => {
-      const { data: row, error } = await supabase
-        .from('credit_wallets')
-        .select('total_credits')
-        .eq('account_id', accountId!)
-        .maybeSingle();
-      if (error) throw error;
-      return row?.total_credits ?? 0;
-    },
+    queryFn: async () =>
+      (await apiFetch<{ total: number }>('/api/billing/credits')).total,
   });
 
   useEffect(() => {
@@ -48,6 +44,7 @@ export function useCredits(): CreditsState {
         },
         () => {
           queryClient.invalidateQueries({ queryKey: ['credits', accountId] });
+          queryClient.invalidateQueries({ queryKey: ['wallet'] });
         }
       )
       .subscribe();
