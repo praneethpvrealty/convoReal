@@ -1366,7 +1366,11 @@ export function AgentDetail({ agent }: { agent: Contact }) {
   return (
     <View style={{ gap: spacing.lg }}>
       <View style={styles.header}>
-        <Avatar name={agent.name || contactHandle(agent)} size={64} />
+        <Avatar
+          name={agent.name || contactHandle(agent)}
+          size={64}
+          contact={agent}
+        />
         <View style={{ flex: 1, gap: 4 }}>
           <View
             style={{

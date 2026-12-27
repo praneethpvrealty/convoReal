@@ -47,6 +47,7 @@ import { PortfolioInviteSheet } from '@/components/portfolio-invite-sheet';
 import { SellerPageSheet } from '@/components/seller-page-sheet';
 import { ContactRequirementsSheet } from '@/components/contact-requirements-sheet';
 import { ContactMergeSheet } from '@/components/contact-merge-sheet';
+import { ContactPhotoButton } from '@/components/contact-photo-button';
 import { ShowcaseShareSheet } from '@/components/showcase-share-sheet';
 import { PulseRing } from '@/components/motion';
 import { OptionSheet } from '@/components/option-sheet';
@@ -300,12 +301,15 @@ export default function ContactDetailScreen() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('contacts')
-        .select('id, name, phone')
+        .select('id, name, phone, avatar_url')
         .eq('classification', 'Agent')
         .eq('is_merged', false)
         .order('name');
       if (error) throw error;
-      return (data ?? []) as Pick<Contact, 'id' | 'name' | 'phone'>[];
+      return (data ?? []) as Pick<
+        Contact,
+        'id' | 'name' | 'phone' | 'avatar_url'
+      >[];
     },
   });
 
@@ -395,7 +399,11 @@ export default function ContactDetailScreen() {
                       },
                     ]}
                   >
-                    <Avatar name={a.name || contactHandle(a)} size={20} />
+                    <Avatar
+                      name={a.name || contactHandle(a)}
+                      size={20}
+                      contact={a}
+                    />
                     <Text
                       style={{
                         fontSize: 12,
@@ -473,6 +481,12 @@ function ContactCard({ contact }: { contact: Contact }) {
   // Mirrors the contacts_delete RLS policy (migration 205): a manager may
   // delete anything in the account, everyone else only what they saved.
   const accountId = useAuthStore((s) => s.profile?.account_id);
+  const canEditPhoto = useAuthStore(
+    (s) =>
+      !!s.profile &&
+      s.profile.account_role !== 'viewer' &&
+      !s.profile.is_read_only
+  );
   // The language a contact with no preference actually gets: the chip
   // names it so the record never just says "default" (web parity).
   const { data: accountDefaultLanguage } = useQuery({
@@ -673,7 +687,20 @@ function ContactCard({ contact }: { contact: Contact }) {
           />
         ) : null}
         <View style={styles.identity}>
-          <Avatar name={name} size={72} />
+          <ContactPhotoButton
+            contact={contact}
+            name={name}
+            canEdit={canEditPhoto}
+            onSaved={() => {
+              queryClient.invalidateQueries({
+                queryKey: ['contact', contact.id],
+              });
+              queryClient.invalidateQueries({ queryKey: ['contacts'] });
+            }}
+            onProblem={(message) =>
+              showDialog({ title: 'Contact photo', message })
+            }
+          />
           <View style={styles.nameRow}>
             <Text
               style={[

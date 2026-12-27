@@ -2,6 +2,7 @@
 
 import type { Deal, PipelineStage } from '@/types';
 import { Calendar, Check, MessageCircle, X } from 'lucide-react';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { isBrokeragePaidStage } from '@/lib/pipelines/stage-semantics';
 import { lostReasonLabel } from '@/lib/pipelines/lost-reasons';
@@ -111,8 +112,9 @@ export function DealCard({
 
       {/* Contact row */}
       <div className="mt-2 flex items-center gap-2">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-[11px] font-semibold text-slate-200">
+        <span className="relative flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-[11px] font-semibold text-slate-200">
           {initials(deal.contact?.name, deal.contact?.phone)}
+          <ContactPhoto contact={deal.contact} />
         </span>
         <span className="flex min-w-0 items-center gap-1 text-xs text-slate-400">
           <span className="truncate">{contactLabel}</span>

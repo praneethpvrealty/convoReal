@@ -3,6 +3,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { buildContactMergePatch, carriedOptOut } from '@/lib/contacts/merge';
 import { optedBackInAfterRefusal } from '@/lib/contacts/merge-opt-in';
+import { removeContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   MERGE_PHONE_MISMATCH,
   primaryPhonesDiffer,
@@ -21,6 +22,7 @@ const OPT_OUT_NOTES = {
 //   1. Re-points conversations, notes, custom values, inquiries, appointments, todos, and owned listings → target
 //   2. Safely merges tags, custom values, and inquiries without duplicate constraint errors
 //   3. Merges preferences (budgets, ROI, interest areas, specifications, requirements)
+//      and keeps one photo: the target's, or the source's when the target has none
 //   4. Marks source as is_merged = true, sets merged_into_id = target, and
 //      re-points contacts already merged into source at target
 //   5. Inserts a merge log note on the target contact card
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
     const { data: contacts, error: fetchErr } = await admin
       .from('contacts')
       .select(
-        'id, account_id, name, email, phone, secondary_phones, min_budget, max_budget, no_budget, min_roi, areas_of_interest, property_interests, source, classification, referrer, referrer_contact_id, is_merged, company, lead_temp, requirements, assigned_agent_id, assigned_team_id, do_not_contact, do_not_contact_at, do_not_contact_by, do_not_contact_reason, stop_asked_at, is_dead, dead_at, dead_reason, buyer_alerts_consent'
+        'id, account_id, name, email, phone, secondary_phones, min_budget, max_budget, no_budget, min_roi, areas_of_interest, property_interests, source, classification, referrer, referrer_contact_id, is_merged, company, avatar_url, lead_temp, requirements, assigned_agent_id, assigned_team_id, do_not_contact, do_not_contact_at, do_not_contact_by, do_not_contact_reason, stop_asked_at, is_dead, dead_at, dead_reason, buyer_alerts_consent'
       )
       .in('id', [sourceId, targetId])
       .eq('account_id', ctx.accountId);
@@ -290,15 +292,21 @@ export async function POST(request: NextRequest) {
     if (patchError) throw patchError;
 
     // ── 3. Soft-delete source ──────────────────────────────────────────────
-    await admin
+    const { error: retireError } = await admin
       .from('contacts')
       .update({
         is_merged: true,
         merged_into_id: targetId,
         stop_asked_at: null,
+        avatar_url: null,
         updated_at: new Date().toISOString(),
       })
       .eq('id', sourceId);
+    if (retireError) throw retireError;
+    // A retried merge finds the duplicate's photo already on the target.
+    if (target.avatar_url && target.avatar_url !== source.avatar_url) {
+      await removeContactPhotos(ctx.accountId, [source.avatar_url]);
+    }
 
     await admin
       .from('contacts')

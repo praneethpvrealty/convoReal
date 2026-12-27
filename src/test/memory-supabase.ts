@@ -155,6 +155,10 @@ export function memorySupabase(
         filters.push((row) => (row[column] ?? null) === value);
         return builder;
       },
+      filter(column: string, operator: string, value: unknown) {
+        filters.push(parseClause(`${column}.${operator}.${value}`));
+        return builder;
+      },
       in(column: string, values: unknown[]) {
         filters.push((row) => values.includes(row[column]));
         return builder;

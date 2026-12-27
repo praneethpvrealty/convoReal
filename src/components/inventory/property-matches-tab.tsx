@@ -66,6 +66,7 @@ import {
 } from '@/components/inventory/match-not-a-fit';
 import type { MatchFeedbackMark } from '@/lib/match-feedback';
 import { useCan } from '@/hooks/useCan';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { formatCurrency } from '@/lib/currency-utils';
 
@@ -1019,7 +1020,7 @@ export function PropertyMatchesTab({
                               <button
                                 type="button"
                                 aria-label={`${isSelected ? 'Deselect' : 'Select'} ${displayName}`}
-                                className={`group flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-extrabold transition-colors ${
+                                className={`group relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-extrabold transition-colors ${
                                   isSelected
                                     ? 'bg-primary text-primary-foreground border-primary'
                                     : 'bg-primary/10 text-primary border-primary/25 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white'
@@ -1032,6 +1033,10 @@ export function PropertyMatchesTab({
                                     <span className="group-hover:hidden">
                                       {initials}
                                     </span>
+                                    <ContactPhoto
+                                      contact={c}
+                                      className="group-hover:hidden"
+                                    />
                                     <Check className="hidden size-4 group-hover:block" />
                                   </>
                                 )}

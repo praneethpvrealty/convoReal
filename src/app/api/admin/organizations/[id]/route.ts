@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
+import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -216,6 +217,8 @@ export async function DELETE(
         { status: 500 }
       );
     }
+
+    await removeAccountContactPhotos(id);
 
     console.log(
       `[admin/organizations] account ${id} (${accountRow.name}) PERMANENTLY DELETED by admin ${auth.userId}`

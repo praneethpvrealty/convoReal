@@ -7,6 +7,7 @@ export interface MergePreviewContact {
   secondary_phones?: string[] | null;
   email?: string | null;
   company?: string | null;
+  avatar_url?: string | null;
   classification?: Contact['classification'] | null;
   requirements?: string | null;
 }

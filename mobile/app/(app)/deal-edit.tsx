@@ -46,6 +46,7 @@ import {
   CURRENCY_SYMBOLS,
   parseAmountInput,
 } from '@shared/lib/format/currency';
+import type { ContactPhotoRef } from '@shared/lib/contacts/photo-ref';
 import { dealFormMissing } from '@/lib/deal-form';
 import {
   DEAL_PARTICIPANT_ROLES,
@@ -117,7 +118,7 @@ interface DealSeed {
   property: PropertyOption | null;
 }
 
-const PERSON_COLUMNS = 'id, name, phone, name_tag, classification';
+const PERSON_COLUMNS = 'id, name, phone, name_tag, classification, avatar_url';
 
 async function loadDealPeople(deal: DealRow): Promise<DealPerson[]> {
   const { data, error } = await supabase
@@ -611,7 +612,7 @@ function DealForm({
               label={person.contact.name || person.contact.phone}
               detail={index === 0 ? 'Primary contact' : null}
               nameTag={person.contact.name_tag}
-              avatar
+              avatarOf={person.contact}
               onClear={() =>
                 setPeople((prev) =>
                   prev.filter((p) => p.contact.id !== person.contact.id)
@@ -728,7 +729,11 @@ function DealForm({
                     setContactSearch('');
                   }}
                 >
-                  <Avatar name={c.name || contactHandle(c)} size={30} />
+                  <Avatar
+                    name={c.name || contactHandle(c)}
+                    size={30}
+                    contact={c}
+                  />
                   <Text
                     style={{
                       flexShrink: 1,
@@ -1037,14 +1042,14 @@ function SelectedRow({
   detail,
   nameTag,
   icon,
-  avatar,
+  avatarOf,
   onClear,
 }: {
   label: string | null | undefined;
   detail?: string | null;
   nameTag?: string | null;
   icon?: React.ComponentProps<typeof Ionicons>['name'];
-  avatar?: boolean;
+  avatarOf?: ContactPhotoRef;
   onClear: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
@@ -1055,8 +1060,8 @@ function SelectedRow({
         { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      {avatar ? (
-        <Avatar name={label ?? '?'} size={30} />
+      {avatarOf ? (
+        <Avatar name={label ?? '?'} size={30} contact={avatarOf} />
       ) : icon ? (
         <Ionicons name={icon} size={17} color={colors.primary} />
       ) : null}
