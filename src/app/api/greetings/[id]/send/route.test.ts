@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   gate: { allowed: true } as Record<string, unknown>,
+  recount: { allowed: true } as Record<string, unknown>,
+  registered: 0,
   gateCalls: [] as unknown[][],
   inserts: [] as string[],
   after: [] as Array<() => unknown>,
@@ -55,7 +57,7 @@ vi.mock('@/lib/billing/gates', async (original) => ({
   ...(await original<object>()),
   checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
     h.gateCalls.push(args);
-    return h.gate;
+    return args[1] === 0 ? h.recount : h.gate;
   },
 }));
 vi.mock('@/lib/broadcasts/sender', () => ({
@@ -69,10 +71,13 @@ vi.mock('@/lib/showcase/account-showcase-url', () => ({
   accountBrandImage: async () => null,
 }));
 vi.mock('@/lib/whatsapp/occasion-greeting-template', () => ({
-  ensureOccasionGreetingTemplate: async () => ({
-    status: 'APPROVED',
-    template: { name: 'occasion_greeting', language: 'en' },
-  }),
+  ensureOccasionGreetingTemplate: async () => {
+    h.registered++;
+    return {
+      status: 'APPROVED',
+      template: { name: 'occasion_greeting', language: 'en' },
+    };
+  },
   buildOccasionGreetingVariables: () => ({}),
 }));
 
@@ -89,6 +94,8 @@ const send = () =>
 
 beforeEach(() => {
   h.gate = { allowed: true };
+  h.recount = { allowed: true };
+  h.registered = 0;
   h.gateCalls = [];
   h.inserts = [];
   h.after = [];
@@ -101,7 +108,15 @@ describe('[BIL-004] POST /api/greetings/[id]/send', () => {
     expect(res.status).toBe(402);
     expect((await res.json()).error).toBe('Only 1 left');
     expect(h.gateCalls).toEqual([['broadcasts', 2]]);
+    expect(h.registered).toBe(0);
     expect(h.inserts).toEqual([]);
+    expect(h.after).toEqual([]);
+  });
+
+  it('sends nothing when another send used the room meanwhile', async () => {
+    h.recount = { allowed: false, reason: 'Used up' };
+    const res = await send();
+    expect(res.status).toBe(402);
     expect(h.after).toEqual([]);
   });
 

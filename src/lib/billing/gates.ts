@@ -24,7 +24,7 @@ import {
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
-function startOfIstMonth(now = new Date()): Date {
+export function startOfIstMonth(now = new Date()): Date {
   const ist = new Date(now.getTime() + IST_OFFSET_MS);
   return new Date(
     Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET_MS
@@ -239,12 +239,15 @@ export async function checkPlanLimit(
         };
       }
 
+      const since = startOfIstMonth().toISOString();
       const { count, error } = await ctx.supabase
         .from('broadcast_recipients')
         .select('id, broadcasts!inner(id)', { count: 'exact', head: true })
         .eq('broadcasts.account_id', ctx.accountId)
-        .gte('broadcasts.created_at', startOfIstMonth().toISOString())
-        .neq('status', 'failed');
+        .neq('status', 'failed')
+        .or(
+          `sent_at.gte."${since}",and(sent_at.is.null,created_at.gte."${since}")`
+        );
 
       if (error) {
         console.error('[checkPlanLimit] broadcast count failed:', error);

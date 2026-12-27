@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
+import {
+  checkPlanLimit,
+  gateResponse,
+  startOfIstMonth,
+} from '@/lib/billing/gates';
 
 // POST /api/broadcasts/[id]/retry-failed
 // Re-sends all recipients in the broadcast whose status is 'failed' or
@@ -60,6 +64,7 @@ export async function POST(
     interface RetryableRecipient {
       id: string;
       status: string;
+      created_at: string;
       contact_id: string | null;
       retry_count: number | null;
       contact: {
@@ -76,7 +81,7 @@ export async function POST(
     const { data: retryableRaw, error: fetchErr } = await ctx.supabase
       .from('broadcast_recipients')
       .select(
-        'id, status, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
+        'id, status, created_at, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
       )
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
@@ -94,10 +99,13 @@ export async function POST(
       });
     }
 
-    // Only failed rows are outside the month's count already.
-    const failedBefore = found.filter((r) => r.status === 'failed').length;
-    if (failedBefore > 0) {
-      const gate = await checkPlanLimit(ctx, 'broadcasts', failedBefore);
+    // A rate-limited message from this month is in the month's count already.
+    const monthStart = startOfIstMonth().getTime();
+    const uncounted = found.filter(
+      (r) => r.status === 'failed' || Date.parse(r.created_at) < monthStart
+    ).length;
+    if (uncounted > 0) {
+      const gate = await checkPlanLimit(ctx, 'broadcasts', uncounted);
       if (!gate.allowed) return gateResponse(gate);
     }
 

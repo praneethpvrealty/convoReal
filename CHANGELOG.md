@@ -23,8 +23,9 @@ than a written entry. Newest first.
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
   failed now refuse a send that would pass the limit and say how many messages
-  are left. On web and mobile the composer says so before you write anything.
-  Each recipient counts as one message, failed ones don't count, and the count
+  are left. On web and mobile the composer and the greeting screen say so before
+  you send anything. Each recipient counts as one message in the month it is
+  sent, failed ones don't count, and the count
   starts again on the 1st. Sharing a listing from its share sheet is not
   counted. **Migration required:** `20261227062000_agency_broadcast_cap.sql`,
   which puts the Agency limit back to 5,000.

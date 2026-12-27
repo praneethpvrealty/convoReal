@@ -6,6 +6,7 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
+import { withdrawIfOverPlanLimit } from '@/lib/broadcasts/plan-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   dispatchBroadcast,
@@ -63,12 +64,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // The composer never asks for a template: the message rides on the
-    // account's shared carrier, submitted to Meta once on its own. The
-    // template + variables shape stays accepted for app builds that
-    // predate the composer change.
-    let template: { name: string; language?: string | null };
-    let variables: Record<string, unknown>;
     if (composed) {
       const problem = broadcastMessageProblem(message);
       if (problem) {
@@ -82,29 +77,7 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      const state = await ensureBroadcastUpdateTemplate(ctx.accountId);
-      if (!state.template) {
-        return NextResponse.json(
-          {
-            error: broadcastTemplateBlockReason(state),
-            code:
-              state.status === null
-                ? 'TEMPLATE_UNAVAILABLE'
-                : state.status === 'REJECTED'
-                  ? 'TEMPLATE_REJECTED'
-                  : 'TEMPLATE_PENDING',
-          },
-          { status: state.status === null ? 400 : 409 }
-        );
-      }
-      template = state.template;
-      variables = buildBroadcastUpdateVariables(message, ctx.account.name);
-    } else {
-      template = body.template;
-      variables = body.variables;
     }
-
-    const admin = supabaseAdmin();
 
     // 1. Resolve contacts server-side
     // Declined contacts are always dropped; the carrier is a Marketing
@@ -131,6 +104,37 @@ export async function POST(request: NextRequest) {
 
     const gate = await checkPlanLimit(ctx, 'broadcasts', contacts.length);
     if (!gate.allowed) return gateResponse(gate);
+
+    // The composer never asks for a template: the message rides on the
+    // account's shared carrier, submitted to Meta once on its own. The
+    // template + variables shape stays accepted for app builds that
+    // predate the composer change.
+    let template: { name: string; language?: string | null };
+    let variables: Record<string, unknown>;
+    if (composed) {
+      const state = await ensureBroadcastUpdateTemplate(ctx.accountId);
+      if (!state.template) {
+        return NextResponse.json(
+          {
+            error: broadcastTemplateBlockReason(state),
+            code:
+              state.status === null
+                ? 'TEMPLATE_UNAVAILABLE'
+                : state.status === 'REJECTED'
+                  ? 'TEMPLATE_REJECTED'
+                  : 'TEMPLATE_PENDING',
+          },
+          { status: state.status === null ? 400 : 409 }
+        );
+      }
+      template = state.template;
+      variables = buildBroadcastUpdateVariables(message, ctx.account.name);
+    } else {
+      template = body.template;
+      variables = body.variables;
+    }
+
+    const admin = supabaseAdmin();
 
     // 2. Create the broadcasts row
     const { data: broadcast, error: broadcastError } = await admin
@@ -188,6 +192,9 @@ export async function POST(request: NextRequest) {
         );
       }
     }
+
+    const overLimit = await withdrawIfOverPlanLimit(ctx, admin, broadcast.id);
+    if (overLimit) return overLimit;
 
     after(() =>
       dispatchBroadcast(broadcast.id, ctx.accountId, ctx.userId).catch((err) =>

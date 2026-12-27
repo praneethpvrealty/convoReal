@@ -224,7 +224,7 @@ describe('[BIL-004] checkPlanLimit — broadcasts', () => {
             then: (resolve: (v: unknown) => unknown) =>
               Promise.resolve({ error: null, ...used }).then(resolve),
           };
-          for (const step of ['select', 'eq', 'gte', 'neq']) {
+          for (const step of ['select', 'eq', 'neq', 'or']) {
             builder[step] = (...args: unknown[]) => {
               calls.push([step, ...args]);
               return builder;
@@ -279,9 +279,8 @@ describe('[BIL-004] checkPlanLimit — broadcasts', () => {
     await checkPlanLimit(ctx, 'broadcasts', 5);
     expect(calls).toContainEqual(['eq', 'broadcasts.account_id', 'acc-1']);
     expect(calls).toContainEqual([
-      'gte',
-      'broadcasts.created_at',
-      '2026-12-31T18:30:00.000Z',
+      'or',
+      'sent_at.gte."2026-12-31T18:30:00.000Z",and(sent_at.is.null,created_at.gte."2026-12-31T18:30:00.000Z")',
     ]);
     expect(calls).toContainEqual(['neq', 'status', 'failed']);
   });

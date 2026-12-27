@@ -74,6 +74,7 @@ interface TemplateState {
   status: string | null;
   category: string | null;
   rejectionReason: string | null;
+  planBlockReason?: string | null;
 }
 
 interface TagRow {
@@ -1025,11 +1026,15 @@ function SendGreetingDialog({
 
   const template = templateQuery.data;
   const approved = template?.status === 'APPROVED';
+  const planBlock = template?.planBlockReason ?? null;
 
   const canSend =
     sendChannel === 'personal'
       ? selectedContacts.length === 1 && Boolean(selectedContacts[0]?.phone)
-      : approved && recipientCount !== undefined && recipientCount > 0;
+      : approved &&
+        !planBlock &&
+        recipientCount !== undefined &&
+        recipientCount > 0;
 
   return (
     <Dialog open={Boolean(greeting)} onOpenChange={(open) => !open && close()}>
@@ -1095,7 +1100,12 @@ function SendGreetingDialog({
               )}
             </div>
           )}
-          {sendChannel === 'engine' && template && !approved && (
+          {sendChannel === 'engine' && planBlock && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+              {planBlock}
+            </div>
+          )}
+          {sendChannel === 'engine' && template && !planBlock && !approved && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
               {template.status === null && (
                 <>

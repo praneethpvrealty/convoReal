@@ -70,12 +70,14 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 let planGate: Record<string, unknown>;
+let recountGate: Record<string, unknown>;
+let registered: number;
 let gateCalls: unknown[][];
 vi.mock('@/lib/billing/gates', async (original) => ({
   ...(await original<object>()),
   checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
     gateCalls.push(args);
-    return planGate;
+    return args[1] === 0 ? recountGate : planGate;
   },
 }));
 
@@ -108,7 +110,10 @@ vi.mock('@/lib/broadcasts/sender', () => ({
 }));
 
 vi.mock('@/lib/whatsapp/broadcast-update-template', () => ({
-  ensureBroadcastUpdateTemplate: async () => carrierState,
+  ensureBroadcastUpdateTemplate: async () => {
+    registered++;
+    return carrierState;
+  },
 }));
 
 import { POST } from './route';
@@ -132,6 +137,8 @@ const approvedCarrier = {
 beforeEach(() => {
   inserted = [];
   planGate = { allowed: true };
+  recountGate = { allowed: true };
+  registered = 0;
   gateCalls = [];
   audienceCalls = [];
   afterCallbacks = [];
@@ -308,7 +315,17 @@ describe('[BIL-004] POST /api/broadcasts over the plan limit', () => {
       upgradeRequired: 'team',
     });
     expect(gateCalls).toEqual([['broadcasts', 2]]);
+    expect(registered).toBe(0);
     expect(inserted).toEqual([]);
+    expect(afterCallbacks).toEqual([]);
+  });
+
+  it('sends nothing when another send used the room meanwhile', async () => {
+    recountGate = { allowed: false, reason: 'Used up' };
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(402);
     expect(afterCallbacks).toEqual([]);
   });
 });

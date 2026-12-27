@@ -179,6 +179,18 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
     }
   );
 
+  it('[BIL-004] checks a message left over from an earlier month against this one', async () => {
+    state.rows = [
+      row('01', { status: 'rate_limited' }),
+      row('02', { status: 'rate_limited' }),
+    ].map((r, i) => ({
+      ...r,
+      created_at: i ? new Date().toISOString() : '2026-01-05T06:00:00Z',
+    }));
+    await retry();
+    expect(gate.calls).toEqual([['broadcasts', 1]]);
+  });
+
   it('[BIL-004] retries no one when the failed messages would pass the plan limit', async () => {
     state.rows.push(row('04', { status: 'rate_limited' }) as never);
     gate.reply = { allowed: false, reason: 'Only 1 left' };
