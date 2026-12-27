@@ -25,8 +25,9 @@ than a written entry. Newest first.
   created were deleted too. They now pass to the workspace owner, along with
   the person's appointments and to-dos. Only what is personal goes: their
   profile, notifications, digest settings and calendar connections. Someone who
-  had moved a deal or raised an invoice could not delete their login at all,
-  and one failed attempt left a login with no workspace; both are fixed.
+  had moved a deal, raised an invoice or added a client to the journey could
+  not delete their login at all, and one failed attempt left a login with no
+  workspace; both are fixed.
   A routing rule that named them stays without an agent; when several rules
   match one lead source, routing now uses the next one instead of stopping
   there. To use the emptied rule again, delete it and add it with a new agent.

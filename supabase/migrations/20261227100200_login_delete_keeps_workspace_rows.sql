@@ -33,6 +33,13 @@
 --    it, and a contact newer than its extracted preferences is read
 --    again by the AI.
 --
+-- 5. journey_items_set_updated_at() names the journey_items type and had
+--    no search_path. Supabase Auth deletes a login with a search_path of
+--    auth only, so clearing the author of a journey item failed and the
+--    login of anyone who had created one could not be deleted. It now
+--    sets its search_path, and leaves updated_at alone like the function
+--    above: closing nudges read it as the last activity on the item.
+--
 -- Not additive: it replaces live functions. It works with the code
 -- before and after this change.
 -- ============================================================
@@ -51,6 +58,39 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.journey_items_set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+DECLARE
+  v_old journey_items;
+  v_new journey_items;
+BEGIN
+  IF current_setting('app.deleting_login', true) = 'on' THEN
+    NEW.updated_at := OLD.updated_at;
+    RETURN NEW;
+  END IF;
+  v_old := OLD;
+  v_new := NEW;
+  v_old.lead_interest := NULL;
+  v_old.lead_interest_at := NULL;
+  v_new.lead_interest := NULL;
+  v_new.lead_interest_at := NULL;
+  IF v_new IS NOT DISTINCT FROM v_old
+     AND (NEW.lead_interest, NEW.lead_interest_at)
+         IS DISTINCT FROM (OLD.lead_interest, OLD.lead_interest_at) THEN
+    NEW.updated_at := OLD.updated_at;
+  ELSE
+    NEW.updated_at := NOW();
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.journey_items_set_updated_at() IS
+  'BEFORE UPDATE on journey_items: bumps updated_at for every update, including a bare SET updated_at = now() that records activity, except one that changes lead_interest / lead_interest_at and nothing else, which records what the lead said rather than activity on the item, and one made while a login is being deleted.';
 
 CREATE OR REPLACE FUNCTION public.hand_over_workspace_rows()
 RETURNS trigger

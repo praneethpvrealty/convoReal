@@ -179,6 +179,14 @@ describe('[ACC-027] deleting a login keeps the rows of the workspace', () => {
     );
   });
 
+  it('lets the login of someone who created a journey item be deleted', () => {
+    const body = latestBody('journey_items_set_updated_at');
+    expect(body).toContain('SET search_path = public');
+    expect(body).toContain(
+      "IF current_setting('app.deleting_login', true) = 'on' THEN NEW.updated_at := OLD.updated_at; RETURN NEW; END IF;"
+    );
+  });
+
   it('can be applied by the Supabase connector, which holds some statements', () => {
     const file = readFileSync(join(DIR, MIGRATION), 'utf8');
     expect(file).not.toMatch(/\bdrop\b/i);
