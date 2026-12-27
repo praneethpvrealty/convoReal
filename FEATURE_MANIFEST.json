@@ -9589,6 +9589,21 @@
             "src/lib/credits/wallet.ts",
             "mobile/lib/use-credits.ts"
           ]
+        },
+        {
+          "id": "CRD-009",
+          "rule": "Deleting either side of a referral succeeds and leaves the other account whole. credit_transactions.related_account_id only names the counterparty, so when that account is deleted the surviving account's ledger row stays, with its amount, balance and description unchanged and the reference cleared, and its spendable balances do not move; the referrals row goes with either account. The one change to a surviving wallet is the referrer's sign-up reward while the referral is still pending: only the referrals row could release it, so a BEFORE DELETE trigger on accounts voids it first, for the amount the ledger shows, with its own ledger line (void_pending_referral_of_deleted_account). A reward the ledger already shows as released is kept, even while the referral still reads pending. This covers DELETE /api/account/delete and the platform-admin organisation delete; the invitation redeem, the other path that deletes an accounts row, refuses a workspace that has a referral (ACC-021). The key that clears the reference (credit_transactions_related_account_set_null_fkey, ON DELETE SET NULL) sits beside the original one, whose check is deferred to the end of the transaction so it runs after the reference is cleared; an insert naming an account that does not exist is still refused at once. Every foreign key to accounts(id) declares ON DELETE CASCADE, or SET NULL on a nullable column, so no later table can block a workspace deletion the same way.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/account-deletion-references.test.ts",
+              "case": "[CRD-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227063000_credit_tx_related_account_set_null.sql",
+            "src/app/api/account/delete/route.ts",
+            "src/lib/credits/referral.ts"
+          ]
         }
       ]
     },
