@@ -107,9 +107,7 @@ describe('owner reply language', () => {
   });
 
   it('detects supported Indian scripts before stored fallbacks', () => {
-    expect(resolveOwnerReplyLanguage('कृपया विवरण भेजें', 'en', 'en')).toBe(
-      'hi'
-    );
+    expect(resolveOwnerReplyLanguage('कृपया विवरण भेजें', 'en', 'en')).toBe('hi');
     expect(resolveOwnerReplyLanguage('ದಯವಿಟ್ಟು ವಿವರ ಕಳುಹಿಸಿ', 'en', 'en')).toBe(
       'kn'
     );

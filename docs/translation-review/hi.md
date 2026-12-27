@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | हिन्दी (current)        | Length | Your correction |
-| --- | --------------------- | ----------------------- | ------ | --------------- |
+| #   | English               | हिन्दी (current)      | Length | Your correction |
+| --- | --------------------- | -------------------- | ------ | --------------- |
 | 1   | Send more details     | और जानकारी भेजें        | 16/25  |                 |
-| 2   | Send full list        | पूरी सूची भेजें         | 15/25  |                 |
-| 3   | Book a site visit     | साइट विज़िट बुक करें    | 20/25  |                 |
-| 4   | Update my preferences | पसंद अपडेट करें         | 15/25  |                 |
-| 5   | Close my enquiry      | पूछताछ बंद करें         | 15/25  |                 |
-| 6   | Still considering it  | अभी विचार कर रहा हूँ    | 20/25  |                 |
-| 7   | Today itself          | आज ही                   | 5/25   |                 |
-| 8   | In 2 days             | 2 दिन में               | 9/25   |                 |
-| 9   | Yes, send them        | हाँ, भेजें              | 10/25  |                 |
-| 10  | Paperwork on track    | कागज़ी काम ठीक है       | 17/25  |                 |
-| 11  | Something is pending  | कुछ बाकी है             | 11/25  |                 |
-| 12  | Approve request       | अनुरोध मंज़ूर करें      | 18/25  |                 |
-| 13  | Decline request       | अनुरोध अस्वीकार करें    | 20/25  |                 |
-| 14  | Approve access        | पहुँच मंज़ूर करें       | 17/25  |                 |
+| 2   | Send full list        | पूरी सूची भेजें           | 15/25  |                 |
+| 3   | Book a site visit     | साइट विज़िट बुक करें     | 20/25  |                 |
+| 4   | Update my preferences | पसंद अपडेट करें          | 15/25  |                 |
+| 5   | Close my enquiry      | पूछताछ बंद करें          | 15/25  |                 |
+| 6   | Still considering it  | अभी विचार कर रहा हूँ   | 20/25  |                 |
+| 7   | Today itself          | आज ही                | 5/25   |                 |
+| 8   | In 2 days             | 2 दिन में              | 9/25   |                 |
+| 9   | Yes, send them        | हाँ, भेजें               | 10/25  |                 |
+| 10  | Paperwork on track    | कागज़ी काम ठीक है      | 17/25  |                 |
+| 11  | Something is pending  | कुछ बाकी है            | 11/25  |                 |
+| 12  | Approve request       | अनुरोध मंज़ूर करें         | 18/25  |                 |
+| 13  | Decline request       | अनुरोध अस्वीकार करें     | 20/25  |                 |
+| 14  | Approve access        | पहुँच मंज़ूर करें           | 17/25  |                 |
 | 15  | It's perfect          | यह बिल्कुल सही है       | 17/25  |                 |
 | 16  | Not interested        | दिलचस्पी नहीं है        | 16/25  |                 |
-| 17  | Reject access         | पहुँच अस्वीकार करें     | 19/25  |                 |
-| 18  | Can't say yet         | अभी कह नहीं सकते        | 16/25  |                 |
-| 19  | View full details     | पूरा विवरण देखें        | 16/25  |                 |
-| 20  | View location         | स्थान देखें             | 11/25  |                 |
-| 21  | Browse showcase       | कैटलॉग देखें            | 12/25  |                 |
+| 17  | Reject access         | पहुँच अस्वीकार करें       | 19/25  |                 |
+| 18  | Can't say yet         | अभी कह नहीं सकते       | 16/25  |                 |
+| 19  | View full details     | पूरा विवरण देखें         | 16/25  |                 |
+| 20  | View location         | स्थान देखें              | 11/25  |                 |
+| 21  | Browse showcase       | कैटलॉग देखें             | 12/25  |                 |
 | 22  | Sign in to Portfolio  | पोर्टफोलियो में साइन इन | 23/25  |                 |
-| 23  | Noted, thanks         | ठीक है, धन्यवाद         | 15/25  |                 |
+| 23  | Noted, thanks         | ठीक है, धन्यवाद        | 15/25  |                 |
 
 ---
 
