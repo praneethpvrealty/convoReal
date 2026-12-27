@@ -14,6 +14,8 @@ import { openContactChat } from '@/lib/open-chat';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import type { Contact, ContactRequirementProfile } from '@/lib/types';
 import { resolveRequirementSource } from '@/lib/requirements-profile';
+import { unitPreferenceLabels } from '@shared/lib/ai/unit-preferences';
+import { briefAreas, briefBudget } from '@shared/lib/contacts/brief-edit';
 
 interface RequirementResult {
   data: {
@@ -40,19 +42,27 @@ function inr(value: number): string {
   return `₹${value.toLocaleString('en-IN')}`;
 }
 
+function sizeSummary(
+  minSqft: number | null | undefined,
+  maxSqft: number | null | undefined
+): string | null {
+  const sqft = (n: number) => `${Math.round(n).toLocaleString('en-IN')} sq.ft.`;
+  if (minSqft && maxSqft)
+    return minSqft === maxSqft
+      ? sqft(minSqft)
+      : `${sqft(minSqft)}–${sqft(maxSqft)}`;
+  if (minSqft) return `${sqft(minSqft)}+`;
+  if (maxSqft) return `Up to ${sqft(maxSqft)}`;
+  return null;
+}
+
 function primarySummary(contact: Contact): string {
   const source = resolveRequirementSource(contact);
   const types = source.pref_property_types?.length
     ? source.pref_property_types
     : source.pref_property_categories || source.property_interests || [];
-  const areas = [
-    ...new Set([
-      ...(source.areas_of_interest || []),
-      ...(source.pref_areas || []),
-    ]),
-  ];
-  const min = source.pref_budget_min ?? source.min_budget ?? null;
-  const max = source.pref_budget_max ?? source.max_budget ?? null;
+  const areas = briefAreas(source);
+  const { min, max } = briefBudget(source);
   const budget = source.no_budget
     ? 'No fixed budget'
     : min && max
@@ -62,7 +72,18 @@ function primarySummary(contact: Contact): string {
         : min
           ? `Above ${inr(min)}`
           : null;
-  return [types.slice(0, 2).join(' / '), areas.slice(0, 3).join(', '), budget]
+  return [
+    types.slice(0, 2).join(' / '),
+    areas.slice(0, 3).join(', '),
+    sizeSummary(source.pref_land_area_min_sqft, source.pref_land_area_max_sqft),
+    budget,
+    ...unitPreferenceLabels({
+      facing: source.pref_facing,
+      towers: source.pref_towers,
+      floor_min: source.pref_floor_min,
+      floor_max: source.pref_floor_max,
+    }),
+  ]
     .filter(Boolean)
     .join(' · ');
 }
@@ -352,7 +373,7 @@ export function ContactRequirementsSheet({
     return (
       <RequirementAgentShareSheet
         visible={visible}
-        buyer={contact}
+        buyers={[contact]}
         onBack={() => {
           setError(null);
           setView('overview');

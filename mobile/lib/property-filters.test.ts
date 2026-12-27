@@ -220,3 +220,64 @@ describe('[PRP-030] needs attention filter', () => {
     expect(sumAttentionListings(null)).toBe(0);
   });
 });
+
+describe('[PRP-090] no owner or agent contact filter', () => {
+  it('sends no_owner_contact=true when on and nothing when off', () => {
+    expect(applied(withFilters({ noOwnerContact: true }))).toEqual({
+      no_owner_contact: 'true',
+    });
+    expect(applied(EMPTY_PROPERTY_FILTERS)).not.toHaveProperty(
+      'no_owner_contact'
+    );
+  });
+
+  it('combines with the source filter instead of replacing it', () => {
+    expect(
+      applied(withFilters({ noOwnerContact: true, source: 'owner' }))
+    ).toEqual({ listing_source: 'owner', no_owner_contact: 'true' });
+  });
+
+  it('counts as an active filter, dirties the filters and changes the query key', () => {
+    const on = withFilters({ noOwnerContact: true });
+    expect(activePropertyFilterCount(on)).toBe(1);
+    expect(isPropertyFiltersDirty(on)).toBe(true);
+    expect(propertyFiltersKey(on)).not.toBe(
+      propertyFiltersKey(EMPTY_PROPERTY_FILTERS)
+    );
+  });
+});
+
+describe('[PRP-094] rental income only filter', () => {
+  it('sends rental_income_only=true when on and nothing when off', () => {
+    expect(applied(withFilters({ rentalIncome: true }))).toEqual({
+      rental_income_only: 'true',
+    });
+    expect(applied(EMPTY_PROPERTY_FILTERS)).not.toHaveProperty(
+      'rental_income_only'
+    );
+  });
+
+  it('combines with the type and source filters instead of replacing them', () => {
+    expect(
+      applied(
+        withFilters({ rentalIncome: true, type: 'Commercial', source: 'owner' })
+      )
+    ).toEqual({
+      type: 'Commercial',
+      listing_source: 'owner',
+      rental_income_only: 'true',
+    });
+  });
+
+  it('counts as an active filter, dirties the filters and changes the query key', () => {
+    const on = withFilters({ rentalIncome: true });
+    expect(activePropertyFilterCount(on)).toBe(1);
+    expect(isPropertyFiltersDirty(on)).toBe(true);
+    expect(propertyFiltersKey(on)).not.toBe(
+      propertyFiltersKey(EMPTY_PROPERTY_FILTERS)
+    );
+    expect(propertyFiltersKey(on)).not.toBe(
+      propertyFiltersKey(withFilters({ noOwnerContact: true }))
+    );
+  });
+});

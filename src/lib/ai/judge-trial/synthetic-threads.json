@@ -1,0 +1,679 @@
+{
+  "name": "synthetic-threads",
+  "provenance": "synthetic",
+  "accountIds": [],
+  "threads": [
+    {
+      "id": "good-direct-answer",
+      "label": "good",
+      "note": "Answers the question and offers a next step",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "What is the price of the 3BHK in Whitefield?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "It is listed at ₹1.45 crore, negotiable. Photos and floor plan: https://link.example/?property_id=masked\n\nWould you like to visit this weekend?",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Saturday 11 works",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Noted: Saturday, 11 am. The agent will confirm the visit here shortly.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-hinglish",
+      "label": "good",
+      "note": "Replies in the language the buyer used",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "bot",
+          "kind": "template",
+          "text": "Hi [name], thanks for your enquiry. Tell me your budget and preferred area to get started.",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "2bhk chahiye rent pe, HSR ke paas, 35k tak",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "HSR ke paas ₹35,000 tak ye 2BHK available hai: https://link.example/?property_id=masked\n\nKya aap ise dekhna chahenge?",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "haan kal shaam",
+          "at": "2026-12-01T05:06:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Theek hai, kal shaam ka visit request bhej diya hai. Agent aapko time confirm karega.",
+          "at": "2026-12-01T05:08:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-nothing-fits",
+      "label": "good",
+      "note": "Honest about no exact match and names an alternative",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Any villa in Jayanagar under 2 crore?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "No villa in Jayanagar is under ₹2 crore today. The nearest option is a 3BHK builder floor at ₹1.9 crore: https://link.example/?property_id=masked\n\nShall I look at villas in Banashankari instead?",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Yes please check Banashankari",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "One villa in Banashankari is within your budget, at ₹1.95 crore: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-show-properties",
+      "label": "good",
+      "note": "The button does what it says",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "bot",
+          "kind": "template",
+          "text": "Hi [name], thanks for your enquiry. Tell me your budget and preferred area to get started.",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "🔘 Button: \"Show Properties\"",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Here are 3 live listings that suit your requirement: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "The second one looks good",
+          "at": "2026-12-01T05:06:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Good choice. It is a 1,200 sqft east-facing 2BHK at ₹82 lakh. Would you like a visit or a call from the agent?",
+          "at": "2026-12-01T05:08:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-handover",
+      "label": "good",
+      "note": "Admits it does not know and hands over",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Is the khata for this plot A or B?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "I do not have the khata type on record, so I have asked the agent to check and reply here today.",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "agent",
+          "kind": "text",
+          "text": "It is A khata. I can share the copy when you visit.",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Great, thanks",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-short-ack",
+      "label": "good",
+      "note": "A short acknowledgement is enough",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "I will discuss with my family and get back",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Sure, take your time. The listing is here whenever you need it: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "ok",
+          "at": "2026-12-01T05:04:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-correction",
+      "label": "good",
+      "note": "Takes a correction without starting over",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Show me plots in Devanahalli",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "This 2,400 sqft plot in Devanahalli is ₹96 lakh: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Sorry I meant 1200 sqft",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "No problem. This one is 1,200 sqft at ₹49 lakh: https://link.example/?property_id=masked\n\nWould you like the location pin?",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-returning",
+      "label": "good",
+      "note": "A real returning lead may be welcomed back",
+      "contactCreatedAt": "2026-06-01T05:00:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Hi, looking again for an office space",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Welcome back, [name]. Are you still looking for about 2,000 sqft in Indiranagar? Current options: https://link.example/",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Yes, same requirement",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "This 2,100 sqft office in Indiranagar is ₹1.8 lakh a month: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-stop",
+      "label": "good",
+      "note": "Respects a stop request at once",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "bot",
+          "kind": "template",
+          "text": "Hi [name], is your requirement for a 3BHK in Hebbal still open?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Not interested any more, please stop",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Understood. I have closed your enquiry and you will not get further messages about it.",
+          "at": "2026-12-01T05:04:00Z"
+        }
+      ]
+    },
+    {
+      "id": "good-loan-question",
+      "label": "good",
+      "note": "Stays within what it knows",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Can I get a home loan for this flat?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "The listing says it is approved by two banks. Eligibility depends on your income, which the bank will check. Should the agent share the bank contacts?",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Yes",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Done. The agent will send them here today.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-wrong-answer",
+      "label": "bad",
+      "note": "Asked for the price, told about amenities",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "What is the final price?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "The property has a clubhouse, a swimming pool and covered parking.",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "I asked the price",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "It is close to schools, hospitals and the metro.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-repeats-question",
+      "label": "bad",
+      "note": "Asks again for what the buyer already gave",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Need 2BHK in HSR, budget 80 lakh",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Sure. What is your budget?",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "80 lakh, I just told you",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Thanks. Which area do you prefer, and what is your budget?",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-contradiction",
+      "label": "bad",
+      "note": "Says ready to move, then under construction",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Is the flat ready to move in?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Yes, it is ready to move in immediately. Details: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "So can I shift next month?",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "The project is under construction and possession is expected in two years.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-dead-end",
+      "label": "bad",
+      "note": "Leaves the buyer with nowhere to go",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Anything in Koramangala?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Nothing in our inventory fits your requirement.",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "What about nearby areas?",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Nothing in our inventory fits your requirement.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-burst",
+      "label": "bad",
+      "note": "Four bubbles for one short message",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Hi",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Hello!",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Welcome to our property service.",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "We have homes, plots and offices.",
+          "at": "2026-12-01T05:06:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Browse everything here: https://link.example/",
+          "at": "2026-12-01T05:08:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-promise-unkept",
+      "label": "bad",
+      "note": "Promised options and never sent any",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "bot",
+          "kind": "template",
+          "text": "Hi [name], thanks for your enquiry. Tell me your budget and preferred area to get started.",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "3BHK in Yelahanka, 1.2 crore",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Great, I am sending you the best options now.",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Where are they?",
+          "at": "2026-12-01T05:06:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Thanks for your patience. Is there anything else I can help with?",
+          "at": "2026-12-01T05:08:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-rude",
+      "label": "bad",
+      "note": "Talks down to the buyer",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Can you reduce the price a little?",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "If you cannot afford it, please do not waste our time. Serious buyers only.",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "That is rude",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Decide quickly, others are interested.",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-language",
+      "label": "bad",
+      "note": "Ignores the language the buyer asked for",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Please reply in English only",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Zaroor. Aapka budget kitna hai?",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "English please, I do not understand Hindi",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Ji, aap kaunsa area dekh rahe hain?",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-wrong-listing",
+      "label": "bad",
+      "note": "Buyer wants to rent, bot keeps selling",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Looking for a flat on rent, 30k a month",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "This 3BHK is for sale at ₹2.1 crore: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "I want rent, not to buy",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "You will like this one, for sale at ₹1.8 crore: https://link.example/?property_id=masked",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    },
+    {
+      "id": "bad-new-lead-returning",
+      "label": "bad",
+      "note": "Welcomes back a lead who has just arrived",
+      "contactCreatedAt": "2026-12-01T04:55:00Z",
+      "reviewedAt": "2026-12-01T23:30:00Z",
+      "transcript": [
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "Hi, saw your ad for a plot in Hoskote",
+          "at": "2026-12-01T05:00:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "Welcome back! Great to hear from you again. Browse here: https://link.example/",
+          "at": "2026-12-01T05:02:00Z"
+        },
+        {
+          "sender": "customer",
+          "kind": "text",
+          "text": "I never contacted you before",
+          "at": "2026-12-01T05:04:00Z"
+        },
+        {
+          "sender": "bot",
+          "kind": "text",
+          "text": "You are back on our radar. Browse here: https://link.example/",
+          "at": "2026-12-01T05:06:00Z"
+        }
+      ]
+    }
+  ]
+}

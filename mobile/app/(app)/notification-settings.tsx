@@ -2,17 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { ConvoRealLoader } from '@/components/loader';
-import { Banner, PrimaryButton, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  Banner,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
 import { NOTIFICATION_EVENTS } from '@/lib/notification-events';
@@ -185,7 +183,10 @@ export default function NotificationSettingsScreen() {
           <ConvoRealLoader />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.container}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.container}
+        >
           <Text
             style={{ fontSize: 13, lineHeight: 19, color: colors.textMuted }}
           >
@@ -262,7 +263,7 @@ export default function NotificationSettingsScreen() {
                     />
                   </View>
                   <View style={styles.timeRow}>
-                    <TextInput
+                    <ClearableTextInput
                       value={quiet[startKey]}
                       onChangeText={(value) => {
                         setSaved(false);
@@ -282,7 +283,7 @@ export default function NotificationSettingsScreen() {
                       accessibilityLabel={`${label} quiet hours start`}
                     />
                     <Text style={{ color: colors.textMuted }}>to</Text>
-                    <TextInput
+                    <ClearableTextInput
                       value={quiet[endKey]}
                       onChangeText={(value) => {
                         setSaved(false);

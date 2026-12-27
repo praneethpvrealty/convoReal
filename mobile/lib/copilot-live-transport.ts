@@ -1,0 +1,133 @@
+import { fetch as streamingFetch } from 'expo/fetch';
+import { streamLiveTurn } from '@shared/lib/copilot/live/client';
+import {
+  liveFollowUpBody,
+  liveFollowUpPath,
+  readLiveFollowUpChat,
+  type LiveFollowUpChat,
+} from '@shared/lib/copilot/live/follow-up';
+import type {
+  LiveEvent,
+  LiveFollowUp,
+  LivePicked,
+  LiveScreenGroup,
+} from '@shared/lib/copilot/live/protocol';
+
+import {
+  liveShareFailure,
+  liveShareRecordBatches,
+  readLiveShareLinks,
+  type LiveShareLinks,
+} from '@shared/lib/copilot/live/share-text';
+
+import { ApiError, apiBase, apiFetch } from './api';
+import { webPathnameFor, type CopilotTurn } from './copilot';
+import { supabase } from './supabase';
+
+export async function runCopilotLiveTurn(
+  request: {
+    message: string;
+    pathname: string;
+    history: CopilotTurn[];
+    viaVoice: boolean;
+    screen?: LiveScreenGroup[];
+    picked?: LivePicked;
+    open?: LivePicked;
+  },
+  onEvent: (event: LiveEvent) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new ApiError(401, 'Not signed in');
+  await streamLiveTurn(
+    (body) =>
+      streamingFetch(`${apiBase()}/api/copilot/live`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body,
+        signal,
+      }),
+    {
+      ...request,
+      pathname: webPathnameFor(request.pathname),
+      platform: 'mobile',
+    },
+    onEvent
+  );
+}
+
+/** The listings' public pages for a shared result, or what to tell the member. */
+export async function fetchLiveShareLinks(
+  title: string,
+  ids: string[],
+  contactId?: string
+): Promise<{ links: LiveShareLinks | null; error?: string }> {
+  try {
+    const links = readLiveShareLinks(
+      await apiFetch<unknown>('/api/copilot/live/share-links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, ids, contactId }),
+      })
+    );
+    return links ? { links } : { links: null, error: liveShareFailure(500) };
+  } catch (err) {
+    return {
+      links: null,
+      error: liveShareFailure(err instanceof ApiError ? err.status : 500),
+    };
+  }
+}
+
+/** Adds the listings that went out to the contact's own share history. */
+export async function recordLiveShare(share: LiveShareLinks): Promise<boolean> {
+  if (!share.recipient) return false;
+  try {
+    for (const batch of liveShareRecordBatches(share)) {
+      await apiFetch(`/api/contacts/${share.recipient.id}/share-listings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ property_ids: batch }),
+      });
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The chat for one person a broadcast did not reach. */
+export async function prepareLiveFollowUp(
+  followUp: LiveFollowUp,
+  contactId: string
+): Promise<LiveFollowUpChat | null> {
+  return readLiveFollowUpChat(
+    await apiFetch<unknown>(liveFollowUpPath(followUp), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: liveFollowUpBody(followUp, contactId),
+    })
+  );
+}
+
+/** The member pressed send in their own WhatsApp. */
+export async function recordLiveFollowUp(
+  followUp: LiveFollowUp,
+  contactId: string
+): Promise<boolean> {
+  try {
+    await apiFetch(liveFollowUpPath(followUp), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: liveFollowUpBody(followUp, contactId),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

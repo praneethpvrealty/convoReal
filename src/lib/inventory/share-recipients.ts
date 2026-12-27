@@ -46,3 +46,65 @@ export function defaultShareRecipients<T extends RecipientFields>(
     })
     .slice(0, limit);
 }
+
+export const BROADCAST_SUGGESTION_COUNT = 20;
+
+interface RankedRecipient {
+  contact: { phone?: string | null; classification?: string | null };
+  score: number;
+  sharedAt?: string | null;
+}
+
+export function broadcastSuggestions<T extends RankedRecipient>(
+  ranked: T[],
+  limit: number = BROADCAST_SUGGESTION_COUNT
+): T[] {
+  const buyers = ranked.filter(
+    (row) =>
+      row.score > 0 &&
+      row.contact.classification !== 'Agent' &&
+      Boolean(row.contact.phone?.trim())
+  );
+  return [
+    ...buyers.filter((row) => !row.sharedAt),
+    ...buyers.filter((row) => row.sharedAt),
+  ].slice(0, limit);
+}
+
+export const SUGGESTION_LISTING_LIMIT = 10;
+
+export function mergeListingSuggestions<
+  T extends RankedRecipient & { contact: { id: string } },
+>(perListing: T[][], excludeIds: Iterable<string> = []): T[] {
+  const excluded = new Set(excludeIds);
+  const best = new Map<string, T>();
+  for (const ranked of perListing) {
+    for (const row of broadcastSuggestions(ranked)) {
+      if (excluded.has(row.contact.id)) continue;
+      const kept = best.get(row.contact.id);
+      if (!kept || row.score > kept.score) {
+        best.set(row.contact.id, { ...row, sharedAt: null });
+      }
+    }
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score);
+}
+
+export function scoreForListing<
+  T extends RankedRecipient & { contact: { id: string } },
+>(
+  rows: T[],
+  listingRanked: (RankedRecipient & { contact: { id: string } })[]
+): T[] {
+  const own = new Map(listingRanked.map((row) => [row.contact.id, row]));
+  return rows
+    .map((row) => {
+      const mine = own.get(row.contact.id);
+      return {
+        ...row,
+        score: mine?.score ?? 0,
+        sharedAt: mine?.sharedAt ?? null,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}

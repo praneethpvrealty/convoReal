@@ -1,17 +1,25 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import {
+  Stack,
+  router,
+  useLocalSearchParams,
+  useNavigation,
+} from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import {
@@ -27,7 +35,9 @@ import {
   ApproveCelebration,
   type ApproveCelebrationState,
 } from '@/components/approve-celebration';
+import { useApproveListingPrompt } from '@/components/approve-listing-prompt';
 import { AreasOfInterestInput } from '@/components/areas-of-interest-input';
+import { ContactJourney } from '@/components/contact-journey';
 import { AgentInventoryShareSheet } from '@/components/agent-inventory-share-sheet';
 import { ConvoRealLoader } from '@/components/loader';
 import { MoveToEngineSheet } from '@/components/move-to-engine-sheet';
@@ -37,12 +47,17 @@ import { PortfolioInviteSheet } from '@/components/portfolio-invite-sheet';
 import { SellerPageSheet } from '@/components/seller-page-sheet';
 import { ContactRequirementsSheet } from '@/components/contact-requirements-sheet';
 import { ContactMergeSheet } from '@/components/contact-merge-sheet';
+import { ContactPhotoButton } from '@/components/contact-photo-button';
 import { ShowcaseShareSheet } from '@/components/showcase-share-sheet';
 import { PulseRing } from '@/components/motion';
 import { OptionSheet } from '@/components/option-sheet';
+import { LoadErrorState } from '@/components/load-error';
 import {
+  ClearableTextInput,
   Avatar,
   Banner,
+  ChoiceChip,
+  EmptyState,
   PrimaryButton,
   SectionLabel,
   Tag,
@@ -58,12 +73,23 @@ import {
 import { noteWrite, referrerFields } from '@/lib/contact-form';
 import { contactFullName } from '@/lib/contact-name';
 import { storagePublicUrl } from '@/lib/storage-url';
+import { phoneHints } from '@/lib/phone-hints';
+import { useAccountCountryCode } from '@/lib/use-account-currency';
+import { useHeaderHeight } from '@/lib/use-header-height';
+import { useKeyboardReveal } from '@/lib/use-keyboard-reveal';
+import { usePullRefresh } from '@/lib/use-pull-refresh';
+import { contactPhone } from '@shared/lib/format/phone';
 import {
-  auditDateTime,
-  cleanPhoneInput,
-  formatBudgetRange,
-  formatInr,
-} from '@/lib/format';
+  DO_NOT_CONTACT_HINT,
+  DO_NOT_CONTACT_LABEL,
+  DO_NOT_CONTACT_REASON_MAX,
+} from '@shared/lib/contacts/do-not-contact';
+import {
+  LEAD_TEMP_NONE_LABEL,
+  LEAD_TEMP_OPTIONS,
+  leadTempLabel,
+} from '@shared/lib/contacts/lead-temp';
+import { auditDateTime, formatBudgetRange, formatInr } from '@/lib/format';
 import { friendlyError } from '@/lib/errors';
 import { mapPortalAd } from '@/lib/portal-ad-map';
 import { haptic } from '@/lib/haptics';
@@ -75,10 +101,16 @@ import {
   type BudgetUnit,
 } from '@/lib/budget-amount';
 import { resolveRequirementSource } from '@/lib/requirements-profile';
+import {
+  briefAreas,
+  briefBudget,
+  briefPrefPatch,
+} from '@shared/lib/contacts/brief-edit';
 import { queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import {
   classificationColors,
+  leadTempColors,
   radius,
   spacing,
   useTheme,
@@ -181,10 +213,10 @@ async function fetchContact(id: string): Promise<Contact | null> {
     .from('contacts')
     .select(
       'id, phone, secondary_phones, whatsapp_phone_confirmed_at, name, salutation, second_name, name_tag, email, company, classification, ' +
-        'avatar_url, min_budget, max_budget, no_budget, pref_listing_types, areas_of_interest, areas_of_interest_geo, ' +
-        'strict_area_match, min_roi, requires_tenanted, pref_requires_tenanted, requirements, lead_temp, status, referrer, referrer_contact_id, source, ' +
+        'avatar_url, min_budget, max_budget, pref_budget_min, pref_budget_max, no_budget, pref_listing_types, areas_of_interest, pref_areas, areas_of_interest_geo, ' +
+        'strict_area_match, min_roi, requires_tenanted, pref_requires_tenanted, pref_facing, pref_towers, pref_floor_min, pref_floor_max, requirements, lead_temp, status, referrer, referrer_contact_id, source, ' +
         'requirement_profiles, ' +
-        'preferred_update_channel, preferred_language, buyer_alerts_consent, buyer_alerts_consent_requested_at, ' +
+        'preferred_update_channel, preferred_language, buyer_alerts_consent, buyer_alerts_consent_requested_at, do_not_contact, do_not_contact_reason, ' +
         'property_interests, last_inquired_property_id, lead_portal, lead_portal_listing_id, ' +
         'is_favorite, user_id, created_at, updated_at'
     )
@@ -200,8 +232,57 @@ export default function ContactDetailScreen() {
   // so a freshly created contact can be filled in without a second tap.
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const [editing, setEditing] = useState(edit === '1');
+  const [dirty, setDirty] = useState(false);
+  const navigation = useNavigation();
+  const { show, close, dialogProps } = useAppDialog();
 
-  const { data: contact, isLoading } = useQuery({
+  function confirmDiscard(discard: () => void) {
+    haptic.warn();
+    show({
+      title: 'Discard changes?',
+      message: 'Your edits to this contact have not been saved.',
+      actions: [
+        { label: 'Keep editing', variant: 'muted', onPress: close },
+        {
+          label: 'Discard',
+          variant: 'destructive',
+          onPress: () => {
+            close();
+            setDirty(false);
+            discard();
+          },
+        },
+      ],
+    });
+  }
+
+  function finishEditing() {
+    setDirty(false);
+    setEditing(false);
+  }
+
+  function toggleEditing() {
+    if (!editing) {
+      setEditing(true);
+      return;
+    }
+    if (dirty) {
+      confirmDiscard(finishEditing);
+      return;
+    }
+    finishEditing();
+  }
+
+  usePreventRemove(editing && dirty, ({ data }) =>
+    confirmDiscard(() => navigation.dispatch(data.action))
+  );
+
+  const {
+    data: contact,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['contact', id],
     queryFn: () => fetchContact(id),
     enabled: Boolean(id),
@@ -220,12 +301,15 @@ export default function ContactDetailScreen() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('contacts')
-        .select('id, name, phone')
+        .select('id, name, phone, avatar_url')
         .eq('classification', 'Agent')
         .eq('is_merged', false)
         .order('name');
       if (error) throw error;
-      return (data ?? []) as Pick<Contact, 'id' | 'name' | 'phone'>[];
+      return (data ?? []) as Pick<
+        Contact,
+        'id' | 'name' | 'phone' | 'avatar_url'
+      >[];
     },
   });
 
@@ -240,7 +324,12 @@ export default function ContactDetailScreen() {
             'Contact',
           headerRight: () =>
             contact ? (
-              <Pressable onPress={() => setEditing((e) => !e)} hitSlop={8}>
+              <Pressable
+                onPress={toggleEditing}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={editing ? 'Cancel editing' : 'Edit contact'}
+              >
                 <Text
                   style={{
                     color: colors.primary,
@@ -254,11 +343,29 @@ export default function ContactDetailScreen() {
             ) : null,
         }}
       />
-      {isLoading || !contact ? (
+      {isLoading ? (
         <View
           style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
         >
           <ConvoRealLoader />
+        </View>
+      ) : !contact ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          {isError ? (
+            <LoadErrorState
+              title="Could not load this contact"
+              onRetry={() => void refetch()}
+            />
+          ) : (
+            <EmptyState
+              icon="person-outline"
+              title="Contact not found"
+              subtitle="It may have been deleted or merged into another contact."
+              action={
+                <PrimaryButton label="Back" onPress={() => router.back()} />
+              }
+            />
+          )}
         </View>
       ) : (
         <>
@@ -277,6 +384,9 @@ export default function ContactDetailScreen() {
                     onPress={() => {
                       if (!active) router.setParams({ id: a.id });
                     }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open agent ${a.name || contactHandle(a)}`}
+                    accessibilityState={{ selected: active }}
                     style={[
                       styles.agentChip,
                       {
@@ -289,7 +399,11 @@ export default function ContactDetailScreen() {
                       },
                     ]}
                   >
-                    <Avatar name={a.name || contactHandle(a)} size={20} />
+                    <Avatar
+                      name={a.name || contactHandle(a)}
+                      size={20}
+                      contact={a}
+                    />
                     <Text
                       style={{
                         fontSize: 12,
@@ -305,12 +419,17 @@ export default function ContactDetailScreen() {
             </ScrollView>
           ) : null}
           {editing ? (
-            <ContactEditor contact={contact} onDone={() => setEditing(false)} />
+            <ContactEditor
+              contact={contact}
+              onDone={finishEditing}
+              onDirtyChange={setDirty}
+            />
           ) : (
             <ContactCard contact={contact} />
           )}
         </>
       )}
+      <AppDialog {...dialogProps} />
     </View>
   );
 }
@@ -325,6 +444,9 @@ function ContactCard({ contact }: { contact: Contact }) {
   const [detailsRequestOpen, setDetailsRequestOpen] = useState(false);
   const [portalInviteOpen, setPortalInviteOpen] = useState(false);
   const [portfolioInviteOpen, setPortfolioInviteOpen] = useState(false);
+  const [portfolioInviteSide, setPortfolioInviteSide] = useState<
+    'agent' | null
+  >(null);
   const [sellerPageOpen, setSellerPageOpen] = useState(false);
   const [requirementsOpen, setRequirementsOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
@@ -332,7 +454,9 @@ function ContactCard({ contact }: { contact: Contact }) {
   const [languageOpen, setLanguageOpen] = useState(false);
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const headerHeight = useHeaderHeight();
+  const onScroll = useKeyboardReveal(scrollRef);
   const source = resolveRequirementSource(contact);
   const {
     show: showDialog,
@@ -340,6 +464,11 @@ function ContactCard({ contact }: { contact: Contact }) {
     dialogProps: screenDialogProps,
   } = useAppDialog();
   const { startCall, callLogProps } = useCallLog();
+  const pull = usePullRefresh(() =>
+    queryClient.invalidateQueries({
+      predicate: (query) => query.queryKey.includes(contact.id),
+    })
+  );
   const name = contact.name || contactHandle(contact);
   async function makePrimary(phone: string) {
     const failure = await promoteContactPhone(contact, phone);
@@ -352,6 +481,12 @@ function ContactCard({ contact }: { contact: Contact }) {
   // Mirrors the contacts_delete RLS policy (migration 205): a manager may
   // delete anything in the account, everyone else only what they saved.
   const accountId = useAuthStore((s) => s.profile?.account_id);
+  const canEditPhoto = useAuthStore(
+    (s) =>
+      !!s.profile &&
+      s.profile.account_role !== 'viewer' &&
+      !s.profile.is_read_only
+  );
   // The language a contact with no preference actually gets: the chip
   // names it so the record never just says "default" (web parity).
   const { data: accountDefaultLanguage } = useQuery({
@@ -506,19 +641,13 @@ function ContactCard({ contact }: { contact: Contact }) {
     ? classificationColors[contact.classification]?.[dark ? 'dark' : 'light']
     : undefined;
 
+  const budgetBand = source ? briefBudget(source) : null;
   const budget = formatBudgetRange(
-    source?.pref_budget_min ?? source?.min_budget,
-    source?.pref_budget_max ?? source?.max_budget,
+    budgetBand?.min,
+    budgetBand?.max,
     source?.no_budget
   );
-  const areaHints = source
-    ? Array.from(
-        new Set([
-          ...(source.pref_areas ?? []),
-          ...(source.areas_of_interest ?? []),
-        ])
-      )
-    : [];
+  const areaHints = source ? briefAreas(source) : [];
   const propertyHints = source
     ? Array.from(
         new Set([
@@ -533,13 +662,23 @@ function ContactCard({ contact }: { contact: Contact }) {
     <KeyboardAvoidingView
       testID="contact-detail-screen"
       style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={pull.refreshing}
+            onRefresh={pull.onRefresh}
+            tintColor={colors.primary}
+          />
+        }
       >
         {contact.status === 'pending_review' ? (
           <ReviewBanner
@@ -548,7 +687,20 @@ function ContactCard({ contact }: { contact: Contact }) {
           />
         ) : null}
         <View style={styles.identity}>
-          <Avatar name={name} size={72} />
+          <ContactPhotoButton
+            contact={contact}
+            name={name}
+            canEdit={canEditPhoto}
+            onSaved={() => {
+              queryClient.invalidateQueries({
+                queryKey: ['contact', contact.id],
+              });
+              queryClient.invalidateQueries({ queryKey: ['contacts'] });
+            }}
+            onProblem={(message) =>
+              showDialog({ title: 'Contact photo', message })
+            }
+          />
           <View style={styles.nameRow}>
             <Text
               style={[
@@ -591,9 +743,11 @@ function ContactCard({ contact }: { contact: Contact }) {
             {contact.name_tag ? <Tag label={contact.name_tag} /> : null}
             {contact.lead_temp ? (
               <Tag
-                label={contact.lead_temp}
+                label={leadTempLabel(contact.lead_temp) ?? contact.lead_temp}
                 color={
-                  contact.lead_temp === 'HOT' ? colors.danger : colors.textMuted
+                  leadTempColors[contact.lead_temp]?.[
+                    dark ? 'dark' : 'light'
+                  ] ?? colors.textMuted
                 }
               />
             ) : null}
@@ -725,7 +879,18 @@ function ContactCard({ contact }: { contact: Contact }) {
               <ActionButton
                 icon="key-outline"
                 label="Portfolio Invite"
-                onPress={() => setPortfolioInviteOpen(true)}
+                onPress={() => {
+                  setPortfolioInviteSide(null);
+                  setPortfolioInviteOpen(true);
+                }}
+              />
+              <ActionButton
+                icon="person-add-outline"
+                label="ConvoReal Invite"
+                onPress={() => {
+                  setPortfolioInviteSide('agent');
+                  setPortfolioInviteOpen(true);
+                }}
               />
               {contact.classification !== 'Agent' ? (
                 <ActionButton
@@ -911,6 +1076,13 @@ function ContactCard({ contact }: { contact: Contact }) {
         ['Buyer', 'Agent', 'Owner & Buyer'].includes(contact.classification) ? (
           <InterestedProperties contact={contact} />
         ) : null}
+        <ContactJourney
+          contactId={contact.id}
+          lastInquiredPropertyId={contact.last_inquired_property_id}
+          showWhenEmpty={BUYER_PREF_CLASSIFICATIONS.includes(
+            contact.classification ?? 'Others'
+          )}
+        />
         {contact.classification === 'Agent' ? (
           <AgentSchedule contact={contact} />
         ) : null}
@@ -1089,6 +1261,8 @@ function ContactCard({ contact }: { contact: Contact }) {
       ) : null}
       {hasPhone(contact) ? (
         <PortfolioInviteSheet
+          key={portfolioInviteSide ?? 'portfolio'}
+          initialSide={portfolioInviteSide}
           visible={portfolioInviteOpen}
           onClose={() => setPortfolioInviteOpen(false)}
           contact={contact}
@@ -1195,9 +1369,9 @@ function ReviewBanner({
     });
   }
 
-  async function approve() {
+  async function approve(lead: Contact, propertyId?: string) {
     setBusy(true);
-    const result = await approveAndSendDetails(contact);
+    const result = await approveAndSendDetails(lead, propertyId);
     setBusy(false);
     if (!result.ok) {
       haptic.warn();
@@ -1207,11 +1381,22 @@ function ReviewBanner({
       });
       return;
     }
-    onApproved(result);
+    if (result.alreadyApproved) {
+      show({
+        title: 'Already approved',
+        message: `${lead.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`,
+      });
+    } else {
+      onApproved(result);
+    }
     queryClient.invalidateQueries({ queryKey: ['contact', contact.id] });
     queryClient.invalidateQueries({ queryKey: ['contacts'] });
     queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
+    queryClient.invalidateQueries({
+      queryKey: ['interested-properties', contact.id],
+    });
   }
+  const approval = useApproveListingPrompt(approve);
 
   return (
     <View
@@ -1262,7 +1447,7 @@ function ReviewBanner({
           </Text>
         </View>
         <Pressable
-          onPress={approve}
+          onPress={() => approval.requestApprove(contact)}
           disabled={busy}
           accessibilityRole="button"
           accessibilityLabel="Approve contact"
@@ -1299,6 +1484,7 @@ function ReviewBanner({
       ) : null}
       <PortalAdMapping contact={contact} />
       <AppDialog {...dialogProps} />
+      {approval.element}
     </View>
   );
 }
@@ -1649,11 +1835,16 @@ async function openConversation(contactId: string) {
 function ContactEditor({
   contact,
   onDone,
+  onDirtyChange,
 }: {
   contact: Contact;
   onDone: () => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const { colors, dark, fonts: f } = useTheme();
+  const headerHeight = useHeaderHeight();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const onScroll = useKeyboardReveal(scrollRef);
   const source = resolveRequirementSource(contact);
   const [name, setName] = useState(contact.name ?? '');
   const [salutation, setSalutation] = useState(contact.salutation ?? '');
@@ -1679,8 +1870,13 @@ function ContactEditor({
   const [classification, setClassification] = useState<
     Classification | undefined
   >(CLASSIFICATIONS.find((value) => value === contact.classification));
-  const initialMinBudget = rupeesToBudgetAmount(source.pref_budget_min);
-  const initialMaxBudget = rupeesToBudgetAmount(source.pref_budget_max);
+  const [leadTemp, setLeadTemp] = useState<string | null>(
+    contact.lead_temp ?? null
+  );
+  const [openedBrief] = useState(() => (source === contact ? contact : null));
+  const openedBudget = briefBudget(source);
+  const initialMinBudget = rupeesToBudgetAmount(openedBudget.min);
+  const initialMaxBudget = rupeesToBudgetAmount(openedBudget.max);
   const [minBudget, setMinBudget] = useState(initialMinBudget.amount);
   const [minBudgetUnit, setMinBudgetUnit] = useState<BudgetUnit>(
     initialMinBudget.unit
@@ -1693,7 +1889,7 @@ function ContactEditor({
   const [listingTypes, setListingTypes] = useState<string[]>(
     source.pref_listing_types ?? []
   );
-  const [areas, setAreas] = useState<string[]>(source.pref_areas ?? []);
+  const [areas, setAreas] = useState<string[]>(() => briefAreas(source));
   const [areasGeo, setAreasGeo] = useState<AreaOfInterestGeo[]>(
     contact.areas_of_interest_geo ?? []
   );
@@ -1719,6 +1915,47 @@ function ContactEditor({
   const [askedChannel, setAskedChannel] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const countryCode = useAccountCountryCode();
+  const hints = phoneHints(countryCode);
+
+  const snapshot = JSON.stringify([
+    name,
+    salutation,
+    secondName,
+    nameTag,
+    primaryPhone,
+    secondaryPhones,
+    email,
+    company,
+    referrer,
+    requirements,
+    notesDraft,
+    classification,
+    leadTemp,
+    minBudget,
+    minBudgetUnit,
+    maxBudget,
+    maxBudgetUnit,
+    noBudget,
+    listingTypes,
+    areas,
+    areasGeo,
+    strictArea,
+    propertyInterests,
+    minRoi,
+    requiresTenanted,
+    updateChannel,
+  ]);
+  const [initialSnapshot] = useState(snapshot);
+  const dirty = snapshot !== initialSnapshot;
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+
+  function fail(message: string) {
+    haptic.warn();
+    setError(message);
+  }
 
   const showPrefs = Boolean(
     classification && BUYER_PREF_CLASSIFICATIONS.includes(classification)
@@ -1735,7 +1972,7 @@ function ContactEditor({
   async function save() {
     const cleanEmail = email.trim();
     if (cleanEmail && !/^\S+@\S+\.\S+$/.test(cleanEmail)) {
-      setError(
+      fail(
         'That email address doesn\u2019t look right \u2014 check it and try again.'
       );
       return;
@@ -1746,11 +1983,9 @@ function ContactEditor({
     const typedPhones = secondaryPhones.map((p) => p.trim()).filter(Boolean);
     const normalizedPhones: string[] = [];
     for (const entry of typedPhones) {
-      const normalized = cleanPhoneInput(entry);
+      const normalized = contactPhone(entry, countryCode);
       if (!normalized) {
-        setError(
-          `"${entry}" doesn\u2019t look like a phone number \u2014 use 10 digits, or include the country code.`
-        );
+        fail(hints.invalid(entry));
         return;
       }
       if (normalized === primaryPhone || normalizedPhones.includes(normalized))
@@ -1765,7 +2000,7 @@ function ContactEditor({
       : budgetToRupees(maxBudget, maxBudgetUnit);
     const budgetError = budgetRangeError(minBudgetValue, maxBudgetValue);
     if (budgetError) {
-      setError(budgetError);
+      fail(budgetError);
       return;
     }
     setSaving(true);
@@ -1787,6 +2022,7 @@ function ContactEditor({
         ...referrerFields(contact, referrer),
         requirements: requirements.trim() || null,
         classification: classification ?? null,
+        lead_temp: leadTemp,
         min_budget: minBudgetValue,
         max_budget: maxBudgetValue,
         no_budget: noBudget,
@@ -1798,6 +2034,18 @@ function ContactEditor({
             (a) => a.trim().toLowerCase() === g.name.trim().toLowerCase()
           )
         ),
+        ...(openedBrief
+          ? briefPrefPatch(
+              openedBrief,
+              {
+                areas,
+                minBudget: minBudgetValue,
+                maxBudget: maxBudgetValue,
+                noBudget,
+              },
+              contact
+            )
+          : {}),
         strict_area_match: strictArea,
         property_interests: propertyInterests,
         min_roi: parseAmount(minRoi),
@@ -1880,15 +2128,17 @@ function ContactEditor({
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
-        {error ? <Banner kind="error" text={error} /> : null}
-
         <View style={{ gap: spacing.sm }}>
           <SectionLabel text="Title" style={{ color: colors.textMuted }} />
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -1897,13 +2147,17 @@ function ContactEditor({
               return (
                 <Pressable
                   key={option}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={option}
+                  accessibilityState={{ selected, checked: selected }}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   onPress={() => {
                     haptic.tap();
                     setSalutation(selected ? '' : option);
                   }}
                   style={{
+                    minHeight: 40,
+                    justifyContent: 'center',
                     borderWidth: 1,
                     borderColor: selected ? colors.primary : colors.border,
                     backgroundColor: selected
@@ -1979,7 +2233,7 @@ function ContactEditor({
                       prev.map((p, i) => (i === idx ? next : p))
                     )
                   }
-                  placeholder="+91 98765 43210"
+                  placeholder={hints.international}
                   keyboardType="phone-pad"
                   autoCapitalize="none"
                 />
@@ -1987,11 +2241,9 @@ function ContactEditor({
               <Pressable
                 hitSlop={10}
                 onPress={() => {
-                  const candidate = cleanPhoneInput(value);
+                  const candidate = contactPhone(value, countryCode);
                   if (!candidate) {
-                    setError(
-                      `"${value}" doesn\u2019t look like a phone number \u2014 use 10 digits, or include the country code.`
-                    );
+                    fail(hints.invalid(value));
                     return;
                   }
                   haptic.tap();
@@ -2144,6 +2396,31 @@ function ContactEditor({
 
         <View style={{ gap: spacing.sm }}>
           <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
+            Lead Temperature / Status
+          </Text>
+          <View
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
+          >
+            <ChoiceChip
+              testID="contact-lead-temp-none"
+              label={LEAD_TEMP_NONE_LABEL}
+              selected={!leadTemp}
+              onPress={() => setLeadTemp(null)}
+            />
+            {LEAD_TEMP_OPTIONS.map((option) => (
+              <ChoiceChip
+                key={option.value}
+                testID={`contact-lead-temp-${option.value.toLowerCase().replace(/ /g, '-')}`}
+                label={option.label}
+                selected={leadTemp === option.value}
+                onPress={() => setLeadTemp(option.value)}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={{ gap: spacing.sm }}>
+          <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>
             Preferred update channel
           </Text>
           <View
@@ -2220,6 +2497,12 @@ function ContactEditor({
             </Text>
           </Pressable>
         </View>
+
+        <DoNotContactField
+          contactId={contact.id}
+          enabled={contact.do_not_contact}
+          reason={contact.do_not_contact_reason}
+        />
 
         <AlertsConsentField
           contactId={contact.id}
@@ -2446,11 +2729,179 @@ function ContactEditor({
           </View>
         ) : null}
 
-        <View style={{ marginTop: spacing.sm }}>
+        <View style={{ marginTop: spacing.sm, gap: spacing.sm }}>
+          {error ? <Banner kind="error" text={error} /> : null}
           <PrimaryButton label="Save changes" busy={saving} onPress={save} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+  );
+}
+
+/**
+ * Do not contact. Saves immediately like consent: it changes what the
+ * dispatcher, bot, reminders and calls may do, not a draft field.
+ */
+function DoNotContactField({
+  contactId,
+  enabled,
+  reason,
+}: {
+  contactId: string;
+  enabled?: boolean | null;
+  reason?: string | null;
+}) {
+  const { colors, fonts: f } = useTheme();
+  const { show, dialogProps } = useAppDialog();
+  const [value, setValue] = useState(enabled === true);
+  const [savedReason, setSavedReason] = useState(reason ?? '');
+  const [draftReason, setDraftReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const apply = async (next: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/api/contacts/${contactId}/do-not-contact`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          enabled: next,
+          reason: next ? draftReason : undefined,
+        }),
+      });
+      setValue(next);
+      setSavedReason(next ? draftReason.trim() : '');
+      setDraftReason('');
+      setConfirming(false);
+      haptic.success();
+    } catch (err) {
+      haptic.warn();
+      show({
+        title: 'Could not update',
+        message: err instanceof Error ? err.message : 'Could not update',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onToggle = (next: boolean) => {
+    if (next) setConfirming(true);
+    else if (confirming) {
+      setConfirming(false);
+      setDraftReason('');
+    } else void apply(false);
+  };
+
+  return (
+    <View
+      style={{
+        gap: spacing.xs,
+        padding: spacing.md,
+        borderRadius: radius.md,
+        borderWidth: value ? 1 : StyleSheet.hairlineWidth,
+        borderColor: value ? colors.danger : colors.border,
+        backgroundColor: value ? colors.dangerSoft : colors.surface,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="ban-outline" size={16} color={colors.danger} />
+          <Text
+            style={{ fontSize: 14, fontFamily: f.semibold, color: colors.text }}
+          >
+            {DO_NOT_CONTACT_LABEL}
+          </Text>
+        </View>
+        <Switch
+          value={value || confirming}
+          disabled={saving}
+          onValueChange={onToggle}
+          accessibilityLabel={DO_NOT_CONTACT_LABEL}
+        />
+      </View>
+      <Text style={[styles.hint, { color: colors.textFaint }]}>
+        {DO_NOT_CONTACT_HINT}
+      </Text>
+      {value && savedReason ? (
+        <Text style={[styles.hint, { color: colors.danger }]}>
+          Reason: {savedReason}
+        </Text>
+      ) : null}
+      {confirming && !value ? (
+        <View style={{ gap: spacing.sm, marginTop: spacing.xs }}>
+          <ClearableTextInput
+            value={draftReason}
+            onChangeText={setDraftReason}
+            maxLength={DO_NOT_CONTACT_REASON_MAX}
+            placeholder="Why? (optional) — e.g. deals only through his son"
+            placeholderTextColor={colors.textFaint}
+            style={{
+              fontSize: 14,
+              fontFamily: f.regular,
+              color: colors.text,
+              paddingHorizontal: spacing.sm,
+              paddingVertical: 8,
+              borderRadius: radius.sm,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: colors.border,
+              backgroundColor: colors.surface,
+            }}
+          />
+          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+            <Pressable
+              disabled={saving}
+              onPress={() => void apply(true)}
+              accessibilityRole="button"
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: radius.full,
+                backgroundColor: colors.danger,
+                opacity: saving ? 0.6 : 1,
+              }}
+            >
+              <Text
+                style={{ fontSize: 13, fontFamily: f.semibold, color: '#fff' }}
+              >
+                {saving ? 'Saving…' : 'Stop all communication'}
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={saving}
+              onPress={() => onToggle(false)}
+              accessibilityRole="button"
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: radius.full,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: colors.border,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: f.semibold,
+                  color: colors.textMuted,
+                }}
+              >
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+      <AppDialog {...dialogProps} />
+    </View>
   );
 }
 
@@ -2582,16 +3033,16 @@ function BudgetUnitPicker({
               paddingHorizontal: spacing.sm,
               paddingVertical: spacing.xs,
               borderRadius: radius.sm,
-              backgroundColor: active ? colors.primary : colors.surface,
-              borderWidth: active ? 0 : StyleSheet.hairlineWidth,
-              borderColor: colors.border,
+              backgroundColor: active ? colors.primarySoft : colors.surface,
+              borderWidth: active ? 1 : StyleSheet.hairlineWidth,
+              borderColor: active ? colors.primary : colors.border,
             }}
           >
             <Text
               style={{
                 fontSize: 12.5,
-                fontFamily: f.medium,
-                color: active ? colors.onPrimary : colors.textMuted,
+                fontFamily: active ? f.bold : f.medium,
+                color: active ? colors.primary : colors.textMuted,
               }}
             >
               {option.label}

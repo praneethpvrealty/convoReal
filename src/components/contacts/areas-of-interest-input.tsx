@@ -201,6 +201,7 @@ export function AreasOfInterestInput({
     <>
       <div className="relative">
         <Input
+          clearable={!googleLoading}
           value={areasText}
           onChange={(e) => {
             ensureLocalitiesLoaded();

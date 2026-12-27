@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { dealsHref } from '@/lib/deals/routes';
 import { createClient } from '@/lib/supabase/client';
 import { contactHandle } from '@/lib/contacts/reachability';
@@ -30,12 +31,14 @@ import {
   RefreshCw,
   Archive,
   ArchiveRestore,
+  Bot,
+  BotOff,
   Waypoints,
   Phone,
   Pin,
   UserRound,
 } from 'lucide-react';
-import { format, isToday, isYesterday, differenceInHours } from 'date-fns';
+import { format, isToday, isYesterday } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 import {
   DropdownMenu,
@@ -56,10 +59,19 @@ import { ForwardMessageDialog } from './forward-message-dialog';
 import { MessageComposer } from './message-composer';
 import { TemplatePicker, type TemplateIntent } from './template-picker';
 import { buildReplyPreview } from './reply-quote';
+import {
+  matchTemplateRow,
+  templateBubbleButtons,
+  templateNamesIn,
+  type TemplateBubbleRow,
+} from '@/lib/conversations/template-bubble-buttons';
 import { MessageThreadSkeleton } from '@/components/inbox/message-thread-skeleton';
+import { LoadError } from '@/components/ui/load-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { isReengagementError } from '@/lib/whatsapp/customer-window';
+import { customerSessionInfo } from '@/lib/conversations/customer-session';
 import { stageChatAttachment } from '@/lib/storage/stage-attachment';
 import { MoveToEngineDialog } from '@/components/contacts/move-to-engine-dialog';
 import { toast } from 'sonner';
@@ -69,6 +81,12 @@ import {
   conversationStatusUpdate,
   type ConversationCloseReason,
 } from '@/lib/conversations/closure';
+import {
+  botAutoPausedUntil,
+  botPauseLabel,
+  botPauseUpdate,
+  type BotPauseRow,
+} from '@/lib/conversations/bot-pause';
 
 interface ReplyDraft {
   id: string;
@@ -205,6 +223,8 @@ export function MessageThread({
 }: MessageThreadProps) {
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
@@ -274,6 +294,62 @@ export function MessageThread({
       }
     );
   }, [conversation, onArchive]);
+  const [botPause, setBotPause] = useState<BotPauseRow>({
+    bot_paused_at: conversation?.bot_paused_at ?? null,
+    bot_paused_until: conversation?.bot_paused_until ?? null,
+  });
+  const [botToggleBusy, setBotToggleBusy] = useState(false);
+  useEffect(() => {
+    setBotPause({
+      bot_paused_at: conversation?.bot_paused_at ?? null,
+      bot_paused_until: conversation?.bot_paused_until ?? null,
+    });
+  }, [
+    conversation?.id,
+    conversation?.bot_paused_at,
+    conversation?.bot_paused_until,
+  ]);
+  const [, setBotClock] = useState(0);
+  const botAutoUntil = botAutoPausedUntil(botPause);
+  const botAutoUntilMs = botAutoUntil?.getTime() ?? null;
+  useEffect(() => {
+    if (botAutoUntilMs === null) return;
+    const timer = setTimeout(
+      () => setBotClock((n) => n + 1),
+      Math.max(0, botAutoUntilMs - Date.now()) + 500
+    );
+    return () => clearTimeout(timer);
+  }, [botAutoUntilMs]);
+  const botOff = Boolean(botPause.bot_paused_at) || botAutoUntil !== null;
+  const botLabel = botPauseLabel(botPause, (at) => format(at, 'h:mm a'));
+
+  const handleBotToggle = useCallback(async () => {
+    if (!conversation || botToggleBusy) return;
+    const pause = !botOff;
+    const update = botPauseUpdate(pause);
+    setBotToggleBusy(true);
+    const ok = await fetch(`/api/conversations/${conversation.id}/bot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paused: pause }),
+    })
+      .then((res) => res.ok)
+      .catch(() => false);
+    setBotToggleBusy(false);
+    if (!ok) {
+      toast.error(
+        pause ? 'Could not switch the bot off' : 'Could not switch the bot on'
+      );
+      return;
+    }
+    setBotPause(update);
+    toast.success(
+      pause
+        ? 'Bot switched off for this chat'
+        : 'Bot switched back on for this chat'
+    );
+  }, [conversation, botOff, botToggleBusy]);
+
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   const [forwardMessage, setForwardMessage] = useState<Message | null>(null);
 
@@ -301,37 +377,13 @@ export function MessageThread({
   }, []);
 
   // 24-hour session timer
-  const sessionInfo = useMemo(() => {
-    if (loading) return { expired: false, remaining: null };
-    if (!messages.length)
-      return { expired: true, remaining: 'No customer messages' };
-
-    // Find last customer message
-    const lastCustomerMsg = [...messages]
-      .reverse()
-      .find((m) => m.sender_type === 'customer');
-
-    if (!lastCustomerMsg)
-      return { expired: true, remaining: 'No customer messages' };
-
-    const hoursSince = differenceInHours(
-      new Date(),
-      new Date(lastCustomerMsg.created_at)
-    );
-    const expired = hoursSince >= 24;
-
-    if (expired) {
-      return { expired: true, remaining: 'Expired' };
-    }
-
-    const hoursLeft = 24 - hoursSince;
-    const remaining =
-      hoursLeft >= 1
-        ? `${Math.floor(hoursLeft)}h remaining`
-        : `${Math.floor(hoursLeft * 60)}m remaining`;
-
-    return { expired, remaining };
-  }, [messages, loading]);
+  const sessionInfo = useMemo<{ expired: boolean; remaining: string | null }>(
+    () =>
+      loading
+        ? { expired: false, remaining: null }
+        : customerSessionInfo(messages),
+    [messages, loading]
+  );
 
   // Store latest callback in a ref so fetchMessages doesn't need to
   // depend on `onMessagesLoaded` — otherwise parent re-renders cause
@@ -355,6 +407,28 @@ export function MessageThread({
   });
 
   const lastConversationIdRef = useRef<string | null>(null);
+
+  // A sent template bubble shows its buttons, so the agent can see that
+  // the portal link or a quick reply went out. The row keeps only the
+  // template name; one read per distinct name resolves the labels,
+  // scoped to the conversation's account so a member of two brokerages
+  // never sees the other account's buttons on a shared name.
+  const templateNames = useMemo(() => templateNamesIn(messages), [messages]);
+  const templateAccountId = conversation?.account_id ?? null;
+  const { data: templateRows } = useQuery({
+    queryKey: ['message-template-buttons', templateAccountId, templateNames],
+    enabled: Boolean(templateAccountId) && templateNames.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await createClient()
+        .from('message_templates')
+        .select('name, language, status, body_text, buttons')
+        .eq('account_id', templateAccountId)
+        .in('name', templateNames);
+      if (error) throw error;
+      return (data ?? []) as TemplateBubbleRow[];
+    },
+  });
 
   const conversationId = conversation?.id;
   const hasUnread = (conversation?.unread_count ?? 0) > 0;
@@ -380,6 +454,7 @@ export function MessageThread({
       if (isConversationChange) {
         setLoading(true);
       }
+      setLoadFailed(false);
 
       const { data, error } = await supabase
         .from('messages')
@@ -391,6 +466,7 @@ export function MessageThread({
 
       if (error) {
         console.error('Failed to fetch messages:', error);
+        setLoadFailed(true);
       } else {
         // A message hidden from the inbox must be hidden on every
         // surface. Without this it stays visible here while the mobile
@@ -411,7 +487,7 @@ export function MessageThread({
     // the realtime channel reconnects or the tab regains focus —
     // realtime is best-effort and any message events sent while the WS
     // was disconnected or throttled are otherwise lost.
-  }, [conversationId, resyncToken]);
+  }, [conversationId, resyncToken, reloadToken]);
 
   // Reactions fetch — pulls the current state from the DB. Kept separate
   // from the channel subscription below so a `resyncToken` bump just
@@ -587,6 +663,7 @@ export function MessageThread({
             message_type: 'text',
             content_text: text,
             reply_to_message_id: replyToId,
+            pauses_bot: true,
           }),
         });
 
@@ -767,6 +844,7 @@ export function MessageThread({
           body: JSON.stringify({
             conversation_id: conversation.id,
             message_type: 'template',
+            pauses_bot: true,
             template_name: template.name,
             template_language: template.language,
             // Structured params drive the new send-builder path
@@ -892,6 +970,7 @@ export function MessageThread({
           body: JSON.stringify({
             conversation_id: conversation.id,
             message_type: 'media',
+            pauses_bot: true,
             media_url: uploaded.media_url,
             media_kind: uploaded.media_kind,
             media_filename: uploaded.filename,
@@ -1135,8 +1214,9 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-medium text-white">
+          <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-medium text-white">
             {displayName.charAt(0).toUpperCase()}
+            <ContactPhoto contact={contact} />
           </div>
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -1227,6 +1307,38 @@ export function MessageThread({
               />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleBotToggle}
+            disabled={botToggleBusy}
+            aria-pressed={!botOff}
+            aria-label={
+              botOff
+                ? `${botLabel} for this chat. Switch the bot on`
+                : 'Bot is on for this chat. Switch it off'
+            }
+            title={
+              botAutoUntil && !botPause.bot_paused_at
+                ? 'Paused because you replied — tap to switch the bot back on now'
+                : botOff
+                  ? 'Bot off — tap to switch on'
+                  : 'Bot on'
+            }
+            className={cn(
+              'inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors hover:bg-slate-800 disabled:opacity-60',
+              botOff
+                ? 'bg-amber-500/10 text-amber-400'
+                : 'text-slate-400 hover:text-white'
+            )}
+          >
+            {botOff ? (
+              <BotOff className="h-3.5 w-3.5" />
+            ) : (
+              <Bot className="h-3.5 w-3.5" />
+            )}
+            {botLabel ? <span>{botLabel}</span> : null}
+          </button>
 
           {/* Archive / Unarchive button */}
           <button
@@ -1351,6 +1463,11 @@ export function MessageThread({
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
         {loading ? (
           <MessageThreadSkeleton />
+        ) : loadFailed && messages.length === 0 ? (
+          <LoadError
+            what="messages"
+            onRetry={() => setReloadToken((n) => n + 1)}
+          />
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
             <p className="text-sm text-slate-500">No messages yet</p>
@@ -1430,6 +1547,13 @@ export function MessageThread({
                           reactions={msgReactions}
                           currentUserId={user?.id}
                           onToggleReaction={handlePillToggle}
+                          templateButtons={
+                            msg.content_type === 'template'
+                              ? templateBubbleButtons(
+                                  matchTemplateRow(templateRows ?? [], msg)
+                                )
+                              : undefined
+                          }
                         />
                       </MessageActions>
                     );
@@ -1453,6 +1577,7 @@ export function MessageThread({
         replyTo={replyTo}
         onClearReply={() => setReplyTo(null)}
         contactDead={Boolean(contact?.is_dead || contact?.is_archived)}
+        doNotContact={contact?.do_not_contact === true}
         initialText={initialDraft}
       />
 

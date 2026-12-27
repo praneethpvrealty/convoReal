@@ -4,7 +4,8 @@
 // The floating helper button (bottom-right on every dashboard page)
 // plus the proactive-nudge speech bubble that appears above it.
 // Drag the button anywhere; it snaps to the nearer edge and remembers
-// where it was left.
+// where it was left. A click starts Helper Live, whose bar opens the
+// panel; with Live switched off the click opens the panel.
 // Hidden while a tour is showing — the overlay owns the screen then.
 // Kill switch: set NEXT_PUBLIC_COPILOT_ENABLED=false to disable the
 // whole copilot without a deploy rollback (defaults to on).
@@ -21,9 +22,11 @@ import { useRouter } from 'next/navigation';
 import { Sparkles, X } from 'lucide-react';
 import { useCopilot } from './copilot-context';
 import { CopilotPanel } from './copilot-panel';
+import { CopilotLive } from './copilot-live';
 import { useCopilotNudges } from '@/hooks/useCopilotNudges';
 import { useT } from '@/hooks/useLocale';
-import { COPILOT_ENABLED } from '@/lib/copilot/config';
+import { COPILOT_ENABLED, COPILOT_LIVE_ENABLED } from '@/lib/copilot/config';
+import { launcherTarget } from '@/lib/copilot/live/client';
 import { readStored, writeStored } from '@/lib/safe-storage';
 import {
   LAUNCHER_EDGE_PX,
@@ -90,7 +93,16 @@ function sideStyle(
 }
 
 export function CopilotWidget() {
-  const { panelOpen, openPanel, tourStatus, startTour } = useCopilot();
+  const {
+    panelOpen,
+    openPanel,
+    tourStatus,
+    startTour,
+    activeTour,
+    stepIndex,
+    liveActive,
+    startLive,
+  } = useCopilot();
   const { nudge, dismiss, accept } = useCopilotNudges();
   const router = useRouter();
   const t = useT();
@@ -159,7 +171,11 @@ export function CopilotWidget() {
       suppressClick.current = false;
       return;
     }
-    openPanel();
+    if (launcherTarget({ liveEnabled: COPILOT_LIVE_ENABLED }) === 'live') {
+      startLive();
+    } else {
+      openPanel();
+    }
   };
 
   // Auto-hide: dismissing clears the nudge in the hook, so the bubble
@@ -171,7 +187,10 @@ export function CopilotWidget() {
   }, [nudge, dismiss]);
 
   if (!COPILOT_ENABLED) return null;
-  if (tourStatus === 'showing' || tourStatus === 'waiting-for-target') {
+  if (
+    (tourStatus === 'showing' || tourStatus === 'waiting-for-target') &&
+    !activeTour?.steps[stepIndex]?.inHelper
+  ) {
     return null;
   }
 
@@ -222,7 +241,7 @@ export function CopilotWidget() {
       )}
 
       {/* Floating helper button */}
-      {!panelOpen && (
+      {!panelOpen && !liveActive && (
         <button
           type="button"
           onClick={onLauncherClick}
@@ -252,6 +271,7 @@ export function CopilotWidget() {
       )}
 
       <CopilotPanel />
+      {COPILOT_LIVE_ENABLED && liveActive && <CopilotLive />}
     </>
   );
 }

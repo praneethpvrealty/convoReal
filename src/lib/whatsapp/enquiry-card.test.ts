@@ -402,17 +402,20 @@ describe('the webhook wires the card up', () => {
 
   it('[PRP-014] warns the buyer when the listing they named is not available', () => {
     expect(source).toMatch(
-      /appendListingStatusNote\(\s*buildEnquiryAckText\(contactRecord\.name, enquiryPropertyTitle\),\s*enquiryPropertyStatus\s*\)/
+      /appendListingStatusNote\(\s*buildEnquiryAckText\(contactRecord\.name, enquiryPropertyTitle\),\s*enquiryPropertyStatus,\s*enquiryPropertyListingType\s*\)/
     );
     expect(source).toMatch(
-      /appendListingStatusNote\(\s*buildPropertyInterestAck\([\s\S]*?\),\s*enquiryPropertyStatus\s*\)/
+      /appendListingStatusNote\(\s*buildPropertyInterestAck\([\s\S]*?\),\s*enquiryPropertyStatus,\s*enquiryPropertyListingType\s*\)/
     );
     expect(source).toContain('enquiryPropertyStatus = matchedProperty.status');
   });
 
   it('[PRP-014] answers an enquiry on an unavailable listing with its status and a requirements nudge instead of its details', () => {
     expect(source).toMatch(
-      /\(await unavailableListingReplyWithShowcase\(\{[^}]*contactName: contactRecord\.name,\s*propertyTitle: enquiryPropertyTitle,\s*status: enquiryPropertyStatus,\s*\}\)\)\s*\?\?\s*appendListingStatusNote\(\s*buildEnquiryAckText/
+      /const unavailableReply = await unavailableListingReplyWithShowcase\(\{[^}]*contactName: contactRecord\.name,\s*propertyTitle: enquiryPropertyTitle,\s*status: enquiryPropertyStatus,\s*listingType: enquiryPropertyListingType,\s*\}\);[\s\S]*?text:\s*unavailableReply\s*\?\?\s*appendListingStatusNote\(\s*buildEnquiryAckText/
+    );
+    expect(source).toMatch(
+      /if \(unavailableReply && ack\.success\) \{\s*await sendRequirementConfirmAfterRegret\(/
     );
     expect(source).toMatch(
       /unavailableReply\s*\?\s*Promise\.resolve\(false\)\s*:\s*handlePropertyShareYesReply\(/
@@ -424,12 +427,12 @@ describe('the webhook wires the card up', () => {
     const handler = replyHandler.slice(
       replyHandler.indexOf('async function handleEnquiryCardReply(')
     );
-    const guard = handler.indexOf('if (unavailableReply) {');
-    expect(handler).toContain(".select('title, status')");
+    const guard = handler.indexOf('if (unavailable) {');
+    expect(handler).toContain(".select('title, status, listing_type')");
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(handler.indexOf('sendSubjectPhotos('));
     expect(guard).toBeLessThan(handler.indexOf('handlePropertyShareYesReply('));
-    expect(handler).toContain(".eq('content_text', unavailableReply)");
+    expect(handler).toContain('await replyListingUnavailableOnce({');
   });
 
   it('[PRP-014] routes a title-only enquiry about an unavailable listing through the card', () => {

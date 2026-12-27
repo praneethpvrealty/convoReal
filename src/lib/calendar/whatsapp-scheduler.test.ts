@@ -352,6 +352,215 @@ describe('formatAgendaMessage', () => {
     expect(msg).toContain('🔴');
   });
 
+  it('[CAL-017] puts each contact and a tappable phone under the task, high priority first', () => {
+    const msg = formatAgendaMessage(
+      'Wednesday, 4 Nov',
+      [],
+      [
+        {
+          title: 'Follow up with Kusumaraju',
+          priority: 'medium',
+          due_date: '2026-11-04T06:00:00.000Z',
+        },
+        {
+          title: 'New Buyer Requirements - @Gouri Shankar',
+          priority: 'high',
+          due_date: '2026-11-04T06:00:00.000Z',
+          contact: [{ name: 'Gouri Shankar', phone: '919845012345' }],
+        },
+      ],
+      { pdfUrl: 'https://app.example.com/api/public/agenda-pdf/abc.def' }
+    );
+    expect(msg).toContain(
+      '🔴 *New Buyer Requirements*\n      👤 Gouri Shankar · 📞 +919845012345'
+    );
+    expect(msg).not.toContain('@Gouri');
+    expect(msg.indexOf('New Buyer Requirements')).toBeLessThan(
+      msg.indexOf('Follow up with Kusumaraju')
+    );
+    expect(msg).toMatch(
+      /Download as PDF:\*\nhttps:\/\/app\.example\.com\/api\/public\/agenda-pdf\/abc\.def$/
+    );
+  });
+
+  it('[CAL-017] links a requirement task to its contact and a property task to its listing', () => {
+    const msg = formatAgendaMessage(
+      'Saturday, 28 Nov',
+      [
+        {
+          title: 'Residential Plot in Sector 6 HSR Layout',
+          event_type: 'site_visit',
+          start_time: '2026-11-28T05:30:00.000Z',
+          location: null,
+          status: 'scheduled',
+          property: {
+            id: 'prop-1',
+            title: 'Residential Plot in Sector 6 HSR Layout',
+            property_code: 'PROP-1037',
+          },
+        },
+      ],
+      [
+        {
+          title: 'New Buyer Requirements - @Gourishankar',
+          priority: 'high',
+          due_date: '2026-11-28T06:00:00.000Z',
+          contact: {
+            id: 'contact-1',
+            name: 'Gourishankar',
+            phone: '7829111981',
+          },
+        },
+        {
+          title:
+            'Follow up with Mbuser — Residential Plot in Sector 6 HSR Layout (PROP-1037)',
+          priority: 'medium',
+          due_date: '2026-11-28T06:00:00.000Z',
+          contact: { id: 'contact-2', name: 'KP Anand', phone: '9994035636' },
+          property: [
+            {
+              id: 'prop-1',
+              title: 'Residential Plot in Sector 6 HSR Layout',
+              property_code: 'PROP-1037',
+            },
+          ],
+        },
+        {
+          title: "Follow up with Kusumaraju's advocate",
+          priority: 'medium',
+          due_date: '2026-11-28T06:00:00.000Z',
+        },
+      ],
+      { siteUrl: 'https://www.convoreal.com/' }
+    );
+    expect(msg).toContain('_1 appointment · 3 tasks · 1 high priority_');
+    expect(msg).toContain(
+      [
+        '🔴 *New Buyer Requirements*',
+        '      👤 Gourishankar · 📞 +917829111981',
+        '      📋 Requirements: https://www.convoreal.com/contacts?contactId=contact-1',
+      ].join('\n')
+    );
+    expect(msg).toContain(
+      [
+        '🔹 Follow up with Mbuser',
+        '      👤 KP Anand · 📞 +919994035636',
+        '      🏠 Residential Plot in Sector 6 HSR Layout (PROP-1037)',
+        '      🔗 https://www.convoreal.com/inventory?propertyId=prop-1',
+      ].join('\n')
+    );
+    expect(msg.endsWith("🔹 Follow up with Kusumaraju's advocate")).toBe(true);
+    expect(msg.match(/🏠/g)).toHaveLength(1);
+    expect(msg.match(/inventory\?propertyId=prop-1/g)).toHaveLength(2);
+  });
+
+  it('[CAL-017] stops calling an overdue requirement new and says how late it is', () => {
+    const todos = [
+      {
+        title: 'New Buyer Requirements - @Gourishankar',
+        priority: 'high',
+        due_date: '2026-07-02T06:00:00.000Z',
+        contact: { id: 'contact-1', name: 'Gourishankar', phone: '7829111981' },
+      },
+      {
+        title: 'New Website Inquiry - @Pavan',
+        priority: 'high',
+        due_date: '2026-11-28T06:00:00.000Z',
+        contact: { id: 'contact-2', name: 'Pavan', phone: '7353838484' },
+      },
+      {
+        title: 'New brochure for the HSR plot',
+        priority: 'medium',
+        due_date: '2026-11-26T20:00:00.000Z',
+      },
+    ];
+    const msg = formatAgendaMessage('Saturday, 28 Nov', [], todos, {
+      siteUrl: null,
+      dayStartIso: '2026-11-27T18:30:00.000Z',
+    });
+    expect(msg).toContain(
+      [
+        '🔴 *Buyer Requirements*',
+        '      ⏳ Due 2 Jul · 149 days overdue',
+        '      👤 Gourishankar · 📞 +917829111981',
+      ].join('\n')
+    );
+    expect(msg).toContain(
+      '🔴 *New Website Inquiry*\n      👤 Pavan · 📞 +917353838484'
+    );
+    expect(msg).toContain(
+      '🔹 New brochure for the HSR plot\n      ⏳ Due 27 Nov · 1 day overdue'
+    );
+    expect(formatAgendaMessage('Saturday, 28 Nov', [], todos)).not.toContain(
+      'overdue'
+    );
+  });
+
+  it('[CAL-017] leaves the links out when the site URL is unknown', () => {
+    const msg = formatAgendaMessage(
+      'Saturday, 28 Nov',
+      [],
+      [
+        {
+          title: 'New Buyer Requirements - @Gourishankar',
+          priority: 'high',
+          due_date: '2026-11-28T06:00:00.000Z',
+          contact: {
+            id: 'contact-1',
+            name: 'Gourishankar',
+            phone: '7829111981',
+          },
+        },
+      ],
+      { siteUrl: null }
+    );
+    expect(msg).not.toContain('http');
+  });
+
+  it('[CAL-017] caps a long dated list so the text stays under WhatsApp limits', () => {
+    const msg = formatAgendaMessage(
+      'Wednesday, 4 Nov',
+      [],
+      Array.from({ length: 60 }, (_, i) => ({
+        title: `Follow up with lead number ${i} about the HSR Layout plot`,
+        priority: 'medium',
+        due_date: '2026-11-04T06:00:00.000Z',
+        contact: { name: `Lead ${i}`, phone: '9845012345' },
+      })),
+      { pdfUrl: 'https://app.example.com/api/public/agenda-pdf/abc.def' }
+    );
+    expect(msg.length).toBeLessThan(4096);
+    expect(msg).toContain('+35 more in the PDF below');
+  });
+
+  it('[CAL-017] stays under the WhatsApp limit with long titles and many appointments', () => {
+    const long =
+      'Follow up on the Bilekahalli 60x40 corner plot documents '.repeat(5);
+    const msg = formatAgendaMessage(
+      'Wednesday, 4 Nov',
+      Array.from({ length: 12 }, (_, i) => ({
+        title: `${long} visit ${i}`,
+        event_type: 'site_visit',
+        start_time: '2026-11-04T05:30:00.000Z',
+        location: long,
+        status: 'scheduled',
+        contact: { name: `Buyer ${i}`, phone: '9845012345' },
+      })),
+      Array.from({ length: 25 }, (_, i) => ({
+        title: `${long} ${i}`,
+        priority: 'high',
+        due_date: '2026-11-04T06:00:00.000Z',
+        contact: { name: `Lead ${i}`, phone: '9845012345' },
+      })),
+      {
+        pdfUrl: `https://app.example.com/api/public/agenda-pdf/${'x'.repeat(200)}`,
+      }
+    );
+    expect(msg.length).toBeLessThanOrEqual(3900);
+    expect(msg).toMatch(/\+\d+ more in the PDF below/);
+    expect(msg).toContain('Download as PDF');
+  });
+
   it('has a friendly empty state', () => {
     const msg = formatAgendaMessage('Tuesday, 14 Jul', [], []);
     expect(msg).toContain('Nothing scheduled');

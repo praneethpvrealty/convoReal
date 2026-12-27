@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { DO_NOT_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/do-not-contact';
 import { encrypt } from './encryption';
 import { isReengagementError } from './customer-window';
 import { isChainOnlyBlockedError } from '@/lib/contacts/chain-only';
@@ -42,6 +43,8 @@ function makeDb(
     chainOnly?: boolean;
     isDead?: boolean;
     isArchived?: boolean;
+    doNotContact?: boolean;
+    phoneRows?: Row[];
     contactLookupErrors?: number;
     configLookupErrors?: number;
     journeyItems?: Row[];
@@ -52,6 +55,8 @@ function makeDb(
     /** Rows the swap lookup finds for the template name. */
     templateVariants?: Row[];
     messageInsertError?: { message: string };
+    /** Contact rows by id, served ahead of the default contact. */
+    contactRows?: Record<string, Row>;
   } = {}
 ) {
   const inserts: Record<string, Row[]> = {
@@ -139,6 +144,25 @@ function makeDb(
               },
             });
           }
+          const row = overrides.contactRows?.[String(filters.id)];
+          if (row) {
+            return Promise.resolve({
+              data: {
+                phone: '+919876543210',
+                name: 'Narendra',
+                salutation: null,
+                chain_only: false,
+                is_dead: false,
+                is_archived: false,
+                whatsapp_marketing_suppressed_until: null,
+                whatsapp_marketing_suppression_code: null,
+                is_merged: false,
+                merged_into_id: null,
+                ...row,
+              },
+              error: null,
+            });
+          }
           return Promise.resolve({
             data: {
               id: CONTACT_ID,
@@ -148,6 +172,7 @@ function makeDb(
               chain_only: overrides.chainOnly ?? false,
               is_dead: overrides.isDead ?? false,
               is_archived: overrides.isArchived ?? false,
+              do_not_contact: overrides.doNotContact ?? false,
               whatsapp_marketing_suppressed_until:
                 overrides.marketingSuppressedUntil ?? null,
               whatsapp_marketing_suppression_code:
@@ -188,6 +213,12 @@ function makeDb(
         if (table === 'journey_items') {
           return Promise.resolve({
             data: overrides.journeyItems ?? [],
+            error: null,
+          }).then(resolve);
+        }
+        if (table === 'contacts' && overrides.phoneRows) {
+          return Promise.resolve({
+            data: overrides.phoneRows,
             error: null,
           }).then(resolve);
         }
@@ -246,6 +277,139 @@ function makeDb(
 }
 
 describe('sendWhatsAppMessageAndPersist', () => {
+  it('[INB-044] holds back a bot message to a chat the agent switched the bot off for', async () => {
+    const db = makeDb({
+      existingConversation: {
+        id: 'conv-1',
+        bot_paused_at: '2026-10-26T10:30:00.000Z',
+      },
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+    const { BOT_PAUSED_BLOCKED_MESSAGE } =
+      await import('@/lib/conversations/bot-pause');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Nothing live fits this yet',
+      customDbClient: db,
+    });
+
+    expect(result).toMatchObject({
+      success: false,
+      error: BOT_PAUSED_BLOCKED_MESSAGE,
+    });
+    expect(db._inserts.messages).toEqual([]);
+  });
+
+  it('[PRP-092] still sends a bot message a person approved while the bot is paused', async () => {
+    const db = makeDb({
+      existingConversation: {
+        id: 'conv-1',
+        bot_paused_until: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      },
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+    const { BOT_PAUSED_BLOCKED_MESSAGE } =
+      await import('@/lib/conversations/bot-pause');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Exact location link',
+      bypassBotPause: true,
+      customDbClient: db,
+    });
+
+    expect(result.error).not.toBe(BOT_PAUSED_BLOCKED_MESSAGE);
+    expect(result.success).toBe(true);
+  });
+
+  it('[INB-046] pauses the bot for four hours when a person replies', async () => {
+    const db = makeDb({ existingConversation: { id: 'conv-1' } });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+    const before = Date.now();
+
+    await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'agent',
+      text: 'Adarsh Palm Meadows',
+      pausesBot: true,
+      customDbClient: db,
+    });
+
+    const until = (db._updates.conversations ?? [])
+      .map((u) => u.bot_paused_until)
+      .find(Boolean) as string | undefined;
+    expect(until).toBeDefined();
+    const held = Date.parse(until!) - before;
+    expect(held).toBeGreaterThanOrEqual(4 * 60 * 60 * 1000 - 1000);
+    expect(held).toBeLessThanOrEqual(4 * 60 * 60 * 1000 + 5000);
+  });
+
+  it('[INB-046] leaves the bot alone after an automated agent-labelled send such as a share', async () => {
+    const db = makeDb({ existingConversation: { id: 'conv-1' } });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'agent',
+      text: 'Here is the listing you asked about',
+      customDbClient: db,
+    });
+
+    expect(
+      (db._updates.conversations ?? []).some((u) => 'bot_paused_until' in u)
+    ).toBe(false);
+  });
+
+  it('[INB-044] still sends the agent’s own reply while the bot is off', async () => {
+    const db = makeDb({
+      existingConversation: {
+        id: 'conv-1',
+        bot_paused_at: '2026-10-26T10:30:00.000Z',
+      },
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-1',
+      kind: 'text',
+      senderType: 'agent',
+      text: 'Adarsh Palm Meadows',
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(true);
+    expect(db._inserts.messages).toEqual([
+      expect.objectContaining({ sender_type: 'agent' }),
+    ]);
+  });
+
   beforeEach(() => {
     writeJourneyEventMock.mockReset();
     vi.stubGlobal(
@@ -284,6 +448,149 @@ describe('sendWhatsAppMessageAndPersist', () => {
     body_text: 'Hello {{1}}',
     header_type: null,
   };
+
+  const mergedChain = (aliasRow: Row = {}, winnerRow: Row = {}) => ({
+    [CONTACT_ID]: {
+      id: CONTACT_ID,
+      is_merged: true,
+      merged_into_id: 'middle-1',
+      ...aliasRow,
+    },
+    'middle-1': { id: 'middle-1', is_merged: true, merged_into_id: 'winner-1' },
+    'winner-1': { id: 'winner-1', ...winnerRow },
+  });
+
+  it('[CTM-001] sends to a merged contact through the contact that survived its merge chain', async () => {
+    const db = makeDb({ contactRows: mergedChain() });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-of-merged-contact',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Hello',
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(true);
+    expect(db._inserts.conversations).toEqual([
+      expect.objectContaining({ contact_id: 'winner-1' }),
+    ]);
+    expect(db._inserts.messages).toEqual([
+      expect.objectContaining({ conversation_id: 'conv-new' }),
+    ]);
+    const body = JSON.parse(
+      (vi.mocked(fetch).mock.calls.at(-1)?.[1] as { body: string }).body
+    );
+    expect(body.to).toBe('919876543210');
+  });
+
+  it('[CTM-001] keeps a merged contact on another number in its own thread', async () => {
+    const db = makeDb({
+      contactRows: mergedChain({ phone: '+919845551375' }),
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-of-merged-contact',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Hello',
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(true);
+    expect(db._inserts.conversations).toEqual([]);
+    expect(db._inserts.messages).toEqual([
+      expect.objectContaining({ conversation_id: 'conv-of-merged-contact' }),
+    ]);
+  });
+
+  it('[CTM-001] keeps a merged contact on its own number when the survivor has none', async () => {
+    const db = makeDb({
+      contactRows: mergedChain({}, { phone: null }),
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      conversationId: 'conv-of-merged-contact',
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Hello',
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(true);
+    expect(db._inserts.messages).toEqual([
+      expect.objectContaining({ conversation_id: 'conv-of-merged-contact' }),
+    ]);
+  });
+
+  it('[CTM-001] keeps refusing a send addressed to a merged record that was closed', async () => {
+    const db = makeDb({ contactRows: mergedChain({ is_dead: true }) });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      kind: 'text',
+      senderType: 'bot',
+      text: 'Hello',
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(false);
+    expect(db._inserts.messages).toEqual([]);
+  });
+
+  it('[CTM-001] honours a Marketing pause Meta set on the merged record of the same number', async () => {
+    const db = makeDb({
+      lastInboundAt: null,
+      contactRows: mergedChain({
+        whatsapp_marketing_suppressed_until: '2099-01-01T00:00:00.000Z',
+        whatsapp_marketing_suppression_code: 130472,
+      }),
+    });
+    const { sendWhatsAppMessageAndPersist } =
+      await import('./meta-api-dispatcher');
+
+    const result = await sendWhatsAppMessageAndPersist({
+      accountId: ACCOUNT_ID,
+      userId: 'agent-1',
+      contactId: CONTACT_ID,
+      kind: 'template',
+      senderType: 'bot',
+      templateName: 'property_requirement_review',
+      templateLanguage: 'en_US',
+      templateParams: ['Narendra'],
+      templateRow: {
+        name: 'property_requirement_review',
+        language: 'en_US',
+        category: 'Marketing',
+        status: 'APPROVED',
+        body_text: 'Hello {{1}}',
+        header_type: null,
+      },
+      customDbClient: db,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.errorCode).toBe(130472);
+  });
 
   it('[CLG-006] swaps a paused Marketing send onto the Utility variant', async () => {
     const db = makeDb({
@@ -947,6 +1254,83 @@ describe('sendWhatsAppMessageAndPersist', () => {
     });
   });
 
+  describe('[CNV-018] a buyer who has not said what STOP meant', () => {
+    const held = {
+      [CONTACT_ID]: { id: CONTACT_ID, stop_asked_at: '2026-12-22T14:01:55Z' },
+    };
+    const send = async (allowDeadContact: boolean) => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      return sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: CONTACT_ID,
+        kind: 'text',
+        senderType: 'agent',
+        text: 'a new listing you might like',
+        allowDeadContact,
+        customDbClient: makeDb({ contactRows: held }),
+      });
+    };
+
+    it('gets no automated send', async () => {
+      const result = await send(false);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('replied STOP');
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('can still be answered from the inbox', async () => {
+      expect((await send(true)).error ?? '').not.toContain('replied STOP');
+    });
+
+    it('is held through a merged alias of the held contact', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: 'alias-1',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'a new listing you might like',
+        customDbClient: makeDb({
+          contactRows: {
+            'alias-1': {
+              id: 'alias-1',
+              is_merged: true,
+              merged_into_id: CONTACT_ID,
+            },
+            ...held,
+          },
+        }),
+      });
+      expect(result.error).toContain('replied STOP');
+    });
+
+    it('is not held by a leftover hold on a merged-away alias', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: 'alias-1',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'a new listing you might like',
+        customDbClient: makeDb({
+          contactRows: {
+            'alias-1': {
+              id: 'alias-1',
+              is_merged: true,
+              merged_into_id: CONTACT_ID,
+              stop_asked_at: '2026-12-22T14:01:55Z',
+            },
+            [CONTACT_ID]: { id: CONTACT_ID },
+          },
+        }),
+      });
+      expect(result.error ?? '').not.toContain('replied STOP');
+    });
+  });
+
   describe('dead and archived contacts', () => {
     // Migration 228. Closing an enquiry used to write nothing but an
     // alerts opt-out, which only broadcast audiences honoured — every
@@ -1042,6 +1426,110 @@ describe('sendWhatsAppMessageAndPersist', () => {
         senderType: 'bot',
         text: 'a co-broker wants the location',
         allowChainOnly: true,
+        customDbClient: db,
+      });
+
+      expect(result.success).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('[CTM-021] do-not-contact contacts', () => {
+    it('refuses an agent inbox reply even with allowDeadContact', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const db = makeDb({
+        doNotContact: true,
+        existingConversation: { id: 'conv-existing' },
+      });
+
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: CONTACT_ID,
+        kind: 'text',
+        senderType: 'agent',
+        text: 'checking in on the plot',
+        allowDeadContact: true,
+        allowChainOnly: true,
+        customDbClient: db,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(db._inserts.messages).toHaveLength(0);
+    });
+
+    it('refuses an automated template send', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const db = makeDb({ doNotContact: true });
+
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: CONTACT_ID,
+        kind: 'text',
+        senderType: 'bot',
+        text: 'your owner digest',
+        customDbClient: db,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('takes the flag from a merged alias on a send addressed by phone', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const db = makeDb({
+        phoneRows: [
+          {
+            id: 'alias-1',
+            phone: '+919876543210',
+            is_merged: true,
+            merged_into_id: 'winner-1',
+            do_not_contact: true,
+          },
+        ],
+        contactRows: { 'winner-1': { id: 'winner-1' } },
+      });
+
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        toPhone: '+919876543210',
+        kind: 'text',
+        senderType: 'bot',
+        text: 'hello',
+        customDbClient: db,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('takes the flag from a merged alias as well as the winner', async () => {
+      const { sendWhatsAppMessageAndPersist } =
+        await import('./meta-api-dispatcher');
+      const db = makeDb({
+        contactRows: {
+          [CONTACT_ID]: {
+            id: CONTACT_ID,
+            do_not_contact: true,
+            is_merged: true,
+            merged_into_id: 'winner-1',
+          },
+          'winner-1': { id: 'winner-1' },
+        },
+      });
+
+      const result = await sendWhatsAppMessageAndPersist({
+        accountId: ACCOUNT_ID,
+        contactId: CONTACT_ID,
+        kind: 'text',
+        senderType: 'bot',
+        text: 'hello',
         customDbClient: db,
       });
 

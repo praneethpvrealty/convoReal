@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { DO_NOT_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/do-not-contact';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
       template_params,
       template_message_params,
       reply_to_message_id,
+      pauses_bot,
       product_catalog_id,
       product_retailer_id,
       media_url,
@@ -461,8 +463,25 @@ export async function POST(request: Request) {
       // contact is still allowed to receive — the composer shows them
       // the notice first. Every automated sender leaves this unset.
       allowDeadContact: true,
+      pausesBot: pauses_bot === true,
       customDbClient: supabase,
     });
+
+    if (!result.success && result.error === DO_NOT_CONTACT_BLOCKED_MESSAGE) {
+      return NextResponse.json(
+        {
+          error: DO_NOT_CONTACT_BLOCKED_MESSAGE,
+          code: 'DO_NOT_CONTACT',
+          errorInfo: {
+            title: 'Do not contact',
+            userMessage: DO_NOT_CONTACT_BLOCKED_MESSAGE,
+            suggestedActions: [],
+            isRetryable: false,
+          },
+        },
+        { status: 409 }
+      );
+    }
 
     if (!result.success) {
       const errorInfo = parseMetaErrorInfo(result.error);

@@ -72,4 +72,91 @@ describe('contact merge profile', () => {
         '4000 sqft residential plots in Koramangala 3rd block or HSR Layout.\nUp to ₹12 Cr',
     });
   });
+
+  it('[CTM-021] keeps a do-not-contact block from either side of a merge', () => {
+    const blocked = contact({
+      do_not_contact: true,
+      do_not_contact_at: '2026-11-20T10:00:00.000Z',
+      do_not_contact_by: 'user-1',
+      do_not_contact_reason: 'deals via his son',
+    });
+
+    expect(
+      buildContactMergePatch(blocked, contact(), '2026-11-27T00:00:00.000Z')
+    ).toMatchObject({
+      do_not_contact: true,
+      do_not_contact_at: '2026-11-20T10:00:00.000Z',
+      do_not_contact_by: 'user-1',
+      do_not_contact_reason: 'deals via his son',
+    });
+    expect(
+      buildContactMergePatch(contact(), blocked, '2026-11-27T00:00:00.000Z')
+    ).not.toHaveProperty('do_not_contact');
+  });
+
+  const stopped = contact({
+    is_dead: true,
+    dead_at: '2026-12-20T10:00:00.000Z',
+    dead_reason: 'stop_alerts',
+  });
+
+  it.each([
+    ['a live contact', contact({ is_dead: false })],
+    [
+      'one with a closed search',
+      contact({ is_dead: true, dead_reason: 'closed_enquiry' }),
+    ],
+  ])('[CNV-018] carries a STOP to all messages onto %s', (_name, target) => {
+    expect(
+      buildContactMergePatch(stopped, target, '2026-12-23T00:00:00.000Z')
+    ).toMatchObject({
+      is_dead: true,
+      dead_at: '2026-12-20T10:00:00.000Z',
+      dead_reason: 'stop_alerts',
+      requirement_active: false,
+      buyer_alerts_consent: 'declined',
+    });
+  });
+
+  it.each(['closed_enquiry', 'manual', 'bulk_cleanup'])(
+    '[CNV-018] does not carry a %s onto the surviving contact',
+    (reason) => {
+      expect(
+        buildContactMergePatch(
+          contact({ is_dead: true, dead_reason: reason }),
+          contact(),
+          '2026-12-23T00:00:00.000Z'
+        )
+      ).not.toHaveProperty('is_dead');
+    }
+  );
+
+  it.each(['pending', 'granted'])(
+    '[CNV-018] carries a declined alerts choice over a %s one, without closing the contact',
+    (consent) => {
+      const patch = buildContactMergePatch(
+        contact({ buyer_alerts_consent: 'declined' }),
+        contact({ buyer_alerts_consent: consent }),
+        '2026-12-23T00:00:00.000Z'
+      );
+      expect(patch.buyer_alerts_consent).toBe('declined');
+      expect(patch).not.toHaveProperty('is_dead');
+    }
+  );
+
+  it('[CNV-018] never turns alerts on for a contact who declined them', () => {
+    expect(
+      buildContactMergePatch(
+        contact({ buyer_alerts_consent: 'granted' }),
+        contact({ buyer_alerts_consent: 'declined' }),
+        '2026-12-23T00:00:00.000Z'
+      )
+    ).not.toHaveProperty('buyer_alerts_consent');
+  });
+
+  it('[CNV-018] never lifts the surviving contact’s own STOP', () => {
+    expect(
+      buildContactMergePatch(contact(), stopped, '2026-12-23T00:00:00.000Z')
+    ).not.toHaveProperty('is_dead');
+  });
 });

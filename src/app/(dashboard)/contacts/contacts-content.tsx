@@ -1,13 +1,22 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { showLiveOpenRecord } from '@/lib/copilot/live/open-record';
+import { COPILOT_COMMAND_SAVED_EVENT } from '@/lib/copilot/actions';
 import {
   keepPreviousData,
   queryOptions,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { CONTACT_CLASSIFICATIONS } from '@/lib/contacts/classifications';
+import {
+  isVipTag,
+  leadTempLabel,
+  VIP_BADGE_LABEL,
+} from '@/lib/contacts/lead-temp';
 import { pushUrl, replaceUrl } from '@/lib/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { resolveConversation } from '@/lib/conversations/resolve';
@@ -46,6 +55,7 @@ import {
   Plus,
   Upload,
   Archive,
+  Check,
   MoreHorizontal,
   ClipboardList,
   Pencil,
@@ -68,29 +78,31 @@ import {
   ArrowUpDown,
   SlidersHorizontal,
 } from 'lucide-react';
-import { ContactForm } from '@/components/contacts/contact-form';
-import { ContactCleanupDialog } from '@/components/contacts/cleanup-dialog';
-import { ContactDetailView } from '@/components/contacts/contact-detail-view';
 import { UnmappedPortalAds } from '@/components/contacts/unmapped-portal-ads';
-import { ReengageWizard } from '@/components/contacts/reengage-wizard';
 import { useCan } from '@/hooks/useCan';
 import { GatedButton } from '@/components/ui/gated-button';
-import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
+import {
+  DEFAULT_COUNTRY_CODE,
+  normalizePhoneWithCountryCode,
+} from '@/lib/whatsapp/phone-utils';
+import {
+  bulkImportFailureReason,
+  bulkImportRowLabel,
+  bulkImportSummary,
+  planBulkImport,
+  type BulkImportProblem,
+  type BulkImportResult,
+} from '@/lib/contacts/bulk-import';
 import { splitImportedName } from '@/lib/contacts/name-tag-split';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { resolveRequirementSource } from '@/lib/requirements/profiles';
-import {
-  BulkImportModal,
-  type BulkImportContact,
-} from '@/components/contacts/bulk-import-modal';
+import type { BulkImportContact } from '@/components/contacts/bulk-import-modal';
 import {
   LogCallPrompt,
   type PendingDial,
 } from '@/components/contacts/log-call-prompt';
-import { ScheduleDialog } from '@/components/calendar/schedule-dialog';
-import { OwnerDetailsRequestDialog } from '@/components/contacts/owner-details-request-dialog';
-import { ContactRequirementsDialog } from '@/components/contacts/contact-requirements-dialog';
 import { CalendarDays } from 'lucide-react';
+import { useApproveLead } from '@/components/contacts/use-approve-lead';
 import { DuplicatesPanel } from '@/components/contacts/duplicates-panel';
 import { InfoHint } from '@/components/ui/info-hint';
 import {
@@ -119,7 +131,13 @@ import { useT } from '@/hooks/useLocale';
 import {
   CONTACTS_PAGE_SIZE,
   loadAreaOptions,
+  loadContactTabCounts,
+  isContactListNarrowed,
+  loadInterestCounts,
   loadContactsPage,
+  loadNarrowedTabCounts,
+  resolveContactNarrowing,
+  withContactsDeadline,
   loadContactsShowcaseSettings,
   loadProjectChoices,
   loadStarredProperties,
@@ -127,23 +145,107 @@ import {
   type ContactListPage,
   type ContactListParams,
   type ContactListTab,
+  type ContactNarrowingParams,
+  type ContactTabCounts,
   type StarredProperty,
 } from '@/lib/contacts/list-queries';
+import {
+  interestContactsLabel,
+  interestOptionCount,
+} from '@/lib/contacts/interest-counts';
+import { narrowedLiveTotal } from '@/lib/contacts/narrowed-tally';
+import {
+  EMPTY_INTEREST_SELECTION,
+  INTEREST_SELECTION_CAP,
+  interestSelectionSize,
+  toggleInterest,
+  type InterestSelection,
+} from '@/lib/contacts/interest-selection';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
 import { splitChips, splitTagChips } from '@/lib/contacts/chip-overflow';
 import { formatInrCompact } from '@/lib/format/currency';
+import { listTime } from '@/lib/format/list-time';
+
+// The dialogs stay out of the list's first bundle: none of them is
+// needed to paint the table, and the contact view alone is larger than
+// the page that opens it.
+const ContactForm = dynamic(
+  () => import('@/components/contacts/contact-form').then((m) => m.ContactForm),
+  { ssr: false }
+);
+const ContactCleanupDialog = dynamic(
+  () =>
+    import('@/components/contacts/cleanup-dialog').then(
+      (m) => m.ContactCleanupDialog
+    ),
+  { ssr: false }
+);
+const ContactDetailView = dynamic(
+  () =>
+    import('@/components/contacts/contact-detail-view').then(
+      (m) => m.ContactDetailView
+    ),
+  { ssr: false }
+);
+const ReengageWizard = dynamic(
+  () =>
+    import('@/components/contacts/reengage-wizard').then(
+      (m) => m.ReengageWizard
+    ),
+  { ssr: false }
+);
+const BulkImportModal = dynamic(
+  () =>
+    import('@/components/contacts/bulk-import-modal').then(
+      (m) => m.BulkImportModal
+    ),
+  { ssr: false }
+);
+const ScheduleDialog = dynamic(
+  () =>
+    import('@/components/calendar/schedule-dialog').then(
+      (m) => m.ScheduleDialog
+    ),
+  { ssr: false }
+);
+const OwnerDetailsRequestDialog = dynamic(
+  () =>
+    import('@/components/contacts/owner-details-request-dialog').then(
+      (m) => m.OwnerDetailsRequestDialog
+    ),
+  { ssr: false }
+);
+const ContactRequirementsDialog = dynamic(
+  () =>
+    import('@/components/contacts/contact-requirements-dialog').then(
+      (m) => m.ContactRequirementsDialog
+    ),
+  { ssr: false }
+);
 
 const INTEREST_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  matchedUnit?: string;
 }
 
 export default function ContactsPage() {
   const t = useT();
   const supabase = createClient();
   const queryClient = useQueryClient();
+  useEffect(() => {
+    const refresh = () => {
+      void queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+      void queryClient.invalidateQueries({
+        queryKey: ['contacts', 'tab-counts'],
+      });
+    };
+    window.addEventListener(COPILOT_COMMAND_SAVED_EVENT, refresh);
+    return () =>
+      window.removeEventListener(COPILOT_COMMAND_SAVED_EVENT, refresh);
+  }, [queryClient]);
   const router = useRouter();
   const { user, profile, accountId, profileLoading, profileError } = useAuth();
 
@@ -218,11 +320,7 @@ export default function ContactsPage() {
       <span
         className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${styles}`}
       >
-        {leadTemp === 'HOT' && '🔥 '}
-        {leadTemp === 'COLD' && '❄️ '}
-        {leadTemp === 'Not Responding' && '⏳ '}
-        {leadTemp === 'Dead' && '💀 '}
-        {leadTemp}
+        {leadTempLabel(leadTemp)}
       </span>
     );
   };
@@ -270,7 +368,7 @@ export default function ContactsPage() {
   // merge the matching engine and the Requirements tab use, so a
   // budget typed only into the demands statement still shows here.
   const formatBudget = (contact: Contact) => {
-    if (resolveRequirementSource(contact).no_budget) return 'No Limit';
+    if (resolveRequirementSource(contact).no_budget) return 'No budget limit';
     const budget = effectiveMaxBudget(contact);
     if (!budget) return '-';
     return (
@@ -552,66 +650,111 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     () => starredQuery.data ?? [],
     [starredQuery.data]
   );
-  // Seeded from ?interest= so a refresh (or shared link) keeps the chip.
-  // The value reaches uuid columns (property_id, last_inquired_property_id)
-  // before the unstar-guard below can clear it, so anything that is not a
-  // property id is dropped at the door rather than sent to Postgres.
-  const [filterInterestProperty, setFilterInterestProperty] = useState<string>(
-    () => {
-      const seed = searchParams?.get('interest');
-      return seed && INTEREST_UUID_RE.test(seed) ? seed : 'All';
-    }
+  // Seeded from ?interest= (comma-separated) so a refresh (or shared
+  // link) keeps the chips. The values reach uuid columns before the
+  // unstar-guard below can drop them, so anything that is not a property
+  // id is dropped at the door rather than sent to Postgres.
+  const [filterInterestProperties, setFilterInterestProperties] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set(
+        (searchParams?.get('interest') ?? '')
+          .split(',')
+          .filter((id) => INTEREST_UUID_RE.test(id))
+      )
+    ).slice(0, INTEREST_SELECTION_CAP)
   );
-  // Project axis of the interest filter — a project NAME, matching
+  // Project axis of the interest filter — project NAMES, matching
   // properties.project (TEXT), which stays authoritative even for units
-  // never linked to a project row (migration 227). Only ever used as a
-  // bound query parameter, so any string is safe to carry.
-  const [filterInterestProject, setFilterInterestProject] = useState<string>(
-    () => searchParams?.get('interest_project')?.trim().slice(0, 120) || 'All'
+  // never linked to a project row (migration 227). Only ever used as
+  // bound query parameters, so any string is safe to carry.
+  const [filterInterestProjects, setFilterInterestProjects] = useState<
+    string[]
+  >(() =>
+    Array.from(
+      new Set(
+        (searchParams?.getAll('interest_project') ?? [])
+          .map((name) => name.trim().slice(0, 120))
+          .filter(Boolean)
+      )
+    ).slice(0, INTEREST_SELECTION_CAP - filterInterestProperties.length)
   );
+  const interestSelection = useMemo<InterestSelection>(
+    () => ({
+      propertyIds: filterInterestProperties,
+      projects: filterInterestProjects,
+    }),
+    [filterInterestProperties, filterInterestProjects]
+  );
+  const interestSelected = interestSelectionSize(interestSelection);
   const projectsQuery = useQuery({
     queryKey: ['contacts', 'projects', accountId],
     queryFn: () => loadProjectChoices(supabase, accountId!),
     enabled: Boolean(accountId),
   });
   const projectChoices = projectsQuery.data ?? [];
+  const interestOptionIds = starredProps.map((p) => p.id);
+  const interestOptionProjects = projectChoices.map((p) => p.name);
+  const interestCountsQuery = useQuery({
+    queryKey: [
+      'contacts',
+      'interest-counts',
+      accountId,
+      interestOptionIds,
+      interestOptionProjects,
+    ],
+    queryFn: () =>
+      loadInterestCounts(
+        supabase,
+        accountId!,
+        interestOptionIds,
+        interestOptionProjects
+      ),
+    enabled:
+      Boolean(accountId) &&
+      interestOptionIds.length + interestOptionProjects.length > 0,
+    staleTime: 60_000,
+  });
+  const interestCounts = interestCountsQuery.data;
+  const projectCount = (name: string) => {
+    const count = interestOptionCount(interestCounts, 'project', name);
+    return count === undefined ? '' : ` · ${interestContactsLabel(count)}`;
+  };
 
-  // Single entry point for changing the interest chip: updates state and
-  // mirrors it into the ?interest= URL param (history.replaceState, like
-  // the inbox, to avoid a router round-trip on every chip tap).
-  const applyInterestFilter = useCallback((id: string) => {
-    setFilterInterestProperty(id);
-    if (id !== 'All') setFilterInterestProject('All');
+  // Single entry point for changing the interest filter: any number of
+  // starred listings and projects, listing everyone who enquired about
+  // any of them. Mirrored into ?interest= and ?interest_project=
+  // (history.replaceState, like the inbox, to avoid a router round-trip
+  // on every chip tap).
+  const applyInterestSelection = useCallback((next: InterestSelection) => {
+    setFilterInterestProperties(next.propertyIds);
+    setFilterInterestProjects(next.projects);
     setPage(0);
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (id === 'All') params.delete('interest');
-    else {
-      params.set('interest', id);
-      params.delete('interest_project');
+    params.delete('interest');
+    params.delete('interest_project');
+    if (next.propertyIds.length > 0) {
+      params.set('interest', next.propertyIds.join(','));
     }
+    for (const name of next.projects) params.append('interest_project', name);
     const qs = params.toString();
     window.history.replaceState(null, '', `/contacts${qs ? `?${qs}` : ''}`);
   }, []);
-
-  // The project axis of the same filter: a tower's buyers are spread
-  // across its units, so a per-unit chip finds a fraction of them.
-  // Mutually exclusive with the property chip; mirrored to
-  // ?interest_project= the same way.
-  const applyProjectFilter = useCallback((name: string) => {
-    setFilterInterestProject(name);
-    if (name !== 'All') setFilterInterestProperty('All');
-    setPage(0);
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (name === 'All') params.delete('interest_project');
-    else {
-      params.set('interest_project', name);
-      params.delete('interest');
+  const toggleInterestOption = (
+    kind: 'property' | 'project',
+    value: string
+  ) => {
+    const next = toggleInterest(interestSelection, kind, value);
+    if (next === interestSelection) {
+      toast.info(
+        `Up to ${INTEREST_SELECTION_CAP} listings and projects at a time`
+      );
+      return;
     }
-    const qs = params.toString();
-    window.history.replaceState(null, '', `/contacts${qs ? `?${qs}` : ''}`);
-  }, []);
+    applyInterestSelection(next);
+  };
   // Unstar straight from the chip, so removing a quick filter no longer
   // means a round trip to Inventory. Optimistic: the chip goes first and
   // comes back if the write fails. Dropping the active filter is left to
@@ -661,6 +804,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   const handleToggleFavorite = async (contact: ContactWithTags) => {
     const next = !contact.is_favorite;
     const previousPage = queryClient.getQueryData<ContactListPage>(listKey);
+    const previousCounts =
+      queryClient.getQueryData<ContactTabCounts>(tabCountsKey);
 
     setFavoritingId(contact.id);
     queryClient.setQueryData<ContactListPage>(listKey, (prev) =>
@@ -673,13 +818,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                 : prev.contacts.map((c) =>
                     c.id === contact.id ? { ...c, is_favorite: next } : c
                   ),
-            counts: {
-              ...prev.counts,
-              favoritesCount: Math.max(
-                0,
-                prev.counts.favoritesCount + (next ? 1 : -1)
-              ),
-            },
+          }
+        : prev
+    );
+    queryClient.setQueryData<ContactTabCounts>(tabCountsKey, (prev) =>
+      prev
+        ? {
+            ...prev,
+            favoritesCount: Math.max(0, prev.favoritesCount + (next ? 1 : -1)),
           }
         : prev
     );
@@ -702,6 +848,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       );
     } catch (err: unknown) {
       queryClient.setQueryData(listKey, previousPage);
+      queryClient.setQueryData(tabCountsKey, previousCounts);
       toast.error(
         err instanceof Error ? err.message : 'Failed to update favourite'
       );
@@ -776,6 +923,23 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
 
   useEffect(() => {
     const searchParam = searchParams?.get('search');
+    // The link promises a whole list, so filters left on the screen must
+    // not narrow it. Dropped once applied, so the same link works again.
+    if (searchParams?.get('list') === 'all') {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete('list');
+      const qs = params.toString();
+      replaceUrl(router, qs ? `/contacts?${qs}` : '/contacts');
+      setSearch('');
+      setFilterClassification('All');
+      setFilterTag('All');
+      setFilterMinBudget('All');
+      setFilterMaxBudget('All');
+      setFilterAreas([]);
+      setFilterInterestProperties([]);
+      setFilterInterestProjects([]);
+      setActiveTab('active');
+    }
     if (searchParam !== null && searchParam !== undefined) {
       setSearch(searchParam);
     }
@@ -798,7 +962,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     ) {
       setActiveTab(filterParam);
     }
-  }, [searchParams]);
+  }, [searchParams, router]);
 
   // Modals
   const [formOpen, setFormOpen] = useState(false);
@@ -806,6 +970,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   const [editContactTags, setEditContactTags] = useState<ContactTag[]>([]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailContactId, setDetailContactId] = useState<string | null>(null);
+  const viewedContactId = detailOpen ? detailContactId : null;
+  useEffect(() => {
+    if (!viewedContactId) return;
+    return showLiveOpenRecord({ entity: 'contacts', id: viewedContactId });
+  }, [viewedContactId]);
   const [hasAutoOpened, setHasAutoOpened] = useState(false);
   const [reengageOpen, setReengageOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -823,6 +992,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
 
   // Bulk Device Import state
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const { data: defaultCountryCode = DEFAULT_COUNTRY_CODE } = useQuery({
+    queryKey: ['account-default-country-code', accountId ?? null],
+    enabled: Boolean(accountId),
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('showcase_settings')
+        .select('default_country_code')
+        .maybeSingle();
+      if (error) throw error;
+      return data?.default_country_code || DEFAULT_COUNTRY_CODE;
+    },
+  });
   const [bulkImportContacts, setBulkImportContacts] = useState<
     BulkImportContact[]
   >([]);
@@ -849,22 +1031,22 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     [filterAreas, areaOptions]
   );
 
-  // If the active chip's property was unstarred elsewhere, drop the filter.
-  // Waits for the first starred-props fetch so a URL-restored filter isn't
-  // cleared against the initial empty array.
+  // If an active chip's property was unstarred elsewhere, drop it from
+  // the filter. Waits for the first starred-props fetch so a
+  // URL-restored filter isn't cleared against the initial empty array.
   useEffect(() => {
     if (!starredQuery.isSuccess) return;
-    if (
-      filterInterestProperty !== 'All' &&
-      !starredProps.some((p) => p.id === filterInterestProperty)
-    ) {
-      applyInterestFilter('All');
+    const kept = interestSelection.propertyIds.filter((id) =>
+      starredProps.some((p) => p.id === id)
+    );
+    if (kept.length !== interestSelection.propertyIds.length) {
+      applyInterestSelection({ ...interestSelection, propertyIds: kept });
     }
   }, [
     starredQuery.isSuccess,
     starredProps,
-    filterInterestProperty,
-    applyInterestFilter,
+    interestSelection,
+    applyInterestSelection,
   ]);
 
   const listParams: ContactListParams | null = accountId
@@ -880,22 +1062,87 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         maxBudget: filterMaxBudget,
         areas: filterAreas,
         areaVariants: selectedAreaVariants,
-        interestProperty: filterInterestProperty,
-        interestProject: filterInterestProject,
+        interestProperties: filterInterestProperties,
+        interestProjects: filterInterestProjects,
       }
     : null;
   const listKey = ['contacts', 'list', listParams];
+  const narrowingParams: ContactNarrowingParams | null = accountId
+    ? {
+        accountId,
+        search: debouncedSearch,
+        classification: filterClassification,
+        tag: filterTag,
+        minBudget: filterMinBudget,
+        maxBudget: filterMaxBudget,
+        areas: filterAreas,
+        areaVariants: selectedAreaVariants,
+        interestProperties: filterInterestProperties,
+        interestProjects: filterInterestProjects,
+      }
+    : null;
+  const loadAreaOptionsOnce = () => queryClient.fetchQuery(areaOptionsQuery);
+  const narrowing = () =>
+    queryClient.fetchQuery({
+      queryKey: ['contacts', 'narrowing', narrowingParams],
+      queryFn: () =>
+        withContactsDeadline(
+          resolveContactNarrowing(
+            supabase,
+            narrowingParams!,
+            loadAreaOptionsOnce
+          )
+        ),
+      staleTime: 30_000,
+    });
   const listQuery = useQuery({
     queryKey: listKey,
     queryFn: () =>
-      loadContactsPage(supabase, listParams!, () =>
-        queryClient.fetchQuery(areaOptionsQuery)
-      ),
+      loadContactsPage(supabase, listParams!, loadAreaOptionsOnce, narrowing),
     enabled: listParams !== null,
     placeholderData: keepPreviousData,
   });
-  const invalidateList = () =>
-    queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] });
+  // The tab counters are their own query: the list does not wait on
+  // them, and paging or filtering does not recount the account.
+  const tabCountsKey = ['contacts', 'tab-counts', accountId];
+  const tabCountsQuery = useQuery({
+    queryKey: tabCountsKey,
+    queryFn: () => loadContactTabCounts(supabase, accountId!),
+    enabled: Boolean(accountId),
+    staleTime: 60_000,
+  });
+  const narrowed =
+    narrowingParams !== null && isContactListNarrowed(narrowingParams);
+  const narrowedCountsQuery = useQuery({
+    queryKey: ['contacts', 'narrowed-counts', narrowingParams],
+    queryFn: () => loadNarrowedTabCounts(supabase, narrowingParams!, narrowing),
+    enabled: narrowed,
+  });
+  const invalidateList = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ['contacts', 'narrowing'],
+    });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'list'] }),
+      queryClient.invalidateQueries({ queryKey: ['contacts', 'tab-counts'] }),
+      queryClient.invalidateQueries({
+        queryKey: ['contacts', 'narrowed-counts'],
+      }),
+      queryClient.invalidateQueries({
+        queryKey: ['contacts', 'interest-counts'],
+      }),
+    ]);
+  };
+  const approval = useApproveLead((contactId) =>
+    Promise.all([
+      invalidateList(),
+      queryClient.invalidateQueries({ queryKey: ['contact', contactId] }),
+    ])
+  );
+  const retryLoad = () => {
+    void listQuery.refetch();
+    void tabCountsQuery.refetch();
+  };
 
   const contacts = useMemo<ContactWithTags[]>(() => {
     const loaded = listQuery.data;
@@ -905,19 +1152,41 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       tags: (loaded.contactTagsByContact[c.id] ?? [])
         .map((tid) => tagsMap[tid])
         .filter(Boolean),
+      matchedUnit: loaded.matchedUnitByContact[c.id],
     }));
   }, [listQuery.data, tagsMap]);
   const totalCount = listQuery.data?.totalCount ?? 0;
   // null = not fetched yet. The tab labels render plain ("All
   // Contacts") until real numbers exist — a "(0)"/"(...)" placeholder
   // while counts load reads as broken data.
-  const counts = listQuery.data?.counts ?? null;
-  const activeCount = counts?.activeCount ?? null;
-  const reviewCount = counts?.reviewCount ?? null;
-  const favoritesCount = counts?.favoritesCount ?? null;
-  const transactedCount = counts?.transactedCount ?? null;
-  const marketActiveCount = counts?.marketActiveCount ?? null;
-  const archivedCount = counts?.archivedCount ?? null;
+  //
+  // Under a search or filter each tab carries its share of the narrowed
+  // list instead; past the tally bound only the open tab does, from the
+  // list's own total.
+  const counts = tabCountsQuery.data ?? null;
+  const narrowedCounts = narrowedCountsQuery.data ?? null;
+  const listTotal =
+    listQuery.data && !listQuery.isPlaceholderData
+      ? listQuery.data.totalCount
+      : null;
+  const tabCount = (tab: ContactListTab, key: keyof ContactTabCounts) =>
+    narrowed
+      ? (narrowedCounts?.[key] ?? (activeTab === tab ? listTotal : null))
+      : (counts?.[key] ?? null);
+  const interestCount = narrowedLiveTotal(
+    narrowed && narrowedCounts
+      ? {
+          active: narrowedCounts.activeCount,
+          pendingReview: narrowedCounts.reviewCount,
+        }
+      : null
+  );
+  const activeCount = tabCount('active', 'activeCount');
+  const reviewCount = tabCount('pending_review', 'reviewCount');
+  const favoritesCount = tabCount('favorites', 'favoritesCount');
+  const transactedCount = tabCount('transacted', 'transactedCount');
+  const marketActiveCount = tabCount('market_active', 'marketActiveCount');
+  const archivedCount = tabCount('archived', 'archivedCount');
   const loading =
     listQuery.isPending || (listQuery.isError && listQuery.isFetching);
   // True when the last contacts load errored — renders an inline retry
@@ -998,9 +1267,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         setEditContact({
           id: '',
           user_id: user?.id || '',
-          phone: normalizePhoneWithCountryCode(phone) || phone,
+          phone:
+            normalizePhoneWithCountryCode(phone, defaultCountryCode) || phone,
           name: split.name,
-          second_name: split.secondName,
+          second_name: null,
           name_tag: split.nameTag,
           email,
           company: '',
@@ -1018,10 +1288,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             const split = splitImportedName(c.name?.[0] || '');
             return {
               name: split.name,
-              second_name: split.secondName ?? '',
+              second_name: '',
               name_tag: split.nameTag ?? '',
               phone: c.tel?.[0]
-                ? normalizePhoneWithCountryCode(c.tel[0]) || c.tel[0]
+                ? normalizePhoneWithCountryCode(c.tel[0], defaultCountryCode) ||
+                  c.tel[0]
                 : '',
               email: c.email?.[0] || '',
               classification: 'Others' as const,
@@ -1040,38 +1311,67 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     }
   };
 
-  const handleBulkImportSave = async (toImport: BulkImportContact[]) => {
+  const handleBulkImportSave = async (
+    toImport: BulkImportContact[]
+  ): Promise<BulkImportResult> => {
     if (!accountId) {
       toast.error('Account not loaded');
-      return;
+      return { imported: 0, problems: [] };
     }
 
-    try {
-      const records = toImport.map((c) => ({
-        account_id: accountId,
-        user_id: user?.id || null,
-        name: c.name,
-        second_name: c.second_name.trim() || null,
-        name_tag: c.name_tag.trim() || null,
-        phone: normalizePhoneWithCountryCode(c.phone) || c.phone,
-        email: c.email || null,
-        classification: c.classification,
-        company: '',
-        source: 'Phonebook',
-      }));
+    const plan = planBulkImport(toImport, defaultCountryCode);
+    const records = plan.ready.map(({ index, phone }) => {
+      const c = toImport[index];
+      return {
+        index,
+        row: {
+          account_id: accountId,
+          user_id: user?.id || null,
+          name: c.name.trim(),
+          second_name: c.second_name.trim() || null,
+          name_tag: c.name_tag.trim() || null,
+          phone,
+          email: c.email.trim() || null,
+          classification: c.classification,
+          company: '',
+          source: 'Phonebook',
+        },
+      };
+    });
 
-      const { error } = await supabase.from('contacts').insert(records);
-
-      if (error) throw error;
-
-      toast.success(`Successfully imported ${records.length} contacts`);
-      void invalidateList();
-    } catch (err) {
-      const error = err as Error;
-      console.error('Bulk insert failed:', error);
-      toast.error(error.message || 'Failed to save contacts');
-      throw error;
+    const problems: BulkImportProblem[] = [...plan.skipped];
+    let imported = 0;
+    if (records.length > 0) {
+      const { error } = await supabase
+        .from('contacts')
+        .insert(records.map((r) => r.row));
+      if (!error) {
+        imported = records.length;
+      } else {
+        for (const record of records) {
+          const { error: rowError } = await supabase
+            .from('contacts')
+            .insert(record.row);
+          if (rowError) {
+            problems.push({
+              index: record.index,
+              label: bulkImportRowLabel(toImport[record.index]),
+              reason: bulkImportFailureReason(rowError),
+            });
+          } else {
+            imported += 1;
+          }
+        }
+      }
     }
+
+    problems.sort((x, y) => x.index - y.index);
+    const result = { imported, problems };
+    if (imported > 0) void invalidateList();
+    if (problems.length === 0) toast.success(bulkImportSummary(result));
+    else if (imported > 0) toast.warning(bulkImportSummary(result));
+    else toast.error('No contacts were imported');
+    return result;
   };
 
   async function openEditForm(contact: Contact) {
@@ -1148,7 +1448,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         This is taking longer than usual — the connection may have stalled.
       </p>
       <Button
-        onClick={() => listQuery.refetch()}
+        onClick={retryLoad}
         variant="outline"
         className="h-8 cursor-pointer border-slate-700 px-4 text-xs text-slate-300 hover:bg-slate-800"
       >
@@ -1163,16 +1463,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     minBudget: filterMinBudget,
     maxBudget: filterMaxBudget,
     areas: filterAreas,
-    interestProperty: filterInterestProperty,
-    interestProject: filterInterestProject,
+    interestProperties: filterInterestProperties,
+    interestProjects: filterInterestProjects,
   });
   const scoped = activeFilterCount > 0 || debouncedSearch.trim().length > 0;
   const sortItems = contactSortItems(sortBy);
   const classificationItems = [
     { value: 'All', label: 'All Classifications' },
-    ...['Owner', 'Seller', 'Buyer', 'Agent', 'Developer', 'Others'].map(
-      (value) => ({ value, label: value })
-    ),
+    ...CONTACT_CLASSIFICATIONS.map((value) => ({ value, label: value })),
   ];
   const tagItems = [
     { value: 'All', label: 'All Tags' },
@@ -1208,21 +1506,17 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     );
     setPage(0);
   };
-  const projectItems = [
-    { value: 'All', label: t('contacts.allProjects') },
-    ...projectChoices.map((project) => ({
-      value: project.name,
-      label: `${project.name} (${project.count} ${project.count === 1 ? 'unit' : 'units'})`,
-    })),
-  ];
+  const projectItems = projectChoices.map((project) => ({
+    value: project.name,
+    label: `${project.name} (${project.count} ${project.count === 1 ? 'unit' : 'units'})`,
+  }));
   const clearAllFilters = () => {
     setFilterClassification('All');
     setFilterTag('All');
     setFilterMinBudget('All');
     setFilterMaxBudget('All');
     setFilterAreas([]);
-    applyInterestFilter('All');
-    applyProjectFilter('All');
+    applyInterestSelection(EMPTY_INTEREST_SELECTION);
     setSearch('');
     setDebouncedSearch('');
     setPage(0);
@@ -1363,6 +1657,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           <div className="relative max-w-sm flex-1 sm:max-w-xs md:max-w-sm">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-500" />
             <Input
+              clearable={false}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, phone, or email..."
@@ -1447,13 +1742,23 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             <span className="flex shrink-0 items-center text-[11px] font-bold tracking-wider text-slate-500 uppercase">
               <Star className="mr-1 size-3 fill-amber-400 text-amber-400" />
               Interested in:
-              <InfoHint text="Quick filters by first-choice interest — linked as interested on the property form, top match of a portal/email inquiry, or manually logged on the contact. The chips are the properties you starred on the Inventory page (star icon on a listing's photo, up to 6); hover a chip (or long-press on touch) and tap the star-off icon to unstar it. The Project picker filters across EVERY unit of a project, plus contacts who named the project in their preferences — a tower's buyers are spread across its units, so a single listing's chip only finds a fraction of them. The active filter survives a page refresh." />
+              <InfoHint text="Quick filters by first-choice interest — linked as interested on the property form, top match of a portal/email inquiry, or manually logged on the contact. The chips are the properties you starred on the Inventory page (star icon on a listing's photo, up to 6); hover a chip (or long-press on touch) and tap the star-off icon to unstar it. The Project picker filters across EVERY unit of a project, plus contacts who named the project in their preferences — a tower's buyers are spread across its units, so a single listing's chip only finds a fraction of them. Pick several chips and projects to list everyone who enquired about any of them. The active filter survives a page refresh." />
             </span>
             {starredProps.map((p) => {
-              const active = filterInterestProperty === p.id;
+              const active = filterInterestProperties.includes(p.id);
               const expanded = expandedInterestChip === p.id;
               const label =
                 p.property_code || p.title.split(/\s+/).slice(0, 2).join(' ');
+              const optionCount = interestOptionCount(
+                interestCounts,
+                'property',
+                p.id
+              );
+              const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;
               return (
                 <button
                   key={p.id}
@@ -1465,7 +1770,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       chipPressFired.current = false;
                       return;
                     }
-                    applyInterestFilter(active ? 'All' : p.id);
+                    toggleInterestOption('property', p.id);
                   }}
                   onTouchStart={() => beginChipPress(p.id)}
                   onTouchEnd={endChipPress}
@@ -1485,7 +1790,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/40 hover:text-amber-300'
                   )}
                 >
-                  <span className="whitespace-nowrap">{label}</span>
+                  <span className="whitespace-nowrap">
+                    {label}
+                    {chipCount !== undefined && ` (${chipCount})`}
+                  </span>
                   <span
                     className={cn(
                       'max-w-0 overflow-hidden font-sans font-medium whitespace-nowrap text-slate-400 transition-all duration-300 ease-out group-hover:max-w-[260px] group-hover:pl-1.5',
@@ -1527,36 +1835,75 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             })}
             {projectChoices.length > 0 && (
               <Select
-                value={filterInterestProject}
+                multiple
+                value={filterInterestProjects}
                 items={projectItems}
-                onValueChange={(value) =>
-                  applyProjectFilter(String(value ?? 'All'))
-                }
+                onValueChange={(value) => {
+                  const next = Array.isArray(value) ? value.map(String) : [];
+                  if (
+                    next.length > filterInterestProjects.length &&
+                    interestSelected >= INTEREST_SELECTION_CAP
+                  ) {
+                    toast.info(
+                      `Up to ${INTEREST_SELECTION_CAP} listings and projects at a time`
+                    );
+                    return;
+                  }
+                  applyInterestSelection({
+                    ...interestSelection,
+                    projects: next,
+                  });
+                }}
               >
                 <SelectTrigger
                   aria-label={t('contacts.projectFilter')}
                   className={cn(
                     'h-7 w-auto gap-1 rounded-full border px-2.5 text-[11px] font-bold',
-                    filterInterestProject !== 'All'
+                    filterInterestProjects.length > 0
                       ? 'border-amber-500/60 bg-amber-500/15 text-amber-300 shadow-[0_0_8px_rgba(245,158,11,0.25)]'
                       : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-amber-500/40 hover:text-amber-300'
                   )}
                 >
                   <Building2 className="size-3 shrink-0" />
-                  <SelectValue />
+                  <SelectValue>
+                    {filterInterestProjects.length === 0
+                      ? t('contacts.allProjects')
+                      : filterInterestProjects.length === 1
+                        ? filterInterestProjects[0]
+                        : `${filterInterestProjects.length} projects`}
+                  </SelectValue>
+                  {interestSelected === 1 &&
+                    filterInterestProjects.length === 1 &&
+                    interestCount !== undefined && (
+                      <span className="whitespace-nowrap">
+                        · {interestCount}{' '}
+                        {interestCount === 1 ? 'contact' : 'contacts'}
+                      </span>
+                    )}
                 </SelectTrigger>
                 <SelectContent className="border-slate-700 bg-slate-900 text-slate-200">
-                  <SelectItem value="All">
-                    {t('contacts.allProjects')}
-                  </SelectItem>
                   {projectChoices.map((project) => (
                     <SelectItem key={project.name} value={project.name}>
                       {project.name} ({project.count}{' '}
-                      {project.count === 1 ? 'unit' : 'units'})
+                      {project.count === 1 ? 'unit' : 'units'}
+                      {projectCount(project.name)})
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+            )}
+            {interestSelected > 1 && (
+              <button
+                type="button"
+                onClick={() => applyInterestSelection(EMPTY_INTEREST_SELECTION)}
+                title="Clear every listing and project in the Enquired for filter"
+                className="flex cursor-pointer items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-amber-300"
+              >
+                {interestCount === undefined
+                  ? `${interestSelected} selected`
+                  : `${interestSelected} selected · ${interestCount} ${interestCount === 1 ? 'contact' : 'contacts'}`}
+                <X className="size-3 shrink-0" />
+              </button>
             )}
           </div>
         )}
@@ -1781,8 +2128,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   setFilterMinBudget('All');
                   setFilterMaxBudget('All');
                   setFilterAreas([]);
-                  applyInterestFilter('All');
-                  applyProjectFilter('All');
+                  applyInterestSelection(EMPTY_INTEREST_SELECTION);
                   setPage(0);
                 }}
                 disabled={activeFilterCount === 0}
@@ -1866,7 +2212,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             <Button
               variant="outline"
               size="sm"
-              onClick={() => listQuery.refetch()}
+              onClick={retryLoad}
               className="border-slate-700 text-slate-300 hover:bg-slate-800"
             >
               Retry
@@ -2016,15 +2362,21 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               {contact.name_tag}
                             </span>
                           )}
-                          {contact.tags?.some(
-                            (t) => t.name.toUpperCase() === 'VIP'
-                          ) && (
+                          {contact.tags?.some((t) => isVipTag(t.name)) && (
                             <span className="inline-flex items-center gap-0.5 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-bold tracking-wider text-amber-400 uppercase select-none">
-                              ⭐ VIP
+                              {VIP_BADGE_LABEL}
                             </span>
                           )}
                           {renderLeadTempBadge(contact.lead_temp)}
                         </div>
+                        {contact.matchedUnit && (
+                          <span className="flex items-center gap-1 text-xs font-normal text-slate-400">
+                            <Building2 className="text-primary size-3 shrink-0" />
+                            <span className="truncate">
+                              Enquired about {contact.matchedUnit}
+                            </span>
+                          </span>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="py-3">
@@ -2099,16 +2451,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     </TableCell>
                     <TableCell className="py-3 text-xs text-slate-400">
                       {contact.last_contacted_at ? (
-                        new Date(contact.last_contacted_at).toLocaleString(
-                          'en-US',
-                          {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            hour12: true,
-                          }
-                        )
+                        listTime(contact.last_contacted_at)
                       ) : (
                         <span className="text-slate-600">Never</span>
                       )}
@@ -2123,7 +2466,29 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       {formatBudget(contact)}
                     </TableCell>
                     <TableCell className="py-3">
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center justify-end gap-1">
+                        {contact.status === 'pending_review' && (
+                          <GatedButton
+                            size="sm"
+                            canAct={canEdit}
+                            gateReason="approve contacts"
+                            disabled={approval.approvingIds.has(contact.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              approval.requestApprove(contact);
+                            }}
+                            aria-label={`Approve ${contactFullName(contact) || contact.phone || 'contact'}`}
+                            title="Approve and send the details of the listing they enquired about"
+                            className="bg-amber-500 font-semibold text-slate-950 hover:bg-amber-600"
+                          >
+                            {approval.approvingIds.has(contact.id) ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Check className="size-3.5" />
+                            )}
+                            Approve
+                          </GatedButton>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon-sm"
@@ -2300,6 +2665,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           );
         }}
       />
+
+      {approval.element}
 
       {/* Contact Form Dialog */}
       <ContactForm

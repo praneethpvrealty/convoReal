@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, UserPlus } from 'lucide-react';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -132,8 +133,9 @@ export function ManualContactPicker({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search name, tag or phone"
-              className="focus:border-primary h-10 w-full rounded-lg border border-slate-700 bg-slate-950/50 pr-3 pl-9 text-sm outline-none placeholder:text-slate-600"
+              className="focus:border-primary h-10 w-full rounded-lg border border-slate-700 bg-slate-950/50 pr-9 pl-9 text-sm outline-none placeholder:text-slate-600"
             />
+            <ClearInputButton value={search} onClear={() => setSearch('')} />
           </div>
 
           <div className="max-h-72 min-h-32 space-y-2 overflow-y-auto">

@@ -19,6 +19,10 @@ import {
   FOLLOWUP_COLD_PREFIX,
   FOLLOWUP_NO_LISTING,
   FOLLOWUP_MAX_PER_RUN,
+  readCheckinHold,
+  buildCheckinHoldMessage,
+  readLeadClosedListing,
+  buildLeadClosedMessage,
 } from './follow-up-nudges';
 
 // A ₹5-10 Cr lead said "we can talk whenever" and went six days
@@ -129,12 +133,17 @@ describe('buildFollowUpActionButtons', () => {
       daysSilent: 6,
       propertyTitle: 'JP Nagar Plot',
     });
+    expect(buttons[0].id).toBe(
+      `${FOLLOWUP_CHECKIN_PREFIX}${CONTACT_ID}:${FOLLOWUP_NO_LISTING}`
+    );
     expect(buttons.map((button) => button.title)).toEqual([
       '💬 Check in',
       '🤔 Still considering',
       '❄️ Mark cold',
     ]);
-    expect(buttons[1].id).toBe(`${FOLLOWUP_CONSIDERING_PREFIX}${CONTACT_ID}`);
+    expect(buttons[1].id).toBe(
+      `${FOLLOWUP_CONSIDERING_PREFIX}${CONTACT_ID}:${FOLLOWUP_NO_LISTING}`
+    );
     expect(buttons.some((b) => b.id.startsWith(FOLLOWUP_SNOOZE_PREFIX))).toBe(
       false
     );
@@ -385,6 +394,10 @@ describe('gatherFollowUpLeads', () => {
     journey_items?: Record<string, unknown>[];
     contact_parties?: Record<string, unknown>[];
     contact_party_members?: Record<string, unknown>[];
+    closed_listing?: Record<string, unknown>[];
+    unanswered?: Record<string, unknown>[];
+    rpcError?: string;
+    rpcArgs?: Record<string, Record<string, unknown>>;
   };
 
   /** Filters are pass-through except the fields exercised by these
@@ -392,7 +405,7 @@ describe('gatherFollowUpLeads', () => {
    *  the reminder audience. */
   function db(tables: Tables) {
     return {
-      from: (table: keyof Tables) => {
+      from: (table: Exclude<keyof Tables, 'rpcError' | 'rpcArgs'>) => {
         let rows = tables[table] ?? [];
         const chain: Record<string, unknown> = {
           select: () => chain,
@@ -419,6 +432,14 @@ describe('gatherFollowUpLeads', () => {
         ) => resolve({ data: rows });
         return chain;
       },
+      rpc: async (name: string, args: Record<string, unknown>) =>
+        ((tables.rpcArgs ??= {})[name] = args) && tables.rpcError === name
+          ? { data: null, error: { message: 'statement timeout' } }
+          : name === 'followup_unanswered_checkins'
+            ? { data: tables.unanswered ?? [], error: null }
+            : name === 'followup_closed_listing_contacts'
+              ? { data: tables.closed_listing ?? [], error: null }
+              : { data: null, error: null },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
   }
@@ -450,6 +471,60 @@ describe('gatherFollowUpLeads', () => {
     expect(leads[0].propertyTitle).toBe('JP Nagar Plot');
     expect(leads[0].propertyId).toBe('p-1');
   });
+
+  it('[CNV-007] never cards a lead on a listing they closed themselves', async () => {
+    const leads = await gatherFollowUpLeads(
+      db({
+        contacts: [
+          contact('1', { last_inquired_property_id: 'p-1' }),
+          contact('2', { last_inquired_property_id: 'p-2' }),
+        ],
+        follow_up_nudges: [],
+        properties: [
+          { id: 'p-1', title: 'BTM Layout Plot' },
+          { id: 'p-2', title: 'JP Nagar Plot' },
+        ],
+        closed_listing: [{ contact_id: '1' }],
+      }),
+      'acct-1',
+      NOW
+    );
+    expect(leads.map((l) => l.contactId)).toEqual(['2']);
+  });
+
+  it('[CNV-007] stops carding a lead once three check-ins went unanswered', async () => {
+    const leads = await gatherFollowUpLeads(
+      db({
+        contacts: [contact('1'), contact('2'), contact('3')],
+        follow_up_nudges: [],
+        properties: [],
+        unanswered: [
+          { contact_id: '1', unanswered: 3 },
+          { contact_id: '2', unanswered: 2 },
+        ],
+      }),
+      'acct-1',
+      NOW
+    );
+    expect(leads.map((l) => l.contactId)).toEqual(['2', '3']);
+  });
+
+  it.each(['followup_closed_listing_contacts', 'followup_unanswered_checkins'])(
+    '[CNV-007] cards nobody when %s cannot be read, rather than skipping the check',
+    async (rpcError) => {
+      const leads = await gatherFollowUpLeads(
+        db({
+          contacts: [contact('1')],
+          follow_up_nudges: [],
+          properties: [],
+          rpcError,
+        }),
+        'acct-1',
+        NOW
+      );
+      expect(leads).toEqual([]);
+    }
+  );
 
   it('holds back snoozed and recently-nudged leads', async () => {
     const leads = await gatherFollowUpLeads(
@@ -590,6 +665,37 @@ describe('gatherFollowUpLeads', () => {
         contact_id: id,
         is_primary: i === 0,
       })),
+    });
+
+    it('[JRN-028] holds the deal when the member we would not address closed their enquiry', async () => {
+      const tables: Tables = {
+        contacts: [
+          contact('1', { last_inquired_property_id: 'p-9' }),
+          contact('2', { last_inquired_property_id: 'p-9' }),
+        ],
+        follow_up_nudges: [],
+        properties: [{ id: 'p-9', title: 'Adarsh Palm Meadows Villa' }],
+        closed_listing: [{ contact_id: '2' }],
+        ...asParty('1', '2'),
+      };
+      const leads = await gatherFollowUpLeads(db(tables), 'acct-1', NOW);
+      expect(leads).toEqual([]);
+      expect(
+        tables.rpcArgs?.followup_closed_listing_contacts?.p_contact_ids
+      ).toEqual(['1', '2']);
+    });
+
+    it('[JRN-028] asks about every member, not only the quiet ones', async () => {
+      const tables: Tables = {
+        contacts: [contact('1', { last_contacted_at: daysAgo(6) })],
+        follow_up_nudges: [],
+        properties: [],
+        ...asParty('1', '2'),
+      };
+      await gatherFollowUpLeads(db(tables), 'acct-1', NOW);
+      expect(
+        tables.rpcArgs?.followup_closed_listing_contacts?.p_contact_ids
+      ).toEqual(['1', '2']);
     });
 
     it('cards the deal once and names both people', async () => {
@@ -771,5 +877,288 @@ describe('the radar is wired up', () => {
     expect(
       vercel.crons.some((c) => c.path === '/api/cron/follow-up-nudges')
     ).toBe(true);
+  });
+});
+
+describe('[JRN-024] a Check in tap is re-checked before anything is sent', () => {
+  const NOW = new Date('2026-10-22T02:03:00Z');
+  const dbWithLastAgent = (createdAt: string | null, failed = false) => {
+    const builder: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'in', 'order', 'limit'])
+      builder[m] = () => builder;
+    builder.maybeSingle = async () => ({
+      data: createdAt ? { created_at: createdAt } : null,
+      error: failed ? { message: 'timeout' } : null,
+    });
+    return { from: () => builder } as never;
+  };
+
+  it('holds the check-in when the listing is no longer Available', async () => {
+    const hold = await readCheckinHold(dbWithLastAgent(null), {
+      conversationId: 'conv-1',
+      property: { title: 'Vijaya Bank Layout plot', status: 'Sold' },
+      now: NOW,
+    });
+    expect(hold).toEqual({
+      reason: 'listing_unavailable',
+      title: 'Vijaya Bank Layout plot',
+      status: 'Sold',
+    });
+    expect(buildCheckinHoldMessage('Ramanathan', hold!)).toBe(
+      '🛑 Nothing was sent — *Vijaya Bank Layout plot* is marked Sold, so a check-in would tell Ramanathan their enquiry on it is still open. Tap Mark cold to close it instead.'
+    );
+  });
+
+  it('holds the check-in when the team messaged the lead in the last two days', async () => {
+    const hold = await readCheckinHold(
+      dbWithLastAgent('2026-10-21T11:39:00Z'),
+      {
+        conversationId: 'conv-1',
+        property: { title: 'Vijaya Bank Layout plot', status: 'Available' },
+        now: NOW,
+      }
+    );
+    expect(hold).toEqual({ reason: 'agent_spoke', hoursAgo: 14 });
+    expect(buildCheckinHoldMessage('Ramanathan', hold!)).toContain(
+      'messaged by your team or the bot 14 hours ago'
+    );
+  });
+
+  it('holds the check-in when the thread cannot be read', async () => {
+    const hold = await readCheckinHold(dbWithLastAgent(null, true), {
+      conversationId: 'conv-1',
+      property: { title: 'Vijaya Bank Layout plot', status: 'Available' },
+      now: NOW,
+    });
+    expect(hold).toEqual({ reason: 'unverified' });
+    expect(buildCheckinHoldMessage('Ramanathan', hold!)).toContain(
+      'Nothing was sent'
+    );
+  });
+
+  it('lets the check-in go when the listing is live and the team has been quiet', async () => {
+    expect(
+      await readCheckinHold(dbWithLastAgent('2026-10-19T02:00:00Z'), {
+        conversationId: 'conv-1',
+        property: { title: 'Vijaya Bank Layout plot', status: 'Available' },
+        now: NOW,
+      })
+    ).toBeNull();
+    expect(
+      await readCheckinHold(dbWithLastAgent(null), {
+        conversationId: 'conv-1',
+        property: null,
+        now: NOW,
+      })
+    ).toBeNull();
+  });
+
+  it('carries the carded listing on the Check in button and checks in about that listing', () => {
+    const [checkin] = buildFollowUpActionButtons({
+      contactId: CONTACT_ID,
+      name: 'Hari',
+      phone: '+919945233018',
+      assignedAgentUserId: null,
+      daysSilent: 6,
+      propertyId: PROPERTY_ID,
+      propertyTitle: 'JP Nagar Plot',
+    });
+    expect(parseFollowUpReply(checkin.id)).toEqual({
+      action: 'checkin',
+      contactId: CONTACT_ID,
+      propertyId: PROPERTY_ID,
+    });
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    expect(source).toContain(
+      'action.propertyId === undefined\n      ? lead.last_inquired_property_id\n      : action.propertyId'
+    );
+    expect(source).toContain('if (cardedPropertyId && !property) {');
+  });
+
+  it('runs before either the free-form or the template check-in goes out', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    const handler = source.slice(
+      source.indexOf('export async function handleFollowUpReply')
+    );
+    const hold = handler.indexOf('readCheckinHold(');
+    expect(hold).toBeGreaterThan(0);
+    expect(hold).toBeLessThan(handler.indexOf('buildFollowUpCheckinText('));
+    expect(hold).toBeLessThan(handler.indexOf('sendCheckinTemplate({'));
+  });
+});
+
+describe('[JRN-028] a lead who closed their enquiry is not chased', () => {
+  const dbWith = (
+    feedback: { contact_id: string }[],
+    opts: { failed?: boolean; title?: string | null } = {}
+  ) => {
+    const calls: { table: string; filters: [string, unknown][] }[] = [];
+    const from = (table: string) => {
+      const call = { table, filters: [] as [string, unknown][] };
+      calls.push(call);
+      const builder: Record<string, unknown> = {};
+      builder.select = () => builder;
+      builder.eq = (col: string, val: unknown) => {
+        call.filters.push([col, val]);
+        return builder;
+      };
+      builder.in = (col: string, val: unknown) => {
+        call.filters.push([col, val]);
+        return builder;
+      };
+      builder.limit = async () => ({
+        data: opts.failed ? null : feedback,
+        error: opts.failed ? { message: 'timeout' } : null,
+      });
+      builder.maybeSingle = async () => ({
+        data: { title: opts.title ?? null, property_code: 'PROP-1153' },
+        error: null,
+      });
+      return builder;
+    };
+    return { db: { from } as never, calls };
+  };
+
+  it('holds a tap when any member of the party closed the carded listing', async () => {
+    const { db, calls } = dbWith([{ contact_id: 'wife' }], {
+      title: 'Adarsh Palm Meadows Villa in Whitefield',
+    });
+    const closed = await readLeadClosedListing(db, {
+      accountId: 'acc',
+      partyIds: [CONTACT_ID, 'wife'],
+      propertyId: PROPERTY_ID,
+    });
+    expect(closed).toEqual({
+      reason: 'closed',
+      title: 'Adarsh Palm Meadows Villa in Whitefield',
+    });
+    expect(calls[0].filters).toEqual(
+      expect.arrayContaining([
+        ['account_id', 'acc'],
+        ['property_id', PROPERTY_ID],
+        ['verdict', 'rejected'],
+        ['source', 'contact'],
+        ['contact_id', [CONTACT_ID, 'wife']],
+      ])
+    );
+    expect(buildLeadClosedMessage('manigandan', closed!)).toBe(
+      '🚪 Nothing was sent — manigandan closed their enquiry on *Adarsh Palm Meadows Villa in Whitefield* and was told they would get no further updates on it. No more follow-up reminders will come for it.'
+    );
+  });
+
+  it('falls back to the property code when the listing has no title', async () => {
+    const { db } = dbWith([{ contact_id: CONTACT_ID }]);
+    expect(
+      await readLeadClosedListing(db, {
+        accountId: 'acc',
+        partyIds: [CONTACT_ID],
+        propertyId: PROPERTY_ID,
+      })
+    ).toEqual({ reason: 'closed', title: 'PROP-1153' });
+  });
+
+  it('lets the tap through when the enquiry is still open or the card named no listing', async () => {
+    expect(
+      await readLeadClosedListing(dbWith([]).db, {
+        accountId: 'acc',
+        partyIds: [CONTACT_ID],
+        propertyId: PROPERTY_ID,
+      })
+    ).toBeNull();
+    expect(
+      await readLeadClosedListing(dbWith([{ contact_id: CONTACT_ID }]).db, {
+        accountId: 'acc',
+        partyIds: [CONTACT_ID],
+        propertyId: null,
+      })
+    ).toBeNull();
+  });
+
+  it('sends nothing when the close cannot be checked', async () => {
+    const closed = await readLeadClosedListing(
+      dbWith([], { failed: true }).db,
+      { accountId: 'acc', partyIds: [CONTACT_ID], propertyId: PROPERTY_ID }
+    );
+    expect(closed).toEqual({ reason: 'unverified' });
+    expect(buildLeadClosedMessage('manigandan', closed!)).toContain(
+      'Nothing was sent'
+    );
+  });
+
+  it('Still considering carries the carded listing, so a close that repoints the lead elsewhere still holds it', () => {
+    const [, considering] = buildFollowUpActionButtons({
+      contactId: CONTACT_ID,
+      name: 'manigandan',
+      phone: '+918867503373',
+      assignedAgentUserId: null,
+      daysSilent: 2,
+      propertyId: PROPERTY_ID,
+      propertyTitle: 'Adarsh Palm Meadows Villa in Whitefield',
+    });
+    expect(parseFollowUpReply(considering.id)).toEqual({
+      action: 'considering',
+      contactId: CONTACT_ID,
+      propertyId: PROPERTY_ID,
+    });
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    const handler = source.slice(
+      source.indexOf('export async function handleFollowUpReply')
+    );
+    const guard = handler.slice(
+      handler.indexOf("if (action.action !== 'cold')"),
+      handler.indexOf("if (action.action === 'cold')")
+    );
+    expect(guard).toContain(
+      'action.propertyId === undefined\n          ? lead.last_inquired_property_id\n          : action.propertyId'
+    );
+  });
+
+  it('every tap but Mark cold is checked before it acts', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    const handler = source.slice(
+      source.indexOf('export async function handleFollowUpReply')
+    );
+    const guard = handler.indexOf('readLeadClosedListing(admin');
+    expect(guard).toBeGreaterThan(0);
+    expect(handler.slice(guard - 200, guard)).toContain(
+      "if (action.action !== 'cold')"
+    );
+    for (const later of [
+      "if (action.action === 'considering')",
+      "if (action.action === 'snooze')",
+      'buildFollowUpCheckinText(',
+      'sendCheckinTemplate({',
+    ]) {
+      expect(guard).toBeLessThan(handler.indexOf(later));
+    }
+  });
+
+  it('the radar skips a lead whose latest enquiry they closed themselves', () => {
+    const source = readFileSync(
+      join(process.cwd(), 'src/lib/contacts/follow-up-nudges.ts'),
+      'utf8'
+    );
+    expect(source).toContain("db.rpc('followup_closed_listing_contacts'");
+    const migration = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261024110100_followup_closed_listing_contact_answers.sql'
+      ),
+      'utf8'
+    );
+    expect(migration).toContain("AND lf.source = 'contact'");
+    expect(migration).toContain('lf.property_id = c.last_inquired_property_id');
   });
 });

@@ -72,57 +72,48 @@ describe('suggestNameTagSplit', () => {
 });
 
 describe('splitImportedName', () => {
-  it('[CTM-005] fills first name, second name and name tag from one phonebook entry', () => {
+  it('[CTM-005] fills the first name and puts the rest of the phonebook entry in the name tag', () => {
+    expect(
+      splitImportedName('Prakash Re Consultant ( Ashwath Reddy) Ramaswamy')
+    ).toEqual({
+      name: 'Prakash',
+      nameTag: 'Re Consultant ( Ashwath Reddy) Ramaswamy',
+    });
     expect(
       splitImportedName('Dr Murali Makam Owner Hsr Has Building On 27th Main')
     ).toEqual({
       name: 'Dr Murali',
-      secondName: 'Makam',
-      nameTag: 'Owner Hsr Has Building On 27th Main',
+      nameTag: 'Makam Owner Hsr Has Building On 27th Main',
     });
     expect(splitImportedName('Suresh Kumar Bank DSA')).toEqual({
       name: 'Suresh',
-      secondName: 'Kumar',
-      nameTag: 'Bank DSA',
+      nameTag: 'Kumar Bank DSA',
     });
   });
 
   it('[CTM-005] keeps a title or leading initial with the first name', () => {
     expect(splitImportedName('Mr. Ramesh Gowda')).toEqual({
       name: 'Mr. Ramesh',
-      secondName: 'Gowda',
-      nameTag: null,
+      nameTag: 'Gowda',
     });
     expect(splitImportedName('R Nataraj')).toEqual({
       name: 'R Nataraj',
-      secondName: null,
       nameTag: null,
     });
-    expect(splitImportedName('Dr')).toEqual({
-      name: 'Dr',
-      secondName: null,
-      nameTag: null,
-    });
+    expect(splitImportedName('Dr')).toEqual({ name: 'Dr', nameTag: null });
   });
 
-  it('[CTM-005] puts every token after the first name into the second name', () => {
-    expect(splitImportedName('Praneeth Kumar S')).toEqual({
-      name: 'Praneeth',
-      secondName: 'Kumar S',
-      nameTag: null,
-    });
+  it('[CTM-005] never returns a second name', () => {
+    expect(splitImportedName('Praneeth Kumar S')).not.toHaveProperty(
+      'secondName'
+    );
   });
 
   it('[CTM-005] leaves a single name alone', () => {
     expect(splitImportedName('Akanksha')).toEqual({
       name: 'Akanksha',
-      secondName: null,
       nameTag: null,
     });
-    expect(splitImportedName('  ')).toEqual({
-      name: '',
-      secondName: null,
-      nameTag: null,
-    });
+    expect(splitImportedName('   ')).toEqual({ name: '', nameTag: null });
   });
 });

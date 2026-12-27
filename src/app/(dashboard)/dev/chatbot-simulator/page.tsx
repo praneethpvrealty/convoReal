@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Loader2, Play, Image as ImageIcon, X } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -216,7 +217,7 @@ export default function ChatbotSimulatorPage() {
               <label className="block text-sm font-semibold text-white">
                 Buyer phone
               </label>
-              <input
+              <ClearableInput
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="e.g. +91 98765 43210"
@@ -230,7 +231,7 @@ export default function ChatbotSimulatorPage() {
               <label className="block text-sm font-semibold text-white">
                 Contact name
               </label>
-              <input
+              <ClearableInput
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
                 placeholder="e.g. Tanwi"
@@ -260,7 +261,7 @@ export default function ChatbotSimulatorPage() {
                   lead gets when the thread isn&apos;t pinned to a listing.
                 </span>
               </label>
-              <input
+              <ClearableInput
                 value={subjectPropertyCode}
                 onChange={(e) => setSubjectPropertyCode(e.target.value)}
                 placeholder="e.g. PROP-1031"
@@ -276,7 +277,7 @@ export default function ChatbotSimulatorPage() {
                   anything or charging credits.
                 </span>
               </label>
-              <input
+              <ClearableInput
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="e.g. +91 98765 43210"

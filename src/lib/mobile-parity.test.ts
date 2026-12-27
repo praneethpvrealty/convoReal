@@ -29,9 +29,11 @@ import {
   insertEntityReference,
   type EntityReference,
 } from '@/lib/copilot/entities';
+import { PROPERTY_EDIT_CORE_FIELDS } from '@/lib/inventory/edit-version';
 import { TOURS } from '@/lib/copilot/tours';
 import { AGENCY_SHOWCASE_DESIGNS, SHOWCASE_STYLES } from '@/lib/showcase/style';
 import { JOURNEY_ITEM_SOURCE_LABELS } from '@/lib/journey/captured';
+import { PULSE_ENQUIRY_KINDS } from '@/lib/pulse/enquiries';
 import { MESSAGES } from '@/lib/i18n/messages';
 import {
   MEDIA_SIZE_LIMITS,
@@ -73,6 +75,7 @@ import {
   LAND_CONVERSION_TYPES,
   LEGACY_RESIDENTIAL_LAND_PLOT,
   hasBedsBaths,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
   isRawLandType,
@@ -190,6 +193,7 @@ import {
 } from '@/lib/inventory/gate-stats';
 import { importCountLabel } from '@/lib/inventory/import-activity';
 import { buildShowcaseShareLink } from '@/lib/inventory/showcase-share-link';
+import { applyShowcaseScope } from '@/lib/inventory/showcase-share-scope';
 import {
   MONTHLY_PRICED_LISTING_TYPES,
   rentalYieldPercent,
@@ -392,6 +396,30 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(webBar).toContain('Share shortlist');
   });
 
+  it('[PRP-062] sends the version each editor opened with and asks before overwriting', () => {
+    const mobile = mobileSource('app/(app)/property-edit.tsx');
+    const web = webSource('components/inventory/property-form.tsx');
+
+    expect(mobile).toContain('body.expected_version = propertyEditVersion(');
+    const mobileSelect = mobile.slice(
+      mobile.indexOf("'id, title, description"),
+      mobile.indexOf(".eq('id', id)")
+    );
+    for (const field of PROPERTY_EDIT_CORE_FIELDS) {
+      expect(mobileSelect, field).toMatch(new RegExp(`\\b${field}\\b`));
+    }
+    expect(mobile).toContain('e.code === PROPERTY_CHANGED_CODE');
+    expect(mobile).toContain("label: 'Save anyway'");
+    expect(web).toContain('expected_version: openedVersion.current');
+    expect(web).toContain('errData.code === PROPERTY_CHANGED_CODE');
+    expect(web).toContain("label: 'Save anyway'");
+    expect(web).toContain('saveLatest.current?.(true)');
+    expect(
+      web.split('if (openSession.current !== session) return;')
+    ).toHaveLength(3);
+    expect(web).toContain('toast.dismiss(PROPERTY_CHANGED_TOAST_ID)');
+  });
+
   it('[PRP-009] attributes contact-card inventory links to their recipient', () => {
     const mobile = mobileSource('components/agent-inventory-share-sheet.tsx');
     const web = webSource('components/contacts/share-inventory-dialog.tsx');
@@ -400,6 +428,23 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(mobile).toContain('visitorId: contact.id');
     expect(mobile).toContain('baseUrl: trackedBaseUrl');
     expect(web).toContain('mode=view&v=${encodeURIComponent(contactId)}');
+  });
+
+  it('[PRP-052] offers each listing showcase page from web and mobile alike', () => {
+    const mobile = mobileSource('app/(app)/property/[id].tsx');
+    const web = webSource('components/inventory/property-actions-menu.tsx');
+
+    expect(mobile).toContain('isListedOnShowcase(property)');
+    expect(mobile).toContain("label: 'View on showcase'");
+    expect(mobile).toContain("audience: 'client'");
+    expect(mobile).toContain('markInternalView(');
+    expect(mobile).toContain("label: 'Copy showcase link'");
+    expect(mobile).toContain('Clipboard.setStringAsync(url)');
+    expect(web).toContain('isListedOnShowcase(property)');
+    expect(web).toContain('markInternalView(');
+    expect(web).toContain('Copy showcase link');
+    expect(web).toContain('View on showcase');
+    expect(web).toContain('propertyShowcaseUrl(base, property)');
   });
 
   it('[PRP-010] requires a named contact for personal WhatsApp property shares', () => {
@@ -492,6 +537,26 @@ describe('contact merge remains available on both surfaces', () => {
     expect(mobileMerge).toContain('Keep this record');
     expect(webMerge).toContain("'/api/contacts/merge'");
   });
+
+  it('[CTM-001] asks both surfaces to confirm a merge across different WhatsApp numbers', () => {
+    const mobileMerge = mobileSource('components/contact-merge-sheet.tsx');
+    const webMerge = webSource('components/contacts/duplicates-panel.tsx');
+    const route = webSource('app/api/contacts/merge/route.ts');
+
+    expect(route).toContain('primaryPhonesDiffer(source.phone, target.phone)');
+    expect(mobileMerge).toContain(
+      "import { primaryPhonesDiffer } from '@shared/lib/contacts/phone-key';"
+    );
+    expect(webMerge).toContain(
+      "import { primaryPhonesDiffer } from '@/lib/contacts/phone-key';"
+    );
+    for (const source of [mobileMerge, webMerge]) {
+      expect(source).toContain(
+        'confirmDifferentPhones: phoneMismatch && phonesConfirmed'
+      );
+      expect(source).toContain('Both numbers belong to the same person');
+    }
+  });
 });
 
 describe('Overview approvals read the same on web and mobile', () => {
@@ -503,10 +568,24 @@ describe('Overview approvals read the same on web and mobile', () => {
     expect(webPanel).toContain('splitLocationApprovals(rows)');
     expect(mobilePanel).toContain('splitLocationApprovals(rows)');
     expect(mobilePanel).toContain(
-      "import { splitLocationApprovals } from '@shared/lib/dashboard/approval-order';"
+      "} from '@shared/lib/dashboard/approval-order';"
     );
     expect(webPanel).toContain('Recently approved ({approved.length})');
     expect(mobilePanel).toContain('Recently approved ({approved.length})');
+  });
+
+  it('[PRP-068] shows a stalled co-broker ask, the decision and "ask again" with one shared rule on both surfaces', () => {
+    const webPanel = webSource(
+      'components/dashboard/location-approvals-panel.tsx'
+    );
+    const mobilePanel = mobileSource('components/location-approvals.tsx');
+    for (const panel of [webPanel, mobilePanel]) {
+      expect(panel).toContain('locationApprovalStatus(row)');
+      expect(panel).toContain('canDecideLocationRequest');
+      expect(panel).toContain("'reask'");
+      expect(panel).toContain('Ask {row.stalled_contact_name} again');
+      expect(panel).toContain('Closed ({closed.length})');
+    }
   });
 
   it('[DOC-001] reads the document approval stage, wording and grouping from one shared rule on both surfaces', () => {
@@ -562,6 +641,10 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     );
 
     expect(mobileContact).toContain('label="Portfolio Invite"');
+    expect(mobileContact).toContain('label="ConvoReal Invite"');
+    expect(mobileContact).toContain("setPortfolioInviteSide('agent')");
+    expect(webContact).toContain('ConvoReal Invite');
+    expect(webContact).toContain("setPortfolioInviteSide('agent')");
     expect(mobileContact).toContain('<PortfolioInviteSheet');
     expect(webContact).toContain('Portfolio Invite');
     expect(webContact).toContain('<PortfolioInviteDialog');
@@ -572,10 +655,59 @@ describe('the portal link invite is one server draft on both surfaces', () => {
       expect(source).toContain('https://wa.me/${digits}?text=');
       expect(source).toContain('Owner Portfolio');
       expect(source).toContain('Buyer Portfolio');
-      expect(source).toContain('Agent Invite');
+      expect(source).toContain('ConvoReal Invite');
+      expect(source).toContain('initialSide');
+      expect(source).toContain('setChosenSide(initialSide)');
+      expect(source).toContain("lassification === 'Agent'");
       expect(source).toContain("'/api/beta-invites'");
       expect(source).toContain("channel: 'personal', side: 'agent'");
     }
+  });
+
+  it('[CTM-027] saves and shows contact photos through the same routes and rules on web and mobile', () => {
+    const webPhoto = readFileSync(
+      'src/components/contacts/contact-photo.tsx',
+      'utf8'
+    );
+    const webControl = readFileSync(
+      'src/components/contacts/contact-photo-control.tsx',
+      'utf8'
+    );
+    const mobilePhoto = readFileSync('mobile/lib/contact-photo.ts', 'utf8');
+    const mobileAvatar = readFileSync(
+      'mobile/components/contact-photo.tsx',
+      'utf8'
+    );
+    for (const source of [webPhoto, mobilePhoto]) {
+      expect(source).toContain("'/api/contacts/photos'");
+      expect(source).toContain('CONTACT_PHOTO_URL_BATCH');
+    }
+    for (const source of [webPhoto, mobileAvatar]) {
+      expect(source).toContain('hasContactPhoto(contact)');
+      expect(source).toContain('contactPhotoQueryKey(contact)');
+    }
+    for (const source of [webControl, mobilePhoto]) {
+      expect(source).toMatch(/\/api\/contacts\/\$\{contactId\}\/photo/);
+      expect(source).toContain("method: 'DELETE'");
+    }
+    expect(
+      readFileSync('src/app/(dashboard)/pulse/pulse-content.tsx', 'utf8')
+    ).toMatch(/<ContactPhoto\s+contact=\{evt\.contact\}/);
+    expect(readFileSync('mobile/app/(app)/pulse.tsx', 'utf8')).toContain(
+      'contact={event.contact}'
+    );
+    expect(
+      readFileSync('mobile/components/contact-photo-button.tsx', 'utf8')
+    ).toContain('onDismiss={pickAfterDismiss}');
+    expect(
+      readFileSync('mobile/app/(app)/(tabs)/contacts.tsx', 'utf8')
+    ).toContain('importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal)');
+    expect(
+      readFileSync('mobile/components/quick-add-contact.tsx', 'utf8')
+    ).toContain('importDeviceContactPhoto(contactId, imported.key)');
+    expect(readFileSync('mobile/app/_layout.tsx', 'utf8')).toContain(
+      'shouldDehydrateQuery: keepsOffline'
+    );
   });
 
   it('[CTM-012] captures name, Name Tag, Reference and Notes on web and mobile', () => {
@@ -594,6 +726,58 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     expect(webForm).toContain('if (!contact?.id && !name.trim())');
     expect(webForm).toContain('referrer: referrer.trim() || null');
     expect(webForm).toContain('note_text: notesText');
+  });
+
+  it('[CTM-019] opens and saves a contact areas and budget through the one brief rule', () => {
+    const editor = mobileSource('app/(app)/contact/[id].tsx');
+    const areaInput = mobileSource('components/areas-of-interest-input.tsx');
+    const webForm = webSource('components/contacts/contact-form.tsx');
+    const webDetail = webSource('components/contacts/contact-detail-view.tsx');
+
+    for (const source of [editor, webForm, webDetail]) {
+      expect(source).toContain('briefAreas(');
+      expect(source).toContain('briefBudget(');
+      expect(source).toContain('briefPrefPatch(');
+    }
+    expect(editor).toContain('pref_budget_min, pref_budget_max');
+    expect(editor).not.toContain('useState<string[]>(source.pref_areas');
+    expect(areaInput).not.toMatch(/setInput\(''\);\s*setFocused\(false\)/);
+  });
+
+  it('[CAL-024] lists call backs from one route and rule on both surfaces', () => {
+    const mobileScreen = mobileSource('app/(app)/call-backs.tsx');
+    const mobileLib = mobileSource('lib/call-backs.ts');
+    const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    const webPanel = webSource('components/calendar/call-backs-panel.tsx');
+    const webCalendar = webSource('app/(dashboard)/calendar/page.tsx');
+
+    expect(mobileLib).toContain("'/api/appointments/call-backs'");
+    expect(webPanel).toContain("'/api/appointments/call-backs'");
+    for (const source of [mobileScreen, webPanel]) {
+      expect(source).toContain('groupCallBacks(');
+      expect(source).toContain("outcome === 'connected'");
+      expect(source).toContain("status: 'completed'");
+      expect(source).toContain('CALL_BACK_DEFAULT_TITLE');
+    }
+    expect(mobileCalendar).toContain("'/(app)/call-backs'");
+    expect(webCalendar).toContain('<CallBacksPanel');
+  });
+
+  it('[CTM-020] offers scheduling from the call button and notes plus a follow-up event after a connected call', () => {
+    const mobileHook = mobileSource('lib/use-call-log.tsx');
+    const webPrompt = webSource('components/contacts/log-call-prompt.tsx');
+
+    for (const source of [mobileHook, webPrompt]) {
+      expect(source).toContain('callLogPayload(');
+      expect(source).toContain('callFollowUpTitle(');
+      expect(source).toContain("'Call connected'");
+      expect(source).toContain('scheduledCallTitle(');
+      expect(source).toContain('Schedule call');
+    }
+    expect(mobileHook).toContain('SCHEDULED_CALL_EVENT_TYPE');
+    expect(mobileHook).toContain('CALL_FOLLOW_UP_EVENT_TYPE');
+    expect(mobileHook).toContain("'/(app)/appointment-new'");
+    expect(webPrompt).toContain('<ScheduleDialog');
   });
 
   it('[CTM-004] shares hand-picked listings with a buyer from the contact record and saves them to their Portfolio', () => {
@@ -638,6 +822,40 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     );
   });
 
+  it("[CTM-002] shows a sent template's buttons in both chat threads from the shared matcher", () => {
+    const mobileThread = mobileSource('app/(app)/conversation/[id].tsx');
+    const mobileBubble = mobileSource('components/message-bubble.tsx');
+    const webThread = webSource('components/inbox/message-thread.tsx');
+    const webBubble = webSource('components/inbox/message-bubble.tsx');
+
+    expect(mobileThread).toContain(
+      "from '@shared/lib/conversations/template-bubble-buttons'"
+    );
+    expect(webThread).toContain(
+      "from '@/lib/conversations/template-bubble-buttons'"
+    );
+    for (const source of [mobileThread, webThread]) {
+      expect(source).toContain('matchTemplateRow(');
+      expect(source).toContain('templateBubbleButtons(');
+      expect(source).toContain(
+        "select('name, language, status, body_text, buttons')"
+      );
+      expect(source).toContain(".eq('account_id', ");
+      expect(source).toContain("'message-template-buttons', templateAccountId");
+    }
+    for (const source of [mobileBubble, webBubble]) {
+      expect(source).toContain('templateButtons');
+      expect(source).toContain('"Template buttons"');
+    }
+    const mobileSheet = mobileSource('components/portal-invite-sheet.tsx');
+    const webDialog = webSource('components/contacts/portal-invite-dialog.tsx');
+    for (const source of [mobileSheet, webDialog]) {
+      expect(source).toContain('approved portal invite');
+      expect(source).toContain("'property_selection_update'");
+      expect(source).not.toContain('approved property selection template');
+    }
+  });
+
   it('[CTM-002] offers the agent-view invite to co-brokers on both surfaces', () => {
     const mobileContact = mobileSource('app/(app)/contact/[id].tsx');
     const mobileSheet = mobileSource('components/portal-invite-sheet.tsx');
@@ -659,6 +877,18 @@ describe('the portal link invite is one server draft on both surfaces', () => {
       expect(source).toContain("=== 'Agent'");
       expect(source).toContain('the full inventory in agent view');
     }
+  });
+});
+
+describe('the showcase share sheet scrolls inside the sheet', () => {
+  // A scroll area in a BottomSheet grows past the sheet's height cap
+  // unless it shrinks (sheetScrollArea); the sheet then clips it and the
+  // message and share buttons below the link cannot be reached. A long
+  // link made this visible on 19 October 2026.
+  it('[PRP-005] shrinks its scroll area to the sheet', () => {
+    const sheet = mobileSource('components/showcase-share-sheet.tsx');
+    const body = sheet.slice(sheet.indexOf('<BottomSheet'));
+    expect(body).toMatch(/<ScrollView\s+style=\{sheetScrollArea\}/);
   });
 });
 
@@ -696,7 +926,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(screen).toContain('group.lostStageId === stage.id');
     expect(screen).not.toContain('.limit(2000)');
     expect(screen).not.toContain('JOURNEY_PAGE_SIZE');
-    expect(screen).toContain("query = query.gt('id', afterId)");
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      "query = query.gt('id', afterId)"
+    );
   });
 
   it('[JRN-002] keeps the same lifecycle statuses', () => {
@@ -716,6 +948,61 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     );
   });
 
+  it('[JRN-026] lists the leads who said Interested or Shortlisted first, badged, with an overview chip', () => {
+    expect(screen).toContain(
+      "} from '@shared/lib/journey/lead-interest-labels';"
+    );
+    expect(screen).toContain(
+      'sortCapturedByLeadInterest(capturedQuery.data ?? [])'
+    );
+    expect(screen).toContain(
+      'const interest = journeyLeadInterestLabel(item);'
+    );
+    expect(screen).toContain(
+      'const itemInterest = journeyLeadInterestLabel(item);'
+    );
+    expect(screen).toContain(
+      'accessibilityLabel={`Lead ${itemInterest.toLowerCase()}`}'
+    );
+    expect(screen).toContain('journeyLeadInterestCountLabel(group.interested)');
+    expect(screen).toContain('interested: Number(row.interested_count ?? 0)');
+    expect(screen).toContain(
+      'interestedHidden: Number(row.interested_hidden_count ?? 0)'
+    );
+    expect(screen).toContain('if (group.interestedHidden > 0) {');
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      'lead_interest, lead_interest_at, created_at'
+    );
+    expect(screen).toContain(
+      'A lead who said Interested or Shortlisted is listed first.'
+    );
+    const trayDialog = readFileSync(
+      join(process.cwd(), 'src/components/journey/captured-tray-dialog.tsx'),
+      'utf8'
+    );
+    expect(trayDialog).toContain('sortCapturedByLeadInterest(items)');
+    expect(trayDialog).toContain(
+      'A lead who said Interested or Shortlisted is listed first.'
+    );
+    const overview = readFileSync(
+      join(process.cwd(), 'src/components/journey/journey-overview.tsx'),
+      'utf8'
+    );
+    expect(overview).toContain(
+      'journeyLeadInterestCountLabel(group.interested)'
+    );
+    expect(overview).toContain('interested: Number(row.interested_count ?? 0)');
+    expect(overview).toContain(
+      'interestedHidden: Number(row.interested_hidden_count ?? 0)'
+    );
+    expect(overview).toContain(
+      'if (group.interestedHidden > 0) setTrayRequest((n) => n + 1);'
+    );
+    expect(overview).toContain(
+      'onTrayRequestHandled={() => setTrayRequest(0)}'
+    );
+  });
+
   it('[JRN-005] reviews captured shares in a tray with show, show all and remove', () => {
     const helpers = mobileSource('lib/journey-captured.ts');
     for (const [source, label] of Object.entries(JOURNEY_ITEM_SOURCE_LABELS)) {
@@ -725,7 +1012,9 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
       'loadJourneyItems(mode, trayGroup!.subjectId, true)'
     );
     expect(screen).toContain('loadJourneyItems(mode, group.subjectId, false)');
-    expect(screen).toContain(".eq('hidden', hidden)");
+    expect(mobileSource('lib/journey-items.ts')).toContain(
+      ".eq('hidden', hidden)"
+    );
     expect(screen).toContain('Captured — not on the journey yet');
     expect(screen).toContain("supabase.rpc('journey_show_captured'");
     expect(screen).toContain('p_item_ids: items.map((item) => item.id)');
@@ -958,18 +1247,22 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     const helpers = mobileSource('lib/journey-overview.ts');
     const webShared = webSource('components/journey/shared.ts');
     const webOverview = webSource('components/journey/journey-overview.tsx');
+    const sortSource = webSource('lib/journey/sort.ts');
+    expect(sortSource).toContain("enquiries: 'Most enquired'");
+    expect(sortSource).toContain("enquired: 'Recently enquired'");
+    expect(sortSource).toContain(
+      "export const DEFAULT_JOURNEY_SORT: JourneySort = 'enquiries';"
+    );
+    expect(sortSource).toContain(
+      'enquiries: [byEnquiries, byEnquired, byRecent, byStage]'
+    );
+    expect(sortSource).toContain(
+      'enquired: [byEnquired, byEnquiries, byRecent, byStage]'
+    );
+    expect(helpers).toContain("} from '@shared/lib/journey/sort';");
+    expect(webShared).toContain("} from '@/lib/journey/sort';");
     for (const source of [helpers, webShared]) {
-      expect(source).toContain("enquiries: 'Most enquired'");
-      expect(source).toContain("enquired: 'Recently enquired'");
-      expect(source).toContain(
-        "export const DEFAULT_JOURNEY_SORT: JourneySort = 'enquiries';"
-      );
-      expect(source).toContain(
-        'enquiries: [byEnquiries, byEnquired, byRecent, byStage]'
-      );
-      expect(source).toContain(
-        'enquired: [byEnquired, byEnquiries, byRecent, byStage]'
-      );
+      expect(source).not.toContain('export function sortJourneys');
     }
     for (const source of [screen, webOverview]) {
       expect(source).toContain("rpc('journey_overview_enquiries'");
@@ -1060,20 +1353,65 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
   });
 
   it('[JRN-004] saves one notes box against the current stage and lists every note across stages', () => {
-    expect(screen).toContain('title="Notes"');
-    expect(screen).not.toContain('Note stage');
+    const sheet = mobileSource('components/journey-notes-sheet.tsx');
+    const loaders = mobileSource('lib/journey-items.ts');
+    expect(sheet).toContain('title="Notes"');
+    expect(sheet).not.toContain('Note stage');
     expect(screen).toContain('onPress={() => onAddNote(item, itemStage)}');
-    expect(screen).not.toContain('stageId: noteTarget.stage.id,');
-    expect(screen).toContain('color: note.stage_color ?? colors.textMuted,');
-    expect(screen).toContain(
-      'Saved with the date, time and {noteTarget.stage.name}'
+    expect(screen).toContain('<JourneyNotesSheet');
+    expect(sheet).not.toContain('stageId:');
+    expect(sheet).toContain('color: note.stage_color ?? colors.textMuted,');
+    expect(sheet).toContain(
+      'Saved with the date, time and {target.stage.name}'
     );
-    expect(screen).toContain('{noteTimestamp(note.created_at)}');
-    expect(screen).toContain('{note.stage_name}');
-    expect(screen).toContain('loadJourneyStageNotes(noteTarget!.item.id)');
-    expect(screen).toContain('.range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1)');
-    expect(screen).toContain('All notes');
-    expect(screen).toContain('(notesQuery.data ?? []).map((note)');
+    expect(sheet).toContain('{noteTimestamp(note.created_at)}');
+    expect(sheet).toContain('{note.stage_name}');
+    expect(sheet).toContain('loadJourneyStageNotes(target!.item.id)');
+    expect(loaders).toContain(
+      '.range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1)'
+    );
+    expect(sheet).toContain('All notes');
+    expect(sheet).toContain('(notesQuery.data ?? []).map((note)');
+  });
+
+  it("[CTM-025] a contact record edits that contact's journey in place on web and mobile", () => {
+    const contactScreen = mobileSource('app/(app)/contact/[id].tsx');
+    const card = mobileSource('components/contact-journey.tsx');
+    expect(contactScreen).toContain('<ContactJourney');
+    expect(card).toContain("loadJourneyItems('buyer', contactId, false)");
+    expect(card).toContain(
+      "queryKey: ['journey-branch-items', 'buyer', contactId]"
+    );
+    expect(card).toContain('moveJourneyItem(item.id, stage.id)');
+    expect(card).toContain(
+      'setJourneyBranchStatus({ itemId: item.id, action, reason })'
+    );
+    expect(card).toContain('<DropBranchSheet');
+    expect(card).toContain('<JourneyNotesSheet');
+    expect(card).toContain("supabase.rpc('journey_show_captured'");
+    expect(card).toContain(
+      'router.push(`/(app)/journey?contactId=${contactId}`)'
+    );
+    expect(card).toContain(
+      'addJourneyItem({ contactId, propertyId: property.id })'
+    );
+    expect(mobileSource('lib/api.ts')).toContain("'/api/journey/items'");
+    expect(card).toContain('Interested — not on the journey yet');
+    expect(card).not.toContain('.in(');
+    expect(card).toContain('interestedQuery.error.message');
+    expect(card).toContain(
+      'itemsQuery.error ?? stagesQuery.error ?? capturedQuery.error'
+    );
+    expect(card).not.toContain("from('journey_items')");
+    expect(card).not.toContain("from('journey_events')");
+    const webDetail = webSource('components/contacts/contact-detail-view.tsx');
+    expect(webDetail).toContain('value="journey"');
+    expect(webDetail).toContain(
+      '<JourneyEmbed mode="buyer" subjectId={contact.id} />'
+    );
+    expect(webSource('components/journey/journey-embed.tsx')).toContain(
+      "const canEdit = useCan('make-changes');"
+    );
   });
 });
 
@@ -1230,6 +1568,21 @@ describe('mobile/lib/property-options.ts mirrors the web option catalog', () => 
     }
   );
 
+  it('asks for a floor number on the same property types as UNIT_FLOOR_TYPES', () => {
+    const body = constBody(source, 'UNIT_FLOOR_TYPES');
+    const members = new Set(stringLiterals(body));
+    if (body.includes('...APARTMENT_TYPES')) {
+      for (const t of stringLiterals(constBody(source, 'APARTMENT_TYPES'))) {
+        members.add(t);
+      }
+    }
+    for (const type of PROPERTY_TYPE_VALUES) {
+      expect(members.has(type), `UNIT_FLOOR_TYPES disagrees on "${type}"`).toBe(
+        hasUnitFloor(type)
+      );
+    }
+  });
+
   it('offers the same amenities under the same categories', () => {
     const categories = Array.from(
       source.matchAll(
@@ -1256,6 +1609,15 @@ describe('mobile property editor field parity', () => {
       "road_width_unit: isApartment ? null : roadWidthUnit || 'Feet'"
     );
     expect(source).toContain('label="Road width"');
+  });
+
+  it('round-trips the floor number for the types the web form asks it on', () => {
+    expect(source).toContain('area_unit, floor_number, total_floors');
+    expect(source).toContain(
+      'floor_number: showFloorNumber ? floorNumberValue(floorNumber) : null'
+    );
+    expect(source).toContain('const showFloorNumber = hasUnitFloor(type);');
+    expect(source).toContain('label="Floor no."');
   });
 
   it('[PRP-046] offers the buyers-only switch and saves it as the web form does', () => {
@@ -1378,7 +1740,7 @@ describe('mobile/lib/phone-numbers.ts mirrors phone-numbers', () => {
 
 describe('mobile/lib/name-tag-split.ts mirrors name-tag-split', () => {
   // Both phonebook imports split "Dr Murali Makam Owner Hsr" into the same
-  // first name, second name and Name Tag. If the lexicon or either splitter
+  // first name and Name Tag. If the lexicon or either splitter
   // drifts, the same phone contact lands as two different records
   // depending on which surface imported it.
   it('[CTM-005] keeps the lexicon and both splitters identical to the web source', () => {
@@ -1418,6 +1780,48 @@ describe('mobile/lib/reply-state.ts mirrors reply-state', () => {
       return s.slice(start, end);
     };
     expect(body(source)).toBe(body(web));
+  });
+});
+
+describe('[PRP-048] the mobile share sheet asks before an off-market listing is shared', () => {
+  // The web dialog and the sheet put the same question, from the same
+  // shared helper, and the choice is the same pair: with the availability
+  // note appended to the message, or without it.
+  const sheet = mobileSource('components/property-share-sheet.tsx');
+  const dialog = webSource('components/inventory/property-share-dialog.tsx');
+
+  it('reads the prompt from the shared availability module', () => {
+    expect(sheet).toContain(
+      "from '@shared/lib/inventory/listing-availability'"
+    );
+    expect(sheet).toMatch(
+      /unavailableListingSharePrompt\(\s*property\.status,\s*property\.listing_type\s*\)/
+    );
+    expect(dialog).toMatch(
+      /unavailableListingSharePrompt\(\s*property\.status,\s*property\.listing_type\s*\)/
+    );
+  });
+
+  it('offers both choices and hides the composer until one is made', () => {
+    expect(sheet).toContain("onChoose('with_note')");
+    expect(sheet).toContain("onChoose('without_note')");
+    expect(sheet).toContain('sharePrompt && unavailableShare === null');
+    expect(sheet).toContain(
+      "unavailableShare === 'with_note' && sharePromptNote"
+    );
+    expect(dialog).toContain("unavailableShare === 'with_note'");
+  });
+
+  it('gates the catalog product card the same way and sends the note flag', () => {
+    const card = mobileSource('components/catalog-product-share.tsx');
+    const lib = mobileSource('lib/catalog-product-share.ts');
+    expect(sheet).toContain('unavailablePrompt={sharePrompt}');
+    expect(card).toContain(
+      'unavailablePrompt && availabilityNote === undefined'
+    );
+    expect(card).toContain("label: 'With the note'");
+    expect(card).toContain('availabilityNote === true');
+    expect(lib).toContain('availability_note: availabilityNote');
   });
 });
 
@@ -1914,6 +2318,22 @@ describe('mobile/lib/requirement-digest.ts mirrors what leaves the Engine', () =
       requirement_active: false,
     },
     { id: 'd0d0d0d0-0000-0000-0000-000000000000' },
+    {
+      id: '53c4aaaa-0000-0000-0000-000000000000',
+      name: 'Rohit',
+      classification: 'Buyer',
+      requirements: 'Residential House · Jayanagar, JP Nagar · ₹15 Cr–₹40 Cr',
+      areas_of_interest: [
+        'Jayanagar',
+        'JP Nagar',
+        'jp nagar',
+        'Sadashivanagar',
+      ],
+      projects_of_interest: ['Purva Westend', 'purva westend'],
+      min_budget: 70000000,
+      max_budget: 150000000,
+      tags: ['Investor', 'investor'],
+    },
   ];
   const modes: RequirementShareMode[] = ['masked', 'full'];
 
@@ -1963,6 +2383,7 @@ describe('mobile/lib/requirements-feed.ts mirrors the preference merge', () => {
     './contact-area-options': mobileSource('lib/contact-area-options.ts'),
     './requirements-profile': mobileSource('lib/requirements-profile.ts'),
     '@shared/lib/format/currency': webSource('lib/format/currency.ts'),
+    '@shared/lib/requirements/stated': webSource('lib/requirements/stated.ts'),
   });
 
   const contacts = [
@@ -2259,6 +2680,167 @@ describe("mobile/lib/copilot-tours.ts mirrors the tour registry's mobileSteps", 
   );
 });
 
+describe('the Helper commands tour runs on both surfaces', () => {
+  it('[CPL-019] tags the spotlit Helper controls on web and mobile', () => {
+    const panel = webSource('components/copilot/copilot-panel.tsx');
+    expect(panel).toContain('data-tour="copilot-mic"');
+    expect(panel).toContain('data-tour="copilot-composer"');
+    const widget = mobileSource('components/copilot-widget.tsx');
+    expect(widget).toContain('<TourTarget id="copilot-button"');
+    expect(widget).toContain("activeTargetId === 'copilot-button'");
+  });
+});
+
+describe('new-user onboarding exists on both surfaces', () => {
+  // The web dashboard shell mounts the setup checklist and the helper
+  // widget shows proactive nudges; the app mounts the same two on its
+  // inbox tab and helper button, driven by the same two API routes and
+  // the same shared cooldown and checklist rules.
+  const webShell = webSource('app/(dashboard)/dashboard-shell.tsx');
+  const webNudges = webSource('hooks/useCopilotNudges.ts');
+  const mobileInbox = mobileSource('app/(app)/(tabs)/index.tsx');
+  const mobileChecklist = mobileSource('components/setup-checklist.tsx');
+  const mobileOnboarding = mobileSource('lib/onboarding.ts');
+  const mobileNudges = mobileSource('lib/use-copilot-nudges.ts');
+  const mobileWidget = mobileSource('components/copilot-widget.tsx');
+
+  it('[ONB-001] shows the owner setup checklist from the same status route', () => {
+    expect(webShell).toContain('<SetupChecklist');
+    expect(mobileInbox).toContain('<SetupChecklist');
+    expect(mobileChecklist).toContain('useSetupChecklist');
+    expect(mobileOnboarding).toContain("'/api/onboarding/status'");
+    expect(mobileOnboarding).toContain("account_role === 'owner'");
+    expect(mobileOnboarding).toContain('@shared/lib/onboarding/checklist');
+  });
+
+  it('[ONB-002] shows proactive nudges under the shared cooldown rules', () => {
+    expect(webNudges).toContain("from '@/lib/copilot/nudge-pick'");
+    expect(mobileNudges).toContain('@shared/lib/copilot/nudge-pick');
+    expect(mobileNudges).toContain('/api/copilot/nudges?lang=');
+    expect(webNudges).toContain('/api/copilot/nudges?lang=');
+    expect(mobileWidget).toContain('useCopilotNudges');
+    expect(mobileWidget).toContain('testID="copilot-nudge"');
+  });
+
+  it('[CPL-005] reaches the Help Centre from the helper and the menu on both surfaces', () => {
+    expect(webSource('components/copilot/copilot-panel.tsx')).toContain(
+      'href="/help"'
+    );
+    expect(webSource('components/layout/sidebar.tsx')).toContain(
+      'href="/help"'
+    );
+    expect(mobileSource('components/copilot-sheet.tsx')).toContain(
+      'openHelpCentre'
+    );
+    expect(mobileSource('app/(app)/(tabs)/more.tsx')).toContain(
+      'openHelpCentre'
+    );
+    expect(mobileSource('lib/help-centre.ts')).toContain('/help`');
+  });
+
+  it('[CPL-008] offers Helper commands with confirm cards on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain('commands: true');
+    expect(mobileClient).toContain('commands: true');
+    expect(webPanel).toContain("from '@/lib/copilot/commands'");
+    expect(mobileClient).toContain('@shared/lib/copilot/commands');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain("'create_event'");
+      expect(source).toContain("'create_task'");
+      expect(source).toContain('action.fields');
+    }
+    expect(webPanel).toContain("decision: 'confirm'");
+    expect(webPanel).toContain("decision: 'cancel'");
+    expect(mobileSheet).toContain("decideCopilotCommand(action, 'confirm')");
+    expect(mobileSheet).toContain("decideCopilotCommand(action, 'cancel')");
+  });
+
+  it('[CPL-012] sends a clear spoken instruction at once on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain("from '@/lib/copilot/voice-quality'");
+    expect(mobileSheet).toContain('@shared/lib/copilot/voice-quality');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('voice.autoSend === true');
+      expect(source).toContain('heardCaption(voice)');
+      expect(source).toContain('voice.reviewNote');
+      expect(source).toContain('turn.heard');
+    }
+    expect(webPanel).toContain("platform: 'web'");
+    expect(mobileClient).toContain("platform: 'mobile'");
+  });
+
+  it('[CPL-013] shows before and after, saves and undoes record updates on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(mobileSheet).toContain('@shared/lib/copilot/commands');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('field.previous');
+      expect(source).toContain('commandCardCopy(');
+      expect(source).toContain('isUpdateCommandType(');
+      expect(source).toContain('turn.actionUndoable');
+    }
+    expect(webPanel).toContain("'/api/copilot/actions/undo'");
+    expect(mobileClient).toContain("'/api/copilot/actions/undo'");
+  });
+
+  it('[CPL-016] shows add-listing and add-contact cards and refreshes the lists on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain("'create_property'");
+      expect(source).toContain("'create_contact'");
+    }
+    expect(webPanel).toContain('COPILOT_COMMAND_SAVED_EVENT');
+    expect(mobileSheet).toMatch(
+      /type === 'update_contact' \|\| type === 'create_contact'/
+    );
+  });
+
+  it('[CPL-014] offers matching records as choices that resend the message on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileClient = mobileSource('lib/copilot.ts');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(mobileClient).toContain('@shared/lib/copilot/record-reference');
+    expect(mobileClient).toContain('choices?: CopilotRecordChoice[]');
+    for (const source of [webPanel, mobileSheet]) {
+      expect(source).toContain('chooseRecord(');
+      expect(source).toContain('choiceMade');
+      expect(source).toMatch(/send\(\s*\w+(?:\.question)?,\s*null,\s*\[/);
+    }
+  });
+
+  it('[CPL-017] shows the shared "Try saying" examples on both surfaces', () => {
+    const webPanel = webSource('components/copilot/copilot-panel.tsx');
+    const mobileSheet = mobileSource('components/copilot-sheet.tsx');
+    expect(webPanel).toContain("from '@/lib/copilot/command-hints'");
+    expect(mobileSheet).toContain("from '@shared/lib/copilot/command-hints'");
+    expect(webPanel).toContain('commandHints(pathname, language)');
+    expect(mobileSheet).toContain('commandHints(pathname, language)');
+    expect(webPanel).toContain('COPILOT_COMMANDS_ENABLED && (');
+    expect(mobileSheet).toContain('commandsEnabled === true ?');
+    expect(mobileSource('lib/copilot.ts')).toContain(
+      "'/api/copilot/actions'\n  );"
+    );
+  });
+
+  it('[CPL-007] renders tour copy through the shared translations', () => {
+    expect(webSource('components/copilot/tour-overlay.tsx')).toContain(
+      'localizeTour('
+    );
+    expect(mobileSource('components/copilot-tour.tsx')).toContain(
+      'localizeMobileTour('
+    );
+    expect(mobileSource('components/copilot-sheet.tsx')).toContain(
+      '@shared/lib/copilot/tour-copy'
+    );
+  });
+});
+
 describe('mobile/lib/contact-interest.ts mirrors the web project axis', () => {
   // Both surfaces derive the project picker from the same function; a
   // divergence would make the two lists disagree on dedupe or order.
@@ -2360,7 +2942,7 @@ describe('the contact form offers the same buy-or-rent choices on both surfaces'
     // explicit field list — a field missing from it is dropped in
     // silence, and the selector becomes decoration.
     for (const route of [
-      'src/app/api/contacts/route.ts',
+      'src/lib/contacts/create-contact.ts',
       'src/app/api/contacts/[id]/route.ts',
     ]) {
       const handler = readFileSync(join(process.cwd(), route), 'utf8');
@@ -2385,26 +2967,39 @@ describe('the contact form offers the same buy-or-rent choices on both surfaces'
   });
 });
 
-describe('mobile/lib/showcase-scope.ts mirrors the showcase share link', () => {
+describe('mobile/lib/showcase-scope.ts runs the showcase share rule from src/', () => {
   // A shared catalog link is a promise about what the recipient will
-  // open. If the phone spelled a param differently, or let a category
-  // survive alongside a search, the same three taps would open two
-  // different showcases on the two surfaces.
+  // open. The scope rule lives once in src/lib/inventory/
+  // showcase-share-scope.ts: the web dialog applies it through a URL
+  // object, the phone through string appends, and both import it rather
+  // than keeping a copy that could drift.
   const mobile = mobileSource('lib/showcase-scope.ts');
+  const webBuilder = webSource('lib/inventory/showcase-share-link.ts');
+
+  it('[PRP-005] both surfaces import the one rule', () => {
+    expect(mobile).toContain(
+      "from '@shared/lib/inventory/showcase-share-scope'"
+    );
+    expect(mobile).not.toContain("if (scope === 'search')");
+    expect(webBuilder).toContain('showcaseScopeParams(');
+  });
 
   const cases = [
     { scope: 'all' as const, category: 'Commercial' as const },
     {
       scope: 'search' as const,
       category: 'Commercial' as const,
-      search: 'hsr',
+      search: 'hsr layout',
     },
+    { scope: 'search' as const, search: 'hsr', ids: ['CR-1', 'CR-2'] },
     { scope: 'pick' as const, ids: ['CR-1', 'CR-2'] },
+    { scope: 'pick' as const, ids: ['CR-1', 'CR-2'], shareId: 'share-1' },
+    { scope: 'all' as const, audience: 'agent' as const, visitorId: 'c-9' },
   ];
 
   it('builds the same query for the same choices', () => {
     for (const c of cases) {
-      const url = new URL(
+      const web = new URL(
         buildShowcaseShareLink({
           baseUrl: 'https://acme.convoreal.com',
           includeRef: false,
@@ -2412,42 +3007,17 @@ describe('mobile/lib/showcase-scope.ts mirrors the showcase share link', () => {
           ...c,
         })
       );
-      for (const key of url.searchParams.keys()) {
-        expect(mobile, `mobile is missing the "${key}" param`).toContain(
-          `'${key}'`
-        );
-      }
+      const phone = new URL(
+        applyShowcaseScope('https://acme.convoreal.com/?ref=acc-1', {
+          audience: 'client',
+          ...c,
+        })
+      );
+      phone.searchParams.delete('ref');
+      expect([...phone.searchParams.entries()]).toEqual([
+        ...web.searchParams.entries(),
+      ]);
     }
-  });
-
-  it('keeps one scope exclusive of the others', () => {
-    // Web: search wins over pick wins over category, as one if/else.
-    const searchLink = buildShowcaseShareLink({
-      baseUrl: 'https://acme.convoreal.com',
-      includeRef: false,
-      audience: 'client',
-      scope: 'search',
-      category: 'Commercial',
-      search: 'hsr',
-    });
-    expect(searchLink).not.toContain('category=');
-    expect(mobile).toContain("if (scope === 'search')");
-    expect(mobile).toContain("} else if (scope === 'pick')");
-    expect(mobile).toContain("} else if (category !== 'All')");
-  });
-
-  it('marks a co-broker link and a named visitor the same way', () => {
-    const link = buildShowcaseShareLink({
-      baseUrl: 'https://acme.convoreal.com',
-      includeRef: false,
-      audience: 'agent',
-      scope: 'all',
-      visitorId: 'contact-9',
-    });
-    expect(link).toContain('mode=view');
-    expect(link).toContain('v=contact-9');
-    expect(mobile).toContain("withParam(url, 'mode', 'view')");
-    expect(mobile).toContain("withParam(url, 'v', visitorId)");
   });
 });
 
@@ -2562,7 +3132,7 @@ describe('the mobile deals screen uses the shared brokerage rule', () => {
     // The screen used to carry its own copy of brokerageAmount. It now
     // imports the web rule at runtime, so there is no copy left to drift.
     expect(mobile).toContain("from '@shared/lib/pipelines/deal-money'");
-    expect(mobile).toContain('dealFeeLabel(deal)');
+    expect(mobile).toContain('dealFeeLabel(deal, { currency })');
     expect(mobile).toContain('stageTotalsLabel(stageTotals(stageDeals)');
     expect(mobile).not.toContain('function dealBrokerage');
     expect(webSource('lib/pipelines/deal-money.ts')).toContain(
@@ -2671,7 +3241,9 @@ describe('[TXW] the Transaction Workspace ships on both surfaces', () => {
     expect(mobileVocab).toContain(
       "{ id: 'overview', label: 'Overview' },\n  { id: 'money', label: 'Money' },"
     );
-    expect(mobileScreen).toContain("{tab === 'money' && <FinancialsTab");
+    expect(mobileScreen).toContain(
+      "{tab === 'money' && (\n          <FinancialsTab"
+    );
     expect(mobileScreen).toContain('<OverviewTab');
     expect(mobileScreen).toContain('stage_id, value, currency,');
     expect(mobileScreen).toContain("const currency = head?.currency ?? 'INR';");
@@ -2744,7 +3316,12 @@ describe('[TXW] the Transaction Workspace ships on both surfaces', () => {
     expect(mobileList).toContain(
       "const OUTCOME_ORDER: readonly PipelineOutcome[] = [\n  'active',\n  'successful',\n  'lost',\n];"
     );
-    expect(mobileList).toContain('scrollToLocation({');
+    expect(mobileList).toContain('stickySectionHeadersEnabled');
+    expect(mobileList).toContain(
+      'scrollToLocation({\n      sectionIndex,\n      itemIndex: 1,\n      viewOffset: 0,\n      animated: true,\n    });'
+    );
+    expect(mobileList).not.toContain('itemIndex: 0');
+    expect(mobileList).toContain('onScrollToIndexFailed={(info) => {');
     expect(
       webSource('app/(dashboard)/pipelines/pipelines-content.tsx')
     ).toContain('useBoardLayout()');
@@ -2844,7 +3421,7 @@ describe('[TXW] the Transaction Workspace ships on both surfaces', () => {
     );
     expect(mobileJourney).toContain('accessibilityLabel="Open deal"');
     expect(webJourneySheet).toContain(".eq('source_journey_item_id', item.id)");
-    expect(mobileJourney).toContain(
+    expect(mobileSource('lib/journey-items.ts')).toContain(
       'deal:deals!deals_source_journey_item_id_fkey(id)'
     );
     expect(mobileJourney).toContain('{linkedDealId(item) ? (');
@@ -3155,7 +3732,7 @@ describe('[TXW-016] the transaction index reads the same on both surfaces', () =
 
   it('labels the buyer as the index SQL does: full name, never the phone', () => {
     expect(mobileList).toContain(
-      'contact:contacts(id, name, second_name, phone)'
+      'contact:contacts(id, name, second_name, phone, avatar_url)'
     );
     expect(mobileList).toContain('contactFullName(deal.contact)');
     expect(mobileList).not.toContain('deal.contact?.phone || null');
@@ -3245,8 +3822,11 @@ describe('[TXW-018] journey stages mirror the pipeline on every surface', () => 
     expect(webSource('lib/journey/capture.ts')).toContain(
       "'sync_journey_stages_from_pipeline'"
     );
-    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+    expect(mobileSource('lib/journey-items.ts')).toContain(
       "'sync_journey_stages_from_pipeline'"
+    );
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      'loadJourneyStages(accountId!)'
     );
     expect(
       webSource('app/(dashboard)/pipelines/pipelines-content.tsx')
@@ -4102,6 +4682,9 @@ describe('[CAL-009] the to-do list is lightweight on both surfaces', () => {
       "title: 'Clear completed',\n      message: clearCompletedPrompt(todos.length),"
     );
     expect(webCalendar).toContain('completedTodoIds(doneTodos)');
+    expect(webCalendar).toMatch(
+      /doneTodosQuery\.hasNextPage \|\| doneTodosQuery\.isPlaceholderData\s+\? await loadDoneTodoIds\(supabase, accountId, todoFilter\)/
+    );
     expect(mobileCalendar).toContain(
       'deleteCompletedTodos(completedTodoIds(todos))'
     );
@@ -4114,7 +4697,7 @@ describe('[CAL-009] the to-do list is lightweight on both surfaces', () => {
 
   it('deleting a to-do and cancelling an appointment offer Undo on both surfaces', () => {
     expect(webCalendar).toContain(
-      "action: { label: 'Undo', onClick: () => void restoreTodo(todo) },"
+      "action: { label: 'Undo', onClick: () => void restoreTodo(deleted) },"
     );
     expect(webCalendar).toContain(
       "onClick: () => void setAppointmentStatus(appt, 'scheduled'),"
@@ -4124,9 +4707,7 @@ describe('[CAL-009] the to-do list is lightweight on both surfaces', () => {
     );
     expect(mobileTodos).toContain('export async function restoreTodo(');
     expect(mobileCalendar).toContain('showUndo(`Deleted "${todo.title}"`');
-    expect(mobileCalendar).toContain(
-      'await restoreTodo(todo as unknown as Record<string, unknown>);'
-    );
+    expect(mobileCalendar).toContain('await restoreTodo(deleted);');
     expect(mobileCalendar).toContain(
       "showUndo('Cancelled — it stays on its day', async () => {"
     );
@@ -4151,6 +4732,13 @@ describe('[CAL-009] the to-do list is lightweight on both surfaces', () => {
     expect(mobileCalendar).toContain(
       '<Link href={`/(app)/property/${todo.property.id}`} asChild>'
     );
+    expect(mobileCalendar).toContain(
+      'href: `/(app)/contact/${contact.id}` as const,'
+    );
+    expect(mobileCalendar).toContain(
+      'href: `/(app)/property/${property.id}` as const,'
+    );
+    expect(mobileCalendar).toContain('onPress={() => router.push(link.href)}');
     const webSmartAdd = webSource('components/calendar/smart-add-bar.tsx');
     expect(webSmartAdd).toContain(
       "contact_id: kind === 'todo' ? null : resolved?.contact?.id || null"
@@ -4158,6 +4746,32 @@ describe('[CAL-009] the to-do list is lightweight on both surfaces', () => {
     expect(webSmartAdd).toContain(
       "property_id: kind === 'todo' ? null : resolved?.property?.id || null"
     );
+  });
+});
+
+describe('[CAL-021] both calendars mark a client reschedule request through one rule', () => {
+  const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+  const mobileTypes = mobileSource('lib/types.ts');
+  const webCalendar = webSource('app/(dashboard)/calendar/page.tsx');
+  const webMonthCell = webSource('components/calendar/month-cell.tsx');
+
+  it('reads the client response through the shared rule on web and mobile', () => {
+    expect(webMonthCell).toContain('clientResponse(appt)');
+    expect(webCalendar).toContain('clientResponseNotice(selectedResponse)');
+    expect(mobileCalendar).toContain(
+      "} from '@shared/lib/calendar/client-response';"
+    );
+    expect(mobileCalendar).toContain(
+      'const response = clientResponse(appointment);'
+    );
+    expect(mobileCalendar).toContain(
+      '<ClientResponseTag response={response} />'
+    );
+    expect(mobileCalendar).toContain(
+      '<ClientResponseBanner response={sheetResponse} />'
+    );
+    expect(mobileTypes).toContain('reschedule_requested_at?: string | null;');
+    expect(mobileTypes).toContain('client_confirmed_at?: string | null;');
   });
 });
 
@@ -4688,6 +5302,121 @@ describe('[PLS-001] mobile Showcase Pulse feed paging matches web', () => {
   });
 });
 
+describe('[PLS-017] mobile Showcase Pulse shared links view reads the shared rules', () => {
+  const root = process.cwd();
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+
+  it('shows the same shares, wording and paging as web', () => {
+    const card = read('mobile/components/pulse-shared-link.tsx');
+    const panel = read('src/components/pulse/shared-links-panel.tsx');
+    for (const symbol of [
+      'sharedLinkRecipient(row)',
+      'sharedLinkContactId(row)',
+      'sharedLinkState(row)',
+      'sharedLinkStatus(row, ',
+      'sharedLinkTimeSpent(row)',
+      'sharedLinkListingDetail(listing)',
+      'sharedLinkNote(row)',
+    ]) {
+      expect(card).toContain(symbol);
+      expect(panel).toContain(symbol);
+    }
+    const screen = read('mobile/app/(app)/pulse.tsx');
+    const web = read('src/app/(dashboard)/pulse/pulse-content.tsx');
+    for (const page of [screen, web]) {
+      expect(page).toContain("{ key: 'shares', label: 'Shared links' }");
+    }
+    expect(screen).toContain('nextPulseSharedLinkCursor(last)');
+    expect(screen).toContain("'opened_by_recipient' in item");
+    for (const fetcher of [
+      read('mobile/lib/pulse.ts'),
+      read('src/lib/pulse/shared-links-queries.ts'),
+    ]) {
+      expect(fetcher).toContain("rpc('pulse_shared_links'");
+      expect(fetcher).toContain('p_before_id: cursor?.beforeId ?? null');
+    }
+  });
+});
+
+describe('[PLS-009] mobile Showcase Pulse enquiries view reads the shared rules', () => {
+  const root = process.cwd();
+  const read = (path: string) => readFileSync(join(root, path), 'utf8');
+
+  it('fetches through the shared module rather than a copied rule', () => {
+    const fetcher = read('mobile/lib/pulse-enquiries.ts');
+    expect(fetcher).toContain("from '@shared/lib/pulse/enquiries'");
+    expect(fetcher).toContain("rpc('pulse_enquiries'");
+    expect(fetcher).toContain("rpc('pulse_enquiry_counts'");
+    expect(fetcher).toContain('p_kind: kind');
+    const web = read('src/lib/pulse/enquiries-queries.ts');
+    expect(web).toContain('p_kind: kind');
+    expect(web).toContain("rpc('pulse_enquiries'");
+    expect(web).toContain("rpc('pulse_enquiry_counts'");
+  });
+
+  it('renders the same wording, follow-up flag and view toggle as web', () => {
+    const screen = read('mobile/app/(app)/pulse.tsx');
+    const panel = read('src/components/pulse/enquiries-panel.tsx');
+    for (const symbol of [
+      'describePulseEnquiry',
+      'pulseEnquiryIsHot',
+      'pulseEnquiryVisitor',
+      'filterPulseEnquiries',
+      'nextPulseEnquiryCursor',
+      'PULSE_ENQUIRY_FILTERS',
+      'PULSE_ENQUIRY_KINDS',
+    ]) {
+      expect(screen).toContain(symbol);
+      expect(panel).toContain(symbol);
+    }
+    expect(screen).toContain("'Enquiries & requests'");
+    expect(read('src/app/(dashboard)/pulse/pulse-content.tsx')).toContain(
+      "'Enquiries & requests'"
+    );
+  });
+
+  it('describes a shortlist removal as a removal on both surfaces', () => {
+    expect(read('mobile/app/(app)/pulse.tsx')).toContain(
+      'from their shortlist'
+    );
+    expect(read('src/app/(dashboard)/pulse/pulse-content.tsx')).toContain(
+      'their shortlist'
+    );
+  });
+
+  it('names an icon for every kind and knows the two new activity event types', () => {
+    const fetcher = read('mobile/lib/pulse-enquiries.ts');
+    for (const kind of PULSE_ENQUIRY_KINDS) {
+      expect(fetcher).toMatch(new RegExp(`\\b${kind}: '`));
+    }
+    const mobileTypes = read('mobile/lib/types.ts');
+    const webTypes = read('src/types/index.ts');
+    for (const eventType of ["'shortlist'", "'whatsapp_click'"]) {
+      expect(mobileTypes).toContain(eventType);
+      expect(webTypes).toContain(eventType);
+      expect(read('mobile/app/(app)/pulse.tsx')).toContain(
+        `case ${eventType}:`
+      );
+      expect(read('src/app/(dashboard)/pulse/pulse-content.tsx')).toContain(
+        `case ${eventType}:`
+      );
+    }
+  });
+});
+
+describe('[PLS-011] Showcase Pulse activity rows link their property on web and mobile', () => {
+  it('routes the activity property through the shared link helper on both surfaces', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('activityPropertyRoute(event)');
+    expect(screen).toContain('router.push(propertyRoute)');
+    const web = readFileSync(
+      join(process.cwd(), 'src/app/(dashboard)/pulse/pulse-content.tsx'),
+      'utf8'
+    );
+    expect(web).toContain('activityPropertyHref(event)');
+  });
+});
+
 describe('[PLS-004] mobile Showcase Pulse lists every viewed listing like web', () => {
   const mobile = mobileModule<{ PULSE_VIEWED_LISTINGS_LIMIT: number }>(
     'lib/pulse-feed.ts'
@@ -4704,19 +5433,74 @@ describe('[PLS-004] mobile Showcase Pulse lists every viewed listing like web', 
     expect(screen).toMatch(/<ScrollView\s+nestedScrollEnabled/);
     expect(screen).toContain('top.data.slice(0, renderedListings).map(');
   });
+
+  it('opens the property details from a listing and still opens its viewers', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('router.push(`/(app)/property/${p.propertyId}`)');
+    expect(screen).toContain('accessibilityLabel={`Open ${listing.title}`}');
+    expect(screen).toContain(
+      "accessibilityActions={[{ name: 'openProperty', label: 'Open property' }]}"
+    );
+    expect(screen).toMatch(
+      /setViewersFor\(\{\s+id: p\.propertyId,\s+title: p\.title,\s+\}\)/
+    );
+  });
 });
 
 describe('[PLS-005] mobile Showcase Pulse sorts viewed listings like web', () => {
   it('uses the shared sort options and sends the chosen sort to the database', () => {
     const fetcher = mobileSource('lib/pulse.ts');
     expect(fetcher).toContain("from '@shared/lib/pulse/viewed-listings'");
-    expect(fetcher).toContain("rpc('pulse_viewed_properties'");
+    expect(fetcher).toContain("rpc('pulse_viewed_listings'");
     expect(fetcher).toContain('p_sort: sort');
     const screen = mobileSource('app/(app)/pulse.tsx');
     expect(screen).toContain('PULSE_LISTING_SORTS.map(');
+    expect(screen).toContain('DEFAULT_PULSE_LISTING_SORT');
+    expect(screen).toContain('pulseListingCounts(listing, sort)');
     expect(screen).toContain(
       'Last viewed {formatTimeAgo(listing.lastViewedAt)}'
     );
+  });
+});
+
+describe('[PLS-019] mobile Showcase Pulse counts viewed listings over the same period as web', () => {
+  it('uses the shared periods and sends the chosen period to the database', () => {
+    const fetcher = mobileSource('lib/pulse.ts');
+    expect(fetcher).toContain('p_days: pulseListingPeriodDays(period)');
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('PULSE_LISTING_PERIODS.map(');
+    expect(screen).toContain('DEFAULT_PULSE_LISTING_PERIOD');
+    expect(screen).toContain(
+      "queryKey: ['pulse-viewed-listings', listingSort, listingPeriod]"
+    );
+    expect(screen).toContain('pulseListingsEmptyText(listingPeriod)');
+    const web = readFileSync(
+      join(process.cwd(), 'src/app/(dashboard)/pulse/pulse-content.tsx'),
+      'utf8'
+    );
+    expect(web).toContain('PULSE_LISTING_PERIODS.map(');
+    expect(web).toContain('DEFAULT_PULSE_LISTING_PERIOD');
+  });
+});
+
+describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', () => {
+  it('remembers the choice under the shared key and loads nothing while hidden', () => {
+    const preference = mobileSource('lib/pulse-listings-preference.ts');
+    expect(preference).toContain("from '@shared/lib/pulse/viewed-listings'");
+    expect(preference).toContain('PULSE_LISTINGS_HIDDEN_STORAGE_KEY');
+    expect(preference).toContain('parsePulseListingsHidden(stored)');
+    expect(preference).toContain('serializePulseListingsHidden(next)');
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('usePulseListingsHidden()');
+    expect(screen).toContain('const listingsShown = listingsHidden === false;');
+    expect(screen).toContain('enabled: Boolean(accountId) && listingsShown');
+    expect(screen).toContain("'Show viewed listings'");
+    expect(screen).toContain("'Hide viewed listings'");
+    const web = readFileSync(
+      join(process.cwd(), 'src/hooks/usePulseListingsHidden.ts'),
+      'utf8'
+    );
+    expect(web).toContain('PULSE_LISTINGS_HIDDEN_STORAGE_KEY');
   });
 });
 
@@ -4893,6 +5677,170 @@ describe('[CTM-013] the Contacts tab counts come from one SQL aggregate on both 
     expect(mobile).not.toContain("supabase.from('deals').select('contact_id')");
   });
 
+  it('a narrowed list is tallied by the same rules in SQL on both surfaces, not in the client', () => {
+    const narrowed = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261210061500_contacts_tab_counts_for.sql'
+      ),
+      'utf8'
+    );
+    const rules = (sql: string) =>
+      sql.slice(sql.indexOf('  SELECT\n'), sql.indexOf('  FROM live l'));
+    expect(rules(narrowed)).toBe(rules(migration));
+    expect(narrowed).toContain('SECURITY DEFINER');
+    expect(narrowed).toContain('WHERE c.account_id = p_account_id');
+    expect(narrowed).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(narrowed).toContain('WHERE is_account_member(p_account_id)');
+    expect(narrowed).toContain('AND cardinality(p_contact_ids) <= 1000');
+    for (const source of [web, mobile]) {
+      expect(source).toContain(".rpc('contacts_tab_counts_for', {");
+      expect(source).toContain('p_contact_ids: ids,');
+      expect(source).toContain('.range(0, NARROWED_TALLY_CAP)');
+      expect(source).toContain(
+        'if (ids.length > NARROWED_TALLY_CAP) return null;'
+      );
+    }
+    expect(web).toContain("from '@/lib/contacts/narrowed-tally';");
+    expect(mobileSource('lib/contact-filters.ts')).toContain(
+      "export {\n  NARROWED_TALLY_CAP,\n  narrowedLiveTotal,\n} from '@shared/lib/contacts/narrowed-tally';"
+    );
+    expect(mobile).not.toContain('narrowedSegmentCounts');
+    for (const source of [
+      mobile,
+      webSource('app/(dashboard)/contacts/contacts-content.tsx'),
+    ]) {
+      expect(source).toContain('const interestCount = narrowedLiveTotal(');
+    }
+    expect(mobile).toContain('count={interestCount}');
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    expect(screen).toContain(
+      "['contacts', 'narrowed-counts', narrowingParams]"
+    );
+    expect(screen).toContain(
+      '(narrowedCounts?.[key] ?? (activeTab === tab ? listTotal : null))'
+    );
+  });
+
+  it('the Enquired for picker counts come from one SQL aggregate on both surfaces', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261212104650_contacts_interest_counts.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('SECURITY INVOKER');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('FROM contacts_listable(p_account_id) c');
+    expect(sql).toContain('WHERE c.is_archived = false');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('JOIN live l ON l.last_inquired_property_id');
+    expect(sql).toContain('ON l.projects_of_interest @> ARRAY[pj.name]');
+    expect(sql).toContain('OR l.pref_projects @> ARRAY[pj.name]');
+    expect(sql).toContain('WHERE is_account_member(p_account_id)');
+    expect(sql).toContain('AND cardinality(p_property_ids) <= 100');
+    expect(sql).toContain('AND cardinality(p_projects) <= 100');
+    const sheet = mobileSource('components/interest-filter-sheet.tsx');
+    for (const source of [web, sheet]) {
+      expect(source).toContain("rpc('contacts_interest_counts', {");
+      expect(source).toContain('interestCountRequest(');
+      expect(source).toContain('toInterestCounts(');
+    }
+    expect(sheet).toContain("from '@shared/lib/contacts/interest-counts';");
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain(
+      `const chipCount = active
+                ? interestSelected === 1
+                  ? interestCount
+                  : undefined
+                : optionCount;`
+    );
+  });
+
+  it('the Enquired for list is a join in SQL on both surfaces, with no cap on its contacts', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261213123053_contacts_listable_interested.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('RETURNS SETOF public.contacts');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('FROM public.contacts_listable(p_account_id) c');
+    expect(sql).toContain('WHERE p.account_id = p_account_id');
+    expect(sql).toContain(
+      'WHEN p_project IS NOT NULL THEN p.project = p_project'
+    );
+    expect(sql).toContain('ELSE p.id = p_property_id');
+    expect(sql).toContain('c.last_inquired_property_id = p.id');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('c.projects_of_interest @> ARRAY[p_project]');
+    expect(sql).toContain('OR c.pref_projects @> ARRAY[p_project]');
+    expect(sql).toContain('p_tag_id IS NULL');
+    expect(sql).not.toMatch(/\bLIMIT\b/);
+    const multi = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261214144015_contacts_interest_multi_select.sql'
+      ),
+      'utf8'
+    );
+    expect(multi).not.toContain('SECURITY DEFINER');
+    expect(multi).toContain('FROM public.contacts_listable(p_account_id) c');
+    expect(multi).toContain(
+      'AND (p.id = ANY (p_property_ids) OR p.project = ANY (p_projects))'
+    );
+    expect(multi).toContain('OR c.projects_of_interest && p_projects');
+    expect(multi).toContain('OR c.pref_projects && p_projects');
+    expect(multi).toContain('coalesce(cardinality(p_property_ids), 0) <= 100');
+    expect(multi).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(multi).not.toMatch(/\bLIMIT\b/);
+    for (const source of [web, mobile]) {
+      expect(source).toContain("'contacts_listable_interested_any',");
+      expect(source).toContain('interestListArgs(');
+      expect(source).not.toContain('INTEREST_CONTACT_CAP');
+      expect(source).not.toContain("contains('projects_of_interest'");
+      expect(source).not.toContain(".in('last_inquired_property_id'");
+    }
+    const shared = webSource('lib/contacts/interest-counts.ts');
+    expect(shared).not.toContain('INTEREST_CONTACT_CAP');
+    expect(shared).not.toContain('+`');
+  });
+
+  it('labels the units a page matched under a project filter in SQL on both surfaces, with no row cap', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20261213130342_contacts_project_unit_matches.sql'
+      ),
+      'utf8'
+    );
+    expect(sql).toContain('RETURNS TABLE (contact_id UUID, property_id UUID)');
+    expect(sql).not.toContain('SECURITY DEFINER');
+    expect(sql).toContain('WHERE c.account_id = p_account_id');
+    expect(sql).toContain('AND c.id = ANY (p_contact_ids)');
+    expect(sql).toContain("AND i.inquiry_source = 'Manual'");
+    expect(sql).toContain('WHERE p.id = c.last_inquired_property_id');
+    expect(sql).toContain('ORDER BY c.id, m.rank,');
+    expect(sql).not.toMatch(/\bLIMIT\b/);
+    expect(mobile).toContain(
+      "supabase.rpc('contacts_interest_unit_matches', {"
+    );
+    expect(web).toContain("db.rpc('contacts_interest_unit_matches', {");
+    for (const source of [web, mobile]) {
+      expect(source).toContain('labelsMatchedListing(');
+    }
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('Enquired about {contact.matchedUnit}');
+    expect(mobile).toContain('Enquired about {enquiredProperty}');
+    expect(mobile).not.toContain('PROJECT_MATCH_ROW_CAP');
+    expect(mobile).not.toContain("from('contact_property_inquiries')");
+  });
+
   it('the aggregate is account-scoped, member-guarded and keeps the tab rules', () => {
     expect(migration).toContain('SECURITY DEFINER');
     expect(migration).toContain('WHERE is_account_member(p_account_id)');
@@ -4977,6 +5925,89 @@ describe('the Today insights come from one SQL aggregate on both surfaces', () =
   });
 });
 
+describe('[CTM-022] both contact lists load their rows through contacts_listable', () => {
+  // Five sequential requests per web load (staff phones, the staff
+  // contacts, the page, the tab counts, the page's tags) and a staff
+  // rule on mobile that disagreed with the one its own counts used.
+  const web = webSource('lib/contacts/list-queries.ts');
+  const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+  const mobile = mobileSource('app/(app)/(tabs)/contacts.tsx');
+  const migration = readFileSync(
+    join(
+      process.cwd(),
+      'supabase/migrations/20261128040725_contacts_listable.sql'
+    ),
+    'utf8'
+  );
+
+  it('neither surface reads the list from the table or resolves staff phones itself', () => {
+    for (const source of [web, mobile]) {
+      expect(source).toContain("'contacts_listable'");
+      expect(source).toContain("'contacts_listable_tagged'");
+      expect(source).not.toContain(".eq('is_merged', false)");
+      expect(source).not.toContain(".eq('chain_only', false)");
+      expect(source).not.toContain("select('phone')");
+      expect(source).not.toContain('contact_tags!inner');
+      expect(source).not.toContain("select('contact_id, tag");
+    }
+    expect(web).not.toContain('phone.like.');
+    expect(mobile).not.toContain('staff-phone-filter');
+  });
+
+  it('the tab counts are their own cached query on both, refreshed with the list', () => {
+    expect(web).toContain('export async function loadContactTabCounts(');
+    expect(screen).toContain("['contacts', 'tab-counts', accountId]");
+    expect(screen).toContain("queryKey: ['contacts', 'tab-counts'] }");
+    expect(screen).toContain('staleTime: 60_000');
+    expect(mobile).toContain("queryKey: ['contact-counts', accountId]");
+    const listInvalidations =
+      mobile.match(/invalidateQueries\(\{ queryKey: \['contacts'\] \}\)/g) ??
+      [];
+    const countInvalidations =
+      mobile.match(
+        /invalidateQueries\(\{\s*queryKey: \['contact-counts'\],?\s*\}\)/g
+      ) ?? [];
+    expect(listInvalidations.length).toBeGreaterThan(0);
+    expect(countInvalidations.length).toBe(listInvalidations.length);
+  });
+
+  it('the function runs as the caller, can be inlined and keeps the three exclusions', () => {
+    expect(migration).toContain(
+      'CREATE FUNCTION public.contacts_listable(p_account_id UUID)'
+    );
+    expect(migration).toContain('RETURNS SETOF public.contacts');
+    expect(migration).not.toContain('SECURITY DEFINER');
+    expect(migration).not.toMatch(/\bSET search_path\b/);
+    expect(migration).not.toContain('CREATE OR REPLACE');
+    expect(migration).toContain('WHERE c.account_id = p_account_id');
+    expect(migration).toContain('AND c.is_merged = false');
+    expect(migration).toContain('AND c.chain_only = false');
+    expect(migration).toContain(
+      "AND length(regexp_replace(pr.phone, '\\D', '', 'g')) >= 8"
+    );
+    expect(migration).toContain(
+      "= right(regexp_replace(c.phone, '\\D', '', 'g'), 8)"
+    );
+    expect(migration).toContain(
+      'FROM public.contacts_listable(p_account_id) c'
+    );
+    for (const signature of [
+      'contacts_listable(UUID)',
+      'contacts_listable_tagged(UUID, UUID)',
+    ]) {
+      expect(migration).toContain(
+        `REVOKE ALL ON FUNCTION public.${signature} FROM PUBLIC;`
+      );
+      expect(migration).toContain(
+        `REVOKE ALL ON FUNCTION public.${signature} FROM anon;`
+      );
+      expect(migration).toContain(
+        `GRANT EXECUTE ON FUNCTION public.${signature} TO authenticated;`
+      );
+    }
+  });
+});
+
 describe('[CTM-015] both contact lists select the one shared column spec', () => {
   // Web and mobile each carried their own select string for the contacts
   // list, so a column added for one surface was quietly missing on the
@@ -4989,13 +6020,15 @@ describe('[CTM-015] both contact lists select the one shared column spec', () =>
     expect(web).toContain(
       "import { CONTACT_LIST_COLUMNS } from '@/lib/contacts/list-columns';"
     );
-    expect(web).toContain(".select(CONTACT_LIST_COLUMNS, { count: 'exact' })");
+    expect(web).toContain(
+      'export const CONTACT_LIST_SELECT = `${CONTACT_LIST_COLUMNS}, contact_tags(tag_id)`;'
+    );
+    expect(web).toContain('.select(CONTACT_LIST_SELECT)');
     expect(mobile).toContain(
       "import { CONTACT_LIST_COLUMNS } from '@shared/lib/contacts/list-columns';"
     );
-    expect(mobile).toContain('CONTACT_LIST_COLUMNS +');
     expect(mobile).toContain(
-      "(filters.tagId ? ', contact_tags!inner(tag_id)' : '')"
+      ".select(CONTACT_LIST_COLUMNS + ', contact_tags(tag:tags(name))')"
     );
     for (const source of [web, screen, mobile]) {
       expect(source).not.toContain("'id, user_id, name, name_tag");
@@ -5017,5 +6050,1965 @@ describe('[CTM-015] both contact lists select the one shared column spec', () =>
     ]) {
       expect(columns).toContain(column);
     }
+  });
+});
+
+describe('broadcast send list can be edited by name', () => {
+  it('[BRC-004] both composers open the same list and send the edited people as a contacts audience', () => {
+    const mobileSheet = mobileSource('components/send-list-sheet.tsx');
+    const webDialog = webSource('components/broadcasts/send-list-dialog.tsx');
+    expect(mobileSheet).toContain("from '@shared/lib/broadcasts/send-list'");
+    expect(webDialog).toContain("from '@/lib/broadcasts/send-list'");
+    for (const list of [mobileSheet, webDialog]) {
+      expect(list).toContain("'/api/broadcasts/audience-list'");
+      expect(list).toContain('JSON.stringify({ audience, optedInOnly })');
+      expect(list).toContain('sendListSummary(loaded, edits)');
+      expect(list).toContain('SEND_LIST_SKIP_LABELS[person.skip]');
+      expect(list).toContain('onSave(summary.ids)');
+      expect(list).toContain('excludeTagIds: audience.excludeTagIds');
+      expect(list).toMatch(/Discard (your )?changes/);
+    }
+
+    const mobile = mobileSource('app/(app)/broadcast-new.tsx');
+    const webStep = webSource(
+      'components/broadcasts/step2-select-audience.tsx'
+    );
+    const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');
+    for (const composer of [mobile, webStep]) {
+      expect(composer).toContain('Edit send list');
+      expect(composer).toContain('Your send list');
+      expect(composer).toContain('Picked by the Helper');
+    }
+    expect(mobile).toContain('setEditedIds(contactIds)');
+    expect(mobile).toContain(
+      'const pickedIds = onEditedList ? editedIds : helperIds;'
+    );
+    expect(webPage).toContain('setEditedContactIds(contactIds)');
+  });
+});
+
+describe('broadcast composer asks for a message, never a template', () => {
+  it('[BRC-001] both composers carry the message on the shared template through the same preview and refusal wording', () => {
+    const mobile = mobileSource('app/(app)/broadcast-new.tsx');
+    const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');
+    const webStep = webSource(
+      'components/broadcasts/step1-compose-message.tsx'
+    );
+    const webHook = webSource('hooks/useBroadcastSending.ts');
+
+    for (const composer of [mobile, webPage, webStep, webHook]) {
+      expect(composer).not.toContain("from('message_templates')");
+      expect(composer).not.toContain('step1-choose-template');
+      expect(composer).not.toContain('step3-personalize');
+    }
+    expect(
+      existsSync(
+        join(
+          process.cwd(),
+          'src/components/broadcasts/step1-choose-template.tsx'
+        )
+      )
+    ).toBe(false);
+    expect(
+      existsSync(
+        join(process.cwd(), 'src/components/broadcasts/step3-personalize.tsx')
+      )
+    ).toBe(false);
+
+    expect(mobile).toContain("from '@shared/lib/broadcasts/carrier-template'");
+    expect(webStep).toContain("from '@/lib/broadcasts/carrier-template'");
+    for (const composer of [mobile, webStep]) {
+      expect(composer).toContain('previewBroadcastUpdate({');
+      expect(composer).toContain('broadcastTemplateBlockReason(');
+      expect(composer).toContain('broadcastMessageProblem(');
+      expect(composer).toContain('BROADCAST_MESSAGE_MAX');
+    }
+    for (const client of [mobile, webHook]) {
+      expect(client).toContain("'/api/broadcasts/template'");
+      expect(client).toContain(
+        "current.status === null ? read('POST') : current"
+      );
+      expect(client).toContain(
+        "query.state.data?.status === 'PENDING' ? 30_000 : false"
+      );
+    }
+    expect(mobile).toContain('body: JSON.stringify(payload)');
+    for (const composer of [mobile, webHook, webPage]) {
+      expect(composer).toContain('optedInOnly');
+    }
+    expect(mobile).toContain("'/api/contacts/consent-counts'");
+    expect(webPage).toContain("'/api/contacts/consent-counts'");
+    expect(mobile).toContain('JSON.stringify({ audience, optedInOnly })');
+    expect(
+      webSource('components/broadcasts/step4-schedule-send.tsx')
+    ).toContain('useAudienceCount(audience, { optedInOnly })');
+    expect(mobile).toContain('message: string;');
+    expect(webHook).toContain('message: string;');
+    expect(webPage).toContain("{ label: 'Message', key: 'message' }");
+    expect(webPage).not.toContain("key: 'template'");
+    expect(webPage).not.toContain("key: 'personalize'");
+  });
+});
+
+describe('[PRP-049] matching contacts name what each contact enquired about earlier', () => {
+  const webTab = webSource('components/inventory/property-matches-tab.tsx');
+  const matchesRoute = webSource('app/api/properties/[id]/matches/route.ts');
+  const mobileScreen = mobileSource('app/(app)/property/[id].tsx');
+  const mobileLabel = mobileSource('lib/property-matches.ts');
+
+  it('shows earlier enquiries by name on both surfaces, never the open listing', () => {
+    expect(webTab).toContain('fetchInquiredProperties(');
+    expect(webTab).toContain(
+      'matchedContactIds,\n        3,\n        property?.id'
+    );
+    expect(webTab).toContain('.map(inquiredPropertyLabel)');
+    expect(matchesRoute).toContain(
+      'results.map(({ contact }) => contact.id),\n      3,\n      propertyId'
+    );
+    expect(mobileScreen).toContain('m.inquiries.map(inquiredPropertyLabel)');
+    expect(mobileLabel).toContain(
+      'return `${title} (${property.property_code})`;'
+    );
+  });
+
+  it('keeps the multi-select share bar in view on web', () => {
+    expect(webTab).toContain('sticky bottom-0');
+    expect(webTab).toContain(
+      'Share the Property Details ({selectedContactIds.length})'
+    );
+    expect(webTab).toContain('Clear {selectedContactIds.length} selected');
+  });
+});
+
+describe('[PRP-051] "Not a fit" on matching contacts runs one rule on both surfaces', () => {
+  const webPanel = webSource('components/inventory/match-not-a-fit.tsx');
+  const webTab = webSource('components/inventory/property-matches-tab.tsx');
+  const webForm = webSource('components/inventory/property-form.tsx');
+  const matchesRoute = webSource('app/api/properties/[id]/matches/route.ts');
+  const mobilePanel = mobileSource('components/match-not-a-fit.tsx');
+  const mobileScreen = mobileSource('app/(app)/property/[id].tsx');
+  const mobileLib = mobileSource('lib/property-matches.ts');
+
+  it('takes the reasons and type options from the shared module', () => {
+    for (const name of [
+      'MATCH_REJECT_REASONS',
+      'STAFF_PROPERTY_TYPE_OPTIONS',
+      'matchRejectReasonLabel',
+    ]) {
+      expect(webPanel).toContain(name);
+      expect(mobilePanel).toContain(name);
+    }
+    expect(mobilePanel).toContain("from '@shared/lib/match-feedback'");
+  });
+
+  it('hides rejected contacts the same way on both surfaces', () => {
+    expect(webForm).toContain('partitionMatchesByFeedback(');
+    expect(matchesRoute).toContain('partitionMatchesByFeedback(');
+    expect(matchesRoute).toContain('hidden: hidden.map(');
+    expect(mobileLib).toContain('hidden: hidden ?? []');
+    expect(mobileLib).toContain('...set.hidden.map((row) => row.contact.id),');
+    expect(webTab).toContain('prev.filter((id) => !hiddenIds.has(id))');
+    expect(mobileScreen).toContain(
+      'const selectedContacts = (matchesQuery.data?.matches ?? [])'
+    );
+  });
+
+  it('offers the mark, the suggestion and the hidden list on both surfaces', () => {
+    for (const source of [webTab, mobileScreen]) {
+      expect(source).toContain('<NotAFitPanel');
+      expect(source).toContain('<TypeSuggestion');
+      expect(source).toContain('<HiddenMatches');
+    }
+    expect(matchesRoute).toContain("type === 'unknown'");
+    expect(mobileScreen).toContain("m.details?.type === 'unknown'");
+    expect(webTab).toContain("details.type === 'unknown'");
+  });
+
+  it('confirms a mark, and the others it hid, in the same words', () => {
+    expect(webPanel).toContain('notAFitSavedMessage(');
+    expect(mobilePanel).toContain('notAFitSavedMessage(');
+    expect(webPanel).toContain('typeIds, chosen)');
+    expect(mobilePanel).toMatch(/typeIds,\s*chosen\s*\)/);
+    expect(mobileLib).toContain('alsoHidden?: number');
+  });
+
+  it('calls the same route', () => {
+    expect(mobileLib).toContain('/match-feedback');
+    expect(webSource('lib/inventory/match-feedback-request.ts')).toContain(
+      '/match-feedback'
+    );
+  });
+});
+
+describe('[CAL-014] the calendar subscription link is managed the same way on both surfaces', () => {
+  it('creates, resets and turns off the link through the one feed route', () => {
+    const webDialog = webSource(
+      'components/calendar/subscribe-feed-dialog.tsx'
+    );
+    const mobileScreen = mobileSource('app/(app)/calendar-feed.tsx');
+    expect(webSource('app/(dashboard)/calendar/page.tsx')).toContain(
+      '<SubscribeFeedDialog />'
+    );
+    expect(mobileSource('app/(app)/(tabs)/calendar.tsx')).toContain(
+      '<Link href="/(app)/calendar-feed" asChild>'
+    );
+    expect(webDialog).toContain("fetch('/api/calendar/feed', { method })");
+    expect(mobileScreen).toContain(
+      "apiFetch<{ data: FeedStatus }>('/api/calendar/feed'"
+    );
+    for (const source of [webDialog, mobileScreen]) {
+      for (const method of ["'GET'", "'POST'", "'DELETE'"]) {
+        expect(source).toContain(`feedRequest(${method})`);
+      }
+      expect(source).toContain('Reset link');
+      expect(source).toContain('Turn off');
+      expect(source).toContain('google_url');
+      expect(source).toContain('webcal_url');
+    }
+  });
+});
+
+describe('[MCP-003] connected apps are listed and disconnected the same way on both surfaces', () => {
+  it('reads and revokes through the one pair of routes', () => {
+    const web = webSource('components/settings/connected-apps-section.tsx');
+    const mobile = mobileSource('app/(app)/connected-apps.tsx');
+    expect(webSource('components/settings/api-keys-tab.tsx')).toContain(
+      '<ConnectedAppsSection />'
+    );
+    expect(mobileSource('lib/menu.ts')).toContain(
+      "href: '/(app)/connected-apps'"
+    );
+    for (const source of [web, mobile]) {
+      expect(source).toContain("'/api/account/connected-apps'");
+      expect(source).toContain('`/api/account/connected-apps/${id}`');
+      expect(source).toContain("method: 'DELETE'");
+      expect(source).toContain('/api/mcp`');
+      expect(source).toContain(
+        'Disconnected. The app loses access on its next request.'
+      );
+      expect(source).toContain('No apps connected yet');
+      expect(source).toContain("scopes.includes('write')");
+    }
+  });
+});
+
+describe('[CAL-015] Google Calendar sync is connected and managed the same way on both surfaces', () => {
+  it('drives one set of routes and shares the error messages', () => {
+    const web = webSource('components/calendar/google-calendar-sync.tsx');
+    const mobile = mobileSource('components/google-calendar-sync.tsx');
+    expect(
+      webSource('components/calendar/subscribe-feed-dialog.tsx')
+    ).toContain('<GoogleCalendarSync enabled={open} />');
+    expect(mobileSource('app/(app)/calendar-feed.tsx')).toContain(
+      '<GoogleCalendarSyncSection />'
+    );
+    expect(web).toContain("fetch('/api/google-calendar', { method })");
+    expect(mobile).toContain("'/api/google-calendar',");
+    expect(web).toContain("fetch('/api/google-calendar/oauth/start', {");
+    expect(web).toContain("JSON.stringify({ client: 'web' })");
+    expect(mobile).toContain("JSON.stringify({ client: 'mobile' })");
+    expect(mobile).toContain("'/api/google-calendar/oauth/complete'");
+    expect(web).toContain("from '@/lib/google-calendar/messages'");
+    expect(mobile).toContain("from '@shared/lib/google-calendar/messages'");
+    for (const source of [web, mobile]) {
+      for (const method of ["'GET'", "'POST'", "'DELETE'"]) {
+        expect(source).toContain(`googleRequest(${method})`);
+      }
+      for (const label of [
+        'Connect Google Calendar',
+        'Sync now',
+        'Reconnect',
+        'Disconnect',
+      ]) {
+        expect(source).toContain(label);
+      }
+    }
+  });
+});
+
+describe('[CAL-016] the participant picker tells same-name contacts apart', () => {
+  it('[CAL-016] shows name tag, classification, phone and a preview on mobile', () => {
+    const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(mobileCalendar).toContain('.select(CONTACT_LIST_COLUMNS)');
+    expect(mobileCalendar).toContain('<ParticipantMeta');
+    expect(mobileCalendar).toContain('<ContactPeekCard');
+    expect(mobileCalendar).toContain('<Tag label={contact.name_tag} />');
+    expect(mobileSource('app/(app)/(tabs)/contacts.tsx')).toContain(
+      "import { ContactPeekCard } from '@/components/contact-peek-card';"
+    );
+  });
+
+  it('[CAL-016] keeps edit-sheet choices visually apart from Save event', () => {
+    const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(mobileCalendar).toContain('WHATSAPP AFTER SAVING');
+    expect(mobileCalendar).toMatch(
+      /<ChoiceChip\s+label="Inform new participants"/
+    );
+    expect(mobileCalendar).not.toMatch(
+      /<FilterChip\s+label="Inform new participants"/
+    );
+  });
+
+  it('[CAL-016] shows name tag, classification and phone in the web picker', () => {
+    const picker = webSource(
+      'components/ui/searchable-contact-multi-select.tsx'
+    );
+    expect(picker).toContain('<NameTagBadge tag={contact.name_tag} />');
+    expect(picker).toContain('{contact.classification}');
+    expect(picker).toContain('{contact.phone ??');
+    expect(picker).toContain('<ContactPeekLine contactId={contact.id} />');
+    expect(webSource('components/contacts/contact-peek-line.tsx')).toContain(
+      '.select(CONTACT_LIST_COLUMNS)'
+    );
+    for (const source of [
+      webSource('app/(dashboard)/calendar/page.tsx'),
+      webSource('components/calendar/schedule-dialog.tsx'),
+    ]) {
+      expect(source).toContain(
+        "'id, name, phone, last_inquired_property_id, name_tag, classification'"
+      );
+      expect(source).toContain('previewable');
+    }
+  });
+});
+
+describe('[UIX-001] form choices never look like the submit button', () => {
+  it('[UIX-001] renders the selected ChoiceChip as a tint, not a solid fill', () => {
+    const ui = mobileSource('components/ui.tsx');
+    const chip = ui.slice(
+      ui.indexOf('export function ChoiceChip'),
+      ui.indexOf('export function Tag')
+    );
+    expect(chip).toContain(
+      'backgroundColor: selected ? colors.primarySoft : colors.surface'
+    );
+    expect(chip).toContain("accessibilityRole={multi ? 'checkbox' : 'radio'}");
+    expect(chip).not.toContain('colors.onPrimary');
+  });
+
+  it('[UIX-001] uses ChoiceChip, not FilterChip, in forms with a submit button', () => {
+    for (const file of [
+      'app/(app)/broadcast-new.tsx',
+      'app/(app)/deal-edit.tsx',
+      'app/(app)/greetings.tsx',
+      'app/(app)/journey.tsx',
+      'app/(app)/property-edit.tsx',
+      'app/(den)/den/settings.tsx',
+      'components/flyer-sheet.tsx',
+      'components/guidance-value-screen.tsx',
+      'components/lost-reason-sheet.tsx',
+      'components/property-share-sheet.tsx',
+      'components/showcase-share-sheet.tsx',
+    ]) {
+      const source = mobileSource(file);
+      expect(source, file).toContain('<ChoiceChip');
+      expect(source, file).not.toContain('<FilterChip');
+    }
+    const deal = mobileSource('app/(app)/deal/[id].tsx');
+    expect(deal).toMatch(/<ChoiceChip\s+label="Percentage \(%\)"/);
+    expect(deal).toMatch(/<ChoiceChip\s+label="Fixed amount"/);
+    expect(mobileSource('app/(app)/(tabs)/calendar.tsx')).toMatch(
+      /<ChoiceChip\s+label="Inform new participants"/
+    );
+  });
+});
+
+describe('[UIX-002] web form choices never look like the submit button', () => {
+  it('[UIX-002] draws selected options as a tint, not a solid fill', () => {
+    expect(
+      webSource('components/inventory/showcase-share-dialog.tsx')
+    ).not.toContain(
+      "'border-primary bg-primary text-primary-foreground shadow-primary/20 font-bold shadow-md'"
+    );
+    const picker = webSource('components/ui/date-time-picker.tsx');
+    expect(picker).not.toContain(
+      "? 'bg-primary text-primary-foreground font-semibold'"
+    );
+    expect(picker).not.toContain(
+      'bg-gradient-to-tr to-violet-600 font-bold text-white'
+    );
+    expect(webSource('components/showcase/showcase-view.tsx')).toContain(
+      "? 'border-primary/60 bg-primary/15 text-primary'"
+    );
+    for (const file of [
+      'components/contacts/contact-form.tsx',
+      'app/(dashboard)/broadcasts/greetings-content.tsx',
+    ]) {
+      expect(webSource(file), file).not.toMatch(
+        /variant=\{(salutation|sendChannel|audienceType) === [^}]*\? 'default' : 'outline'\}/
+      );
+    }
+  });
+});
+
+describe('[UIX-003] web and mobile start from the same defaults', () => {
+  it('[UIX-003] reads every shared default from one web module', () => {
+    const mobileContacts = mobileSource('app/(app)/(tabs)/contacts.tsx');
+    expect(mobileContacts).toContain('DEFAULT_CONTACT_CLASSIFICATION');
+    expect(mobileContacts).not.toContain("setClassification('Buyer')");
+    expect(mobileSource('lib/types.ts')).toContain(
+      "from '@shared/lib/contacts/classifications'"
+    );
+    expect(webSource('components/contacts/contact-form.tsx')).toContain(
+      'DEFAULT_CONTACT_CLASSIFICATION'
+    );
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('CONTACT_CLASSIFICATIONS.map(');
+
+    expect(mobileSource('app/(app)/appointment-new.tsx')).toContain(
+      'eventTypeFromParam(params.eventType)'
+    );
+    expect(webSource('app/(dashboard)/calendar/page.tsx')).toContain(
+      'useState<EventTypeKey>(DEFAULT_EVENT_TYPE)'
+    );
+
+    expect(mobileSource('lib/property-search-store.ts')).toContain(
+      'includeUnavailable: true,'
+    );
+
+    const mobileDeals = mobileSource('app/(app)/deals.tsx');
+    expect(mobileDeals).toContain('DEFAULT_RECORDS_STATUS_FILTER');
+    expect(mobileDeals).toContain('title="Nothing matches"');
+    expect(mobileDeals).not.toContain('stageId: activeStage');
+    expect(
+      webSource('components/deals/transaction-workspace-index.tsx')
+    ).toContain('DEFAULT_RECORDS_STATUS_FILTER');
+
+    expect(mobileSource('app/(app)/greetings.tsx')).toContain(
+      'pickedOccasionId ?? occasions[0]?.id'
+    );
+  });
+});
+
+describe('[UIX-005] the same value reads the same way on web and mobile', () => {
+  it('[BRC-003] labels greeting delivery through one shared module', () => {
+    const mobile = mobileSource('app/(app)/greetings.tsx');
+    const web = webSource('app/(dashboard)/broadcasts/greetings-content.tsx');
+    expect(mobile).toContain("from '@shared/lib/greetings/delivery'");
+    for (const source of [mobile, web]) {
+      expect(source).toContain('greetingStatusDisplay(');
+      expect(source).toContain('greetingInFlightWarning(');
+      expect(source).toContain('GREETING_IN_FLIGHT_POLL_MS');
+    }
+  });
+
+  it('[UIX-005] formats list and clock times through one shared module', () => {
+    const mobileFormat = mobileSource('lib/format.ts');
+    expect(mobileFormat).toContain("from '@shared/lib/format/list-time'");
+    expect(mobileFormat).toContain('return listTime(iso);');
+    expect(mobileFormat).toContain('return clockTime(iso);');
+
+    const webInbox = webSource('components/inbox/conversation-list.tsx');
+    expect(webInbox).toContain('listTime(conversation.last_message_at)');
+    expect(webInbox).not.toContain('formatDistanceToNow');
+    expect(webSource('components/inbox/message-bubble.tsx')).toContain(
+      'clockTime(message.created_at)'
+    );
+
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain('listTime(contact.last_contacted_at)');
+    expect(mobileSource('app/(app)/(tabs)/contacts.tsx')).toContain(
+      ": 'Never'"
+    );
+
+    const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(mobileCalendar).toContain("from '@shared/lib/format/list-time'");
+    expect(mobileCalendar).not.toContain('toLocaleTimeString');
+  });
+
+  it('[UIX-005] reads event type, sort and broadcast status labels from web modules', () => {
+    expect(webSource('components/calendar/event-types.ts')).toContain(
+      'EVENT_TYPE_LABELS'
+    );
+    for (const source of [
+      mobileSource('app/(app)/(tabs)/calendar.tsx'),
+      mobileSource('app/(app)/appointment-new.tsx'),
+    ]) {
+      expect(source).toContain('EVENT_TYPE_LABELS');
+      expect(source).not.toMatch(/label: '(Site visit|Document|Documents)'/);
+    }
+
+    expect(mobileSource('lib/property-filters.ts')).toContain(
+      "from '@shared/lib/inventory/property-sorts'"
+    );
+
+    const mobileBroadcasts = mobileSource('app/(app)/broadcasts.tsx');
+    expect(mobileBroadcasts).toContain(
+      'getBroadcastStatus(broadcast.status).label'
+    );
+    expect(mobileBroadcasts).not.toContain('{broadcast.status}');
+    const mobileBroadcast = mobileSource('app/(app)/broadcast/[id].tsx');
+    expect(mobileBroadcast).toContain('getRecipientStatus(item.status).label');
+    expect(mobileBroadcast).not.toContain('{item.status}');
+  });
+
+  it('[UIX-005] words the remaining shared labels the same on both surfaces', () => {
+    expect(mobileSource('lib/format.ts')).toContain("'No budget limit'");
+    expect(
+      webSource('app/(dashboard)/contacts/contacts-content.tsx')
+    ).toContain("'No budget limit'");
+    expect(webSource('components/contacts/contact-peek-line.tsx')).toContain(
+      "'No budget limit'"
+    );
+
+    expect(webSource('components/inventory/property-actions-menu.tsx')).toMatch(
+      /\bUnarchive\b/
+    );
+    expect(
+      webSource('components/inventory/flyer-creator-dialog.tsx')
+    ).toContain('Show Property Code');
+
+    const board = webSource('app/(dashboard)/pipelines/pipelines-content.tsx');
+    for (const text of [
+      'Enter brokerage details',
+      'starts the closing stretch. Record the brokerage rate or amount',
+      'Fixed amount',
+      "'Brokerage amount'",
+      'Calculated brokerage:',
+      'Save and move',
+    ]) {
+      expect(board).toContain(text);
+    }
+
+    expect(webSource('app/(dashboard)/calendar/page.tsx')).not.toMatch(
+      /(Low|Medium|High) [Pp]riority</
+    );
+
+    expect(mobileSource('app/(app)/greetings.tsx')).toContain(
+      'label={t.charAt(0).toUpperCase() + t.slice(1)}'
+    );
+  });
+});
+
+describe('[UIX-007] Broadcasts and Deals show the same information and actions on both surfaces', () => {
+  it('[UIX-007] gives the mobile broadcast detail the web counts, actions and filter', () => {
+    const web = webSource('app/(dashboard)/broadcasts/[id]/page.tsx');
+    const mobile = mobileSource('app/(app)/broadcast/[id].tsx');
+    for (const label of [
+      'Total Recipients',
+      'Sent',
+      'Delivered',
+      'Read',
+      'Replied',
+      'Failed',
+    ]) {
+      expect(web).toContain(`label="${label}"`);
+      expect(mobile).toContain(`label="${label}"`);
+    }
+    for (const source of [web, mobile]) {
+      expect(source).toContain('RECIPIENT_STATUS_FILTERS.map(');
+      expect(source).toContain('hasRetryableRecipients(');
+      expect(source).toContain('retryFailedSummary(');
+      expect(source).toContain('BROADCAST_DELETE_CONFIRM');
+      expect(source).toContain('/retry-failed`');
+      expect(source).toMatch(/\.from\('broadcasts'\)\s*\.delete\(\)/);
+    }
+    expect(web).not.toContain('const RECIPIENT_STATUSES');
+    expect(mobile).not.toContain('const STATUS_FILTERS');
+    expect(mobile).toContain("from '@shared/lib/broadcast-status'");
+    expect(mobile).toContain(
+      ".in('status', [...RETRYABLE_RECIPIENT_STATUSES])"
+    );
+    expect(mobile).toContain('useAppDialog()');
+    expect(mobile).toContain('title: BROADCAST_DELETE_CONFIRM');
+    expect(mobile).toContain('canSendMessages(profile.account_role)');
+    expect(mobile).toContain('!profile.is_read_only');
+    expect(mobile).toContain('disabled={retryMutation.isPending || sending}');
+    expect(mobile).toContain('disabled={deleteMutation.isPending || sending}');
+    const retryRoute = webSource(
+      'app/api/broadcasts/[id]/retry-failed/route.ts'
+    );
+    expect(retryRoute).toContain("requireRole('agent')");
+    expect(retryRoute).toContain("request.headers.get('authorization')");
+
+    expect(mobileSource('app/(app)/broadcasts.tsx')).toContain(
+      '<Stat label="Replied" value={broadcast.replied_count} />'
+    );
+  });
+
+  it('[UIX-007] computes the deal overview Money card with one shared rule', () => {
+    const web = webSource('components/deals/deal-overview-panel.tsx');
+    const mobile = mobileSource('app/(app)/deal/[id].tsx');
+    for (const source of [web, mobile]) {
+      expect(source).toContain('dealBrokerageShare(');
+      expect(source).toContain('label="Your share"');
+      expect(source).toContain('to co-brokers`}');
+      expect(source).toContain("'Not yet'");
+      expect(source).toContain("'No tranches yet'");
+      expect(source).toContain('label="Payment schedule"');
+      expect(source).toContain('Nothing to do on this deal');
+      expect(source).toContain('Nobody on this deal yet');
+    }
+    expect(mobile).toContain("from '@shared/lib/pipelines/deal-money'");
+    expect(mobile).toContain('co_broker_payout_total');
+    expect(mobile).not.toContain("'Not set'");
+    expect(mobile).not.toContain('Nothing open');
+    expect(web).not.toContain('netOfPayouts(');
+  });
+
+  it('[UIX-007] shows the expected close date and a Won or Lost label on the board card', () => {
+    const web = webSource('components/pipelines/deal-card.tsx');
+    const mobile = mobileSource('app/(app)/deals.tsx');
+    expect(web).toContain('deal.expected_close_date &&');
+    expect(mobile).toContain('dateOnlyLabel(deal.expected_close_date)');
+    expect(mobile).toContain('name="calendar-outline"');
+    expect(web).toMatch(/Won\s*<\/span>/);
+    expect(web).toMatch(/Lost\s*<\/span>/);
+    expect(mobile).toContain("{deal.status === 'won' ? 'Won' : 'Lost'}");
+    expect(mobile).not.toContain('{deal.status}');
+    expect(mobileSource('lib/format.ts')).toContain(
+      'export function dateOnlyLabel('
+    );
+  });
+});
+
+describe('[UIX-008] to-dos and journeys show the same labels and actions on web and mobile', () => {
+  const webCalendar = webSource('app/(dashboard)/calendar/page.tsx');
+  const mobileCalendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+  const mobileJourney = mobileSource('app/(app)/journey.tsx');
+  const mobileSheets = mobileSource('components/journey-reason-sheets.tsx');
+
+  it('[UIX-008] labels to-do priority, overdue and deal tasks from one shared module', () => {
+    expect(webCalendar).toContain("} from '@/lib/calendar/todo-groups';");
+    expect(mobileCalendar).toContain(
+      "} from '@shared/lib/calendar/todo-groups';"
+    );
+    for (const source of [webCalendar, mobileCalendar]) {
+      expect(source).toContain('isTodoOverdue(');
+      expect(source).toContain('TODO_PRIORITY_LABELS[todo.priority]');
+      expect(source).toContain('OVERDUE_TODO_LABEL');
+      expect(source).toContain('DEAL_TASK_LABEL');
+      expect(source).not.toContain("'Deal task'");
+    }
+    expect(webCalendar).not.toMatch(/>\s*Deal\s*</);
+    expect(webCalendar).not.toContain('{todo.priority}');
+    expect(mobileCalendar).not.toContain('due.getTime() < now.getTime()');
+  });
+
+  it('[UIX-008] sorts journeys through one shared module with priority', () => {
+    expect(mobileSource('lib/journey-overview.ts')).toContain(
+      "} from '@shared/lib/journey/sort';"
+    );
+    expect(webSource('components/journey/shared.ts')).toContain(
+      "} from '@/lib/journey/sort';"
+    );
+    expect(mobileJourney).toContain(
+      '(Object.keys(JOURNEY_SORT_LABELS) as JourneySort[]).map'
+    );
+    expect(mobileJourney).toContain(
+      'priority: priorityBySubject.get(row.subject_id) ?? null,'
+    );
+    for (const source of [
+      mobileJourney,
+      webSource('components/journey/journey-overview.tsx'),
+    ]) {
+      expect(source).toContain(".from('journey_priorities')");
+      expect(source).toContain("{ onConflict: 'account_id,mode,subject_id' }");
+      expect(source).toContain('JOURNEY_PRIORITY_ORDER.map((priority) =>');
+      expect(source).toContain('Clear priority');
+    }
+    expect(mobileJourney).toContain(
+      '{JOURNEY_PRIORITY_LABELS[group.priority]}'
+    );
+  });
+
+  it('[UIX-008] closes a journey with a chosen or typed reason as web does', () => {
+    const webDialog = webSource('components/journey/close-journey-dialog.tsx');
+    for (const source of [webDialog, mobileSheets]) {
+      expect(source).toContain(
+        'placeholder="Add the specific context for future reference"'
+      );
+      expect(source).toContain('JOURNEY_CLOSURE_REASONS[status].map(');
+    }
+    expect(webDialog).toContain('maxLength={500}');
+    expect(mobileSheets).toContain('maxLength={JOURNEY_REASON_MAX_LENGTH}');
+    expect(mobileJourney).toContain('<CloseJourneySheet');
+    expect(mobileJourney).toContain("action: 'close',");
+    expect(mobileJourney).not.toContain('function chooseClosure');
+  });
+
+  it('[UIX-008] drops and reactivates a journey branch through the web route', () => {
+    const webSheet = webSource('components/journey/journey-item-sheet.tsx');
+    for (const source of [webSheet, mobileSheets]) {
+      expect(source).toContain('Why is this being dropped?');
+      expect(source).toContain('QUICK_DROP_REASONS.map(');
+      expect(source).toContain('placeholder="Reason (shown on the map)"');
+    }
+    expect(mobileSheets).toContain('`Drop at ${stageName}…`');
+    expect(mobileSource('lib/api.ts')).toContain("'/api/journey/status'");
+    expect(webSource('components/journey/journey-section.tsx')).toContain(
+      "fetch('/api/journey/status'"
+    );
+    expect(mobileJourney).toContain('<DropBranchSheet');
+    expect(mobileJourney).toContain(
+      "void changeBranchStatus(item, 'reactivate');"
+    );
+    const route = webSource('app/api/journey/status/route.ts');
+    expect(route).toContain(".from('journey_events')");
+    expect(route).toContain(
+      "event_type: action === 'drop' ? 'dropped' : 'reactivated',"
+    );
+    expect(mobileJourney).not.toContain("from('journey_events')");
+    expect(webSource('components/journey/journey-section.tsx')).not.toMatch(
+      /logEvent\(item\.id, '(dropped|reactivated)'/
+    );
+    expect(mobileJourney).toContain("error.code === 'LISTING_SYNC_FAILED'");
+  });
+});
+
+describe('[UIX-011] property and deal screens never strand or silently drop work', () => {
+  it('[UIX-011] tells a missing property apart from a failed load on detail and edit', () => {
+    for (const screen of [
+      'app/(app)/property/[id].tsx',
+      'app/(app)/property-edit.tsx',
+    ]) {
+      const source = mobileSource(screen);
+      expect(source).toContain('<LoadErrorState');
+      expect(source).toContain('onRetry={() => void refetch()}');
+      expect(source).toContain('<NotFoundState');
+      expect(source).toContain('title="Property not found"');
+    }
+    expect(mobileSource('components/load-error.tsx')).toContain(
+      '<PrimaryButton label="Back" onPress={() => router.back()} />'
+    );
+  });
+
+  it('[UIX-011] holds Save while photos upload and keeps going past a failed photo', () => {
+    const edit = mobileSource('app/(app)/property-edit.tsx');
+    expect(edit).toContain('onBusyChange={setPhotosBusy}');
+    expect(edit).toContain(
+      "label={photosBusy ? 'Uploading photos…' : 'Save changes'}"
+    );
+    expect(edit).toContain('disabled={photosBusy}');
+    const photos = mobileSource('components/property-photo-editor.tsx');
+    expect(photos).toContain('uploadEach(');
+    expect(photos).toContain(
+      'uploadProgressLabel(progress.done, progress.total)'
+    );
+    expect(photos).toContain("label: 'Retry failed'");
+    expect(photos).toContain('onChange((prev) => [...prev, path])');
+    expect(photos).toContain('accessibilityLabel="Undo remove photo"');
+    expect(photos.match(/hitSlop=\{11\}/g)).toHaveLength(2);
+  });
+
+  it('[UIX-011] asks before discarding unsaved property and deal edits, never after a save', () => {
+    const guard = mobileSource('lib/use-discard-guard.ts');
+    expect(guard).toContain(
+      "import { usePreventRemove } from 'expo-router/react-navigation';"
+    );
+    expect(guard).toContain("title: 'Discard changes?'");
+    expect(mobileSource('app/(app)/property-edit.tsx')).toContain(
+      'useDiscardGuard(draft !== initialDraft, dialog)'
+    );
+    expect(mobileSource('app/(app)/deal-edit.tsx')).toContain(
+      'useDiscardGuard(\n    draft !== initialDraft && !deleting,'
+    );
+    for (const screen of [
+      'app/(app)/property-edit.tsx',
+      'app/(app)/deal-edit.tsx',
+    ]) {
+      expect(mobileSource(screen)).toContain('allowLeave();');
+    }
+  });
+
+  it('[UIX-011] scrolls to a property form error, buzzes, and clears it on any field change', () => {
+    const source = mobileSource('app/(app)/property-edit.tsx');
+    expect(source).toContain(
+      'scrollRef.current?.scrollTo({ y: 0, animated: true });'
+    );
+    expect(source).toContain('showError(invalid);');
+    expect(source).toContain(
+      'errorState && errorState.draft === draft ? errorState.text : null'
+    );
+  });
+
+  it('[UIX-011] reads a deal value with commas through the shared parser on both surfaces', () => {
+    const mobile = mobileSource('app/(app)/deal-edit.tsx');
+    expect(mobile).toContain('value: parseAmountInput(value) ?? 0,');
+    expect(mobile).toContain(
+      '<PriceHint value={parseAmountInput(value)} currency={dealCurrency} />'
+    );
+    expect(mobile).not.toContain('parseFloat(value)');
+    const web = webSource('components/pipelines/deal-form.tsx');
+    expect(web).toContain('const dealValue = parseAmountInput(value) ?? 0;');
+    expect(mobileSource('app/(app)/property-edit.tsx')).toContain(
+      'const num = parseAmountInput;'
+    );
+  });
+
+  it('[UIX-011] labels the deal form and says why Create is disabled', () => {
+    const source = mobileSource('app/(app)/deal-edit.tsx');
+    for (const label of ['"Title"', '"Contact"', '"Property"', '"Notes"']) {
+      expect(source).toContain(`label=${label}`);
+    }
+    expect(source).toContain('const missing = dealFormMissing({');
+    expect(source).toContain('disabled={missing !== null || deleting}');
+  });
+
+  it('[UIX-011] keeps the Money draft across tabs and refetches and says when nothing changed', () => {
+    const source = mobileSource('app/(app)/deal/[id].tsx');
+    expect(source).not.toContain('key={JSON.stringify(data)}');
+    expect(source).toContain('onDraftChange={setMoneyDraft}');
+    expect(source).toContain(
+      'const draft = { ...toDraft(data), ...storedDraft };'
+    );
+    expect(source).toContain(
+      'if (next[key] !== base[key]) touched[key] = next[key];'
+    );
+    expect(source).toContain(
+      "label={dirty ? 'Save financials' : 'No changes'}"
+    );
+    expect(source).toContain('disabled={!dirty}');
+  });
+
+  it('[UIX-011] shows a retry instead of an empty or endless state when a load fails', () => {
+    const workspace = mobileSource('app/(app)/deal/[id].tsx');
+    expect(workspace.match(/<TabLoadError /g)).toHaveLength(7);
+    expect(workspace).toContain('label="Couldn’t load the money details"');
+    const deals = mobileSource('app/(app)/deals.tsx');
+    expect(deals).toContain('<LoadErrorState title="Couldn’t load deals"');
+    expect(deals).toContain('pipelinesQuery.isLoading ||');
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      'loadFailed && buckets.length === 0'
+    );
+    const list = mobileSource('app/(app)/(tabs)/properties.tsx');
+    expect(list).toContain('error && properties.length === 0 && !isLoading');
+    expect(list).toContain('isFetchingNextPage ? (');
+  });
+
+  it('[UIX-011] confirms Reopen on a paid deal', () => {
+    expect(mobileSource('app/(app)/deals.tsx')).toContain(
+      "title: 'Move back to Brokerage Pending?'"
+    );
+  });
+
+  it('[UIX-011] refreshes property status after deal saves and the board after a journey removal', () => {
+    const keys = mobileSource('lib/deal-workspace.ts');
+    for (const line of [
+      "['properties'],",
+      "['property'],",
+      "['property-edit'],",
+    ]) {
+      expect(keys).toContain(line);
+    }
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      '...DEAL_SAVED_QUERY_KEYS.map((queryKey) =>'
+    );
+  });
+  it('[UIX-011] web deal value and photo removal match mobile', () => {
+    const form = webSource('components/pipelines/deal-form.tsx');
+    expect(form).toContain('inputMode="decimal"');
+    expect(form).toContain('dealValue: parseAmountInput(value) ?? 0,');
+    const media = webSource(
+      'components/inventory/property-form/media-section.tsx'
+    );
+    expect(media).toContain("toast('Photo removed', {");
+    expect(media).toContain("label: 'Undo',");
+  });
+});
+
+describe('[UIX-006] contacts and inbox show the same things on web and mobile', () => {
+  it('[UIX-006] labels lead temperature and VIP from one shared module', () => {
+    const webList = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    expect(webList).toContain("from '@/lib/contacts/lead-temp'");
+    expect(webList).toContain('leadTempLabel(leadTemp)');
+    expect(webList).toContain('VIP_BADGE_LABEL');
+
+    const mobileList = mobileSource('app/(app)/(tabs)/contacts.tsx');
+    expect(mobileList).toContain("from '@shared/lib/contacts/lead-temp'");
+    expect(mobileList).toContain('leadTempLabel(contact.lead_temp)');
+    expect(mobileList).toContain('label={VIP_BADGE_LABEL}');
+
+    for (const source of [
+      webSource('components/contacts/contact-detail-view.tsx'),
+      webSource('components/contacts/contact-form.tsx'),
+    ]) {
+      expect(source).toContain('LEAD_TEMP_OPTIONS.map');
+      expect(source).not.toContain('<option value="HOT">');
+    }
+
+    const mobileDetail = mobileSource('app/(app)/contact/[id].tsx');
+    expect(mobileDetail).toContain("from '@shared/lib/contacts/lead-temp'");
+    expect(mobileDetail).toContain('LEAD_TEMP_OPTIONS.map');
+    expect(mobileDetail).toContain('<ChoiceChip');
+    expect(mobileDetail).toContain('lead_temp: leadTemp,');
+    expect(mobileDetail).toContain('leadTempLabel(contact.lead_temp)');
+  });
+
+  it('[UIX-006] lists archived contacts in their own mobile segment', () => {
+    const mobileList = mobileSource('app/(app)/(tabs)/contacts.tsx');
+    expect(mobileList).toContain("{ key: 'archived', label: 'Archived' }");
+    expect(mobileList).toContain(".eq('is_archived', segment === 'archived')");
+    expect(mobileList).not.toContain(".eq('is_archived', false)");
+    expect(mobileList).toContain('archived: data?.archived ?? 0');
+    expect(webSource('lib/contacts/list-queries.ts')).toContain(
+      "query.eq('is_archived', true)"
+    );
+  });
+
+  it('[UIX-006] offers one inbox filter list on both surfaces', () => {
+    const webInbox = webSource('components/inbox/conversation-list.tsx');
+    expect(webInbox).toContain("from '@/lib/conversations/inbox-filters'");
+    expect(webInbox).toContain('INBOX_FILTERS.map');
+    expect(webInbox).toContain("filter === 'unread'");
+    expect(webInbox).toContain('c.unread_count > 0');
+
+    const mobileInbox = mobileSource('app/(app)/(tabs)/index.tsx');
+    expect(mobileInbox).toContain(
+      "from '@shared/lib/conversations/inbox-filters'"
+    );
+    expect(mobileInbox).toContain('PRIMARY_INBOX_FILTERS');
+    expect(mobileInbox).toContain(
+      "filter === 'open' || filter === 'pending' || filter === 'closed'"
+    );
+    expect(mobileInbox).not.toMatch(/const FILTERS = \[/);
+  });
+
+  it('[UIX-006] blocks the mobile composer up front once the window closes', () => {
+    expect(webSource('components/inbox/message-thread.tsx')).toContain(
+      'customerSessionInfo(messages)'
+    );
+    const webComposer = webSource('components/inbox/message-composer.tsx');
+    expect(webComposer).toContain('CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER');
+    expect(webComposer).toContain('CUSTOMER_WINDOW_COMPOSER_NOTICE');
+
+    const mobileThread = mobileSource('app/(app)/conversation/[id].tsx');
+    expect(mobileThread).toContain(
+      "from '@shared/lib/conversations/customer-session'"
+    );
+    expect(mobileThread).toContain(
+      'customerSessionInfo([...messages, ...lastCustomerMessage])'
+    );
+    expect(mobileThread).toMatch(
+      /\.eq\('sender_type', 'customer'\)\s*\.order\('created_at', \{ ascending: false \}\)\s*\.limit\(1\)/
+    );
+    expect(mobileThread).toContain('editable={!sessionExpired}');
+    expect(mobileThread).toContain('CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER');
+    expect(mobileThread).toContain('CUSTOMER_WINDOW_COMPOSER_NOTICE');
+    expect(mobileThread).toContain('windowBlocked || sessionExpired');
+    expect(mobileThread).toContain('isReengagementError(');
+  });
+});
+
+describe('[ACC-009] mobile sign-in sends the same auth phone as web', () => {
+  it('[ACC-009] routes every mobile auth phone through the shared authPhone rule', () => {
+    const format = mobileSource('lib/format.ts');
+    expect(format).toContain(
+      "import { authPhone } from '@shared/lib/format/phone';"
+    );
+    expect(format).toMatch(
+      /export function cleanPhoneInput\(raw: string\): string \| null \{\s*return authPhone\(raw, AUTH_DEFAULT_COUNTRY_CODE\);/
+    );
+    expect(webSource('lib/whatsapp/phone-utils.ts')).toContain(
+      'return authPhone(raw, DEFAULT_COUNTRY_CODE);'
+    );
+    for (const screen of [
+      'app/(auth)/login.tsx',
+      'app/(auth)/den-login.tsx',
+      'app/(app)/verify-phone.tsx',
+    ]) {
+      const source = mobileSource(screen);
+      expect(source).toContain(
+        "import { cleanPhoneInput } from '@/lib/format';"
+      );
+      expect(source).toContain('phone: cleanPhone,');
+    }
+  });
+});
+
+describe('[ACC-020] account deletion is reachable before the phone is verified', () => {
+  const verify = mobileSource('app/(app)/verify-phone.tsx');
+  const more = mobileSource('app/(app)/(tabs)/more.tsx');
+
+  it('[ACC-020] offers the same delete row on the phone gate and the More tab', () => {
+    expect(mobileSource('app/(app)/_layout.tsx')).toContain(
+      "if (!isPhoneVerified(session) && pathname !== '/verify-phone') {"
+    );
+    for (const screen of [verify, more]) {
+      expect(screen).toContain(
+        "import { DeleteAccountRow } from '@/components/delete-account-row';"
+      );
+      expect(screen).toMatch(
+        /<DeleteAccountRow\s+consequence=\{deleteAccountConsequence\(profile\?\.account_role\)\}\s+onDelete=\{deleteAccount\}\s+\/>/
+      );
+      expect(screen).not.toContain('stay with your organisation');
+    }
+  });
+
+  it('[ACC-020] shows the row at both verification stages, beside sign out', () => {
+    const afterForm = verify.slice(verify.indexOf('</GlassCard>'));
+    expect(afterForm).toContain('onPress={() => signOut()}');
+    expect(afterForm).toContain('<DeleteAccountRow');
+    expect(afterForm).not.toContain("stage === '");
+  });
+});
+
+describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
+  const thread = mobileSource('app/(app)/conversation/[id].tsx');
+  const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
+  const contacts = mobileSource('app/(app)/(tabs)/contacts.tsx');
+  const contact = mobileSource('app/(app)/contact/[id].tsx');
+  const quickAdd = contacts.slice(
+    contacts.indexOf('function QuickAddContact('),
+    contacts.indexOf('function ContactRow(')
+  );
+  const contactRow = contacts.slice(contacts.indexOf('function ContactRow('));
+
+  it('[UIX-009] pages a thread backwards through older messages', () => {
+    expect(thread).toContain('useInfiniteQuery({');
+    expect(thread).toContain("queryKey: ['messages', id],");
+    expect(thread).toContain(
+      'getNextPageParam: (last) => nextKeysetCursor(last, PAGE_SIZE)'
+    );
+    expect(thread).toContain('query.or(olderThanCursor(cursor))');
+    expect(thread).toContain("queryKey: ['messages', id, 'last-customer'],");
+    expect(thread).toContain('void fetchOlderMessages();');
+    expect(thread).toContain('ListFooterComponent={');
+  });
+
+  it('[UIX-009] pages the inbox and searches it on the server', () => {
+    expect(inbox).toContain('useInfiniteQuery({');
+    expect(inbox).toContain(': nextOffset(all, INBOX_PAGE_SIZE)');
+    expect(inbox).toContain('.range(offset, offset + INBOX_PAGE_SIZE - 1)');
+    expect(inbox).not.toContain('.limit(200)');
+    expect(inbox).toContain('onEndReached={loadMore}');
+    expect(inbox).toContain('inboxFilterPlan(scope.filter)');
+    expect(inbox).toContain('query.or(scope.searchFilter)');
+    expect(inbox).not.toContain('c.contact?.name?.toLowerCase().includes(q)');
+  });
+
+  it('[UIX-009] pages contacts and builds search from the shared filter', () => {
+    expect(contacts).toContain('useInfiniteQuery({');
+    expect(contacts).toContain(
+      '.range(offset, offset + CONTACTS_PAGE_SIZE - 1)'
+    );
+    expect(contacts).toContain('contactTextSearchFilters(q)');
+    expect(contacts).not.toContain('orFilter');
+    expect(webSource('lib/contacts/list-queries.ts')).toContain(
+      "import { contactTextSearchFilters } from '@/lib/contacts/search-filter';"
+    );
+  });
+
+  it('[UIX-009] offers Retry when a later page fails to load', () => {
+    for (const source of [thread, inbox, contacts]) {
+      expect(source).toContain('isFetchNextPageError');
+      expect(source).toContain('<InlineLoadError');
+    }
+    expect(inbox).toContain('const searchFailed =');
+    expect(inbox).toContain("select('id, contacts!inner(id)')");
+    expect(inbox).toContain('matchesLoadedSearch(c, shortSearch)');
+    expect(inbox).toContain('nextActiveOffset(activeIds, all.length)');
+    expect(inbox).toMatch(
+      /!isFetchingNextPage &&\s*!isFetchNextPageError\s*\)/
+    );
+    expect(thread).toContain(
+      'prev.trim() && prev !== restoredDraft ? prev : seedDraft'
+    );
+  });
+
+  it('[UIX-009] says a failed load failed and offers to try again', () => {
+    for (const source of [thread, inbox, contacts, contact]) {
+      expect(source).toContain('<LoadErrorState');
+    }
+    for (const source of [thread, inbox, contacts, contact]) {
+      expect(source).toContain("from '@/components/load-error'");
+    }
+    expect(mobileSource('components/load-error.tsx')).toContain('Retry');
+    expect(contact).toContain('title="Contact not found"');
+    expect(contact).not.toContain('{isLoading || !contact ? (');
+  });
+
+  it('[UIX-009] confirms before discarding unsaved contact edits', () => {
+    expect(contact).toContain(
+      "import { usePreventRemove } from 'expo-router/react-navigation';"
+    );
+    expect(contact).toContain('usePreventRemove(editing && dirty');
+    expect(contact).toContain("title: 'Discard changes?'");
+    expect(contact).toContain('onDirtyChange={setDirty}');
+    expect(contact).toContain('keyboardVerticalOffset={headerHeight}');
+    expect(contact).toContain('<RefreshControl');
+  });
+
+  it('[UIX-009] keeps the quick-add draft until a contact is added', () => {
+    expect(quickAdd.match(/reset\(\);/g)).toHaveLength(1);
+    expect(quickAdd).toContain('style={sheetScrollArea}');
+    expect(quickAdd).toContain('keyboardShouldPersistTaps="handled"');
+    expect(quickAdd).toContain("queryKey: ['contact-counts']");
+    expect(contactRow).toContain('{hasPhone(contact) ? (');
+  });
+
+  it('[UIX-009] keeps a composer draft per thread and phone hints per country', () => {
+    expect(thread).toContain('useState(() => composerDraft(conversationId))');
+    expect(thread).toContain('saveComposerDraft(conversationId, draft)');
+    expect(mobileSource('lib/auth-store.ts')).toContain(
+      'clearComposerDrafts();'
+    );
+    for (const source of [contacts, contact]) {
+      expect(source).not.toMatch(/placeholder="[^"]*(98765|99002)/);
+      expect(source).toContain('phoneHints(countryCode)');
+    }
+  });
+
+  it('[UIX-009] refetches stale screens when the app returns to the foreground', () => {
+    expect(mobileSource('lib/query.ts')).toContain(
+      'focusManager.setEventListener('
+    );
+  });
+});
+
+describe('[UIX-010] mobile screens say when something failed and guard unsaved work', () => {
+  it('[UIX-010] pages broadcast recipients by keyset so status changes skip nobody', () => {
+    const detail = mobileSource('app/(app)/broadcast/[id].tsx');
+    expect(detail).toContain('query.or(olderThanCursor(pageParam))');
+    expect(detail).toContain('nextKeysetCursor(last, RECIPIENT_PAGE_SIZE)');
+    expect(detail).toContain('uniqueById(recipientPages.pages)');
+    expect(detail).not.toContain(
+      '.range(from, from + RECIPIENT_PAGE_SIZE - 1)'
+    );
+  });
+
+  it('[UIX-010] asks before saving a past start on web too', () => {
+    for (const path of [
+      'app/(dashboard)/calendar/page.tsx',
+      'components/calendar/schedule-dialog.tsx',
+    ]) {
+      const source = webSource(path);
+      expect(source).toMatch(
+        /import \{[^}]*PAST_START_CONFIRM,[^}]*startsInPast,[^}]*\} from '@\/lib\/calendar\/event-timing';/
+      );
+      expect(source).toContain('startsInPast(');
+    }
+    expect(mobileSource('lib/event-timing.ts')).toContain(
+      "export * from '@shared/lib/calendar/event-timing';"
+    );
+  });
+
+  it('[UIX-050] checks that an appointment ends after it starts on both surfaces', () => {
+    const create = mobileSource('app/(app)/appointment-new.tsx');
+    expect(create).toContain('eventTimesError(start, end)');
+    expect(create).toContain(
+      'new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS)'
+    );
+    for (const path of [
+      'app/(dashboard)/calendar/page.tsx',
+      'components/calendar/schedule-dialog.tsx',
+    ]) {
+      const source = webSource(path);
+      expect(source).toContain('eventTimesError(');
+      expect(source).toContain('movedEventEnd(');
+    }
+  });
+
+  it('[UIX-010] shows a retryable error instead of an empty state when a load fails', () => {
+    const calendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(calendar).toContain('isError && !data ? (');
+    expect(calendar).toContain('todosQuery.isError && !todosQuery.data');
+    expect(calendar).toContain('upcomingAppointmentsQuery.isError');
+    expect(calendar.match(/<LoadErrorState/g)?.length).toBe(3);
+
+    const credits = mobileSource('app/(app)/credits.tsx');
+    expect(credits).toContain('Couldn’t load balance');
+    expect(credits).toContain('history.isError && transactions.length === 0');
+
+    const broadcasts = mobileSource('app/(app)/broadcasts.tsx');
+    expect(broadcasts).toContain('isLoading ? undefined : isError ? (');
+
+    const detail = mobileSource('app/(app)/broadcast/[id].tsx');
+    expect(detail).toContain('recipientsFailed ? (');
+    expect(detail).toContain('onRefresh={pull.onRefresh}');
+
+    const notifications = mobileSource('app/(app)/notifications.tsx');
+    expect(notifications).toContain('isError ? (');
+    expect(notifications).toContain('onRefresh={pull.onRefresh}');
+    expect(mobileSource('lib/use-notifications.ts')).toContain(
+      'isError: query.isError && !query.data'
+    );
+
+    const profile = mobileSource('components/profile-edit-sheet.tsx');
+    expect(profile).toContain('accountLoadFailed');
+    expect(profile).toContain('Retry loading the workspace name');
+  });
+
+  it('[UIX-010] pages broadcast recipients instead of stopping at 500', () => {
+    const detail = mobileSource('app/(app)/broadcast/[id].tsx');
+    expect(detail).toContain('useInfiniteQuery({');
+    expect(detail).toContain('.limit(RECIPIENT_PAGE_SIZE)');
+    expect(detail).toContain('onEndReached={');
+    expect(detail).not.toContain('.limit(500)');
+    expect(detail).toContain(
+      'canManage && (hasRetryableRecipients(filtered) || retryableCount > 0)'
+    );
+    expect(detail).toContain(
+      ".in('status', [...RETRYABLE_RECIPIENT_STATUSES])"
+    );
+  });
+
+  it('[UIX-010] asks before discarding a draft or a paid compose', () => {
+    const greetings = mobileSource('app/(app)/greetings.tsx');
+    expect(greetings).toContain("title: 'Discard draft?'");
+    expect(greetings).toContain("title: 'Replace your text?'");
+    expect(greetings).toContain('costs ${cost} credits again');
+    expect(greetings).toContain('onClose={requestClose}');
+    expect(greetings).toContain('onPress={compose}');
+
+    const calendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(calendar.match(/title: 'Discard changes\?'/g)?.length).toBe(2);
+    expect(calendar).toContain('onClose={requestCloseEdit}');
+    expect(calendar).toContain('onClose={requestClose}');
+
+    const create = mobileSource('app/(app)/appointment-new.tsx');
+    expect(create).toContain(
+      "import { usePreventRemove } from 'expo-router/react-navigation';"
+    );
+    expect(create).toContain('usePreventRemove(dirty && !saving');
+    expect(create).toContain('navigation.dispatch(data.action)');
+  });
+
+  it('[UIX-010] edits the current to-do and never saves one twice', () => {
+    const calendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(calendar).toMatch(
+      /function openEdit\(\) \{\s*haptic\.tap\(\);\s*loadEdit\(\);\s*setEditing\(true\);/
+    );
+    expect(calendar).toContain('onPress={openEdit}');
+    expect(calendar).toContain('saving.current) return;');
+    expect(calendar).toMatch(
+      /todoIconButton: \{\s*minWidth: 44,\s*minHeight: 44,/
+    );
+    expect(calendar.match(/style=\{styles\.todoIconButton\}/g)?.length).toBe(2);
+  });
+
+  it('[UIX-010] keeps an event’s length and confirms a start in the past', () => {
+    const calendar = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    const create = mobileSource('app/(app)/appointment-new.tsx');
+    expect(calendar.match(/movedEventEnd\(/g)?.length).toBe(2);
+    expect(calendar).not.toContain('newStart.getTime() + 60 * 60 * 1000');
+    for (const source of [calendar, create]) {
+      expect(source).toContain("from '@/lib/event-timing'");
+      expect(source).toContain('startsInPast(');
+      expect(source).toContain('PAST_START_CONFIRM.message');
+    }
+    expect(calendar).toContain('onPress={requestSaveReschedule}');
+    expect(create).toContain('onPress={requestSave}');
+  });
+
+  it('[UIX-010] shows notices where they can be seen', () => {
+    expect(mobileSource('app/(app)/greetings.tsx')).toMatch(
+      /showAppDialog\(\{\s*title: 'Greeting on its way'/
+    );
+    const compose = mobileSource('app/(app)/broadcast-new.tsx');
+    expect(compose.indexOf('<Banner kind="error"')).toBeGreaterThan(
+      compose.indexOf('label="Preview"')
+    );
+    expect(compose).toContain('scrollRef.current?.scrollToEnd');
+  });
+
+  it('[UIX-010] marks the app offline from its own requests, with no native module', () => {
+    const pkg = JSON.parse(mobileSource('package.json')) as {
+      dependencies: Record<string, string>;
+    };
+    expect(pkg.dependencies['@react-native-community/netinfo']).toBeUndefined();
+    expect(mobileSource('lib/supabase.ts')).toContain(
+      'global: { fetch: trackedFetch }'
+    );
+    expect(mobileSource('lib/api.ts')).toContain(
+      'await trackedFetch(url, { ...init, signal: controller.signal })'
+    );
+    expect(mobileSource('lib/tracked-fetch.ts')).not.toContain('onlineManager');
+    expect(mobileSource('lib/online.ts')).not.toContain('onlineManager');
+    const layout = mobileSource('app/_layout.tsx');
+    expect(layout).toContain('useOnlineTracking();');
+    expect(layout).toContain('<OfflineBar />');
+    expect(mobileSource('components/offline-bar.tsx')).toContain(
+      'Offline — showing saved data'
+    );
+  });
+
+  it('[UIX-010] offers resend, sign-out confirmation and honest copy', () => {
+    const verify = mobileSource('app/(app)/verify-phone.tsx');
+    expect(verify).toContain('useResendCooldown()');
+    expect(verify).toContain("'Resend code'");
+    expect(verify).toContain('refreshError');
+    expect(mobileSource('app/(auth)/login.tsx')).toContain(
+      'useResendCooldown()'
+    );
+
+    const notifications = mobileSource('app/(app)/notifications.tsx');
+    expect(notifications).toContain('notificationTarget(item)');
+    expect(notifications).toContain('disabled={!target}');
+
+    const more = mobileSource('app/(app)/(tabs)/more.tsx');
+    expect(more).toContain("title: 'Sign out?'");
+    expect(more).toContain('onPress={confirmSignOut}');
+
+    const broadcasts = mobileSource('app/(app)/broadcasts.tsx');
+    expect(broadcasts).not.toContain('CSV uploads');
+    expect(broadcasts).toContain('a pasted list of numbers');
+    expect(mobileSource('app/(app)/broadcast-new.tsx')).toContain(
+      "'all' | 'tags' | 'contacts' | 'csv' | null"
+    );
+
+    const greetings = mobileSource('app/(app)/greetings.tsx');
+    expect(greetings).toContain('!canManage');
+    expect(greetings).toContain('Tap + to write one');
+  });
+});
+
+describe('[ACC-019] sign-up is reachable from the login screen on both surfaces', () => {
+  it('[ACC-019] links the mobile login to the web sign-up page', () => {
+    expect(webSource('app/(auth)/login/page.tsx')).toContain("'/signup'");
+    expect(mobileSource('app/(auth)/login.tsx')).toContain('<WebSignupLink />');
+    expect(mobileSource('components/web-signup-link.tsx')).toContain(
+      'openWebSignup()'
+    );
+    expect(mobileSource('lib/web-signup.ts')).toContain('/signup`');
+  });
+
+  it('[ACC-019] keeps the staff login from creating an account itself', () => {
+    const login = mobileSource('app/(auth)/login.tsx');
+    expect(login).toContain('options: { shouldCreateUser: false }');
+    expect(login).not.toContain('auth.signUp(');
+  });
+});
+
+describe('[ACC-010] mobile signs out only on a definitive auth failure and says why', () => {
+  it('[ACC-010] web says why too, from the same shared notice', () => {
+    expect(webSource('proxy.ts')).toContain(
+      "if (hasAuthCookie) url.searchParams.set(SIGN_OUT_REASON_PARAM, 'expired');"
+    );
+    const auth = webSource('hooks/useAuth.tsx');
+    expect(auth).toContain('!isDeliberateSignOut()');
+    expect(auth).toContain('markDeliberateSignOut();');
+    expect(auth).toContain(
+      "if (event === 'SIGNED_IN' && currentUser && !hadUserRef.current) {"
+    );
+    expect(auth).not.toContain('if (currentUser) clearDeliberateSignOut();');
+    for (const path of [
+      'components/settings/sessions-card.tsx',
+      'app/profile-setup/page.tsx',
+      'components/buyer/buyer-provider.tsx',
+      'components/den/den-provider.tsx',
+      'app/join/[token]/page.tsx',
+    ]) {
+      expect(webSource(path)).toMatch(
+        /markDeliberateSignOut\(\);\s*(?:const \{ error \} = )?await (?:supabase|createClient\(\))\.auth\.signOut\(/
+      );
+    }
+    expect(auth).toContain('SIGN_OUT_REASON_STORAGE_KEY');
+    const login = webSource('app/(auth)/login/page.tsx');
+    expect(login).toContain('SIGN_OUT_REASON_NOTICES[signOutReason]');
+    expect(mobileSource('lib/session-expiry.ts')).toContain(
+      "from '@shared/lib/auth/sign-out-reason'"
+    );
+  });
+
+  it('[ACC-010] keeps the session through a refresh that failed on the network', () => {
+    const api = mobileSource('lib/api.ts');
+    expect(api).toContain(
+      "import { isDefinitiveAuthFailure } from './session-expiry';"
+    );
+    expect(api).toContain(
+      'refreshDied = isDefinitiveAuthFailure(refreshError);'
+    );
+    expect(api).toMatch(
+      /if \(res\.status === 401 && refreshDied\) \{\s*await signOut\('expired'\);/
+    );
+  });
+
+  it('[ACC-010] records the sign-out reason and shows it on the login screen', () => {
+    const store = mobileSource('lib/auth-store.ts');
+    expect(store).toContain('signOutReason: SignOutReason | null;');
+    expect(store).toContain(
+      "if (event === 'SIGNED_OUT' && useAuthStore.getState().session)"
+    );
+    expect(store).toContain('signOutReason: reason ?? null,');
+    expect(store).toContain(
+      'set(session ? { session, signOutReason: null } : { session })'
+    );
+    const login = mobileSource('app/(auth)/login.tsx');
+    expect(login).toContain('useAuthStore((s) => s.signOutReason)');
+    expect(login).toContain('SIGN_OUT_REASON_NOTICES[signOutReason]');
+    expect(webSource('lib/auth/sign-out-reason.ts')).toContain(
+      "expired: 'Your session expired — sign in again.'"
+    );
+  });
+});
+
+describe('[UIX-035] the property map says when its results are capped', () => {
+  it('[UIX-035] both maps word the cap with the shared helper and offer a retry', () => {
+    const mobile = mobileSource('app/(app)/properties-map.tsx');
+    expect(mobile).toContain(
+      "import { cappedResultsNotice } from '@shared/lib/inventory/result-cap';"
+    );
+    expect(mobile).toContain('Couldn’t load the map listings');
+    const web = webSource('components/inventory/property-map-view.tsx');
+    expect(web).toContain(
+      "import { cappedResultsNotice } from '@/lib/inventory/result-cap';"
+    );
+    expect(web).toContain('<LoadError');
+  });
+});
+
+describe('[UIX-045] the property map opens on the busiest city', () => {
+  it('[UIX-045] both maps zoom with the shared helper unless a place is searched', () => {
+    const mobile = mobileSource('app/(app)/properties-map.tsx');
+    expect(mobile).toContain(
+      "import { busiestAreaPins } from '@shared/lib/inventory/map-focus';"
+    );
+    expect(mobile).toContain('near ? pinned : busiestAreaPins(pinned)');
+    const web = webSource('components/inventory/property-map-view.tsx');
+    expect(web).toContain(
+      "import { busiestAreaPins } from '@/lib/inventory/map-focus';"
+    );
+    expect(web).toContain('center ? pinned : busiestAreaPins(pinned)');
+  });
+});
+
+describe("[PRP-055] the broadcast picker opens on the listing's ranked buyers", () => {
+  const mobileSheet = mobileSource('components/property-share-sheet.tsx');
+  const mobilePicker = mobileSource('components/contact-picker-sheet.tsx');
+  const webDialog = webSource('components/inventory/property-share-dialog.tsx');
+
+  it('feeds the shared ranking to the mobile picker, above the recent contacts', () => {
+    expect(mobileSheet).toContain(
+      "} from '@shared/lib/inventory/share-recipients';"
+    );
+    expect(mobileSheet).toContain(
+      'queryKey: propertyMatchesKey(property.id, criteriaParam)'
+    );
+    expect(mobileSource('lib/property-matches.ts')).toContain(
+      ": ['property-matches', propertyId];"
+    );
+    expect(mobileSheet).toContain(': suggestedBuyers}');
+    expect(mobilePicker).toContain(
+      "sectionLabel('Suggested for this listing')"
+    );
+    expect(mobilePicker).toContain('`${match.score}% match`');
+    expect(mobilePicker).toContain('`Shared ${chatListTime(match.sharedAt)}`');
+    expect(mobilePicker).toContain(
+      'const recent = (recentData ?? []).filter((c) => !suggestedIds.has(c.id));'
+    );
+  });
+
+  it('leaves contacts marked not a fit out of the web suggestions too', () => {
+    expect(webDialog).toContain(
+      "queryKey: ['property-match-feedback', property?.id]"
+    );
+    expect(webDialog).toContain('return partitionMatchesByFeedback(');
+    expect(webDialog).toContain('matchFeedbackQuery.data?.marks ?? []');
+  });
+
+  it('keeps the picker list in view while the keyboard is up', () => {
+    expect(mobilePicker).toContain('<HiddenWhileTyping>');
+    expect(mobileSource('components/sheet.tsx')).toContain(
+      '<SheetKeyboardContext.Provider value={keyboardHeight > 0}>'
+    );
+  });
+});
+
+describe('[PRP-086] the broadcast picker ranks on the criteria the agent keeps', () => {
+  const mobileSheet = mobileSource('components/property-share-sheet.tsx');
+  const mobilePicker = mobileSource('components/contact-picker-sheet.tsx');
+  const webDialog = webSource('components/inventory/property-share-dialog.tsx');
+
+  it('offers the same criteria pills from the shared module on both surfaces', () => {
+    for (const source of [mobileSheet, webDialog]) {
+      expect(source).toContain('MATCH_CRITERIA.map((criterion) =>');
+      expect(source).toContain('MATCH_CRITERION_LABELS[criterion]');
+      expect(source).toContain('toggleMatchCriterion(prev, criterion)');
+      expect(source).toContain('matchCriteriaSummary(');
+    }
+    expect(mobileSheet).toContain("} from '@shared/lib/match-criteria';");
+  });
+
+  it('ranks on them with the one engine: the server for mobile, the same call on web', () => {
+    expect(mobileSheet).toContain(
+      'fetchPropertyMatches(property.id, criteriaParam)'
+    );
+    expect(mobileSource('lib/property-matches.ts')).toContain(
+      'criteria ? `?criteria=${encodeURIComponent(criteria)}` : '
+    );
+    expect(webSource('app/api/properties/[id]/matches/route.ts')).toContain(
+      "searchParams.get('criteria')"
+    );
+    expect(webDialog).toContain(
+      'getMatchingContacts(property, targetContacts, undefined, matchCriteria)'
+    );
+  });
+
+  it('drops a suggested pick the new ranking no longer offers', () => {
+    expect(mobilePicker).toContain('searchedIds.current.has(c.id)) &&');
+  });
+});
+
+describe('[PRP-087] a broadcast can add the buyers suggested for other listings', () => {
+  const mobileSheet = mobileSource('components/property-share-sheet.tsx');
+  const mobileChooser = mobileSource('components/listing-buyers-sheet.tsx');
+  const webPicker = webSource('components/inventory/listing-buyers-picker.tsx');
+
+  it("merges the chosen listings' server rankings through the shared rule on both surfaces", () => {
+    expect(mobileSheet).toContain('mergeListingSuggestions(');
+    expect(mobileSheet).toContain(
+      '(matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('(id) => loaded.has(id) && !ruledOut.has(id)');
+    expect(mobileSheet).toContain(
+      'buyerListings.length === 0 || !ownMatchesLoaded'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('if (!matchFeedbackQuery.isSuccess) {');
+    expect(mobileSheet).toContain('fetchRankedMatches(id, criteriaParam)');
+    expect(webPicker).toContain('mergeListingSuggestions(lists)');
+    expect(webPicker).toContain('`/api/properties/${id}/matches${criteria');
+  });
+
+  it('scores the added buyers against the listing being broadcast and ticks only those who match it', () => {
+    expect(mobileSheet).toContain('scoreForListing(');
+    expect(mobileSheet).toContain('matchesQuery.data?.matches ?? []');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '.filter((row) => row.score > 0)'
+    );
+    const dialog = webSource('components/inventory/property-share-dialog.tsx');
+    expect(dialog).toContain(
+      'const fresh = unpicked.filter((id) => fitsListing.has(id));'
+    );
+    expect(dialog).toContain(
+      'const offeredIds = new Set(appliedListingBuyers?.offered ?? []);'
+    );
+  });
+
+  it('unticks an added buyer who stops matching the listing when the criteria change, unless ticked by hand', () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '!unmatchedExtra.has(c.id) ||'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain(
+      'const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));'
+    );
+  });
+
+  it('caps the listings at the shared limit and selects every buyer found', () => {
+    for (const source of [mobileChooser, webPicker]) {
+      expect(source).toContain('SUGGESTION_LISTING_LIMIT');
+    }
+    expect(mobileSheet).toContain('autoSelect: true');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'const added = extraSuggested?.autoSelect'
+    );
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      '.filter((c) => !untickedIds.current.has(c.id))'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('onSelect={addListingBuyersToSelection}');
+  });
+
+  it("drops the previous listings' buyers while a changed set of listings loads", () => {
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'tickedIds.current.has(c.id))'
+    );
+    expect(mobileSheet).toContain(
+      'String(previousQuery?.queryKey[1]) === String(buyerListingIds)'
+    );
+    expect(mobileSheet).toContain('{matchesQuery.isError ? (');
+    expect(mobileSheet).toContain(
+      'suggested={matchesQuery.isError ? undefined : suggestedBuyers}'
+    );
+    expect(webPicker).toContain(') : isError ? (');
+    expect(webPicker).toContain('const taken = onSelectRef.current(ids, {');
+    expect(webPicker).toContain('if (!taken) return;');
+    expect(mobileSource('components/contact-picker-sheet.tsx')).toContain(
+      'if (fromSearch || !offeredIds.current.has(contact.id)) {'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('`Those buyers are already selected.${failedNote}`');
+  });
+
+  it('never carries the chosen listings into a later broadcast or another listing', () => {
+    expect(mobileSheet).toContain(
+      'if (!visible || broadcastFor.id !== property.id) {'
+    );
+    expect(mobileSheet).toMatch(
+      /if \(!visible \|\| broadcastFor\.id !== property\.id\) \{\s*setPicker\(null\);\s*setBuyerListings\(\[\]\);/
+    );
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    expect(web).toContain(
+      '}, [open, openListingAudience, preSelectedKey, propertyId]);'
+    );
+    expect(web).toContain('setAppliedListingBuyers(null);');
+  });
+});
+
+describe('[PRP-093] a broadcast greys buyers already sent and keeps picks on top', () => {
+  it('greys an already-sent buyer until ticked on both surfaces', () => {
+    const picker = mobileSource('components/contact-picker-sheet.tsx');
+    expect(picker).toContain(
+      'const alreadySent = isAlreadySent(match?.sharedAt, isPicked);'
+    );
+    const row = webSource('components/matching/match-target-row.tsx');
+    expect(row).toContain("sharedLabel && !selected && 'opacity-50");
+    const dialog = webSource('components/inventory/property-share-dialog.tsx');
+    expect(dialog).toContain('sharedContactsQuery.data?.get(c.id)');
+    expect(dialog).toContain('const at = lastSharedAt(row);');
+    expect(webSource('app/api/properties/[id]/matches/route.ts')).toContain(
+      'const at = lastSharedAt(row);'
+    );
+  });
+
+  it('keeps the ticked contacts at the top on both surfaces', () => {
+    const picker = mobileSource('components/contact-picker-sheet.tsx');
+    expect(picker).toContain('const sections = pickerSections(');
+    expect(picker).toMatch(/const showDefaultRows =\s*showDefault &&/);
+    expect(picker).toContain('onPress={clearPicked}');
+    expect(picker).toContain(
+      'sectionLabel(`Selected · ${sections.selected.length}`)'
+    );
+    expect(
+      webSource('components/inventory/property-share-dialog.tsx')
+    ).toContain('if (aSelected && !bSelected) return -1;');
+  });
+});
+
+describe('the deal card messages the contact for its stage on both surfaces', () => {
+  it('[PIPE-006] builds the stage message with the shared web module', () => {
+    const mobile = mobileSource('app/(app)/deals.tsx');
+    expect(mobile).toContain("from '@shared/lib/pipelines/stage-message'");
+    expect(mobile).toContain('buildStageMessage({');
+    expect(mobile).toContain('openContactChat(contact, {');
+    const web = webSource('components/pipelines/deal-message-dialog.tsx');
+    expect(web).toContain("from '@/lib/pipelines/stage-message'");
+    expect(web).toContain('buildStageMessage({');
+  });
+
+  it('[PIPE-007] both deal forms send every contact with its role through the shared module', () => {
+    const mobile = mobileSource('app/(app)/deal-edit.tsx');
+    expect(mobile).toContain("from '@shared/lib/deals/participants'");
+    expect(mobile).toContain('DEAL_PARTICIPANT_ROLES.map(');
+    expect(mobile).toContain('participants: people.map(');
+    const web = webSource('components/pipelines/deal-form.tsx');
+    expect(web).toContain("from '@/lib/deals/participants'");
+    expect(web).toContain('DEAL_PARTICIPANT_ROLES.map(');
+    expect(web).toContain('participants: [');
+    expect(mobile).toContain('dealCreateWarning(result)');
+    expect(web).toContain('dealCreateWarning(');
+  });
+
+  it('[CAL-023] both calendars connect an event to a deal or start one from it', () => {
+    const mobileSheet = mobileSource('app/(app)/(tabs)/calendar.tsx');
+    expect(mobileSheet).toContain('<EventDealLink');
+    expect(mobileSheet).toContain('.select(APPOINTMENT_SELECT)');
+    expect(webSource('lib/calendar/calendar-data.ts')).toContain(
+      'deal:deals(id, title)'
+    );
+    const mobile = mobileSource('components/event-deal-link.tsx');
+    expect(mobile).toContain('Connect to a deal');
+    expect(mobile).toContain('Create a new deal from this event');
+    expect(mobile).toContain('params: { appointmentId: appointment.id }');
+    expect(mobile).toContain('deal_id: next?.id ?? null');
+    expect(mobileSource('lib/deal-link.ts')).toContain('suggestDealsForEvent(');
+    const mobileForm = mobileSource('app/(app)/deal-edit.tsx');
+    expect(mobileForm).toContain('participantsFromEvent(');
+    expect(mobileForm).toContain('if (contactError) throw contactError;');
+    expect(mobileForm).toContain('appointment_id: seed.appointmentId');
+
+    const webPage = webSource('app/(dashboard)/calendar/page.tsx');
+    expect(webPage).toContain('<EventDealLink');
+    expect(webSource('lib/calendar/calendar-fetch.ts')).toContain(
+      '.select(APPOINTMENT_SELECT)'
+    );
+    const web = webSource('components/calendar/event-deal-link.tsx');
+    expect(web).toContain('Connect to a deal');
+    expect(web).toContain('Create a new deal from this event');
+    expect(web).toContain('participantsFromEvent(');
+    expect(web).toContain('deal_id: next?.id ?? null');
+    expect(webSource('lib/deals/event-deal-options.ts')).toContain(
+      'suggestDealsForEvent('
+    );
+    expect(webSource('components/pipelines/deal-form.tsx')).toContain(
+      'appointment_id: seed.appointmentId'
+    );
+  });
+});
+
+describe('[TXW-034] milestones stay in step with the stage and Money on both surfaces', () => {
+  it('reads the same closing-phase rules on web and mobile', () => {
+    const mobile = mobileSource('app/(app)/deal/[id].tsx');
+    expect(mobile).toContain("from '@shared/lib/deals/closing-phases'");
+    for (const rule of [
+      'milestonesBehindStage(',
+      'earlierOpenMilestones(',
+      'groupMilestonesByPhase(',
+      'suggestedNextStage(',
+      'moneyMissingForMilestones(',
+    ]) {
+      expect(mobile).toContain(rule);
+    }
+    const webPanel = webSource('components/deals/deal-milestones-panel.tsx');
+    const webOverview = webSource('components/deals/deal-overview-panel.tsx');
+    expect(webPanel).toContain('milestonesBehindStage(');
+    expect(webPanel).toContain('earlierOpenMilestones(');
+    expect(webPanel).toContain('groupMilestonesByPhase(');
+    expect(webPanel).toContain('suggestedNextStage(');
+    expect(webOverview).toContain('moneyMissingForMilestones(');
+    for (const source of [mobile, webOverview]) {
+      expect(source).toContain('Brokerage outstanding');
+    }
+    expect(mobile).toContain(
+      'const behindStage = milestonesBehindStage(headMilestones, currentStage);'
+    );
+    expect(webSource('components/deals/deal-workspace.tsx')).toContain(
+      'milestonesBehindStage(milestones, currentStage)'
+    );
+  });
+});
+
+describe('[CTM-023] every contact search offers a quick add on both surfaces', () => {
+  const webQuickAdd = webSource('components/contacts/quick-add-contact.tsx');
+  const mobileQuickAdd = mobileSource('components/quick-add-contact.tsx');
+
+  it('both forms build the payload from the shared rule and post to the contact route', () => {
+    expect(webQuickAdd).toContain("from '@/lib/contacts/quick-add'");
+    expect(mobileQuickAdd).toContain("from '@shared/lib/contacts/quick-add'");
+    for (const source of [webQuickAdd, mobileQuickAdd]) {
+      expect(source).toContain('quickAddContactPayload(');
+      expect(source).toContain('quickAddPrefill(query)');
+      expect(source).toContain("'/api/contacts'");
+      expect(source).not.toContain(".from('contacts')\n      .insert");
+    }
+    expect(webQuickAdd).toContain('DUPLICATE_PHONE');
+    expect(mobileQuickAdd).toContain('existingContactIdFrom(');
+  });
+
+  it('the shared pickers and the inline searches render it', () => {
+    for (const path of [
+      'components/ui/searchable-contact-select.tsx',
+      'components/ui/searchable-contact-multi-select.tsx',
+      'components/inbox/forward-message-dialog.tsx',
+      'components/inventory/property-share-dialog.tsx',
+      'components/inventory/showcase-share-dialog.tsx',
+      'components/inventory/property-email-share-dialog.tsx',
+      'components/inventory/property-form/owner-section.tsx',
+      'components/journey/add-items-dialog.tsx',
+      'app/(dashboard)/broadcasts/greetings-content.tsx',
+    ]) {
+      expect(webSource(path), path).toContain('<QuickAddContact');
+    }
+    for (const path of [
+      'components/contact-picker-sheet.tsx',
+      'app/(app)/appointment-new.tsx',
+      'app/(app)/deal-edit.tsx',
+      'app/(app)/(tabs)/calendar.tsx',
+    ]) {
+      expect(mobileSource(path), path).toContain('<QuickAddContact');
+    }
+  });
+
+  it('a quick-added property owner is saved as an Owner on both', () => {
+    expect(
+      webSource('components/inventory/property-form/owner-section.tsx')
+    ).toContain('classification="Owner"');
+    expect(mobileSource('app/(app)/property-edit.tsx')).toContain(
+      'quickAddClassification="Owner"'
+    );
+  });
+
+  it('share to agent inventory offers no quick add on web either', () => {
+    expect(webSource('components/inventory/property-share-dialog.tsx')).toMatch(
+      /\{audienceTab !== 'agent' && \(\s*<QuickAddContact/
+    );
+  });
+
+  it('the requirements client picker offers no quick add on either surface', () => {
+    expect(
+      webSource('app/(dashboard)/requirements/requirements-content.tsx')
+    ).toMatch(/placeholder="Select the client\.\.\."\s*quickAdd=\{false\}/);
+    expect(mobileSource('app/(app)/requirements.tsx')).toContain(
+      'searchContacts={searchRequirementContacts}'
+    );
+  });
+
+  it('a caller-owned mobile search keeps its own eligibility rule', () => {
+    const sheet = mobileSource('components/contact-picker-sheet.tsx');
+    expect(sheet).toContain('(quickAdd ?? !searchContacts) &&');
+    expect(sheet).toContain('!(multiSelect && picked.length >= maxSelections)');
+    expect(webSource('components/inbox/forward-message-dialog.tsx')).toMatch(
+      /picked\.length < MAX_RECIPIENTS && \(\s*<QuickAddContact/
+    );
+  });
+});
+
+describe('[CTM-024] the mobile quick add can be filled from the phone book', () => {
+  const quickAdd = mobileSource('components/quick-add-contact.tsx');
+  const picker = mobileSource('components/device-contact-picker-sheet.tsx');
+  const contactsTab = mobileSource('app/(app)/(tabs)/contacts.tsx');
+
+  it('offers the import inside the form and fills it without saving', () => {
+    expect(quickAdd).toContain('accessibilityLabel="Import from phone"');
+    expect(quickAdd).toContain('<DeviceContactPickerSheet');
+    expect(quickAdd).toContain('splitImportedName(row.name)');
+    expect(quickAdd).toContain(
+      '{ name, secondName, nameTag, phone, classification }'
+    );
+    expect(quickAdd).toContain("setSecondName('');");
+    expect(picker).not.toContain('apiFetch');
+    expect(picker).not.toContain("'/api/contacts'");
+  });
+
+  it('the picker and the Contacts tab import read the phone book through one loader', () => {
+    for (const source of [picker, contactsTab]) {
+      expect(source).toContain('loadDeviceContacts()');
+      expect(source).toContain('filterDeviceContacts(');
+      expect(source).not.toContain("import('expo-contacts/legacy')");
+    }
+  });
+});
+
+describe('land document types read the same on web and mobile', () => {
+  it('[MED-006] runs the web plan-media rules on mobile instead of a copy', () => {
+    expect(mobileSource('lib/plan-media-copy.ts').trim()).toBe(
+      "export * from '@shared/lib/inventory/plan-media-copy';"
+    );
+  });
+
+  it('[MED-006] shows the land document type chips on both detail screens', () => {
+    const mobile = mobileSource('app/(app)/property/[id].tsx');
+    const web = webSource('components/inventory/property-form.tsx');
+    expect(mobile).toContain('publicLandDocumentTypes(property.floor_plans)');
+    expect(web).toContain('publicLandDocumentTypes(floorPlans)');
+    expect(web).toContain('data-testid="land-document-type-chips"');
+  });
+});
+
+describe('[UIX-057] every mobile text field can be cleared in one tap', () => {
+  it('leaves a bare TextInput only where the clear button is drawn by hand', () => {
+    const ownsItsInput = new Set([
+      'components/ui.tsx',
+      'components/otp-input.tsx',
+      'app/(app)/journey.tsx',
+      'app/(app)/property/[id].tsx',
+    ]);
+    const mobileRoot = join(process.cwd(), 'mobile');
+    const bare = ['app', 'components', 'lib'].flatMap((directory) =>
+      readdirSync(join(mobileRoot, directory), { recursive: true })
+        .map((file) => join(directory, String(file)))
+        .filter((file) => file.endsWith('.tsx') && !ownsItsInput.has(file))
+        .filter((file) => /<TextInput\s*\n/.test(mobileSource(file)))
+    );
+    expect(bare).toEqual([]);
+    expect(mobileSource('app/(app)/journey.tsx')).toContain(
+      "onPress={() => setQuery('')}"
+    );
+    expect(mobileSource('app/(app)/property/[id].tsx')).toContain(
+      "onPress={() => setSearchQuery('')}"
+    );
+  });
+
+  it('screens whose fields sit in a child component keep taps while scrolling', () => {
+    for (const [file, testId] of [
+      ['app/(app)/(tabs)/calendar.tsx', 'calendar-screen'],
+      ['app/(app)/property/[id].tsx', 'property-detail-screen'],
+    ]) {
+      const source = mobileSource(file);
+      const around = source.indexOf(`testID="${testId}"`);
+      expect(around).toBeGreaterThan(-1);
+      expect(source.slice(around - 200, around + 300)).toMatch(
+        /<ScrollView[^>]*keyboardShouldPersistTaps="handled"/
+      );
+    }
+  });
+
+  it('the shared fields clear their text and skip a read-only field', () => {
+    const ui = mobileSource('components/ui.tsx');
+    expect(ui).toContain(
+      'return Boolean(value && onChangeText && editable !== false);'
+    );
+    expect(
+      ui.match(/onPress=\{\(\) => props\.onChangeText\?\.\(''\)\}/g)
+    ).toHaveLength(2);
+  });
+});
+
+describe('[UIX-057] every web text field can be cleared in one tap', () => {
+  it('leaves a plain text input only where the field is a code box, a read-only link or draws its own button', () => {
+    const plainAllowed = [
+      'src/app/(auth)/login/page.tsx',
+      'src/app/(buyer)/buyer/login/page.tsx',
+      'src/app/(dashboard)/admin/extensions-tab.tsx',
+      'src/app/(dashboard)/admin/page.tsx',
+      'src/app/(den)/den/login/page.tsx',
+      'src/components/calendar/event-deal-link.tsx',
+      'src/components/calendar/subscribe-feed-dialog.tsx',
+      'src/components/inbox/forward-message-dialog.tsx',
+      'src/components/inventory/property-share-dialog.tsx',
+      'src/components/inventory/showcase-share-dialog.tsx',
+      'src/components/journey/add-items-dialog.tsx',
+      'src/components/layout/header.tsx',
+      'src/components/radar/manual-contact-picker.tsx',
+      'src/components/settings/referral-hub.tsx',
+      'src/components/showcase/deal-floor-sections.tsx',
+      'src/components/ui/clearable-field.tsx',
+      'src/components/ui/searchable-contact-multi-select.tsx',
+      'src/components/ui/searchable-contact-select.tsx',
+      'src/components/ui/searchable-property-select.tsx',
+      'src/components/ui/textarea.tsx',
+    ];
+    const notText = new Set([
+      'checkbox',
+      'radio',
+      'file',
+      'date',
+      'time',
+      'datetime-local',
+      'hidden',
+      'range',
+      'color',
+      'month',
+    ]);
+    const hasPlainField = (file: string) => {
+      const source = ts.createSourceFile(
+        file,
+        readFileSync(file, 'utf8'),
+        ts.ScriptTarget.Latest,
+        true,
+        ts.ScriptKind.TSX
+      );
+      const visit = (node: ts.Node): boolean => {
+        if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
+          const tag = node.tagName.getText(source);
+          const type = node.attributes.properties
+            .filter(ts.isJsxAttribute)
+            .find((attribute) => attribute.name.getText(source) === 'type');
+          const value =
+            type?.initializer && ts.isStringLiteral(type.initializer)
+              ? type.initializer.text
+              : 'text';
+          if (tag === 'textarea' || (tag === 'input' && !notText.has(value)))
+            return true;
+        }
+        return (
+          ts.forEachChild(node, (child) => visit(child) || undefined) ?? false
+        );
+      };
+      return visit(source);
+    };
+    const plain = readdirSync(join(process.cwd(), 'src'), { recursive: true })
+      .map((file) => `src/${String(file)}`)
+      .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+      .filter(hasPlainField);
+    expect(plain.sort()).toEqual(plainAllowed.sort());
+  });
+});
+
+describe('credit balance', () => {
+  it('[CRD-007] mobile reads the balance through the endpoint that refills it', () => {
+    const hook = mobileSource('lib/use-credits.ts');
+    expect(hook).toContain("'/api/billing/credits'");
+    expect(hook).not.toContain(".from('credit_wallets')");
   });
 });

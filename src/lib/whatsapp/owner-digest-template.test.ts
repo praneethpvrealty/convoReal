@@ -6,6 +6,13 @@ import {
   buildOwnerDigestConsentParams,
   OWNER_DIGEST_TEMPLATE_NAME,
   OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
+  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+  buildOwnerDigestIntroConsentTemplatePayload,
+  buildOwnerDigestIntroConsentParams,
+  buildOwnerDigestConsentGreeting,
+  buildOwnerListingUpdateConsentTemplatePayload,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
+  OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
   CONSENT_YES_TEXT,
   CONSENT_NO_TEXT,
 } from './owner-digest-template';
@@ -129,5 +136,106 @@ describe('buildOwnerDigestConsentParams', () => {
       'there',
       'your listing',
     ]);
+  });
+});
+
+describe('buildOwnerDigestIntroConsentTemplatePayload', () => {
+  it('[INB-064] passes the submit validator with a sample for every param', () => {
+    const payload = buildOwnerDigestIntroConsentTemplatePayload();
+    expect(() => validateTemplatePayload(payload)).not.toThrow();
+    expect(payload.name).toBe(OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME);
+    expect(payload.name).not.toBe(OWNER_DIGEST_CONSENT_TEMPLATE_NAME);
+    expect(payload.category).toBe('Utility');
+    const paramCount = new Set(payload.body_text.match(/\{\{\d+\}\}/g)).size;
+    expect(paramCount).toBe(4);
+    expect(payload.sample_values?.body?.length).toBe(paramCount);
+  });
+
+  it('introduces the sender and keeps the consent buttons', () => {
+    const payload = buildOwnerDigestIntroConsentTemplatePayload();
+    expect(payload.body_text).toMatch(
+      /^Hi \{\{1\}\}, this is \{\{2\}\} from \{\{3\}\}, and this is my business number\./
+    );
+    expect(payload.body_text).toContain('STOP UPDATES or START UPDATES');
+    expect(
+      (payload.buttons ?? []).map((b) => ('text' in b ? b.text : ''))
+    ).toEqual([CONSENT_YES_TEXT, CONSENT_NO_TEXT]);
+  });
+});
+
+describe('buildOwnerDigestIntroConsentParams', () => {
+  it('fills owner, agent, agency and listing', () => {
+    expect(
+      buildOwnerDigestIntroConsentParams(
+        'Tarun Meridian',
+        ['3 BHK Flat for Sale in Prestige Meridian Park'],
+        { agentName: 'Praneeth', agencyName: ' Arivartha Realty ' }
+      )
+    ).toEqual([
+      'Tarun',
+      'Praneeth',
+      'Arivartha Realty',
+      'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+    ]);
+  });
+
+  it('returns null without both names, so the plain template is used', () => {
+    expect(
+      buildOwnerDigestIntroConsentParams('Tarun', ['A'], {
+        agentName: 'Praneeth',
+      })
+    ).toBeNull();
+    expect(
+      buildOwnerDigestIntroConsentParams('Tarun', ['A'], {
+        agentName: ' ',
+        agencyName: 'Arivartha Realty',
+      })
+    ).toBeNull();
+  });
+});
+
+describe('buildOwnerListingUpdateConsentTemplatePayload', () => {
+  it('[INB-064] is a valid Utility retry under a new name with the same four params', () => {
+    const payload = buildOwnerListingUpdateConsentTemplatePayload();
+    expect(() => validateTemplatePayload(payload)).not.toThrow();
+    expect(payload.name).toBe(OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME);
+    expect(payload.category).toBe('Utility');
+    expect(payload.body_text).toMatch(
+      /^Hi \{\{1\}\}, this is \{\{2\}\} from \{\{3\}\} about \{\{4\}\}\./
+    );
+    expect(payload.body_text).not.toMatch(
+      /save|business number|keep you informed/i
+    );
+    expect(new Set(payload.body_text.match(/\{\{\d+\}\}/g)).size).toBe(4);
+    expect(payload.sample_values?.body?.length).toBe(4);
+    expect(
+      (payload.buttons ?? []).map((b) => ('text' in b ? b.text : ''))
+    ).toEqual([CONSENT_YES_TEXT, CONSENT_NO_TEXT]);
+  });
+
+  it('[INB-064] is tried before the original introduction', () => {
+    expect(OWNER_INTRO_CONSENT_TEMPLATE_NAMES).toEqual([
+      OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+      OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+    ]);
+  });
+});
+
+describe('buildOwnerDigestConsentGreeting', () => {
+  it('[INB-064] carries whichever of agent and agency is known', () => {
+    expect(
+      buildOwnerDigestConsentGreeting('Tarun Meridian', {
+        agentName: 'Praneeth',
+        agencyName: 'Aryavarta Ventures',
+      })
+    ).toBe('Tarun, this is Praneeth from Aryavarta Ventures');
+    expect(
+      buildOwnerDigestConsentGreeting('Tarun', {
+        agencyName: 'Aryavarta Ventures',
+      })
+    ).toBe('Tarun, this is Aryavarta Ventures');
+    expect(buildOwnerDigestConsentGreeting(null, { agentName: ' ' })).toBe(
+      'there'
+    );
   });
 });

@@ -22,6 +22,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { storageObjectPath } from '@/lib/storage/url';
+import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
 
 export const PUBLIC_BUCKET = 'property-images';
 export const PRIVATE_BUCKET = 'property-images-private';
@@ -186,6 +187,7 @@ async function moveObject(
     // point there; a stale public copy is a leak, so this is loud.
     console.error('[gated-photos] source delete failed:', from, rmErr);
   }
+  await purgeResizedPhotos([from]);
   return true;
 }
 

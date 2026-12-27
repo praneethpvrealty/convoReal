@@ -54,6 +54,27 @@ reaches a customer. See [Boundaries](#boundaries).
 
 ---
 
+## Setup without a key: connect from Claude
+
+The same tools are also served by ConvoReal itself, so nothing has to be
+installed or built.
+
+1. In Claude, open **Settings → Connectors → Add custom connector**.
+2. Paste `https://www.convoreal.com/api/mcp` (the URL is also shown, with a
+   copy button, under **Settings → API keys → Connected apps** in ConvoReal).
+3. Claude opens ConvoReal's sign-in. Log in as an owner or admin, read what the
+   app is asking for, leave or switch off "Add contacts, contact notes and
+   to-dos", and choose **Allow**.
+
+The connection belongs to the member who approved it: records it creates are in
+their name, and it stops working the moment they are no longer an owner or
+admin of the workspace. An owner or admin can disconnect any app under
+**Settings → API keys → Connected apps**; it is refused on its next request.
+
+The plan requirement is the same as for keys (Agency). The steps below are the
+other route: a local server with an API key, for clients that cannot add a
+remote connector.
+
 ## Setup
 
 ### 1. Create an API key

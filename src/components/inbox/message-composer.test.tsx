@@ -303,3 +303,46 @@ describe('voice notes', () => {
     expect(screen.queryByTitle('Attach a photo, video or document')).toBeNull();
   });
 });
+
+describe('a draft handed in by a link', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(cleanup);
+
+  it('[CPL-027] fills the same draft for each person opened in turn', async () => {
+    const props = {
+      sessionExpired: false,
+      onSend: vi.fn(),
+      onOpenTemplates: vi.fn(),
+    } as unknown as Omit<
+      Parameters<typeof MessageComposer>[0],
+      'conversationId' | 'initialText'
+    >;
+    const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+    const { rerender } = render(
+      <MessageComposer
+        {...props}
+        conversationId="v1"
+        initialText="Sunday 5 pm"
+      />
+    );
+    await waitFor(() => expect(box().value).toBe('Sunday 5 pm'));
+    rerender(
+      <MessageComposer
+        {...props}
+        conversationId="v2"
+        initialText="Sunday 5 pm"
+      />
+    );
+    await waitFor(() => expect(box().value).toBe('Sunday 5 pm'));
+    fireEvent.change(box(), { target: { value: '' } });
+    rerender(
+      <MessageComposer
+        {...props}
+        conversationId="v2"
+        initialText="Sunday 5 pm"
+      />
+    );
+    await Promise.resolve();
+    expect(box().value).toBe('');
+  });
+});

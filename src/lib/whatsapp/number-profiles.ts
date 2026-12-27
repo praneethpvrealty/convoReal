@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserFacingError } from '@/lib/auth/account';
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { twoStepPinFor } from '@/lib/whatsapp/embedded-signup';
 import {
   subscribeWabaToApp,
   verifyPhoneNumber,
@@ -32,6 +33,11 @@ export interface NumberProfileRow {
   last_activated_at: string | null;
   auto_reply_enabled: boolean;
   auto_reply_message: string | null;
+  onboarded_via?: string | null;
+  business_id?: string | null;
+  additional_waba_ids?: string[] | null;
+  token_expires_at?: string | null;
+  two_step_pin?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -66,6 +72,11 @@ export interface NumberProfileSnapshot {
   registered_at: string | null;
   subscribed_apps_at: string | null;
   last_registration_error: string | null;
+  onboarded_via?: string | null;
+  business_id?: string | null;
+  additional_waba_ids?: string[] | null;
+  token_expires_at?: string | null;
+  two_step_pin?: string;
 }
 
 interface LiveConfigLike {
@@ -80,6 +91,11 @@ interface LiveConfigLike {
   registered_at?: string | null;
   subscribed_apps_at?: string | null;
   last_registration_error?: string | null;
+  onboarded_via?: string | null;
+  business_id?: string | null;
+  additional_waba_ids?: string[] | null;
+  token_expires_at?: string | null;
+  two_step_pin?: string | null;
 }
 
 export function isProfileActive(
@@ -132,6 +148,14 @@ export function snapshotFromLiveConfig(
     registered_at: live.registered_at ?? null,
     subscribed_apps_at: live.subscribed_apps_at ?? null,
     last_registration_error: live.last_registration_error ?? null,
+    onboarded_via: live.onboarded_via ?? null,
+    business_id: live.business_id ?? null,
+    additional_waba_ids: live.additional_waba_ids ?? null,
+    token_expires_at: live.token_expires_at ?? null,
+    ...(live.two_step_pin &&
+    twoStepPinFor(live.two_step_pin, live.phone_number_id) !== null
+      ? { two_step_pin: live.two_step_pin }
+      : {}),
   };
 }
 
@@ -143,6 +167,11 @@ export function liveConfigFromProfile(
 ): Record<string, unknown> {
   return {
     integration_type: 'official_api',
+    onboarded_via: profile.onboarded_via ?? null,
+    business_id: profile.business_id ?? null,
+    additional_waba_ids: profile.additional_waba_ids ?? null,
+    token_expires_at: profile.token_expires_at ?? null,
+    two_step_pin: profile.two_step_pin ?? null,
     phone_number_id: profile.phone_number_id,
     display_phone_number:
       phoneInfo?.display_phone_number || profile.display_phone_number,

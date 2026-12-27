@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 type MockRecord = Record<string, unknown>;
 
+const contactUpdates: MockRecord[] = [];
 const mockDb = {
   contacts: [] as MockRecord[],
   contact_property_inquiries: [] as MockRecord[],
@@ -26,7 +27,31 @@ const mockDb = {
   profiles: { user_id: 'user-456' },
   whatsapp_config: { account_id: 'acc-789' },
   email_sync_configs: { account_id: 'acc-789', is_active: true },
+  existingContact: null as MockRecord | null,
+  contact_notes: [] as MockRecord[],
+  contactUpdateError: null as { message: string } | null,
 };
+
+const lifecycle = vi.hoisted(() => ({
+  revive: vi.fn<(...args: unknown[]) => Promise<boolean>>(async () => true),
+}));
+vi.mock('@/lib/contacts/lifecycle', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/contacts/lifecycle')>()),
+  reviveContact: (...args: unknown[]) => lifecycle.revive(...args),
+}));
+
+const journeyInterest = vi.hoisted(() => ({
+  clear: vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined),
+  record: vi.fn<
+    (...args: unknown[]) => Promise<{ itemId: string; error: null }>
+  >(async () => ({ itemId: 'ji-1', error: null })),
+}));
+vi.mock('@/lib/journey/lead-interest', () => ({
+  clearJourneyLeadInterest: (...args: unknown[]) =>
+    journeyInterest.clear(...args),
+  recordJourneyLeadInterest: (...args: unknown[]) =>
+    journeyInterest.record(...args),
+}));
 
 vi.mock('@/lib/supabase/admin', () => {
   const selectImpl = (table: string) => {
@@ -39,11 +64,16 @@ vi.mock('@/lib/supabase/admin', () => {
     if (table === 'properties') return { data: mockDb.properties, error: null };
     if (table === 'property_portal_listings')
       return { data: mockDb.property_portal_listings[0] ?? null, error: null };
-    if (table === 'contacts') return { data: null, error: null };
+    if (table === 'contacts')
+      return {
+        data: mockDb.existingContact ? [mockDb.existingContact] : [],
+        error: null,
+      };
     return { data: null, error: null };
   };
 
   const mockSupabase = {
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     from: vi.fn().mockImplementation((table) => {
       let propertyId: unknown;
       const builder = {
@@ -62,6 +92,7 @@ vi.mock('@/lib/supabase/admin', () => {
             if (table === 'email_sync_logs')
               mockDb.email_sync_logs.push(record);
             if (table === 'tags') mockDb.tags.push(record);
+            if (table === 'contact_notes') mockDb.contact_notes.push(record);
             return record;
           });
           const chain = {
@@ -73,7 +104,18 @@ vi.mock('@/lib/supabase/admin', () => {
           };
           return chain;
         }),
-        update: vi.fn().mockImplementation(() => builder),
+        update: vi.fn().mockImplementation((patch: MockRecord) => {
+          if (table !== 'contacts') return builder;
+          contactUpdates.push(patch);
+          return mockDb.contactUpdateError
+            ? {
+                eq: async () => ({
+                  data: null,
+                  error: mockDb.contactUpdateError,
+                }),
+              }
+            : builder;
+        }),
         upsert: vi.fn().mockImplementation((payload) => {
           if (table === 'contact_property_inquiries') {
             const records = Array.isArray(payload) ? payload : [payload];
@@ -96,7 +138,10 @@ vi.mock('@/lib/supabase/admin', () => {
         limit: vi.fn().mockImplementation(() => builder),
         maybeSingle: vi.fn().mockImplementation(() => {
           if (table === 'contacts')
-            return Promise.resolve({ data: null, error: null });
+            return Promise.resolve({
+              data: mockDb.existingContact,
+              error: null,
+            });
           if (table === 'properties' && propertyId !== undefined)
             return Promise.resolve({
               data: mockDb.properties.find((p) => p.id === propertyId) ?? null,
@@ -1654,6 +1699,191 @@ describe('[PRP-014] a repeat portal enquiry reopens a closed one', () => {
     expect(source).toContain(
       'const reopenError = reopened.find((result) => result.error)?.error;'
     );
+  });
+});
+
+describe('[JRN-026] a portal enquiry lands on the Journey tab', () => {
+  it('stamps the journey for a new contact and an existing one alike, after the enquiry is saved', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('./route.ts', import.meta.url), 'utf8');
+    expect(source).toMatch(
+      /from\('listing_feedback'\)\.upsert\(\s*\{\s*account_id: accountId,\s*contact_id: newContact\.id,\s*property_id: matchedPropertyIds\[0\],\s*verdict: 'interested',/
+    );
+    expect(source).toMatch(
+      /const recordError = recorded\.find\(\(result\) => result\.error\)\?\.error;[\s\S]*?\} else \{\s*await recordJourneyLeadInterest\(supabase, \{\s*accountId,\s*userId,\s*contactId: newContact\.id,\s*propertyId: matchedPropertyIds\[0\],\s*source: 'portal_enquiry',/
+    );
+    expect(source).toMatch(
+      /return NextResponse\.json\(\s*\{ error: reopenError\.message \},\s*\{ status: 500 \}\s*\);\s*\}\s*await recordJourneyLeadInterest\(supabase, \{\s*accountId,\s*userId,\s*contactId: existingContact\.id,/
+    );
+  });
+});
+
+describe('[INB-049] a closed lead who enquires again on a portal', () => {
+  const payload = {
+    subject:
+      'Buyer wants to know about your Rs. 2.4 Cr, Residential Land/Plot in KHB Suryanagar Phase 3 Attibele',
+    from: '99_SUPPORT <nnacres-services@99acres.com>',
+    text: `
+      Dear Praneeth,
+      A buyer has responded to your advertisement.
+      Name: vasudha
+      Mobile: 9313858423
+      Email: vasudha@example.com
+      Message: Interested in the plot.
+    `,
+  };
+  const post = () =>
+    POST(
+      new Request(
+        'http://localhost/api/leads/email-webhook?account_id=acc-789&token=test-token',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      )
+    );
+
+  beforeEach(() => {
+    mockDb.contacts = [];
+    mockDb.email_sync_logs = [];
+    mockDb.contact_property_inquiries = [];
+    mockDb.properties = [];
+    lifecycle.revive.mockClear();
+    vi.mocked(sendAutoReply).mockClear();
+  });
+
+  afterEach(() => {
+    mockDb.existingContact = null;
+  });
+
+  it('revives the lead before the welcome goes out and drops the anchor of the closed search', async () => {
+    mockDb.existingContact = {
+      id: 'contact-dead',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: true,
+      dead_reason: 'closed_enquiry',
+      last_inquired_property_id: 'prop-dropped',
+    };
+
+    expect((await post()).status).toBe(200);
+
+    expect(lifecycle.revive).toHaveBeenCalledTimes(1);
+    expect(lifecycle.revive.mock.calls[0][0]).toMatchObject({
+      accountId: 'acc-789',
+      contactId: 'contact-dead',
+      lastInquiredPropertyId: null,
+      note: 'Lead enquired again on 99acres — revived from closed enquiry',
+    });
+    expect(sendAutoReply).toHaveBeenCalledTimes(1);
+    expect(lifecycle.revive.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(sendAutoReply).mock.invocationCallOrder[0]
+    );
+    expect(mockDb.contacts.length).toBe(0);
+  });
+
+  it('sends nothing and reports a retryable failure when the revival does not land', async () => {
+    mockDb.existingContact = {
+      id: 'contact-dead',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: true,
+      dead_reason: 'closed_enquiry',
+    };
+    lifecycle.revive.mockResolvedValueOnce(false);
+
+    expect((await post()).status).toBe(500);
+
+    expect(sendAutoReply).not.toHaveBeenCalled();
+    expect(mockDb.email_sync_logs).toHaveLength(0);
+  });
+
+  it('records the enquiry but neither revives nor greets a contact an agent took off automated sending', async () => {
+    mockDb.existingContact = {
+      id: 'contact-cleaned',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: true,
+      dead_reason: 'bulk_cleanup',
+    };
+
+    expect((await post()).status).toBe(200);
+
+    expect(lifecycle.revive).not.toHaveBeenCalled();
+    expect(sendAutoReply).not.toHaveBeenCalled();
+    expect(mockDb.email_sync_logs).toHaveLength(1);
+  });
+
+  it('[CNV-018] records the enquiry of a buyer who stopped all messages without reviving or greeting them', async () => {
+    mockDb.existingContact = {
+      id: 'contact-stopped',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: true,
+      dead_reason: 'stop_alerts',
+    };
+    mockDb.contact_notes = [];
+
+    expect((await post()).status).toBe(200);
+
+    expect(lifecycle.revive).not.toHaveBeenCalled();
+    expect(sendAutoReply).not.toHaveBeenCalled();
+    expect(mockDb.contacts).toHaveLength(0);
+    expect(mockDb.email_sync_logs).toHaveLength(1);
+    expect(mockDb.contact_notes).toEqual([
+      expect.objectContaining({
+        contact_id: 'contact-stopped',
+        note_text: expect.stringContaining('replied STOP to all messages'),
+      }),
+    ]);
+  });
+
+  it('[CNV-018] ends a STOP hold before greeting a buyer who enquires again', async () => {
+    mockDb.existingContact = {
+      id: 'contact-held',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: false,
+      stop_asked_at: '2026-12-22T14:01:55Z',
+    };
+    contactUpdates.length = 0;
+
+    expect((await post()).status).toBe(200);
+
+    expect(contactUpdates[0]).toMatchObject({ stop_asked_at: null });
+    expect(sendAutoReply).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CNV-018] fails the webhook for a retry when the STOP hold could not be ended', async () => {
+    mockDb.existingContact = {
+      id: 'contact-held',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: false,
+      stop_asked_at: '2026-12-22T14:01:55Z',
+    };
+    mockDb.contactUpdateError = { message: 'down' };
+
+    const status = (await post()).status;
+    mockDb.contactUpdateError = null;
+
+    expect(status).toBe(500);
+    expect(sendAutoReply).not.toHaveBeenCalled();
+  });
+
+  it('leaves a live lead alone', async () => {
+    mockDb.existingContact = {
+      id: 'contact-live',
+      name: 'vasudha',
+      pref_areas: [],
+      is_dead: false,
+    };
+
+    expect((await post()).status).toBe(200);
+
+    expect(lifecycle.revive).not.toHaveBeenCalled();
+    expect(sendAutoReply).toHaveBeenCalledTimes(1);
   });
 });
 

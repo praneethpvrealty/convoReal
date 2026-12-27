@@ -105,3 +105,54 @@ export function filtersKey(filters: ContactFilters): string {
     filters.sort,
   ].join('|');
 }
+
+/** Whether the list is narrowed past its segment — by a search, the
+ *  "Enquired for" filter or any attribute filter. */
+export function isNarrowed(state: {
+  search: string;
+  interest: boolean;
+  filterCount: number;
+}): boolean {
+  return (
+    state.search.trim().length > 0 || state.interest || state.filterCount > 0
+  );
+}
+
+export type SegmentCounts = Record<
+  | 'active'
+  | 'pending_review'
+  | 'favorites'
+  | 'transacted'
+  | 'market_active'
+  | 'archived',
+  number
+>;
+
+export const ZERO_SEGMENT_COUNTS: SegmentCounts = {
+  active: 0,
+  pending_review: 0,
+  favorites: 0,
+  transacted: 0,
+  market_active: 0,
+  archived: 0,
+};
+
+export {
+  NARROWED_TALLY_CAP,
+  narrowedLiveTotal,
+} from '@shared/lib/contacts/narrowed-tally';
+
+/**
+ * The number a segment pill carries. Unnarrowed, every pill shows its
+ * account-wide count. Narrowed, those would contradict the list, so each
+ * pill carries how many contacts the narrowed list holds in its segment.
+ * Undefined means the pill shows its label alone.
+ */
+export function segmentChipCount(state: {
+  narrowed: boolean;
+  accountCount: number | undefined;
+  resultCount: number | null | undefined;
+}): number | undefined {
+  if (!state.narrowed) return state.accountCount;
+  return state.resultCount ?? undefined;
+}

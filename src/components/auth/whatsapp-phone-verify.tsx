@@ -160,6 +160,7 @@ export function WhatsappPhoneVerify({
               ) : null}
             </div>
             <Input
+              clearable={false}
               id={`${idPrefix}-otp`}
               type="text"
               inputMode="numeric"

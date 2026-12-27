@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ImageCleanupConfig } from './image-cleanup-config';
 import { notifyOwnerImageCleanup } from './image-cleanup-notify';
 import { storageObjectPath } from './url';
+import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
 
 /**
  * Property image cleanup engine — the reversible state machine behind the
@@ -289,6 +290,7 @@ export async function runImageCleanup(
           summary.errors++;
           continue;
         }
+        await purgeResizedPhotos(paths.map((path) => `${BUCKET}/${path}`));
       }
       const { error } = await admin
         .from('properties')

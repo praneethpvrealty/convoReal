@@ -74,6 +74,19 @@ export const HELP_GUIDES: HelpGuide[] = [
     ],
   },
   {
+    slug: 'helper-voice-commands',
+    title: 'Tell the Helper what to do',
+    summary:
+      'Schedule visits, change or add listings and contacts by voice or text, without remembering property IDs.',
+    pdfPath: '/guides/features/helper-voice-commands.pdf',
+    readTime: '2 min',
+    highlights: [
+      'Say it in your own language',
+      'Name a listing by its area or tag',
+      'Confirm the card, undo within 24 hours',
+    ],
+  },
+  {
     slug: 'team-collaboration',
     title: 'Team collaboration and invites',
     summary:

@@ -1,5 +1,19 @@
 import { leadFirstName } from '@/lib/contacts/lead-placeholder';
 import { listingTitleForMessage } from '@/lib/inventory/listing-title';
+import { closedStatusPhrase } from './listing-status-label';
+export {
+  type ListingAvailabilityNotice,
+  listingAvailabilityNotice,
+  listingStatusInquiryLine,
+  listingStatusNote,
+  appendListingStatusNote,
+  type UnavailableShareChoice,
+  type UnavailableSharePrompt,
+  unavailableListingSharePrompt,
+  listingStatusCaveat,
+  listingAvailabilityContext,
+  listingStatusAgentLine,
+} from './listing-availability';
 
 /**
  * Which listings the proactive senders are still allowed to talk about.
@@ -28,66 +42,20 @@ export function isListingClosed(status: string | null | undefined): boolean {
   return !!status && CLOSED_LISTING_STATUSES.includes(status);
 }
 
-export interface ListingAvailabilityNotice {
-  status: string;
-  label: string;
-  message: string;
-}
-
-const UNAVAILABLE_PHRASES: Record<string, { label: string; phrase: string }> = {
-  'Under Contract': {
-    label: 'Under contract',
-    phrase:
-      'currently under contract with another buyer, but the deal is not closed yet',
-  },
-  Sold: { label: 'Sold', phrase: 'already sold' },
-  'Off Market': { label: 'Off market', phrase: 'off the market for now' },
-  Archived: { label: 'No longer listed', phrase: 'no longer actively listed' },
-  Rejected: { label: 'No longer listed', phrase: 'no longer actively listed' },
-  'Pending Review': {
-    label: 'Awaiting verification',
-    phrase: 'still being verified, so its details may change',
-  },
-};
-
-function unavailablePhrase(status: string | null | undefined) {
-  const value = (status ?? '').trim();
-  if (!value || value === 'Available') return null;
+/** Whether a listing may be volunteered — offered to a buyer who did not
+ *  ask for it by a match alert, a catalog card or a shortlist — or
+ *  asked about once they drop it. Only a listing explicitly published
+ *  and still Available qualifies: a status the row never set reads as
+ *  Available, but is_published must be true, since the column is
+ *  nullable with a false default and a null is an unpublished row. */
+export function isListingLive(listing: {
+  status?: string | null;
+  is_published?: boolean | null;
+}): boolean {
   return (
-    UNAVAILABLE_PHRASES[value] ?? {
-      label: value,
-      phrase: `marked ${value.toLowerCase()} and may not be available`,
-    }
+    (listing.status ?? 'Available') === 'Available' &&
+    listing.is_published === true
   );
-}
-
-export function listingAvailabilityNotice(
-  status: string | null | undefined
-): ListingAvailabilityNotice | null {
-  const entry = unavailablePhrase(status);
-  if (!entry) return null;
-  return {
-    status: (status ?? '').trim(),
-    label: entry.label,
-    message: `This property is ${entry.phrase}. You can still check with the listing owner for the latest status.`,
-  };
-}
-
-export function listingStatusInquiryLine(
-  status: string | null | undefined
-): string | null {
-  const notice = listingAvailabilityNotice(status);
-  if (!notice) return null;
-  return `I see it is marked "${notice.status}" — could you share its latest status?`;
-}
-
-export function appendListingStatusNote(
-  text: string,
-  status: string | null | undefined
-): string {
-  const entry = unavailablePhrase(status);
-  if (!entry) return text;
-  return `${text}\n\nPlease note: this property is ${entry.phrase}. Our team will check the latest status with the owner and update you here.`;
 }
 
 const ENQUIRY_STATUS_PHRASES: Record<string, string> = {
@@ -100,6 +68,22 @@ const ENQUIRY_STATUS_PHRASES: Record<string, string> = {
 export const UNAVAILABLE_LISTING_AGENT_NOTE =
   'The buyer was told the listing is not available and asked for their requirements and budget — follow up with matching options.';
 
+export const REQUIREMENTS_NUDGE =
+  "Please share your requirements and budget, and I'll send you the best matching options.";
+
+export const BRIEF_ON_FILE_NUDGE =
+  "I already have your requirement on file — confirm it below and I'll send you the closest live options.";
+
+function unavailableNudge(briefOnFile?: boolean): string {
+  return briefOnFile ? BRIEF_ON_FILE_NUDGE : REQUIREMENTS_NUDGE;
+}
+
+function meanwhile(nudge: string): string {
+  return nudge.startsWith('Please ')
+    ? `Meanwhile, ${nudge.charAt(0).toLowerCase()}${nudge.slice(1)}`
+    : `Meanwhile, ${nudge}`;
+}
+
 /** The line every dead-end reply ends on: whatever the bot could not
  *  find, the buyer can always browse the live catalogue themselves. */
 export function showcaseBrowseLine(showcaseUrl: string): string {
@@ -110,7 +94,9 @@ export function unavailableListingReply(
   contactName: string | null | undefined,
   propertyTitle: string | null | undefined,
   status: string | null | undefined,
-  showcaseUrl?: string | null
+  showcaseUrl?: string | null,
+  briefOnFile?: boolean,
+  listingType?: string | null
 ): string | null {
   const value = (status ?? '').trim();
   if (!value || value === 'Available' || value === 'Pending Review')
@@ -119,15 +105,37 @@ export function unavailableListingReply(
   const greeting = first ? `Hi ${first}, thank you` : 'Hi, thank you';
   const title = listingTitleForMessage(propertyTitle);
   const subject = title ? `*${title}*` : 'this property';
-  const nudge =
-    "Please share your requirements and budget, and I'll send you the best matching options.";
+  const nudge = unavailableNudge(briefOnFile);
   const browse = showcaseUrl ? `\n\n${showcaseBrowseLine(showcaseUrl)}` : '';
   if (value === 'Sold') {
-    return `${greeting} for your interest in ${subject}. I'm sorry — this property has already been sold. I'd be glad to find you something similar. ${nudge}${browse}`;
+    return `${greeting} for your interest in ${subject}. I'm sorry — this property has already been ${closedStatusPhrase(listingType)}. I'd be glad to find you something similar. ${nudge}${browse}`;
   }
   const phrase =
     ENQUIRY_STATUS_PHRASES[value] ?? `marked ${value.toLowerCase()} right now`;
-  return `${greeting} for your interest in ${subject}. I'm sorry — this property is ${phrase}. If it becomes available again, we'll come back and update you right here. Meanwhile, ${nudge.charAt(0).toLowerCase()}${nudge.slice(1)}${browse}`;
+  return `${greeting} for your interest in ${subject}. I'm sorry — this property is ${phrase}. If it becomes available again, we'll come back and update you right here. ${meanwhile(nudge)}${browse}`;
+}
+
+/** The regret as it reads with and without a brief on file: a thread
+ *  holding either has been told. */
+export function unavailableListingReplyVariants(
+  contactName: string | null | undefined,
+  propertyTitle: string | null | undefined,
+  status: string | null | undefined,
+  showcaseUrl?: string | null,
+  listingType?: string | null
+): string[] {
+  return [true, false]
+    .map((briefOnFile) =>
+      unavailableListingReply(
+        contactName,
+        propertyTitle,
+        status,
+        showcaseUrl,
+        briefOnFile,
+        listingType
+      )
+    )
+    .filter((reply): reply is string => reply !== null);
 }
 
 /**
@@ -137,11 +145,11 @@ export function unavailableListingReply(
  */
 export function listingAvailabilityAnswer(
   status: string | null | undefined,
-  listingType?: string | null
+  listingType?: string | null,
+  briefOnFile?: boolean
 ): string {
   const value = (status ?? '').trim();
-  const nudge =
-    "Please share your requirements and budget, and I'll send you the best matching options.";
+  const nudge = unavailableNudge(briefOnFile);
   if (!value || value === 'Available') {
     const forWhat =
       listingType === 'Rent'
@@ -157,40 +165,9 @@ export function listingAvailabilityAnswer(
     return "This listing is still being verified, so I can't confirm its availability just yet. I'll update you here as soon as it is confirmed.";
   }
   if (value === 'Sold') {
-    return `I'm sorry — this property has already been sold. I'd be glad to find you something similar. ${nudge}`;
+    return `I'm sorry — this property has already been ${closedStatusPhrase(listingType)}. I'd be glad to find you something similar. ${nudge}`;
   }
   const phrase =
     ENQUIRY_STATUS_PHRASES[value] ?? `marked ${value.toLowerCase()} right now`;
-  return `I'm sorry — this property is ${phrase}. If it becomes available again, we'll update you right here. Meanwhile, ${nudge.charAt(0).toLowerCase()}${nudge.slice(1)}`;
-}
-
-/** The caveat that rides on any other answer about an unavailable
- *  listing, so a buyer told its price is also told it is not for sale. */
-export function listingStatusCaveat(
-  status: string | null | undefined
-): string | null {
-  const entry = unavailablePhrase(status);
-  if (!entry) return null;
-  return `Please note: this property is ${entry.phrase}.`;
-}
-
-/** What the model is told about availability, worded so it cannot be
- *  read as a sale listing that is open. */
-export function listingAvailabilityContext(
-  status: string | null | undefined
-): string {
-  const entry = unavailablePhrase(status);
-  if (!entry) return 'Available';
-  const value = (status ?? '').trim();
-  return value === 'Pending Review'
-    ? 'Not yet confirmed — the listing is still being verified'
-    : `NOT available — ${entry.phrase}`;
-}
-
-export function listingStatusAgentLine(
-  status: string | null | undefined
-): string | null {
-  const notice = listingAvailabilityNotice(status);
-  if (!notice) return null;
-  return `⚠️ Listing is marked "${notice.status}" — confirm the latest status with the owner before promising a visit.`;
+  return `I'm sorry — this property is ${phrase}. If it becomes available again, we'll update you right here. ${meanwhile(nudge)}`;
 }

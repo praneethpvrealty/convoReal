@@ -27,6 +27,8 @@ import {
   Check,
   Clock,
   Eye,
+  History,
+  ThumbsDown,
 } from 'lucide-react';
 import {
   inMatchAudience,
@@ -45,10 +47,26 @@ import {
 import type { SharePropertyPreview } from '@/lib/whatsapp/share-property-preview';
 import { postPropertyShare } from '@/lib/whatsapp/share-property-request';
 import {
+  RECENTLY_SHARED_CODE,
+  sharedAgoLabel,
+} from '@/lib/inventory/recent-share';
+import {
   buildPropertyShareMessage,
   showcaseOriginForHost,
 } from '@/lib/share-message-builder';
+import {
+  fetchInquiredProperties,
+  inquiredPropertyLabel,
+} from '@/lib/contacts/inquired-properties';
 import { MatchDetailChips } from '@/components/inventory/match-detail-chips';
+import {
+  HiddenMatches,
+  NotAFitPanel,
+  TypeSuggestion,
+} from '@/components/inventory/match-not-a-fit';
+import type { MatchFeedbackMark } from '@/lib/match-feedback';
+import { useCan } from '@/hooks/useCan';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { formatCurrency } from '@/lib/currency-utils';
 
@@ -62,6 +80,9 @@ interface PropertyMatchesTabProps {
   loadingContacts: boolean;
   matchedContacts: MatchingResult[];
   displayedMatches: MatchingResult[];
+  hiddenMatches: { contact: Contact; feedback: MatchFeedbackMark }[];
+  typeSuggestions: Record<string, string>;
+  onMatchFeedbackChanged: (contactsChanged: boolean) => Promise<void>;
   matchAudience: MatchAudience;
   setMatchAudience: (audience: MatchAudience) => void;
   currency: string;
@@ -93,6 +114,9 @@ export function PropertyMatchesTab({
   loadingContacts,
   matchedContacts,
   displayedMatches,
+  hiddenMatches,
+  typeSuggestions,
+  onMatchFeedbackChanged,
   matchAudience,
   setMatchAudience,
   currency,
@@ -116,6 +140,8 @@ export function PropertyMatchesTab({
   const supabase = createClient();
   const { user, accountId, profile } = useAuth();
   const isEdit = !!property;
+  const canMarkMatches = useCan('make-changes');
+  const [notFitContactId, setNotFitContactId] = useState<string | null>(null);
 
   const [sharedAtByContact, setSharedAtByContact] = useState<
     Record<string, string>
@@ -139,13 +165,21 @@ export function PropertyMatchesTab({
   >({});
   const [broadcastResults, setBroadcastResults] = useState<
     Array<{
+      contactId?: string;
       name: string;
       phone: string;
-      status: 'sent' | 'failed';
+      status: 'sent' | 'failed' | 'already_sent';
       error?: string;
     }>
   >([]);
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
+  const [engineShareProgress, setEngineShareProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const alreadySentIds = broadcastResults.flatMap((row) =>
+    row.status === 'already_sent' && row.contactId ? [row.contactId] : []
+  );
   const [selectedBroadcastImage, setSelectedBroadcastImage] =
     useState<string>('');
   const [customTemplateMode, setCustomTemplateMode] = useState(false);
@@ -218,6 +252,51 @@ export function PropertyMatchesTab({
       ].some((value) => value?.toLocaleLowerCase().includes(query))
     );
   }, [displayedMatches, matchSearch]);
+
+  // A contact ruled out for this listing is never a recipient, however
+  // they came to be ticked: before the marks loaded, or by another agent
+  // while this list was open. The share handlers read the selection.
+  useEffect(() => {
+    if (hiddenMatches.length === 0) return;
+    const hiddenIds = new Set(hiddenMatches.map(({ contact }) => contact.id));
+    setSelectedContactIds((prev) =>
+      prev.some((id) => hiddenIds.has(id))
+        ? prev.filter((id) => !hiddenIds.has(id))
+        : prev
+    );
+  }, [hiddenMatches]);
+
+  const displayedHiddenMatches = useMemo(
+    () =>
+      hiddenMatches.filter(({ contact }) =>
+        inMatchAudience(contact.classification, matchAudience)
+      ),
+    [hiddenMatches, matchAudience]
+  );
+
+  const matchedContactIds = useMemo(
+    () => matchedContacts.map(({ contact }) => contact.id).sort(),
+    [matchedContacts]
+  );
+
+  const inquiriesQuery = useQuery({
+    queryKey: [
+      'property-match-inquiries',
+      accountId,
+      property?.id,
+      matchedContactIds,
+    ],
+    queryFn: () =>
+      fetchInquiredProperties(
+        supabase,
+        accountId ?? '',
+        matchedContactIds,
+        3,
+        property?.id
+      ),
+    enabled: open && !!accountId && matchedContactIds.length > 0,
+    staleTime: 60_000,
+  });
 
   const buyerMatchCount = matchedContacts.filter(
     ({ contact }) => contact.classification !== 'Agent'
@@ -463,13 +542,14 @@ export function PropertyMatchesTab({
     );
   }, [property, title, price, sublocality, city, images]);
 
-  async function handleSendEngineShare() {
-    if (!property || selectedContactIds.length === 0) return;
+  async function handleSendEngineShare(
+    resend: { contactIds: string[] } | null = null
+  ) {
+    const targetIds = resend?.contactIds ?? selectedContactIds;
+    if (!property || targetIds.length === 0) return;
     setSendingBroadcast(true);
     setBroadcastStep('sending');
-    const selectedContacts = contacts.filter((c) =>
-      selectedContactIds.includes(c.id)
-    );
+    const selectedContacts = contacts.filter((c) => targetIds.includes(c.id));
     const origin =
       typeof window !== 'undefined'
         ? showcaseOriginForHost(
@@ -480,7 +560,8 @@ export function PropertyMatchesTab({
         : '';
     const results: typeof broadcastResults = [];
     let delivered = 0;
-    for (const contact of selectedContacts) {
+    for (const [index, contact] of selectedContacts.entries()) {
+      setEngineShareProgress({ done: index, total: selectedContacts.length });
       const audience = contact.classification === 'Agent' ? 'agent' : 'client';
       const url =
         audience === 'agent'
@@ -497,18 +578,30 @@ export function PropertyMatchesTab({
         agentPhone: profile?.phone || undefined,
       });
       const entry = {
+        contactId: contact.id,
         name: contact.name || 'Unknown',
         phone: contact.phone ?? '',
       };
       try {
-        const { ok, data, error } = await postPropertyShare({
+        const { ok, data, error, code, sharedAt } = await postPropertyShare({
           contact_id: contact.id,
           property_id: property.id,
           message,
           ...(selectedBroadcastImage
             ? { header_image: selectedBroadcastImage }
             : {}),
+          ...(resend ? { confirm_resend: true } : {}),
         });
+        if (code === RECENTLY_SHARED_CODE) {
+          results.push({
+            ...entry,
+            status: 'already_sent',
+            error: sharedAt
+              ? `Already sent ${sharedAgoLabel(sharedAt)}`
+              : 'Already sent in the last 24 hours',
+          });
+          continue;
+        }
         if (!ok) throw new Error(error || 'Send failed');
         if (data?.sent) {
           delivered += 1;
@@ -529,9 +622,17 @@ export function PropertyMatchesTab({
       }
     }
     if (delivered > 0) void fetchShareLog();
-    setBroadcastResults(results);
+    setBroadcastResults((previous) =>
+      resend
+        ? previous.map(
+            (row) =>
+              results.find((next) => next.contactId === row.contactId) ?? row
+          )
+        : results
+    );
     setBroadcastStep('results');
     setSendingBroadcast(false);
+    setEngineShareProgress(null);
   }
 
   async function handleSendBroadcast() {
@@ -774,7 +875,9 @@ export function PropertyMatchesTab({
                             ? 'Searching matching profiles...'
                             : displayedMatches.length === 0
                               ? '0 matching contacts found'
-                              : `${sharedMatchCount} already shared · Select contacts to share together`}
+                              : selectedContactIds.length > 0
+                                ? `${selectedContactIds.length} selected · ${sharedMatchCount} already shared`
+                                : `${sharedMatchCount} already shared · Tick several contacts to share together`}
                         </div>
                       </div>
                     </div>
@@ -837,6 +940,7 @@ export function PropertyMatchesTab({
                         <div className="relative flex-1">
                           <Search className="absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-slate-500" />
                           <Input
+                            clearable={false}
                             value={matchSearch}
                             onChange={(event) =>
                               setMatchSearch(event.target.value)
@@ -891,6 +995,7 @@ export function PropertyMatchesTab({
                         // again stays possible — this is a reminder,
                         // not a lockout.
                         const sharedAt = sharedAtByContact[c.id];
+                        const inquiries = inquiriesQuery.data?.get(c.id) ?? [];
                         const displayName =
                           c.name || c.phone || 'Unnamed contact';
                         const initials = displayName
@@ -915,7 +1020,7 @@ export function PropertyMatchesTab({
                               <button
                                 type="button"
                                 aria-label={`${isSelected ? 'Deselect' : 'Select'} ${displayName}`}
-                                className={`group flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-extrabold transition-colors ${
+                                className={`group relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border text-xs font-extrabold transition-colors ${
                                   isSelected
                                     ? 'bg-primary text-primary-foreground border-primary'
                                     : 'bg-primary/10 text-primary border-primary/25 hover:border-emerald-500 hover:bg-emerald-500 hover:text-white'
@@ -928,6 +1033,10 @@ export function PropertyMatchesTab({
                                     <span className="group-hover:hidden">
                                       {initials}
                                     </span>
+                                    <ContactPhoto
+                                      contact={c}
+                                      className="group-hover:hidden"
+                                    />
                                     <Check className="hidden size-4 group-hover:block" />
                                   </>
                                 )}
@@ -979,7 +1088,33 @@ export function PropertyMatchesTab({
                                   </div>
                                 )}
 
+                                {inquiries.length > 0 && (
+                                  <div className="mt-1.5 flex min-w-0 items-start gap-1 text-[11px] text-slate-400">
+                                    <History className="mt-0.5 size-3 shrink-0 text-slate-500" />
+                                    <span className="min-w-0">
+                                      <span className="font-semibold text-slate-300">
+                                        Enquired earlier:{' '}
+                                      </span>
+                                      {inquiries
+                                        .map(inquiredPropertyLabel)
+                                        .join(' · ')}
+                                    </span>
+                                  </div>
+                                )}
+
                                 <MatchDetailChips details={details} />
+
+                                {details.type === 'unknown' &&
+                                  typeSuggestions[c.id] &&
+                                  property?.id && (
+                                    <TypeSuggestion
+                                      propertyId={property.id}
+                                      contactId={c.id}
+                                      optionId={typeSuggestions[c.id]}
+                                      canEdit={canMarkMatches}
+                                      onSaved={onMatchFeedbackChanged}
+                                    />
+                                  )}
                               </div>
                             </div>
 
@@ -994,6 +1129,22 @@ export function PropertyMatchesTab({
                                 <Eye className="size-3.5" />
                                 View contact
                               </a>
+                              {canMarkMatches && (
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    setNotFitContactId((prev) =>
+                                      prev === c.id ? null : c.id
+                                    );
+                                  }}
+                                  aria-expanded={notFitContactId === c.id}
+                                  className="ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-semibold text-slate-400 hover:bg-slate-800 hover:text-white"
+                                >
+                                  <ThumbsDown className="size-3.5" />
+                                  Not a fit
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(event) => {
@@ -1011,22 +1162,55 @@ export function PropertyMatchesTab({
                                 {sharedAt ? 'Share again' : 'Share property'}
                               </button>
                             </div>
+                            {notFitContactId === c.id && property?.id && (
+                              <NotAFitPanel
+                                propertyId={property.id}
+                                contactId={c.id}
+                                contactName={displayName}
+                                onClose={() => setNotFitContactId(null)}
+                                onSaved={async (contactsChanged) => {
+                                  setSelectedContactIds((prev) =>
+                                    prev.filter((id) => id !== c.id)
+                                  );
+                                  await onMatchFeedbackChanged(contactsChanged);
+                                }}
+                              />
+                            )}
                           </div>
                         );
                       }
                     )
                   )}
+                  {property?.id && (
+                    <HiddenMatches
+                      propertyId={property.id}
+                      hidden={displayedHiddenMatches}
+                      canEdit={canMarkMatches}
+                      onRestored={() => onMatchFeedbackChanged(false)}
+                    />
+                  )}
                 </div>
 
-                <div className="mt-auto flex items-center justify-between border-t border-slate-800 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onOpenChange(false)}
-                    className="hover:bg-slate-850 border-slate-800"
-                  >
-                    Close
-                  </Button>
+                <div className="sticky bottom-0 z-10 mt-auto flex items-center justify-between gap-2 border-t border-slate-800 bg-slate-900 pt-4 pb-1">
+                  {selectedContactIds.length > 0 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setSelectedContactIds([])}
+                      className="hover:bg-slate-850 border-slate-800"
+                    >
+                      Clear {selectedContactIds.length} selected
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => onOpenChange(false)}
+                      className="hover:bg-slate-850 border-slate-800"
+                    >
+                      Close
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     disabled={selectedContactIds.length === 0 || !isEdit}
@@ -1441,8 +1625,10 @@ export function PropertyMatchesTab({
                         ? !enginePreview || unsavedShareEdits
                         : !selectedTemplate)
                     }
-                    onClick={
-                      engineShare ? handleSendEngineShare : handleSendBroadcast
+                    onClick={() =>
+                      engineShare
+                        ? void handleSendEngineShare()
+                        : void handleSendBroadcast()
                     }
                     className="bg-primary hover:bg-primary/95 text-primary-foreground flex items-center gap-1.5 font-semibold"
                   >
@@ -1473,8 +1659,10 @@ export function PropertyMatchesTab({
                     Sending WhatsApp Broadcast
                   </h4>
                   <p className="mt-1 text-xs text-slate-500">
-                    Dispatching messages to {selectedContactIds.length}{' '}
-                    recipients. Please do not close this modal.
+                    {engineShareProgress
+                      ? `Sent ${engineShareProgress.done} of ${engineShareProgress.total}.`
+                      : `Dispatching messages to ${selectedContactIds.length} recipients.`}{' '}
+                    Please do not close this modal.
                   </p>
                 </div>
               </div>
@@ -1511,6 +1699,17 @@ export function PropertyMatchesTab({
                           <Badge className="border border-green-500/20 bg-green-500/10 text-[10px] font-bold text-green-400">
                             Success
                           </Badge>
+                        ) : res.status === 'already_sent' ? (
+                          <div className="flex flex-col items-end">
+                            <Badge className="border border-amber-500/20 bg-amber-500/10 text-[10px] font-bold text-amber-400">
+                              Not sent again
+                            </Badge>
+                            {res.error && (
+                              <span className="mt-0.5 text-[9px] text-amber-400/80">
+                                {res.error}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <div className="flex flex-col items-end">
                             <Badge className="border border-red-500/20 bg-red-500/10 text-[10px] font-bold text-red-400">
@@ -1528,7 +1727,20 @@ export function PropertyMatchesTab({
                   ))}
                 </div>
 
-                <div className="border-slate-850 flex justify-end border-t pt-4">
+                <div className="border-slate-850 flex justify-end gap-2 border-t pt-4">
+                  {alreadySentIds.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        void handleSendEngineShare({
+                          contactIds: alreadySentIds,
+                        })
+                      }
+                    >
+                      Send again to {alreadySentIds.length}
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     onClick={() => {

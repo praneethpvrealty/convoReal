@@ -18,28 +18,41 @@ import { mergeConversations } from '@/lib/conversations/merge';
 import { WifiOff } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
+import { inboxDeepLinkId } from '@/lib/conversations/inbox-page';
 
 export default function InboxPage() {
   const searchParams = useSearchParams();
   const { profile } = useAuth();
   /**
-   * `?c=<id>` deep-link support. Used when landing here from the
+   * `?c=<id>` or `?conversation=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
    * automatically instead of showing the empty center panel.
    */
-  const deepLinkConvId = searchParams.get('c');
+  const deepLinkConvId = inboxDeepLinkId(searchParams);
   /**
    * `?draft=<text>` — a message the linking screen already composed
    * (the journey sheet's "still considering this?" check-in). Applied
    * to the composer only for the deep-linked thread, and only while
    * the box is empty.
    */
-  const [deepLinkDraft] = useState(() => searchParams.get('draft'));
+  const draftParam = searchParams.get('draft');
+  const [deepLinkDraft, setDeepLinkDraft] = useState<{
+    convId: string | null;
+    text: string;
+  } | null>(null);
+  if (
+    draftParam &&
+    (deepLinkDraft?.text !== draftParam ||
+      deepLinkDraft.convId !== deepLinkConvId)
+  ) {
+    setDeepLinkDraft({ convId: deepLinkConvId, text: draftParam });
+  }
   /**
    * `?tpl=<json>` — the same nudge for a closed 24-hour window, where a
    * free-form draft could only fail. Carries the template name and its
    * filled parameters; the picker opens on it, the agent still sends.
    */
+  const [deepLinkTemplateConvId] = useState(deepLinkConvId);
   const [deepLinkTemplate] = useState<TemplateIntent | null>(() => {
     const raw = searchParams.get('tpl');
     if (!raw) return null;
@@ -49,6 +62,8 @@ export default function InboxPage() {
       return null;
     }
   });
+
+  const templateParam = searchParams.get('tpl');
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversation, setActiveConversation] =
@@ -174,13 +189,13 @@ export default function InboxPage() {
   // The draft is captured into state above, so the URL no longer needs
   // to carry it — strip it so a refresh lands on a clean composer.
   useEffect(() => {
-    if (!deepLinkDraft && !deepLinkTemplate) return;
+    if (!draftParam && !templateParam) return;
     window.history.replaceState(
       null,
       '',
       deepLinkConvId ? `/inbox?c=${deepLinkConvId}` : '/inbox'
     );
-  }, [deepLinkDraft, deepLinkTemplate, deepLinkConvId]);
+  }, [draftParam, templateParam, deepLinkConvId]);
 
   // Check WhatsApp connection status on mount
   useEffect(() => {
@@ -442,7 +457,7 @@ export default function InboxPage() {
       if (
         deepLinkConvId &&
         autoSelectedForDeepLinkRef.current !== deepLinkConvId &&
-        loadedFiltered.length > 0
+        loadedFiltered.some((c) => c.id === deepLinkConvId)
       ) {
         autoSelectedForDeepLinkRef.current = deepLinkConvId;
         // If the deep-linked conversation is already the active one
@@ -550,6 +565,7 @@ export default function InboxPage() {
     setActiveConversation(null);
     setActiveContact(null);
     setMessages([]);
+    setDeepLinkDraft(null);
     // Clearing the ref lets the deep-link auto-selector fire again if
     // the user later visits /inbox?c=<same-id> — desirable UX.
     autoSelectedForDeepLinkRef.current = null;
@@ -670,6 +686,7 @@ export default function InboxPage() {
             min-width — truncate never engages and the whole list
             renders wider than the viewport. */}
         <div
+          data-tour="conversation-list"
           className={cn(
             'flex h-full min-w-0 flex-1 lg:flex-none',
             hasActiveConv ? 'hidden lg:flex' : 'flex'
@@ -713,12 +730,12 @@ export default function InboxPage() {
             onArchive={handleArchiveChange}
             onBack={handleCloseConversation}
             initialDraft={
-              activeConversation?.id === deepLinkConvId
-                ? (deepLinkDraft ?? undefined)
+              activeConversation?.id === deepLinkDraft?.convId
+                ? deepLinkDraft?.text
                 : undefined
             }
             initialTemplate={
-              activeConversation?.id === deepLinkConvId
+              activeConversation?.id === deepLinkTemplateConvId
                 ? deepLinkTemplate
                 : null
             }

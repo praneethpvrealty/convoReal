@@ -16,6 +16,10 @@ import {
   shareHeaderImage,
 } from '@/lib/whatsapp/property-share-template';
 import {
+  messageSenderLabel,
+  resolveMessageSender,
+} from '@/lib/whatsapp/message-sender';
+import {
   resolveSendLanguage,
   isLanguageFallback,
   warnLanguageFallback,
@@ -31,6 +35,8 @@ import {
   recordRadarSendProgress,
 } from '@/lib/radar/send-claim';
 import { RADAR_SEND_REFUSAL_MESSAGES } from '@/lib/radar/send-refusal';
+import { isListingLive } from '@/lib/inventory/listing-status';
+import { floorLabel } from '@/lib/inventory/floor-label';
 import { sendListingFeedbackPrompt } from '@/lib/whatsapp/listing-feedback';
 import { logPropertyShare } from '@/lib/whatsapp/share-property-send';
 import type { MatchEvent, MessageTemplate, Property } from '@/types';
@@ -82,6 +88,8 @@ function propertyMessage(
   const loc = [p.sublocality, p.city].filter(Boolean).join(', ') || p.location;
   if (loc) lines.push(`📍 *Location:* ${loc}`);
   if (p.bedrooms) lines.push(`🛏️ *BHK:* ${p.bedrooms} BHK`);
+  const floor = floorLabel(p);
+  if (floor) lines.push(`🏢 *Floor:* ${floor}`);
   if (p.area_sqft)
     lines.push(`📐 *Area:* ${p.area_sqft} ${p.area_unit || 'Sq.Ft.'}`);
   // v= attributes Showcase Pulse engagement to this contact (never filters)
@@ -297,6 +305,12 @@ export async function POST(request: NextRequest) {
         accountBrandImage(db, ctx.accountId),
         accountBrandName(db, ctx.accountId),
       ]);
+      const sender = await resolveMessageSender(
+        db,
+        ctx.accountId,
+        [ctx.userId],
+        brandName
+      );
       /** Whether ANY of these alerts can go out at all, for the
        *  "templateMissing" report — the per-property choice happens at
        *  send time, once the header image is known. */
@@ -410,7 +424,7 @@ export async function POST(request: NextRequest) {
           alertTemplate.name,
           contactName,
           property,
-          brandName
+          messageSenderLabel(sender, alertTemplate.language)
         );
         const bodyParams = truncateParametersToBudget(alertTemplate.body_text, [
           ...params,
@@ -476,6 +490,15 @@ export async function POST(request: NextRequest) {
           );
         }
         const typedProperty = property as Property;
+        if (!isListingLive(typedProperty)) {
+          return NextResponse.json(
+            {
+              error: RADAR_SEND_REFUSAL_MESSAGES.LISTING_UNAVAILABLE,
+              code: 'LISTING_UNAVAILABLE',
+            },
+            { status: 409 }
+          );
+        }
 
         // Contact names feed the template's {{1}} — one query for all targets.
         const { data: contactRows } = await db
@@ -524,7 +547,23 @@ export async function POST(request: NextRequest) {
             .in('id', targets),
         ]);
 
-        for (const property of (properties || []) as Property[]) {
+        // A selected listing that has left the market since the event
+        // was raised is never volunteered; with none left live, the
+        // send refuses as the new-listing branch does.
+        const liveProperties = ((properties || []) as Property[]).filter(
+          isListingLive
+        );
+        if (liveProperties.length === 0) {
+          return NextResponse.json(
+            {
+              error: RADAR_SEND_REFUSAL_MESSAGES.LISTING_UNAVAILABLE,
+              code: 'LISTING_UNAVAILABLE',
+            },
+            { status: 409 }
+          );
+        }
+
+        for (const property of liveProperties) {
           if (!claimHeld || !(await reserve(property.id))) break;
           const outcome = await sendAlert(
             typedEvent.contact_id,

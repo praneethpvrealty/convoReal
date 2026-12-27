@@ -7,7 +7,9 @@ import {
   type PulseFeedCursor,
 } from './feed-page';
 import {
+  pulseListingPeriodDays,
   toPulseViewedListing,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
   type PulseViewedListingRow,
@@ -35,7 +37,7 @@ export interface HydratedShowcaseEvent extends Omit<ShowcaseEvent, 'metadata'> {
   contact?: Contact | null;
   property?: Property | null;
   /** The share-instance link the visit came through, when it did. */
-  share?: { id: string; created_at: string } | null;
+  share?: { id: string; created_at: string; label?: string | null } | null;
   /** The contact whose forwarded link brought this guest here. */
   via_contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
 }
@@ -68,11 +70,13 @@ export async function loadPulseStats(
 export async function loadPulseViewedListings(
   db: DB,
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
-  const { data, error } = await db.rpc('pulse_viewed_properties', {
+  const { data, error } = await db.rpc('pulse_viewed_listings', {
     p_account_id: accountId,
     p_sort: sort,
+    p_days: pulseListingPeriodDays(period),
     p_limit: PULSE_VIEWED_LISTINGS_LIMIT,
   });
   if (error) throw error;
@@ -88,7 +92,7 @@ export async function loadPulseFeed(
     .select(
       '*, contact:contacts!showcase_events_contact_id_fkey(*), ' +
         'via_contact:contacts!showcase_events_via_contact_id_fkey(id, name, phone), ' +
-        'property:properties(*), share:showcase_share_links(id, created_at)'
+        'property:properties(*), share:showcase_share_links(id, created_at, label)'
     );
   if (cursor) query = query.or(pulseFeedCursorFilter(cursor));
   const { data, error } = await query
@@ -98,7 +102,7 @@ export async function loadPulseFeed(
 
   if (error) throw error;
 
-  type ShareRow = { id: string; created_at: string };
+  type ShareRow = { id: string; created_at: string; label: string | null };
   type ViaRow = Pick<Contact, 'id' | 'name' | 'phone'>;
   type EventRow = Omit<ShowcaseEvent, 'contact' | 'property'> & {
     contact: Contact | Contact[] | null;

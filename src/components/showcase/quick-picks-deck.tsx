@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Bookmark, MapPin, MessageCircle, X } from 'lucide-react';
 import type { Property } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
@@ -13,6 +13,8 @@ import {
   tasteSummary,
 } from '@/lib/showcase/deal-floor';
 import { PlotFace } from '@/components/showcase/plot-face';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface QuickPicksDeckProps {
   properties: Property[];
@@ -25,6 +27,7 @@ interface QuickPicksDeckProps {
   onSendReport: () => void;
   onRequirements: () => void;
   onExit: () => void;
+  renderCardAction?: (property: Property) => ReactNode;
 }
 
 type Verdict = 'like' | 'skip';
@@ -40,6 +43,7 @@ export function QuickPicksDeck({
   onSendReport,
   onRequirements,
   onExit,
+  renderCardAction,
 }: QuickPicksDeckProps) {
   const [deck] = useState(() =>
     quickPickOrder(properties)
@@ -115,8 +119,8 @@ export function QuickPicksDeck({
               <li key={property.id}>
                 <button type="button" onClick={() => onOpen(property)}>
                   {property.images?.[0] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
+                    <ListingPhoto
+                      sizes="(max-width: 767px) 33vw, 160px"
                       src={storagePublicUrl(property.images[0])}
                       alt={property.title}
                       loading="lazy"
@@ -215,8 +219,8 @@ export function QuickPicksDeck({
         {next && (
           <div className="df-deck-under" aria-hidden="true">
             {next.images?.[0] && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <ListingPhoto
+                sizes={fullWidthPhotoSizes('480px')}
                 src={storagePublicUrl(next.images[0])}
                 alt=""
                 loading="lazy"
@@ -232,8 +236,11 @@ export function QuickPicksDeck({
             aria-label={`Open ${current.title}`}
           >
             {image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={image} alt={current.title} />
+              <ListingPhoto
+                sizes={fullWidthPhotoSizes('480px')}
+                src={image}
+                alt={current.title}
+              />
             ) : (
               <PlotFace property={current} />
             )}
@@ -253,6 +260,7 @@ export function QuickPicksDeck({
               <MapPin className="size-3.5" />
               {dealFloorLocality(current)}
             </p>
+            {renderCardAction?.(current)}
             <p className="df-deck-hint">
               Shortlist it if you would visit. Skip if not.{' '}
               {MATCH_REPORT_SHORTLIST} picks unlock your match report.

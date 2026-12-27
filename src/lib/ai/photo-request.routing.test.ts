@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { requestsPropertyPhotos } from './photo-request';
 import { looksLikeQuestion, requestsHumanContact } from './lead-question';
 import { parseOrdinalReferences } from './shortlist-reference';
 import { carriesRequirementSignal } from './buyer-qualification';
-import { looksLikeSchedulingText } from '@/lib/calendar/whatsapp-scheduler';
+import {
+  isLeadScheduleQuery,
+  looksLikeSchedulingText,
+} from '@/lib/calendar/whatsapp-scheduler';
 import { isPreferenceFlowRequestText } from '@/lib/whatsapp/preference-flow';
 
 // Whether the photos are sent is a ROUTING decision, and the routing is
@@ -24,23 +25,6 @@ import { isPreferenceFlowRequestText } from '@/lib/whatsapp/preference-flow';
 /** Verbatim from the Adi thread, double space and all. */
 const PHOTO_REQUEST = 'Sir can I get images  images';
 
-/** The handler's inline calendar-query test (calendar-query step). Read
- *  off the source rather than retyped, so a widened regex there fails
- *  here instead of silently swallowing a photo request. */
-function calendarQueryRegex(): RegExp {
-  const source = readFileSync(
-    join(
-      process.cwd(),
-      'src/lib/whatsapp/inbound/chain/steps/calendar-query.ts'
-    ),
-    'utf8'
-  );
-  const match = source.match(/const isCalendarQuery =\s*(\/.+\/i)\.test/);
-  if (!match) throw new Error('isCalendarQuery regex not found in handler');
-  const body = match[1].replace(/^\//, '').replace(/\/i$/, '');
-  return new RegExp(body, 'i');
-}
-
 describe('a photo request reaches the photo branch', () => {
   it('is not claimed by the qualification ladder', () => {
     // The ladder stands down on a photo request carrying no
@@ -51,15 +35,16 @@ describe('a photo request reaches the photo branch', () => {
   });
 
   it('is not claimed by the inbound scheduler', () => {
-    // It clears the handler's !looksLikeQuestion gate — no "?", and it
-    // opens with "Sir" — so it genuinely reaches the scheduler, and
-    // only looksLikeSchedulingText keeps it out.
+    // A bare "Sir" is not stripped (it may be the subject: "Sir will
+    // call you"), so this clears the handler's !looksLikeQuestion gate
+    // and genuinely reaches the scheduler; only looksLikeSchedulingText
+    // keeps it out.
     expect(looksLikeQuestion(PHOTO_REQUEST)).toBe(false);
     expect(looksLikeSchedulingText(PHOTO_REQUEST)).toBe(false);
   });
 
   it('is not claimed by the calendar, preference-flow or update branches', () => {
-    expect(calendarQueryRegex().test(PHOTO_REQUEST)).toBe(false);
+    expect(isLeadScheduleQuery(PHOTO_REQUEST)).toBe(false);
     expect(isPreferenceFlowRequestText(PHOTO_REQUEST)).toBe(false);
     expect(/\bupdate\b/i.test(PHOTO_REQUEST)).toBe(false);
   });

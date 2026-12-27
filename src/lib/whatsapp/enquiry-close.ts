@@ -4,9 +4,13 @@
 // close is scoped to that listing: it is rejected for this contact,
 // its journey branch is dropped, and the lead is told exactly that —
 // their other enquiries stay open, the requirement keeps matching, and
-// alert consent is whatever they last said. Then the tap's open window
-// does the rest: the drop-off reason for that listing, a review of the
-// enquiries still open, and the requirement ladder.
+// alert consent is whatever they last said. A listing the lead walked
+// away from while it was still live earns the one-tap drop-off reason;
+// one that had already left the market never does — the agency ended
+// that enquiry, and asking the lead what made them drop it, a minute
+// after telling them the deal would not proceed, is the message this
+// file exists not to send. The ack sells nothing either: one neutral
+// line names START ALERTS for a lead who has not granted alerts.
 //
 // Only when nothing names a listing and nothing is on the journey is
 // the close read as the lead ending their search. That is the one case
@@ -21,15 +25,19 @@ import {
   sendEnquiryDropoffPrompt,
   type DroppedProperty,
 } from '@/lib/whatsapp/enquiry-dropoff';
+import { isListingLive } from '@/lib/inventory/listing-status';
 import {
   closePropertyEnquiry,
+  continueAfterEnquiryClose,
   enquiryLabel,
   loadOpenEnquiries,
   sendEnquiryReview,
 } from '@/lib/whatsapp/enquiry-review';
+import { leadFirstName } from '@/lib/contacts/lead-placeholder';
+import { createNotification } from '@/lib/notifications/create';
 
-export const ALERTS_PITCH =
-  'Our listing engine keeps matching every new property against your requirement the moment it arrives — and when a seller needs a quick exit, it sometimes catches a real steal deal, priced well under market. If you would like it quietly watching for you, just reply START ALERTS.';
+export const START_ALERTS_LINE =
+  'If you would like to hear about new listings that match your requirement later, just reply START ALERTS.';
 
 export function buildPropertyCloseAck(args: {
   property: DroppedProperty;
@@ -37,16 +45,12 @@ export function buildPropertyCloseAck(args: {
   alertsGranted: boolean;
 }): string {
   const label = enquiryLabel(args.property);
-  const others =
-    args.openCount === 0
-      ? null
-      : args.openCount === 1
-        ? 'That only closes this one listing — your other enquiry with us stays open.'
-        : `That only closes this one listing — your other ${args.openCount} enquiries with us stay open.`;
   return [
     `Understood — your enquiry on *${label}* is closed, and you will not get further updates on it.`,
-    ...(others ? ['', others] : []),
-    ...(args.alertsGranted ? [] : ['', ALERTS_PITCH]),
+    ...(args.openCount > 0
+      ? ['', 'Your other enquiries with us stay open.']
+      : []),
+    ...(args.alertsGranted ? [] : ['', START_ALERTS_LINE]),
   ].join('\n');
 }
 
@@ -54,9 +58,9 @@ export function buildSearchCloseAck(): string {
   return [
     'Understood — your enquiry is closed, and this is our last update. Thank you for considering us.',
     '',
-    ALERTS_PITCH,
+    START_ALERTS_LINE,
     '',
-    'Otherwise, we wish you the very best with your search!',
+    'We wish you the very best with your search!',
   ].join('\n');
 }
 
@@ -79,6 +83,7 @@ export async function handleEnquiryClose(args: {
   };
   conversationId: string;
   contextMessageId: string | null;
+  property?: DroppedProperty | null;
 }): Promise<EnquiryCloseOutcome> {
   const { db, accountId, userId, contact, conversationId } = args;
   const send = (text: string) =>
@@ -95,13 +100,15 @@ export async function handleEnquiryClose(args: {
     });
 
   try {
-    const property = await resolveDroppedProperty({
-      db,
-      accountId,
-      contact,
-      conversationId,
-      contextMessageId: args.contextMessageId,
-    });
+    const property =
+      args.property ??
+      (await resolveDroppedProperty({
+        db,
+        accountId,
+        contact,
+        conversationId,
+        contextMessageId: args.contextMessageId,
+      }));
 
     if (property) {
       await closePropertyEnquiry({ db, accountId, contact, property });
@@ -113,14 +120,16 @@ export async function handleEnquiryClose(args: {
           alertsGranted: contact.buyer_alerts_consent === 'granted',
         })
       );
-      await sendEnquiryDropoffPrompt({
-        db,
-        accountId,
-        userId,
-        contactId: contact.id,
-        conversationId,
-        property,
-      });
+      if (isListingLive(property)) {
+        await sendEnquiryDropoffPrompt({
+          db,
+          accountId,
+          userId,
+          contactId: contact.id,
+          conversationId,
+          property,
+        });
+      }
       return 'property';
     }
 
@@ -151,5 +160,116 @@ export async function handleEnquiryClose(args: {
   } catch (err) {
     console.error('[enquiry-close] failed:', err);
     return 'search';
+  }
+}
+
+export const SOLD_REPORT_REASON = 'Lead reports the listing is sold';
+
+export function buildSoldReportAck(args: {
+  contactName?: string | null;
+  property: DroppedProperty;
+}): string {
+  const first = leadFirstName(args.contactName);
+  const title =
+    (args.property.title || '').trim() ||
+    (args.property.property_code || '').trim() ||
+    'this property';
+  const opening = `Sorry for the mix-up${first ? `, ${first}` : ''}.`;
+  return isListingStillOffered(args.property)
+    ? `${opening} I've closed your enquiry on *${title}*, so you won't get further updates on it, and asked the team to confirm where it stands.`
+    : `${opening} *${title}* is no longer available, so I've closed your enquiry on it and you won't get further updates on it.`;
+}
+
+function isListingStillOffered(property: DroppedProperty): boolean {
+  return (property.status ?? 'Available') === 'Available';
+}
+
+export async function handleSoldReport(args: {
+  db: SupabaseClient;
+  accountId: string;
+  userId: string;
+  contact: {
+    id: string;
+    name?: string | null;
+    assigned_agent_id?: string | null;
+  };
+  conversationId: string;
+  property: DroppedProperty & { user_id?: string | null };
+  reportText: string;
+}): Promise<void> {
+  const { db, accountId, userId, contact, conversationId, property } = args;
+  const name = (contact.name || '').trim() || 'The client';
+  const label = enquiryLabel(property);
+  try {
+    const closed = await closePropertyEnquiry({
+      db,
+      accountId,
+      contact,
+      property,
+      reason: SOLD_REPORT_REASON,
+      keepListingStatus: true,
+      note: `🏷️ ${name} says ${label} is sold: "${args.reportText}" — enquiry closed`,
+    });
+    const agentUserId = contact.assigned_agent_id ?? property.user_id ?? userId;
+
+    if (!closed) {
+      await createNotification({
+        accountId,
+        userId: agentUserId,
+        type: 'new_message',
+        title: `⚠️ ${name} says ${label} is sold — their enquiry could not be closed`,
+        body: `"${args.reportText}". Nothing was sent to ${name}. Close the enquiry on their journey and reply in the inbox.`,
+        entityType: 'contact',
+        entityId: contact.id,
+        link: `/journey?contact=${contact.id}`,
+        channels: { inApp: true, push: true, whatsapp: false },
+      });
+      return;
+    }
+
+    if (isListingStillOffered(property)) {
+      const { error: todoError } = await db.from('todos').insert({
+        account_id: accountId,
+        user_id: agentUserId,
+        assigned_to: agentUserId,
+        title: `Confirm whether ${label} is sold — ${name} says they were told it is`,
+        due_date: new Date().toISOString(),
+        priority: 'high',
+        completed: false,
+        contact_id: contact.id,
+        property_id: property.id,
+        source: 'system',
+      });
+      if (todoError)
+        console.error(
+          '[enquiry-close] sold-report todo failed:',
+          todoError.message
+        );
+      await createNotification({
+        accountId,
+        userId: agentUserId,
+        type: 'new_message',
+        title: `🏷️ ${name} says ${label} is sold`,
+        body: `It is still Available in inventory. Mark it Sold to let its other buyers know, or tell ${name} it is still on the market. Their enquiry on it is closed.`,
+        entityType: 'property',
+        entityId: property.id,
+        link: `/inventory?propertyId=${property.property_code || property.id}`,
+        channels: { inApp: true, push: true, whatsapp: false },
+      });
+    }
+
+    await continueAfterEnquiryClose({
+      db,
+      accountId,
+      userId,
+      contactId: contact.id,
+      conversationId,
+      acknowledgement: buildSoldReportAck({
+        contactName: contact.name,
+        property,
+      }),
+    });
+  } catch (err) {
+    console.error('[enquiry-close] sold report failed:', err);
   }
 }

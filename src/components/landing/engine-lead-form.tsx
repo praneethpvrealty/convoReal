@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Loader2, MessageCircle, CheckCircle2 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { readStored, writeStored } from '@/lib/safe-storage';
 
 const ROLES = [
@@ -117,7 +118,7 @@ export function EngineLeadForm() {
           <label className="mb-1.5 block text-xs font-semibold text-slate-300">
             Name
           </label>
-          <input
+          <ClearableInput
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Your name"
@@ -128,7 +129,7 @@ export function EngineLeadForm() {
           <label className="mb-1.5 block text-xs font-semibold text-slate-300">
             WhatsApp number <span className="text-red-400">*</span>
           </label>
-          <input
+          <ClearableInput
             type="tel"
             required
             value={phone}
@@ -157,7 +158,7 @@ export function EngineLeadForm() {
           <label className="mb-1.5 block text-xs font-semibold text-slate-300">
             City
           </label>
-          <input
+          <ClearableInput
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="e.g. Bangalore"

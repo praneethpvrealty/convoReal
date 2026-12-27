@@ -12,7 +12,13 @@
 // ============================================================
 
 import type { ProjectUnitStats } from '@/types';
-import { formatShareAmount } from '@/lib/share-message-builder';
+import { formatCurrency } from '../format/currency';
+
+function formatAmount(amount: number | null | undefined): string {
+  const n = Number(amount);
+  if (!n || isNaN(n) || n <= 0) return '';
+  return formatCurrency(n);
+}
 
 /** "₹8,200/sqft" — rates are read per rupee, not in lakhs. */
 export function formatRatePerSqft(rate: number | null | undefined): string {
@@ -32,7 +38,7 @@ export function projectPriceHeadline(stats: ProjectUnitStats): string {
   if (stats.units > 0 && stats.available === 0) return 'Sold out';
   if (!stats.min_price) return 'Price on request';
 
-  const from = formatShareAmount(stats.min_price);
+  const from = formatAmount(stats.min_price);
   // One available unit, or every one priced the same: a range that
   // repeats itself reads like a mistake.
   if (!stats.max_price || stats.max_price === stats.min_price) return from;
@@ -101,6 +107,30 @@ export function unitRatePerSqft(
   const a = Number(areaSqft);
   if (!p || !a || p <= 0 || a <= 0) return null;
   return p / a;
+}
+
+/** "B 402": where a unit sits in its project, tower then unit number. */
+export function unitLabel(unit: {
+  tower?: string | null;
+  unit_no?: string | null;
+}): string {
+  return [unit.tower, unit.unit_no].filter(Boolean).join(' ');
+}
+
+/** The facts under a unit's title in a project's unit list: price,
+ *  rate, BHK and status, each left out when the listing has none. */
+export function unitDetailParts(unit: {
+  price?: number | null;
+  area_sqft?: number | null;
+  bedrooms?: number | null;
+  status?: string | null;
+}): string[] {
+  return [
+    formatAmount(unit.price),
+    formatRatePerSqft(unitRatePerSqft(unit.price, unit.area_sqft)),
+    unit.bedrooms ? `${unit.bedrooms} BHK` : '',
+    unit.status ?? '',
+  ].filter(Boolean);
 }
 
 /**

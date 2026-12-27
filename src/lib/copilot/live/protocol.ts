@@ -1,0 +1,159 @@
+export const LIVE_MAX_MESSAGE_CHARS = 500;
+
+export interface LiveResultItem {
+  label: string;
+  subtitle?: string;
+  navigateTo?: string;
+  /** The record behind the row, so a follow-up can act on it. */
+  ref?: { entity: string; id: string };
+  /** The person can be ticked in or out; the value is where they stand. */
+  tick?: boolean;
+}
+
+export interface LiveResultGroup {
+  heading?: string;
+  items: LiveResultItem[];
+  /** Records that matched, when more matched than are listed. */
+  total?: number;
+  /** The read that produced the list, repeated to the model on a follow-up. */
+  source?: string;
+  /** The screen that lists the rest. */
+  seeAll?: { navigateTo: string; label: string };
+}
+
+/** The result the member is looking at when they ask a follow-up. */
+export interface LiveScreenGroup {
+  entity: string;
+  ids: string[];
+  heading?: string;
+  source?: string;
+  total?: number;
+}
+
+/** A broadcast prepared for review. Nothing is sent from the card. */
+export interface LiveBroadcast {
+  name: string;
+  message: string;
+  contactIds: string[];
+}
+
+/** What a broadcast could not deliver, sent on from the member's own
+ *  WhatsApp, one chat at a time. The ticked rows are the people. */
+export interface LiveFollowUp {
+  broadcastId: string;
+  name: string;
+  /** May hold FOLLOW_UP_NAME where the person's name belongs. */
+  message: string;
+  listing?: { id: string; title: string };
+}
+
+/** The app's own Share screen, opened with the listing and people picked. */
+export interface LiveShare {
+  navigateTo: string;
+}
+
+/** The record the member tapped when a result asked which one they meant. */
+export interface LivePicked {
+  entity: string;
+  id: string;
+}
+
+export interface LiveResult {
+  title: string;
+  summary?: string;
+  /** A written answer, shown in full under the title. */
+  text?: string;
+  groups: LiveResultGroup[];
+  notes: string[];
+  broadcast?: LiveBroadcast;
+  followUp?: LiveFollowUp;
+  /** Opens the Share screen at once; nothing is sent from the card. */
+  share?: LiveShare;
+  /** The rows are choices: tapping one runs this task again about that row. */
+  pick?: { task: string };
+}
+
+/** The existing Helper's answer, passed through for its own panel to render. */
+export interface LiveAnswer {
+  reply: string;
+}
+
+export type LiveEvent =
+  | { type: 'task'; title: string }
+  | { type: 'status'; text: string }
+  | { type: 'navigate'; navigateTo: string; label: string }
+  | { type: 'result'; result: LiveResult }
+  | { type: 'answer'; answer: LiveAnswer }
+  | { type: 'error'; message: string }
+  | { type: 'done' };
+
+export function encodeLiveEvent(event: LiveEvent): string {
+  return `${JSON.stringify(event)}\n`;
+}
+
+const EVENT_TYPES = new Set([
+  'task',
+  'status',
+  'navigate',
+  'result',
+  'answer',
+  'error',
+  'done',
+]);
+
+export function parseLiveEventLine(line: string): LiveEvent | null {
+  const text = line.trim();
+  if (!text) return null;
+  try {
+    const parsed = JSON.parse(text) as { type?: unknown };
+    return parsed &&
+      typeof parsed === 'object' &&
+      EVENT_TYPES.has(String(parsed.type))
+      ? (parsed as LiveEvent)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createLiveEventReader(onEvent: (event: LiveEvent) => void): {
+  push: (chunk: string) => void;
+  end: () => void;
+} {
+  let buffer = '';
+  const flush = (final: boolean) => {
+    const lines = buffer.split('\n');
+    buffer = final ? '' : (lines.pop() ?? '');
+    for (const line of lines) {
+      const event = parseLiveEventLine(line);
+      if (event) onEvent(event);
+    }
+  };
+  return {
+    push: (chunk) => {
+      buffer += chunk;
+      flush(false);
+    },
+    end: () => flush(true),
+  };
+}
+
+export function liveResultToText(result: LiveResult): string {
+  const lines: string[] = [result.title];
+  if (result.text) lines.push('', result.text);
+  if (result.broadcast) lines.push('', `Draft: ${result.broadcast.message}`);
+  if (result.followUp) lines.push('', `Draft: ${result.followUp.message}`);
+  for (const group of result.groups) {
+    if (group.heading) lines.push('', group.heading);
+    for (const item of group.items) {
+      lines.push(
+        `• ${item.label}${item.subtitle ? ` — ${item.subtitle}` : ''}`
+      );
+    }
+    if (group.total != null && group.total > group.items.length) {
+      lines.push(`…and ${group.total - group.items.length} more`);
+    }
+  }
+  if (result.notes.length) lines.push('', ...result.notes);
+  return lines.join('\n');
+}

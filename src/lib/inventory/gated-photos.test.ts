@@ -1,11 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  applyGatingCustody,
   planLock,
   planUnlock,
   retargetPath,
   PUBLIC_BUCKET,
   PRIVATE_BUCKET,
 } from '@/lib/inventory/gated-photos';
+
+const steps = vi.hoisted(() => [] as string[]);
+vi.mock('@/lib/storage/purge-resized-photos', () => ({
+  purgeResizedPhotos: async (paths: string[]) => {
+    steps.push(`purge ${paths.join()}`);
+  },
+}));
 
 const A = 'acct-1';
 const pub = (n: string) => `${PUBLIC_BUCKET}/${A}/${n}`;
@@ -127,5 +136,24 @@ describe('round trip', () => {
     expect(restored.images.sort()).toEqual(start.images.sort());
     expect(restored.private_images).toEqual(start.private_images);
     expect(restored.gated_locked_images).toEqual([]);
+  });
+});
+
+describe('applyGatingCustody', () => {
+  it('[PRP-101] purges resized copies once the public photo is gone', async () => {
+    const admin = {
+      storage: {
+        from: (bucket: string) => ({
+          download: async () => ({ data: new Blob(['x']), error: null }),
+          upload: async () => ({ error: null }),
+          remove: async ([key]: string[]) => {
+            steps.push(`remove ${bucket}/${key}`);
+            return { error: null };
+          },
+        }),
+      },
+    } as unknown as SupabaseClient;
+    await applyGatingCustody(admin, { images: [pub('a.jpg')] }, 'lock');
+    expect(steps).toEqual([`remove ${pub('a.jpg')}`, `purge ${pub('a.jpg')}`]);
   });
 });

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import NextImage from 'next/image';
 import { createClient } from '@/lib/supabase/client';
 import { resolveConversation } from '@/lib/conversations/resolve';
@@ -78,6 +79,11 @@ import {
   isRawLandType,
   isApartmentType,
 } from '@/lib/inventory/property-options';
+import {
+  PROPERTY_CHANGED_CODE,
+  propertyEditVersion,
+} from '@/lib/inventory/edit-version';
+import { listingStatusLabel } from '@/lib/inventory/listing-status-label';
 import { DOCUMENT_SIZE_LIMIT } from '@/lib/inventory/documents';
 import {
   E_KHATA_MAX_BYTES,
@@ -91,7 +97,19 @@ import {
 import { EKhataReviewDialog } from '@/components/inventory/e-khata-review-dialog';
 import { PropertyFormSectionNav } from '@/components/inventory/property-form-section-nav';
 import { PropertyMatchesTab } from '@/components/inventory/property-matches-tab';
+import {
+  fetchListingMatchFeedback,
+  fetchTypeSuggestions,
+} from '@/lib/inventory/match-feedback-request';
+import {
+  SUGGESTION_CONTACT_CAP,
+  partitionMatchesByFeedback,
+} from '@/lib/match-feedback';
 import { PropertyEnquiriesTab } from '@/components/inventory/property-enquiries-tab';
+import {
+  planMediaCopy,
+  publicLandDocumentTypes,
+} from '@/lib/inventory/plan-media-copy';
 import { ShareDocumentsDialog } from '@/components/inventory/share-documents-dialog';
 import { PropertyRequestsPanels } from '@/components/inventory/property-requests-panels';
 import { propertyFormSections } from '@/lib/inventory/property-form-sections';
@@ -100,7 +118,13 @@ import {
   emptyPropertyFormValues,
   propertyToFormValues,
   validatePropertyForm,
+  type PropertyFormValues,
 } from '@/lib/inventory/property-form-state';
+import {
+  propertyFormErrorFieldIds,
+  propertyFormIsDirty,
+} from '@/lib/inventory/property-form-dirty';
+import { focusFirstField } from '@/lib/forms/focus-first-field';
 import { usePropertyForm } from '@/hooks/usePropertyForm';
 import { BasicsSection } from '@/components/inventory/property-form/basics-section';
 import {
@@ -146,6 +170,8 @@ interface PropertyDuplicateCandidate {
   score: number;
   signals: string[];
 }
+
+const PROPERTY_CHANGED_TOAST_ID = 'property-changed';
 
 export function PropertyForm({
   open,
@@ -290,6 +316,11 @@ export function PropertyForm({
   const [removingVideo, setRemovingVideo] = useState(false);
   const [uploadingDocument, setUploadingDocument] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [planUploads, setPlanUploads] = useState(0);
+  const uploadsInFlight =
+    uploadingImage || uploadingDocument || planUploads > 0;
+  const baselineValues = useRef<PropertyFormValues | null>(null);
+  const openedVersion = useRef<string | null>(null);
   const [contactedContactIds, setContactedContactIds] = useState<Set<string>>(
     new Set()
   );
@@ -508,7 +539,7 @@ export function PropertyForm({
     }
   }, [open, property, contacts, set]);
 
-  const matchedContacts = useMemo(() => {
+  const rankedContacts = useMemo(() => {
     const fullLocation = [
       address.trim(),
       sublocality.trim(),
@@ -565,6 +596,50 @@ export function PropertyForm({
     rentalIncome,
     roiValue,
   ]);
+
+  const matchFeedbackQuery = useQuery({
+    queryKey: ['property-match-feedback', property?.id],
+    queryFn: () => fetchListingMatchFeedback(property!.id),
+    enabled: open && !!property?.id,
+    staleTime: 30_000,
+  });
+
+  const { visible: matchedContacts, hidden: hiddenMatches } = useMemo(
+    () =>
+      partitionMatchesByFeedback(
+        rankedContacts,
+        matchFeedbackQuery.data?.marks ?? [],
+        contacts
+      ),
+    [rankedContacts, matchFeedbackQuery.data, contacts]
+  );
+
+  const typeUnknownIds = useMemo(
+    () =>
+      matchedContacts
+        .filter(({ details }) => details.type === 'unknown')
+        .slice(0, SUGGESTION_CONTACT_CAP)
+        .map(({ contact }) => contact.id),
+    [matchedContacts]
+  );
+
+  const typeSuggestionsQuery = useQuery({
+    queryKey: ['contact-type-suggestions', typeUnknownIds],
+    queryFn: () => fetchTypeSuggestions(typeUnknownIds),
+    enabled: open && typeUnknownIds.length > 0,
+    staleTime: 30_000,
+  });
+
+  const refreshMatchFeedback = useCallback(
+    async (contactsChanged: boolean) => {
+      await Promise.all([
+        matchFeedbackQuery.refetch(),
+        typeSuggestionsQuery.refetch(),
+        contactsChanged ? fetchContacts() : Promise.resolve(),
+      ]);
+    },
+    [matchFeedbackQuery, typeSuggestionsQuery, fetchContacts]
+  );
 
   const displayedMatches = useMemo(() => {
     return matchedContacts.filter(({ contact: c }) =>
@@ -705,11 +780,14 @@ export function PropertyForm({
         depth: false,
       };
       derivedDims.current = { landArea: false, frontage: false, depth: false };
-      reset(
-        property
-          ? propertyToFormValues(property, contacts)
-          : emptyPropertyFormValues(defaultOwnerId)
+      const nextValues = property
+        ? propertyToFormValues(property, contacts)
+        : emptyPropertyFormValues(defaultOwnerId);
+      baselineValues.current = nextValues;
+      openedVersion.current = propertyEditVersion(
+        property as unknown as Record<string, unknown> | null
       );
+      reset(nextValues);
       setTagInput('');
       if (property) {
         // Set owner search input to display the selected owner's name
@@ -726,6 +804,8 @@ export function PropertyForm({
       }
     } else {
       formResetKey.current = null;
+      baselineValues.current = null;
+      openedVersion.current = null;
     }
   }, [open, property, defaultOwnerId, contacts, reset]);
 
@@ -932,7 +1012,7 @@ export function PropertyForm({
       file.type
     );
     if (!isPdf && !isImage) {
-      toast.error('Sketches must be a PDF or image file.');
+      toast.error('Land documents must be a PDF or image file.');
       return null;
     }
     const sizeLimit = isPdf ? DOCUMENT_SIZE_LIMIT : 5 * 1024 * 1024;
@@ -942,6 +1022,7 @@ export function PropertyForm({
       );
       return null;
     }
+    setPlanUploads((n) => n + 1);
     try {
       let uploadFile: File | Blob = file;
       let uploadContentType = file.type;
@@ -969,9 +1050,11 @@ export function PropertyForm({
       return `${bucket}/${path}`;
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : 'Plan or sketch upload failed'
+        err instanceof Error ? err.message : 'Plan or document upload failed'
       );
       return null;
+    } finally {
+      setPlanUploads((n) => Math.max(0, n - 1));
     }
   }
 
@@ -1116,12 +1199,45 @@ export function PropertyForm({
     );
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    void saveProperty(false);
+  }
+
+  // The overwrite toast outlives the render that raised it, and the form
+  // stays editable under it, so its action saves through the latest
+  // saveProperty rather than the one that captured the values it refused.
+  const saveLatest = useRef<((overwrite: boolean) => Promise<void>) | null>(
+    null
+  );
+  useEffect(() => {
+    saveLatest.current = saveProperty;
+  });
+  // The toast belongs to one opening of one listing. Closing the form or
+  // opening another listing ends that session: the toast is withdrawn, a
+  // refusal that arrives afterwards raises none, and the action does
+  // nothing if it is clicked in the moment before the toast goes.
+  const openSession = useRef(0);
+  const openPropertyId = open && property ? property.id : null;
+  useEffect(
+    () => () => {
+      openSession.current += 1;
+      toast.dismiss(PROPERTY_CHANGED_TOAST_ID);
+    },
+    [openPropertyId]
+  );
+
+  async function saveProperty(overwrite: boolean) {
+    const session = openSession.current;
+    if (uploadsInFlight) {
+      toast.error('Wait for the uploads to finish before saving.');
+      return;
+    }
 
     const validationError = validatePropertyForm(values);
     if (validationError) {
       toast.error(validationError);
+      focusFirstField(propertyFormErrorFieldIds(validationError, values));
       return;
     }
 
@@ -1139,11 +1255,39 @@ export function PropertyForm({
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(
+            overwrite
+              ? payload
+              : {
+                  ...payload,
+                  expected_version: openedVersion.current,
+                }
+          ),
         });
 
         if (!response.ok) {
           const errData = await response.json();
+          if (
+            response.status === 409 &&
+            errData.code === PROPERTY_CHANGED_CODE
+          ) {
+            if (openSession.current !== session) return;
+            toast.warning(
+              'This listing was changed after you opened it. Saving now replaces those changes with what is in this form.',
+              {
+                id: PROPERTY_CHANGED_TOAST_ID,
+                duration: 20000,
+                action: {
+                  label: 'Save anyway',
+                  onClick: () => {
+                    if (openSession.current !== session) return;
+                    void saveLatest.current?.(true);
+                  },
+                },
+              }
+            );
+            return;
+          }
           throw new Error(errData.error || 'Failed to update property');
         }
       } else {
@@ -1275,8 +1419,21 @@ export function PropertyForm({
     ownerContactId,
   });
 
+  function handleOpenChange(nextOpen: boolean) {
+    if (
+      !nextOpen &&
+      !viewMode &&
+      !saving &&
+      propertyFormIsDirty(baselineValues.current, values, isEdit) &&
+      !window.confirm('Discard your unsaved changes to this listing?')
+    ) {
+      return;
+    }
+    onOpenChange(nextOpen);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className={`flex max-h-[90vh] flex-col overflow-hidden border-slate-700 bg-slate-900 p-0 text-slate-200 sm:max-w-2xl ${viewMode ? '' : 'lg:max-w-5xl'}`}
       >
@@ -1565,7 +1722,7 @@ export function PropertyForm({
                                 }`
                           }
                         >
-                          {status}
+                          {listingStatusLabel(status, listingType)}
                         </Badge>
                         {listingSource === 'agent' && (
                           <Badge className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-sky-400 uppercase">
@@ -2187,8 +2344,25 @@ export function PropertyForm({
                   {floorPlans.some((fp) => fp.image) && (
                     <div className="space-y-2.5">
                       <h4 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-                        {isLand ? 'Land Sketches' : 'Floor Plans'}
+                        {planMediaCopy(isLand).heading}
                       </h4>
+                      {isLand &&
+                        publicLandDocumentTypes(floorPlans).length > 0 && (
+                          <div
+                            className="flex flex-wrap gap-1.5"
+                            data-testid="land-document-type-chips"
+                          >
+                            {publicLandDocumentTypes(floorPlans).map((type) => (
+                              <span
+                                key={type}
+                                className="border-primary/40 bg-primary/10 text-primary inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+                              >
+                                <CheckCircle2 className="size-3" />
+                                {type}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
                         {floorPlans
                           .filter((fp) => fp.image)
@@ -2213,7 +2387,7 @@ export function PropertyForm({
                                     src={storagePublicUrl(fp.image)}
                                     alt={
                                       fp.floor ||
-                                      `${isLand ? 'Land sketch' : 'Floor plan'} ${idx + 1}`
+                                      `${isLand ? 'Land document' : 'Floor plan'} ${idx + 1}`
                                     }
                                     fill
                                     sizes="(max-width: 768px) 50vw, 33vw"
@@ -2224,7 +2398,7 @@ export function PropertyForm({
                               <div className="p-2">
                                 <p className="truncate text-xs font-bold text-white">
                                   {fp.floor ||
-                                    `${isLand ? 'Sketch' : 'Floor'} ${idx + 1}`}
+                                    `${planMediaCopy(isLand).itemLabel} ${idx + 1}`}
                                 </p>
                                 <p className="text-slate-450 truncate text-[10px]">
                                   {[
@@ -2235,7 +2409,7 @@ export function PropertyForm({
                                   ]
                                     .filter(Boolean)
                                     .join(' · ') ||
-                                    (isLand ? 'Sketch' : 'Plan')}
+                                    (isLand ? 'Document' : 'Plan')}
                                 </p>
                               </div>
                             </a>
@@ -2690,6 +2864,13 @@ export function PropertyForm({
                     ownerSearchInput={ownerSearchInput}
                     setOwnerSearchInput={setOwnerSearchInput}
                     handleGoToChat={handleGoToChat}
+                    onContactCreated={(contact) =>
+                      setContacts((prev) =>
+                        prev.some((c) => c.id === contact.id)
+                          ? prev
+                          : [...prev, contact as Contact]
+                      )
+                    }
                   />
 
                   <div
@@ -2715,7 +2896,7 @@ export function PropertyForm({
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => onOpenChange(false)}
+                        onClick={() => handleOpenChange(false)}
                         disabled={saving}
                         className="text-slate-350 border-slate-700 hover:bg-slate-800"
                       >
@@ -2723,13 +2904,22 @@ export function PropertyForm({
                       </Button>
                       <Button
                         type="submit"
-                        disabled={saving}
+                        disabled={saving || uploadsInFlight}
+                        title={
+                          uploadsInFlight
+                            ? 'Wait for the uploads to finish'
+                            : undefined
+                        }
                         className="bg-primary hover:bg-primary/95 text-primary-foreground flex items-center gap-1.5 font-semibold"
                       >
-                        {saving && (
+                        {(saving || uploadsInFlight) && (
                           <Loader2 className="size-3.5 animate-spin" />
                         )}
-                        {isEdit ? 'Save Changes' : 'Create Listing'}
+                        {uploadsInFlight
+                          ? 'Uploading…'
+                          : isEdit
+                            ? 'Save Changes'
+                            : 'Create Listing'}
                       </Button>
                     </div>
                   </div>
@@ -2755,6 +2945,9 @@ export function PropertyForm({
               loadingContacts={loadingContacts}
               matchedContacts={matchedContacts}
               displayedMatches={displayedMatches}
+              hiddenMatches={hiddenMatches}
+              typeSuggestions={typeSuggestionsQuery.data ?? {}}
+              onMatchFeedbackChanged={refreshMatchFeedback}
               matchAudience={matchAudience}
               setMatchAudience={setMatchAudience}
               currency={currency}

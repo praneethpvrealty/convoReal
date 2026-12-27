@@ -7,6 +7,8 @@ import {
 } from './attachments';
 import { signOut } from './auth-store';
 import { ENV } from './env';
+import { isDefinitiveAuthFailure } from './session-expiry';
+import { trackedFetch } from './tracked-fetch';
 import { supabase } from './supabase';
 
 export class ApiError extends Error {
@@ -77,7 +79,7 @@ async function fetchWithTimeout(
   callerSignal?.addEventListener?.('abort', abortFromCaller);
 
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await trackedFetch(url, { ...init, signal: controller.signal });
   } catch (err) {
     if (callerSignal?.aborted) {
       throw new ApiError(API_CANCELLED_STATUS, 'Cancelled');
@@ -199,12 +201,12 @@ export async function apiResponse(
   let token = session.access_token;
   let refreshDied = false;
   if (res.status === 401) {
-    const { data } = await supabase.auth.refreshSession();
+    const { data, error: refreshError } = await supabase.auth.refreshSession();
     if (data.session) {
       token = data.session.access_token;
       res = await doFetch(apiBase(), token);
     } else {
-      refreshDied = true;
+      refreshDied = isDefinitiveAuthFailure(refreshError);
     }
   }
 
@@ -229,7 +231,7 @@ export async function apiResponse(
   // switching). Reads keep working until the cached token expires,
   // which hides the breakage — recover by forcing a clean sign-in.
   if (res.status === 401 && refreshDied) {
-    await signOut();
+    await signOut('expired');
     throw new ApiError(401, 'Session expired — please sign in again.');
   }
 
@@ -358,7 +360,8 @@ export function suggestReplies(conversationId: string) {
 export function sendTextMessage(
   conversationId: string,
   text: string,
-  replyToMessageId?: string
+  replyToMessageId?: string,
+  pausesBot = false
 ) {
   return apiFetch<{ message?: unknown; error?: string }>('/api/whatsapp/send', {
     method: 'POST',
@@ -367,6 +370,7 @@ export function sendTextMessage(
       message_type: 'text',
       content_text: text,
       ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+      ...(pausesBot ? { pauses_bot: true } : {}),
     }),
   });
 }
@@ -406,6 +410,39 @@ export function removeJourneyItems(
         ? { item_ids: input.itemIds }
         : { mode: input.mode, subject_id: input.subjectId }
     ),
+  });
+}
+
+export function addJourneyItem(body: {
+  contactId: string;
+  propertyId: string;
+}) {
+  return apiFetch<{
+    data: {
+      item_id: string;
+      outcome: 'added' | 'shown' | 'already_on_journey';
+    };
+  }>('/api/journey/items', {
+    method: 'POST',
+    body: JSON.stringify({
+      contact_id: body.contactId,
+      property_id: body.propertyId,
+    }),
+  });
+}
+
+export function setJourneyBranchStatus(body: {
+  itemId: string;
+  action: 'drop' | 'reactivate';
+  reason?: string;
+}) {
+  return apiFetch<{ data: { item_id: string } }>('/api/journey/status', {
+    method: 'POST',
+    body: JSON.stringify({
+      item_id: body.itemId,
+      action: body.action,
+      reason: body.reason,
+    }),
   });
 }
 
@@ -676,12 +713,14 @@ export function sendMediaMessage(opts: {
   media: StagedMedia;
   caption?: string;
   replyToMessageId?: string;
+  pausesBot?: boolean;
 }) {
   return apiFetch<{ success: boolean }>('/api/whatsapp/send', {
     method: 'POST',
     body: JSON.stringify({
       conversation_id: opts.conversationId,
       message_type: 'media',
+      ...(opts.pausesBot ? { pauses_bot: true } : {}),
       media_url: opts.media.media_url,
       media_kind: opts.media.media_kind,
       media_filename: opts.media.filename,
@@ -740,12 +779,14 @@ export function sendTemplateMessage(opts: {
   templateLanguage: string;
   bodyParams: string[];
   renderedText: string;
+  pausesBot?: boolean;
 }) {
   return apiFetch<{ message?: unknown; error?: string }>('/api/whatsapp/send', {
     method: 'POST',
     body: JSON.stringify({
       conversation_id: opts.conversationId,
       message_type: 'template',
+      ...(opts.pausesBot ? { pauses_bot: true } : {}),
       template_name: opts.templateName,
       template_language: opts.templateLanguage,
       template_params: opts.bodyParams,

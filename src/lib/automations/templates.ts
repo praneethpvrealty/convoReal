@@ -118,6 +118,7 @@ export const AUTOMATION_TEMPLATES: Record<
         step_type: 'send_message',
         step_config: {
           text: 'Just circling back — did you have any other questions for us? Happy to help!',
+          skip_if_waiting: true,
         },
       },
     ],

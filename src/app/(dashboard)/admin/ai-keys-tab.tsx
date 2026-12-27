@@ -488,8 +488,9 @@ function AddKeyCard() {
       <p className="text-xs text-slate-400">
         Stored encrypted with the same key as WhatsApp tokens. Both the web app
         and the WhatsApp worker pick it up within a minute — no redeploy. Lower
-        priority is tried first; a key that runs out rests for ten minutes and
-        the next one takes over.
+        priority is tried first, and keys that share a priority take turns so
+        their monthly credits are spent evenly; a key that runs out rests for
+        ten minutes and the next one takes over.
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
@@ -597,6 +598,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} input price`}
               value={price.input}
               onChange={(e) => setModel(model, 'input', e.target.value)}
@@ -605,6 +607,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
             <Input
               type="number"
               step="0.01"
+              clearable={false}
               aria-label={`${model} output price`}
               value={price.output}
               onChange={(e) => setModel(model, 'output', e.target.value)}
@@ -615,6 +618,7 @@ function PricingCard({ pricing }: { pricing: Pricing }) {
         <div className="grid items-center gap-2 sm:grid-cols-3">
           <span className="text-xs text-slate-300">₹ per $1</span>
           <Input
+            clearable={false}
             type="number"
             step="0.1"
             aria-label="INR per USD"
@@ -662,6 +666,7 @@ export default function AiKeysTab() {
   }
 
   const managed = data.keys.filter((k) => k.managed);
+  const envSpares = data.envFallback.spares;
   const totalToday = data.keys.reduce((sum, k) => sum + k.today.costUsd, 0);
   const totalMonth = data.keys.reduce((sum, k) => sum + k.month.costUsd, 0);
   const activeCount = managed.filter((k) => k.status === 'active').length;
@@ -688,6 +693,14 @@ export default function AiKeysTab() {
                 : ''}{' '}
               from the environment. Add the same keys below to manage them from
               here.
+            </>
+          )}
+          {envSpares > 0 && (
+            <>
+              {' '}
+              {envSpares} environment key{envSpares > 1 ? 's' : ''} (
+              GEMINI_API_KEY and GEMINI_FALLBACK_API_KEYS) stand behind these as
+              spares and are used when the keys below are resting.
             </>
           )}
         </p>

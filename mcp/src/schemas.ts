@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 
-import { ResponseFormat } from './format.js';
+import { ResponseFormat } from './format.ts';
 
 export const responseFormatField = z
   .enum([ResponseFormat.MARKDOWN, ResponseFormat.JSON])
@@ -36,7 +36,5 @@ export const paginationFields = {
 };
 
 export const idField = (what: string) =>
-  z
-    .string()
-    .uuid(`Must be a ${what} UUID`)
+  z.guid(`Must be a ${what} UUID`)
     .describe(`The ${what}'s id (UUID).`);

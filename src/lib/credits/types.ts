@@ -169,6 +169,12 @@ export const AI_FEATURE_COSTS = {
    *  read as `deal_document_extract`; matching it against the rate
    *  table afterwards is free. Refunded when the read fails. */
   guidance_value_lookup: 5,
+  /** One stuck WhatsApp thread read end to end and either answered or
+   *  handed over (src/lib/ai/stuck-thread.ts). Opt-in, at most once per
+   *  thread per half hour, and refunded when the model returns nothing
+   *  usable. Priced above `chatbot_auto_reply` because the input is the
+   *  recent transcript plus listing facts rather than one message. */
+  stuck_thread_rescue: 5,
 } as const;
 
 export type AiFeatureKey = keyof typeof AI_FEATURE_COSTS;
@@ -265,9 +271,16 @@ export function recomputeReferralTier(paidReferralCount: number): ReferralTier {
 
 export type CreditStatus = 'healthy' | 'low' | 'critical' | 'empty';
 
+export const CREDIT_LOW_THRESHOLD = 100;
+
 export function deriveCreditStatus(totalCredits: number): CreditStatus {
   if (totalCredits <= 0) return 'empty';
   if (totalCredits <= 20) return 'critical';
-  if (totalCredits <= 100) return 'low';
+  if (totalCredits <= CREDIT_LOW_THRESHOLD) return 'low';
   return 'healthy';
+}
+
+export function creditMeterPct(totalCredits: number): number {
+  if (!Number.isFinite(totalCredits) || totalCredits <= 0) return 0;
+  return Math.min(100, Math.round((totalCredits / CREDIT_LOW_THRESHOLD) * 100));
 }

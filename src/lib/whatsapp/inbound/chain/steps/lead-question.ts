@@ -1,5 +1,6 @@
 import {
   answerLeadQuestion,
+  asksExactLocation,
   isHandoverText,
   looksLikeQuestion,
   mergeLeadAnswers,
@@ -21,9 +22,31 @@ import {
   sendSubjectPhotos,
 } from '@/lib/ai/photo-request';
 import { parseOrdinalReferences } from '@/lib/ai/shortlist-reference';
+import {
+  asksDetailsOfDescribedListing,
+  asksForInventory,
+  asksListingAttribute,
+  disputesSharedListing,
+} from '@/lib/ai/requirement-signal';
+import {
+  isListingLive,
+  unavailableListingReply,
+} from '@/lib/inventory/listing-status';
+import {
+  hasRequirementOnFile,
+  sendRequirementConfirmAfterRegret,
+} from '@/lib/whatsapp/unavailable-brief-followup';
+import { listingTitleForMessage } from '@/lib/inventory/listing-title';
 import { createNotification } from '@/lib/notifications/create';
+import { fileChatLocationRequest } from '@/lib/inventory/location-requests';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
+import {
+  messageSenderLabel,
+  resolveMessageSender,
+} from '@/lib/whatsapp/message-sender';
+import { asksWhoWeAre } from '@/lib/owners/owner-reply';
+import { withListingLink } from '@/lib/whatsapp/listing-link-reply';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { latestTeamReply } from '@/lib/whatsapp/agent-takeover';
 import type { InboundChainContext, StepResult } from '../context';
@@ -51,6 +74,28 @@ export function withoutHandovers(
       })
       .join('\n\n'),
   };
+}
+
+const IDENTITY_QUESTION_WORDS = 8;
+
+export function asksOnlyWhoWeAre(text: string | null | undefined): boolean {
+  const value = (text || '').trim();
+  return (
+    asksWhoWeAre(value) &&
+    value.split(/\s+/).length <= IDENTITY_QUESTION_WORDS &&
+    !requestsHumanContact(value)
+  );
+}
+
+export function buildIdentityAnswer(
+  senderLabel: string,
+  subject?: { title?: string | null; property_code?: string | null } | null
+): string {
+  const title = listingTitleForMessage(subject?.title);
+  const code = subject?.property_code?.trim();
+  return title
+    ? `Hello! This is ${senderLabel}. We are the brokerage handling the listing *${title}*${code ? ` (Property code: ${code})` : ''}. How can I help you with this property today?`
+    : `Hello! This is ${senderLabel}. How can I help you with your property search today?`;
 }
 
 export async function handoverAlreadyPromised(
@@ -89,12 +134,25 @@ export async function leadQuestion(
   // on it rather than guessing or going quiet.
   if (
     !flowConsumed &&
-    !buyerRequirementMessage &&
+    (!buyerRequirementMessage || asksForInventory(inboundText)) &&
     !ownerCheck.isOwner &&
     !isPropertyOwnerSender &&
     (tappedHumanRequest !== null ||
       (message.type === 'text' &&
         (looksLikeQuestion(inboundText) ||
+          asksForInventory(inboundText) ||
+          asksOnlyWhoWeAre(inboundText) ||
+          // "Location road width" names the field it wants and nothing
+          // else: not question-shaped, but a question about the listing.
+          asksListingAttribute(inboundText) ||
+          // "I had asked for the exact location" is neither, but it asks
+          // for the guarded address only the listing side can release.
+          asksExactLocation(inboundText) ||
+          asksDetailsOfDescribedListing(inboundText) ||
+          // "It doesn't seem to be a 30-50 plot" disputes the listing's
+          // record: not a question by shape, but about the listing, and
+          // only a person can settle it.
+          disputesSharedListing(inboundText) ||
           requestsHumanContact(inboundText) ||
           // "Sir can I get images" is not question-shaped either, but it
           // asks for the listing's own photos, which we hold.
@@ -145,10 +203,34 @@ export async function leadQuestion(
       ? ((await previousLeadQuestion(admin, conversation.id, leadText)) ??
         leadText)
       : leadText;
+    const unavailableSubject = subjects.some((s) =>
+      unavailableListingReply(null, s.title, s.status)
+    );
+    const briefOnFile =
+      unavailableSubject &&
+      !photoRequest &&
+      (await hasRequirementOnFile(admin, accountId, contactRecord.id));
     let answer: LeadAnswer;
     let answers: LeadAnswer[];
     let answerSubjects: { title?: string | null }[];
-    if (photoRequest) {
+    if (asksOnlyWhoWeAre(leadText)) {
+      const sender = await resolveMessageSender(admin, accountId, [
+        assignedAgentUserId,
+        configOwnerUserId,
+      ]);
+      answer = {
+        text: buildIdentityAnswer(
+          messageSenderLabel(sender, 'en'),
+          subjects.length === 1 && subjects[0].status === 'Available'
+            ? subjects[0]
+            : null
+        ),
+        source: 'listing',
+        intent: 'identity',
+      };
+      answers = [answer];
+      answerSubjects = subjects.slice(0, 1);
+    } else if (photoRequest) {
       const sentPhotos = await sendSubjectPhotos({
         db: admin,
         accountId,
@@ -166,11 +248,19 @@ export async function leadQuestion(
       answers = [answer];
       answerSubjects = subjects.slice(0, 1);
     } else {
-      const { data: qaConfig } = await admin
-        .from('whatsapp_config')
-        .select('share_seller_final_price')
-        .eq('account_id', accountId)
-        .maybeSingle();
+      const [{ data: qaConfig }, { data: showcaseSettings }] =
+        await Promise.all([
+          admin
+            .from('whatsapp_config')
+            .select('share_seller_final_price')
+            .eq('account_id', accountId)
+            .maybeSingle(),
+          admin
+            .from('showcase_settings')
+            .select('contact_phone')
+            .eq('account_id', accountId)
+            .maybeSingle(),
+        ]);
       answers = await Promise.all(
         (subjects.length > 0 ? subjects : [null]).map(async (subject) => {
           const [portalListings, botInstructions] = await Promise.all([
@@ -195,6 +285,21 @@ export async function leadQuestion(
             shareSellerFinalPrice: qaConfig?.share_seller_final_price === true,
             portalListings,
             botInstructions,
+            contactPhone: showcaseSettings?.contact_phone ?? null,
+            briefOnFile,
+            requestExactLocation:
+              subject && isListingLive(subject)
+                ? () =>
+                    fileChatLocationRequest(admin, {
+                      accountId,
+                      propertyId: subject.id,
+                      contactId: contactRecord.id,
+                      requesterName:
+                        (contactRecord as { name?: string | null }).name ??
+                        null,
+                      requesterPhone: senderPhone,
+                    })
+                : undefined,
           });
         })
       );
@@ -211,14 +316,33 @@ export async function leadQuestion(
       : answer;
 
     if (reply) {
-      await sendWhatsAppMessageAndPersist({
+      // Every answer about one live listing carries its showcase link
+      // until the thread holds one: a buyer sent a template with no
+      // link in its body had nowhere to read what the bot left out.
+      // Live as the showcase reads it: an unpublished or under-review
+      // listing never opens from the link, so none is sent for it.
+      const linkSubject =
+        subjects.length === 1 && !photoRequest && isListingLive(subjects[0])
+          ? subjects[0]
+          : null;
+      const text = linkSubject
+        ? await withListingLink({
+            db: admin,
+            accountId,
+            conversationId: conversation.id,
+            contactId: contactRecord.id,
+            property: linkSubject,
+            text: reply.text,
+          })
+        : reply.text;
+      const sent = await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
         contactId: contactRecord.id,
         conversationId: conversation.id,
         kind: 'text',
         senderType: 'bot',
-        text: reply.text,
+        text,
       });
 
       await markBotInstructionsFired(
@@ -226,6 +350,16 @@ export async function leadQuestion(
         accountId,
         reply.appliedInstructionIds ?? []
       );
+
+      if (reply.intent === 'availability' && briefOnFile && sent.success) {
+        await sendRequirementConfirmAfterRegret({
+          db: admin,
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contactRecord.id,
+          conversationId: conversation.id,
+        });
+      }
     }
 
     if (answer.source === 'handover') {

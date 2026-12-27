@@ -4,6 +4,7 @@ import { Link, Stack, router } from 'expo-router';
 import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,15 +12,18 @@ import {
   StyleSheet,
   Text,
   View,
-  type ViewToken,
+  type ListViewToken,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { TourTarget } from '@/components/copilot-tour';
 import { Confetti, EnterRow } from '@/components/motion';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
+import { LoadErrorState } from '@/components/load-error';
 import { LostReasonSheet } from '@/components/lost-reason-sheet';
 import { StageWheel } from '@/components/stage-wheel';
 import {
+  ChoiceChip,
   Avatar,
   ConversationSkeleton,
   EmptyState,
@@ -30,6 +34,8 @@ import {
 import { useAuthStore } from '@/lib/auth-store';
 import { useBoardLayout } from '@/lib/board-layout-preference';
 import { contactFullName } from '@/lib/contact-name';
+import { openContactChat } from '@/lib/open-chat';
+import { contactPropertyShareUrl } from '@/lib/showcase-share';
 import {
   BOARD_FOCUS_QUERY_KEY,
   BOARD_SCOPES,
@@ -47,7 +53,8 @@ import {
 } from '@/lib/deal-workspace';
 import { moveDealStage } from '@/lib/deal-workspace-api';
 import { friendlyError } from '@/lib/errors';
-import { formatInr } from '@/lib/format';
+import { dateOnlyLabel } from '@/lib/format';
+import { useAccountCurrency } from '@/lib/use-account-currency';
 import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
 import {
@@ -70,14 +77,22 @@ import { radius, spacing, useTheme, fonts } from '@/lib/theme';
 import type { Deal, Pipeline, PipelineStage } from '@/lib/types';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { DEALS_VIEWS } from '@shared/lib/deals/routes';
+import { buildStageMessage } from '@shared/lib/pipelines/stage-message';
 import { BOARD_LAYOUTS } from '@shared/lib/pipelines/board-layout';
 import {
   dealCardCopy,
   dealFee,
   dealFeeLabel,
+  formatDealAmount,
   stageTotals,
   stageTotalsLabel,
 } from '@shared/lib/pipelines/deal-money';
+import {
+  DEFAULT_RECORDS_STATUS_FILTER,
+  matchesRecordsStatus,
+  RECORDS_STATUS_FILTERS,
+  type RecordsStatusFilter,
+} from '@shared/lib/deals/index-row';
 
 import { JourneyBody } from './journey';
 
@@ -146,6 +161,7 @@ export default function DealsScreen() {
   );
   const profile = useAuthStore((s) => s.profile);
   const accountId = profile?.account_id ?? null;
+  const accountCurrency = useAccountCurrency();
 
   const recordsQuery = useQuery({
     queryKey: ['transaction-index', accountId],
@@ -162,7 +178,7 @@ export default function DealsScreen() {
     },
   });
 
-  const { data: pipelines } = useQuery({
+  const pipelinesQuery = useQuery({
     queryKey: ['pipelines'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -173,9 +189,10 @@ export default function DealsScreen() {
       return (data ?? []) as Pipeline[];
     },
   });
+  const pipelines = pipelinesQuery.data;
   const activePipeline = pipelineId ?? pipelines?.[0]?.id ?? null;
 
-  const { data: stages } = useQuery({
+  const stagesQuery = useQuery({
     queryKey: ['pipeline-stages', activePipeline],
     enabled: Boolean(activePipeline),
     queryFn: async () => {
@@ -188,10 +205,12 @@ export default function DealsScreen() {
       return (data ?? []) as PipelineStage[];
     },
   });
+  const stages = stagesQuery.data;
 
   const {
     data: deals,
     isLoading,
+    isLoadingError: dealsError,
     refetch,
   } = useQuery({
     queryKey: ['deals', activePipeline],
@@ -200,7 +219,7 @@ export default function DealsScreen() {
       const { data, error } = await supabase
         .from('deals')
         .select(
-          '*, contact:contacts(id, name, second_name, phone), property:properties(id, title, unit_no), milestones:deal_milestones(count)'
+          '*, contact:contacts(id, name, second_name, phone, avatar_url), property:properties(id, title, unit_no, property_code), milestones:deal_milestones(count)'
         )
         .eq('pipeline_id', activePipeline!)
         .order('created_at', { ascending: false });
@@ -231,7 +250,60 @@ export default function DealsScreen() {
   const pull = usePullRefresh(() =>
     Promise.all([refetch(), focusQuery.refetch()])
   );
-  const { show, dialogProps } = useAppDialog();
+  const { show, close, dialogProps } = useAppDialog();
+  const [messaging, setMessaging] = useState<{
+    deal: Deal;
+    title: string;
+    text: string;
+  } | null>(null);
+  const messageRequest = useRef(0);
+  async function messageDeal(deal: Deal, stage: PipelineStage | null) {
+    const contact = deal.contact;
+    if (!contact) return;
+    haptic.tap();
+    const request = ++messageRequest.current;
+    const name = contactFullName(contact) || contact.phone || 'this contact';
+    const propertyUrl = deal.property
+      ? await contactPropertyShareUrl(contact, deal.property).catch(() => null)
+      : null;
+    const { title, message } = buildStageMessage({
+      stage,
+      contactName: contactFullName(contact),
+      propertyTitle: deal.property?.title,
+      propertyCode: deal.property?.property_code,
+      propertyUrl,
+    });
+    if (request !== messageRequest.current) return;
+    setMessaging({ deal, title: `${title} · ${name}`, text: message });
+  }
+  async function sendDealMessageInApp() {
+    const contact = messaging?.deal.contact;
+    const text = messaging?.text.trim();
+    if (!contact || !text) return;
+    setMessaging(null);
+    const outcome = await openContactChat(contact, { draftText: text });
+    if (!outcome.ok && outcome.error) {
+      show({ title: 'Could not open thread', message: outcome.error });
+    }
+  }
+  function sendDealMessageOnWhatsApp() {
+    const phone = (messaging?.deal.contact?.phone ?? '').replace(/\D/g, '');
+    const text = messaging?.text.trim();
+    if (!phone || !text) return;
+    setMessaging(null);
+    void Linking.openURL(
+      `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+    );
+  }
+  const boardLoadFailed =
+    pipelinesQuery.isLoadingError || stagesQuery.isLoadingError || dealsError;
+  const retryBoard = () => {
+    void pipelinesQuery.refetch();
+    if (activePipeline) {
+      void stagesQuery.refetch();
+      void refetch();
+    }
+  };
 
   const stageById = useMemo(
     () => new Map((stages ?? []).map((stage) => [stage.id, stage])),
@@ -291,7 +363,7 @@ export default function DealsScreen() {
     null
   );
   const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
       if (jumpRef.current) return;
       const top = viewableItems.find((token) => token.section)?.section as
         FlatSection | undefined;
@@ -300,10 +372,16 @@ export default function DealsScreen() {
     []
   );
 
+  // A sticky section header is laid out inside its sticky wrapper, so the
+  // list records every header at offset 0 and a jump to itemIndex 0 lands
+  // at the top of the board. Aim at the first cell below the header (a
+  // deal, or the empty footer of a stage with none); with sticky headers
+  // on, scrollToLocation pulls the header's own height back off, so the
+  // header lands at the top.
   function scrollToSection(sectionIndex: number) {
     sectionListRef.current?.scrollToLocation({
       sectionIndex,
-      itemIndex: 0,
+      itemIndex: 1,
       viewOffset: 0,
       animated: true,
     });
@@ -446,7 +524,21 @@ export default function DealsScreen() {
       });
       return;
     }
-    await moveDeal(deal, target);
+    show({
+      title: 'Move back to Brokerage Pending?',
+      message: `“${deal.title}” leaves Brokerage Paid and moves to ${target.name}.`,
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: close },
+        {
+          label: 'Reopen',
+          variant: 'primary',
+          onPress: () => {
+            close();
+            void moveDeal(deal, target);
+          },
+        },
+      ],
+    });
   }
 
   return (
@@ -458,22 +550,25 @@ export default function DealsScreen() {
           title: 'Deals',
           headerRight: () =>
             segment === 'board' && activePipeline ? (
-              <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: '/(app)/deal-edit',
-                    params: {
-                      pipelineId: activePipeline,
-                      ...(activeStage ? { stageId: activeStage } : {}),
-                    },
-                  })
-                }
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel="New deal"
-              >
-                <Ionicons name="add-circle" size={28} color={colors.primary} />
-              </Pressable>
+              <TourTarget id="new-deal">
+                <Pressable
+                  onPress={() =>
+                    router.push({
+                      pathname: '/(app)/deal-edit',
+                      params: { pipelineId: activePipeline },
+                    })
+                  }
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="New deal"
+                >
+                  <Ionicons
+                    name="add-circle"
+                    size={28}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              </TourTarget>
             ) : null,
         }}
       />
@@ -500,6 +595,7 @@ export default function DealsScreen() {
           loading={recordsQuery.isLoading}
           refreshing={recordsQuery.isRefetching}
           onRefresh={() => void recordsQuery.refetch()}
+          currency={accountCurrency}
         />
       ) : null}
 
@@ -587,7 +683,7 @@ export default function DealsScreen() {
       ) : null}
 
       {segment === 'board' && flat && visibleStages.length > 0 ? (
-        <View style={styles.header}>
+        <TourTarget id="deals-stages" style={styles.header}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -621,20 +717,22 @@ export default function DealsScreen() {
               })}
             </View>
           </ScrollView>
-        </View>
+        </TourTarget>
       ) : null}
 
       {segment === 'board' && !flat && visibleStages.length > 0 ? (
-        <StageWheel
-          stages={visibleStages.map((s, index) => ({
-            id: s.id,
-            name: s.name,
-            color: s.color ?? colors.primary,
-            count: visibleStageCounts[index],
-          }))}
-          activeId={activeStage}
-          onSelect={setStageId}
-        />
+        <TourTarget id="deals-stages">
+          <StageWheel
+            stages={visibleStages.map((s, index) => ({
+              id: s.id,
+              name: s.name,
+              color: s.color ?? colors.primary,
+              count: visibleStageCounts[index],
+            }))}
+            activeId={activeStage}
+            onSelect={setStageId}
+          />
+        </TourTarget>
       ) : null}
 
       {segment === 'board' && !flat && stageDeals.length > 0 ? (
@@ -642,11 +740,16 @@ export default function DealsScreen() {
           {stageDeals.length} deal{stageDeals.length === 1 ? '' : 's'} ·{' '}
           {stageTotalsLabel(stageTotals(stageDeals), {
             paid: selectedStage ? isBrokeragePaidStage(selectedStage) : false,
+            currency: accountCurrency,
           })}
         </Text>
       ) : null}
 
-      {segment !== 'board' ? null : isLoading ||
+      {segment !== 'board' ? null : boardLoadFailed ? (
+        <LoadErrorState title="Couldn’t load deals" onRetry={retryBoard} />
+      ) : pipelinesQuery.isLoading ||
+        stagesQuery.isLoading ||
+        isLoading ||
         (boardScope === 'focus' && focusQuery.isLoading) ? (
         <View>
           {Array.from({ length: 5 }, (_, i) => (
@@ -712,6 +815,7 @@ export default function DealsScreen() {
           renderSectionHeader={({ section }) => {
             const totals = stageTotalsLabel(stageTotals(section.data), {
               paid: isBrokeragePaidStage(section.stage),
+              currency: accountCurrency,
             });
             return (
               <View
@@ -774,7 +878,9 @@ export default function DealsScreen() {
             <EnterRow index={index}>
               <DealCard
                 deal={item}
+                accountCurrency={accountCurrency}
                 stage={section.stage}
+                onMessage={() => void messageDeal(item, section.stage)}
                 onMove={() => setMovingDeal(item)}
                 onReopen={() => void reopenDeal(item)}
                 onEdit={() =>
@@ -811,7 +917,9 @@ export default function DealsScreen() {
             <EnterRow index={index}>
               <DealCard
                 deal={item}
+                accountCurrency={accountCurrency}
                 stage={selectedStage ?? null}
+                onMessage={() => void messageDeal(item, selectedStage ?? null)}
                 onMove={() => setMovingDeal(item)}
                 onReopen={() => void reopenDeal(item)}
                 onEdit={() =>
@@ -852,14 +960,14 @@ export default function DealsScreen() {
             Record the brokerage rate or amount first.
           </Text>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <FilterChip
+            <ChoiceChip
               label="Percentage (%)"
-              active={brokerageType === 'percentage'}
+              selected={brokerageType === 'percentage'}
               onPress={() => setBrokerageType('percentage')}
             />
-            <FilterChip
+            <ChoiceChip
               label="Fixed amount"
-              active={brokerageType === 'fixed'}
+              selected={brokerageType === 'fixed'}
               onPress={() => setBrokerageType('fixed')}
             />
           </View>
@@ -887,12 +995,13 @@ export default function DealsScreen() {
               }}
             >
               Calculated brokerage:{' '}
-              {formatInr(
+              {formatDealAmount(
                 brokeragePreview(
                   brokeragePrompt?.deal.value ?? null,
                   brokerageType,
                   brokerageValue
-                )
+                ),
+                brokeragePrompt?.deal.currency || accountCurrency
               )}
             </Text>
           ) : null}
@@ -907,6 +1016,60 @@ export default function DealsScreen() {
               })
             }
           />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={messaging !== null}
+        onClose={() => setMessaging(null)}
+      >
+        <View style={styles.modalHeader}>
+          <Text
+            style={[styles.modalTitle, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {messaging?.title}
+          </Text>
+          <Pressable
+            onPress={() => setMessaging(null)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <Ionicons name="close" size={20} color={colors.textMuted} />
+          </Pressable>
+        </View>
+        <View style={styles.brokerageForm}>
+          <TextField
+            label="Message"
+            value={messaging?.text ?? ''}
+            onChangeText={(text) =>
+              setMessaging((current) =>
+                current ? { ...current, text } : current
+              )
+            }
+            multiline
+          />
+          <PrimaryButton
+            label="Open in ConvoReal"
+            icon="chatbubble-ellipses-outline"
+            disabled={!messaging?.text.trim()}
+            onPress={() => void sendDealMessageInApp()}
+          />
+          {messaging?.deal.contact?.phone ? (
+            <Pressable
+              onPress={sendDealMessageOnWhatsApp}
+              disabled={!messaging.text.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Send from your own WhatsApp"
+              style={[styles.whatsAppButton, { borderColor: colors.success }]}
+            >
+              <Ionicons name="logo-whatsapp" size={16} color={colors.success} />
+              <Text style={{ fontFamily: f.bold, color: colors.success }}>
+                WhatsApp
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       </BottomSheet>
 
@@ -979,16 +1142,27 @@ function RecordsList({
   loading,
   refreshing,
   onRefresh,
+  currency,
 }: {
   rows: TransactionIndexRow[];
+  currency: string;
   loading: boolean;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
   const [sort, setSort] = useState<RecordsSort>('updated');
+  const [status, setStatus] = useState<RecordsStatusFilter>(
+    DEFAULT_RECORDS_STATUS_FILTER
+  );
   const today = localDayKey();
-  const sorted = useMemo(() => sortIndexRows(rows, sort), [rows, sort]);
+  const sorted = useMemo(
+    () =>
+      sortIndexRows(rows, sort).filter((row) =>
+        matchesRecordsStatus(row, status)
+      ),
+    [rows, sort, status]
+  );
   if (loading) {
     return (
       <View>
@@ -1007,11 +1181,20 @@ function RecordsList({
         <View
           style={{
             flexDirection: 'row',
+            flexWrap: 'wrap',
             gap: spacing.sm,
             paddingHorizontal: spacing.lg,
             paddingBottom: spacing.sm,
           }}
         >
+          {RECORDS_STATUS_FILTERS.map((option) => (
+            <FilterChip
+              key={option.id}
+              label={option.label}
+              active={status === option.id}
+              onPress={() => setStatus(option.id)}
+            />
+          ))}
           {RECORDS_SORTS.map((option) => (
             <FilterChip
               key={option.id}
@@ -1031,11 +1214,15 @@ function RecordsList({
         />
       }
       ListEmptyComponent={
-        <EmptyState
-          icon="briefcase-outline"
-          title="No records yet"
-          subtitle="A record starts when a deal reaches Negotiation/Token or later, or when a journey is converted."
-        />
+        rows.length === 0 ? (
+          <EmptyState
+            icon="briefcase-outline"
+            title="No records yet"
+            subtitle="A record starts when a deal reaches Negotiation/Token or later, or when a journey is converted."
+          />
+        ) : (
+          <EmptyState icon="briefcase-outline" title="Nothing matches" />
+        )
       }
       renderItem={({ item, index }) => {
         const subtitle = transactionSubtitle(item);
@@ -1084,7 +1271,7 @@ function RecordsList({
                     color: colors.primary,
                   }}
                 >
-                  {formatInr(item.value)}
+                  {formatDealAmount(item.value, item.currency || currency)}
                 </Text>
               </View>
               <Text style={{ fontSize: 12, color: colors.textMuted }}>
@@ -1121,14 +1308,19 @@ function DealCard({
   onMove,
   onReopen,
   onEdit,
+  onMessage,
+  accountCurrency,
 }: {
   deal: Deal;
   stage: PipelineStage | null;
+  accountCurrency: string;
+  onMessage: () => void;
   onMove: () => void;
   onReopen: () => void;
   onEdit: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
+  const currency = deal.currency || accountCurrency;
   const fullName = deal.contact ? contactFullName(deal.contact) : '';
   const contactName = fullName || deal.contact?.phone;
   const brokeragePaid = stage ? isBrokeragePaidStage(stage) : false;
@@ -1174,7 +1366,7 @@ function DealCard({
                   dealFee(deal) === null ? colors.textFaint : colors.textMuted,
               }}
             >
-              {dealFeeLabel(deal)}
+              {dealFeeLabel(deal, { currency })}
             </Text>
           )}
         </View>
@@ -1185,7 +1377,7 @@ function DealCard({
             color: colors.primary,
           }}
         >
-          {formatInr(deal.value)}
+          {formatDealAmount(deal.value, currency)}
         </Text>
         <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
       </Pressable>
@@ -1193,7 +1385,7 @@ function DealCard({
       {contactName ? (
         <Link href={`/(app)/contact/${deal.contact_id}`} asChild>
           <Pressable style={styles.linkRow}>
-            <Avatar name={contactName} size={22} />
+            <Avatar name={contactName} size={22} contact={deal.contact} />
             <Text
               style={{ fontSize: 13.5, color: colors.textMuted }}
               numberOfLines={1}
@@ -1202,6 +1394,19 @@ function DealCard({
             </Text>
           </Pressable>
         </Link>
+      ) : null}
+
+      {deal.expected_close_date ? (
+        <View style={styles.receiptRow}>
+          <Ionicons
+            name="calendar-outline"
+            size={14}
+            color={colors.textFaint}
+          />
+          <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
+            {dateOnlyLabel(deal.expected_close_date)}
+          </Text>
+        </View>
       ) : null}
 
       {deal.status === 'lost' && lostReasonLabel(deal) ? (
@@ -1220,7 +1425,7 @@ function DealCard({
         <View style={styles.receiptRow}>
           <Ionicons name="checkmark-circle" size={15} color={colors.success} />
           <Text style={{ fontSize: 12.5, color: colors.success }}>
-            {dealFeeLabel(deal, { paid: true })}
+            {dealFeeLabel(deal, { paid: true, currency })}
             {deal.brokerage_paid_at
               ? ` · ${new Date(deal.brokerage_paid_at).toLocaleDateString([], {
                   day: 'numeric',
@@ -1236,17 +1441,39 @@ function DealCard({
         {deal.status !== 'open' ? (
           <Text
             style={{
+              marginRight: 'auto',
               fontSize: 12,
               fontFamily: f.bold,
               color: deal.status === 'won' ? colors.success : colors.danger,
-              textTransform: 'uppercase',
             }}
           >
-            {deal.status}
+            {deal.status === 'won' ? 'Won' : 'Lost'}
           </Text>
-        ) : (
-          <View />
-        )}
+        ) : null}
+        {deal.contact ? (
+          <Pressable
+            onPress={onMessage}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Message ${contactName ?? 'the contact'} about ${deal.title}`}
+            style={[styles.moveButton, { backgroundColor: colors.primarySoft }]}
+          >
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={14}
+              color={colors.primary}
+            />
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontFamily: f.bold,
+                color: colors.primary,
+              }}
+            >
+              Message
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={() => router.push(`/deal/${deal.id}`)}
           hitSlop={8}
@@ -1368,8 +1595,10 @@ const styles = StyleSheet.create({
   receiptRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   cardBottom: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
   },
   moveButton: {
     flexDirection: 'row',
@@ -1387,6 +1616,15 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   modalTitle: { flex: 1, fontSize: 15.5, fontFamily: fonts.bold },
+  whatsAppButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: radius.full,
+    paddingVertical: 12,
+  },
   brokerageForm: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.lg,

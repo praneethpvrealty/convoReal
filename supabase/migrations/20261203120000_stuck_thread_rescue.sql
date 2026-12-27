@@ -1,0 +1,5 @@
+ALTER TABLE whatsapp_config
+  ADD COLUMN IF NOT EXISTS rescue_stuck_threads BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE conversations
+  ADD COLUMN IF NOT EXISTS stuck_rescue_at TIMESTAMPTZ;

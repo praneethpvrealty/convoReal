@@ -1,5 +1,6 @@
 import type { Property } from '@/types';
 import { parsePropertyQuery } from '@/lib/search-parser';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 
 export function filterPropertiesBySearch<T extends Partial<Property>>(
   properties: T[],
@@ -20,9 +21,7 @@ export function filterPropertiesBySearch<T extends Partial<Property>>(
     result = result.filter((p) => parsed.types.includes(p.type ?? ''));
   }
   if (parsed.rentYielding) {
-    result = result.filter(
-      (p) => (p.rental_income ?? 0) > 0 || (p.roi ?? 0) > 0
-    );
+    result = result.filter(propertyEarnsRent);
   }
   if (parsed.listingSource) {
     result = result.filter(

@@ -11,8 +11,10 @@ import {
   View,
   type TextStyle,
   type ViewStyle,
+  type TextInputInstance,
 } from 'react-native';
 
+import { ContactPhoto } from '@/components/contact-photo';
 import { avatarHue, initials, priceInWords } from '@/lib/format';
 import {
   radius,
@@ -22,19 +24,23 @@ import {
   useTheme,
   fonts,
 } from '@/lib/theme';
+import type { ContactPhotoRef } from '@shared/lib/contacts/photo-ref';
 
 /**
- * Initials avatar with a deterministic hue per contact. `ring` draws
- * an Instagram-style gradient ring (used for HOT leads).
+ * Initials avatar with a deterministic hue per contact, under the
+ * contact's photo when `contact` has one. `ring` draws an
+ * Instagram-style gradient ring (used for HOT leads).
  */
 export function Avatar({
   name,
   size = 46,
   ring = false,
+  contact,
 }: {
   name: string;
   size?: number;
   ring?: boolean;
+  contact?: ContactPhotoRef | null;
 }) {
   const { colors, dark, fonts: f } = useTheme();
   const hue = avatarHue(name);
@@ -55,6 +61,7 @@ export function Avatar({
       <Text style={{ color: fg, fontFamily: f.bold, fontSize: size * 0.38 }}>
         {initials(name)}
       </Text>
+      <ContactPhoto contact={contact} size={size} />
     </View>
   );
 
@@ -198,6 +205,59 @@ export function FilterChip({
           fontSize: 13,
           fontFamily: f.bold,
           color: active ? colors.onPrimary : colors.text,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function ChoiceChip({
+  label,
+  selected,
+  onPress,
+  multi = false,
+  testID,
+  accessibilityLabel,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  multi?: boolean;
+  testID?: string;
+  accessibilityLabel?: string;
+}) {
+  const { colors, fonts: f } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      onPress={onPress}
+      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+      accessibilityRole={multi ? 'checkbox' : 'radio'}
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ selected, checked: selected }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        minHeight: 36,
+        paddingHorizontal: 13,
+        paddingVertical: 8,
+        borderRadius: radius.full,
+        borderWidth: 1,
+        backgroundColor: selected ? colors.primarySoft : colors.surface,
+        borderColor: selected ? colors.primary : colors.border,
+      }}
+    >
+      {selected ? (
+        <Ionicons name="checkmark" size={14} color={colors.primary} />
+      ) : null}
+      <Text
+        style={{
+          fontSize: 13,
+          fontFamily: selected ? f.bold : f.semibold,
+          color: selected ? colors.primary : colors.text,
         }}
       >
         {label}
@@ -502,19 +562,86 @@ export function SearchBar({
   );
 }
 
+function isClearable({
+  value,
+  editable,
+  onChangeText,
+}: React.ComponentProps<typeof TextInput>) {
+  return Boolean(value && onChangeText && editable !== false);
+}
+
+function ClearTextButton({
+  label,
+  onPress,
+  style,
+}: {
+  label?: string;
+  onPress: () => void;
+  style?: ViewStyle;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel={label ? `Clear ${label}` : 'Clear text'}
+      style={style}
+    >
+      <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+    </Pressable>
+  );
+}
+
+/**
+ * A bare TextInput with the same clear button as TextField, for inputs
+ * that carry their own box styling. Flex sizing moves to the wrapper so
+ * the input keeps its place in a row.
+ */
+export const ClearableTextInput = forwardRef<
+  TextInputInstance,
+  React.ComponentProps<typeof TextInput>
+>(function ClearableTextInput({ style, ...props }, ref) {
+  const { flex, minWidth, ...inputStyle } = StyleSheet.flatten(style) ?? {};
+  const clearable = isClearable(props);
+  return (
+    <View style={{ flex, minWidth }}>
+      <TextInput
+        ref={ref}
+        {...props}
+        style={[inputStyle, clearable ? { paddingRight: 36 } : null]}
+      />
+      {clearable ? (
+        <View
+          pointerEvents="box-none"
+          style={[
+            sharedStyles.clearOverlay,
+            props.multiline ? { paddingTop: 10 } : { justifyContent: 'center' },
+          ]}
+        >
+          <ClearTextButton
+            label={props.accessibilityLabel ?? props.placeholder}
+            onPress={() => props.onChangeText?.('')}
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
 /**
  * The one text field: optional uppercase label above, optional
- * leading icon, consistent metrics. Replaces the five hand-rolled
+ * leading icon, clear button while it holds text, consistent metrics. Replaces the five hand-rolled
  * input styles that had drifted across login/contact/appointment/
  * template forms.
  */
 export const TextField = forwardRef<
-  TextInput,
+  TextInputInstance,
   {
     label?: string;
     icon?: keyof typeof Ionicons.glyphMap;
   } & React.ComponentProps<typeof TextInput>
->(function TextField({ label, icon, ...props }, ref) {
+>(function TextField({ label, icon, style, ...props }, ref) {
   const { colors, fonts: f } = useTheme();
   const input = (
     <View
@@ -532,6 +659,7 @@ export const TextField = forwardRef<
           sharedStyles.fieldInput,
           { color: colors.text, fontFamily: f.regular },
           props.multiline ? { minHeight: 84, textAlignVertical: 'top' } : null,
+          style,
         ]}
         placeholderTextColor={colors.textFaint}
         accessibilityLabel={
@@ -542,6 +670,17 @@ export const TextField = forwardRef<
         }
         {...props}
       />
+      {isClearable(props) ? (
+        <ClearTextButton
+          label={label ?? props.placeholder}
+          onPress={() => props.onChangeText?.('')}
+          style={
+            props.multiline
+              ? { alignSelf: 'flex-start', marginTop: 12 }
+              : undefined
+          }
+        />
+      ) : null}
     </View>
   );
   if (!label) return input;
@@ -563,11 +702,13 @@ export const TextField = forwardRef<
  */
 export function PriceHint({
   value,
+  currency = 'INR',
 }: {
   value: string | number | null | undefined;
+  currency?: string;
 }) {
   const { colors, fonts: f } = useTheme();
-  const label = priceInWords(value);
+  const label = priceInWords(value, currency);
   if (!label) return null;
   return (
     <Text
@@ -723,6 +864,7 @@ const sharedStyles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: 14,
   },
+  clearOverlay: { position: 'absolute', top: 0, right: 10, bottom: 0 },
   fieldInput: { flex: 1, paddingVertical: 12, fontSize: 15 },
   primaryButton: {
     flexDirection: 'row',

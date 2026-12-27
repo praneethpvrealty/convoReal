@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { parsePropertyDocuments } from '@/lib/inventory/documents';
+import {
+  deliverableDocumentEntries,
+  parsePropertyDocuments,
+} from '@/lib/inventory/documents';
 import { trackDocumentView } from '@/lib/documents/track-view';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -47,7 +50,9 @@ export async function POST(request: Request) {
     // Look up doc request by share token
     const { data: docRequest, error } = await admin
       .from('property_document_requests')
-      .select('*, property:properties(id, title, property_code, documents)')
+      .select(
+        '*, property:properties(id, title, property_code, documents, type, floor_plans)'
+      )
       .eq('share_token', token)
       .maybeSingle();
 
@@ -88,7 +93,9 @@ export async function POST(request: Request) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const property = docRequest.property as any;
-    const parsedDocuments = parsePropertyDocuments(property?.documents);
+    const parsedDocuments = parsePropertyDocuments(
+      deliverableDocumentEntries(property)
+    );
 
     // Best-effort: never let view tracking block the recipient's access.
     void trackDocumentView(admin, {

@@ -1,4 +1,5 @@
 import { embedText, generateJson } from '@/lib/ai/gemini';
+import { claimsCompletedAction, NOTHING_DONE_REPLY } from './honest-reply';
 import type { Audience } from './chunks';
 import {
   cannedTourReply,
@@ -34,6 +35,15 @@ import {
   type CopilotActionProposal,
 } from './actions';
 import {
+  namesRecordExplicitly,
+  SCHEDULE_TIME_REPLY,
+  completeScheduleTime,
+  needsScheduleTime,
+  recognizeCommand,
+  type CopilotCommandKind,
+  type CopilotCommandMeter,
+} from './commands';
+import {
   buildContactSearchAnswer,
   contactSearchFromPreferences,
   hasSearchCriteria,
@@ -44,8 +54,14 @@ import {
 import {
   buildPropertyInterestAnswer,
   parsePropertyInterestQuestion,
+  parsePropertyInterestRetry,
   type PropertyInterestExecutor,
 } from './property-interest';
+import {
+  mentionsContactRecord,
+  mentionsPropertyRecord,
+  type RecordChoice,
+} from './record-reference';
 import { DEFAULT_LANGUAGE, type LanguageCode } from '@/lib/languages';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 import { extractContactPreferences } from '@/lib/ai/preference-extraction';
@@ -100,7 +116,22 @@ export interface AnswerRequest {
    *  which listings a contact showed interest in. Staff route only;
    *  built from live rows and never cached. */
   propertyInterest?: PropertyInterestExecutor;
+  /** Turns a recognised instruction into confirmable cards. Supplied by
+   *  the staff route only, and only for a client that can render them. */
+  commandExecutor?: CopilotCommandExecutor;
 }
+
+export type CopilotCommandExecutor = (
+  kind: CopilotCommandKind,
+  message: string,
+  entities: EntityReference[]
+) => Promise<{
+  reply: string;
+  actions: CopilotActionProposal[];
+  meter?: CopilotCommandMeter;
+  choices?: RecordChoice[];
+  passThrough?: true;
+}>;
 
 export interface AnswerResult {
   reply: string;
@@ -114,7 +145,10 @@ export interface AnswerResult {
   /** Desktop link for coverage 'web_only' answers. */
   webUrl?: string;
   action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
 }
 
 export interface CopilotNavigationLink {
@@ -161,13 +195,12 @@ async function answerPropertyInterest(
   query: NonNullable<ReturnType<typeof parsePropertyInterestQuestion>>,
   search: PropertyInterestExecutor,
   mobile: boolean
-): Promise<AnswerResult> {
+): Promise<AnswerResult | null> {
   const coverage = mobile ? { coverage: 'full' as const } : {};
   try {
-    const { reply, links } = buildPropertyInterestAnswer(
-      query,
-      await search(query)
-    );
+    const result = await search(query);
+    if (query.loose && !result.properties.length) return null;
+    const { reply, links } = buildPropertyInterestAnswer(query, result);
     return { reply, links, ...coverage };
   } catch (err) {
     console.warn(
@@ -311,11 +344,74 @@ export async function answerQuestion(
         ...(mobile ? { coverage: 'full' as const } : {}),
       };
     }
+    const timedInstruction = req.commandExecutor
+      ? completeScheduleTime(message, history)
+      : null;
+    const commandMessage = timedInstruction ?? message;
+    const commandKind = !req.commandExecutor
+      ? null
+      : timedInstruction
+        ? 'schedule'
+        : recognizeCommand(message, req.entities ?? []);
+    if (!commandKind && req.commandExecutor && needsScheduleTime(message)) {
+      return {
+        reply: req.canExecuteActions
+          ? SCHEDULE_TIME_REPLY
+          : 'You have view-only access. An agent, coordinator, leader, or manager can add this.',
+        ...(mobile ? { coverage: 'full' as const } : {}),
+      };
+    }
+    const refuseViewOnly =
+      commandKind === 'schedule' ||
+      commandKind === 'create' ||
+      namesRecordExplicitly(message, req.entities ?? []) ||
+      mentionsPropertyRecord(message) ||
+      mentionsContactRecord(message);
+    if (
+      commandKind &&
+      req.commandExecutor &&
+      (req.canExecuteActions || refuseViewOnly)
+    ) {
+      if (!req.canExecuteActions) {
+        return {
+          reply:
+            commandKind === 'update'
+              ? 'You have view-only access. An agent, coordinator, leader, or manager can change this.'
+              : 'You have view-only access. An agent, coordinator, leader, or manager can add this.',
+          ...(mobile ? { coverage: 'full' as const } : {}),
+        };
+      }
+      const outcome = await req.commandExecutor(
+        commandKind,
+        commandMessage,
+        req.entities ?? []
+      );
+      if (!outcome.passThrough) {
+        return {
+          reply: outcome.reply,
+          ...(outcome.actions.length ? { actions: outcome.actions } : {}),
+          ...(outcome.meter ? { commandMeter: outcome.meter } : {}),
+          ...(outcome.choices?.length ? { choices: outcome.choices } : {}),
+          ...(mobile ? { coverage: 'full' as const } : {}),
+        };
+      }
+    }
     const interest = req.propertyInterest
-      ? parsePropertyInterestQuestion(message, req.entities ?? [])
+      ? (parsePropertyInterestQuestion(message, req.entities ?? []) ??
+        parsePropertyInterestRetry(
+          message,
+          history
+            .filter((turn) => turn.role === 'user')
+            .map((turn) => turn.text)
+        ))
       : null;
     if (interest && req.propertyInterest) {
-      return answerPropertyInterest(interest, req.propertyInterest, mobile);
+      const answered = await answerPropertyInterest(
+        interest,
+        req.propertyInterest,
+        mobile
+      );
+      if (answered) return answered;
     }
     if (req.contactSearch && isContactSearchQuestion(message)) {
       return answerContactSearch(message, req.contactSearch, mobile);
@@ -446,10 +542,12 @@ export async function answerQuestion(
   );
   const parsed = parseModelJson(raw);
 
-  const reply =
+  const written =
     parsed && typeof parsed.reply === 'string' && parsed.reply.trim()
       ? parsed.reply.slice(0, 1000)
       : raw.slice(0, 1000);
+  const invented = claimsCompletedAction(written);
+  const reply = invented ? NOTHING_DONE_REPLY : written;
 
   // Sanitize model-suggested actions against real registries — the
   // client must never receive a tour id or route we don't own, and
@@ -486,6 +584,7 @@ export async function answerQuestion(
   let cacheId: string | null = null;
   if (
     cacheable &&
+    !invented &&
     embedding &&
     parsed &&
     typeof parsed.reply === 'string' &&

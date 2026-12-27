@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canSeeMenuRoute,
   favoriteLinks,
   isMenuRouteId,
+  isWorkspaceAdmin,
+  menuSectionsFor,
   MENU_LINKS,
   MENU_ROUTE_IDS,
   MENU_SECTIONS,
@@ -81,14 +84,48 @@ describe('toggleFavorite', () => {
   });
 });
 
+describe('admin-only menu routes', () => {
+  it('reads an owner, admin or org manager as a workspace admin', () => {
+    expect(isWorkspaceAdmin({ account_role: 'owner' })).toBe(true);
+    expect(isWorkspaceAdmin({ account_role: 'admin' })).toBe(true);
+    expect(isWorkspaceAdmin({ account_role: 'agent' })).toBe(false);
+    expect(isWorkspaceAdmin({ account_role: 'viewer' })).toBe(false);
+    expect(isWorkspaceAdmin(null)).toBe(false);
+    expect(
+      isWorkspaceAdmin({ org_role: 'org_manager', account_role: 'agent' })
+    ).toBe(true);
+    expect(
+      isWorkspaceAdmin({ org_role: 'org_member', account_role: 'admin' })
+    ).toBe(false);
+  });
+
+  it('shows Connected apps to admins only and leaves every other row alone', () => {
+    expect(canSeeMenuRoute('connectedApps', true)).toBe(true);
+    expect(canSeeMenuRoute('connectedApps', false)).toBe(false);
+    const all = menuSectionsFor(true).flatMap((s) => s.ids);
+    const agent = menuSectionsFor(false).flatMap((s) => s.ids);
+    expect(all).toEqual(MENU_SECTIONS.flatMap((s) => s.ids));
+    expect(agent).toEqual(all.filter((id) => id !== 'connectedApps'));
+  });
+
+  it('drops a pinned admin-only row once the member is no longer an admin', () => {
+    expect(
+      favoriteLinks(['connectedApps', 'focus'], true).map((l) => l.id)
+    ).toEqual(['connectedApps', 'focus']);
+    expect(
+      favoriteLinks(['connectedApps', 'focus'], false).map((l) => l.id)
+    ).toEqual(['focus']);
+  });
+});
+
 describe('favoriteLinks', () => {
   it('resolves pinned ids to their label and destination', () => {
-    expect(favoriteLinks(['radar'])).toEqual([
+    expect(favoriteLinks(['radar'], false)).toEqual([
       { id: 'radar', ...MENU_LINKS.radar },
     ]);
   });
 
   it('is empty when nothing is pinned', () => {
-    expect(favoriteLinks([])).toEqual([]);
+    expect(favoriteLinks([], true)).toEqual([]);
   });
 });

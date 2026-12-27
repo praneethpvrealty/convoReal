@@ -85,11 +85,16 @@ function makeDb(
   opts: {
     lastCustomerMessageAt?: string | null;
     share?: Row;
+    moreShares?: Row[];
+    propertiesById?: Record<string, Row>;
     property?: Row | null;
     propertyError?: boolean;
     failMarks?: number;
     contactLanguage?: string | null;
     accountLanguage?: string | null;
+    templates?: Row[];
+    assignedAgentId?: string | null;
+    contactBudgetMax?: number | null;
   } = {}
 ) {
   const state = {
@@ -105,28 +110,46 @@ function makeDb(
         recipient_kind: 'buyer',
         feedback_status: 'pending',
         feedback_sent_at: null,
+        created_by: 'agent-1',
         contacts: { id: CONTACT_ID, name: 'Asha' },
         ...opts.share,
       } as Row,
+      ...(opts.moreShares ?? []).map((row): Row => ({
+        account_id: ACCOUNT_ID,
+        contact_id: CONTACT_ID,
+        created_at: SHARE_CREATED_AT,
+        recipient_kind: 'buyer',
+        feedback_status: 'pending',
+        feedback_sent_at: null,
+        created_by: 'agent-1',
+        contacts: { id: CONTACT_ID, name: 'Asha' },
+        ...row,
+      })),
     ],
   };
 
   function builder(table: string) {
     const filters: Record<string, unknown> = {};
     const ors: string[] = [];
+    const ins: [string, unknown[]][] = [];
     const lowerBounds: [string, string][] = [];
+    let columns: string[] | null = null;
     let patch: Row | null = null;
     const applyPatch = () => {
       const rows = state.shares.filter(
         (r) =>
           Object.entries(filters).every(([k, v]) => r[k] === v) &&
+          ins.every(([k, values]) => values.includes(r[k])) &&
           ors.every((expr) => matchesOr(r, expr))
       );
       for (const r of rows) Object.assign(r, patch);
       return rows;
     };
     const b: Record<string, unknown> = {
-      select: () => b,
+      select: (cols?: string) => {
+        columns = cols ? cols.split(',').map((c) => c.trim()) : null;
+        return b;
+      },
       eq: (column: string, value: unknown) => {
         filters[column] = value;
         return b;
@@ -135,7 +158,10 @@ function makeDb(
         ors.push(expr);
         return b;
       },
-      in: () => b,
+      in: (column: string, values: unknown[]) => {
+        ins.push([column, values]);
+        return b;
+      },
       lte: () => b,
       gte: (column: string, value: string) => {
         lowerBounds.push([column, value]);
@@ -155,13 +181,33 @@ function makeDb(
         if (table === 'properties') {
           return opts.propertyError
             ? { data: null, error: { message: 'timeout' } }
-            : { data: opts.property ?? null, error: null };
+            : {
+                data:
+                  opts.propertiesById?.[String(filters.id)] ??
+                  opts.property ??
+                  null,
+                error: null,
+              };
         }
         if (table === 'accounts') {
           return {
-            data: { default_language: opts.accountLanguage ?? null },
+            data: {
+              default_language: opts.accountLanguage ?? null,
+              name: 'Acme Realty',
+            },
             error: null,
           };
+        }
+        if (table === 'profiles') {
+          const names: Record<string, string> = {
+            'agent-1': 'Ravi Kumar',
+            'agent-2': 'Meera Rao',
+          };
+          const name =
+            filters.account_role === 'owner'
+              ? 'Praneeth PV'
+              : names[String(filters.user_id)];
+          return { data: name ? { full_name: name } : null, error: null };
         }
         if (table === 'conversations') {
           return {
@@ -179,6 +225,8 @@ function makeDb(
           return {
             data: {
               name: 'Asha',
+              assigned_agent_id: opts.assignedAgentId ?? null,
+              pref_budget_max: opts.contactBudgetMax ?? null,
               preferred_language:
                 opts.contactLanguage === undefined
                   ? 'en'
@@ -215,7 +263,15 @@ function makeDb(
           }).then(resolve);
         }
         if (table === 'message_templates') {
-          return Promise.resolve({ data: [], error: null }).then(resolve);
+          const selected = columns;
+          return Promise.resolve({
+            data: (opts.templates ?? []).map((row) =>
+              selected
+                ? Object.fromEntries(selected.map((c) => [c, row[c]]))
+                : row
+            ),
+            error: null,
+          }).then(resolve);
         }
         return Promise.resolve({ data: null, error: null }).then(resolve);
       },
@@ -257,10 +313,61 @@ describe('processShareFeedbackFollowups', () => {
     expect(h.send).toHaveBeenCalledWith(
       expect.objectContaining({
         kind: 'template',
+        templateParams: ['Asha', 'Ravi Kumar from Acme Realty'],
+        text: 'Hi Asha, this is Ravi Kumar from Acme Realty, following up on the property I shared earlier.\n\nDid it match what you are looking for?',
+      })
+    );
+  });
+
+  it('[INB-022] keeps the parameter count of an account still on the unsigned approved template', async () => {
+    const body =
+      'Hi {{1}}, following up on the property I shared earlier.\n\nDid it match what you are looking for?';
+    const db = makeDb({
+      lastCustomerMessageAt: null,
+      templates: [
+        {
+          name: 'property_share_feedback',
+          language: 'en',
+          category: 'UTILITY',
+          status: 'APPROVED',
+          body_text: body,
+        },
+      ],
+    });
+
+    await processShareFeedbackFollowups(db as never);
+
+    expect(h.send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'template',
         templateParams: ['Asha'],
         text: 'Hi Asha, following up on the property I shared earlier.\n\nDid it match what you are looking for?',
       })
     );
+  });
+
+  it('[INB-022] signs a bot share with the assigned agent, else the account owner', async () => {
+    const assigned = makeDb({
+      lastCustomerMessageAt: null,
+      share: { created_by: null },
+      assignedAgentId: 'agent-2',
+    });
+    await processShareFeedbackFollowups(assigned as never);
+    expect(h.send.mock.calls[0][0].templateParams).toEqual([
+      'Asha',
+      'Meera Rao from Acme Realty',
+    ]);
+
+    h.send.mockClear();
+    const unassigned = makeDb({
+      lastCustomerMessageAt: null,
+      share: { created_by: null },
+    });
+    await processShareFeedbackFollowups(unassigned as never);
+    expect(h.send.mock.calls[0][0].templateParams).toEqual([
+      'Asha',
+      'Praneeth PV from Acme Realty',
+    ]);
   });
 
   it('[INB-022] retries recording the prompt id when the first write fails', async () => {
@@ -293,7 +400,7 @@ describe('processShareFeedbackFollowups', () => {
       interactiveType: 'buttons',
     });
     expect(sent.interactiveBody).toBe(
-      'Hi Asha, following up on *35x80 Commercial Corner Plot on Kolar Main Road*, which I shared earlier.\n\nDid it match what you are looking for?'
+      'Hi Asha, this is Ravi Kumar from Acme Realty, following up on *35x80 Commercial Corner Plot on Kolar Main Road*, which I shared earlier.\n\nDid it match what you are looking for?'
     );
     expect(sent.interactiveButtons).toEqual([
       { id: `lfb_y_${PROPERTY_ID}`, title: "It's perfect" },
@@ -351,11 +458,132 @@ describe('processShareFeedbackFollowups', () => {
     });
   });
 
+  describe('[INB-067] one request per contact', () => {
+    const SECOND = '22222222-2222-4333-8444-555555555555';
+    const THIRD = '33333333-2222-4333-8444-555555555555';
+    const shortlist = {
+      moreShares: [
+        { id: 'share-2', property_id: SECOND },
+        { id: 'share-3', property_id: THIRD },
+      ],
+      propertiesById: {
+        [PROPERTY_ID]: { id: PROPERTY_ID, title: 'Corner Plot' },
+        [SECOND]: { id: SECOND, title: 'Office Floor' },
+        [THIRD]: { id: THIRD, title: 'Retail Building' },
+      },
+    };
+    const openWindow = () =>
+      new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    it('asks about a shortlist of three in one message listing all three', async () => {
+      const db = makeDb({ lastCustomerMessageAt: openWindow(), ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send).toHaveBeenCalledTimes(1);
+      const sent = h.send.mock.calls[0][0];
+      expect(sent).toMatchObject({
+        kind: 'interactive',
+        interactiveType: 'list',
+      });
+      expect(sent.interactiveBody).toContain(
+        '1. *Corner Plot*\n2. *Office Floor*\n3. *Retail Building*'
+      );
+      expect(
+        sent.interactiveSections[0].rows.map((row: { id: string }) => row.id)
+      ).toEqual([
+        `lfb_y_${PROPERTY_ID}`,
+        `lfb_y_${SECOND}`,
+        `lfb_y_${THIRD}`,
+        `lfb_n_${PROPERTY_ID}.${SECOND}.${THIRD}`,
+        'lfb_form',
+      ]);
+      expect(db.state.shares.map((share) => share.feedback_status)).toEqual([
+        'sent',
+        'sent',
+        'sent',
+      ]);
+    });
+
+    it('sends one template for the shortlist once the window has closed', async () => {
+      const db = makeDb({ lastCustomerMessageAt: null, ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send).toHaveBeenCalledTimes(1);
+      expect(h.send.mock.calls[0][0]).toMatchObject({ kind: 'template' });
+      expect(
+        db.state.shares.every((share) => share.feedback_status === 'sent')
+      ).toBe(true);
+    });
+
+    it('leaves out a listing above the stated budget and still asks about the rest', async () => {
+      const db = makeDb({
+        lastCustomerMessageAt: openWindow(),
+        contactBudgetMax: 10_000_000,
+        moreShares: [{ id: 'share-2', property_id: SECOND }],
+        propertiesById: {
+          [PROPERTY_ID]: {
+            id: PROPERTY_ID,
+            title: 'Corner Plot',
+            price: 90_000_000,
+          },
+          [SECOND]: { id: SECOND, title: 'Office Floor', price: 9_000_000 },
+        },
+      });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(1);
+
+      expect(h.send.mock.calls[0][0]).toMatchObject({
+        interactiveType: 'buttons',
+        interactiveBody: expect.stringContaining('*Office Floor*'),
+      });
+      expect(db.state.shares.map((share) => share.feedback_status)).toEqual([
+        'skipped',
+        'sent',
+      ]);
+    });
+
+    it('releases every share when the one send is refused', async () => {
+      h.send.mockResolvedValue({ success: false, error: 'rate limited' });
+      const db = makeDb({ lastCustomerMessageAt: openWindow(), ...shortlist });
+
+      expect(await processShareFeedbackFollowups(db as never)).toBe(0);
+      expect(
+        db.state.shares.every(
+          (share) =>
+            share.feedback_status === 'pending' &&
+            share.feedback_sent_at === null
+        )
+      ).toBe(true);
+    });
+  });
+
   it('skips the share once the buyer has replied since it was created', async () => {
     const db = makeDb({
       lastCustomerMessageAt: new Date(
         Date.now() - 10 * 60 * 1000
       ).toISOString(),
+    });
+
+    const sent = await processShareFeedbackFollowups(db as never);
+
+    expect(sent).toBe(0);
+    expect(h.send).not.toHaveBeenCalled();
+    expect(db.state.shares[0]).toMatchObject({
+      feedback_status: 'skipped',
+      feedback_sent_at: null,
+    });
+  });
+
+  it('[INB-051] never asks whether a listing well above the stated budget matched', async () => {
+    const db = makeDb({
+      property: {
+        id: PROPERTY_ID,
+        title: 'Prime Building',
+        price: 210_000_000,
+      },
+      contactBudgetMax: 150_000_000,
     });
 
     const sent = await processShareFeedbackFollowups(db as never);
@@ -484,7 +712,11 @@ describe('processShareFeedbackFollowups', () => {
 });
 
 describe('findFeedbackSharePropertyId', () => {
-  function lookupDb(rows: Row[], failOr = false) {
+  function lookupDb(
+    rows: Row[],
+    failOr = false,
+    contacts: Record<string, Row> = {}
+  ) {
     const calls: [string, unknown][] = [];
     const tables: string[] = [];
     return {
@@ -492,11 +724,28 @@ describe('findFeedbackSharePropertyId', () => {
       tables,
       from(table: string) {
         tables.push(table);
+        if (table === 'contacts') {
+          let id = '';
+          const c: Record<string, unknown> = {
+            select: () => c,
+            eq: (col: string, val: unknown) => {
+              if (col === 'id') id = String(val);
+              return c;
+            },
+            maybeSingle: async () => ({
+              data: contacts[id] ?? null,
+              error: null,
+            }),
+          };
+          return c;
+        }
         const ors: string[] = [];
+        const eqs: Record<string, unknown> = {};
         const b: Record<string, unknown> = {};
         for (const m of ['select', 'eq', 'limit']) {
           b[m] = (col: string, val: unknown) => {
             calls.push([`${m}:${col}`, val]);
+            if (m === 'eq') eqs[col] = val;
             return b;
           };
         }
@@ -508,9 +757,14 @@ describe('findFeedbackSharePropertyId', () => {
           if (failOr && ors.length > 0) {
             return { data: null, error: { message: 'timeout' } };
           }
-          const hit = rows.filter((row) =>
-            ors.every((expr) => matchesOr(row, expr))
-          );
+          const hit = rows
+            .map((row) => ({ contact_id: CONTACT_ID, ...row }))
+            .filter(
+              (row) =>
+                (eqs.contact_id === undefined ||
+                  row.contact_id === eqs.contact_id) &&
+                ors.every((expr) => matchesOr(row, expr))
+            );
           return { data: hit[0] ?? null, error: null };
         };
         return b;
@@ -532,10 +786,89 @@ describe('findFeedbackSharePropertyId', () => {
     expect(db.calls).toEqual(
       expect.arrayContaining([
         ['eq:account_id', ACCOUNT_ID],
-        ['eq:contact_id', CONTACT_ID],
         ['eq:feedback_message_id', 'wamid.prompt'],
       ])
     );
+  });
+
+  it('[INB-022] finds a share recorded on a contact since merged, through a merge chain, into the one that tapped', async () => {
+    const db = lookupDb(
+      [{ property_id: PROPERTY_ID, contact_id: 'alias-a' }],
+      false,
+      {
+        'alias-a': {
+          id: 'alias-a',
+          is_merged: true,
+          merged_into_id: 'alias-b',
+        },
+        'alias-b': {
+          id: 'alias-b',
+          is_merged: true,
+          merged_into_id: CONTACT_ID,
+        },
+        [CONTACT_ID]: {
+          id: CONTACT_ID,
+          is_merged: false,
+          merged_into_id: null,
+        },
+      }
+    );
+    expect(
+      await findFeedbackSharePropertyId(
+        db as never,
+        ACCOUNT_ID,
+        CONTACT_ID,
+        'wamid.prompt'
+      )
+    ).toBe(PROPERTY_ID);
+  });
+
+  it('[INB-022] records nothing when one prompt covers shares of different properties on a merged contact and its survivor', async () => {
+    const db = lookupDb(
+      [
+        { property_id: PROPERTY_ID, contact_id: 'alias-a' },
+        { property_id: '99999999-2222-4333-8444-555555555555' },
+      ],
+      false,
+      {
+        'alias-a': {
+          id: 'alias-a',
+          is_merged: true,
+          merged_into_id: CONTACT_ID,
+        },
+        [CONTACT_ID]: {
+          id: CONTACT_ID,
+          is_merged: false,
+          merged_into_id: null,
+        },
+      }
+    );
+    expect(
+      await findFeedbackSharePropertyId(
+        db as never,
+        ACCOUNT_ID,
+        CONTACT_ID,
+        'wamid.prompt'
+      )
+    ).toBeNull();
+  });
+
+  it('[INB-022] ignores a share on the prompt that belongs to someone else', async () => {
+    const db = lookupDb(
+      [{ property_id: PROPERTY_ID, contact_id: 'stranger' }],
+      false,
+      {
+        stranger: { id: 'stranger', is_merged: false, merged_into_id: null },
+      }
+    );
+    expect(
+      await findFeedbackSharePropertyId(
+        db as never,
+        ACCOUNT_ID,
+        CONTACT_ID,
+        'wamid.prompt'
+      )
+    ).toBeNull();
   });
 
   it('[INB-022] refuses to pick when one prompt covers shares of different properties', async () => {

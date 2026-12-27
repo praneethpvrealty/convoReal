@@ -7,9 +7,19 @@
 // template outside it — mirroring Match Radar. Only a missing or
 // unapproved template comes back unsent.
 
-import { postShareLog } from '@shared/lib/inventory/share-log-request';
+import {
+  postShareLog,
+  type ShareLogResponse,
+} from '@shared/lib/inventory/share-log-request';
+import {
+  lastSharedAt,
+  recentShareFilter,
+  recentShareRefusal,
+  recentShareSince,
+} from '@shared/lib/inventory/recent-share';
 
 import { apiFetch, ApiError, isRateLimited, isTimeout } from '@/lib/api';
+import { whenAppActive } from '@/lib/app-foreground';
 import { currentUserId, ensureProfile } from '@/lib/auth-store';
 import { supabase } from '@/lib/supabase';
 import type { Contact, Property } from '@/lib/types';
@@ -34,23 +44,52 @@ export async function logExternalShare(
   // account and the user from the session it is called with. It must
   // not wait on the profile below, which is what left a share unrecorded
   // whenever the store had not loaded one.
-  const ledger = postShareLog(
-    (body) =>
-      apiFetch('/api/properties/share-log', {
-        method: 'POST',
-        body,
-      }),
-    {
-      property_id: property.id,
-      recipients: [
-        {
-          contact_id: contact.id,
-          classification: contact.classification ?? null,
-        },
-      ],
-      channel: 'whatsapp',
-    }
-  );
+  // The caller hands off to WhatsApp straight after this starts, and the
+  // OS suspends the app with the request in flight: the server records
+  // the share but the answer never arrives. A failed round is posted
+  // again once the app is back in front; the write is idempotent. The
+  // agent can leave again before that answer lands too, so when no
+  // round got any answer the share is settled against the database once
+  // the app is in front again: it counts as recorded only when the ledger
+  // has a row written since this share began and the pair is on the
+  // contact's journey. An answer that names the share as failed stands.
+  let answered = false;
+  const postLedger = () =>
+    postShareLog(
+      (body) =>
+        apiFetch('/api/properties/share-log', {
+          method: 'POST',
+          body,
+        }).then((res) => {
+          answered = true;
+          return res as ShareLogResponse;
+        }),
+      {
+        property_id: property.id,
+        recipients: [
+          {
+            contact_id: contact.id,
+            classification: contact.classification ?? null,
+          },
+        ],
+        channel: 'whatsapp',
+      }
+    );
+  const startedAt = new Date(Date.now() - 5000).toISOString();
+  const ledger = postLedger().then(async (first) => {
+    if (first.complete) return first;
+    await whenAppActive();
+    const second = await postLedger();
+    if (second.complete || answered) return second;
+    await whenAppActive();
+    const [confirmed, captured] = await Promise.all([
+      recentlyConfirmedShares(property.id, [contact.id], startedAt),
+      journeyHasPair(contact.id, property.id),
+    ]);
+    return confirmed.has(contact.id) && captured
+      ? { ...second, recorded: 1, complete: true, error: null }
+      : second;
+  });
   const [profile, userId] = await Promise.all([
     ensureProfile(),
     currentUserId(),
@@ -105,6 +144,20 @@ const MAX_RETRY_WAIT_MS = 70_000;
  *  before we decide whether a retry is actually needed. */
 const TRANSIENT_RETRY_DELAY_MS = 1500;
 
+export interface ShareFanoutProgress {
+  done: number;
+  total: number;
+  retrying: number;
+}
+
+export function shareProgressLabel(progress: ShareFanoutProgress): string {
+  if (progress.retrying > 0)
+    return `Retrying ${progress.retrying} that did not go through…`;
+  if (progress.done >= progress.total)
+    return `Confirming ${progress.total} sends…`;
+  return `Sending ${progress.done} of ${progress.total}…`;
+}
+
 export interface EngineSendOutcome {
   sent: boolean;
   conversationId?: string;
@@ -124,6 +177,10 @@ export interface EngineSendOutcome {
   /** Seconds until the send rate limit resets. Set only on the first
    *  attempt — a retried share reports its real verdict. */
   rateLimitedFor?: number;
+  /** The server held the send back because this contact already got the
+   *  listing in the last 24 hours; resend with confirmResend. Empty when
+   *  the refusal did not say when. */
+  recentlySharedAt?: string;
 }
 
 /** Send a property share through the account's WhatsApp Business number
@@ -134,23 +191,31 @@ export async function sendPropertyViaEngine(
   contact: Contact,
   property: Property,
   message: string,
-  headerImage?: string | null
+  headerImage?: string | null,
+  confirmResend = false
 ): Promise<EngineSendOutcome> {
-  const outcome = await attemptShare(contact, property, message, headerImage);
+  const outcome = await attemptShare(
+    contact,
+    property,
+    message,
+    headerImage,
+    confirmResend
+  );
   // A 429 is the server asking us to wait, not a share that failed.
   // Reporting it as one is what turned a 31-contact fan-out into 30
   // "could not send" lines for messages that were never attempted.
   if (!outcome.rateLimitedFor) return outcome;
   const wait = Math.min(outcome.rateLimitedFor * 1000, MAX_RETRY_WAIT_MS);
   await new Promise((resolve) => setTimeout(resolve, wait));
-  return attemptShare(contact, property, message, headerImage);
+  return attemptShare(contact, property, message, headerImage, confirmResend);
 }
 
 async function attemptShare(
   contact: Contact,
   property: Property,
   message: string,
-  headerImage?: string | null
+  headerImage: string | null | undefined,
+  confirmResend: boolean
 ): Promise<EngineSendOutcome> {
   try {
     const res = await apiFetch<{
@@ -168,6 +233,7 @@ async function attemptShare(
         property_id: property.id,
         message,
         ...(headerImage ? { header_image: headerImage } : {}),
+        ...(confirmResend ? { confirm_resend: true } : {}),
       }),
     });
     const d = res.data;
@@ -178,6 +244,15 @@ async function attemptShare(
       ...(d.sent ? {} : { templateStatus: d.template_status ?? 'NONE' }),
     };
   } catch (e) {
+    const refusal =
+      e instanceof ApiError ? recentShareRefusal(e.code, e.data) : null;
+    if (refusal) {
+      return {
+        sent: false,
+        recentlySharedAt: refusal.sharedAt ?? '',
+        error: e instanceof Error ? e.message : 'Already sent',
+      };
+    }
     return {
       sent: false,
       ...(isTimeout(e) ? { timedOut: true } : {}),
@@ -188,6 +263,23 @@ async function attemptShare(
         e instanceof ApiError ? e.message : 'Failed to send WhatsApp message',
     };
   }
+}
+
+async function journeyHasPair(
+  contactId: string,
+  propertyId: string
+): Promise<boolean> {
+  const accountId = (await ensureProfile())?.account_id;
+  if (!accountId) return false;
+  const { data, error } = await supabase
+    .from('journey_items')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contactId)
+    .eq('property_id', propertyId)
+    .limit(1)
+    .maybeSingle();
+  return !error && Boolean(data);
 }
 
 async function recentlyConfirmedShares(
@@ -203,7 +295,7 @@ async function recentlyConfirmedShares(
     .eq('account_id', accountId)
     .eq('property_id', propertyId)
     .in('contact_id', contactIds)
-    .gte('created_at', sinceIso);
+    .or(recentShareFilter(sinceIso));
   if (error) return new Set();
   return new Set((data ?? []).map((row) => row.contact_id as string));
 }
@@ -220,34 +312,45 @@ async function recentlyConfirmedShares(
  * failed. Truly transient failures get one safe retry only when no ledger
  * row exists, then are reconciled again. This avoids both false failures
  * and duplicate sends.
+ *
+ * `onProgress` reports the retries as their own phase: the count of
+ * first attempts is complete by then, and "Sending 18 of 18" held for
+ * the length of every retry read as a send that had hung.
  */
 export async function sendPropertyViaEngineMany(
   contacts: Contact[],
   property: Property,
   messageFor: (contact: Contact) => string,
-  onProgress?: (done: number, total: number) => void,
-  headerImage?: string | null
+  onProgress?: (done: number, total: number, retrying: number) => void,
+  headerImage?: string | null,
+  confirmResend = false
 ): Promise<Map<string, EngineSendOutcome>> {
   const outcomes = new Map<string, EngineSendOutcome>();
   const startedAt = new Date(Date.now() - 5000).toISOString();
-  let next = 0;
-  let done = 0;
-  const worker = async () => {
-    while (next < contacts.length) {
-      const contact = contacts[next++];
-      const outcome = await sendPropertyViaEngine(
-        contact,
-        property,
-        messageFor(contact),
-        headerImage
-      );
-      outcomes.set(contact.id, outcome);
-      onProgress?.(++done, contacts.length);
-    }
+  const sendAll = async (batch: Contact[], onSettled: () => void) => {
+    let next = 0;
+    const worker = async () => {
+      while (next < batch.length) {
+        const contact = batch[next++];
+        outcomes.set(
+          contact.id,
+          await sendPropertyViaEngine(
+            contact,
+            property,
+            messageFor(contact),
+            headerImage,
+            confirmResend
+          )
+        );
+        onSettled();
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(SHARE_CONCURRENCY, batch.length) }, worker)
+    );
   };
-  await Promise.all(
-    Array.from({ length: Math.min(SHARE_CONCURRENCY, contacts.length) }, worker)
-  );
+  let done = 0;
+  await sendAll(contacts, () => onProgress?.(++done, contacts.length, 0));
 
   const contactIds = contacts.map((contact) => contact.id);
   const firstConfirmed = await recentlyConfirmedShares(
@@ -263,7 +366,12 @@ export async function sendPropertyViaEngineMany(
 
   const retryable = contacts.filter((contact) => {
     const outcome = outcomes.get(contact.id);
-    return outcome && !outcome.sent && !outcome.templateStatus;
+    return (
+      outcome &&
+      !outcome.sent &&
+      !outcome.templateStatus &&
+      outcome.recentlySharedAt === undefined
+    );
   });
   if (retryable.length > 0) {
     await new Promise((resolve) =>
@@ -274,22 +382,17 @@ export async function sendPropertyViaEngineMany(
       retryable.map((contact) => contact.id),
       startedAt
     );
-    for (const contact of retryable) {
-      if (confirmedBeforeRetry.has(contact.id)) {
-        const previous = outcomes.get(contact.id);
-        outcomes.set(contact.id, { ...previous, sent: true, timedOut: false });
-        continue;
-      }
-      outcomes.set(
-        contact.id,
-        await sendPropertyViaEngine(
-          contact,
-          property,
-          messageFor(contact),
-          headerImage
-        )
-      );
-    }
+    const unconfirmed = retryable.filter((contact) => {
+      if (!confirmedBeforeRetry.has(contact.id)) return true;
+      const previous = outcomes.get(contact.id);
+      outcomes.set(contact.id, { ...previous, sent: true, timedOut: false });
+      return false;
+    });
+    let left = unconfirmed.length;
+    if (left > 0) onProgress?.(contacts.length, contacts.length, left);
+    await sendAll(unconfirmed, () => {
+      if (--left > 0) onProgress?.(contacts.length, contacts.length, left);
+    });
   }
 
   const finalConfirmed = await recentlyConfirmedShares(
@@ -332,4 +435,26 @@ export async function fetchSharePropertyPreview(
     `/api/whatsapp/share-property/preview?${query.toString()}`
   );
   return res.data;
+}
+
+/** When this contact last got the listing inside the duplicate window,
+ *  ISO, or null. Asked before a single send, so a recent duplicate is
+ *  confirmed before the agent is taken to the thread. */
+export async function recentShareFor(
+  contactId: string,
+  propertyId: string
+): Promise<string | null> {
+  const accountId = (await ensureProfile())?.account_id;
+  if (!accountId) return null;
+  const { data, error } = await supabase
+    .from('property_shares')
+    .select('created_at, last_shared_at')
+    .eq('account_id', accountId)
+    .eq('property_id', propertyId)
+    .eq('contact_id', contactId)
+    .or(recentShareFilter(recentShareSince()))
+    .limit(1)
+    .maybeSingle();
+  if (error || !data) return null;
+  return lastSharedAt(data);
 }

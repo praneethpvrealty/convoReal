@@ -9,12 +9,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { SectionLabel } from '@/components/ui';
+import { ClearableTextInput, SectionLabel } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { friendlyError } from '@/lib/errors';
@@ -333,7 +332,7 @@ export function OwnerDetailsRequestSheet({
         </Text>
 
         <SectionLabel text="Message — tap to edit" />
-        <TextInput
+        <ClearableTextInput
           multiline
           scrollEnabled={false}
           value={message}

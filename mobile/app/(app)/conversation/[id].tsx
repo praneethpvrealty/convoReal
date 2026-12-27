@@ -9,7 +9,7 @@ import {
 import { BlurView } from 'expo-blur';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,7 +20,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,13 +31,25 @@ import {
 } from '@/components/attachment-sheet';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { ContextMenu } from '@/components/context-menu';
+import {
+  botAutoPausedUntil,
+  botPauseLabel,
+} from '@shared/lib/conversations/bot-pause';
+import {
+  matchTemplateRow,
+  templateBubbleButtons,
+  templateNamesIn,
+  type TemplateBubbleRow,
+} from '@shared/lib/conversations/template-bubble-buttons';
+import { setConversationBotPaused } from '@/lib/conversation-actions';
 import { ConversationMenu } from '@/components/conversation-menu';
 import { ConvoRealLoader } from '@/components/loader';
 import { MessageBubble, QuotedMessage } from '@/components/message-bubble';
 import { PropertyPickerSheet } from '@/components/property-picker-sheet';
 import { MoveToEngineSheet } from '@/components/move-to-engine-sheet';
 import { TemplatePicker } from '@/components/template-picker';
-import { Avatar } from '@/components/ui';
+import { InlineLoadError, LoadErrorState } from '@/components/load-error';
+import { ClearableTextInput, Avatar } from '@/components/ui';
 import {
   ApiError,
   forwardMessage,
@@ -60,6 +71,11 @@ import {
 } from '@/lib/attachments';
 import { useAuthStore } from '@/lib/auth-store';
 import { isReengagementError } from '@/lib/customer-window';
+import {
+  CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER,
+  CUSTOMER_WINDOW_COMPOSER_NOTICE,
+  customerSessionInfo,
+} from '@shared/lib/conversations/customer-session';
 import { needsReply, unanswered, unansweredLabel } from '@/lib/reply-state';
 import { haptic } from '@/lib/haptics';
 import {
@@ -91,7 +107,14 @@ import {
   type Message,
   type MessageReaction,
 } from '@/lib/types';
+import { composerDraft, saveComposerDraft } from '@/lib/composer-drafts';
 import { dayLabel } from '@/lib/format';
+import {
+  nextKeysetCursor,
+  olderThanCursor,
+  uniqueById,
+  type KeysetCursor,
+} from '@/lib/list-paging';
 import { restoreFailedDraft, settlePending } from '@/lib/pending-messages';
 import {
   clearPendingShare,
@@ -99,6 +122,11 @@ import {
   usePendingShares,
 } from '@/lib/pending-share';
 import { queryClient } from '@/lib/query';
+import {
+  DO_NOT_CONTACT_NOTICE,
+  isDoNotContact,
+} from '@shared/lib/contacts/do-not-contact';
+import type { ContactPhotoRef } from '@shared/lib/contacts/photo-ref';
 import { useCallLog } from '@/lib/use-call-log';
 import { supabase, uniqueChannel } from '@/lib/supabase';
 import {
@@ -127,15 +155,51 @@ type ThreadItem =
   | { kind: 'message'; message: Message }
   | { kind: 'day'; id: string; label: string };
 
-async function fetchMessages(conversationId: string): Promise<Message[]> {
-  const { data, error } = await supabase
+async function fetchMessages(
+  conversationId: string,
+  cursor: KeysetCursor | null
+): Promise<Message[]> {
+  let query = supabase
     .from('messages')
     .select('*')
-    .eq('conversation_id', conversationId)
+    .eq('conversation_id', conversationId);
+  if (cursor) query = query.or(olderThanCursor(cursor));
+  const { data, error } = await query
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(PAGE_SIZE);
   if (error) throw error;
   return (data ?? []) as Message[];
+}
+
+async function fetchLastCustomerMessage(
+  conversationId: string
+): Promise<Pick<Message, 'sender_type' | 'created_at'>[]> {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('sender_type, created_at')
+    .eq('conversation_id', conversationId)
+    .eq('sender_type', 'customer')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** The template rows behind the thread's template bubbles, so each can
+ *  show its buttons. One read per distinct template name. */
+async function fetchTemplateRows(
+  accountId: string,
+  names: string[]
+): Promise<TemplateBubbleRow[]> {
+  if (names.length === 0) return [];
+  const { data, error } = await supabase
+    .from('message_templates')
+    .select('name, language, status, body_text, buttons')
+    .eq('account_id', accountId)
+    .in('name', names);
+  if (error) throw error;
+  return (data ?? []) as TemplateBubbleRow[];
 }
 
 /** Every reaction in the thread — one bounded read, split per bubble in
@@ -177,6 +241,8 @@ export default function ConversationScreen() {
   }>();
   const headerHeight = useHeaderHeight();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [botBusy, setBotBusy] = useState(false);
+  const [, setBotClock] = useState(0);
   // Long-press target, with the press point the floating menu anchors to.
   const [actionsFor, setActionsFor] = useState<{
     message: Message;
@@ -215,16 +281,54 @@ export default function ConversationScreen() {
   });
   const seedDraft =
     draftInquiry?.message ?? (draftText?.trim() ? draftText : undefined);
-  const { data: messages, isLoading } = useQuery({
+  const {
+    data: messagePages,
+    isLoading,
+    isError: messagesFailed,
+    refetch: refetchMessages,
+    fetchNextPage: fetchOlderMessages,
+    hasNextPage: hasOlderMessages,
+    isFetchingNextPage: fetchingOlderMessages,
+    isFetchNextPageError: olderMessagesFailed,
+  } = useInfiniteQuery({
     queryKey: ['messages', id],
-    queryFn: () => fetchMessages(id),
+    queryFn: ({ pageParam }) => fetchMessages(id, pageParam),
+    initialPageParam: null as KeysetCursor | null,
+    getNextPageParam: (last) => nextKeysetCursor(last, PAGE_SIZE),
     enabled: Boolean(id),
   });
+  const messages = useMemo(
+    () => (messagePages ? uniqueById(messagePages.pages) : undefined),
+    [messagePages]
+  );
+  const { data: lastCustomerMessage } = useQuery({
+    queryKey: ['messages', id, 'last-customer'],
+    queryFn: () => fetchLastCustomerMessage(id),
+    enabled: Boolean(id),
+  });
+  const sessionExpired =
+    Boolean(conversation) &&
+    !conversation?.group?.id &&
+    messages !== undefined &&
+    lastCustomerMessage !== undefined &&
+    customerSessionInfo([...messages, ...lastCustomerMessage]).expired;
 
   const { data: reactions } = useQuery({
     queryKey: ['message-reactions', id],
     queryFn: () => fetchReactions(id),
     enabled: Boolean(id),
+  });
+
+  const templateNames = useMemo(
+    () => templateNamesIn(messages ?? []),
+    [messages]
+  );
+  const templateAccountId = conversation?.account_id ?? null;
+  const { data: templateRows } = useQuery({
+    queryKey: ['message-template-buttons', templateAccountId, templateNames],
+    queryFn: () => fetchTemplateRows(templateAccountId!, templateNames),
+    enabled: Boolean(templateAccountId) && templateNames.length > 0,
+    staleTime: 5 * 60 * 1000,
   });
 
   // Live updates for this thread. Reactions ride the same channel: a
@@ -256,6 +360,16 @@ export default function ConversationScreen() {
         },
         () =>
           queryClient.invalidateQueries({ queryKey: ['message-reactions', id] })
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'conversations',
+          filter: `id=eq.${id}`,
+        },
+        () => queryClient.invalidateQueries({ queryKey: ['conversation', id] })
       )
       .subscribe();
     return () => {
@@ -508,6 +622,36 @@ export default function ConversationScreen() {
     }
   }
 
+  const botAutoUntilMs = botAutoPausedUntil(conversation)?.getTime() ?? null;
+  useEffect(() => {
+    if (botAutoUntilMs === null) return;
+    const timer = setTimeout(
+      () => setBotClock((n) => n + 1),
+      Math.max(0, botAutoUntilMs - Date.now()) + 500
+    );
+    return () => clearTimeout(timer);
+  }, [botAutoUntilMs]);
+  const botLabel = botPauseLabel(conversation, (at) =>
+    at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  );
+
+  async function toggleBot() {
+    if (!id || botBusy) return;
+    setBotBusy(true);
+    try {
+      await setConversationBotPaused(id, botLabel === null);
+      haptic.success();
+    } catch (e) {
+      haptic.warn();
+      show({
+        title: 'Could not update the bot',
+        message: e instanceof Error ? e.message : 'Please try again.',
+      });
+    } finally {
+      setBotBusy(false);
+    }
+  }
+
   return (
     <KeyboardAvoidingView
       testID="conversation-screen"
@@ -524,7 +668,9 @@ export default function ConversationScreen() {
           headerTitle: () => (
             <ThreadHeader
               title={title}
+              contact={conversation?.contact}
               status={conversation?.status}
+              botLabel={botLabel}
               awaiting={Boolean(conversation && needsReply(conversation))}
               silence={conversation ? unanswered(conversation) : null}
               onOpenContact={
@@ -546,19 +692,54 @@ export default function ConversationScreen() {
             />
           ),
           headerRight: () => (
-            <Pressable
-              onPress={() => setMenuOpen(true)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Manage chat"
-              style={{ paddingHorizontal: 4 }}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+              }}
             >
-              <Ionicons
-                name="ellipsis-vertical"
-                size={20}
-                color={colors.text}
-              />
-            </Pressable>
+              <Pressable
+                onPress={toggleBot}
+                disabled={botBusy}
+                hitSlop={8}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: botLabel === null }}
+                accessibilityLabel={
+                  botLabel
+                    ? `${botLabel}. Switch the bot back on`
+                    : 'Bot replies are on. Switch them off'
+                }
+                style={[
+                  styles.headerBot,
+                  {
+                    backgroundColor: botLabel
+                      ? colors.warningSoft
+                      : 'transparent',
+                    opacity: botBusy ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={botLabel ? 'pause-circle' : 'hardware-chip-outline'}
+                  size={19}
+                  color={botLabel ? colors.warning : colors.textMuted}
+                />
+              </Pressable>
+              <Pressable
+                onPress={() => setMenuOpen(true)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Manage chat"
+                style={{ paddingHorizontal: 4 }}
+              >
+                <Ionicons
+                  name="ellipsis-vertical"
+                  size={20}
+                  color={colors.text}
+                />
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -568,6 +749,13 @@ export default function ConversationScreen() {
           style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
         >
           <ConvoRealLoader />
+        </View>
+      ) : messagesFailed && !messages ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <LoadErrorState
+            title="Could not load this chat"
+            onRetry={() => void refetchMessages()}
+          />
         </View>
       ) : (
         <View style={{ flex: 1 }}>
@@ -627,6 +815,25 @@ export default function ConversationScreen() {
               )
             }
             scrollEventThrottle={64}
+            onEndReached={() => {
+              if (hasOlderMessages && !fetchingOlderMessages) {
+                void fetchOlderMessages();
+              }
+            }}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={
+              fetchingOlderMessages ? (
+                <ActivityIndicator
+                  color={colors.primary}
+                  style={{ marginVertical: spacing.md }}
+                />
+              ) : olderMessagesFailed ? (
+                <InlineLoadError
+                  label="Couldn’t load earlier messages"
+                  onRetry={() => void fetchOlderMessages()}
+                />
+              ) : undefined
+            }
             // A quoted message far up the page may not be measured yet:
             // land near it first, then ask again now that the rows in
             // between have real heights.
@@ -669,6 +876,13 @@ export default function ConversationScreen() {
                   onReply={openReply}
                   onToggleReaction={applyReaction}
                   onQuotePress={jumpToMessage}
+                  templateButtons={
+                    item.message.content_type === 'template'
+                      ? templateBubbleButtons(
+                          matchTemplateRow(templateRows ?? [], item.message)
+                        )
+                      : undefined
+                  }
                 />
               )
             }
@@ -695,30 +909,53 @@ export default function ConversationScreen() {
         </View>
       )}
 
-      <Composer
-        conversationId={id}
-        groupId={conversation?.group?.id}
-        contactName={contactName}
-        contactPhone={conversation?.contact?.phone || undefined}
-        contact={conversation?.contact}
-        seedDraft={seedDraft}
-        replyTo={replyTo}
-        onClearReply={() => setReplyTo(null)}
-        resend={resend}
-        onResendHandled={() => setResend(null)}
-        onPending={(m) =>
-          // Also drops anything the thread has caught up with since the
-          // last send, so the list cannot grow for the life of the screen.
-          setPending((prev) => [m, ...settlePending(prev, messages ?? [])])
-        }
-        onPendingSettled={(pendingId, patch) =>
-          setPending((prev) =>
-            patch === null
-              ? prev.filter((m) => m.id !== pendingId)
-              : prev.map((m) => (m.id === pendingId ? { ...m, ...patch } : m))
-          )
-        }
-      />
+      {isDoNotContact(conversation?.contact) ? (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'flex-start',
+            gap: 8,
+            margin: 12,
+            marginBottom: 28,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: colors.danger,
+            backgroundColor: colors.dangerSoft,
+          }}
+        >
+          <Ionicons name="ban-outline" size={16} color={colors.danger} />
+          <Text style={{ flex: 1, fontSize: 13, color: colors.text }}>
+            {DO_NOT_CONTACT_NOTICE}
+          </Text>
+        </View>
+      ) : (
+        <Composer
+          conversationId={id}
+          groupId={conversation?.group?.id}
+          sessionExpired={sessionExpired}
+          contactName={contactName}
+          contactPhone={conversation?.contact?.phone || undefined}
+          contact={conversation?.contact}
+          seedDraft={seedDraft}
+          replyTo={replyTo}
+          onClearReply={() => setReplyTo(null)}
+          resend={resend}
+          onResendHandled={() => setResend(null)}
+          onPending={(m) =>
+            // Also drops anything the thread has caught up with since the
+            // last send, so the list cannot grow for the life of the screen.
+            setPending((prev) => [m, ...settlePending(prev, messages ?? [])])
+          }
+          onPendingSettled={(pendingId, patch) =>
+            setPending((prev) =>
+              patch === null
+                ? prev.filter((m) => m.id !== pendingId)
+                : prev.map((m) => (m.id === pendingId ? { ...m, ...patch } : m))
+            )
+          }
+        />
+      )}
 
       <ContextMenu
         anchor={actionsFor ? { x: actionsFor.x, y: actionsFor.y } : null}
@@ -829,14 +1066,18 @@ const STATUS_LABELS: Record<string, string> = {
 
 function ThreadHeader({
   title,
+  contact,
   status,
+  botLabel,
   awaiting,
   silence,
   onCall,
   onOpenContact,
 }: {
   title: string;
+  contact?: ContactPhotoRef | null;
   status?: string;
+  botLabel?: string | null;
   awaiting?: boolean;
   silence?: ReturnType<typeof unanswered>;
   onCall?: () => void;
@@ -853,7 +1094,7 @@ function ThreadHeader({
       accessibilityLabel={onOpenContact ? `Open ${title}` : undefined}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
     >
-      <Avatar name={title} size={34} />
+      <Avatar name={title} size={34} contact={contact} />
       <View style={{ flexShrink: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text
@@ -897,6 +1138,9 @@ function ThreadHeader({
               : silence
                 ? unansweredLabel(silence)
                 : (STATUS_LABELS[status] ?? status)}
+            {botLabel ? (
+              <Text style={{ color: colors.warning }}> · {botLabel}</Text>
+            ) : null}
           </Text>
         ) : null}
       </View>
@@ -939,11 +1183,13 @@ function Composer({
   onResendHandled,
   onPending,
   onPendingSettled,
+  sessionExpired,
 }: {
   conversationId: string;
   /** Set when this thread is a group. Group sends take a different
    *  route entirely: no contact to resolve, no 24-hour window. */
   groupId?: string;
+  sessionExpired: boolean;
   contactName?: string;
   contactPhone?: string;
   /** For the invite out of a closed window — the sheet edits and sends
@@ -967,7 +1213,11 @@ function Composer({
 }) {
   const { colors, dark } = useTheme();
   const insets = useSafeAreaInsets();
-  const [draft, setDraft] = useState('');
+  const [restoredDraft] = useState(() => composerDraft(conversationId));
+  const [draft, setDraft] = useState(restoredDraft);
+  useEffect(() => {
+    saveComposerDraft(conversationId, draft);
+  }, [conversationId, draft]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The text Meta refused under its 24-hour rule. A retry will never
@@ -995,9 +1245,11 @@ function Composer({
   useEffect(() => {
     if (seedDraft && !seededRef.current) {
       seededRef.current = true;
-      setDraft((prev) => (prev.trim() ? prev : seedDraft));
+      setDraft((prev) =>
+        prev.trim() && prev !== restoredDraft ? prev : seedDraft
+      );
     }
-  }, [seedDraft]);
+  }, [seedDraft, restoredDraft]);
 
   async function loadSuggestions() {
     if (suggesting) return;
@@ -1031,7 +1283,8 @@ function Composer({
   // clear/close.
   async function sendText(
     text: string,
-    replyToMessageId?: string
+    replyToMessageId?: string,
+    pausesBot = false
   ): Promise<boolean> {
     const trimmed = text.trim();
     if (!trimmed || sending) return false;
@@ -1062,7 +1315,12 @@ function Composer({
           replyToMessageId,
         });
       } else {
-        await sendTextMessage(conversationId, trimmed, replyToMessageId);
+        await sendTextMessage(
+          conversationId,
+          trimmed,
+          replyToMessageId,
+          pausesBot
+        );
       }
       // WhatsApp has it. Hold the bubble at one tick rather than
       // dropping it — the real row lands a beat later over realtime and
@@ -1104,10 +1362,12 @@ function Composer({
    *  number, so the Engine never records it — the draft stays put so
    *  nothing is lost if the agent backs out. */
   function sendFromOwnWhatsApp() {
-    if (!blockedText || !contactPhone) return;
+    const text = blockedText ?? draft.trim();
+    const digits = contactPhone?.replace(/\D/g, '');
+    if (!digits) return;
     haptic.tap();
     void Linking.openURL(
-      `https://wa.me/${contactPhone.replace(/\D/g, '')}?text=${encodeURIComponent(blockedText)}`
+      `https://wa.me/${digits}${text ? `?text=${encodeURIComponent(text)}` : ''}`
     );
   }
 
@@ -1115,7 +1375,7 @@ function Composer({
     haptic.send();
     const submittedDraft = draft;
     setDraft('');
-    const ok = await sendText(submittedDraft, replyTo?.id);
+    const ok = await sendText(submittedDraft, replyTo?.id, true);
     if (ok) {
       onClearReply();
     } else {
@@ -1168,6 +1428,7 @@ function Composer({
           media,
           caption: draft.trim() || undefined,
           replyToMessageId: replyTo?.id,
+          pausesBot: true,
         });
       }
       // Now the bubble can name the file it stands for, which is what
@@ -1320,7 +1581,7 @@ function Composer({
     resentRef.current = resend.id;
     void (async () => {
       haptic.send();
-      await sendText(forwardableText(resend));
+      await sendText(forwardableText(resend), undefined, true);
       resentRef.current = null;
       onResendHandled();
     })();
@@ -1356,6 +1617,7 @@ function Composer({
         templateLanguage: template.language,
         bodyParams,
         renderedText,
+        pausesBot: true,
       });
       onPendingSettled(pendingId, { status: 'sent' });
       setTemplatesOpen(false);
@@ -1437,26 +1699,44 @@ function Composer({
           </Pressable>
         </View>
       ) : null}
-      {error ? (
+      {error || sessionExpired ? (
         <View
-          style={[styles.errorBlock, { backgroundColor: colors.dangerSoft }]}
+          style={[
+            styles.errorBlock,
+            {
+              backgroundColor: error ? colors.dangerSoft : colors.warningSoft,
+            },
+          ]}
         >
           <View style={styles.errorBar}>
-            <Ionicons name="warning-outline" size={14} color={colors.danger} />
-            <Text style={{ flex: 1, fontSize: 12.5, color: colors.danger }}>
-              {error}
-            </Text>
-            <Pressable
-              onPress={() => {
-                setError(null);
-                setBlockedText(null);
+            <Ionicons
+              name="warning-outline"
+              size={14}
+              color={error ? colors.danger : colors.warning}
+            />
+            <Text
+              testID={error ? undefined : 'composer-session-expired'}
+              style={{
+                flex: 1,
+                fontSize: 12.5,
+                color: error ? colors.danger : colors.warning,
               }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss error"
             >
-              <Ionicons name="close" size={14} color={colors.danger} />
-            </Pressable>
+              {error ?? CUSTOMER_WINDOW_COMPOSER_NOTICE}
+            </Text>
+            {error ? (
+              <Pressable
+                onPress={() => {
+                  setError(null);
+                  setBlockedText(null);
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss error"
+              >
+                <Ionicons name="close" size={14} color={colors.danger} />
+              </Pressable>
+            ) : null}
           </View>
           {/* A refused send is a dead end unless the way out is right
               here. Three of them, in the order that costs least: a
@@ -1465,7 +1745,7 @@ function Composer({
               message now but off the record; the invite fixes the cause
               — the window is shut because they have never written, and
               one reply from them opens it for good. */}
-          {windowBlocked ? (
+          {windowBlocked || sessionExpired ? (
             <View style={styles.errorActions}>
               <Pressable
                 onPress={() => {
@@ -1492,7 +1772,7 @@ function Composer({
                   Template
                 </Text>
               </Pressable>
-              {blockedText ? (
+              {blockedText || (sessionExpired && contactPhone) ? (
                 <Pressable
                   onPress={sendFromOwnWhatsApp}
                   hitSlop={8}
@@ -1647,11 +1927,13 @@ function Composer({
             haptic.tap();
             setAttachOpen(true);
           }}
-          disabled={attaching !== null}
+          disabled={sessionExpired || attaching !== null}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Attach a photo, video or document"
-          accessibilityState={{ disabled: attaching !== null }}
+          accessibilityState={{
+            disabled: sessionExpired || attaching !== null,
+          }}
         >
           <Ionicons name="attach-outline" size={20} color={colors.primary} />
         </Pressable>
@@ -1704,7 +1986,7 @@ function Composer({
             />
           )}
         </Pressable>
-        <TextInput
+        <ClearableTextInput
           style={[
             styles.input,
             {
@@ -1713,10 +1995,15 @@ function Composer({
               color: colors.text,
             },
           ]}
-          placeholder="Type a message"
+          placeholder={
+            sessionExpired
+              ? CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER
+              : 'Type a message'
+          }
           placeholderTextColor={colors.textFaint}
           value={draft}
           onChangeText={setDraft}
+          editable={!sessionExpired}
           multiline
         />
         {/* Mic until there is something to send, as WhatsApp does — the
@@ -1727,17 +2014,20 @@ function Composer({
             styles.sendButton,
             {
               backgroundColor: colors.primary,
-              opacity: sending || attaching !== null ? 0.5 : 1,
+              opacity:
+                sessionExpired || sending || attaching !== null ? 0.5 : 1,
             },
           ]}
           onPress={draft.trim() ? send : startRecording}
-          disabled={sending || attaching !== null}
+          disabled={sessionExpired || sending || attaching !== null}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={
             draft.trim() ? 'Send message' : 'Record a voice note'
           }
-          accessibilityState={{ disabled: sending || attaching !== null }}
+          accessibilityState={{
+            disabled: sessionExpired || sending || attaching !== null,
+          }}
         >
           {sending || attaching !== null ? (
             <ActivityIndicator size="small" color={colors.onPrimary} />
@@ -1755,6 +2045,13 @@ function Composer({
 }
 
 const styles = StyleSheet.create({
+  headerBot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerCall: {
     width: 26,
     height: 26,

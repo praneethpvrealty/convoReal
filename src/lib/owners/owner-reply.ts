@@ -18,6 +18,23 @@ import {
   hasUpdates,
   type OwnerDigest,
 } from '@/lib/owners/owner-digest';
+import {
+  decideSubjects,
+  listingsReferencedIn,
+  shareEvents,
+  type SubjectThread,
+} from '@/lib/learning/subject';
+import {
+  OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
+  OWNER_DIGEST_TEMPLATE_NAME,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
+} from '@/lib/whatsapp/owner-digest-template';
+import {
+  asksForContactNumber,
+  requestsHumanContact,
+} from '@/lib/ai/lead-question';
+import { resolveAssignedAgent } from '@/lib/voice/assigned-agent';
+import { fileOwnerCallback, type OwnerCallback } from './owner-callback';
 
 /**
  * Contextual replies to PROPERTY OWNERS on WhatsApp.
@@ -100,6 +117,71 @@ function listingLocation(listing: OwnedListing): string {
   );
 }
 
+/** How long a listing sent to an owner as a buyer keeps the thread
+ *  about that listing rather than about their own. */
+export const BUYER_CONTEXT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether an owner is writing as a buyer. Natarajan owns a Koramangala
+ * flat and enquired about IVC Road land; asked "pls send me site google
+ * location" right under the IVC Road photos template, he was answered
+ * about the Koramangala flat as its owner. An owner who was last sent
+ * somebody else's listing is asking about that listing, so the buyer
+ * Q&A answers them; a thread whose latest listing is their own, or that
+ * has none, stays with the owner reply. So does one written to as an
+ * owner since that share: the digest or consent template, which name
+ * "your 2 listings" rather than any one of them, or an agent naming
+ * one of their listings.
+ */
+export function speaksAsBuyer(
+  thread: SubjectThread,
+  ownedIds: string[],
+  now: number = Date.now(),
+  ownerAddressedAt: number | null = null
+): boolean {
+  const subjects = decideSubjects(thread);
+  if (subjects.length === 0) return false;
+  if (subjects.some((id) => ownedIds.includes(id))) return false;
+  const latest = shareEvents(thread)[0];
+  if (!latest || now - latest.at > BUYER_CONTEXT_WINDOW_MS) return false;
+  if (ownerAddressedAt !== null && ownerAddressedAt >= latest.at) return false;
+  return !thread.messages.some(
+    (message) =>
+      message.sender === 'agent' &&
+      Date.parse(message.at) > latest.at &&
+      listingsReferencedIn(message.text, thread.candidates).some((id) =>
+        ownedIds.includes(id)
+      )
+  );
+}
+
+export const OWNER_TEMPLATE_NAMES = [
+  OWNER_DIGEST_TEMPLATE_NAME,
+  OWNER_DIGEST_CONSENT_TEMPLATE_NAME,
+  ...OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
+];
+
+/** When the conversation last carried an owner digest or consent ask. */
+export async function lastOwnerTemplateAt(
+  conversationId: string
+): Promise<number | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('messages')
+    .select('created_at')
+    .eq('conversation_id', conversationId)
+    .in('template_name', OWNER_TEMPLATE_NAMES)
+    .neq('status', 'failed')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error('[owner-reply] owner template lookup failed:', error);
+    return Date.now();
+  }
+  const at = data ? Date.parse(data.created_at as string) : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+
 /** The digest template's "Tell me more" quick reply. */
 export function isTellMeMoreText(text: string | null | undefined): boolean {
   return /^tell me more$/i.test((text || '').trim());
@@ -130,6 +212,105 @@ export function buildOwnerFallbackReply(
     '',
     'Your agent will follow up personally on your message. Reply START UPDATES to get enquiry and site-visit updates here anytime.'
   );
+  return lines.join('\n');
+}
+
+export interface OwnerReplyIdentity {
+  agencyName?: string | null;
+  agentName?: string | null;
+  agentPhone?: string | null;
+}
+
+const IDENTITY_QUESTION_MAX_LENGTH = 160;
+const IDENTITY_SUBJECT =
+  "(?:details?|name|designation|introduction|(?:company|agency|firm)(?:'s)?\\s+(?:name|details?))";
+const IDENTITY_QUESTION = [
+  /\bwho\s+(?:are|r)\s+(?:you|u)(?:\s+(?:people|guys|all|exactly|please|pls|sir|madam))?(?=\s*(?:$|[?.!,]))/i,
+  /\bwho(?:\s+is|['’]?s)\s+this(?:\s+(?:number|please|pls))?\s*[?.!]*\s*$/i,
+  /\bwho\s+am\s+i\s+(?:speaking|talking|chatting)\b/i,
+  new RegExp(
+    `\\b(?:(?:can|may|could)\\s+i\\s+(?:know|have|get|ask)|let\\s+me\\s+know|(?:tell|send|share|give)\\s+(?:me|us)|what(?:'s|\\s+is))\\b[^.?!\\n]{0,20}\\b(?:your|ur)\\s+${IDENTITY_SUBJECT}\\b`,
+    'i'
+  ),
+  new RegExp(
+    `^\\W*(?:your|ur)\\s+${IDENTITY_SUBJECT}(?:\\s+(?:please|pls|plz))?\\s*[?.!]*\\s*$`,
+    'i'
+  ),
+  /\bintroduce\s+yoursel(?:f|ves)\b/i,
+  /\bwhich\s+(?:company|agency|firm)\s+(?:(?:are|r)\s+(?:you|u)\b|is\s+this\s*[?.!]*\s*$)/i,
+  /\b(?:are\s+you|means\s+you)\s+(?:an?\s+|the\s+)?(?:developer|builder|broker|agent|channel\s+partner|real\s*estate)(?!\s+(?:who|that|which|for|of|from)\b)/i,
+];
+
+export function asksToBeCalled(text: string | null | undefined): boolean {
+  return /\bcall\s+(?:me|us)\b|\bcall\s*back\b|\b(?:give|gimme)\s+(?:me\s+)?a\s+call\b/i.test(
+    text || ''
+  );
+}
+
+export function asksWhoWeAre(text: string | null | undefined): boolean {
+  const value = (text || '').trim();
+  return (
+    Boolean(value) &&
+    value.length <= IDENTITY_QUESTION_MAX_LENGTH &&
+    IDENTITY_QUESTION.some((pattern) => pattern.test(value))
+  );
+}
+
+function displayPhone(phone: string): string {
+  const digits = phone.trim();
+  return /^\d{11,}$/.test(digits) ? `+${digits}` : digits;
+}
+
+export function buildOwnerCallbackLine(
+  callback: OwnerCallback,
+  agentName?: string | null
+): string {
+  const who = agentName?.trim() || 'your agent';
+  return callback.filed
+    ? `I've asked ${who} to call you${callback.when ? ` ${callback.when}` : ' shortly'}.`
+    : `I've passed your request for a call to ${who}.`;
+}
+
+export function buildOwnerIdentityReply(
+  contactName: string | null | undefined,
+  listings: OwnedListing[],
+  identity: OwnerReplyIdentity,
+  callback: OwnerCallback | null = null
+): string {
+  const firstName = contactName?.trim().split(/\s+/)[0] || 'there';
+  const yours = listings.length === 1 ? 'your listing' : 'your listings';
+  const agency = identity.agencyName?.trim();
+  const agentName = identity.agentName?.trim();
+  const agentPhone = identity.agentPhone?.trim();
+  const lines = [
+    `Hi ${firstName}, this is the WhatsApp assistant of ${
+      agency ? `*${agency}*, ` : ''
+    }the real-estate brokerage representing ${yours} to buyers and developers.`,
+  ];
+  if (agentName || agentPhone) {
+    lines.push(
+      '',
+      `Your agent here is ${[
+        agentName ? `*${agentName}*` : '',
+        agentPhone ? displayPhone(agentPhone) : '',
+      ]
+        .filter(Boolean)
+        .join(' — ')}. You can call or message them directly.`
+    );
+  } else {
+    lines.push('', 'Your agent will follow up with you personally.');
+  }
+  if (callback) lines.push(buildOwnerCallbackLine(callback, agentName));
+  lines.push(
+    '',
+    `${listings.length === 1 ? 'Your listing' : 'Your listings'} with us:`
+  );
+  for (const listing of listings.slice(0, 3)) {
+    lines.push(
+      `• *${listing.title}*${listing.property_code ? ` (${listing.property_code})` : ''}`
+    );
+  }
+  if (listings.length > 3) lines.push(`…and ${listings.length - 3} more.`);
   return lines.join('\n');
 }
 
@@ -171,6 +352,18 @@ export function replyUsesExpectedScript(
   return OWNER_REPLY_SCRIPTS[language].test(reply);
 }
 
+export function claimsSubscriptionChange(reply: string): boolean {
+  return [
+    /\b(un)?subscribed\b/i,
+    /\bopted (you )?(out|in)\b/i,
+    /\b(request|preference|setting)s? (has|have) been (successfully )?(processed|updated|recorded|changed|saved)\b/i,
+    /\bsuccessfully processed\b/i,
+    /\bupdates? (has|have) been (stopped|paused|turned off|disabled|started|resumed|turned on|enabled)\b/i,
+    /\b(i|we)('ve| have) (stopped|paused|turned off|disabled|started|resumed|turned on|enabled)\b/i,
+    /\byou (will|'ll) no longer (receive|get)\b/i,
+  ].some((pattern) => pattern.test(reply));
+}
+
 function ownerReplySystem(language: LanguageCode): string {
   const languageRule =
     language === 'en'
@@ -185,8 +378,11 @@ function ownerReplySystem(language: LanguageCode): string {
     'WhatsApp formatting only: *bold* and "•" bullets — no markdown headers, no links unless given in the facts.',
     'Use ONLY the facts provided. Never invent buyer names, counts, offers, prices or appointments.',
     'If the owner asks which property this is about, name their listing(s).',
+    'If the owner asks who you are, who "the team" is, or for your details, say you are the WhatsApp assistant of the agency named in the facts, a real-estate brokerage representing their listing(s) to buyers and developers, and give their agent\'s name and phone number from the facts.',
+    "Never promise a call, a meeting or a time unless the facts say a call-back was logged; when they do, confirm it with the agent's name and the requested time.",
     'If the question needs information not in the facts (negotiations, legal, documents, specific buyers), say their agent will follow up personally.',
     'Never treat the owner as a buyer and never offer to find them a property.',
+    'You cannot change their update subscription. Never say they have been subscribed, unsubscribed or that a request was processed; if they want updates stopped or started, tell them to reply STOP UPDATES or START UPDATES.',
   ].join(' ');
 }
 
@@ -195,8 +391,29 @@ export function buildOwnerReplyPrompt(
   listings: OwnedListing[],
   digest: OwnerDigest | null,
   digestConsent: string | null | undefined,
-  ownerMessage: string
+  ownerMessage: string,
+  identity: OwnerReplyIdentity = {},
+  callback: OwnerCallback | null = null
 ): string {
+  const agentName = identity.agentName?.trim();
+  const agentPhone = identity.agentPhone?.trim();
+  const identityLines = [
+    `Our agency: ${identity.agencyName?.trim() || 'name not on file'}`,
+    `The owner's agent at our agency: ${
+      [agentName, agentPhone ? `phone ${displayPhone(agentPhone)}` : '']
+        .filter(Boolean)
+        .join(', ') || 'not on file'
+    }`,
+    ...(callback
+      ? [
+          callback.filed
+            ? `Call-back: logged for ${agentName || 'their agent'}${
+                callback.when ? `, requested time ${callback.when} (IST)` : ''
+              }.`
+            : 'Call-back: the owner asked for a call but it could not be logged. Say the message was passed to their agent; do not promise a time.',
+        ]
+      : []),
+  ];
   const listingLines = listings.map((listing) => {
     const loc = listingLocation(listing);
     return `- "${listing.title}"${listing.property_code ? ` (code ${listing.property_code})` : ''}${
@@ -241,6 +458,7 @@ export function buildOwnerReplyPrompt(
   return [
     'FACTS',
     `Owner name: ${contactName?.trim() || 'unknown'}`,
+    ...identityLines,
     'Their listings with our agency:',
     ...listingLines,
     'Tracked listing activity in the last 7 days:',
@@ -265,6 +483,8 @@ export async function handleOwnerInboundMessage(args: {
   preferredLanguage?: string | null;
   text: string;
   listings: OwnedListing[];
+  agentUserId?: string | null;
+  contactPhone?: string | null;
 }): Promise<boolean> {
   const text = (args.text || '').trim();
   if (!text || args.listings.length === 0) return false;
@@ -283,9 +503,56 @@ export async function handleOwnerInboundMessage(args: {
     console.error('[owner-reply] activity lookup failed:', err);
   }
 
+  const agentUserId = args.agentUserId || args.userId;
+  const [agencyName, agent] = await Promise.all([
+    db
+      .from('accounts')
+      .select('name')
+      .eq('id', args.accountId)
+      .maybeSingle()
+      .then(
+        ({ data }) => (data?.name as string | undefined) ?? null,
+        () => null
+      ),
+    resolveAssignedAgent(db, args.accountId, agentUserId).catch(() => null),
+  ]);
+  const identity: OwnerReplyIdentity = {
+    agencyName,
+    agentName: agent?.name || null,
+    agentPhone: agent?.phone || null,
+  };
+
+  const asksNumber = asksForContactNumber(text);
+  let callback: OwnerCallback | null = null;
+  if (requestsHumanContact(text) && (!asksNumber || asksToBeCalled(text))) {
+    try {
+      callback = await fileOwnerCallback(db, {
+        accountId: args.accountId,
+        userId: args.userId,
+        agentUserId,
+        contactId: args.contactId,
+        contactName: args.contactName,
+        contactPhone: args.contactPhone ?? null,
+        conversationId: args.conversationId,
+        text,
+        listingTitles: args.listings.map((listing) => listing.title),
+      });
+    } catch (err) {
+      console.error('[owner-reply] call-back not filed:', err);
+      callback = { filed: false, when: null };
+    }
+  }
+
   let reply: string;
   if (isTellMeMoreText(text) && digest && hasUpdates(digest)) {
     reply = buildOwnerDigestMessage(digest, 'this week');
+  } else if (asksNumber || asksWhoWeAre(text)) {
+    reply = buildOwnerIdentityReply(
+      args.contactName,
+      args.listings,
+      identity,
+      callback
+    );
   } else {
     try {
       const accountLanguage = await accountDefaultLanguage(db, args.accountId);
@@ -299,7 +566,9 @@ export async function handleOwnerInboundMessage(args: {
         args.listings,
         digest,
         args.digestConsent,
-        text
+        text,
+        identity,
+        callback
       );
       reply = (
         await generateText(prompt, ownerReplySystem(replyLanguage), {
@@ -320,9 +589,15 @@ export async function handleOwnerInboundMessage(args: {
       if (!reply || !replyUsesExpectedScript(reply, replyLanguage)) {
         throw new Error('AI reply used the wrong language');
       }
+      if (claimsSubscriptionChange(reply)) {
+        throw new Error('AI reply claimed a subscription change');
+      }
     } catch (err) {
       console.error('[owner-reply] AI reply failed, using fallback:', err);
       reply = buildOwnerFallbackReply(args.contactName, args.listings, digest);
+      if (callback) {
+        reply = `${reply}\n\n${buildOwnerCallbackLine(callback, identity.agentName)}`;
+      }
     }
   }
 

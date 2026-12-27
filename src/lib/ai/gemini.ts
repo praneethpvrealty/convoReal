@@ -18,6 +18,10 @@ import {
   type GeminiKey,
   type GeminiKeyScope,
 } from '@/lib/ai/gemini-keys';
+import {
+  webSourcesFromCandidate,
+  type GeminiWebSource,
+} from '@/lib/ai/gemini-web-sources';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
   applyModelLifecycle,
@@ -74,6 +78,14 @@ export interface GeminiCallOpts {
   signal?: AbortSignal;
   /** Output cap; a response that hits it fails with OUTPUT_CUT_OFF. */
   maxOutputTokens?: number;
+  /** Caps how long the model reasons before it writes. For short,
+   *  time-sensitive calls where the default reasoning is most of the wait. */
+  thinking?: 'minimal' | 'low';
+  /** Let the model run Google Search and answer from the results. Not
+   *  combined with JSON mode: ask for JSON in the prompt and parse it. */
+  webSearch?: boolean;
+  /** Receives the pages a web-search answer drew on. */
+  onSources?: (sources: GeminiWebSource[]) => void;
 }
 
 export const OUTPUT_CUT_OFF = 'Output cut off at the token cap';
@@ -112,7 +124,9 @@ interface GeneratePayload {
     responseMimeType?: string;
     temperature?: number;
     maxOutputTokens?: number;
+    thinkingConfig?: { thinkingLevel: 'MINIMAL' | 'LOW' };
   };
+  tools?: [{ google_search: Record<string, never> }];
 }
 
 /**
@@ -137,6 +151,9 @@ async function generateContentRaw(
       )
   );
 }
+
+/** Models that rejected a thinking level; they are asked without one. */
+const thinkingRefused = new Set<string>();
 
 async function generateContentWithKey(
   entry: GeminiKey,
@@ -195,6 +212,9 @@ async function generateContentWithKey(
           temperature: 0,
         };
       }
+      if (opts.webSearch) {
+        payload.tools = [{ google_search: {} }];
+      }
       if (opts.maxOutputTokens) {
         payload.generationConfig = {
           ...payload.generationConfig,
@@ -202,14 +222,40 @@ async function generateContentWithKey(
         };
       }
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: opts.signal,
-      });
+      const limitThinking = !!opts.thinking && !thinkingRefused.has(model);
+      const send = (thinking: boolean) =>
+        fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(
+            thinking
+              ? {
+                  ...payload,
+                  generationConfig: {
+                    ...payload.generationConfig,
+                    thinkingConfig: {
+                      thinkingLevel:
+                        opts.thinking === 'minimal' ? 'MINIMAL' : 'LOW',
+                    },
+                  },
+                }
+              : payload
+          ),
+          signal: opts.signal,
+        });
+      let response = await send(limitThinking);
+      if (limitThinking && response.status === 400) {
+        const refusal = await response
+          .clone()
+          .json()
+          .catch(() => ({}));
+        if (/thinking/i.test(String(refusal.error?.message ?? ''))) {
+          thinkingRefused.add(model);
+          response = await send(false);
+        }
+      }
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -220,7 +266,11 @@ async function generateContentWithKey(
       }
 
       const data = await response.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const text = opts.webSearch
+        ? (data.candidates?.[0]?.content?.parts ?? [])
+            .map((part: GeminiPart) => part.text || '')
+            .join('')
+        : data.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) {
         throw new Error('No text returned in Gemini response candidates.');
       }
@@ -228,6 +278,9 @@ async function generateContentWithKey(
         throw new Error(OUTPUT_CUT_OFF);
       }
 
+      if (opts.webSearch) {
+        opts.onSources?.(webSourcesFromCandidate(data.candidates?.[0]));
+      }
       console.log(`[Gemini AI] Generation succeeded with model: ${model}`);
       logAiCall({
         keyLabel: entry.label,
@@ -505,6 +558,9 @@ export async function isListingMessage(text: string): Promise<boolean> {
 const LEAD_FORWARD_SIGNAL =
   /interested in|looking for|requirement|refer(?:red|ral)\b|budget|magicbricks|99acres|housing\.com/i;
 
+const TAILORING_PHRASE =
+  /\b(?:suit|meet|per|according to)(?:\s+(?!our\b|my\b)[\w'’]+){0,3}?\s+requirements?\b/gi;
+
 const PROPERTY_LISTING_SIGNALS: RegExp[] = [
   /\bsq\.?\s?ft\b|\bsqft\b|\bsq\s?feet\b/i,
   /\b\d{2,4}\s*[*x×]\s*\d{2,4}\b/,
@@ -525,14 +581,59 @@ const PROPERTY_LISTING_SIGNALS: RegExp[] = [
  */
 export function looksLikePropertyListing(text?: string): boolean {
   const cleanText = (text || '').trim();
-  if (!cleanText || LEAD_FORWARD_SIGNAL.test(cleanText)) return false;
+  if (
+    !cleanText ||
+    LEAD_FORWARD_SIGNAL.test(cleanText.replace(TAILORING_PHRASE, ' '))
+  )
+    return false;
   return (
-    PROPERTY_LISTING_SIGNALS.filter((re) => re.test(cleanText)).length >= 2
+    PROPERTY_LISTING_SIGNALS.filter((re) => re.test(cleanText)).length +
+      (looksLikeOfferedListing(cleanText) ? 1 : 0) >=
+    2
   );
 }
 
-const BUYER_REQUIREMENT_SIGNAL =
-  /\brequirements?\b|\b(?:looking (?:for|to buy|to rent)|want(?:s|ed)? to (?:buy|rent|purchase)|searching for|in the market for|budget (?:is|of|around|up ?to)|interested in buying)\b/i;
+const BUYER_DEMAND_SIGNAL =
+  /\b(?:looking (?:for|to buy|to rent)|want(?:s|ed)? to (?:buy|rent|purchase)|searching for|in the market for|budget (?:is|of|around|up ?to)|interested in buying)\b/i;
+
+const REQUIREMENT_WORD = /\brequirements?\b/i;
+
+const REQUIREMENT_LABEL =
+  /^\s*(?:(?:[\w'’]+\s+){0,2}requirements?\s*[:\-–—]|(?:urgent(?:ly)?\s+)?(?:need(?:ed)?|wanted|required)\b)/i;
+
+const OFFER_SIGNAL =
+  /\bavailable (?:for|on) (?:lease|rent|sale|resale|j[vd])\b|\bto[- ]let\b|\b(?:expected|asking|quoted) (?:rent(?:al)?|price|rate)\b/i;
+
+const NAMED_REQUIREMENT =
+  /\b(?:client|buyer|customer|lead|my|our|his|her|their)(?:['’]s)?\s+requirements?\b/i;
+
+const OPENING_REQUIREMENT = /^[^\n]{0,60}?\brequirements?\b/i;
+
+function statesItsOwnRequirement(cleanText: string): boolean {
+  const untailored = cleanText.replace(TAILORING_PHRASE, ' ');
+  const opening = OPENING_REQUIREMENT.exec(untailored);
+  const offerAt = untailored.search(OFFER_SIGNAL);
+  return (
+    REQUIREMENT_LABEL.test(cleanText) ||
+    (!!opening && (offerAt === -1 || opening[0].length <= offerAt)) ||
+    NAMED_REQUIREMENT.test(untailored)
+  );
+}
+
+/**
+ * True when the text is a property being OFFERED in so many words
+ * ("space available for lease", "expected rental ₹55 per sq ft") and
+ * nobody in it says they are hunting for one.
+ */
+export function looksLikeOfferedListing(text?: string): boolean {
+  const cleanText = (text || '').trim();
+  return (
+    !!cleanText &&
+    OFFER_SIGNAL.test(cleanText) &&
+    !BUYER_DEMAND_SIGNAL.test(cleanText) &&
+    !statesItsOwnRequirement(cleanText)
+  );
+}
 
 /**
  * True when the text reads as a BUYER stating what they want (a
@@ -540,10 +641,24 @@ const BUYER_REQUIREMENT_SIGNAL =
  * Used to keep a buyer requirement attached to the contact draft instead of
  * misrouting it into the property-listing flow, even though it mentions
  * sqft/plot/BHK/localities.
+ *
+ * The bare word "requirement" is the weak half of the signal: a listing
+ * says "open to modifications to suit tenant requirements" about itself.
+ * It counts only outside that tailoring phrase, and never in a text that
+ * offers the property outright — unless the text opens by naming itself
+ * a requirement ("Client requirement: …", "Wanted …") or says whose it is
+ * anywhere ("sharing my client's requirement"), which a buyer who writes
+ * "expected rent 30k" still means.
  */
 export function looksLikeBuyerRequirement(text?: string): boolean {
   const cleanText = (text || '').trim();
-  return !!cleanText && BUYER_REQUIREMENT_SIGNAL.test(cleanText);
+  if (!cleanText) return false;
+  if (BUYER_DEMAND_SIGNAL.test(cleanText) || statesItsOwnRequirement(cleanText))
+    return true;
+  return (
+    REQUIREMENT_WORD.test(cleanText.replace(TAILORING_PHRASE, ' ')) &&
+    !OFFER_SIGNAL.test(cleanText)
+  );
 }
 
 /**
@@ -705,7 +820,9 @@ export async function classifyImageOrText(
       classification.includes('client')
     )
       return 'client_reply';
-    if (classification.includes('requirement')) return 'requirement';
+    if (classification.includes('requirement')) {
+      return looksLikeOfferedListing(text) ? 'property' : 'requirement';
+    }
     if (classification.includes('property')) {
       // Demand read as supply. Free: the caption already says
       // "looking for"/"budget" and looksLikePropertyListing is false

@@ -11,12 +11,29 @@ import {
 } from 'react-native';
 
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { SearchBar, SectionLabel } from '@/components/ui';
-import { projectOptions, type InterestFilter } from '@/lib/contact-interest';
+import { PrimaryButton, SearchBar, SectionLabel } from '@/components/ui';
+import {
+  interestChipLabel,
+  interestListingSearchFilter,
+  interestListingSubtitle,
+  isInterestChosen,
+  projectOptions,
+  toggleInterestFilter,
+  type InterestFilter,
+} from '@/lib/contact-interest';
+import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { useDebounced } from '@/lib/use-debounced';
+import {
+  interestCountRequest,
+  interestContactsLabel,
+  interestOptionCount,
+  toInterestCounts,
+  type InterestCountRow,
+} from '@shared/lib/contacts/interest-counts';
+import { INTEREST_SELECTION_CAP } from '@shared/lib/contacts/interest-selection';
 
 /** Web caps Inventory stars at six (STARRED_PROPERTY_CAP); the quick
  *  picks here are the same six. */
@@ -27,11 +44,14 @@ const STARRED_CAP = 6;
 const PROJECT_SCAN_LIMIT = 400;
 
 /**
- * Pick the property or project to narrow the Contacts list by.
+ * Pick the properties and projects to narrow the Contacts list by: the
+ * list shows everyone who enquired about any of them.
  *
  * Opens on the account's Inventory stars — the same quick picks the web
- * Contacts page shows as chips — so the common case is one tap, and
- * falls through to search across every listing and project for the rest.
+ * Contacts page shows as chips — and falls through to search across
+ * every listing and project for the rest. Each tap toggles one option
+ * and applies at once, so the list behind updates while the sheet stays
+ * open for the next pick.
  */
 export function InterestFilterSheet({
   visible,
@@ -41,8 +61,8 @@ export function InterestFilterSheet({
 }: {
   visible: boolean;
   onClose: () => void;
-  active: InterestFilter | null;
-  onApply: (filter: InterestFilter | null) => void;
+  active: InterestFilter[];
+  onApply: (filters: InterestFilter[]) => void;
 }) {
   const { colors, fonts: f } = useTheme();
   const [search, setSearch] = useState('');
@@ -81,14 +101,13 @@ export function InterestFilterSheet({
     queryFn: async () => {
       let query = supabase
         .from('properties')
-        .select('id, property_code, title, project, is_starred');
+        .select(
+          'id, property_code, title, project, location, sublocality, is_starred'
+        );
       if (debounced) {
-        const term = `%${debounced}%`;
-        query = query
-          .or(
-            `property_code.ilike.${term},title.ilike.${term},project.ilike.${term}`
-          )
-          .limit(20);
+        const filter = interestListingSearchFilter(debounced);
+        if (!filter) return [];
+        query = query.or(filter).limit(20);
       } else {
         query = query
           .eq('is_starred', true)
@@ -101,6 +120,8 @@ export function InterestFilterSheet({
         property_code: string | null;
         title: string | null;
         project: string | null;
+        location: string | null;
+        sublocality: string | null;
         is_starred: boolean | null;
       }[];
     },
@@ -111,14 +132,42 @@ export function InterestFilterSheet({
     debounced ? 8 : 6
   );
   const listingRows = listings.data ?? [];
+
+  // What each option on screen would list, counted in SQL by the
+  // filter's own rules. Its own query, so the options never wait on it.
+  const accountId = useAuthStore((s) => s.profile?.account_id);
+  const optionIds = listingRows.map((p) => p.id);
+  const optionProjects = projectRows.map((p) => p.name);
+  const counts = useQuery({
+    queryKey: ['interest-counts', accountId, optionIds, optionProjects],
+    enabled:
+      visible &&
+      Boolean(accountId) &&
+      optionIds.length + optionProjects.length > 0,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const asked = interestCountRequest(optionIds, optionProjects);
+      const { data, error } = await supabase.rpc('contacts_interest_counts', {
+        p_account_id: accountId,
+        p_property_ids: asked.propertyIds,
+        p_projects: asked.projects,
+      });
+      if (error) throw error;
+      return toInterestCounts(data as InterestCountRow[] | null, asked);
+    },
+  });
   const loading = listings.isFetching || projects.isFetching;
   const empty =
     !loading && projectRows.length === 0 && listingRows.length === 0;
 
-  function apply(filter: InterestFilter) {
+  function toggle(option: InterestFilter) {
+    const next = toggleInterestFilter(active, option);
+    if (next === active) {
+      haptic.warn();
+      return;
+    }
     haptic.tap();
-    onApply(filter);
-    close();
+    onApply(next);
   }
 
   return (
@@ -130,43 +179,81 @@ export function InterestFilterSheet({
     >
       <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
         <Text style={{ fontSize: 12, color: colors.textMuted }}>
-          Show only contacts who enquired about one listing, or about anything
-          in one project.
+          Show only contacts who enquired about any of the listings or projects
+          you pick. Tap to add or remove, up to {INTEREST_SELECTION_CAP}.
         </Text>
         <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Search code, title or project…"
+          placeholder="Search code, title, project or area…"
         />
-        {active ? (
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              onApply(null);
-              close();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`Clear the ${active.label} filter`}
-            style={[
-              styles.clearRow,
-              {
-                backgroundColor: colors.glass,
-                borderColor: colors.glassBorder,
-              },
-            ]}
+        {active.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.chosenRow}
           >
-            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-            <Text
-              style={{
-                fontSize: 13,
-                fontFamily: f.semibold,
-                color: colors.text,
+            {active.map((chosen) => (
+              <Pressable
+                key={`${chosen.kind}-${chosen.value}`}
+                onPress={() => toggle(chosen)}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${chosen.label} from the filter`}
+                style={[
+                  styles.chosenChip,
+                  { backgroundColor: colors.primarySoft },
+                ]}
+              >
+                <Ionicons
+                  name={chosen.kind === 'project' ? 'business' : 'home'}
+                  size={12}
+                  color={colors.primary}
+                />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontFamily: f.semibold,
+                    color: colors.primary,
+                  }}
+                  numberOfLines={1}
+                >
+                  {interestChipLabel(chosen)}
+                </Text>
+                <Ionicons name="close" size={12} color={colors.primary} />
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                onApply([]);
               }}
-              numberOfLines={1}
+              accessibilityRole="button"
+              accessibilityLabel="Clear every enquired-for choice"
+              style={[
+                styles.clearRow,
+                {
+                  backgroundColor: colors.glass,
+                  borderColor: colors.glassBorder,
+                },
+              ]}
             >
-              Clear “{active.label}”
-            </Text>
-          </Pressable>
+              <Ionicons
+                name="close-circle"
+                size={14}
+                color={colors.textMuted}
+              />
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontFamily: f.semibold,
+                  color: colors.text,
+                }}
+              >
+                Clear all
+              </Text>
+            </Pressable>
+          </ScrollView>
         ) : null}
       </View>
 
@@ -193,9 +280,13 @@ export function InterestFilterSheet({
             icon="business-outline"
             title={p.name}
             subtitle={`${p.count} listing${p.count === 1 ? '' : 's'} in inventory`}
-            selected={active?.kind === 'project' && active.value === p.name}
+            count={interestOptionCount(counts.data, 'project', p.name)}
+            selected={isInterestChosen(active, {
+              kind: 'project',
+              value: p.name,
+            })}
             onPress={() =>
-              apply({ kind: 'project', value: p.name, label: p.name })
+              toggle({ kind: 'project', value: p.name, label: p.name })
             }
           />
         ))}
@@ -221,13 +312,13 @@ export function InterestFilterSheet({
               icon={p.is_starred ? 'star' : 'home-outline'}
               iconColor={p.is_starred ? colors.rating : undefined}
               title={label}
-              subtitle={
-                [p.property_code ? p.title : null, p.project]
-                  .filter(Boolean)
-                  .join(' · ') || undefined
-              }
-              selected={active?.kind === 'property' && active.value === p.id}
-              onPress={() => apply({ kind: 'property', value: p.id, label })}
+              subtitle={interestListingSubtitle(p)}
+              count={interestOptionCount(counts.data, 'property', p.id)}
+              selected={isInterestChosen(active, {
+                kind: 'property',
+                value: p.id,
+              })}
+              onPress={() => toggle({ kind: 'property', value: p.id, label })}
             />
           );
         })}
@@ -248,6 +339,16 @@ export function InterestFilterSheet({
           </Text>
         ) : null}
       </ScrollView>
+      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.sm }}>
+        <PrimaryButton
+          label={
+            active.length === 0
+              ? 'Done'
+              : `Show contacts for ${active.length} ${active.length === 1 ? 'choice' : 'choices'}`
+          }
+          onPress={close}
+        />
+      </View>
     </BottomSheet>
   );
 }
@@ -257,6 +358,7 @@ function OptionRow({
   iconColor,
   title,
   subtitle,
+  count,
   selected,
   onPress,
 }: {
@@ -264,6 +366,7 @@ function OptionRow({
   iconColor?: string;
   title: string;
   subtitle?: string;
+  count: number | undefined;
   selected: boolean;
   onPress: () => void;
 }) {
@@ -271,9 +374,15 @@ function OptionRow({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      accessibilityLabel={subtitle ? `${title}. ${subtitle}` : title}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={[
+        title,
+        subtitle,
+        count === undefined ? null : interestContactsLabel(count),
+      ]
+        .filter(Boolean)
+        .join('. ')}
       style={[
         styles.optionRow,
         selected && { backgroundColor: colors.primarySoft },
@@ -306,9 +415,25 @@ function OptionRow({
           </Text>
         ) : null}
       </View>
-      {selected ? (
-        <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
-      ) : null}
+      {count === undefined ? null : (
+        <View style={styles.optionCount}>
+          <Ionicons name="people-outline" size={13} color={colors.textFaint} />
+          <Text
+            style={{
+              fontSize: 12,
+              fontFamily: f.semibold,
+              color: count > 0 ? colors.textMuted : colors.textFaint,
+            }}
+          >
+            {count}
+          </Text>
+        </View>
+      )}
+      <Ionicons
+        name={selected ? 'checkbox' : 'square-outline'}
+        size={20}
+        color={selected ? colors.primary : colors.textFaint}
+      />
     </Pressable>
   );
 }
@@ -317,11 +442,25 @@ const styles = StyleSheet.create({
   clearRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: 4,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
+    paddingVertical: 6,
     borderRadius: radius.full,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  chosenRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  chosenChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 200,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.full,
   },
   optionRow: {
     flexDirection: 'row',
@@ -329,6 +468,11 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
+  },
+  optionCount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   optionIcon: {
     width: 32,

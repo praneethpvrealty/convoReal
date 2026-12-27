@@ -9,6 +9,8 @@ import { sanitizeAreasGeo } from '@/lib/contacts/area-geo';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
 import { sanitizeListingTypes } from '@/lib/ai/preference-extraction';
 import { isUpdateChannel } from '@/lib/voice/announcements';
+import { budgetRangeError } from '@/lib/contacts/budget-amount';
+import { removeContactPhotos } from '@/lib/contacts/photo-storage';
 
 // PUT /api/contacts/[id] — update a contact with tags, notes, and property links
 // in a single server-side call (replaces multi-step client writes in contact-form.tsx).
@@ -54,6 +56,9 @@ export async function PUT(
       pref_listing_types,
       areas_of_interest,
       areas_of_interest_geo,
+      pref_areas,
+      pref_budget_min,
+      pref_budget_max,
       property_interests,
       min_roi,
       requires_tenanted,
@@ -120,6 +125,11 @@ export async function PUT(
         ? sanitizeAreaList(areas_of_interest)
         : [],
       areas_of_interest_geo: sanitizeAreasGeo(areas_of_interest_geo),
+      ...(Array.isArray(pref_areas)
+        ? { pref_areas: sanitizeAreaList(pref_areas) }
+        : {}),
+      ...(pref_budget_min === null ? { pref_budget_min: null } : {}),
+      ...(pref_budget_max === null ? { pref_budget_max: null } : {}),
       property_interests: Array.isArray(property_interests)
         ? property_interests
         : [],
@@ -144,6 +154,16 @@ export async function PUT(
         : null,
       updated_at: new Date().toISOString(),
     };
+
+    const budgetError = fieldsToSave.no_budget
+      ? null
+      : budgetRangeError(fieldsToSave.min_budget, fieldsToSave.max_budget);
+    if (budgetError) {
+      return NextResponse.json(
+        { error: budgetError, code: 'BUDGET_RANGE' },
+        { status: 400 }
+      );
+    }
 
     // Step 1: Update the contact row
     const { data: updated, error: updateErr } = await ctx.supabase
@@ -241,6 +261,7 @@ export async function PUT(
     // Step 4: Sync properties (owner_contact_id)
     const cls = typeof classification === 'string' ? classification : '';
     if (
+      Array.isArray(property_ids) &&
       [
         'Buyer',
         'Seller',
@@ -259,9 +280,9 @@ export async function PUT(
         .update({ owner_contact_id: null })
         .eq('owner_contact_id', contactId);
 
-      const propIds = Array.isArray(property_ids)
-        ? property_ids.filter((id: unknown) => typeof id === 'string')
-        : [];
+      const propIds = property_ids.filter(
+        (id: unknown): id is string => typeof id === 'string'
+      );
       if (propIds.length > 0) {
         const { data: linked, error: propErr } = await ctx.supabase
           .from('properties')
@@ -360,7 +381,7 @@ export async function DELETE(
       .delete()
       .eq('id', contactId)
       .eq('account_id', ctx.accountId)
-      .select('id')
+      .select('id, avatar_url')
       .maybeSingle();
 
     if (error) {
@@ -374,6 +395,8 @@ export async function DELETE(
     if (!data) {
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
+
+    await removeContactPhotos(ctx.accountId, [data.avatar_url]);
 
     return NextResponse.json({ id: contactId });
   } catch (err) {

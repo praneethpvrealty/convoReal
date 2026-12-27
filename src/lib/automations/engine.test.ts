@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
     owned: null as { id: string } | null,
     automations: [] as Record<string, unknown>[],
     steps: [] as Record<string, unknown>[],
+    messages: [] as Record<string, unknown>[],
     fromCalls: [] as string[],
     updateCalls: [] as {
       table: string;
@@ -51,6 +52,7 @@ vi.mock('@/lib/supabase/admin', () => {
       }
       return { data: { steps_executed: [], status: 'success' }, error: null };
     }
+    if (table === 'messages') return { data: state.messages, error: null };
     if (table === 'automation_steps') return { data: state.steps, error: null };
     if (table === 'automation_pending_executions' && type === 'update') {
       state.updateCalls.push({ table, filters: ops.filters });
@@ -109,6 +111,8 @@ vi.mock('./meta-send', () => ({
   engineSendTemplate: vi.fn(async () => ({ whatsapp_message_id: 'm1' })),
 }));
 
+import { engineSendText } from './meta-send';
+import { AUTOMATION_TEMPLATES } from './templates';
 import { resumePendingExecution, runAutomationsForTrigger } from './engine';
 
 const ACCOUNT = 'acct-1';
@@ -117,6 +121,8 @@ beforeEach(() => {
   h.state.owned = null;
   h.state.automations = [];
   h.state.steps = [];
+  h.state.messages = [];
+  vi.mocked(engineSendText).mockClear();
   h.state.fromCalls = [];
   h.state.updateCalls = [];
   h.state.supersededLogs = [];
@@ -301,3 +307,57 @@ function updateStep() {
     step_config: { field: 'company', value: 'pwned-by-automation' },
   };
 }
+
+describe('[INB-069] send_message skip_if_waiting', () => {
+  const reminder = AUTOMATION_TEMPLATES.follow_up_reminder.steps[1];
+  const resume = () =>
+    resumePendingExecution({
+      id: 'p1',
+      automation_id: 'a1',
+      user_id: 'u1',
+      account_id: ACCOUNT,
+      contact_id: 'c1',
+      log_id: 'log1',
+      parent_step_id: null,
+      branch: null,
+      next_step_position: 1,
+      context: { conversation_id: 'conv-1' },
+    });
+
+  beforeEach(() => {
+    h.state.automations = {
+      id: 'a1',
+      account_id: ACCOUNT,
+      user_id: 'u1',
+    } as never;
+    h.state.steps = [
+      {
+        id: 's1',
+        position: 1,
+        step_type: reminder.step_type,
+        step_config: reminder.step_config,
+      },
+    ];
+  });
+
+  it('sends no reminder over a message the contact is waiting on', async () => {
+    h.state.messages = [
+      { sender_type: 'bot', status: 'failed' },
+      { sender_type: 'customer', status: 'delivered' },
+      { sender_type: 'agent', status: 'read' },
+    ];
+    await resume();
+    expect(engineSendText).not.toHaveBeenCalled();
+  });
+
+  it('sends it when the team wrote last, or the step never asked to skip', async () => {
+    h.state.messages = [{ sender_type: 'agent', status: 'read' }];
+    await resume();
+    expect(engineSendText).toHaveBeenCalledTimes(1);
+
+    h.state.messages = [{ sender_type: 'customer', status: null }];
+    h.state.steps[0].step_config = { text: 'We are closed today.' };
+    await resume();
+    expect(engineSendText).toHaveBeenCalledTimes(2);
+  });
+});

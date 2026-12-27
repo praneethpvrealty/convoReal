@@ -1,5 +1,11 @@
 'use client';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
+import { approveListingPrompt } from '@/lib/contacts/approve-listing-prompt';
+import {
+  approveLeadWithDetails,
+  reportApproveFailure,
+} from '@/lib/contacts/approve-lead';
 import {
   useState,
   useEffect,
@@ -22,6 +28,7 @@ import {
   loadAssociatedProperties,
   loadContactCalls,
   loadContactDeals,
+  ContactNotFoundError,
   loadContactDetail,
   loadContactNotes,
   loadContactTags,
@@ -41,6 +48,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import type {
   Tag,
+  Contact,
   ContactNote,
   Deal,
   Property,
@@ -55,6 +63,7 @@ import { AreasOfInterestInput } from '@/components/contacts/areas-of-interest-in
 import { PROPERTY_INTEREST_OPTIONS } from '@/lib/property-interests';
 import { ProjectsOfInterestInput } from '@/components/contacts/projects-of-interest-input';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
+import { ContactPhotoControl } from '@/components/contacts/contact-photo-control';
 import { PartyPanel } from '@/components/contacts/party-panel';
 import { useCan } from '@/hooks/useCan';
 import {
@@ -62,8 +71,17 @@ import {
   type PendingDial,
 } from '@/components/contacts/log-call-prompt';
 import { contactFullName } from '@/lib/contacts/full-name';
+import {
+  LEAD_TEMP_NONE_LABEL,
+  LEAD_TEMP_OPTIONS,
+} from '@/lib/contacts/lead-temp';
 import { hasPhone } from '@/lib/contacts/reachability';
 import { formatAuditDateTime } from '@/lib/audit-timestamps';
+import {
+  RECENT_SHARE_WINDOW_HOURS,
+  recentShareNotice,
+  RECENTLY_SHARED_CODE,
+} from '@/lib/inventory/recent-share';
 import { pruneAreasGeo } from '@/lib/contacts/area-geo';
 import {
   LANGUAGE_CODES,
@@ -71,6 +89,7 @@ import {
   toLanguageCode,
   type LanguageCode,
 } from '@/lib/languages';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Sheet,
   SheetContent,
@@ -79,7 +98,9 @@ import {
   SheetDescription,
 } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { JourneyEmbed } from '@/components/journey/journey-embed';
 import { Button } from '@/components/ui/button';
+import { LoadError } from '@/components/ui/load-error';
 import {
   BUDGET_UNIT_OPTIONS,
   budgetRangeError,
@@ -87,11 +108,17 @@ import {
   rupeesToBudgetAmount,
   type BudgetUnit,
 } from '@/lib/contacts/budget-amount';
+import {
+  briefAfterSave,
+  briefAreas,
+  briefBudget,
+  briefPrefPatch,
+  briefRemovedAreas,
+} from '@/lib/contacts/brief-edit';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PriceHint } from '@/components/ui/price-hint';
 import { Textarea } from '@/components/ui/textarea';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -138,6 +165,7 @@ import {
   Globe,
   Languages,
   KeyRound,
+  UserPlus,
 } from 'lucide-react';
 import {
   Tooltip,
@@ -155,7 +183,7 @@ import {
   isReengagementError,
 } from '@/lib/whatsapp/customer-window';
 import { BRANDING } from '@/config/branding';
-import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
+import { contactPhone } from '@/lib/format/phone';
 import { ScheduleDialog } from '@/components/calendar/schedule-dialog';
 import { PropertyShareDialog } from '@/components/inventory/property-share-dialog';
 import { LogExternalShareDialog } from '@/components/contacts/log-external-share-dialog';
@@ -176,7 +204,7 @@ import { SellerPageDialog } from '@/components/contacts/seller-page-dialog';
 import { SearchablePropertySelect } from '@/components/ui/searchable-property-select';
 import { isLocationGuarded } from '@/lib/inventory/location-guard';
 import { formatCurrency } from '@/lib/format/currency';
-import { getInitials } from '@/lib/format/text';
+import { listingStatusLabel } from '@/lib/inventory/listing-status-label';
 
 const NO_PROPERTIES: Property[] = [];
 const NO_PICKER_PROPERTIES: PickerProperty[] = [];
@@ -224,6 +252,8 @@ export function ContactDetailView({
   // the same contact (after a save, approve, auto-map, ...) must NOT re-sync
   // the edit fields — that would wipe unsaved edits on the other tabs.
   const initializedContactIdRef = useRef<string | null>(null);
+  const openedBriefRef = useRef<Contact | null>(null);
+  const removedPrefAreasRef = useRef<string[]>([]);
 
   useEffect(() => {
     if (!open) {
@@ -258,6 +288,9 @@ export function ContactDetailView({
   const [shareListingsOpen, setShareListingsOpen] = useState(false);
   const [portalInviteOpen, setPortalInviteOpen] = useState(false);
   const [portfolioInviteOpen, setPortfolioInviteOpen] = useState(false);
+  const [portfolioInviteSide, setPortfolioInviteSide] = useState<
+    'agent' | null
+  >(null);
   const [sellerPageOpen, setSellerPageOpen] = useState(false);
   const collectsBuyerRequirements =
     contact?.classification === 'Buyer' ||
@@ -311,6 +344,7 @@ export function ContactDetailView({
   const [savingDetails, setSavingDetails] = useState(false);
   const [approving, setApproving] = useState(false);
   const [mapAdOpen, setMapAdOpen] = useState(false);
+  const [askListingOpen, setAskListingOpen] = useState(false);
   const [mappingAd, setMappingAd] = useState(false);
   const [sendDetailsOnApprove, setSendDetailsOnApprove] = useState(true);
 
@@ -475,15 +509,14 @@ export function ContactDetailView({
     setEditReferrer(contact.referrer ?? '');
     setEditReferrerContactId(contact.referrer_contact_id ?? null);
     const sourceContact = resolveRequirementSource(contact);
+    openedBriefRef.current = sourceContact === contact ? contact : null;
+    removedPrefAreasRef.current = [];
     setEditRequirements(sourceContact.requirements ?? '');
-    const minBudget = rupeesToBudgetAmount(
-      sourceContact.pref_budget_min ?? sourceContact.min_budget
-    );
+    const openedBudget = briefBudget(sourceContact);
+    const minBudget = rupeesToBudgetAmount(openedBudget.min);
     setEditMinBudget(minBudget.amount);
     setEditMinBudgetUnit(minBudget.unit);
-    const maxBudget = rupeesToBudgetAmount(
-      sourceContact.pref_budget_max ?? sourceContact.max_budget
-    );
+    const maxBudget = rupeesToBudgetAmount(openedBudget.max);
     setEditMaxBudget(maxBudget.amount);
     setEditMaxBudgetUnit(maxBudget.unit);
     setEditNoBudget(Boolean(sourceContact.no_budget));
@@ -499,12 +532,7 @@ export function ContactDetailView({
       initialProjects.join(', ') + (initialProjects.length > 0 ? ', ' : '')
     );
     setEditStrictProjectMatch(!!contact.strict_project_match);
-    const initialAreas = Array.from(
-      new Set([
-        ...(sourceContact.areas_of_interest ?? []),
-        ...(sourceContact.pref_areas ?? []),
-      ])
-    );
+    const initialAreas = briefAreas(sourceContact);
     setEditAreasOfInterest(initialAreas);
     setEditAreasText(
       initialAreas.join(', ') + (initialAreas.length > 0 ? ', ' : '')
@@ -797,6 +825,7 @@ export function ContactDetailView({
   // Linking a party writes contact data, so it takes the same agent+
   // gate the API route enforces.
   const canEditContacts = useCan('send-messages');
+  const canEditPhoto = useCan('make-changes');
 
   const filteredReferrerContacts =
     editReferrer.trim() &&
@@ -965,6 +994,15 @@ export function ContactDetailView({
 
   // Same star as the Contacts table row, mirrored here because the
   // detail panel covers that column while it is open.
+  function handlePhotoChange(avatarUrl: string | null) {
+    patchDetail((prev) => ({
+      ...prev,
+      contact: { ...prev.contact, avatar_url: avatarUrl ?? undefined },
+    }));
+    invalidateDetail();
+    onUpdated();
+  }
+
   async function toggleFavorite() {
     if (!contact || favoriting) return;
     const next = !contact.is_favorite;
@@ -1263,20 +1301,27 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
       showcaseSettings?.default_country_code ||
       BRANDING.defaultCountryCode ||
       '91';
-    const normalizedPrimary = normalizePhoneWithCountryCode(
-      editPhone.trim(),
-      defaultCc
-    );
+    const normalizedPrimary = contactPhone(editPhone.trim(), defaultCc);
     if (!normalizedPrimary) {
       toast.error('Invalid primary phone number format');
       setSavingDetails(false);
       return;
     }
 
-    const normalizedSecondary = editSecondaryPhones
-      .filter((p) => p.trim().length > 0)
-      .map((p) => normalizePhoneWithCountryCode(p.trim(), defaultCc))
-      .filter(Boolean);
+    const typedSecondary = editSecondaryPhones
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+    const invalidSecondary = typedSecondary.find(
+      (p) => !contactPhone(p, defaultCc)
+    );
+    if (invalidSecondary) {
+      toast.error(`Invalid phone number: ${invalidSecondary}`);
+      setSavingDetails(false);
+      return;
+    }
+    const normalizedSecondary = typedSecondary.map(
+      (p) => contactPhone(p, defaultCc) as string
+    );
 
     const { data, error } = await supabase
       .from('contacts')
@@ -1340,7 +1385,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   // template instead of dead-ending. Only when the window is closed AND
   // no approved template exists does this throw, so the caller falls back
   // to manual template selection.
-  async function sendPropertyDetailsHelper() {
+  async function sendPropertyDetailsHelper(confirmResend = false) {
     if (!contactId || !inquiredProperty) return;
 
     const showcaseBase = getShowcaseBaseUrl();
@@ -1359,23 +1404,49 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         contact_id: contactId,
         property_id: inquiredProperty.id,
         message: messageText,
+        ...(confirmResend ? { confirm_resend: true } : {}),
       }),
     });
 
     const payload = await res.json().catch(() => ({}));
+    if (res.status === 409 && payload?.code === RECENTLY_SHARED_CODE) {
+      return {
+        recentlySharedAt:
+          (payload?.data?.shared_at as string | undefined) ?? '',
+      };
+    }
     if (!res.ok) {
       throw new Error(payload?.error || 'Failed to send WhatsApp message');
     }
     if (!payload?.data?.sent) {
       throw new Error(CUSTOMER_WINDOW_EXPIRED_MESSAGE);
     }
-    return payload.data.channel as 'freeform' | 'template' | undefined;
+    return {
+      channel: payload.data.channel as 'freeform' | 'template' | undefined,
+    };
   }
 
-  async function handleSendPropertyDetails() {
+  async function handleSendPropertyDetails(confirmResend = false) {
     setApproving(true);
     try {
-      const channel = await sendPropertyDetailsHelper();
+      const result = await sendPropertyDetailsHelper(confirmResend);
+      if (!result) return;
+      if ('recentlySharedAt' in result) {
+        const name = contact?.name || 'This contact';
+        toast.warning(
+          result.recentlySharedAt
+            ? recentShareNotice(name, result.recentlySharedAt)
+            : `${name} already got this listing in the last ${RECENT_SHARE_WINDOW_HOURS} hours.`,
+          {
+            action: {
+              label: 'Send anyway',
+              onClick: () => void handleSendPropertyDetails(true),
+            },
+          }
+        );
+        return;
+      }
+      const { channel } = result;
       toast.success(
         channel === 'template'
           ? 'Chat is past the 24-hour window — details sent as the approved property template.'
@@ -1398,50 +1469,73 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     }
   }
 
-  async function approveContact() {
+  async function approveAndSendDetails(propertyId?: string) {
+    if (!contactId || (!inquiredProperty && !propertyId)) return;
+    await approveLeadWithDetails({
+      contact: { id: contactId, name: contact?.name, phone: contact?.phone },
+      propertyId,
+      inquiredProperty,
+      onSendTemplate: setShareProperty,
+    });
+  }
+
+  const listingPrompt =
+    contact && contact.status === 'pending_review'
+      ? approveListingPrompt({
+          ...contact,
+          last_inquired_property_id: editLastInquiredPropertyId,
+        })
+      : null;
+
+  async function approveContact(choice?: {
+    propertyId?: string;
+    withoutListing?: boolean;
+  }) {
     if (!contactId) return;
+    if (listingPrompt && !choice) {
+      setAskListingOpen(true);
+      return;
+    }
+    setAskListingOpen(false);
     setApproving(true);
     try {
-      const { data, error } = await supabase
-        .from('contacts')
-        .update({
-          status: 'active',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', contactId)
-        .select('id');
-
-      if (error) throw error;
-      if (!data?.length) {
-        throw new Error('You do not have permission to approve this contact.');
-      }
-
-      if (sendDetailsOnApprove && inquiredProperty) {
-        try {
-          await sendPropertyDetailsHelper();
-          toast.success('Approved & property details sent via WhatsApp!');
-        } catch (waErr) {
-          console.error('Failed to auto-send WhatsApp details:', waErr);
-          if (isReengagementError(waErr)) {
-            toast.warning(
-              'Contact approved, but WhatsApp free-text failed (session >24 hrs). Redirecting to templates...'
-            );
-            setShareProperty(inquiredProperty);
-          } else {
-            toast.warning(
-              'Contact approved, but failed to send WhatsApp details (check WhatsApp configuration).'
-            );
-          }
-        }
+      if (choice?.propertyId) {
+        await approveAndSendDetails(choice.propertyId);
+        setEditLastInquiredPropertyId(choice.propertyId);
+        invalidateContactQuery('properties');
+      } else if (sendDetailsOnApprove && inquiredProperty) {
+        await approveAndSendDetails();
       } else {
+        const { data, error } = await supabase
+          .from('contacts')
+          .update({
+            status: 'active',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', contactId)
+          .select('id');
+
+        if (error) throw error;
+        if (!data?.length) {
+          throw new Error(
+            'You do not have permission to approve this contact.'
+          );
+        }
         toast.success('Contact approved and added to the Engine!');
       }
 
       invalidateDetail();
       onUpdated();
     } catch (err) {
-      console.error('Failed to approve contact:', err);
-      toast.error('Failed to approve contact');
+      const approved = await reportApproveFailure(
+        supabase,
+        { id: contactId, name: contact?.name },
+        err
+      );
+      if (approved) {
+        invalidateDetail();
+        onUpdated();
+      }
     } finally {
       setApproving(false);
     }
@@ -1463,6 +1557,21 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     setSavingPreferences(true);
 
     const prunedAreasGeo = pruneAreasGeo(editAreasGeo, editAreasOfInterest);
+    const opened = openedBriefRef.current;
+    const briefEdit = {
+      areas: editAreasOfInterest,
+      minBudget,
+      maxBudget,
+      noBudget: editNoBudget,
+    };
+    const prefPatch = opened
+      ? briefPrefPatch(
+          opened,
+          briefEdit,
+          contact ?? undefined,
+          removedPrefAreasRef.current
+        )
+      : null;
     const { data: saved, error } = await supabase
       .from('contacts')
       .update({
@@ -1475,6 +1584,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           editProjectsOfInterest.length > 0 && editStrictProjectMatch,
         areas_of_interest: editAreasOfInterest,
         areas_of_interest_geo: prunedAreasGeo,
+        ...prefPatch,
         property_interests: editPropertyInterests,
         min_roi: editMinRoi ? Number(editMinRoi) : null,
         requires_tenanted: editRequiresTenanted,
@@ -1488,6 +1598,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
     } else {
       toast.success('Advanced matching options updated');
       setEditAreasGeo(prunedAreasGeo);
+      if (opened && prefPatch) {
+        removedPrefAreasRef.current = briefRemovedAreas(
+          opened,
+          briefEdit,
+          removedPrefAreasRef.current
+        );
+        openedBriefRef.current = briefAfterSave(opened, briefEdit, prefPatch);
+      }
       invalidateDetail();
       onUpdated();
     }
@@ -1513,6 +1631,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           contactTagIds: prev.contactTagIds.filter((id) => id !== tagId),
         }));
         onUpdated();
+        toast.success('Tag removed');
       } else {
         toast.error('Could not remove that tag.');
       }
@@ -1526,6 +1645,9 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
           contactTagIds: [...prev.contactTagIds, tagId],
         }));
         onUpdated();
+        toast.success('Tag added');
+      } else {
+        toast.error('Could not add that tag.');
       }
     }
     setSavingTags(false);
@@ -1559,6 +1681,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
   }
 
   async function deleteNote(noteId: string) {
+    if (!window.confirm('Delete this note? This cannot be undone.')) return;
     const { data, error } = await supabase
       .from('contact_notes')
       .delete()
@@ -1583,7 +1706,36 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
         side="right"
         className="w-full border-slate-700 bg-slate-900 p-0 text-slate-200 sm:max-w-lg"
       >
-        {!contact ? (
+        {!contact && detailQuery.error instanceof ContactNotFoundError ? (
+          <div
+            role="alert"
+            className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
+          >
+            <SheetTitle className="text-white">Contact not found</SheetTitle>
+            <p className="text-sm text-slate-400">
+              It may have been deleted or merged into another contact.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              className="border-slate-700 text-slate-300"
+            >
+              Close
+            </Button>
+          </div>
+        ) : !contact && detailQuery.isError ? (
+          <div className="flex h-full items-center justify-center p-6">
+            <SheetTitle className="sr-only">Contact</SheetTitle>
+            <div className="w-full">
+              <LoadError
+                what="this contact"
+                onRetry={() => void detailQuery.refetch()}
+                retrying={detailQuery.isFetching}
+              />
+            </div>
+          </div>
+        ) : !contact ? (
           <div className="flex h-full items-center justify-center">
             <Loader2 className="text-primary size-6 animate-spin" />
           </div>
@@ -1592,11 +1744,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             {/* Header */}
             <SheetHeader className="border-b border-slate-700/50 p-4">
               <div className="flex items-center gap-3">
-                <Avatar className="size-12 border border-slate-700 bg-slate-800">
-                  <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                    {getInitials(contact.name)}
-                  </AvatarFallback>
-                </Avatar>
+                <ContactPhotoControl
+                  contact={contact}
+                  canEdit={canEditPhoto}
+                  onChange={handlePhotoChange}
+                />
                 <div className="min-w-0 flex-1">
                   <SheetTitle className="flex items-center gap-2 truncate text-white">
                     <button
@@ -1779,12 +1931,28 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                     {hasPhone(contact) && (
                       <button
-                        onClick={() => setPortfolioInviteOpen(true)}
+                        onClick={() => {
+                          setPortfolioInviteSide(null);
+                          setPortfolioInviteOpen(true);
+                        }}
                         className="hover:text-emerald-350 flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/20 px-2 py-0.5 font-medium text-emerald-400 transition-all hover:bg-emerald-500/10"
-                        title="Invite them to their buyer or owner Portfolio, or an agent to ConvoReal, from WhatsApp"
+                        title="Invite them to their buyer or owner Portfolio from WhatsApp"
                       >
                         <KeyRound className="size-3 text-emerald-400" />
                         Portfolio Invite
+                      </button>
+                    )}
+                    {hasPhone(contact) && (
+                      <button
+                        onClick={() => {
+                          setPortfolioInviteSide('agent');
+                          setPortfolioInviteOpen(true);
+                        }}
+                        className="hover:text-emerald-350 flex cursor-pointer items-center gap-1.5 rounded-md border border-emerald-500/20 px-2 py-0.5 font-medium text-emerald-400 transition-all hover:bg-emerald-500/10"
+                        title="Give this consultant their own ConvoReal login: an invite link sent from your personal WhatsApp"
+                      >
+                        <UserPlus className="size-3 text-emerald-400" />
+                        ConvoReal Invite
                       </button>
                     )}
                     {canEditContacts && contact.classification !== 'Agent' && (
@@ -1924,7 +2092,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                     <Button
                       size="sm"
-                      onClick={approveContact}
+                      onClick={() => approveContact()}
                       disabled={approving}
                       className="flex h-6 cursor-pointer items-center gap-1 rounded bg-amber-500 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-amber-600 disabled:bg-amber-500/50"
                     >
@@ -1933,6 +2101,42 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     </Button>
                   </div>
                 </div>
+
+                {askListingOpen && listingPrompt && (
+                  <div className="mt-1.5 space-y-1.5 border-t border-amber-500/15 pt-1.5">
+                    <p className="text-[11px] font-semibold text-amber-300">
+                      {listingPrompt.title}
+                    </p>
+                    <p className="text-[10px] leading-relaxed text-slate-400">
+                      {listingPrompt.message}
+                    </p>
+                    <SearchablePropertySelect
+                      properties={allProperties}
+                      value={null}
+                      onChange={(propertyId) =>
+                        propertyId && approveContact({ propertyId })
+                      }
+                      placeholder={listingPrompt.pickLabel}
+                    />
+                    <div className="flex items-center justify-end gap-3 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setAskListingOpen(false)}
+                        className="cursor-pointer font-bold text-slate-400 hover:text-slate-300"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => approveContact({ withoutListing: true })}
+                        disabled={approving}
+                        className="cursor-pointer font-bold text-amber-400 hover:text-amber-300 disabled:opacity-50"
+                      >
+                        {listingPrompt.skipLabel}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* What the lead was filed against, and the two
                     corrections that matter before approving sends them
@@ -2068,6 +2272,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   Notes
                 </TabsTrigger>
                 <TabsTrigger
+                  value="journey"
+                  className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
+                >
+                  Journey
+                </TabsTrigger>
+                <TabsTrigger
                   value="deals"
                   className="data-active:text-primary shrink-0 text-slate-400 data-active:bg-slate-800"
                 >
@@ -2179,6 +2389,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                         type="button"
                                         variant="ghost"
                                         size="icon"
+                                        aria-label="Make primary number"
                                         onClick={() =>
                                           handleSwapSecondaryToPrimary(idx)
                                         }
@@ -2200,6 +2411,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                         type="button"
                                         variant="ghost"
                                         size="icon"
+                                        aria-label="Remove secondary number"
                                         onClick={() => {
                                           setEditSecondaryPhones(
                                             editSecondaryPhones.filter(
@@ -2243,6 +2455,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                       <Label className="text-xs text-slate-400">Referer</Label>
                       <div className="relative">
                         <Input
+                          clearable={false}
                           value={editReferrer}
                           onChange={(e) => {
                             setEditReferrer(e.target.value);
@@ -2256,11 +2469,19 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               200
                             );
                           }}
-                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-16 text-sm text-white"
+                          className="h-8 w-full animate-none border-slate-700 bg-slate-800 pr-22 text-sm text-white"
                           placeholder="Search existing contact or type a name..."
                         />
+                        <ClearInputButton
+                          value={editReferrer}
+                          onClear={() => {
+                            setEditReferrer('');
+                            setEditReferrerContactId(null);
+                          }}
+                          label="Clear referrer"
+                        />
                         {editReferrerContactId && (
-                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-3 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
+                          <span className="bg-primary/20 text-primary border-primary/30 absolute top-1/2 right-9 -translate-y-1/2 rounded border px-1.5 py-0.5 text-[10px] font-medium">
                             Linked
                           </span>
                         )}
@@ -2346,7 +2567,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                     {formatCurrency(prop.price)}
                                   </span>
                                   <span className="rounded border border-slate-700 bg-slate-800 px-1 py-0 text-[9px] text-slate-300 uppercase">
-                                    {prop.status}
+                                    {listingStatusLabel(
+                                      prop.status,
+                                      prop.listing_type
+                                    )}
                                   </span>
                                 </div>
                               </div>
@@ -2442,13 +2666,12 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                         onChange={(e) => setEditLeadTemp(e.target.value)}
                         className="focus:border-primary w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm text-white focus:outline-none"
                       >
-                        <option value="">None</option>
-                        <option value="HOT">🔥 HOT</option>
-                        <option value="COLD">❄️ COLD</option>
-                        <option value="Not Responding">
-                          ⏳ Not Responding
-                        </option>
-                        <option value="Dead">💀 Dead</option>
+                        <option value="">{LEAD_TEMP_NONE_LABEL}</option>
+                        {LEAD_TEMP_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
                       </select>
                     </div>
 
@@ -2567,7 +2790,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               <Button
                                 size="xs"
                                 variant="outline"
-                                onClick={handleSendPropertyDetails}
+                                onClick={() => void handleSendPropertyDetails()}
                                 disabled={approving}
                                 className="text-slate-350 flex h-6 cursor-pointer items-center gap-1 border-slate-800 bg-slate-900 px-2 py-0 text-[10px]"
                               >
@@ -3005,7 +3228,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                           {formatCurrency(prop.price)}
                                         </span>
                                         <span className="py-0.2 rounded border border-slate-700 bg-slate-800 px-1.5 text-[9px] font-semibold text-slate-300 uppercase">
-                                          {prop.status}
+                                          {listingStatusLabel(
+                                            prop.status,
+                                            prop.listing_type
+                                          )}
                                         </span>
                                         {propertyMessageStatus[prop.id]
                                           ?.sent && (
@@ -3111,7 +3337,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                               {formatCurrency(prop.price)}
                                             </span>
                                             <span className="py-0.2 text-slate-350 rounded border border-slate-700 bg-slate-800 px-1.5 text-[9px] font-semibold uppercase">
-                                              {prop.status}
+                                              {listingStatusLabel(
+                                                prop.status,
+                                                prop.listing_type
+                                              )}
                                             </span>
                                           </div>
                                           <span className="text-[9px] text-slate-500">
@@ -3221,7 +3450,10 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                                         {formatCurrency(prop.price)}
                                       </span>
                                       <span className="py-0.2 rounded border border-slate-700 bg-slate-800 px-1.5 text-[9px] font-semibold text-slate-300 uppercase">
-                                        {prop.status}
+                                        {listingStatusLabel(
+                                          prop.status,
+                                          prop.listing_type
+                                        )}
                                       </span>
                                     </div>
                                   </div>
@@ -3282,7 +3514,8 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                             key={tag.id}
                             onClick={() => toggleTag(tag.id)}
                             disabled={savingTags}
-                            className={`inline-flex cursor-pointer items-center rounded-full px-3 py-1 text-xs font-medium transition-all ${
+                            aria-pressed={selected}
+                            className={`focus-visible:ring-primary inline-flex cursor-pointer items-center rounded-full px-3 py-1 text-xs font-medium transition-all outline-none focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-900 ${
                               selected
                                 ? 'ring-primary ring-2 ring-offset-1 ring-offset-slate-900'
                                 : 'opacity-50 hover:opacity-80'
@@ -3330,7 +3563,13 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                   </div>
 
                   <div className="flex-1 space-y-2 overflow-y-auto">
-                    {loadingNotes ? (
+                    {notesQuery.isError && notes.length === 0 ? (
+                      <LoadError
+                        what="notes"
+                        onRetry={() => void notesQuery.refetch()}
+                        retrying={notesQuery.isFetching}
+                      />
+                    ) : loadingNotes ? (
                       <div className="flex items-center justify-center py-8">
                         <Loader2 className="size-5 animate-spin text-slate-500" />
                       </div>
@@ -3349,8 +3588,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                               {note.note_text}
                             </p>
                             <button
+                              type="button"
                               onClick={() => deleteNote(note.id)}
-                              className="shrink-0 cursor-pointer text-slate-500 opacity-0 transition-all group-hover:opacity-100 hover:text-red-400"
+                              aria-label="Delete note"
+                              title="Delete note"
+                              className="focus-visible:ring-primary shrink-0 cursor-pointer rounded text-slate-500 opacity-0 transition-all outline-none group-hover:opacity-100 hover:text-red-400 focus-visible:opacity-100 focus-visible:ring-2"
                             >
                               <Trash2 className="size-3.5" />
                             </button>
@@ -3372,6 +3614,15 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                     )}
                   </div>
                 </div>
+              </TabsContent>
+
+              <TabsContent
+                value="journey"
+                className="flex-1 overflow-y-auto px-4 py-3"
+              >
+                {activeTab === 'journey' ? (
+                  <JourneyEmbed mode="buyer" subjectId={contact.id} />
+                ) : null}
               </TabsContent>
 
               {/* Deals Tab */}
@@ -3553,7 +3804,7 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
                         <label className="text-xs text-slate-400">
                           Duration (mins)
                         </label>
-                        <input
+                        <ClearableInput
                           type="number"
                           min="0"
                           placeholder="e.g. 5"
@@ -3852,11 +4103,14 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             )}
             {contactId && contact && hasPhone(contact) && (
               <PortfolioInviteDialog
+                key={portfolioInviteSide ?? 'portfolio'}
+                initialSide={portfolioInviteSide}
                 open={portfolioInviteOpen}
                 onOpenChange={setPortfolioInviteOpen}
                 contactId={contactId}
                 contactName={contact.name || ''}
                 contactPhone={contact.phone}
+                contactClassification={contact.classification}
                 onSent={() => {
                   invalidateContactQuery('notes');
                   onUpdated();

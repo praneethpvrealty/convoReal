@@ -71,6 +71,15 @@ export async function sendPropertyInterestFollowUp(args: {
     };
   }
 
+  const status = target.property.status ?? 'Available';
+  if (status !== 'Available') {
+    return {
+      success: false,
+      message,
+      error: `Nothing was sent. This listing is marked ${status}, so a check-in would read as if the enquiry is still open.`,
+    };
+  }
+
   const { conversation, error: conversationError } = await resolveConversation<{
     id: string;
   }>(db, {

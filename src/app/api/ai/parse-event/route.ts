@@ -3,12 +3,12 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { burnCredits } from '@/lib/credits/burn';
 import { newBurnKey, refundBurn } from '@/lib/credits/refund-burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
+import { parseEventFromInput } from '@/lib/calendar/event-parse';
 import {
-  parseEventFromInput,
-  resolveByName,
-  istLocalToUtcIso,
-} from '@/lib/calendar/event-parse';
-import { autoLinkContactProperty } from '@/lib/calendar/auto-link';
+  loadEventDraftDirectory,
+  loadEventDraftMembers,
+  resolveEventDraft,
+} from '@/lib/calendar/resolve-event-draft';
 import { hasGeminiKey } from '@/lib/ai/gemini-keys';
 
 // POST /api/ai/parse-event
@@ -71,10 +71,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: members } = await ctx.supabase
-      .from('profiles')
-      .select('user_id, full_name')
-      .eq('account_id', ctx.accountId);
+    const members = await loadEventDraftMembers(ctx.supabase, ctx.accountId);
 
     let draft;
     try {
@@ -83,7 +80,7 @@ export async function POST(request: NextRequest) {
         audio: audioBase64
           ? { base64: audioBase64, mimeType: audioMime || 'audio/webm' }
           : undefined,
-        memberNames: (members || [])
+        memberNames: members
           .map((m) => m.full_name)
           .filter(Boolean) as string[],
       });
@@ -107,71 +104,17 @@ export async function POST(request: NextRequest) {
     // the call keeps the request on the speaker's list instead of
     // dropping it, and keeps the intent union those clients switch on.
     if (draft.intent === 'notify') {
-      draft = { ...draft, intent: 'task' };
+      draft = { ...draft, intent: 'task' as const };
     }
 
-    const [{ data: contacts }, { data: properties }] = await Promise.all([
-      ctx.supabase
-        .from('contacts')
-        .select('id, name, phone, last_inquired_property_id, name_tag')
-        .eq('account_id', ctx.accountId),
-      ctx.supabase
-        .from('properties')
-        .select('id, title, property_code, location, sublocality')
-        .eq('account_id', ctx.accountId),
-    ]);
-
-    const { contact, property } = autoLinkContactProperty(
-      resolveByName(draft.contact_name, contacts || [], (c) => c.name || ''),
-      resolveByName(
-        draft.property_hint,
-        properties || [],
-        (p) =>
-          `${p.property_code || ''} ${p.title || ''} ${p.location || ''} ${p.sublocality || ''}`
-      ),
-      contacts || [],
-      properties || []
+    const directory = await loadEventDraftDirectory(
+      ctx.supabase,
+      ctx.accountId,
+      members
     );
-    const assignee = resolveByName(
-      draft.assignee_name,
-      (members || []).map((m) => ({
-        id: m.user_id as string,
-        full_name: m.full_name as string | null,
-      })),
-      (m) => m.full_name || ''
-    );
-
-    const startIso = istLocalToUtcIso(draft.start_time);
-    let endIso = istLocalToUtcIso(draft.end_time);
-    if (startIso && !endIso) {
-      const mins = draft.duration_minutes || 60;
-      endIso = new Date(
-        new Date(startIso).getTime() + mins * 60 * 1000
-      ).toISOString();
-    }
 
     return NextResponse.json({
-      data: {
-        draft,
-        resolved: {
-          start_time: startIso,
-          end_time: endIso,
-          contact: contact
-            ? {
-                id: contact.id,
-                name: contact.name,
-                phone: contact.phone,
-                name_tag: contact.name_tag,
-              }
-            : null,
-          property: property
-            ? { id: property.id, title: property.title }
-            : null,
-          assignee: assignee
-            ? { user_id: assignee.id, full_name: assignee.full_name }
-            : null,
-        },
-      },
+      data: { draft, resolved: resolveEventDraft(draft, directory) },
     });
   } catch (err) {
     return toErrorResponse(err);

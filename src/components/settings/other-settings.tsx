@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { toast } from 'sonner';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Coins,
   Loader2,
@@ -12,8 +13,10 @@ import {
   Copy,
   Check,
   BarChart3,
+  Eye,
 } from 'lucide-react';
 import Link from 'next/link';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -27,6 +30,7 @@ import {
 } from '@/components/ui/card';
 import { MessageTemplate } from '@/types';
 import { readStored, writeStored } from '@/lib/safe-storage';
+import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 
 const COUNTRIES = [
   { name: 'India', code: '91', currency: 'INR' },
@@ -42,7 +46,12 @@ const COUNTRIES = [
 
 export function OtherSettingsPanel() {
   const supabase = createClient();
-  const { accountId, loading: authLoading, isOwner } = useAuth();
+  const {
+    accountId,
+    loading: authLoading,
+    isOwner,
+    canManageMembers,
+  } = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -103,6 +112,8 @@ export function OtherSettingsPanel() {
   // brokerage's to quote, not the bot's to volunteer.
   const [shareFinalPrice, setShareFinalPrice] = useState(false);
   const [shareFinalPriceSaving, setShareFinalPriceSaving] = useState(false);
+  const [rescueStuck, setRescueStuck] = useState(false);
+  const [rescueStuckSaving, setRescueStuckSaving] = useState(false);
   const [hasSyncConfig, setHasSyncConfig] = useState(false);
   const [syncConfigLoading, setSyncConfigLoading] = useState(true);
   const [syncConfigSaving, setSyncConfigSaving] = useState(false);
@@ -162,6 +173,56 @@ export function OtherSettingsPanel() {
     } finally {
       setConsentSaving(false);
     }
+  };
+
+  const queryClient = useQueryClient();
+  const ownerReportKey = ['owner-activity-report', accountId];
+  const ownerReportQuery = useQuery({
+    queryKey: ownerReportKey,
+    enabled: Boolean(accountId),
+    queryFn: async (): Promise<boolean> => {
+      const res = await fetch('/api/account/owner-activity-report');
+      if (!res.ok) throw new Error('Could not load the owner report setting');
+      const data = (await res.json()) as { enabled?: boolean };
+      return data.enabled !== false;
+    },
+  });
+  const ownerReportMutation = useMutation({
+    mutationFn: async (enabled: boolean): Promise<boolean> => {
+      const res = await fetch('/api/account/owner-activity-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to update');
+      }
+      const data = (await res.json()) as { enabled: boolean };
+      return data.enabled;
+    },
+    onSuccess: (enabled) => {
+      queryClient.setQueryData(ownerReportKey, enabled);
+      toast.success(
+        enabled
+          ? 'Owners now see masked buyer activity on their listings in Portfolio.'
+          : 'Buyer activity is now hidden from owners in Portfolio.'
+      );
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : 'Failed to update owner report'
+      );
+    },
+  });
+  const ownerReport = ownerReportQuery.data === true;
+  const ownerReportSaving = ownerReportMutation.isPending;
+  const ownerReportReady = ownerReportQuery.isSuccess;
+  const ownerReportLocked = !canManageMembers || !ownerReportReady;
+
+  const handleToggleOwnerReport = () => {
+    if (ownerReportLocked || ownerReportSaving) return;
+    ownerReportMutation.mutate(!ownerReport);
   };
 
   const fetchProjectCount = useCallback(async () => {
@@ -226,12 +287,15 @@ export function OtherSettingsPanel() {
     if (!accountId) return;
     const { data } = await supabase
       .from('whatsapp_config')
-      .select('auto_qualify_leads, share_seller_final_price')
+      .select(
+        'auto_qualify_leads, share_seller_final_price, rescue_stuck_threads'
+      )
       .eq('account_id', accountId)
       .maybeSingle();
     if (data) {
       setAutoQualify(data.auto_qualify_leads !== false);
       setShareFinalPrice(data.share_seller_final_price === true);
+      setRescueStuck(data.rescue_stuck_threads === true);
     }
   }, [accountId, supabase]);
 
@@ -254,6 +318,28 @@ export function OtherSettingsPanel() {
       next
         ? "Buyers asking about negotiation will hear the seller's final price"
         : "The seller's final price stays internal"
+    );
+  };
+
+  const handleToggleRescueStuck = async () => {
+    if (!accountId || rescueStuckSaving) return;
+    const next = !rescueStuck;
+    setRescueStuckSaving(true);
+    const { data: saved, error } = await supabase
+      .from('whatsapp_config')
+      .update({ rescue_stuck_threads: next })
+      .eq('account_id', accountId)
+      .select('id');
+    setRescueStuckSaving(false);
+    if (error || !saved?.length) {
+      toast.error('Failed to update stuck conversation rescue');
+      return;
+    }
+    setRescueStuck(next);
+    toast.success(
+      next
+        ? 'Stuck conversations will get a closer read'
+        : 'Stuck conversation rescue turned off'
     );
   };
 
@@ -977,6 +1063,36 @@ export function OtherSettingsPanel() {
                   />
                 </div>
               </div>
+
+              <div
+                onClick={handleToggleRescueStuck}
+                className={`flex cursor-pointer items-center justify-between rounded-xl border p-4 transition-all duration-300 select-none ${
+                  rescueStuck
+                    ? 'border-primary bg-primary/5 text-white shadow-[0_0_15px_rgba(99,102,241,0.05)]'
+                    : 'border-slate-800 bg-slate-950/20 text-slate-400 hover:border-slate-700 hover:bg-slate-950/40'
+                } ${rescueStuckSaving ? 'pointer-events-none opacity-60' : ''}`}
+              >
+                <div className="space-y-0.5 pr-2">
+                  <h4 className="text-xs font-bold text-slate-100">
+                    Rescue Stuck Conversations
+                  </h4>
+                  <p className="text-[10px] leading-normal text-slate-400">
+                    When a lead repeats themselves, says nobody is answering or
+                    is still waiting on a promised callback, AI reads the whole
+                    thread, judges how urgent it is, and either answers from the
+                    listing or alerts the agent at once. Uses{' '}
+                    {AI_FEATURE_COSTS.stuck_thread_rescue} credits each time, at
+                    most once per conversation every 30 minutes.
+                  </p>
+                </div>
+                <div
+                  className={`h-4 w-8 shrink-0 rounded-full p-0.5 transition-colors duration-200 ${rescueStuck ? 'bg-primary' : 'bg-slate-700'}`}
+                >
+                  <div
+                    className={`h-3 w-3 rounded-full bg-white transition-transform duration-200 ${rescueStuck ? 'translate-x-4' : 'translate-x-0'}`}
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Auto-Reply Settings */}
@@ -1018,7 +1134,7 @@ export function OtherSettingsPanel() {
                     >
                       Auto-Reply Message Content
                     </Label>
-                    <textarea
+                    <ClearableTextarea
                       id="autoReplyText"
                       value={autoReplyText}
                       onChange={(e) => setAutoReplyText(e.target.value)}
@@ -1143,6 +1259,69 @@ export function OtherSettingsPanel() {
               </Button>
             </div>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card className="border-slate-800 bg-slate-900/50 backdrop-blur-sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-xl font-bold text-white">
+            <Eye className="text-primary size-5" />
+            Owner Buyer-Activity Report
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Show owners who listed directly with you how their property is being
+            worked: buyers reached, views, interest, visits and why buyers
+            passed. Agent-referred listings are never included.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-xs leading-relaxed text-slate-400">
+            Owners see each buyer as a masked name and the last 3 digits of
+            their number. Messages, notes, budgets and your internal reasons are
+            never shown; reasons appear only as broad categories such as Price
+            or Location.
+          </p>
+          <div
+            onClick={handleToggleOwnerReport}
+            role="switch"
+            aria-checked={ownerReport}
+            aria-disabled={ownerReportLocked}
+            className={`flex items-center justify-between rounded-xl border p-4 transition-all duration-300 select-none ${
+              ownerReportLocked
+                ? 'cursor-not-allowed border-slate-800 bg-slate-950/20 text-slate-500 opacity-70'
+                : ownerReport
+                  ? 'border-primary bg-primary/5 cursor-pointer text-white'
+                  : 'cursor-pointer border-slate-800 bg-slate-950/20 text-slate-400 hover:border-slate-700 hover:bg-slate-950/40'
+            }`}
+          >
+            <div className="space-y-0.5 pr-2">
+              <h4 className="text-xs font-bold text-slate-100">
+                Share buyer activity with owners
+              </h4>
+              <p className="text-[10px] leading-normal text-slate-400">
+                {ownerReportQuery.isError
+                  ? 'Could not load this setting. Refresh to try again.'
+                  : !ownerReportReady
+                    ? 'Loading…'
+                    : !canManageMembers
+                      ? 'Only an admin or the owner can change this setting.'
+                      : ownerReport
+                        ? 'On. Owners see it on each listing in Portfolio.'
+                        : 'Off. Owners see no buyer activity.'}
+              </p>
+            </div>
+            {ownerReportSaving || ownerReportQuery.isPending ? (
+              <Loader2 className="size-4 shrink-0 animate-spin text-slate-400" />
+            ) : (
+              <div
+                className={`h-4 w-8 shrink-0 rounded-full p-0.5 transition-colors duration-200 ${ownerReport ? 'bg-primary' : 'bg-slate-700'}`}
+              >
+                <div
+                  className={`h-3 w-3 rounded-full bg-white transition-transform duration-200 ${ownerReport ? 'translate-x-4' : 'translate-x-0'}`}
+                />
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
 

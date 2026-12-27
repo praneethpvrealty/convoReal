@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   applyRecordUpdate,
   buildRecordPatch,
+  completeRecordPatch,
   formatRecordUnchangedReply,
   formatRecordUpdateFailureReply,
   formatRecordUpdateResult,
@@ -240,5 +241,228 @@ describe('buildRecordPatch', () => {
         instruction: 'Repeat the same tenant details',
       })
     ).resolves.toBe('unchanged');
+  });
+
+  it("[INB-053] writes rental terms and keeps a rent listing's two rent columns together", async () => {
+    const row = {
+      ...property,
+      listing_type: 'Rent',
+      price: 40000,
+      rent_per_month: 40000,
+      maintenance: null,
+      advance: null,
+      floor_tenancies: [],
+      rental_income: null,
+    };
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const select = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ maybeSingle }),
+      }),
+    });
+    const updateAccount = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({ eq: updateAccount }),
+    });
+    vi.mocked(supabaseAdmin).mockReturnValue({
+      from: vi.fn().mockReturnValue({ select, update }),
+    } as unknown as ReturnType<typeof supabaseAdmin>);
+    vi.mocked(generateJsonFromParts).mockResolvedValue(
+      JSON.stringify({
+        title: row.title,
+        price: '45,000',
+        maintenance: 3000,
+        advance: '3,00,000',
+        account_id: 'other',
+      })
+    );
+
+    await expect(
+      applyRecordUpdate({
+        entityType: 'property',
+        entityId: row.id,
+        accountId: row.account_id,
+        instruction: 'rent 45,000, maintenance 3000, advance 3 lakh',
+      })
+    ).resolves.toEqual({
+      price: 45000,
+      maintenance: 3000,
+      advance: 300000,
+      roi: null,
+    });
+    expect(update).toHaveBeenCalledWith({
+      price: 45000,
+      maintenance: 3000,
+      advance: 300000,
+      roi: null,
+      rent_per_month: 45000,
+    });
+    expect(updateAccount).toHaveBeenCalledWith('account_id', row.account_id);
+  });
+
+  it('[INB-053] reads the new details from an attached photo and never asks the model to invent them', async () => {
+    const row = {
+      ...property,
+      property_code: 'PROP-2680',
+      listing_type: 'Sale',
+      floor_tenancies: [],
+      rental_income: 700000,
+      advance: 3500000,
+    };
+    const maybeSingle = vi.fn().mockResolvedValue({ data: row, error: null });
+    const select = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({ maybeSingle }),
+      }),
+    });
+    const update = vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
+        eq: vi.fn().mockResolvedValue({ error: null }),
+      }),
+    });
+    vi.mocked(supabaseAdmin).mockReturnValue({
+      from: vi.fn().mockReturnValue({ select, update }),
+    } as unknown as ReturnType<typeof supabaseAdmin>);
+    vi.mocked(generateJsonFromParts).mockClear();
+    vi.mocked(generateJsonFromParts).mockResolvedValue(
+      JSON.stringify({
+        advance: 3430000,
+        floor_tenancies: [
+          {
+            floor: 'Basement',
+            tenant_name: 'Arista',
+            monthly_rent: 85000,
+            advance: 500000,
+            maintenance: '4000',
+          },
+          {
+            floor: 'Ground',
+            tenant_name: 'Delectable Gourmet',
+            monthly_rent: 141000,
+            advance: 750000,
+            maintenance: '4000',
+          },
+        ],
+      })
+    );
+
+    const result = await applyRecordUpdate({
+      entityType: 'property',
+      entityId: row.id,
+      accountId: row.account_id,
+      instruction: 'Apply the details in the attached file to this record.',
+      media: { buffer: Buffer.from('rent-roll'), mimeType: 'image/jpeg' },
+    });
+
+    const [parts, system, opts] = vi.mocked(generateJsonFromParts).mock
+      .calls[0];
+    expect(parts[0]).toEqual({
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: Buffer.from('rent-roll').toString('base64'),
+      },
+    });
+    expect(opts).toEqual({ feature: 'listing_update' });
+    expect(system).toContain('Never invent, infer or estimate a value');
+    expect(system).toContain('gives no new value changes nothing');
+    expect(system).toContain('describes a different property');
+    expect(system).toContain(
+      'This record is property PROP-2680. If the attachment names a different property code, return the record exactly as given.'
+    );
+    expect(system).not.toContain('"property_code"');
+    expect(result).toMatchObject({ advance: 3430000, rental_income: 226000 });
+    expect((result as Record<string, string>).floor_tenancies).toContain(
+      '– Basement · Arista · ₹85,000/month · advance ₹5,00,000 · maintenance 4000'
+    );
+  });
+});
+
+describe('contact budget and areas [CPL-015]', () => {
+  const contact = {
+    name: 'Suresh',
+    min_budget: 10000000,
+    max_budget: 15000000,
+    no_budget: false,
+    areas_of_interest: ['HSR Layout'],
+  };
+
+  it('[CPL-015] writes a new budget as rupee numbers and areas as a clean list', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        ...contact,
+        max_budget: '2,00,00,000',
+        areas_of_interest: ['HSR Layout', ' BTM Layout ', 'hsr layout'],
+      })
+    ).toEqual({
+      max_budget: 20000000,
+      areas_of_interest: ['HSR Layout', 'BTM Layout'],
+    });
+  });
+
+  it('[CPL-015] leaves areas alone when the list did not change', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        ...contact,
+        areas_of_interest: ['HSR Layout'],
+      })
+    ).toEqual({});
+  });
+
+  it('[CPL-015] drops a budget range whose minimum is above the maximum', () => {
+    const { patch } = completeRecordPatch('contact', contact, {
+      min_budget: 30000000,
+      notes: 'Wants a corner plot',
+    });
+    expect(patch).toEqual({ notes: 'Wants a corner plot' });
+  });
+
+  it('[CPL-015] clears the no-budget flag when a budget is set', () => {
+    const { patch, write } = completeRecordPatch(
+      'contact',
+      { ...contact, min_budget: null, max_budget: null, no_budget: true },
+      { max_budget: 20000000 }
+    );
+    expect(patch).toEqual({ max_budget: 20000000 });
+    expect(write).toEqual({ max_budget: 20000000, no_budget: false });
+  });
+
+  it('[CPL-015] keeps the areas when every new entry is an address fragment', () => {
+    expect(
+      buildRecordPatch('contact', contact, {
+        areas_of_interest: ['Phase 2', '#365'],
+      })
+    ).toEqual({});
+  });
+
+  it('[CPL-015] removes a dropped area from the areas read out of chats too', () => {
+    const { patch, write } = completeRecordPatch(
+      'contact',
+      {
+        ...contact,
+        areas_of_interest: ['HSR Layout', 'BTM Layout'],
+        pref_areas: ['btm layout', 'Bellandur'],
+      },
+      { areas_of_interest: ['HSR Layout'] }
+    );
+    expect(patch).toEqual({ areas_of_interest: ['HSR Layout'] });
+    expect(write).toEqual({
+      areas_of_interest: ['HSR Layout'],
+      pref_areas: ['Bellandur'],
+    });
+  });
+
+  it('[CPL-015] clears a budget read out of chats when that bound is changed', () => {
+    const { write } = completeRecordPatch(
+      'contact',
+      { ...contact, pref_budget_min: 9000000, pref_budget_max: 14000000 },
+      { max_budget: 20000000 }
+    );
+    expect(write).toEqual({ max_budget: 20000000, pref_budget_max: null });
+  });
+
+  it('[CPL-015] lists areas in a WhatsApp reply as words, not an array', () => {
+    expect(
+      formatRecordUpdateResult({ areas_of_interest: ['HSR Layout', 'BTM'] })
+    ).toEqual({ areas_of_interest: 'HSR Layout, BTM' });
   });
 });

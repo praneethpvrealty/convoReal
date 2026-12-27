@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -11,14 +11,20 @@ import {
   Text,
   View,
   type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassCard } from '@/components/glass-card';
+import { HelpCentreLink } from '@/components/help-centre-link';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { OtpInput } from '@/components/otp-input';
+import { WebSignupLink } from '@/components/web-signup-link';
+import { useAuthStore } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';
+import { SIGN_OUT_REASON_NOTICES } from '@/lib/session-expiry';
 import { supabase } from '@/lib/supabase';
+import { useResendCooldown } from '@/lib/use-resend-cooldown';
 import {
   onGradient,
   radius,
@@ -29,8 +35,6 @@ import {
 } from '@/lib/theme';
 
 type Mode = 'whatsapp' | 'email';
-
-const RESEND_SECONDS = 30;
 
 /**
  * WhatsApp-first sign-in. Every staff account has an OTP-verified
@@ -43,6 +47,7 @@ export default function LoginScreen() {
   const { colors, fonts: f } = useTheme();
   const gradient = useBrandGradient();
   const [mode, setMode] = useState<Mode>('whatsapp');
+  const signOutReason = useAuthStore((s) => s.signOutReason);
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
@@ -78,6 +83,12 @@ export default function LoginScreen() {
           </View>
 
           <GlassCard style={styles.formCard}>
+            {signOutReason ? (
+              <Banner
+                kind="info"
+                text={SIGN_OUT_REASON_NOTICES[signOutReason]}
+              />
+            ) : null}
             <View
               style={[
                 styles.segment,
@@ -104,9 +115,9 @@ export default function LoginScreen() {
           </GlassCard>
 
           <Text style={[styles.footer, { color: colors.textFaint }]}>
-            Use the same account as the web app.{'\n'}New team members sign up
-            on the web.
+            Use the same account as the web app.
           </Text>
+          <WebSignupLink />
 
           <Pressable
             onPress={() => router.push('/(auth)/den-login')}
@@ -125,6 +136,7 @@ export default function LoginScreen() {
               Property owner? Open your Portfolio
             </Text>
           </Pressable>
+          <HelpCentreLink />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -183,13 +195,7 @@ function WhatsappLogin() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [resendIn, setResendIn] = useState(0);
-
-  useEffect(() => {
-    if (resendIn <= 0) return;
-    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [resendIn]);
+  const { resendIn, startCooldown } = useResendCooldown();
 
   async function sendCode() {
     setError(null);
@@ -220,7 +226,7 @@ function WhatsappLogin() {
     setInfo('Code sent to your WhatsApp!');
     setStage('code');
     setOtp('');
-    setResendIn(RESEND_SECONDS);
+    startCooldown();
   }
 
   async function verify(code: string) {
@@ -348,7 +354,7 @@ function EmailLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
 
   async function signIn() {
     setError(null);

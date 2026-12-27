@@ -55,6 +55,63 @@ export function signupSessionKey(): string {
   }
 }
 
+export interface SignupSource {
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  sourceHost: string | null;
+}
+
+const SOURCE_FIELD_MAX = 100;
+
+export function cleanSourceField(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  return value.trim().slice(0, SOURCE_FIELD_MAX) || null;
+}
+
+function referrerHost(referrer: string, ownHost: string): string | null {
+  try {
+    const host = new URL(referrer).host.toLowerCase();
+    return host && host !== ownHost.toLowerCase()
+      ? host.slice(0, SOURCE_FIELD_MAX)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseSignupSource(
+  search: string,
+  referrer: string,
+  ownHost: string
+): SignupSource {
+  const params = new URLSearchParams(search);
+  return {
+    utmSource: cleanSourceField(params.get('utm_source')),
+    utmMedium: cleanSourceField(params.get('utm_medium')),
+    utmCampaign: cleanSourceField(params.get('utm_campaign')),
+    sourceHost: referrerHost(referrer, ownHost),
+  };
+}
+
+const SOURCE_STORAGE_KEY = 'convoreal.signup.source';
+
+export function signupSource(): SignupSource {
+  const current = parseSignupSource(
+    window.location.search,
+    document.referrer,
+    window.location.host
+  );
+  try {
+    const stored = window.sessionStorage.getItem(SOURCE_STORAGE_KEY);
+    if (stored) return JSON.parse(stored) as SignupSource;
+    window.sessionStorage.setItem(SOURCE_STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    return current;
+  }
+  return current;
+}
+
 /**
  * Fire-and-forget. Never awaited by the signup flow and never throws —
  * an analytics write must not be able to stop someone opening an
@@ -68,6 +125,7 @@ export function recordSignupAttempt(input: {
 }): void {
   const sessionKey = signupSessionKey();
   if (!sessionKey) return;
+  const source = signupSource();
 
   void fetch('/api/public/signup-attempt', {
     method: 'POST',
@@ -78,6 +136,10 @@ export function recordSignupAttempt(input: {
       gate: input.gate,
       email: input.email,
       error_message: input.errorMessage,
+      utm_source: source.utmSource,
+      utm_medium: source.utmMedium,
+      utm_campaign: source.utmCampaign,
+      source_host: source.sourceHost,
     }),
     keepalive: true,
   }).catch(() => {});

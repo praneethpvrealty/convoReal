@@ -20,13 +20,20 @@ import { ProfileEditSheet } from '@/components/profile-edit-sheet';
 import { SubscriptionCard } from '@/components/subscription-card';
 import { UpdateStatus } from '@/components/update-status';
 import { Avatar, SectionLabel } from '@/components/ui';
+import { deleteAccountConsequence } from '@/lib/account-deletion';
 import { deleteAccount } from '@/lib/api';
 import { authenticate, biometricsAvailable, useAppLock } from '@/lib/app-lock';
 import { signOut, useAuthStore } from '@/lib/auth-store';
 import { useFavorites } from '@/lib/favorites-store';
 import { resolveDisplayName } from '@/lib/display-name';
 import { haptic } from '@/lib/haptics';
-import { MENU_LINKS, MENU_SECTIONS, type MenuRouteId } from '@/lib/menu';
+import { openHelpCentre } from '@/lib/help-centre';
+import {
+  isWorkspaceAdmin,
+  MENU_LINKS,
+  menuSectionsFor,
+  type MenuRouteId,
+} from '@/lib/menu';
 import {
   fonts,
   radius,
@@ -36,6 +43,7 @@ import {
   type AppearanceMode,
 } from '@/lib/theme';
 import { useCredits } from '@/lib/use-credits';
+import { useT } from '@/lib/use-t';
 
 /** Deliberately web-only (canvas editors, admin surface). */
 const WEB_ONLY = [
@@ -51,7 +59,26 @@ export default function MoreScreen() {
   const session = useAuthStore((s) => s.session);
   const profile = useAuthStore((s) => s.profile);
   const credits = useCredits();
+  const t = useT();
   const [editOpen, setEditOpen] = useState(false);
+  const signOutDialog = useAppDialog();
+
+  const confirmSignOut = () =>
+    signOutDialog.show({
+      title: 'Sign out?',
+      message: 'You’ll need your WhatsApp code or password to sign back in.',
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: signOutDialog.close },
+        {
+          label: 'Sign out',
+          variant: 'destructive',
+          onPress: () => {
+            signOutDialog.close();
+            void signOut();
+          },
+        },
+      ],
+    });
 
   const displayName = resolveDisplayName(
     profile?.full_name,
@@ -134,7 +161,7 @@ export default function MoreScreen() {
       <SubscriptionCard />
 
       <View style={[styles.sectionGrid, wide && styles.sectionGridWide]}>
-        {MENU_SECTIONS.map((section) => (
+        {menuSectionsFor(isWorkspaceAdmin(profile)).map((section) => (
           <View
             key={section.title}
             style={[styles.section, wide && styles.sectionWide]}
@@ -197,6 +224,26 @@ export default function MoreScreen() {
             { backgroundColor: colors.glass, borderColor: colors.glassBorder },
           ]}
         >
+          <Pressable
+            testID="menu-help-centre"
+            onPress={() => {
+              haptic.tap();
+              void openHelpCentre().catch(() => haptic.warn());
+            }}
+            accessibilityRole="link"
+            style={styles.navRow}
+            android_ripple={{ color: colors.border }}
+          >
+            <Ionicons
+              name="help-buoy-outline"
+              size={19}
+              color={colors.primary}
+            />
+            <Text style={[styles.navLabel, { color: colors.text }]}>
+              {t('nav.helpCentre')}
+            </Text>
+            <Ionicons name="open-outline" size={15} color={colors.textFaint} />
+          </Pressable>
           {WEB_ONLY.map((f) => (
             <View key={f.label} style={styles.navRow}>
               <Ionicons name={f.icon} size={19} color={colors.textMuted} />
@@ -226,7 +273,9 @@ export default function MoreScreen() {
             opacity: pressed ? 0.7 : 1,
           },
         ]}
-        onPress={() => signOut()}
+        onPress={confirmSignOut}
+        accessibilityRole="button"
+        accessibilityLabel="Sign out"
       >
         <Ionicons name="log-out-outline" size={18} color={colors.danger} />
         <Text
@@ -237,11 +286,7 @@ export default function MoreScreen() {
       </Pressable>
 
       <DeleteAccountRow
-        consequence={
-          profile?.account_role === 'owner'
-            ? 'Your workspace is deleted with you — every contact, property, conversation and deal, permanently. Teammates keep their logins and start again in their own empty workspace.'
-            : 'Your login is deleted permanently. The workspace and its data stay with your organisation.'
-        }
+        consequence={deleteAccountConsequence(profile?.account_role)}
         onDelete={deleteAccount}
       />
 
@@ -253,6 +298,7 @@ export default function MoreScreen() {
       </Text>
 
       <ProfileEditSheet visible={editOpen} onClose={() => setEditOpen(false)} />
+      <AppDialog {...signOutDialog.dialogProps} />
     </ScrollView>
   );
 }

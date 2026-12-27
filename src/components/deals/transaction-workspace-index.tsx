@@ -5,17 +5,23 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Layers, Loader2, Search } from 'lucide-react';
 
+import { ClearInputButton } from '@/components/ui/clear-input-button';
+import { LoadError } from '@/components/ui/load-error';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth';
 import { todayDateKey } from '@/lib/deals/deadlines';
 import {
+  DEFAULT_RECORDS_STATUS_FILTER,
   expectedCloseLabel,
   isClosingRecord,
+  matchesRecordsStatus,
   RECORDS_SORTS,
+  RECORDS_STATUS_FILTERS,
   sortIndexRows,
   transactionSubtitle,
   transactionTitle,
   type RecordsSort,
+  type RecordsStatusFilter,
 } from '@/lib/deals/index-row';
 import { CLOSING_RECORDS_LABEL, dealsHref } from '@/lib/deals/routes';
 import { formatDealAmount } from '@/lib/pipelines/deal-money';
@@ -52,15 +58,6 @@ const CLOSE_TONE_CLASS = {
   later: 'border-slate-700 bg-slate-800/60 text-slate-300',
 } as const;
 
-type StatusFilter = 'open' | 'won' | 'lost' | 'all';
-
-const FILTERS: Array<{ id: StatusFilter; label: string }> = [
-  { id: 'open', label: 'Active' },
-  { id: 'won', label: 'Won' },
-  { id: 'lost', label: 'Lost' },
-  { id: 'all', label: 'All' },
-];
-
 export function TransactionWorkspaceIndex({
   embedded = false,
 }: {
@@ -68,12 +65,20 @@ export function TransactionWorkspaceIndex({
 }) {
   const supabase = createClient();
   const { accountId } = useAuth();
-  const [filter, setFilter] = useState<StatusFilter>('open');
+  const [filter, setFilter] = useState<RecordsStatusFilter>(
+    DEFAULT_RECORDS_STATUS_FILTER
+  );
   const [sort, setSort] = useState<RecordsSort>('updated');
   const [query, setQuery] = useState('');
   const today = todayDateKey();
 
-  const { data: rows = [], isLoading } = useQuery({
+  const {
+    data: rows = [],
+    isLoading,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ['transaction-workspace-index', accountId],
     queryFn: async (): Promise<IndexRow[]> => {
       const { data, error } = await supabase.rpc(
@@ -91,7 +96,7 @@ export function TransactionWorkspaceIndex({
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return sortIndexRows(rows, sort).filter((row) => {
-      if (filter !== 'all' && row.status !== filter) return false;
+      if (!matchesRecordsStatus(row, filter)) return false;
       if (!q) return true;
       return [
         row.title,
@@ -124,11 +129,13 @@ export function TransactionWorkspaceIndex({
         <div className="relative min-w-[220px] flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <Input
+            clearable={false}
             placeholder="Search by buyer, property or bundle…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="border-slate-700 bg-slate-950 pl-9"
+            className="border-slate-700 bg-slate-950 pr-9 pl-9"
           />
+          <ClearInputButton value={query} onClear={() => setQuery('')} />
         </div>
         <div className="flex gap-1 rounded-lg border border-slate-800 bg-slate-900/50 p-1">
           {RECORDS_SORTS.map((option) => (
@@ -153,7 +160,7 @@ export function TransactionWorkspaceIndex({
           ))}
         </div>
         <div className="flex gap-1 rounded-lg border border-slate-800 bg-slate-900/50 p-1">
-          {FILTERS.map((f) => (
+          {RECORDS_STATUS_FILTERS.map((f) => (
             <button
               key={f.id}
               type="button"
@@ -176,6 +183,12 @@ export function TransactionWorkspaceIndex({
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading closing records…
         </div>
+      ) : isError && rows.length === 0 ? (
+        <LoadError
+          what="closing records"
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
       ) : visible.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center">
           <Briefcase className="mx-auto h-8 w-8 text-slate-600" />

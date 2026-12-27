@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { GET } from './route';
 import type { Property } from '@/types';
 
-const { orFilters } = vi.hoisted(() => ({ orFilters: [] as string[] }));
+const { orFilters, selected } = vi.hoisted(() => ({
+  orFilters: [] as string[],
+  selected: [] as string[],
+}));
 
 // Mock DB candidate pool
 const mockCandidates: Partial<Property>[] = [
@@ -64,7 +67,10 @@ vi.mock('@/lib/supabase/admin', () => {
   const mockSupabase = {
     from: vi.fn().mockImplementation(() => {
       const builder = {
-        select: vi.fn().mockImplementation(() => builder),
+        select: vi.fn().mockImplementation((columns: string) => {
+          selected.push(columns);
+          return builder;
+        }),
         eq: vi.fn().mockImplementation(() => builder),
         neq: vi.fn().mockImplementation(() => builder),
         or: vi.fn().mockImplementation((filter: string) => {
@@ -105,6 +111,17 @@ describe('GET /api/public/properties/similar', () => {
       new Request(`http://localhost/api/public/properties/similar?${base}`)
     );
     expect(orFilters).toEqual([]);
+  });
+
+  it('[PRP-094] reads earns_rent from the database so a rent-roll-only listing is flagged', async () => {
+    selected.length = 0;
+    await GET(
+      new Request(
+        'http://localhost/api/public/properties/similar?account_id=acc-123&property_id=seed-prop'
+      )
+    );
+    expect(selected[0].split(', ')).toContain('earns_rent');
+    expect(selected[0]).not.toContain('floor_tenancies');
   });
 
   it('should return 400 if required query params are missing', async () => {

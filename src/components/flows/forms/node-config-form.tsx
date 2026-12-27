@@ -277,6 +277,7 @@ function SendPropertyListingsForm({
             Listings to send (1–10)
           </label>
           <Input
+            clearable={false}
             type="number"
             min={1}
             max={10}

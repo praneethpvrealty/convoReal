@@ -8,13 +8,16 @@
 // src/lib and out of this package.
 // ============================================================
 
-import { ApiError, describeStatus } from './errors.js';
+import { ApiError, describeStatus } from './errors.ts';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export interface ClientConfig {
   baseUrl: string;
   apiKey: string;
+  /** Replaces the global fetch. The hosted transport passes one that
+   *  calls the /api/v1 handlers in-process instead of over the network. */
+  fetch?: typeof fetch;
 }
 
 export type QueryValue = string | number | boolean | undefined | null;
@@ -22,10 +25,12 @@ export type QueryValue = string | number | boolean | undefined | null;
 export class ConvoRealClient {
   private readonly baseUrl: string;
   private readonly apiKey: string;
+  private readonly fetchImpl: typeof fetch;
 
-  constructor({ baseUrl, apiKey }: ClientConfig) {
+  constructor({ baseUrl, apiKey, fetch: fetchImpl }: ClientConfig) {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
     this.apiKey = apiKey;
+    this.fetchImpl = fetchImpl ?? fetch;
   }
 
   async get<T>(
@@ -55,7 +60,7 @@ export class ConvoRealClient {
 
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await this.fetchImpl(url, {
         ...init,
         signal: controller.signal,
         headers: {

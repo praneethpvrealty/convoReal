@@ -13,9 +13,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { valuedSummary } from '@shared/lib/den/value-view';
+
 import { DenSellerPageCard } from '@/components/den-seller-page-card';
 import { EmptyState, FilterChip, Tag } from '@/components/ui';
-import { fetchDenBids, fetchDenDashboard, fetchDenMe } from '@/lib/den-api';
+import {
+  fetchDenBids,
+  fetchDenDashboard,
+  fetchDenMe,
+  fetchDenValue,
+} from '@/lib/den-api';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { formatInr } from '@/lib/format';
 import { radius, spacing, useTheme } from '@/lib/theme';
@@ -37,9 +44,16 @@ export default function DenHomeScreen() {
     queryFn: () => fetchDenDashboard(days),
   });
   const bids = useQuery({ queryKey: ['den-bids'], queryFn: fetchDenBids });
+  const value = useQuery({ queryKey: ['den-value'], queryFn: fetchDenValue });
   const pull = usePullRefresh(() =>
-    Promise.all([me.refetch(), dashboard.refetch(), bids.refetch()])
+    Promise.all([
+      me.refetch(),
+      dashboard.refetch(),
+      bids.refetch(),
+      value.refetch(),
+    ])
   );
+  const valueTotals = value.data?.totals;
 
   const pendingBids = (bids.data?.bids ?? []).filter(
     (b) => b.status === 'pending'
@@ -104,6 +118,46 @@ export default function DenHomeScreen() {
         pages={me.data?.seller_pages ?? []}
         hasProperties={(me.data?.property_count ?? 0) > 0}
       />
+
+      {valueTotals && valueTotals.properties > 0 ? (
+        <Link href="/(den)/den/value" asChild>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Portfolio value"
+            style={StyleSheet.flatten([
+              styles.bidsCard,
+              {
+                backgroundColor: colors.glass,
+                borderColor: colors.primary,
+              },
+            ])}
+          >
+            <Ionicons name="wallet-outline" size={20} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                Portfolio value
+              </Text>
+              <Text
+                style={{
+                  fontSize: 20,
+                  fontFamily: f.extrabold,
+                  color: colors.text,
+                }}
+              >
+                {valueTotals.valued > 0 ? formatInr(valueTotals.estimate) : '—'}
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                {valuedSummary(valueTotals, value.data?.truncated)}
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={17}
+              color={colors.textFaint}
+            />
+          </Pressable>
+        </Link>
+      ) : null}
 
       {/* Offers entry */}
       <Link href="/(den)/den/bids" asChild>
@@ -225,74 +279,91 @@ export default function DenHomeScreen() {
         />
       ) : (
         properties.map((p) => (
-          <View
+          <Link
             key={`${p.property_id}-${p.agency_name ?? ''}`}
-            style={[
-              styles.propCard,
-              {
-                backgroundColor: colors.glass,
-                borderColor: colors.glassBorder,
-              },
-            ]}
+            href={{
+              pathname: '/(den)/den/activity',
+              params: { id: p.property_id },
+            }}
+            asChild
           >
-            {p.cover_image ? (
-              <Image
-                source={{ uri: storagePublicUrl(p.cover_image) }}
-                style={styles.cover}
-                resizeMode="cover"
-              />
-            ) : (
-              <View
-                style={[
-                  styles.cover,
-                  {
-                    backgroundColor: colors.primarySoft,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="home-outline"
-                  size={26}
-                  color={colors.primary}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Buyer activity"
+              style={[
+                styles.propCard,
+                {
+                  backgroundColor: colors.glass,
+                  borderColor: colors.glassBorder,
+                },
+              ]}
+            >
+              {p.cover_image ? (
+                <Image
+                  source={{ uri: storagePublicUrl(p.cover_image) }}
+                  style={styles.cover}
+                  resizeMode="cover"
                 />
+              ) : (
+                <View
+                  style={[
+                    styles.cover,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="home-outline"
+                    size={26}
+                    color={colors.primary}
+                  />
+                </View>
+              )}
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text
+                  style={{
+                    fontSize: 14.5,
+                    fontFamily: f.bold,
+                    color: colors.text,
+                  }}
+                  numberOfLines={1}
+                >
+                  {(p as { title?: string | null }).title || 'Your property'}
+                </Text>
+                <View
+                  style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}
+                >
+                  {p.listing_type ? <Tag label={p.listing_type} /> : null}
+                  {p.deal_mode && p.deal_mode !== 'off' ? (
+                    <Tag label="Deal Mode" color={colors.success} />
+                  ) : null}
+                  {p.agency_name ? <Tag label={p.agency_name} /> : null}
+                </View>
+                <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                  {[
+                    p.price
+                      ? formatInr(p.price)
+                      : p.rent_per_month
+                        ? `${formatInr(p.rent_per_month)}/mo`
+                        : null,
+                    `${p.views} views`,
+                    `${p.inquiries} enquiries`,
+                    p.visits ? `${p.visits} visits` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
               </View>
-            )}
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text
-                style={{
-                  fontSize: 14.5,
-                  fontFamily: f.bold,
-                  color: colors.text,
-                }}
-                numberOfLines={1}
-              >
-                {(p as { title?: string | null }).title || 'Your property'}
-              </Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-                {p.listing_type ? <Tag label={p.listing_type} /> : null}
-                {p.deal_mode && p.deal_mode !== 'off' ? (
-                  <Tag label="Deal Mode" color={colors.success} />
-                ) : null}
-                {p.agency_name ? <Tag label={p.agency_name} /> : null}
-              </View>
-              <Text style={{ fontSize: 12, color: colors.textMuted }}>
-                {[
-                  p.price
-                    ? formatInr(p.price)
-                    : p.rent_per_month
-                      ? `${formatInr(p.rent_per_month)}/mo`
-                      : null,
-                  `${p.views} views`,
-                  `${p.inquiries} enquiries`,
-                  p.visits ? `${p.visits} visits` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            </View>
-          </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={colors.textFaint}
+              />
+            </Pressable>
+          </Link>
         ))
       )}
 

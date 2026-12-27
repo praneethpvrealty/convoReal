@@ -212,7 +212,7 @@ export default function AnnouncementsScreen() {
           </Text>
         }
         ListEmptyComponent={
-          isLoading ? null : (
+          isLoading ? undefined : (
             <EmptyState
               icon="mic-outline"
               title="No announcements yet"

@@ -18,11 +18,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
-import { storagePublicUrl } from '@/lib/storage/url';
-import {
-  isLocationGuarded,
-  localityLabel,
-} from '@/lib/inventory/location-guard';
+import { buyerCardProperty } from './feed-card';
 import type { MaskedPropertySnapshot } from '@/lib/den/masking';
 import { buyerAdmin, type BuyerContactLink, type BuyerContext } from './auth';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
@@ -68,6 +64,8 @@ const MATCH_PROPERTY_COLUMNS = [
   'land_area_unit',
   'super_built_area',
   'facing_direction',
+  'tower',
+  'floor_number',
   'features',
   'nearby_highlights',
   'rental_income',
@@ -79,6 +77,7 @@ const MATCH_PROPERTY_COLUMNS = [
   'notes',
   'tags',
   'floor_tenancies',
+  'showcase_visibility',
 ].join(', ');
 
 export interface BuyerMatchCard {
@@ -160,7 +159,8 @@ function showcasePath(property: Property, link: BuyerContactLink): string {
 async function curatedForLink(
   db: SupabaseClient,
   link: BuyerContactLink,
-  contact: Contact
+  contact: Contact,
+  rentalIncomeOnly: boolean
 ): Promise<{ matches: CuratedMatch[]; capped: boolean }> {
   const { data, error } = await db
     .from('properties')
@@ -176,7 +176,10 @@ async function curatedForLink(
   }
   const pool = (data || []) as unknown as Property[];
   return {
-    matches: curateForBuyer(pool, contact, { limit: CURATED_LIMIT }),
+    matches: curateForBuyer(pool, contact, {
+      limit: CURATED_LIMIT,
+      rentalIncomeOnly,
+    }),
     capped: pool.length >= POOL_PER_ACCOUNT,
   };
 }
@@ -239,8 +242,10 @@ async function dealModeForLink(
 }
 
 export async function getBuyerMatchFeed(
-  ctx: BuyerContext
+  ctx: BuyerContext,
+  opts: { rentalIncomeOnly?: boolean } = {}
 ): Promise<BuyerMatchFeed> {
+  const rentalIncomeOnly = opts.rentalIncomeOnly === true;
   const empty: BuyerMatchFeed = {
     curated: [],
     deal_mode: [],
@@ -259,9 +264,13 @@ export async function getBuyerMatchFeed(
 
   const [curatedResults, dealModeResults] = await Promise.all([
     Promise.all(
-      briefed.map(({ link, contact }) => curatedForLink(db, link, contact))
+      briefed.map(({ link, contact }) =>
+        curatedForLink(db, link, contact, rentalIncomeOnly)
+      )
     ),
-    Promise.all(ctx.links.map((link) => dealModeForLink(db, link))),
+    rentalIncomeOnly
+      ? Promise.resolve([] as BuyerDealModeCard[][])
+      : Promise.all(ctx.links.map((link) => dealModeForLink(db, link))),
   ]);
 
   const linkByAccount = new Map(ctx.links.map((l) => [l.accountId, l]));
@@ -275,19 +284,7 @@ export async function getBuyerMatchFeed(
       reasons: match.reasons,
       agency_name: link.agencyName,
       showcase_path: showcasePath(match.property, link),
-      property: {
-        ...match.property,
-        location: isLocationGuarded(match.property)
-          ? localityLabel(match.property)
-          : match.property.location,
-        location_privacy: undefined,
-        notes: undefined,
-        tags: undefined,
-        floor_tenancies: undefined,
-        images: Array.isArray(match.property.images)
-          ? match.property.images.map(storagePublicUrl)
-          : match.property.images,
-      },
+      property: buyerCardProperty(match.property),
     };
   });
 

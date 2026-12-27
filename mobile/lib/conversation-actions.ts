@@ -1,6 +1,7 @@
 import { queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import type { ConversationStatus } from '@/lib/types';
+import { apiFetch } from '@/lib/api';
 import {
   conversationStatusUpdate,
   type ConversationCloseReason,
@@ -48,5 +49,16 @@ export async function setConversationArchived(
     .select('id');
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error('That conversation is no longer there.');
+  refresh(id);
+}
+
+export async function setConversationBotPaused(
+  id: string,
+  paused: boolean
+): Promise<void> {
+  await apiFetch(`/api/conversations/${id}/bot`, {
+    method: 'POST',
+    body: JSON.stringify({ paused }),
+  });
   refresh(id);
 }

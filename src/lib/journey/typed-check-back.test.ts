@@ -25,6 +25,18 @@ vi.mock('@/lib/journey/capture-server', () => ({
   ]),
 }));
 
+const quiet = vi.fn();
+vi.mock('@/lib/notifications/quiet-hours', () => ({
+  resolveQuietPeriod: () => quiet(),
+}));
+
+const handleSoldReport = vi.fn();
+const handleEnquiryClose = vi.fn();
+vi.mock('@/lib/whatsapp/enquiry-close', () => ({
+  handleSoldReport: (...args: unknown[]) => handleSoldReport(...args),
+  handleEnquiryClose: (...args: unknown[]) => handleEnquiryClose(...args),
+}));
+
 const {
   CHECKBACK_ALT_PROMPT,
   buildCheckBackConfirmBody,
@@ -32,6 +44,7 @@ const {
   captureTypedCheckBack,
   handleCheckBackConfirmReply,
   handleInboxCheckinReply,
+  offerFollowUpCall,
   parseCheckBackConfirmReplyId,
   statesNewRequirement,
 } = await import('./client-response');
@@ -74,6 +87,10 @@ function makeDb() {
         writes.push({ table, op: 'update', row });
         return builder;
       };
+      builder.or = (expr: string) => {
+        orFilters.push({ table, expr });
+        return builder;
+      };
       builder.maybeSingle = async () => ({
         data: (tables[table] ?? [])[0] ?? null,
         error: null,
@@ -86,11 +103,13 @@ function makeDb() {
 }
 
 const contact = { id: 'c-1', name: 'Ramanathan' };
+let orFilters: Array<{ table: string; expr: string }> = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   writes = [];
+  orFilters = [];
   tables = {
     journey_items: [
       {
@@ -112,7 +131,11 @@ beforeEach(() => {
   };
   sendWhatsAppMessageAndPersist.mockReset();
   sendWhatsAppMessageAndPersist.mockResolvedValue({ success: true });
+  quiet.mockReset();
+  quiet.mockResolvedValue({ isQuiet: false, deliverAt: null });
   createNotification.mockReset();
+  handleSoldReport.mockReset();
+  handleEnquiryClose.mockReset();
   ensureJourneyItem.mockReset();
   ensureJourneyItem.mockResolvedValue({
     id: 'item-1',
@@ -193,6 +216,35 @@ describe('[JRN-015] captureTypedCheckBack', () => {
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'owner-1', entityId: 'c-1' })
     );
+  });
+
+  it("[JRN-026] picks the item behind a bare timeline answer by the client's own reply, never by a lead-interest tap", async () => {
+    tables.journey_items = [
+      ...tables.journey_items,
+      {
+        id: 'item-2',
+        contact_id: 'c-1',
+        property_id: 'p-2',
+        stage_id: 'stage-new',
+        status: 'active',
+        hidden: true,
+      },
+    ];
+    tables.journey_events = [{ item_id: 'item-1', created_at: NOW }];
+    await captureTypedCheckBack({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner-1',
+      contact,
+      text: 'in 10 days',
+      previousBotText: 'When should we check back with you?',
+      now: NOW,
+    });
+    expect(orFilters).toContainEqual({
+      table: 'journey_events',
+      expr: 'dedupe_key.is.null,dedupe_key.not.like.lead_interest:*',
+    });
+    expect(todoWrite()).toMatchObject({ property_id: 'p-1' });
   });
 
   it('moves the open reminder instead of adding a second one', async () => {
@@ -566,5 +618,307 @@ describe('[JRN-019] a requirement typed in reply to the check-in', () => {
       contact_id: 'c-1',
       property_id: 'p-1',
     });
+  });
+});
+
+describe('[JRN-023] a typed answer that ends, rejects or puzzles the check-in', () => {
+  beforeEach(() => {
+    tables.messages = [
+      {
+        content_text: CHECKIN_TEMPLATE_TEXT,
+        created_at: new Date(NOW.getTime() - 60_000).toISOString(),
+        template_name: 'enquiry_checkin_notice',
+      },
+    ];
+    tables.contacts = [
+      {
+        assigned_agent_id: 'agent-7',
+        buyer_alerts_consent: 'pending',
+        last_inquired_property_id: 'p-1',
+      },
+    ];
+    tables.properties = [
+      {
+        id: 'p-1',
+        title: PROPERTY_TITLE,
+        property_code: 'PROP-1306',
+        status: 'Available',
+        is_published: true,
+        user_id: 'lister-1',
+      },
+    ];
+  });
+
+  const reply = (responseText: string) =>
+    handleInboxCheckinReply({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner-1',
+      contact: { ...contact, phone: '919800000000' },
+      conversationId: 'conv-1',
+      responseText,
+      accessToken: 'token',
+      phoneNumberId: 'pn-1',
+    });
+
+  const loggedOnJourney = (text: string) =>
+    writes.some((w) => w.table === 'journey_events' && w.row.reason === text);
+
+  it('closes the enquiry on "You said its already sold" instead of asking when to check back', async () => {
+    const outcome = await reply('You said its already sold');
+
+    expect(outcome).toBe('handled');
+    expect(loggedOnJourney('You said its already sold')).toBe(true);
+    expect(handleSoldReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact: expect.objectContaining({
+          id: 'c-1',
+          assigned_agent_id: 'agent-7',
+        }),
+        conversationId: 'conv-1',
+        property: expect.objectContaining({ id: 'p-1', status: 'Available' }),
+        reportText: 'You said its already sold',
+      })
+    );
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    expect(todoWrite()).toBeUndefined();
+  });
+
+  it('closes the checked-in listing when the client types that they want it closed', async () => {
+    const outcome = await reply('Please close my enquiry');
+
+    expect(outcome).toBe('handled');
+    expect(handleEnquiryClose).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact: expect.objectContaining({
+          id: 'c-1',
+          buyer_alerts_consent: 'pending',
+        }),
+        property: expect.objectContaining({ id: 'p-1' }),
+      })
+    );
+    expect(handleSoldReport).not.toHaveBeenCalled();
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'Can you close my enquiry?',
+    'We already bought a flat in Whitefield',
+  ])(
+    'closes on %j rather than treating it as a question or a new requirement',
+    async (text) => {
+      tables.whatsapp_config = [{ auto_qualify_leads: true }];
+      const outcome = await reply(text);
+
+      expect(outcome).toBe('handled');
+      expect(handleEnquiryClose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          property: expect.objectContaining({ id: 'p-1' }),
+        })
+      );
+      expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    }
+  );
+
+  it('reads "Plot already sold" as the listing gone, not a new requirement', async () => {
+    tables.whatsapp_config = [{ auto_qualify_leads: true }];
+    const outcome = await reply('Plot already sold');
+
+    expect(outcome).toBe('handled');
+    expect(handleSoldReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        property: expect.objectContaining({ id: 'p-1' }),
+      })
+    );
+  });
+
+  it('leaves a sold report to the agent when the check-in matches more than one listing', async () => {
+    tables.properties = [
+      ...tables.properties,
+      {
+        id: 'p-2',
+        title: PROPERTY_TITLE,
+        property_code: 'PROP-1307',
+        status: 'Available',
+        is_published: true,
+        user_id: 'lister-1',
+      },
+    ];
+    const outcome = await reply('You said its already sold');
+
+    expect(outcome).toBe('handled');
+    expect(handleSoldReport).not.toHaveBeenCalled();
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: expect.stringContaining('needs a reply'),
+      })
+    );
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+  });
+
+  it('answers "It is not already sold" as a reply, never as the listing gone', async () => {
+    const outcome = await reply('It is not already sold');
+    expect(outcome).not.toBe('not_checkin');
+    expect(handleSoldReport).not.toHaveBeenCalled();
+    expect(handleEnquiryClose).not.toHaveBeenCalled();
+  });
+
+  it('leaves a rejection of the listing to the factor prompt rather than asking for a date', async () => {
+    const outcome = await reply('Not interested in this plot');
+
+    expect(outcome).toBe('logged');
+    expect(loggedOnJourney('Not interested in this plot')).toBe(true);
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    expect(handleEnquiryClose).not.toHaveBeenCalled();
+  });
+
+  it('alerts the assigned agent and sends nothing when the bot cannot read the reply', async () => {
+    const outcome = await reply('Price is too much compared to the other one');
+
+    expect(outcome).toBe('handled');
+    expect(loggedOnJourney('Price is too much compared to the other one')).toBe(
+      true
+    );
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'agent-7',
+        title: expect.stringContaining('needs a reply'),
+      })
+    );
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+    expect(handleSoldReport).not.toHaveBeenCalled();
+    expect(handleEnquiryClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('[JRN-025] the timeline question after a still-considering reply', () => {
+  it('thanks the client without quoting them or naming the property code', async () => {
+    tables.messages = [
+      {
+        content_text: CHECKIN_TEMPLATE_TEXT,
+        created_at: new Date(NOW.getTime() - 60_000).toISOString(),
+        template_name: 'enquiry_checkin_notice',
+      },
+    ];
+    tables.properties = [
+      { id: 'p-1', title: PROPERTY_TITLE, property_code: 'PROP-1306' },
+    ];
+    const sendInteractiveButtons = vi.mocked(
+      (await import('@/lib/whatsapp/meta-api')).sendInteractiveButtons
+    );
+    sendInteractiveButtons.mockClear();
+    tables.conversations = [{ id: 'conv-1' }];
+
+    const outcome = await handleInboxCheckinReply({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner-1',
+      contact: { ...contact, phone: '919800000000' },
+      conversationId: 'conv-1',
+      responseText: 'Yes still interested',
+      accessToken: 'token',
+      phoneNumberId: 'pn-1',
+    });
+
+    expect(outcome).toBe('logged_and_asked');
+    expect(handleSoldReport).not.toHaveBeenCalled();
+    const body = sendInteractiveButtons.mock.calls[0]?.[0]?.bodyText as string;
+    expect(body).toBe(
+      `Hi Ramanathan, thanks for the update on ${PROPERTY_TITLE}.\n\nWhen should we check back with you?`
+    );
+    expect(body).not.toContain('PROP-1306');
+    expect(body).not.toContain('"');
+  });
+});
+
+describe('[INB-065] offering a follow-up call when the bot resumes', () => {
+  const offer = (text = 'Next week I will contact you') =>
+    offerFollowUpCall({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+      text,
+      due: new Date(2026, 9, 6, 23, 59),
+      now: NOW,
+    });
+  const event = (op: string) =>
+    writes.find((w) => w.table === 'appointments' && w.op === op)?.row;
+
+  it('puts the call on the agent’s calendar, then asks', async () => {
+    expect(await offer()).toBe(true);
+    expect(event('insert')).toMatchObject({
+      user_id: 'agent',
+      assigned_to: 'agent',
+      contact_id: 'c-1',
+      title: 'Call Sridhar',
+      event_type: 'call',
+      status: 'scheduled',
+      start_time: '2026-10-06T05:30:00.000Z',
+      end_time: '2026-10-06T06:00:00.000Z',
+    });
+    expect(todoWrite()).toBeUndefined();
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent', link: '/calendar' })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        senderType: 'bot',
+        interactiveBody:
+          '📞 Sridhar, shall I schedule a follow-up call in a week, on *Tuesday, 6 October*?',
+        interactiveButtons: [
+          { id: 'jcd_ok:2026-10-06', title: 'Yes, 6 Oct' },
+          { id: 'jcd_alt', title: 'Another date' },
+        ],
+      })
+    );
+  });
+
+  it('uses the time the client named', async () => {
+    await offer('Call me next week at 5.30 pm');
+    expect(event('insert')?.start_time).toBe('2026-10-06T12:00:00.000Z');
+  });
+
+  it('moves the same call when the client picks another date', async () => {
+    tables.appointments = [{ id: 'call-1' }];
+    await captureTypedCheckBack({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      text: '15 October',
+      previousBotText: CHECKBACK_ALT_PROMPT,
+      now: NOW,
+    });
+    expect(event('insert')).toBeUndefined();
+    expect(event('update')).toMatchObject({
+      start_time: '2026-10-15T05:30:00.000Z',
+      agent_reminder_sent: false,
+    });
+    expect(todoWrite()).toBeUndefined();
+  });
+
+  it('never files the call at a time already gone', async () => {
+    await offerFollowUpCall({
+      db: makeDb(),
+      accountId: 'acc-1',
+      ownerUserId: 'owner',
+      agentUserId: 'agent',
+      contact: { id: 'c-1', name: 'Sridhar' },
+      conversationId: 'conv-1',
+      text: 'I will contact you today',
+      due: new Date(2026, 9, 6, 23, 59),
+      now: new Date('2026-10-06T09:00:00.000Z'),
+    });
+    expect(event('insert')?.start_time).toBe('2026-10-06T10:00:00.000Z');
+  });
+
+  it('adds the call but sends nothing in quiet hours', async () => {
+    quiet.mockResolvedValue({ isQuiet: true, deliverAt: null });
+    expect(await offer()).toBe(false);
+    expect(event('insert')).toBeDefined();
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 });

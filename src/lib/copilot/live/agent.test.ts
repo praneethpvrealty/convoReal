@@ -1,0 +1,1282 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  buildLivePagePath,
+  buildLiveResult,
+  LIVE_ANSWER_TITLE,
+  LIVE_BROADCAST_NOTE,
+  LIVE_CHOICE_NOTE,
+  LIVE_PARTIAL_NOTE,
+  LIVE_SHARE_NOTE,
+  buildLiveSystemPrompt,
+  isLiveBroadcast,
+  isLiveDelegated,
+  isLiveShare,
+  runLiveTurn,
+  type LiveAgentInput,
+} from './agent';
+import { liveEntity } from './catalog';
+import { SCHEDULE_TIME_ASK } from '../commands';
+import type { LiveEvent } from './protocol';
+import type { LivePeopleQuery, LivePerson } from './people';
+import type { LiveRecordResult } from './records';
+import type { PropertyInterestMatch } from '../property-interest';
+
+const contacts = liveEntity('contacts')!;
+
+function found(names: string[], total = names.length): LiveRecordResult {
+  return {
+    entity: contacts,
+    records: names.map((name, index) => ({
+      id: `c${index + 1}`,
+      title: name,
+      subtitle: 'Buyer',
+      navigateTo: `/contacts?contactId=c${index + 1}`,
+      matched: ['tag'],
+    })),
+    total,
+    ignored: [],
+    partial: false,
+  };
+}
+
+/** Everyone asked about, as buyers with a clear link unless said otherwise. */
+function knownAs(records: Record<string, Partial<LivePerson>>) {
+  return vi.fn(async (query: LivePeopleQuery) =>
+    query.contactIds.map((id) => ({
+      id,
+      name: `Contact ${id}`,
+      phone: '+919800000001',
+      role: 'Buyer',
+      doNotContact: false,
+      saidStop: false,
+      updatesOff: false,
+      closed: false,
+      turnedDown: false,
+      bulkOnly: false,
+      namedIn: ['requirement'],
+      ...records[id],
+    }))
+  );
+}
+
+function interestedIn(
+  id: string,
+  over: Partial<PropertyInterestMatch> = {}
+): PropertyInterestMatch {
+  return {
+    propertyId: LISTING_ID,
+    propertyTitle: 'Plot in Duo South County',
+    propertyCode: 'PROP-2888',
+    contactId: id,
+    label: `Contact ${id}`,
+    classification: 'Buyer',
+    enquired: true,
+    viewsCount: 0,
+    shortlisted: false,
+    visited: false,
+    liked: false,
+    interested: false,
+    journeyStage: null,
+    journeyStatus: null,
+    lastAt: null,
+    conversationId: null,
+    ...over,
+  };
+}
+
+function setup(replies: string[], overrides: Partial<LiveAgentInput> = {}) {
+  const events: LiveEvent[] = [];
+  const model = vi.fn(async () => replies.shift() ?? '{"helper": true}');
+  const input: LiveAgentInput = {
+    message: 'List the buyers of Meridian Park',
+    pathname: '/dashboard',
+    history: [],
+    entities: [],
+    languageName: 'English',
+    emit: (event) => events.push(event),
+    model,
+    records: vi.fn(async () => found(['Asha', 'Bala', 'Charu'])),
+    interest: vi.fn(async () => ({
+      properties: [
+        { id: 'p1', title: 'Meridian Park', code: 'PROP-1', ownerName: null },
+      ],
+      contacts: [],
+      matches: [],
+      total: 0,
+    })),
+    audience: vi.fn(async () => ({ properties: [], matches: [], total: 0 })),
+    people: knownAs({}),
+    unreached: vi.fn(async () => null),
+    chats: vi.fn(async () => new Map<string, string>()),
+    helper: vi.fn(async () => ({ reply: 'from the helper' })),
+    ...overrides,
+  };
+  return { events, input, model };
+}
+
+function resultOf(events: LiveEvent[]) {
+  const event = events.find((entry) => entry.type === 'result');
+  if (event?.type !== 'result') throw new Error('no result');
+  return event.result;
+}
+
+const confirmable = { reply: 'from the helper', tourId: 'add-property' };
+
+const LISTING_ID = '99999999-9999-4999-8999-999999999999';
+const listings = liveEntity('properties')!;
+
+function foundListings(titles: string[]): LiveRecordResult {
+  return {
+    entity: listings,
+    records: titles.map((title, index) => ({
+      id: index ? `p${index + 1}` : LISTING_ID,
+      title,
+      subtitle: `PROP-${index + 1}`,
+      navigateTo: `/inventory?propertyId=p${index + 1}`,
+      matched: [],
+    })),
+    total: titles.length,
+    ignored: [],
+    partial: false,
+  };
+}
+
+const BROADCAST_ASK =
+  'Send a broadcast message checking the interest of all the contacts who showed interest in the Duo City property. Choose a right template message.';
+
+function interested(total: number) {
+  return vi.fn(async () => ({
+    properties: [
+      {
+        id: LISTING_ID,
+        title: 'Plot in Duo South County',
+        code: 'PROP-2888',
+        ownerName: null,
+      },
+    ],
+    contacts: [],
+    matches: ['Selva', 'Kiran'].map((label, index) => ({
+      propertyId: LISTING_ID,
+      propertyTitle: 'Plot in Duo South County',
+      propertyCode: 'PROP-2888',
+      contactId: `c${index + 1}`,
+      label,
+      classification: 'Buyer',
+      enquired: true,
+      viewsCount: 0,
+      shortlisted: false,
+      visited: false,
+      liked: false,
+      interested: false,
+      journeyStage: null,
+      journeyStatus: null,
+      lastAt: null,
+      conversationId: null,
+    })),
+    total,
+  }));
+}
+
+function everyone(count: number, total = count) {
+  return vi.fn(async () => ({
+    properties: [],
+    matches: Array.from({ length: count }, (_, index) =>
+      interestedIn(`c${index + 1}`)
+    ),
+    total,
+  }));
+}
+
+describe('Helper Live broadcasts, choices and answers', () => {
+  it('[CPL-029] prepares a broadcast for everyone behind the interest answer and sends nothing', async () => {
+    const audience = everyone(17);
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          task: 'Check in on Duo City',
+          calls: [{ tool: 'who_engaged', args: { listing: 'Duo City' } }],
+        }),
+        JSON.stringify({
+          task: 'Check in on Duo City',
+          broadcast: {
+            from: ['r1'],
+            text: 'Are you still considering the plot in Duo South County?\nTell us and we will share the latest.',
+          },
+        }),
+      ],
+      { message: BROADCAST_ASK, interest: interested(17), audience }
+    );
+    await runLiveTurn(input);
+    expect(model).toHaveBeenCalledTimes(2);
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(audience).toHaveBeenCalledWith(
+      expect.objectContaining({
+        direction: 'contacts',
+        propertyIds: [LISTING_ID],
+        propertyProbe: null,
+      })
+    );
+    const result = resultOf(events);
+    expect(result.title).toBe('Broadcast to 17 people');
+    expect(result.broadcast).toEqual({
+      name: 'Check in on Duo City',
+      message:
+        'Are you still considering the plot in Duo South County? Tell us and we will share the latest.',
+      contactIds: Array.from({ length: 17 }, (_, index) => `c${index + 1}`),
+    });
+    expect(result.groups).toHaveLength(1);
+    expect(result.groups[0].heading).toBe('Who gets it');
+    expect(result.groups[0].items).toHaveLength(17);
+    expect(result.groups[0].items[16]).toEqual({
+      label: 'Contact c17',
+      subtitle: 'Buyer · Enquired · Plot in Duo South County',
+      navigateTo: '/contacts?contactId=c17',
+      ref: { entity: 'contacts', id: 'c17' },
+      tick: true,
+    });
+    expect(result.notes).toEqual([LIVE_BROADCAST_NOTE]);
+  });
+
+  it('[CPL-029] still prepares the broadcast when the model reply is cut off, and says when people are left out', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [{ tool: 'who_engaged', args: { listing: 'Duo City' } }],
+        }),
+        '{"task": "Check in", "broadc',
+      ],
+      {
+        message: BROADCAST_ASK,
+        interest: interested(900),
+        audience: everyone(500, 900),
+      }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.title).toBe('Broadcast to 500 people');
+    expect(result.broadcast?.message).toContain('Plot in Duo South County');
+    expect(result.notes[1]).toMatch(/^Only the 500 most recent are included/);
+  });
+
+  it('[CPL-031] completes a reminder when the member answers the "when?" shown in the card', async () => {
+    const { input, model } = setup([], {
+      message: 'tomorrow at 5 pm',
+      history: [
+        { role: 'user', text: 'Schedule a site visit with Ramesh' },
+        { role: 'assistant', text: SCHEDULE_TIME_ASK },
+      ],
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-029] leaves a reminder or a scheduled follow-up with many people to the existing Helper', async () => {
+    for (const message of [
+      'Remind me to follow up with all the buyers tomorrow at 10 am',
+      'Schedule a call to check in with those leads',
+    ]) {
+      const { input, model } = setup([], {
+        message,
+        helper: vi.fn(async () => confirmable),
+      });
+      await runLiveTurn(input);
+      expect(model).not.toHaveBeenCalled();
+      expect(input.helper).toHaveBeenCalledTimes(1);
+    }
+    for (const message of [
+      BROADCAST_ASK,
+      'Check in with all the buyers of Meridian Park',
+    ]) {
+      const { input, model } = setup(['{"helper": true}'], { message });
+      await runLiveTurn(input);
+      expect(model).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('[CPL-029] treats one message to many people as a broadcast, not as a share or a single chat', () => {
+    expect(isLiveBroadcast(BROADCAST_ASK)).toBe(true);
+    expect(
+      isLiveBroadcast('Check in with all the buyers of Meridian Park')
+    ).toBe(true);
+    expect(
+      isLiveBroadcast('Can you send a message to everyone who viewed it')
+    ).toBe(true);
+    expect(isLiveBroadcast('Send a message to Ramesh')).toBe(false);
+    expect(isLiveBroadcast('Share this listing with Ramesh')).toBe(false);
+    expect(isLiveBroadcast('List the buyers of Meridian Park')).toBe(false);
+  });
+
+  it('[CPL-030] looks a named listing up instead of asking for a # selection', () => {
+    const share = 'Share the Duo City property with Ramesh';
+    expect(isLiveDelegated(share, [])).toBe(false);
+    expect(
+      isLiveDelegated(share, [
+        { kind: 'property', id: LISTING_ID, label: 'Duo South County' },
+      ])
+    ).toBe(true);
+  });
+
+  it('[CPL-030] offers the closest records to tap when the name is not certain', async () => {
+    const message = 'Share the Duo City property with Ramesh';
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'properties', text: 'duo' },
+            },
+          ],
+        }),
+        JSON.stringify({
+          task: 'Share Duo City',
+          choose: { from: 'r1', ask: 'Which listing did you mean?' },
+        }),
+      ],
+      {
+        message,
+        records: vi.fn(async () =>
+          foundListings(['Plot in Duo South County', 'Duo Heights 3 BHK'])
+        ),
+      }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.title).toBe('Which listing did you mean?');
+    expect(result.pick).toEqual({ task: message });
+    expect(result.notes).toEqual([LIVE_CHOICE_NOTE]);
+    expect(result.groups[0].items.map((item) => item.ref)).toEqual([
+      { entity: 'properties', id: LISTING_ID },
+      { entity: 'properties', id: 'p2' },
+    ]);
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-030] carries on with the tapped record', async () => {
+    const records = vi.fn(async () =>
+      foundListings(['Plot in Duo South County'])
+    );
+    const shared = setup([], {
+      message: 'Mark the Duo City property as sold',
+      picked: { entity: 'properties', id: LISTING_ID },
+      records,
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(shared.input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(shared.model).not.toHaveBeenCalled();
+    expect(shared.input.helper).toHaveBeenCalledWith({
+      message: 'Mark the Duo City property as sold (Plot in Duo South County)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: 'Plot in Duo South County',
+        },
+      ],
+    });
+    expect(shared.events[0]).toEqual({ type: 'answer', answer: confirmable });
+
+    const interest = interested(2);
+    const broadcast = setup(
+      [
+        JSON.stringify({
+          calls: [{ tool: 'who_engaged', args: { row: 's1.1' } }],
+        }),
+        JSON.stringify({ broadcast: { from: ['r1'], text: 'Still keen?' } }),
+      ],
+      {
+        message: BROADCAST_ASK,
+        picked: { entity: 'properties', id: LISTING_ID },
+        records,
+        interest,
+        audience: everyone(2),
+      }
+    );
+    await runLiveTurn(broadcast.input);
+    expect(broadcast.model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('CHOSEN BY THE MEMBER FOR THIS TASK'),
+      expect.any(String)
+    );
+    expect(interest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        propertyIds: [LISTING_ID],
+        propertyProbe: null,
+      })
+    );
+    expect(resultOf(broadcast.events).broadcast?.contactIds).toEqual([
+      'c1',
+      'c2',
+    ]);
+  });
+
+  it('[CPL-030] turns a "select it with #" answer into records to tap', async () => {
+    const records = vi.fn(async () =>
+      foundListings(['Plot in Duo South County', 'Duo Heights 3 BHK'])
+    );
+    const { events, input } = setup(['{"helper": true}'], {
+      message: 'Forward the Duo City one to Ramesh',
+      records,
+      helper: vi.fn(async () => ({
+        reply: 'Select one property with #, then ask me to share it.',
+      })),
+    });
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.title).toBe('Which listing did you mean?');
+    expect(result.text).toBeUndefined();
+    expect(result.pick).toEqual({
+      task: 'Forward the Duo City one to Ramesh',
+    });
+    expect(result.groups[0].items).toHaveLength(2);
+  });
+
+  it('[CPL-030] leaves an answer that only mentions & or # in passing as it is', async () => {
+    const records = vi.fn(async () => found(['Site visit', 'Call']));
+    for (const reply of [
+      'Yes, you can share it with buyers who enquired.\n• Web: Inventory → Share → Select Contacts & Share → Listing audience',
+      'Listing # 12 is the plot & villa project in Sarjapur.',
+    ]) {
+      const { events, input } = setup(['{"helper": true}'], {
+        message: 'Share the Meridian Park listing with buyers who enquired',
+        records,
+        helper: vi.fn(async () => ({ reply })),
+      });
+      await runLiveTurn(input);
+      const result = resultOf(events);
+      expect(result.text).toBe(reply);
+      expect(result.pick).toBeUndefined();
+    }
+    expect(records).not.toHaveBeenCalled();
+
+    for (const [reply, entity] of [
+      [
+        'Select one calendar event with &, then ask me to mark it completed.',
+        'events',
+      ],
+      [
+        'I could not find a contact named Ramesh. Pick them with @ and I will list the listings they showed interest in.',
+        'contacts',
+      ],
+      [
+        'Tell me which record to change: say the listing code, like PROP-1018, or type # for a listing or @ for a contact and pick it.',
+        'properties',
+      ],
+    ]) {
+      const asked = vi.fn(async () => found(['One', 'Two']));
+      const { events, input } = setup(['{"helper": true}'], {
+        message: 'Mark the visit done',
+        records: asked,
+        helper: vi.fn(async () => ({ reply })),
+      });
+      await runLiveTurn(input);
+      expect(resultOf(events).pick).toEqual({ task: 'Mark the visit done' });
+      expect(asked).toHaveBeenCalledWith(expect.objectContaining({ entity }));
+    }
+  });
+
+  it('[CPL-030] carries the tapped record to the Helper when the model cannot answer', async () => {
+    const records = vi.fn(async () =>
+      foundListings(['Plot in Duo South County'])
+    );
+    const { events, input } = setup([], {
+      message: 'Who is the owner?',
+      picked: { entity: 'properties', id: LISTING_ID },
+      records,
+      model: vi.fn(async () => {
+        throw new Error('no model key');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message: 'Who is the owner? (Plot in Duo South County)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: 'Plot in Duo South County',
+        },
+      ],
+    });
+    expect(events[0]).toEqual({ type: 'answer', answer: confirmable });
+  });
+
+  it('[CPL-031] shows a written answer in the Live card and hands over only what needs the chat', async () => {
+    const plain = setup(['{"helper": true}'], {
+      message: 'How do I add a property?',
+      helper: vi.fn(async () => ({
+        reply: 'Open Inventory and press Add property.',
+        navigateTo: '/inventory',
+      })),
+    });
+    await runLiveTurn(plain.input);
+    expect(plain.events).toEqual([
+      {
+        type: 'result',
+        result: {
+          title: LIVE_ANSWER_TITLE,
+          text: 'Open Inventory and press Add property.',
+          groups: [
+            {
+              items: [{ label: 'Open Inventory', navigateTo: '/inventory' }],
+            },
+          ],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+
+    for (const answer of [
+      { reply: 'Follow the highlights.', tourId: 'add-property' },
+      { reply: 'Not in the app yet.', unsupported: true as const },
+      { reply: 'Only on the website.', coverage: 'web_only' as const },
+    ]) {
+      const handed = setup(['{"helper": true}'], {
+        message: 'How do I add a property?',
+        helper: vi.fn(async () => answer),
+      });
+      await runLiveTurn(handed.input);
+      expect(handed.events[0]).toEqual({ type: 'answer', answer });
+    }
+  });
+});
+
+describe('Helper Live agent', () => {
+  it('[CPL-020] reads records, drives the screen and shows only rows a tool returned', async () => {
+    const { events, input } = setup([
+      JSON.stringify({
+        task: 'Find Meridian Park buyers',
+        calls: [
+          { tool: 'who_engaged', args: { listing: 'Meridian Park' } },
+          {
+            tool: 'find_records',
+            args: { entity: 'contacts', text: 'Meridian Park' },
+          },
+        ],
+      }),
+      JSON.stringify({
+        task: 'Find Meridian Park buyers',
+        final: {
+          title: '2 contacts match Meridian Park',
+          summary: 'Two contacts mention it.',
+          groups: [
+            { heading: 'Contacts', from: 'r2', pick: [1, 3, 99] },
+            { heading: 'Made up', from: 'r9' },
+          ],
+          notes: ['Some matches are only a tag.'],
+          open: {
+            page: '/contacts',
+            params: { search: 'Meridian Park', evil: 'x' },
+          },
+        },
+      }),
+    ]);
+    await runLiveTurn(input);
+
+    expect(events[0]).toEqual({
+      type: 'task',
+      title: 'Find Meridian Park buyers',
+    });
+    expect(events).toContainEqual({
+      type: 'navigate',
+      navigateTo: '/contacts?search=Meridian+Park',
+      label: 'Contacts',
+    });
+    expect(events.filter((event) => event.type === 'navigate')).toHaveLength(1);
+    const result = events.find((event) => event.type === 'result');
+    expect(result).toEqual({
+      type: 'result',
+      result: {
+        title: '2 contacts match Meridian Park',
+        summary: 'Two contacts mention it.',
+        groups: [
+          {
+            heading: 'Contacts',
+            items: [
+              {
+                label: 'Asha',
+                subtitle: 'Buyer',
+                navigateTo: '/contacts?contactId=c1',
+                ref: { entity: 'contacts', id: 'c1' },
+              },
+              {
+                label: 'Charu',
+                subtitle: 'Buyer',
+                navigateTo: '/contacts?contactId=c3',
+                ref: { entity: 'contacts', id: 'c3' },
+              },
+            ],
+            source: 'find_records contacts text="Meridian Park"',
+          },
+        ],
+        notes: ['Some matches are only a tag.'],
+      },
+    });
+    expect(events.at(-1)).toEqual({ type: 'done' });
+    expect(input.interest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        direction: 'contacts',
+        propertyProbe: 'Meridian Park',
+        full: true,
+        loose: true,
+      })
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-020] states the full count when more records matched than are listed', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Deals","calls":[{"tool":"find_records","args":{"entity":"contacts"}}]}',
+        '{"final":{"title":"40 contacts","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      { records: vi.fn(async () => found(['Asha', 'Bala'], 40)) }
+    );
+    await runLiveTurn(input);
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.type === 'result' && result.result.groups[0].total).toBe(40);
+  });
+
+  it('[CPL-020] adds its own caveat when a list came from a capped set', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Hot leads","calls":[{"tool":"find_records","args":{"entity":"contacts","text":"whitefield","filters":{"temperature":"hot"}}}]}',
+        '{"final":{"title":"2 hot leads","groups":[{"from":"r1"}],"notes":[]}}',
+      ],
+      {
+        records: vi.fn(async () => ({
+          ...found(['Asha', 'Bala']),
+          partial: true,
+        })),
+      }
+    );
+    await runLiveTurn(input);
+    const result = events.find((event) => event.type === 'result');
+    expect(result?.type === 'result' && result.result.notes).toEqual([
+      LIVE_PARTIAL_NOTE,
+    ]);
+  });
+
+  it('[CPL-021] hands an instruction to the existing Helper without calling the model', async () => {
+    const { events, input, model } = setup([], {
+      message: 'Schedule a site visit with Ramesh tomorrow at 5 pm',
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(events).toEqual([
+      { type: 'answer', answer: confirmable },
+      { type: 'done' },
+    ]);
+  });
+
+  it('[CPL-021] hands a how-to question and an unreadable model reply to the existing Helper', async () => {
+    const howTo = setup(['{"helper": true}'], {
+      message: 'How do I add a property?',
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(howTo.input);
+    expect(howTo.events[0]).toEqual({ type: 'answer', answer: confirmable });
+
+    const broken = setup(['not json at all'], {
+      message: 'Who are my hot buyers?',
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(broken.input);
+    expect(broken.events[0].type).toBe('answer');
+  });
+
+  it('[CPL-020] opens a page in one step and refuses a page outside the catalogue', async () => {
+    const { events, input } = setup(
+      [
+        '{"task":"Open broadcasts","final":{"title":"Broadcasts","groups":[],"notes":[],"open":{"page":"/broadcasts"}}}',
+      ],
+      { message: 'Open the broadcasts page' }
+    );
+    await runLiveTurn(input);
+    expect(events).toContainEqual({
+      type: 'navigate',
+      navigateTo: '/broadcasts',
+      label: 'Broadcasts',
+    });
+    expect(buildLivePagePath('/admin')).toBeNull();
+    expect(buildLivePagePath('https://example.com')).toBeNull();
+    expect(
+      buildLivePagePath('/contacts', { tab: 'requirements', next: '//x' })
+    ).toBe('/contacts?tab=requirements');
+  });
+
+  it('[CPL-020] stops after three rounds of tool calls and still shows what was found', async () => {
+    const call =
+      '{"task":"Loop","calls":[{"tool":"find_records","args":{"entity":"contacts"}}]}';
+    const { events, input, model } = setup([call, call, call, call, call]);
+    await runLiveTurn(input);
+    expect(model).toHaveBeenCalledTimes(4);
+    expect(events.at(-2)?.type).toBe('result');
+  });
+
+  it('[CPL-020] emits nothing more once the turn is stopped', async () => {
+    const controller = new AbortController();
+    const { events, input } = setup(
+      [
+        '{"task":"Find","calls":[{"tool":"find_records","args":{"entity":"contacts"}}]}',
+      ],
+      {
+        signal: controller.signal,
+        records: vi.fn(async () => {
+          controller.abort();
+          return found(['Asha']);
+        }),
+      }
+    );
+    await runLiveTurn(input);
+    expect(
+      events.some((event) => event.type === 'result' || event.type === 'done')
+    ).toBe(false);
+  });
+
+  it('[CPL-021] recognises what belongs to the existing Helper', () => {
+    expect(
+      isLiveDelegated('Remind me to call Asha tomorrow at 10 am', [])
+    ).toBe(true);
+    expect(isLiveDelegated('List the buyers of Meridian Park', [])).toBe(false);
+    expect(isLiveDelegated('Schedule a follow-up with Varun Somani', [])).toBe(
+      true
+    );
+  });
+
+  it('[CPL-020] opens one row by its handle', () => {
+    const built = buildLiveResult(
+      { title: 'Asha', groups: [], notes: [], open: { row: 'r1.2' } },
+      [
+        {
+          id: 'r1',
+          label: 'x',
+          rows: found(['Asha', 'Bala']).records,
+          total: 2,
+        },
+      ]
+    );
+    expect(built.open).toEqual({
+      navigateTo: '/contacts?contactId=c2',
+      label: 'Bala',
+    });
+  });
+
+  const screen = [
+    {
+      entity: 'contacts',
+      ids: ['c1', 'c2', 'c3'],
+      heading: 'Buyers',
+      source: 'find_records contacts text="Meridian Park"',
+      total: 40,
+    },
+  ];
+  it('[CPL-026] links a capped list to its screen with the same filter', async () => {
+    const reply = (args: object) => [
+      JSON.stringify({ calls: [{ tool: 'find_records', args }] }),
+      JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+    ];
+    const records = vi.fn(async () => found(['Asha'], 14));
+    const exact = setup(
+      reply({
+        entity: 'contacts',
+        text: 'Meridian',
+        filters: { classification: 'buyer' },
+      }),
+      { records }
+    );
+    await runLiveTurn(exact.input);
+    expect(resultOf(exact.events).groups[0]).toMatchObject({
+      total: 14,
+      seeAll: {
+        navigateTo: '/contacts?classification=Buyer&search=Meridian&list=all',
+        label: 'See all in Contacts',
+      },
+    });
+
+    const loose = setup(
+      reply({ entity: 'contacts', filters: { temperature: 'hot' } }),
+      { records }
+    );
+    await runLiveTurn(loose.input);
+    expect(resultOf(loose.events).groups[0].seeAll).toEqual({
+      navigateTo: '/contacts?list=all',
+      label: 'Open Contacts (not every filter carries over)',
+    });
+  });
+
+  it('[CPL-026] offers no link when the whole list is shown', async () => {
+    const { events, input } = setup([
+      JSON.stringify({
+        calls: [{ tool: 'find_records', args: { entity: 'contacts' } }],
+      }),
+      JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+    ]);
+    await runLiveTurn(input);
+    expect(resultOf(events).groups[0].seeAll).toBeUndefined();
+  });
+
+  it('[CPL-027] narrows the list on screen to its own records', async () => {
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: {
+                entity: 'contacts',
+                within: 's1',
+                filters: { created: { from: '2026-12-21' } },
+              },
+            },
+          ],
+        }),
+        JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+      ],
+      { message: 'only the ones from this week', screen }
+    );
+    await runLiveTurn(input);
+    const calls = vi.mocked(input.records).mock.calls;
+    expect(calls[0][0]).toEqual({
+      entity: 'contacts',
+      ids: ['c1', 'c2', 'c3'],
+    });
+    expect(calls[1][0]).toMatchObject({
+      ids: ['c1', 'c2', 'c3'],
+      filters: { created: { from: '2026-12-21' } },
+    });
+    const [prompt] = model.mock.calls[0] as unknown as [string];
+    expect(prompt).toContain('LIST ON SCREEN');
+    expect(prompt).toContain('40 total');
+    expect(prompt).toContain('1. Asha');
+    expect(events.some((event) => event.type === 'navigate')).toBe(false);
+  });
+
+  it('[CPL-027] says so when only the rows on screen could be checked', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', within: 's1' },
+            },
+          ],
+        }),
+        JSON.stringify({ final: { title: 't', groups: [{ from: 'r1' }] } }),
+      ],
+      { message: 'only the hot ones', screen }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).notes[0]).toMatch(
+      /^Only the \d+ on screen were checked, out of 40\.$/
+    );
+  });
+
+  it('[CPL-027] drafts messages to the people meant and sends nothing', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          message: {
+            rows: ['s1.1', 's1.2', 's1.2', 's1.99'],
+            text: 'The site visit is on Sunday.',
+          },
+        }),
+      ],
+      {
+        message: 'message the first two that the site visit is on Sunday',
+        screen,
+        chats: vi.fn(async () => new Map([['c1', 'v1']])),
+      }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.title).toBe('Message 2 people');
+    expect(result.groups[0].items.map((item) => item.navigateTo)).toEqual([
+      '/inbox?c=v1&draft=The%20site%20visit%20is%20on%20Sunday.',
+      '/contacts?contactId=c2',
+    ]);
+    expect(result.notes[0]).toContain('Nothing has been sent');
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-027] names the record when an instruction points at the list', async () => {
+    const { events, input } = setup(
+      [JSON.stringify({ helper: true, about: ['s1.2'] })],
+      {
+        message: 'Schedule a site visit with the second one tomorrow at 5 pm',
+        screen,
+        helper: vi.fn(async () => confirmable),
+      }
+    );
+    await runLiveTurn(input);
+    expect(input.helper).toHaveBeenCalledWith({
+      message:
+        'Schedule a site visit with the second one tomorrow at 5 pm (Bala)',
+      entities: [{ kind: 'contact', id: 'c2', label: 'Bala' }],
+    });
+    expect(events.at(-2)).toMatchObject({ type: 'answer' });
+  });
+
+  it('[CPL-027] still hands over an instruction that names its own person', async () => {
+    const { input, model } = setup([], {
+      message:
+        'Schedule a site visit with Ramesh about his budget tomorrow at 5 pm',
+      screen,
+    });
+    await runLiveTurn(input);
+    expect(model).not.toHaveBeenCalled();
+    expect(input.helper).toHaveBeenCalledWith(undefined);
+  });
+});
+
+const SHARE_ASK =
+  'Send Nyanappanahalli property details to Chetan Kumar agent.';
+const NOW = new Date('2026-12-22T14:11:30Z');
+
+function shareRecords() {
+  return vi.fn(async (query: { entity: string }) =>
+    query.entity === 'properties'
+      ? foundListings(['60x40 Semi-Commercial Plot in BTM 4th Stage'])
+      : found(['Chetan kumar'])
+  );
+}
+
+describe('Helper Live uses the Share screen the app already has', () => {
+  it('[CPL-034] opens Share with the listing and the person picked instead of writing its own message', async () => {
+    const records = shareRecords();
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          task: 'Find the listing and the agent',
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'properties', text: 'Nyanappanahalli' },
+            },
+            {
+              tool: 'find_records',
+              args: {
+                entity: 'contacts',
+                text: 'Chetan Kumar',
+                filters: { classification: 'Agent' },
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          task: 'Share with Chetan',
+          share: { listing: 'r1.1', to: ['r2.1'] },
+        }),
+      ],
+      { message: SHARE_ASK, records, now: NOW }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.share).toEqual({
+      navigateTo: `/inventory?sharePropertyId=${LISTING_ID}&shareContactIds=c1&copilotAction=live-${NOW.getTime().toString(36)}`,
+    });
+    expect(result.title).toBe(
+      'Share 60x40 Semi-Commercial Plot in BTM 4th Stage with Chetan kumar'
+    );
+    expect(result.notes).toEqual([LIVE_SHARE_NOTE]);
+    expect(result.groups.map((group) => group.heading)).toEqual([
+      'Listing',
+      'Who gets it',
+    ]);
+    expect(input.helper).not.toHaveBeenCalled();
+    expect(input.chats).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain('draft=');
+  });
+
+  it('[CPL-034] opens Share with no one picked, or on the listing audience, when no person is named', async () => {
+    const plain = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1' } }),
+      ],
+      { message: 'Share the BTM plot', records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(plain.input);
+    expect(resultOf(plain.events).share?.navigateTo).toBe(
+      `/inventory?sharePropertyId=${LISTING_ID}&copilotAction=live-${NOW.getTime().toString(36)}`
+    );
+
+    const audience = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', audience: true } }),
+      ],
+      {
+        message: 'Share the BTM plot with everyone who enquired about it',
+        records: shareRecords(),
+        now: NOW,
+      }
+    );
+    await runLiveTurn(audience.input);
+    expect(resultOf(audience.events).share?.navigateTo).toContain(
+      '&shareAudience=1&'
+    );
+  });
+
+  it('[CPL-034] takes only a listing to share and only contacts as recipients', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'contacts', text: 'x' } },
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', to: ['r2.1'] } }),
+      ],
+      { message: SHARE_ASK, records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(input);
+    const result = resultOf(events);
+    expect(result.share).toBeUndefined();
+    expect(result.title).toBe('Here is what I found');
+
+    const mixed = setup(
+      [
+        JSON.stringify({
+          calls: [
+            { tool: 'find_records', args: { entity: 'properties', text: 'x' } },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'r1.1', to: ['r1.1', 'r9.4'] } }),
+      ],
+      { message: SHARE_ASK, records: shareRecords(), now: NOW }
+    );
+    await runLiveTurn(mixed.input);
+    expect(resultOf(mixed.events).share?.navigateTo).not.toContain(
+      'shareContactIds'
+    );
+  });
+
+  it('[CPL-034] a share request about a tapped listing still finds the person, and a named PROP code is not handed over early', async () => {
+    const records = shareRecords();
+    const tapped = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 's1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+        picked: { entity: 'properties', id: LISTING_ID },
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(tapped.input);
+    expect(tapped.input.helper).not.toHaveBeenCalled();
+    expect(resultOf(tapped.events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+
+    const coded = setup(['{"helper": true}'], {
+      message: 'Share PROP-3011 with Chetan Kumar',
+      entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+    });
+    await runLiveTurn(coded.input);
+    expect(coded.model).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CPL-036] "send this to Chetan" on a listing’s own screen shares that listing without searching for it', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Send this to Chetan Kumar',
+        open: { entity: 'properties', id: LISTING_ID },
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+    expect(model).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('r1 = '),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-036] hands the open listing to the Helper’s share card when the model cannot answer, and ignores a record that is not the member’s', async () => {
+    const failed = setup([], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: shareRecords(),
+      model: vi.fn(async () => {
+        throw new Error('no model');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(failed.input);
+    expect(failed.input.helper).toHaveBeenCalledWith({
+      message:
+        'Send this to Chetan Kumar (60x40 Semi-Commercial Plot in BTM 4th Stage)',
+      entities: [
+        {
+          kind: 'property',
+          id: LISTING_ID,
+          label: '60x40 Semi-Commercial Plot in BTM 4th Stage',
+        },
+      ],
+    });
+
+    const foreign = setup(['{"helper": true}'], {
+      message: 'Send this to Chetan Kumar',
+      open: { entity: 'properties', id: LISTING_ID },
+      records: vi.fn(async () => ({ ...foundListings([]), total: 0 })),
+    });
+    await runLiveTurn(foreign.input);
+    expect(foreign.model).toHaveBeenCalledWith(
+      expect.not.stringContaining("OPEN ON THE MEMBER'S SCREEN"),
+      expect.any(String)
+    );
+  });
+
+  it('[CPL-034] a listing the member selected is given to the model by id, never searched for by name', async () => {
+    const records = shareRecords();
+    const { events, input, model } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'contacts', text: 'Chetan Kumar' },
+            },
+          ],
+        }),
+        JSON.stringify({ share: { listing: 'o1.1', to: ['r1.1'] } }),
+      ],
+      {
+        message: 'Share PROP-3011 with Chetan Kumar',
+        entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+        records,
+        now: NOW,
+      }
+    );
+    await runLiveTurn(input);
+    expect(records).toHaveBeenCalledWith({
+      entity: 'properties',
+      ids: [LISTING_ID],
+    });
+    expect(model).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('SELECTED BY THE MEMBER'),
+      expect.any(String)
+    );
+    expect(resultOf(events).share?.navigateTo).toContain(
+      `sharePropertyId=${LISTING_ID}&shareContactIds=c1`
+    );
+    expect(input.helper).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-034] falls back to the app’s own share card when the model cannot answer', async () => {
+    const { events, input } = setup([], {
+      message: 'Share PROP-3011 with Chetan Kumar',
+      entities: [{ kind: 'property', id: LISTING_ID, label: 'PROP-3011' }],
+      model: vi.fn(async () => {
+        throw new Error('no model');
+      }),
+      helper: vi.fn(async () => confirmable),
+    });
+    await runLiveTurn(input);
+    expect(events[0]).toEqual({ type: 'answer', answer: confirmable });
+  });
+
+  it('[CPL-034] tells the model to use Share, broadcasts and confirm cards rather than its own text', () => {
+    const prompt = buildLiveSystemPrompt({
+      pathname: '/inventory',
+      languageName: 'English',
+      now: NOW,
+    });
+    expect(prompt).toContain('WHAT THE APP ALREADY DOES');
+    expect(prompt).toContain('"share": {"listing": "r1.1", "to": ["r2.1"]}');
+    expect(prompt).toContain(
+      'Never use "message" to send a listing or its details'
+    );
+    expect(prompt).toContain('filters {"classification": that word}');
+    expect(isLiveShare(SHARE_ASK)).toBe(true);
+    expect(isLiveShare('How do I share a property?')).toBe(false);
+  });
+
+  it('[CPL-030] a tap carries the whole task the model restated, not only the last words spoken', async () => {
+    const { events, input } = setup(
+      [
+        JSON.stringify({
+          calls: [
+            {
+              tool: 'find_records',
+              args: { entity: 'properties', text: 'Vijaya Bank Layout' },
+            },
+          ],
+        }),
+        JSON.stringify({
+          choose: {
+            from: 'r1',
+            ask: 'Which Vijaya Bank Layout property?',
+            carry:
+              'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+          },
+        }),
+      ],
+      {
+        message: 'Chetan Kumar',
+        records: vi.fn(async () => foundListings(['Plot A', 'Plot B'])),
+      }
+    );
+    await runLiveTurn(input);
+    expect(resultOf(events).pick).toEqual({
+      task: 'Share a Vijaya Bank Layout listing with Chetan Kumar (agent)',
+    });
+  });
+});

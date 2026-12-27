@@ -8,19 +8,28 @@ import {
   type AreaOption,
 } from '@/lib/contacts/area-variants';
 import { projectOptions } from '@/lib/contacts/contact-interest';
+import { contactTextSearchFilters } from '@/lib/contacts/search-filter';
 import { parsePropertyQuery } from '@/lib/search-parser';
+import {
+  interestCountRequest,
+  toInterestCounts,
+  type InterestCounts,
+} from '@/lib/contacts/interest-counts';
+import { NARROWED_TALLY_CAP } from '@/lib/contacts/narrowed-tally';
+import {
+  interestListArgs,
+  interestSelectionSize,
+  labelsMatchedListing,
+  type InterestSelection,
+} from '@/lib/contacts/interest-selection';
 import { STARRED_PROPERTY_CAP } from '@/lib/starred-properties';
 
 type DB = TypedSupabaseClient;
 
 export const CONTACTS_PAGE_SIZE = 25;
 
-// Bounds shared with the mobile port (mobile/app/(app)/(tabs)/contacts.tsx):
-// the contact ids an interest filter feeds into `.in()` stay capped so the
-// filter never builds an unbounded URL, and one project's units are scanned
-// to a ceiling comfortably past any real tower.
-const INTEREST_CONTACT_CAP = 150;
-const PROJECT_UNIT_CAP = 200;
+// One project's units are scanned to a ceiling comfortably past any
+// real tower, as on the mobile port (mobile/app/(app)/(tabs)/contacts.tsx).
 const PROJECT_SCAN_LIMIT = 400;
 
 export type ContactListTab =
@@ -43,8 +52,8 @@ export interface ContactListParams {
   maxBudget: string;
   areas: string[];
   areaVariants: string[];
-  interestProperty: string;
-  interestProject: string;
+  interestProperties: string[];
+  interestProjects: string[];
 }
 
 export interface ContactTabCounts {
@@ -59,9 +68,21 @@ export interface ContactTabCounts {
 export interface ContactListPage {
   contacts: Contact[];
   totalCount: number;
-  counts: ContactTabCounts;
   contactTagsByContact: Record<string, string[]>;
+  matchedUnitByContact: Record<string, string>;
 }
+
+// A set-returning function is projected to the selected columns before
+// PostgREST orders it, so every column the list can sort by has to be
+// in CONTACT_LIST_COLUMNS. Each row's tag ids ride along as an embed.
+export const CONTACT_LIST_SELECT = `${CONTACT_LIST_COLUMNS}, contact_tags(tag_id)`;
+
+type ContactListRow = Contact & {
+  contact_tags: { tag_id: string }[] | null;
+};
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface StarredProperty {
   id: string;
@@ -144,40 +165,42 @@ const areaSearchClause = (term: string, options: AreaOption[]) => {
     : '';
 };
 
-export const CONTACTS_LOAD_TIMEOUT_MS = 20_000;
+export type ContactNarrowingParams = Omit<
+  ContactListParams,
+  'page' | 'tab' | 'sort'
+>;
 
-export async function loadContactsPage(
-  db: DB,
-  params: ContactListParams,
-  areaOptions: () => Promise<AreaOption[]>
-): Promise<ContactListPage> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error('contacts fetch timed out after 20s')),
-      CONTACTS_LOAD_TIMEOUT_MS
-    );
-  });
-  try {
-    return await Promise.race([
-      runContactsPage(db, params, areaOptions),
-      deadline,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
+/** What a search, the interest filter and the attribute filters reduce
+ *  the list to, apart from its tab: resolved once, then applied to the
+ *  page request and to the read that feeds the narrowed tab counts. */
+export interface ContactNarrowing {
+  classification: string | null;
+  maxBudget: number | null;
+  anyOf: string[];
+  interest: InterestSelection | null;
 }
 
-async function runContactsPage(
+export function isContactListNarrowed(params: ContactNarrowingParams): boolean {
+  return (
+    params.search.trim().length > 0 ||
+    params.classification !== 'All' ||
+    params.tag !== 'All' ||
+    params.minBudget !== 'All' ||
+    params.maxBudget !== 'All' ||
+    params.areas.length > 0 ||
+    params.interestProperties.length > 0 ||
+    params.interestProjects.length > 0
+  );
+}
+
+/** Null when the filters can match nobody. */
+export async function resolveContactNarrowing(
   db: DB,
-  params: ContactListParams,
+  params: ContactNarrowingParams,
   areaOptions: () => Promise<AreaOption[]>
-): Promise<ContactListPage> {
+): Promise<ContactNarrowing | null> {
   const {
     accountId,
-    page,
-    tab,
-    sort,
     search,
     classification,
     tag,
@@ -185,255 +208,35 @@ async function runContactsPage(
     maxBudget,
     areas,
     areaVariants,
-    interestProperty,
-    interestProject,
+    interestProperties,
+    interestProjects,
   } = params;
 
-  const from = page * CONTACTS_PAGE_SIZE;
-  const to = from + CONTACTS_PAGE_SIZE - 1;
+  if (tag !== 'All' && !UUID_PATTERN.test(tag)) return null;
 
-  // Fetch profile phone numbers for this account to exclude them
-  const { data: profilesData } = await db
-    .from('profiles')
-    .select('phone')
-    .eq('account_id', accountId);
+  const anyOf: string[] = [];
+  let interest: ContactNarrowing['interest'] = null;
 
-  const profilePhones = (profilesData || [])
-    .map((p) => (p.phone ? p.phone.replace(/\D/g, '') : ''))
-    .filter((p) => p.length >= 8);
-
-  let internalContactIds: string[] = [];
-  if (profilePhones.length > 0) {
-    const orConditions = profilePhones
-      .map((p) => `phone.like.%${p.slice(-8)}`)
-      .join(',');
-    const { data: matchingContacts } = await db
-      .from('contacts')
-      .select('id')
-      .eq('account_id', accountId)
-      .or(orConditions);
-
-    if (matchingContacts) {
-      internalContactIds = matchingContacts.map((c) => c.id);
-    }
-  }
-
-  let query = db
-    .from('contacts')
-    .select(CONTACT_LIST_COLUMNS, { count: 'exact' })
-    .eq('account_id', accountId)
-    // A merged contact has been folded into another and is kept only
-    // so its history resolves. Listing it shows the same person twice
-    // and makes the duplicate check look like it missed a pair it had
-    // in fact already merged.
-    .eq('is_merged', false)
-    // A chain-only contact is a re-share intermediary's attribution,
-    // not a lead of this account — someone downstream of a co-broker
-    // who registered to forward a link onward. Listing them here is
-    // what turns the consent chain into a poachable contact list.
-    .eq('chain_only', false);
-
-  if (internalContactIds.length > 0) {
-    query = query.not('id', 'in', `(${internalContactIds.join(',')})`);
-  }
-
-  // Archived contacts are filed away on purpose: they leave every
-  // other view rather than being sprinkled through it, which is
-  // the point of archiving a list you can no longer read.
-  query =
-    tab === 'archived'
-      ? query.eq('is_archived', true)
-      : query.eq('is_archived', false);
-
-  if (tab === 'archived') {
-    // Deliberately unscoped by status — an archived contact is
-    // filed regardless of where it sat before.
-  } else if (tab === 'active' || tab === 'pending_review') {
-    query = query.eq('status', tab);
-  } else if (tab === 'favorites') {
-    // Intentionally unscoped by status — a contact parked in
-    // pending_review is exactly the kind an agent stars to return to.
-    query = query.eq('is_favorite', true);
-  } else {
-    // transacted and market_active are active contacts
-    query = query.eq('status', 'active');
-
-    if (tab === 'transacted') {
-      const { data: wonDeals } = await db
-        .from('deals')
-        .select('contact_id')
-        .eq('status', 'won');
-      const transactedContactIds = Array.from(
-        new Set(
-          wonDeals
-            ?.map((d) => d.contact_id)
-            .filter((id): id is string => Boolean(id)) || []
-        )
-      );
-      if (transactedContactIds.length > 0) {
-        query = query.in('id', transactedContactIds);
-      } else {
-        query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-      }
-    } else if (tab === 'market_active') {
-      query = query.or(
-        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
-      );
-    }
-  }
-
-  // Apply sorting logic
-  if (sort === 'name_asc') {
-    query = query.order('name', { ascending: true, nullsFirst: false });
-  } else if (sort === 'name_desc') {
-    query = query.order('name', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'last_contacted_desc') {
-    query = query.order('last_contacted_at', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'last_contacted_asc') {
-    query = query.order('last_contacted_at', {
-      ascending: true,
-      nullsFirst: false,
-    });
-  } else if (sort === 'max_budget_desc') {
-    query = query.order('max_budget', {
-      ascending: false,
-      nullsFirst: false,
-    });
-  } else if (sort === 'max_budget_asc') {
-    query = query.order('max_budget', {
-      ascending: true,
-      nullsFirst: false,
-    });
-  } else if (sort === 'updated_desc') {
-    query = query.order('updated_at', { ascending: false });
-  } else {
-    query = query.order('created_at', { ascending: false });
-  }
-
-  if (classification !== 'All') {
-    query = query.eq('classification', classification);
-  }
-
-  if (tag !== 'All') {
-    const { data: matchedTags } = await db
-      .from('contact_tags')
-      .select('contact_id')
-      .eq('tag_id', tag);
-
-    const tagContactIds = matchedTags
-      ? Array.from(
-          new Set(matchedTags.map((t) => t.contact_id).filter(Boolean))
-        )
-      : [];
-
-    if (tagContactIds.length > 0) {
-      query = query.in('id', tagContactIds);
-    } else {
-      query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-    }
-  }
-
-  if (interestProperty !== 'All' || interestProject !== 'All') {
-    // First-choice interest only: the contact's primary inquiry
-    // (last_inquired_property_id — set by the property form's
-    // interested-contacts link and by the portal-email webhook's
-    // top-scored match) OR a manual log from the contact detail view.
-    // Non-Manual junction rows are excluded — the webhook historically
-    // recorded every fuzzy match (score >= 2), so a type-only near-miss
-    // could drag unrelated contacts into the chip.
-    //
-    // Under a project filter the same sources run across every unit
-    // of the tower, plus contacts who NAMED the project in their
-    // stated preferences — the agent-entered list and the
-    // AI-extracted one — which is where most of a tower's buyers
-    // actually live.
-    let interestPropertyIds: string[] = [interestProperty];
-    if (interestProject !== 'All') {
-      const { data: unitRows } = await db
-        .from('properties')
-        .select('id')
-        .eq('account_id', accountId)
-        .eq('project', interestProject)
-        .limit(PROJECT_UNIT_CAP);
-      interestPropertyIds = (unitRows || []).map((r) => r.id);
-    }
-    const noRows = Promise.resolve({ data: [] as { id: string }[] });
-    const [inquiryRes, lastInquiredRes, enteredRes, extractedRes] =
-      await Promise.all([
-        interestPropertyIds.length
-          ? db
-              .from('contact_property_inquiries')
-              .select('contact_id')
-              .in('property_id', interestPropertyIds)
-              .eq('inquiry_source', 'Manual')
-              .limit(INTEREST_CONTACT_CAP)
-          : Promise.resolve({ data: [] as { contact_id: string }[] }),
-        interestPropertyIds.length
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .in('last_inquired_property_id', interestPropertyIds)
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-        interestProject !== 'All'
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .contains('projects_of_interest', [interestProject])
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-        interestProject !== 'All'
-          ? db
-              .from('contacts')
-              .select('id')
-              .eq('account_id', accountId)
-              .contains('pref_projects', [interestProject])
-              .limit(INTEREST_CONTACT_CAP)
-          : noRows,
-      ]);
-    const interestedIds = Array.from(
-      new Set(
-        [
-          ...(inquiryRes.data?.map((r) => r.contact_id) || []),
-          ...(lastInquiredRes.data?.map((r) => r.id) || []),
-          ...(enteredRes.data?.map((r) => r.id) || []),
-          ...(extractedRes.data?.map((r) => r.id) || []),
-        ].filter(Boolean)
-      )
-    ).slice(0, INTEREST_CONTACT_CAP);
-    if (interestedIds.length > 0) {
-      query = query.in('id', interestedIds);
-    } else {
-      query = query.eq('id', '00000000-0000-0000-0000-000000000000');
-    }
+  if (interestProperties.length > 0 || interestProjects.length > 0) {
+    if (!interestProperties.every((id) => UUID_PATTERN.test(id))) return null;
+    interest = {
+      propertyIds: interestProperties,
+      projects: interestProjects,
+    };
+    if (interestSelectionSize(interest) === 0) interest = null;
   }
 
   if (minBudget !== 'All') {
     const minVal = Number(minBudget);
-    query = query.or(`max_budget.gte.${minVal},no_budget.eq.true`);
-  }
-
-  if (maxBudget !== 'All') {
-    const maxVal = Number(maxBudget);
-    query = query.lte('max_budget', maxVal);
+    anyOf.push(`max_budget.gte.${minVal},no_budget.eq.true`);
   }
 
   if (areas.length > 0) {
     // Every spelling of every selected area group, against both
     // the explicit (areas_of_interest) and the profile-extracted
     // (pref_areas) preferences.
-    query =
-      areaVariants.length > 0
-        ? query.or(areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants))
-        : query.eq('id', '00000000-0000-0000-0000-000000000000');
+    if (areaVariants.length === 0) return null;
+    anyOf.push(areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants));
   }
 
   if (search.trim()) {
@@ -544,7 +347,7 @@ async function runContactsPage(
         if (safeLocIds.length > 0) {
           locOrs += `,id.in.(${safeLocIds.join(',')})`;
         }
-        query = query.or(locOrs);
+        anyOf.push(locOrs);
       }
 
       // 4. Apply type filters
@@ -557,7 +360,7 @@ async function runContactsPage(
         if (safeTypeIds.length > 0) {
           typeOrs += `,id.in.(${safeTypeIds.join(',')})`;
         }
-        query = query.or(typeOrs);
+        anyOf.push(typeOrs);
       }
 
       // 5. Apply bedroom filters
@@ -567,17 +370,15 @@ async function runContactsPage(
         if (safeBedIds.length > 0) {
           bedOrs += `,id.in.(${safeBedIds.join(',')})`;
         }
-        query = query.or(bedOrs);
+        anyOf.push(bedOrs);
       }
 
       // 6. Apply budget filters (overlap logic)
       if (parsed.maxPrice !== null) {
-        query = query.or(
-          `min_budget.lte.${parsed.maxPrice},min_budget.is.null`
-        );
+        anyOf.push(`min_budget.lte.${parsed.maxPrice},min_budget.is.null`);
       }
       if (parsed.minPrice !== null) {
-        query = query.or(
+        anyOf.push(
           `max_budget.gte.${parsed.minPrice},max_budget.is.null,no_budget.eq.true`
         );
       }
@@ -585,9 +386,6 @@ async function runContactsPage(
       // 7. Fallback for remaining search text
       if (parsed.remainingSearch) {
         const term = `%${parsed.remainingSearch}%`;
-        const cleanSearch = parsed.remainingSearch
-          .trim()
-          .replace(/["'{}\\]/g, '');
         const { data: matchedNotes } = await db
           .from('contact_notes')
           .select('contact_id')
@@ -601,26 +399,20 @@ async function runContactsPage(
           : [];
         const safeRemainingIds = remainingNoteContactIds.slice(0, 150);
 
-        let orFilter = `name.ilike.${term},second_name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term},email.ilike.${term},company.ilike.${term},source.ilike.${term},requirements.ilike.${term},classification.ilike.${term}`;
-        if (cleanSearch) {
-          orFilter += `,secondary_phones.cs.{"${cleanSearch}"}`;
-        }
+        const orParts = contactTextSearchFilters(parsed.remainingSearch);
         const remainingAreas = areaSearchClause(
           parsed.remainingSearch,
           areaOptionsForSearch
         );
-        if (remainingAreas) {
-          orFilter += `,${remainingAreas}`;
-        }
+        if (remainingAreas) orParts.push(remainingAreas);
         if (safeRemainingIds.length > 0) {
-          orFilter += `,id.in.(${safeRemainingIds.join(',')})`;
+          orParts.push(`id.in.(${safeRemainingIds.join(',')})`);
         }
-        query = query.or(orFilter);
+        if (orParts.length > 0) anyOf.push(orParts.join(','));
       }
     } else {
       // Simple text-search query fallback
       const term = `%${search.trim()}%`;
-      const cleanSearch = search.trim().replace(/["'{}\\]/g, '');
       const { data: matchedNotes } = await db
         .from('contact_notes')
         .select('contact_id')
@@ -634,19 +426,190 @@ async function runContactsPage(
         : [];
       const safeNoteIds = noteContactIds.slice(0, 150);
 
-      let orFilter = `name.ilike.${term},second_name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term},email.ilike.${term},company.ilike.${term},source.ilike.${term},requirements.ilike.${term},classification.ilike.${term}`;
-      if (cleanSearch) {
-        orFilter += `,secondary_phones.cs.{"${cleanSearch}"}`;
-      }
+      const orParts = contactTextSearchFilters(search);
       const searchAreas = areaSearchClause(search, areaOptionsForSearch);
-      if (searchAreas) {
-        orFilter += `,${searchAreas}`;
-      }
+      if (searchAreas) orParts.push(searchAreas);
       if (safeNoteIds.length > 0) {
-        orFilter += `,id.in.(${safeNoteIds.join(',')})`;
+        orParts.push(`id.in.(${safeNoteIds.join(',')})`);
       }
-      query = query.or(orFilter);
+      if (orParts.length > 0) anyOf.push(orParts.join(','));
     }
+  }
+
+  return {
+    classification: classification === 'All' ? null : classification,
+    maxBudget: maxBudget === 'All' ? null : Number(maxBudget),
+    anyOf,
+    interest,
+  };
+}
+
+const NO_CONTACT_ID = '00000000-0000-0000-0000-000000000000';
+
+function narrowedContacts(
+  db: DB,
+  accountId: string,
+  tag: string,
+  narrowing: ContactNarrowing | null,
+  counted: boolean
+) {
+  const options = counted ? ({ count: 'exact' } as const) : undefined;
+  const tagId = tag !== 'All' && UUID_PATTERN.test(tag) ? tag : null;
+  let query = narrowing?.interest
+    ? db.rpc(
+        'contacts_listable_interested_any',
+        {
+          p_account_id: accountId,
+          ...interestListArgs(narrowing.interest),
+          p_tag_id: tagId,
+        },
+        options
+      )
+    : tagId
+      ? db.rpc(
+          'contacts_listable_tagged',
+          { p_account_id: accountId, p_tag_id: tagId },
+          options
+        )
+      : db.rpc('contacts_listable', { p_account_id: accountId }, options);
+  if (!narrowing) return query.eq('id', NO_CONTACT_ID);
+  if (narrowing.classification) {
+    query = query.eq('classification', narrowing.classification);
+  }
+  if (narrowing.maxBudget !== null) {
+    query = query.lte('max_budget', narrowing.maxBudget);
+  }
+  for (const filter of narrowing.anyOf) query = query.or(filter);
+  return query;
+}
+
+export const CONTACTS_LOAD_TIMEOUT_MS = 20_000;
+
+export async function withContactsDeadline<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('contacts fetch timed out after 20s')),
+      CONTACTS_LOAD_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function loadContactsPage(
+  db: DB,
+  params: ContactListParams,
+  areaOptions: () => Promise<AreaOption[]>,
+  narrowing: () => Promise<ContactNarrowing | null> = () =>
+    resolveContactNarrowing(db, params, areaOptions)
+): Promise<ContactListPage> {
+  return withContactsDeadline(runContactsPage(db, params, narrowing));
+}
+
+async function runContactsPage(
+  db: DB,
+  params: ContactListParams,
+  narrowing: () => Promise<ContactNarrowing | null>
+): Promise<ContactListPage> {
+  const { accountId, page, tab, sort, tag } = params;
+
+  const from = page * CONTACTS_PAGE_SIZE;
+  const to = from + CONTACTS_PAGE_SIZE - 1;
+
+  // contacts_listable returns the account's contacts already less the
+  // three kinds that are never listed: a merged contact (folded into
+  // another and kept only so its history resolves — listing it shows
+  // the same person twice), a chain-only contact (a re-share
+  // intermediary's attribution, not a lead of this account — listing
+  // them turns the consent chain into a poachable contact list) and
+  // the team's own numbers. One request carries the page, its exact
+  // count and each row's tag ids. The tag filter is a join inside
+  // contacts_listable_tagged, not an id list in the request URL.
+  const narrowed = await narrowing();
+  const listed = narrowedContacts(db, accountId, tag, narrowed, true);
+  let query = listed.select(CONTACT_LIST_SELECT);
+
+  // Archived contacts are filed away on purpose: they leave every
+  // other view rather than being sprinkled through it, which is
+  // the point of archiving a list you can no longer read.
+  query =
+    tab === 'archived'
+      ? query.eq('is_archived', true)
+      : query.eq('is_archived', false);
+
+  if (tab === 'archived') {
+    // Deliberately unscoped by status — an archived contact is
+    // filed regardless of where it sat before.
+  } else if (tab === 'active' || tab === 'pending_review') {
+    query = query.eq('status', tab);
+  } else if (tab === 'favorites') {
+    // Intentionally unscoped by status — a contact parked in
+    // pending_review is exactly the kind an agent stars to return to.
+    query = query.eq('is_favorite', true);
+  } else {
+    // transacted and market_active are active contacts
+    query = query.eq('status', 'active');
+
+    if (tab === 'transacted') {
+      const { data: wonDeals } = await db
+        .from('deals')
+        .select('contact_id')
+        .eq('status', 'won');
+      const transactedContactIds = Array.from(
+        new Set(
+          wonDeals
+            ?.map((d) => d.contact_id)
+            .filter((id): id is string => Boolean(id)) || []
+        )
+      );
+      if (transactedContactIds.length > 0) {
+        query = query.in('id', transactedContactIds);
+      } else {
+        query = query.eq('id', NO_CONTACT_ID);
+      }
+    } else if (tab === 'market_active') {
+      query = query.or(
+        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
+      );
+    }
+  }
+
+  // Apply sorting logic
+  if (sort === 'name_asc') {
+    query = query.order('name', { ascending: true, nullsFirst: false });
+  } else if (sort === 'name_desc') {
+    query = query.order('name', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'last_contacted_desc') {
+    query = query.order('last_contacted_at', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'last_contacted_asc') {
+    query = query.order('last_contacted_at', {
+      ascending: true,
+      nullsFirst: false,
+    });
+  } else if (sort === 'max_budget_desc') {
+    query = query.order('max_budget', {
+      ascending: false,
+      nullsFirst: false,
+    });
+  } else if (sort === 'max_budget_asc') {
+    query = query.order('max_budget', {
+      ascending: true,
+      nullsFirst: false,
+    });
+  } else if (sort === 'updated_desc') {
+    query = query.order('updated_at', { ascending: false });
+  } else {
+    query = query.order('created_at', { ascending: false });
   }
 
   query = query.range(from, to);
@@ -655,51 +618,155 @@ async function runContactsPage(
 
   if (error) throw error;
 
-  // Six tab counters from one scan of the account's contacts
-  // (migration 20261003174500); the staff and won-deal rules
-  // live in SQL, shared with the mobile tab.
-  const { data: tabCountsRow, error: tabCountsError } = await db
-    .rpc('contacts_tab_counts', { p_account_id: accountId })
-    .maybeSingle();
-  if (tabCountsError) {
-    console.error('Error loading contact tab counts:', tabCountsError);
-  }
-  const counts: ContactTabCounts = {
-    activeCount: tabCountsRow?.active ?? 0,
-    reviewCount: tabCountsRow?.pending_review ?? 0,
-    favoritesCount: tabCountsRow?.favorites ?? 0,
-    transactedCount: tabCountsRow?.transacted ?? 0,
-    marketActiveCount: tabCountsRow?.market_active ?? 0,
-    archivedCount: tabCountsRow?.archived ?? 0,
-  };
-
-  const contacts = (data ?? []) as Contact[];
-  if (contacts.length === 0) {
-    return {
-      contacts,
-      totalCount: count ?? 0,
-      counts,
-      contactTagsByContact: {},
-    };
-  }
-
-  // Fetch tags for these contacts
-  const contactIds = contacts.map((c) => c.id);
-  const { data: contactTags } = await db
-    .from('contact_tags')
-    .select('contact_id, tag_id')
-    .in('contact_id', contactIds);
-
   const tagsByContact: Record<string, string[]> = {};
-  contactTags?.forEach((ct) => {
-    if (!tagsByContact[ct.contact_id]) tagsByContact[ct.contact_id] = [];
-    tagsByContact[ct.contact_id].push(ct.tag_id);
-  });
+  const contacts = ((data ?? []) as unknown as ContactListRow[]).map(
+    ({ contact_tags: contactTags, ...contact }) => {
+      if (contactTags && contactTags.length > 0) {
+        tagsByContact[contact.id] = contactTags.map((ct) => ct.tag_id);
+      }
+      return contact as Contact;
+    }
+  );
 
+  const interest = narrowed?.interest;
   return {
     contacts,
     totalCount: count ?? 0,
-    counts,
     contactTagsByContact: tagsByContact,
+    matchedUnitByContact:
+      interest && labelsMatchedListing(interest)
+        ? await matchedListingLabels(db, accountId, interest, contacts)
+        : {},
   };
+}
+
+/**
+ * The listing each contact on the page matched among the chosen
+ * listings and project units, by property code, else title:
+ * contacts_interest_unit_matches picks a Manual enquiry first, else the
+ * last enquired listing. A contact who only named a project matched no
+ * unit and gets no label.
+ */
+async function matchedListingLabels(
+  db: DB,
+  accountId: string,
+  interest: InterestSelection,
+  contacts: Contact[]
+): Promise<Record<string, string>> {
+  if (contacts.length === 0) return {};
+  const { data: matches } = await db.rpc('contacts_interest_unit_matches', {
+    p_account_id: accountId,
+    ...interestListArgs(interest),
+    p_contact_ids: contacts.map((c) => c.id),
+  });
+  const unitIds = Array.from(
+    new Set((matches ?? []).map((m) => m.property_id))
+  );
+  if (unitIds.length === 0) return {};
+  const { data: units } = await db
+    .from('properties')
+    .select('id, property_code, title')
+    .eq('account_id', accountId)
+    .in('id', unitIds);
+  const labels: Record<string, string> = {};
+  for (const unit of units ?? []) {
+    const label = unit.property_code || unit.title;
+    if (label) labels[unit.id] = label;
+  }
+  const byContact: Record<string, string> = {};
+  for (const match of matches ?? []) {
+    const label = labels[match.property_id];
+    if (label) byContact[match.contact_id] = label;
+  }
+  return byContact;
+}
+
+// Six tab counters from one scan of the account's contacts
+// (migration 20261003174500); the staff and won-deal rules
+// live in SQL, shared with the mobile tab. Its own query, so the
+// list never waits on it and a page turn does not recount.
+export async function loadContactTabCounts(
+  db: DB,
+  accountId: string
+): Promise<ContactTabCounts> {
+  const { data: tabCountsRow, error } = await db
+    .rpc('contacts_tab_counts', { p_account_id: accountId })
+    .maybeSingle();
+  if (error) throw error;
+  return toTabCounts(tabCountsRow);
+}
+
+type TabCountsRow = Record<
+  | 'active'
+  | 'pending_review'
+  | 'favorites'
+  | 'transacted'
+  | 'market_active'
+  | 'archived',
+  number
+>;
+
+function toTabCounts(row: TabCountsRow | null): ContactTabCounts {
+  return {
+    activeCount: row?.active ?? 0,
+    reviewCount: row?.pending_review ?? 0,
+    favoritesCount: row?.favorites ?? 0,
+    transactedCount: row?.transacted ?? 0,
+    marketActiveCount: row?.market_active ?? 0,
+    archivedCount: row?.archived ?? 0,
+  };
+}
+
+// The same six counters over a narrowed list: its contact ids are read
+// once, bounded, and tallied by contacts_tab_counts_for under the rules
+// of contacts_tab_counts. Null past the bound, so the tabs fall back to
+// the open tab's own total.
+export async function loadNarrowedTabCounts(
+  db: DB,
+  params: ContactNarrowingParams,
+  narrowing: () => Promise<ContactNarrowing | null>
+): Promise<ContactTabCounts | null> {
+  const { accountId, tag } = params;
+  const resolved = await narrowing();
+  if (!resolved) return toTabCounts(null);
+  const { data: rows, error: idsError } = await narrowedContacts(
+    db,
+    accountId,
+    tag,
+    resolved,
+    false
+  )
+    .select('id')
+    .range(0, NARROWED_TALLY_CAP);
+  if (idsError) throw idsError;
+  const ids = (rows ?? []).map((row) => row.id);
+  if (ids.length > NARROWED_TALLY_CAP) return null;
+  if (ids.length === 0) return toTabCounts(null);
+  const { data, error } = await db
+    .rpc('contacts_tab_counts_for', {
+      p_account_id: accountId,
+      p_contact_ids: ids,
+    })
+    .maybeSingle();
+  if (error) throw error;
+  return toTabCounts(data ?? null);
+}
+
+// What each Enquired-for option would list, counted in SQL by the
+// filter's own rules (migration 20261212104650) for the options on
+// screen: the starred listings and the project choices.
+export async function loadInterestCounts(
+  db: DB,
+  accountId: string,
+  propertyIds: string[],
+  projects: string[]
+): Promise<InterestCounts> {
+  const asked = interestCountRequest(propertyIds, projects);
+  const { data, error } = await db.rpc('contacts_interest_counts', {
+    p_account_id: accountId,
+    p_property_ids: asked.propertyIds,
+    p_projects: asked.projects,
+  });
+  if (error) throw error;
+  return toInterestCounts(data, asked);
 }

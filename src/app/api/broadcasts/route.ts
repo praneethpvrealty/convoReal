@@ -1,18 +1,32 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
+import {
+  failUnsentBroadcast,
+  withdrawIfOverPlanLimit,
+} from '@/lib/broadcasts/plan-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
+  dispatchBroadcast,
   resolveAudienceOnServer,
-  sendBroadcastRecipients,
 } from '@/lib/broadcasts/sender';
 import { parseAudience } from '@/lib/broadcasts/audience';
+import {
+  broadcastMessageProblem,
+  broadcastTemplateBlockReason,
+  BROADCAST_MESSAGE_MAX,
+  buildBroadcastUpdateVariables,
+} from '@/lib/broadcasts/carrier-template';
+import { ensureBroadcastUpdateTemplate } from '@/lib/whatsapp/broadcast-update-template';
 
 const INSERT_BATCH_SIZE = 200;
+
+export const maxDuration = 300;
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,12 +42,18 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { name, template, audience, variables } = body;
+    const { name, audience, message } = body;
+    const composed = typeof message === 'string';
+    const optedInOnly = body.optedInOnly === true;
 
-    if (!name || !template || !audience || !variables) {
+    if (
+      !name ||
+      !audience ||
+      (!composed && (!body.template || !body.variables))
+    ) {
       return NextResponse.json(
         {
-          error: 'Missing required fields: name, template, audience, variables',
+          error: 'Missing required fields: name, message, audience',
         },
         { status: 400 }
       );
@@ -47,22 +67,77 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const admin = supabaseAdmin();
+    if (composed) {
+      const problem = broadcastMessageProblem(message);
+      if (problem) {
+        return NextResponse.json(
+          {
+            error:
+              problem === 'empty'
+                ? 'Write the message before sending.'
+                : `Keep the message within ${BROADCAST_MESSAGE_MAX} characters.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     // 1. Resolve contacts server-side
+    // Declined contacts are always dropped; the carrier is a Marketing
+    // template, so the composer also offers narrowing to explicit
+    // grants, the same switch the occasion greeting has.
     const contacts = await resolveAudienceOnServer(
       ctx.supabase,
       ctx.accountId,
       ctx.userId,
-      parsedAudience.audience
+      parsedAudience.audience,
+      { optedInOnly }
     );
 
     if (contacts.length === 0) {
       return NextResponse.json(
-        { error: 'Audience is empty. No contacts matched the criteria.' },
+        {
+          error: optedInOnly
+            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
+            : 'Audience is empty. No contacts matched the criteria.',
+        },
         { status: 400 }
       );
     }
+
+    const gate = await checkPlanLimit(ctx, 'broadcasts', contacts.length);
+    if (!gate.allowed) return gateResponse(gate);
+
+    // The composer never asks for a template: the message rides on the
+    // account's shared carrier, submitted to Meta once on its own. The
+    // template + variables shape stays accepted for app builds that
+    // predate the composer change.
+    let template: { name: string; language?: string | null };
+    let variables: Record<string, unknown>;
+    if (composed) {
+      const state = await ensureBroadcastUpdateTemplate(ctx.accountId);
+      if (!state.template) {
+        return NextResponse.json(
+          {
+            error: broadcastTemplateBlockReason(state),
+            code:
+              state.status === null
+                ? 'TEMPLATE_UNAVAILABLE'
+                : state.status === 'REJECTED'
+                  ? 'TEMPLATE_REJECTED'
+                  : 'TEMPLATE_PENDING',
+          },
+          { status: state.status === null ? 400 : 409 }
+        );
+      }
+      template = state.template;
+      variables = buildBroadcastUpdateVariables(message, ctx.account.name);
+    } else {
+      template = body.template;
+      variables = body.variables;
+    }
+
+    const admin = supabaseAdmin();
 
     // 2. Create the broadcasts row
     const { data: broadcast, error: broadcastError } = await admin
@@ -106,14 +181,13 @@ export async function POST(request: NextRequest) {
         .insert(batch);
 
       if (recipientError) {
-        // Rollback status to failed if recipients insertion failed
-        await admin
-          .from('broadcasts')
-          .update({
-            status: 'failed',
-            failed_count: contacts.length,
-          })
-          .eq('id', broadcast.id);
+        await failUnsentBroadcast(
+          admin,
+          ctx.accountId,
+          broadcast.id,
+          contacts.length,
+          'The recipient list could not be saved.'
+        );
 
         throw new Error(
           `Failed to insert recipient batch: ${recipientError.message}`
@@ -121,25 +195,19 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 4. Trigger background dispatch in fire-and-forget style or via waitUntil
-    const reqWithWaitUntil = request as Request & {
-      waitUntil?: (promise: Promise<unknown>) => void;
-    };
-    if (typeof reqWithWaitUntil.waitUntil === 'function') {
-      reqWithWaitUntil.waitUntil(
-        sendBroadcastRecipients(broadcast.id, ctx.accountId, ctx.userId).catch(
-          (err) => console.error('[Broadcast Background Send] error:', err)
-        )
-      );
-    } else {
-      void sendBroadcastRecipients(
-        broadcast.id,
-        ctx.accountId,
-        ctx.userId
-      ).catch((err) =>
+    const overLimit = await withdrawIfOverPlanLimit(
+      ctx,
+      admin,
+      broadcast.id,
+      contacts.length
+    );
+    if (overLimit) return overLimit;
+
+    after(() =>
+      dispatchBroadcast(broadcast.id, ctx.accountId, ctx.userId).catch((err) =>
         console.error('[Broadcast Background Send] error:', err)
-      );
-    }
+      )
+    );
 
     return NextResponse.json({
       success: true,

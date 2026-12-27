@@ -46,7 +46,7 @@ import { SearchablePropertySelect } from '@/components/ui/searchable-property-se
 import { SearchableContactMultiSelect } from '@/components/ui/searchable-contact-multi-select';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { InfoHint } from '@/components/ui/info-hint';
-import { LoadError } from '@/components/broadcasts/load-error';
+import { LoadError } from '@/components/ui/load-error';
 import { voiceCampaignSettingsErrors } from '@/lib/voice/campaign-settings';
 
 interface RecipientCounts {
@@ -611,6 +611,7 @@ function CreateCampaignDialog({
             <div className="space-y-1.5">
               <Label htmlFor="vc-attempts">Max attempts</Label>
               <Input
+                clearable={false}
                 id="vc-attempts"
                 type="number"
                 min={1}
@@ -700,6 +701,7 @@ function CampaignDetailDialog({
         .select('id, name, phone, name_tag')
         .eq('is_merged', false)
         .eq('do_not_call', false)
+        .eq('do_not_contact', false)
         .not('phone', 'is', null)
         .order('created_at', { ascending: false })
         .limit(2000);

@@ -187,24 +187,17 @@ function isNamePrefixToken(token: string): boolean {
 
 export interface ImportedNameSplit {
   name: string;
-  secondName: string | null;
   nameTag: string | null;
 }
 
-/** Split a phonebook entry into the three name fields a contact carries:
- *  "Dr Murali Makam Owner Hsr" → name "Dr Murali", second name "Makam",
- *  tag "Owner Hsr". The tag is whatever `suggestNameTagSplit` peels off;
- *  the first name is the first given-name token plus any title or initial
- *  in front of it; every remaining token is the second name. */
+/** Split a phonebook entry into the contact's first name and Name Tag:
+ *  "Dr Murali Makam Owner Hsr" → name "Dr Murali", tag "Makam Owner Hsr".
+ *  The first name is the first given-name token plus any title or initial
+ *  in front of it; every remaining token goes to the Name Tag, never to the
+ *  second name. */
 export function splitImportedName(fullName: string): ImportedNameSplit {
-  const tagSplit = suggestNameTagSplit(fullName);
-  const tokens = (tagSplit ? tagSplit.name : fullName)
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  if (tokens.length === 0) {
-    return { name: '', secondName: null, nameTag: tagSplit?.nameTag ?? null };
-  }
+  const tokens = fullName.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return { name: '', nameTag: null };
 
   let firstNameEnd = 1;
   while (
@@ -216,7 +209,6 @@ export function splitImportedName(fullName: string): ImportedNameSplit {
 
   return {
     name: tokens.slice(0, firstNameEnd).join(' '),
-    secondName: tokens.slice(firstNameEnd).join(' ') || null,
-    nameTag: tagSplit?.nameTag ?? null,
+    nameTag: tokens.slice(firstNameEnd).join(' ') || null,
   };
 }

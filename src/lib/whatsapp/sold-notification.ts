@@ -28,7 +28,17 @@ import {
   buildSoldUpdateTemplatePayload,
   buildSoldUpdateParams,
 } from '@/lib/whatsapp/sold-update-template';
-import type { MessageTemplate } from '@/types';
+import {
+  ENQUIRY_NOTICE_TEMPLATE_NAMES,
+  pickEnquiryNoticeTemplate,
+} from '@/lib/whatsapp/enquiry-notice-template';
+import { enquiryNoticeSendParams } from '@/app/api/leads/email-webhook/unavailable-listing';
+import {
+  closedStatusPhrase,
+  closedStatusWord,
+  listingStatusLabel,
+} from '@/lib/inventory/listing-status-label';
+import type { MessageTemplate, Property } from '@/types';
 
 export const SOLD_PRICE_BUTTON_PREFIX = 'sold_price:';
 export const SOLD_SIMILAR_BUTTON_PREFIX = 'sold_similar:';
@@ -46,8 +56,11 @@ export type BuyerVisiblePropertyStatus =
 
 const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export function buildSoldNotificationBody(title: string): string {
-  return buildPropertyStatusNotificationBody(title, 'Sold');
+export function buildSoldNotificationBody(
+  title: string,
+  listingType?: string | null
+): string {
+  return buildPropertyStatusNotificationBody(title, 'Sold', listingType);
 }
 
 const STATUS_DETAILS: Record<BuyerVisiblePropertyStatus, string> = {
@@ -73,24 +86,52 @@ export function shouldNotifyBuyersOfPropertyStatus(
   );
 }
 
+/** What the status means, worded for a let listing when it closes. */
+export function propertyStatusDetail(
+  status: BuyerVisiblePropertyStatus,
+  listingType?: string | null
+): string {
+  return status === 'Sold' && soldAsLet(listingType)
+    ? `This property is no longer available — it has been ${closedStatusPhrase(listingType)}.`
+    : STATUS_DETAILS[status];
+}
+
+/** A let listing that closes was rented or leased, never sold: its
+ *  notice names that, and travels on the status template, whose words
+ *  are parameters, since the sold template says "sold" in its body. */
+export function soldAsLet(listingType: string | null | undefined): boolean {
+  return closedStatusWord(listingType) !== 'Sold';
+}
+
+export function closedPriceButtonTitle(listingType?: string | null): string {
+  return soldAsLet(listingType) ? 'Check final rent' : 'Check sold price';
+}
+
 export function buildPropertyStatusNotificationBody(
   title: string,
-  status: BuyerVisiblePropertyStatus
+  status: BuyerVisiblePropertyStatus,
+  listingType?: string | null
 ): string {
   return (
     `🔔 *Update on a property you showed interest in*\n\n` +
     `*${title}*\n\n` +
-    `*New status:* ${status}\n` +
-    STATUS_DETAILS[status]
+    `*New status:* ${listingStatusLabel(status, listingType)}\n` +
+    propertyStatusDetail(status, listingType)
   );
 }
 
 export function buildSoldPriceReply(
   title: string,
   soldPrice: number | null | undefined,
-  currency: string = 'INR'
+  currency: string = 'INR',
+  listingType?: string | null
 ): string {
   const formatted = formatShareAmount(soldPrice, currency);
+  if (soldAsLet(listingType)) {
+    return formatted
+      ? `💰 *${title}* was ${closedStatusPhrase(listingType)} for *${formatted}* a month.`
+      : `The final rent for *${title}* hasn't been disclosed — the rent is hidden.`;
+  }
   if (!formatted) {
     return `The final sale price for *${title}* hasn't been disclosed — the price is hidden.`;
   }
@@ -164,6 +205,7 @@ async function closedEnquiryOnListing(
     .eq('property_id', propertyId)
     .eq('contact_id', contactId)
     .eq('verdict', 'rejected')
+    .eq('source', 'contact')
     .maybeSingle();
   return !!error || !!data;
 }
@@ -232,6 +274,38 @@ export function usableStatusUpdateTemplate<
     : null;
 }
 
+export type StatusNoticeChoice<T> =
+  { kind: 'status'; template: T } | { kind: 'enquiry'; template: T } | null;
+
+/**
+ * The template a closed-window status update goes out on: the approved
+ * Utility status template when the account holds one, else — for every
+ * status but Available, which the enquiry notice would misdescribe —
+ * the approved Utility listing status notice, whose "no longer
+ * available" and Close my enquiry button fit a listing that has left
+ * the market. A Marketing row of either is never picked.
+ */
+export function pickStatusNoticeTemplate<
+  T extends {
+    name: string;
+    status?: string | null;
+    category?: string | null;
+  },
+>(
+  statusRows: T[],
+  enquiryRows: T[],
+  status: BuyerVisiblePropertyStatus
+): StatusNoticeChoice<T> {
+  const statusTemplate =
+    statusRows.find((row) => usableStatusUpdateTemplate(row) !== null) ?? null;
+  if (statusTemplate) return { kind: 'status', template: statusTemplate };
+  if (status === 'Available') return null;
+  const enquiry = pickEnquiryNoticeTemplate(
+    enquiryRows.filter((row) => usableStatusUpdateTemplate(row) !== null)
+  );
+  return enquiry ? { kind: 'enquiry', template: enquiry } : null;
+}
+
 /**
  * Returns the approved template for this status, or null when it is not
  * usable yet. When the account has no row for it, auto-submits the
@@ -240,13 +314,12 @@ export function usableStatusUpdateTemplate<
  */
 async function ensureStatusUpdateTemplate(
   accountId: string,
-  status: BuyerVisiblePropertyStatus
+  onSoldTemplate: boolean
 ): Promise<MessageTemplate | null> {
   const db = supabaseAdmin();
-  const templateName =
-    status === 'Sold'
-      ? SOLD_UPDATE_TEMPLATE_NAME
-      : PROPERTY_STATUS_UPDATE_TEMPLATE_NAME;
+  const templateName = onSoldTemplate
+    ? SOLD_UPDATE_TEMPLATE_NAME
+    : PROPERTY_STATUS_UPDATE_TEMPLATE_NAME;
 
   const { data: rows } = await db
     .from('message_templates')
@@ -284,10 +357,9 @@ async function ensureStatusUpdateTemplate(
       .maybeSingle();
     if (!account?.owner_user_id) return null;
 
-    const payload =
-      status === 'Sold'
-        ? buildSoldUpdateTemplatePayload()
-        : buildPropertyStatusUpdateTemplatePayload();
+    const payload = onSoldTemplate
+      ? buildSoldUpdateTemplatePayload()
+      : buildPropertyStatusUpdateTemplatePayload();
     const meta = await submitMessageTemplate({
       wabaId: config.waba_id as string,
       accessToken: decrypt(config.access_token as string),
@@ -354,7 +426,9 @@ export async function notifyBuyersOfPropertyStatus(
 
   const { data: property } = await db
     .from('properties')
-    .select('id, title, owner_contact_id, status')
+    .select(
+      'id, title, owner_contact_id, status, listing_type, bedrooms, sublocality, city, location'
+    )
     .eq('id', propertyId)
     .eq('account_id', accountId)
     .eq('status', status)
@@ -385,7 +459,8 @@ export async function notifyBuyersOfPropertyStatus(
         .select('contact_id')
         .eq('account_id', accountId)
         .eq('property_id', propertyId)
-        .eq('verdict', 'rejected'),
+        .eq('verdict', 'rejected')
+        .eq('source', 'contact'),
     ]);
   const lookupError =
     interestedRes.error ??
@@ -422,7 +497,35 @@ export async function notifyBuyersOfPropertyStatus(
   if (audience.length === 0)
     return { notified: 0, viaTemplate: 0, skipped: 0, audience: 0 };
 
-  const template = await ensureStatusUpdateTemplate(accountId, status);
+  const listingType = property.listing_type as string | null;
+  const onSoldTemplate = status === 'Sold' && !soldAsLet(listingType);
+  const statusTemplate = await ensureStatusUpdateTemplate(
+    accountId,
+    onSoldTemplate
+  );
+  const { data: enquiryRows } = statusTemplate
+    ? { data: null }
+    : await db
+        .from('message_templates')
+        .select('*')
+        .eq('account_id', accountId)
+        .in('name', ENQUIRY_NOTICE_TEMPLATE_NAMES)
+        .order('last_submitted_at', { ascending: false, nullsFirst: false });
+  const choice = pickStatusNoticeTemplate(
+    statusTemplate ? [statusTemplate] : [],
+    (enquiryRows ?? []) as MessageTemplate[],
+    status
+  );
+  const template = choice?.template ?? null;
+  const { data: account } =
+    choice?.kind === 'enquiry'
+      ? await db
+          .from('accounts')
+          .select('name')
+          .eq('id', accountId)
+          .maybeSingle()
+      : { data: null };
+  const brandName = (account as { name?: string | null } | null)?.name ?? null;
 
   const { data: contactRows } = await db
     .from('contacts')
@@ -451,13 +554,13 @@ export async function notifyBuyersOfPropertyStatus(
   const accountLanguage = await accountDefaultLanguage(db, accountId);
 
   const title = (property.title as string) || 'Property';
-  const body = buildPropertyStatusNotificationBody(title, status);
+  const body = buildPropertyStatusNotificationBody(title, status, listingType);
   const buttons =
     status === 'Sold'
       ? [
           {
             id: `${SOLD_PRICE_BUTTON_PREFIX}${propertyId}`,
-            title: 'Check sold price',
+            title: closedPriceButtonTitle(listingType),
           },
           {
             id: `${SOLD_SIMILAR_BUTTON_PREFIX}${propertyId}`,
@@ -531,17 +634,25 @@ export async function notifyBuyersOfPropertyStatus(
       );
     }
 
-    const bodyParams = truncateParametersToBudget(
-      localised.body_text,
-      status === 'Sold'
-        ? buildSoldUpdateParams(nameById.get(contactId) ?? null, title)
-        : buildPropertyStatusUpdateParams(
+    const bodyParams =
+      choice?.kind === 'enquiry'
+        ? enquiryNoticeSendParams(
+            localised.name,
             nameById.get(contactId) ?? null,
-            title,
-            status,
-            STATUS_DETAILS[status]
+            property as Property,
+            brandName
           )
-    );
+        : truncateParametersToBudget(
+            localised.body_text,
+            onSoldTemplate
+              ? buildSoldUpdateParams(nameById.get(contactId) ?? null, title)
+              : buildPropertyStatusUpdateParams(
+                  nameById.get(contactId) ?? null,
+                  title,
+                  listingStatusLabel(status, listingType),
+                  propertyStatusDetail(status, listingType)
+                )
+          );
     const result = await sendWhatsAppMessageAndPersist({
       accountId,
       contactId,
@@ -553,14 +664,18 @@ export async function notifyBuyersOfPropertyStatus(
       messageParams: {
         body: bodyParams,
         // Quick-reply payloads route through the same handlers as the
-        // free-form buttons.
-        buttonParams:
-          status === 'Sold'
-            ? {
-                0: `${SOLD_PRICE_BUTTON_PREFIX}${propertyId}`,
-                1: `${SOLD_SIMILAR_BUTTON_PREFIX}${propertyId}`,
-              }
-            : { 0: `${SOLD_SIMILAR_BUTTON_PREFIX}${propertyId}` },
+        // free-form buttons. The enquiry notice's own buttons carry no
+        // payload: their taps are read from the button text.
+        ...(choice?.kind === 'enquiry'
+          ? {}
+          : {
+              buttonParams: onSoldTemplate
+                ? {
+                    0: `${SOLD_PRICE_BUTTON_PREFIX}${propertyId}`,
+                    1: `${SOLD_SIMILAR_BUTTON_PREFIX}${propertyId}`,
+                  }
+                : { 0: `${SOLD_SIMILAR_BUTTON_PREFIX}${propertyId}` },
+            }),
       },
       templateRow: localised,
       text: resolveTemplateBodyText(localised.body_text, bodyParams),

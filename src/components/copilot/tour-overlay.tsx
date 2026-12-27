@@ -20,7 +20,8 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useCopilot } from './copilot-context';
-import { useT } from '@/hooks/useLocale';
+import { useLocale } from '@/hooks/useLocale';
+import { localizeTour } from '@/lib/copilot/tour-copy';
 
 interface Rect {
   top: number;
@@ -32,13 +33,15 @@ interface Rect {
 const PAD = 6;
 
 export function TourOverlay() {
-  const t = useT();
+  const { language, t } = useLocale();
   const { activeTour, stepIndex, tourStatus, targetEl, advance, endTour } =
     useCopilot();
   const [rect, setRect] = useState<Rect | null>(null);
 
   const step =
-    activeTour && tourStatus === 'showing' ? activeTour.steps[stepIndex] : null;
+    activeTour && tourStatus === 'showing'
+      ? localizeTour(activeTour, language).steps[stepIndex]
+      : null;
 
   // Track the target's rect through scroll / resize / layout shifts.
   // A stale rect is harmless between steps: the component renders
@@ -91,9 +94,10 @@ export function TourOverlay() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const mobile = vw < 640;
+  const targetLow = rect.top + rect.height / 2 > vh / 2;
 
   // Tooltip placement: below the target, flipped above when there's
-  // more room there; bottom-docked on mobile.
+  // more room there; docked away from the target on mobile.
   const CARD_W = 320;
   const spaceBelow = vh - (rect.top + rect.height);
   const placeAbove = spaceBelow < 220 && rect.top > spaceBelow;
@@ -158,7 +162,9 @@ export function TourOverlay() {
         className="pointer-events-auto absolute rounded-2xl border border-slate-700 bg-slate-950/95 p-4 shadow-2xl shadow-black/50 backdrop-blur-xl outline-none"
         style={
           mobile
-            ? { left: 12, right: 12, bottom: 16 }
+            ? targetLow
+              ? { left: 12, right: 12, top: 16 }
+              : { left: 12, right: 12, bottom: 16 }
             : {
                 left: cardLeft,
                 width: CARD_W,

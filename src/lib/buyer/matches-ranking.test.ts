@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   curateForBuyer,
   hasBuyerBrief,
+  isAlertWorthyMatch,
   matchReasons,
   mergeCuratedFeeds,
   MIN_BUYER_MATCH_SCORE,
@@ -56,6 +57,48 @@ describe('curateForBuyer', () => {
     expect(matches[0].property.id).toBe('fits');
     expect(matches[0].score).toBeGreaterThanOrEqual(MIN_BUYER_MATCH_SCORE);
     expect(matches[0].reasons.length).toBeGreaterThan(0);
+  });
+
+  it('[PRP-094] keeps only matches that earn rent when asked, rent roll included', () => {
+    const base = { sublocality: 'Whitefield', price: 9_500_000, bedrooms: 3 };
+    const leased = property({ ...base, id: 'leased', rental_income: 30_000 });
+    const rolled = property({
+      ...base,
+      id: 'rolled',
+      floor_tenancies: [
+        { floor: 'Ground', tenant_name: 'Acme Bank' },
+      ] as Property['floor_tenancies'],
+    });
+    const vacant = property({ ...base, id: 'vacant' });
+    const all = curateForBuyer([leased, rolled, vacant], contact);
+    expect(all.map((m) => m.property.id).sort()).toEqual([
+      'leased',
+      'rolled',
+      'vacant',
+    ]);
+    const earning = curateForBuyer([leased, rolled, vacant], contact, {
+      rentalIncomeOnly: true,
+    });
+    expect(earning.map((m) => m.property.id).sort()).toEqual([
+      'leased',
+      'rolled',
+    ]);
+  });
+
+  it('[PRP-094] never lets the rent filter reveal a teaser-gated listing', () => {
+    const teaser = property({
+      id: 'teaser',
+      sublocality: 'Whitefield',
+      price: 9_500_000,
+      showcase_visibility: 'teaser',
+      floor_tenancies: [
+        { floor: 'Ground', tenant_name: 'Acme Bank' },
+      ] as Property['floor_tenancies'],
+    } as Partial<Property>);
+    expect(curateForBuyer([teaser], contact)).toHaveLength(1);
+    expect(
+      curateForBuyer([teaser], contact, { rentalIncomeOnly: true })
+    ).toHaveLength(0);
   });
 
   it('drops listings that score below the floor', () => {
@@ -116,6 +159,42 @@ describe('curateForBuyer', () => {
       'mh-flat',
     ]);
     expect(matches[1].score).toBeLessThan(MIN_BUYER_MATCH_SCORE);
+  });
+
+  it('[RDR-003] puts a type-and-size brief in front of the buyer on every exact size fit, nothing else', () => {
+    const plotBuyer = buyer({
+      pref_property_types: ['Residential Plot'],
+      pref_property_categories: ['residential', 'plot'],
+      pref_land_area_min_sqft: 4000,
+      pref_extracted_at: '2026-10-31T00:00:00Z',
+    });
+    const site = (id: string, land_area: number) =>
+      property({
+        id,
+        type: 'Residential Plot',
+        land_area,
+        land_area_unit: 'sqft',
+        price: 60_000_000,
+      });
+    const pool = [
+      site('exact', 4000),
+      site('bigger', 9545),
+      site('near', 3750),
+      site('small', 1200),
+    ];
+
+    const matches = curateForBuyer(pool, plotBuyer);
+    expect(matches.map((m) => m.property.id).sort()).toEqual([
+      'bigger',
+      'exact',
+    ]);
+    expect(matches.every((m) => m.score >= MIN_BUYER_MATCH_SCORE)).toBe(true);
+    expect(
+      curateForBuyer(
+        pool,
+        buyer({ ...plotBuyer, pref_land_area_min_sqft: null })
+      )
+    ).toHaveLength(0);
   });
 
   it('honours the limit', () => {
@@ -307,5 +386,80 @@ describe('hasBuyerBrief', () => {
     expect(
       hasBuyerBrief(buyer({ requirements: '   ', areas_of_interest: [] }))
     ).toBe(false);
+  });
+});
+
+describe('isAlertWorthyMatch', () => {
+  const plotBuyer = buyer({
+    pref_property_types: ['Residential Plot'],
+    pref_property_categories: ['residential', 'plot'],
+    pref_land_area_min_sqft: 10_000,
+    pref_extracted_at: '2026-10-31T00:00:00Z',
+  });
+  const site = (overrides: Partial<Property>) =>
+    property({
+      id: 'site',
+      type: 'Residential Plot',
+      land_area: 58_000,
+      land_area_unit: 'sqft',
+      price: 185_600_000,
+      sublocality: 'Rajankunte',
+      location: 'Rajankunte',
+      ...overrides,
+    });
+
+  it('[RDR-004] keeps a type-and-size match on the portal but never pushes it', () => {
+    const [match] = curateForBuyer([site({})], plotBuyer);
+    expect(match).toBeDefined();
+    expect(isAlertWorthyMatch(match.details)).toBe(false);
+  });
+
+  it('[RDR-004] pushes once the listing is in the area the buyer named', () => {
+    const [match] = curateForBuyer(
+      [site({})],
+      buyer({ ...plotBuyer, areas_of_interest: ['Rajankunte'] })
+    );
+    expect(match).toBeDefined();
+    expect(isAlertWorthyMatch(match.details)).toBe(true);
+  });
+
+  it('[RDR-004] pushes to a buyer who said any area will do', () => {
+    const [match] = curateForBuyer(
+      [site({})],
+      buyer({ ...plotBuyer, areas_of_interest: ['Huskur', 'Anywhere'] })
+    );
+    expect(match).toBeDefined();
+    expect(match.details.location_waived).toBe(true);
+    expect(isAlertWorthyMatch(match.details)).toBe(true);
+  });
+
+  it('[RDR-004] pushes to a buyer whose only area is Anywhere', () => {
+    const [match] = curateForBuyer(
+      [site({})],
+      buyer({ ...plotBuyer, areas_of_interest: ['Anywhere'] })
+    );
+    expect(match).toBeDefined();
+    expect(match.details.location_waived).toBe(true);
+    expect(isAlertWorthyMatch(match.details)).toBe(true);
+  });
+
+  it('[RDR-004] pushes to a buyer who wrote that any location will do', () => {
+    const [match] = curateForBuyer(
+      [site({})],
+      buyer({ ...plotBuyer, requirements: 'Plot, any location' })
+    );
+    expect(match).toBeDefined();
+    expect(match.details.location_waived).toBe(true);
+    expect(isAlertWorthyMatch(match.details)).toBe(true);
+  });
+
+  it('[RDR-004] pushes when the price sits inside a budget the buyer stated', () => {
+    const [match] = curateForBuyer(
+      [site({})],
+      buyer({ ...plotBuyer, max_budget: 200_000_000 })
+    );
+    expect(match).toBeDefined();
+    expect(match.details.budget).toBe('match');
+    expect(isAlertWorthyMatch(match.details)).toBe(true);
   });
 });

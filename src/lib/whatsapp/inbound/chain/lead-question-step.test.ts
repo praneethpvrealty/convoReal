@@ -27,10 +27,15 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: vi.fn(),
 }));
+vi.mock('@/lib/whatsapp/listing-link-reply', () => ({
+  withListingLink: vi.fn(async ({ text }: { text: string }) => text),
+}));
 
 import {
+  contactNumberHandoverText,
   answerLeadQuestion,
   HANDOVER_TEXT,
+  LISTING_DISPUTE_HANDOVER_TEXT,
   questionSubjectProperties,
   subjectPortalListings,
 } from '@/lib/ai/lead-question';
@@ -39,12 +44,18 @@ import { createNotification } from '@/lib/notifications/create';
 import { relayLeadMessageToBridgedAgent } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { withListingLink } from '@/lib/whatsapp/listing-link-reply';
 import type { InboundChainContext } from './context';
 import { photoHandoverText } from '@/lib/ai/photo-request';
-import { leadQuestion, withoutHandovers } from './steps/lead-question';
+import {
+  buildIdentityAnswer,
+  leadQuestion,
+  withoutHandovers,
+} from './steps/lead-question';
 
 const conversationUpdates: unknown[] = [];
 let teamReplies: { sender_type: string; content_text: string }[] = [];
+let showcasePhone: string | null = null;
 
 function fakeAdmin() {
   const chain: Record<string, unknown> = {};
@@ -57,7 +68,22 @@ function fakeAdmin() {
     conversationUpdates.push(row);
     return chain;
   });
-  return { from: vi.fn(() => chain) };
+  return {
+    from: vi.fn((table: string) =>
+      table === 'showcase_settings'
+        ? {
+            ...chain,
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { contact_phone: showcasePhone },
+                }),
+              }),
+            }),
+          }
+        : chain
+    ),
+  };
 }
 
 function ctx(overrides: Partial<InboundChainContext> = {}) {
@@ -84,14 +110,181 @@ beforeEach(() => {
   vi.clearAllMocks();
   conversationUpdates.length = 0;
   teamReplies = [];
+  showcasePhone = null;
   vi.mocked(supabaseAdmin).mockReturnValue(
     fakeAdmin() as unknown as ReturnType<typeof supabaseAdmin>
   );
   vi.mocked(questionSubjectProperties).mockResolvedValue([
-    { id: 'prop-493', title: 'Plot #493' },
+    {
+      id: 'prop-493',
+      title: 'Plot #493',
+      status: 'Available',
+      is_published: true,
+    },
   ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
   vi.mocked(subjectPortalListings).mockResolvedValue([]);
   vi.mocked(retrieveBotInstructions).mockResolvedValue([]);
+  vi.mocked(withListingLink).mockImplementation(async ({ text }) => text);
+});
+
+describe('[INB-038] an attribute-only message reaches the listing Q&A', () => {
+  it('answers "Location road width" from the listing instead of leaving it to the ladder', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: "It's located in JP Nagar 4th Phase.",
+      source: 'listing',
+      intent: 'location',
+    });
+
+    await expect(
+      leadQuestion(ctx({ inboundText: 'Location road width' }))
+    ).resolves.toBe('handled');
+
+    expect(answerLeadQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ question: 'Location road width' })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "It's located in JP Nagar 4th Phase." })
+    );
+  });
+});
+
+describe('[CNV-011] a dispute about the shared listing reaches the listing Q&A', () => {
+  it('hands "it doesn\'t seem to be a 30-50 plot" to a person instead of leaving it to the ladder', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: LISTING_DISPUTE_HANDOVER_TEXT,
+      source: 'handover',
+      intent: 'listing_dispute',
+    });
+
+    await expect(
+      leadQuestion(
+        ctx({
+          inboundText:
+            "Based on the location you've sent, it doesn't seem to be a 30-50 plot",
+        })
+      )
+    ).resolves.toBe('handled');
+
+    expect(answerLeadQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({
+        question:
+          "Based on the location you've sent, it doesn't seem to be a 30-50 plot",
+        property: expect.objectContaining({ id: 'prop-493' }),
+      })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: LISTING_DISPUTE_HANDOVER_TEXT })
+    );
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'agent-1', type: 'new_message' })
+    );
+    expect(relayLeadMessageToBridgedAgent).toHaveBeenCalled();
+  });
+});
+
+describe('[INB-037] a reply about one listing carries its link', () => {
+  it('sends the answer with the listing link the helper attached', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: 'This is a Commercial Building listed for sale.',
+      source: 'listing',
+      intent: 'type',
+    });
+    vi.mocked(withListingLink).mockImplementation(
+      async ({ text }) =>
+        `${text}\n\nFull details: https://x.test/?property_id=p`
+    );
+
+    await leadQuestion(ctx({ inboundText: 'What is the plot measurement?' }));
+
+    expect(withListingLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: 'acc-1',
+        conversationId: 'conv-1',
+        contactId: 'contact-1',
+        property: expect.objectContaining({ id: 'prop-493' }),
+        text: 'This is a Commercial Building listed for sale.',
+      })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        senderType: 'bot',
+        text: 'This is a Commercial Building listed for sale.\n\nFull details: https://x.test/?property_id=p',
+      })
+    );
+  });
+
+  it('also links the listing under a handover, so the buyer can read on while they wait', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: HANDOVER_TEXT,
+      source: 'handover',
+    });
+
+    await leadQuestion(ctx());
+
+    expect(withListingLink).toHaveBeenCalledWith(
+      expect.objectContaining({ text: HANDOVER_TEXT })
+    );
+  });
+
+  it('links nothing when the question spans several listings', async () => {
+    vi.mocked(questionSubjectProperties).mockResolvedValue([
+      { id: 'prop-1', title: 'Koramangala plot' },
+      { id: 'prop-2', title: 'JP Nagar villa' },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: 'It is East facing.',
+      source: 'listing',
+    });
+
+    await leadQuestion(ctx({ inboundText: 'Facing of 1 and 2?' }));
+
+    expect(withListingLink).not.toHaveBeenCalled();
+  });
+
+  it('links nothing on an unpublished or under-review listing', async () => {
+    for (const subject of [
+      {
+        id: 'prop-493',
+        title: 'Plot #493',
+        status: 'Available',
+        is_published: false,
+      },
+      {
+        id: 'prop-493',
+        title: 'Plot #493',
+        status: 'Pending Review',
+        is_published: true,
+      },
+    ]) {
+      vi.mocked(questionSubjectProperties).mockResolvedValue([
+        subject,
+      ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+      vi.mocked(answerLeadQuestion).mockResolvedValue({
+        text: "It's located in JP Nagar 4th Phase.",
+        source: 'listing',
+        intent: 'location',
+      });
+
+      await leadQuestion(ctx({ inboundText: 'Location?' }));
+
+      expect(withListingLink).not.toHaveBeenCalled();
+    }
+  });
+
+  it('links nothing on a listing that has left the market', async () => {
+    vi.mocked(questionSubjectProperties).mockResolvedValue([
+      { id: 'prop-493', title: 'Plot #493', status: 'Sold' },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: 'Sorry, this one has already been sold.',
+      source: 'listing',
+      intent: 'availability',
+    });
+
+    await leadQuestion(ctx({ inboundText: 'still available?' }));
+
+    expect(withListingLink).not.toHaveBeenCalled();
+  });
 });
 
 describe('[INB-035] the bot does not hand over on top of a live agent', () => {
@@ -329,5 +522,91 @@ describe('[INB-035] the bot promises a person once', () => {
     expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
       expect.objectContaining({ text: 'It is East facing.' })
     );
+  });
+});
+
+describe('[INB-011] a lead asking for our number', () => {
+  it('passes the account contact number to the answer, and sends one reply for three listings', async () => {
+    showcasePhone = '+91 99002 77111';
+    const reply = contactNumberHandoverText(showcasePhone);
+    vi.mocked(questionSubjectProperties).mockResolvedValue([
+      { id: 'p1', title: 'Commercial Building in Koramangala 5th Block' },
+      { id: 'p2', title: 'Rent yielding Commercial building' },
+      { id: 'p3', title: 'Prime Corner Commercial Plot' },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: reply,
+      source: 'handover',
+    });
+
+    await leadQuestion(
+      ctx({
+        inboundText:
+          'Could you share me an appropriate number to discuss over an call',
+      })
+    );
+
+    expect(answerLeadQuestion).toHaveBeenCalledTimes(3);
+    expect(answerLeadQuestion).toHaveBeenCalledWith(
+      expect.objectContaining({ contactPhone: '+91 99002 77111' })
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledTimes(1);
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ text: reply })
+    );
+    expect(createNotification).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('[INB-070] "Who\'s this" is answered with a name', () => {
+  it('names the agent and the listing without asking the model', async () => {
+    vi.mocked(questionSubjectProperties).mockResolvedValue([
+      {
+        id: 'prop-1',
+        title: 'Commercial building on 100 feet road',
+        property_code: 'PROP-1',
+        status: 'Available',
+        is_published: true,
+      },
+    ] as unknown as Awaited<ReturnType<typeof questionSubjectProperties>>);
+
+    await expect(
+      leadQuestion(ctx({ inboundText: 'Who\u2019s this' }))
+    ).resolves.toBe('handled');
+
+    expect(answerLeadQuestion).not.toHaveBeenCalled();
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringMatching(
+          /^Hello! This is .+\. We are the brokerage handling the listing \*Commercial building on 100 feet road\* \(Property code: PROP-1\)\./
+        ),
+      })
+    );
+    expect(createNotification).not.toHaveBeenCalled();
+  });
+
+  it('introduces itself with no listing in the thread', () => {
+    expect(buildIdentityAnswer('Ravi from Acme Realty', null)).toBe(
+      'Hello! This is Ravi from Acme Realty. How can I help you with your property search today?'
+    );
+  });
+});
+
+describe('[INB-070] an inventory question the ladder left', () => {
+  it('still reaches a person instead of going unanswered', async () => {
+    vi.mocked(answerLeadQuestion).mockResolvedValue({
+      text: HANDOVER_TEXT,
+      source: 'handover',
+      intent: 'more_listings',
+    });
+    await expect(
+      leadQuestion(
+        ctx({
+          inboundText: 'Any commercials available',
+          buyerRequirementMessage: true,
+        })
+      )
+    ).resolves.toBe('handled');
+    expect(createNotification).toHaveBeenCalled();
   });
 });

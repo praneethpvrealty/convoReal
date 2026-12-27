@@ -38,6 +38,7 @@ import {
   Orbit,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { LoadError } from '@/components/ui/load-error';
 import { useCan } from '@/hooks/useCan';
 import { GatedButton } from '@/components/ui/gated-button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -87,6 +88,11 @@ export default function PipelinesPage() {
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [pipelinesFailed, setPipelinesFailed] = useState(false);
+  const [boardFailed, setBoardFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [boardAttempt, setBoardAttempt] = useState(0);
+  const [savingBrokerage, setSavingBrokerage] = useState(false);
   const [boardScope, setBoardScope] = useState<BoardScope>('focus');
   const [boardLayout, setBoardLayout] = useBoardLayout();
 
@@ -187,25 +193,26 @@ export default function PipelinesPage() {
   // Guard against double-seeding (React StrictMode double-effect in dev).
   const seedAttempted = useRef(false);
 
-  const loadPipelines = useCallback(async () => {
+  const loadPipelines = useCallback(async (): Promise<Pipeline[] | null> => {
     const { data, error } = await supabase
       .from('pipelines')
       .select('*')
       .order('created_at');
     if (error) {
       console.error('Failed to load pipelines:', error.message);
-      return [];
+      return null;
     }
     return data ?? [];
   }, [supabase]);
 
   const loadStages = useCallback(
-    async (pipelineId: string) => {
-      const { data } = await supabase
+    async (pipelineId: string): Promise<PipelineStage[] | null> => {
+      const { data, error: loadError } = await supabase
         .from('pipeline_stages')
         .select('*')
         .eq('pipeline_id', pipelineId)
         .order('position');
+      if (loadError) return null;
 
       const loaded = data ?? [];
       const hasLost = loaded.some((s) => isLostStage(s));
@@ -235,14 +242,15 @@ export default function PipelinesPage() {
   );
 
   const loadDeals = useCallback(
-    async (pipelineId: string) => {
-      const { data } = await supabase
+    async (pipelineId: string): Promise<Deal[] | null> => {
+      const { data, error } = await supabase
         .from('deals')
         .select(
           '*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*), property:properties(*)'
         )
         .eq('pipeline_id', pipelineId)
         .order('created_at', { ascending: false });
+      if (error) return null;
       return (data ?? []) as Deal[];
     },
     [supabase]
@@ -289,15 +297,21 @@ export default function PipelinesPage() {
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setPipelinesFailed(false);
       let list = await loadPipelines();
 
-      if (list.length === 0 && !seedAttempted.current) {
+      if (list && list.length === 0 && !seedAttempted.current) {
         seedAttempted.current = true;
         const seeded = await seedDefaultPipeline();
         if (seeded) list = await loadPipelines();
       }
 
       if (cancelled) return;
+      if (!list) {
+        setPipelinesFailed(true);
+        setLoading(false);
+        return;
+      }
       setPipelines(list);
       if (list.length > 0) {
         setSelectedPipelineId((prev) =>
@@ -311,7 +325,7 @@ export default function PipelinesPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline]);
+  }, [loadPipelines, seedDefaultPipeline, loadAttempt]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
@@ -332,16 +346,21 @@ export default function PipelinesPage() {
         loadDeals(selectedPipelineId),
       ]);
       if (cancelled) return;
-      setStages(s);
-      setDeals(d);
+      setBoardFailed(!s || !d);
+      setStages(s ?? []);
+      setDeals(d ?? []);
     })();
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals]);
+  }, [selectedPipelineId, loadStages, loadDeals, boardAttempt]);
 
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
+    if (!list) {
+      toast.error("Couldn't refresh pipelines");
+      return;
+    }
     setPipelines(list);
     if (list.length === 0) setSelectedPipelineId('');
     else if (!list.some((p) => p.id === selectedPipelineId))
@@ -359,13 +378,23 @@ export default function PipelinesPage() {
 
   const refreshStages = useCallback(async () => {
     if (!selectedPipelineId) return;
-    setStages(await loadStages(selectedPipelineId));
+    const loaded = await loadStages(selectedPipelineId);
+    if (!loaded) {
+      toast.error("Couldn't refresh stages");
+      return;
+    }
+    setStages(loaded);
     await syncJourneyStages();
   }, [loadStages, selectedPipelineId, syncJourneyStages]);
 
   const refreshDeals = useCallback(async () => {
     if (!selectedPipelineId) return;
-    setDeals(await loadDeals(selectedPipelineId));
+    const loaded = await loadDeals(selectedPipelineId);
+    if (!loaded) {
+      toast.error("Couldn't refresh deals");
+      return;
+    }
+    setDeals(loaded);
     void queryClient.invalidateQueries({ queryKey: [BOARD_FOCUS_QUERY_KEY] });
   }, [loadDeals, selectedPipelineId, queryClient]);
 
@@ -375,6 +404,12 @@ export default function PipelinesPage() {
     }
     await refreshDeals();
   }, [queryClient, refreshDeals]);
+
+  const restoreDeal = useCallback((snapshot: Deal) => {
+    setDeals((prev) =>
+      prev.map((d) => (d.id === snapshot.id ? { ...snapshot } : d))
+    );
+  }, []);
 
   const persistDealMove = useCallback(
     async (
@@ -418,6 +453,7 @@ export default function PipelinesPage() {
 
       if (!res || !res.ok) {
         toast.error('Failed to move deal');
+        if (deal) restoreDeal(deal);
         refreshDeals();
         return;
       }
@@ -425,7 +461,7 @@ export default function PipelinesPage() {
         void queryClient.invalidateQueries({ queryKey });
       }
     },
-    [refreshDeals, deals, stages, queryClient]
+    [refreshDeals, restoreDeal, deals, stages, queryClient]
   );
 
   const handleDealMoved = useCallback(
@@ -460,7 +496,8 @@ export default function PipelinesPage() {
   );
 
   async function handleModalBrokerageSave() {
-    if (!brokeragePromptDeal || !pendingStageId) return;
+    if (!brokeragePromptDeal || !pendingStageId || savingBrokerage) return;
+    setSavingBrokerage(true);
 
     const dealId = brokeragePromptDeal.id;
     const dealValue = brokeragePromptDeal.value || 0;
@@ -505,9 +542,11 @@ export default function PipelinesPage() {
         source: 'web',
       }),
     }).catch(() => null);
+    setSavingBrokerage(false);
 
     if (!res || !res.ok) {
       toast.error('Failed to move deal');
+      restoreDeal(brokeragePromptDeal);
       refreshDeals();
       setBrokeragePromptDeal(null);
       setPendingStageId('');
@@ -524,6 +563,7 @@ export default function PipelinesPage() {
   }
 
   function handleModalBrokerageCancel() {
+    if (brokeragePromptDeal) restoreDeal(brokeragePromptDeal);
     setBrokeragePromptDeal(null);
     setPendingStageId('');
     refreshDeals(); // Forces board to snap back
@@ -597,6 +637,15 @@ export default function PipelinesPage() {
   }
 
   const selectedPipeline = pipelines.find((p) => p.id === selectedPipelineId);
+
+  if (pipelinesFailed) {
+    return (
+      <LoadError
+        what="your pipelines"
+        onRetry={() => setLoadAttempt((n) => n + 1)}
+      />
+    );
+  }
 
   if (loading || focusQuery.isLoading) {
     return (
@@ -734,6 +783,7 @@ export default function PipelinesPage() {
             gateReason="create deals"
             disabled={!selectedPipelineId || stages.length === 0}
             onClick={() => handleAddDeal()}
+            data-tour="add-deal"
             className="bg-primary text-primary-foreground hover:bg-primary/90"
           >
             <Plus className="mr-1 h-4 w-4" />
@@ -790,15 +840,22 @@ export default function PipelinesPage() {
               </div>
             </div>
           ) : null}
-          <PipelineBoard
-            stages={stages}
-            deals={visibleDeals}
-            onDealMoved={handleDealMoved}
-            onAddDeal={handleAddDeal}
-            onEditDeal={handleEditDeal}
-            currency={currency}
-            layout={boardLayout}
-          />
+          {boardFailed ? (
+            <LoadError
+              what="this pipeline's stages and deals"
+              onRetry={() => setBoardAttempt((n) => n + 1)}
+            />
+          ) : (
+            <PipelineBoard
+              stages={stages}
+              deals={visibleDeals}
+              onDealMoved={handleDealMoved}
+              onAddDeal={handleAddDeal}
+              onEditDeal={handleEditDeal}
+              currency={currency}
+              layout={boardLayout}
+            />
+          )}
         </>
       )}
 
@@ -879,17 +936,18 @@ export default function PipelinesPage() {
         <DialogContent className="border-slate-700 bg-slate-900 text-slate-200 sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="text-white">
-              Enter Brokerage Details
+              Enter brokerage details
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-3">
             <p className="text-xs text-slate-400">
-              This deal is entering{' '}
+              Moving to{' '}
               <span className="text-primary font-semibold">
                 {stages.find((s) => s.id === pendingStageId)?.name ??
                   'a closing stage'}
-              </span>
-              . Please specify the brokerage rate or amount.
+              </span>{' '}
+              starts the closing stretch. Record the brokerage rate or amount
+              first.
             </p>
             {brokeragePromptDeal && (
               <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/40 p-3 text-xs">
@@ -909,7 +967,7 @@ export default function PipelinesPage() {
             )}
             <div className="grid grid-cols-2 gap-3">
               <div className="grid gap-2">
-                <Label className="text-slate-300">Brokerage Type</Label>
+                <Label className="text-slate-300">Brokerage type</Label>
                 <select
                   value={modalBrokerageType}
                   onChange={(e) =>
@@ -920,14 +978,14 @@ export default function PipelinesPage() {
                   className="focus:border-primary h-9 w-full rounded-lg border border-slate-700 bg-slate-800 px-2.5 text-sm font-medium text-white outline-none"
                 >
                   <option value="percentage">Percentage (%)</option>
-                  <option value="fixed">Fixed Value</option>
+                  <option value="fixed">Fixed amount</option>
                 </select>
               </div>
               <div className="grid gap-2">
                 <Label className="text-slate-300">
                   {modalBrokerageType === 'percentage'
                     ? 'Brokerage (%)'
-                    : 'Brokerage Amount'}
+                    : 'Brokerage amount'}
                 </Label>
                 <Input
                   type="number"
@@ -942,7 +1000,7 @@ export default function PipelinesPage() {
               !isNaN(Number(modalBrokerageValue)) &&
               Number(modalBrokerageValue) > 0 && (
                 <p className="text-primary mt-1 text-[11px] font-semibold">
-                  Calculated Brokerage: {formatCalculatedModalBrokerage()}
+                  Calculated brokerage: {formatCalculatedModalBrokerage()}
                 </p>
               )}
           </div>
@@ -957,13 +1015,14 @@ export default function PipelinesPage() {
             <Button
               onClick={handleModalBrokerageSave}
               disabled={
+                savingBrokerage ||
                 !modalBrokerageValue ||
                 isNaN(Number(modalBrokerageValue)) ||
                 Number(modalBrokerageValue) <= 0
               }
               className="bg-primary text-primary-foreground hover:bg-primary/90"
             >
-              Save & Move Deal
+              Save and move
             </Button>
           </DialogFooter>
         </DialogContent>

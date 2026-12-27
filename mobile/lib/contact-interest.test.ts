@@ -2,9 +2,16 @@ import { describe, it, expect } from 'vitest';
 
 import {
   interestChipLabel,
+  interestSelectionLabel,
+  isInterestChosen,
+  toInterestSelection,
+  toggleInterestFilter,
+  interestListingSearchFilter,
+  interestListingSubtitle,
   projectOptions,
   withoutInterestedProperty,
   withoutLastInquiredProperty,
+  type InterestFilter,
 } from './contact-interest';
 
 describe('[CTM-003] interest removal cache reconciliation', () => {
@@ -101,5 +108,86 @@ describe('projectOptions', () => {
       { name: 'Aspen', count: 1 },
       { name: 'Zenith', count: 1 },
     ]);
+  });
+});
+
+describe('interestListingSearchFilter', () => {
+  it('searches the address columns, so a tower named only in the location is found', () => {
+    const filter = interestListingSearchFilter('Merid');
+    expect(filter).toContain('location.ilike."%Merid%"');
+    expect(filter).toContain('sublocality.ilike."%Merid%"');
+    expect(filter).toContain('city.ilike."%Merid%"');
+    expect(filter).toContain('property_code.ilike."%Merid%"');
+    expect(filter).toContain('title.ilike."%Merid%"');
+    expect(filter).toContain('project.ilike."%Merid%"');
+  });
+
+  it('keeps address punctuation, quoted so a comma cannot split the filter', () => {
+    const filter = interestListingSearchFilter('Meridian Park, (Tower 3)');
+    expect(filter).toContain('location.ilike."%Meridian Park, (Tower 3)%"');
+    expect(filter?.split('",')).toHaveLength(6);
+  });
+
+  it('escapes a quote or backslash so it cannot end the value early', () => {
+    expect(interestListingSearchFilter('a"b\\c')).toContain(
+      'title.ilike."%a\\"b\\\\c%"'
+    );
+  });
+
+  it('returns null when nothing searchable is left', () => {
+    expect(interestListingSearchFilter(' %* ')).toBeNull();
+  });
+});
+
+describe('interestListingSubtitle', () => {
+  it('shows the address a search may have matched on', () => {
+    expect(
+      interestListingSubtitle({
+        property_code: 'PROP-2607',
+        title: '3 BHK Flat in Prestige Smart City',
+        project: null,
+        location: 'Meridian Park, Tower 3',
+        sublocality: null,
+      })
+    ).toBe('3 BHK Flat in Prestige Smart City · Meridian Park, Tower 3');
+  });
+
+  it('is undefined for a listing with only a title headline', () => {
+    expect(interestListingSubtitle({ title: 'Corner plot' })).toBeUndefined();
+  });
+});
+
+describe('[CTM-013] Enquired for multi-select', () => {
+  const plot = { kind: 'property' as const, value: 'p1', label: 'PROP-1226' };
+  const city = {
+    kind: 'project' as const,
+    value: 'Surya City',
+    label: 'Surya City',
+  };
+
+  it('toggles each choice on and off and splits them by kind', () => {
+    const both = toggleInterestFilter(toggleInterestFilter([], plot), city);
+    expect(isInterestChosen(both, plot)).toBe(true);
+    expect(toInterestSelection(both)).toEqual({
+      propertyIds: ['p1'],
+      projects: ['Surya City'],
+    });
+    expect(toggleInterestFilter(both, plot)).toEqual([city]);
+  });
+
+  it('labels one choice by itself and several by the first and a count', () => {
+    expect(interestSelectionLabel([])).toBe('');
+    expect(interestSelectionLabel([plot])).toBe('PROP-1226');
+    expect(interestSelectionLabel([plot, city])).toBe('PROP-1226 +1');
+  });
+
+  it('stops adding at the shared cap', () => {
+    let chosen: InterestFilter[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      chosen = toggleInterestFilter(chosen, { ...plot, value: `p${i}` });
+    }
+    expect(toggleInterestFilter(chosen, { ...plot, value: 'extra' })).toBe(
+      chosen
+    );
   });
 });

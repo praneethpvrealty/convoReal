@@ -181,6 +181,32 @@ export function PropertyFiltersSheet({
           </PillWrap>
         </FilterGroup>
 
+        <FilterGroup
+          label="Owner or agent contact"
+          hint="Listings with no owner or agent contact linked, whatever they are listed by."
+        >
+          <PillWrap>
+            <FilterPill
+              label="No contact linked"
+              active={filters.noOwnerContact}
+              onPress={() => set({ noOwnerContact: !filters.noOwnerContact })}
+            />
+          </PillWrap>
+        </FilterGroup>
+
+        <FilterGroup
+          label="Rental income"
+          hint="Listings that earn rent: a monthly rental income or an ROI is recorded, or a rent-roll floor has a rent or a tenant."
+        >
+          <PillWrap>
+            <FilterPill
+              label="Rental income only"
+              active={filters.rentalIncome}
+              onPress={() => set({ rentalIncome: !filters.rentalIncome })}
+            />
+          </PillWrap>
+        </FilterGroup>
+
         <FilterGroup label="Showcase">
           <PillWrap>
             <FilterPill

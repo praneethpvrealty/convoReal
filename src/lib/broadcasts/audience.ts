@@ -1,7 +1,8 @@
 import { MAX_CSV_CONTACTS } from './csv-audience';
+import { MAX_SEND_LIST } from './send-list';
 import type { AudienceConfig, CustomFieldFilter } from './sender';
 
-export const MAX_AUDIENCE_CONTACT_IDS = 1000;
+export const MAX_AUDIENCE_CONTACT_IDS = MAX_SEND_LIST;
 export const MAX_AUDIENCE_TAG_IDS = 100;
 export { MAX_CSV_CONTACTS };
 

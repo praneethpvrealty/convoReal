@@ -29,6 +29,8 @@ interface MatchTargetRowProps {
   chips?: ReactNode;
   selected: boolean;
   onToggle: () => void;
+  /** Set when this listing already went to the contact; the row is greyed until ticked. */
+  sharedLabel?: string | null;
   /** Compact rows sit two-up in Radar's feed; the dialog runs full width. */
   density?: 'comfortable' | 'compact';
 }
@@ -50,6 +52,7 @@ export function MatchTargetRow({
   chips,
   selected,
   onToggle,
+  sharedLabel = null,
   density = 'comfortable',
 }: MatchTargetRowProps) {
   const compact = density === 'compact';
@@ -71,7 +74,8 @@ export function MatchTargetRow({
         compact ? 'gap-2.5 rounded-lg p-2.5' : 'gap-3.5 p-3',
         selected
           ? 'bg-primary/5 border-primary/45 ring-primary/10 ring-1'
-          : 'hover:border-slate-750 border-slate-800 bg-slate-900/50'
+          : 'hover:border-slate-750 border-slate-800 bg-slate-900/50',
+        sharedLabel && !selected && 'opacity-50 hover:opacity-80'
       )}
     >
       <button
@@ -114,6 +118,11 @@ export function MatchTargetRow({
         {detail && (
           <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
             {detail}
+          </p>
+        )}
+        {sharedLabel && (
+          <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
+            {sharedLabel}
           </p>
         )}
         {inquiries.length > 0 && (

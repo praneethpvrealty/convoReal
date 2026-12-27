@@ -41,7 +41,16 @@ import {
   numberChangeWindow,
 } from '@/lib/whatsapp/number-change-notice';
 import { CHAIN_ONLY_BLOCKED_MESSAGE } from '@/lib/contacts/chain-only';
+import { MAX_MERGE_HOPS } from '@/lib/contacts/merge-chain';
+import { phoneMatchKey } from '@/lib/contacts/phone-key';
 import { DEAD_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/lifecycle';
+import { STOP_HOLD_BLOCKED_MESSAGE } from '@/lib/contacts/stop-hold';
+import { DO_NOT_CONTACT_BLOCKED_MESSAGE } from '@/lib/contacts/do-not-contact';
+import {
+  agentReplyBotPauseUpdate,
+  BOT_PAUSED_BLOCKED_MESSAGE,
+  isBotPaused,
+} from '@/lib/conversations/bot-pause';
 import {
   isMarketingTemplateSuppressed,
   laterSuppression,
@@ -171,6 +180,8 @@ export interface SendWhatsAppAndPersistArgs {
   flowAction?: 'navigate' | 'data_exchange' | null;
   flowActionPayload?: FlowActionPayload | null;
   headerText?: string | null;
+  /** Image shown above an interactive button message's body. */
+  headerImageLink?: string | null;
   footerText?: string | null;
   productCatalogId?: string | null;
   productRetailerId?: string | null;
@@ -194,6 +205,17 @@ export interface SendWhatsAppAndPersistArgs {
    *  automations, digests, Radar, shares — leaves it unset and is
    *  refused. */
   allowDeadContact?: boolean;
+  /** A person wrote this — the inbox composer or a reply bridged from
+   *  the agent's own WhatsApp. Holds the bot back in the thread for
+   *  AGENT_REPLY_BOT_PAUSE_MS. Shares, broadcasts, reminders and every
+   *  other automated agent-labelled send leave it unset, so the listing
+   *  Q&A after a share keeps working. */
+  pausesBot?: boolean;
+  /** Sends a bot-labelled message a person decided on (an approved
+   *  location reveal) even while the bot is paused in the thread. The
+   *  pause holds back the bot's own replies; it must not swallow a
+   *  delivery the listing side has just approved. */
+  bypassBotPause?: boolean;
   /** Marks a contact this call has to CREATE (toPhone with no existing
    *  match) as chain_only. For sends to someone who is a counterparty
    *  of the chain rather than a lead of this account — a location
@@ -219,6 +241,11 @@ export interface DispatcherResult {
   reachedMeta?: boolean;
 }
 
+interface MergeableOutboundContact extends OutboundContact {
+  is_merged: boolean | null;
+  merged_into_id: string | null;
+}
+
 interface OutboundContact {
   id: string;
   phone: string | null;
@@ -227,6 +254,8 @@ interface OutboundContact {
   chain_only: boolean;
   is_dead: boolean;
   is_archived: boolean;
+  do_not_contact?: boolean | null;
+  stop_asked_at?: string | null;
   whatsapp_marketing_suppressed_until: string | null;
   whatsapp_marketing_suppression_code: number | null;
 }
@@ -311,7 +340,20 @@ export async function sendWhatsAppMessageAndPersist(
         if (!matching.some((c: { is_merged?: boolean }) => c.is_merged)) {
           targetPhone = existing.phone;
         }
-        resolvedContact = existing as OutboundContact;
+        resolvedContact = {
+          ...(existing as OutboundContact),
+          do_not_contact:
+            !!existing.do_not_contact ||
+            matching.some(
+              (c: { do_not_contact?: boolean | null }) => !!c.do_not_contact
+            ),
+          stop_asked_at:
+            existing.stop_asked_at ??
+            matching.find(
+              (c: { is_merged?: boolean; stop_asked_at?: string | null }) =>
+                !c.is_merged && c.stop_asked_at
+            )?.stop_asked_at,
+        };
       } else {
         const { data: newContact, error: createError } = await db
           .from('contacts')
@@ -333,30 +375,76 @@ export async function sendWhatsAppMessageAndPersist(
         resolvedContact = newContact as OutboundContact;
       }
     } else {
-      let contactErr: { message?: string } | null = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const result = await db
-          .from('contacts')
-          .select(
-            'id, phone, name, salutation, chain_only, is_dead, is_archived, whatsapp_marketing_suppressed_until, whatsapp_marketing_suppression_code'
-          )
-          .eq('id', resolvedContactId)
-          .eq('account_id', accountId)
-          .maybeSingle();
-        resolvedContact = result.data as OutboundContact | null;
-        contactErr = result.error;
-        if (resolvedContact || !contactErr) break;
-      }
-      if (contactErr) {
-        console.error(
-          '[meta-api-dispatcher] contact lookup error:',
-          contactErr
-        );
-        throw new Error('Could not load contact. Please try again.');
-      }
-      if (!resolvedContact) {
+      const loadContact = async (id: string) => {
+        let contactErr: { message?: string } | null = null;
+        let row: MergeableOutboundContact | null = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const result = await db
+            .from('contacts')
+            .select(
+              'id, phone, name, salutation, chain_only, is_dead, is_archived, do_not_contact, stop_asked_at, whatsapp_marketing_suppressed_until, whatsapp_marketing_suppression_code, is_merged, merged_into_id'
+            )
+            .eq('id', id)
+            .eq('account_id', accountId)
+            .maybeSingle();
+          row = result.data as MergeableOutboundContact | null;
+          contactErr = result.error;
+          if (row || !contactErr) break;
+        }
+        if (contactErr) {
+          console.error(
+            '[meta-api-dispatcher] contact lookup error:',
+            contactErr
+          );
+          throw new Error('Could not load contact. Please try again.');
+        }
+        return row;
+      };
+      let loaded = await loadContact(resolvedContactId);
+      if (!loaded) {
         throw new Error('Contact not found for this account');
       }
+      let winner: MergeableOutboundContact | null = loaded;
+      for (
+        let hop = 0;
+        winner?.is_merged && winner.merged_into_id && hop < MAX_MERGE_HOPS;
+        hop += 1
+      ) {
+        winner = await loadContact(winner.merged_into_id);
+      }
+      if (
+        winner &&
+        winner.id !== loaded.id &&
+        !winner.is_merged &&
+        phoneMatchKey(loaded.phone) !== null &&
+        phoneMatchKey(loaded.phone) === phoneMatchKey(winner.phone)
+      ) {
+        const alias = loaded;
+        const aliasPauseLater =
+          !!alias.whatsapp_marketing_suppressed_until &&
+          laterSuppression(
+            winner.whatsapp_marketing_suppressed_until,
+            alias.whatsapp_marketing_suppressed_until
+          ) !== winner.whatsapp_marketing_suppressed_until;
+        resolvedContactId = winner.id;
+        resolvedConversationId = null;
+        loaded = {
+          ...winner,
+          chain_only: winner.chain_only || alias.chain_only,
+          is_dead: winner.is_dead || alias.is_dead,
+          is_archived: winner.is_archived || alias.is_archived,
+          do_not_contact: !!winner.do_not_contact || !!alias.do_not_contact,
+          ...(aliasPauseLater
+            ? {
+                whatsapp_marketing_suppressed_until:
+                  alias.whatsapp_marketing_suppressed_until,
+                whatsapp_marketing_suppression_code:
+                  alias.whatsapp_marketing_suppression_code,
+              }
+            : {}),
+        };
+      }
+      resolvedContact = loaded;
       targetPhone ||= resolvedContact.phone;
     }
 
@@ -414,6 +502,17 @@ export async function sendWhatsAppMessageAndPersist(
     // once. `allowDeadContact` is the inbox composer's opt-out — an
     // agent answering a lead who called back is a deliberate personal
     // reply, not the automation this blocks.
+    // 1d. Do not contact is an agent's instruction that nothing at all
+    // reaches this person, so no flag a caller can pass opens it — the
+    // inbox composer and every system sender are refused alike.
+    if (resolvedContactId && resolvedContact.do_not_contact) {
+      throw new Error(DO_NOT_CONTACT_BLOCKED_MESSAGE);
+    }
+    // 1e. A buyer who sent a bare STOP and has not said what they meant:
+    // held for every automated sender until they write again.
+    if (resolvedContact.stop_asked_at && !args.allowDeadContact) {
+      throw new Error(STOP_HOLD_BLOCKED_MESSAGE);
+    }
     if (resolvedContactId && !(args.allowChainOnly && args.allowDeadContact)) {
       if (!args.allowChainOnly && resolvedContact.chain_only) {
         throw new Error(CHAIN_ONLY_BLOCKED_MESSAGE);
@@ -491,6 +590,14 @@ export async function sendWhatsAppMessageAndPersist(
         );
       }
       resolvedConversationId = conversation.id;
+    }
+
+    if (
+      args.senderType === 'bot' &&
+      !args.bypassBotPause &&
+      (await isBotPaused(db, accountId, resolvedConversationId))
+    ) {
+      throw new Error(BOT_PAUSED_BLOCKED_MESSAGE);
     }
 
     // The configuration row and the 24-hour-window lookup below depend
@@ -776,6 +883,9 @@ export async function sendWhatsAppMessageAndPersist(
               bodyText: args.interactiveBody,
               buttons: args.interactiveButtons,
               headerText: args.headerText || undefined,
+              headerImageLink: args.headerImageLink
+                ? storagePublicUrl(args.headerImageLink)
+                : undefined,
               footerText: args.footerText || undefined,
             });
             return resultBtn.messageId;
@@ -897,7 +1007,9 @@ export async function sendWhatsAppMessageAndPersist(
         media_url:
           args.kind === 'media' && args.mediaLink
             ? storagePublicUrl(args.mediaLink)
-            : null,
+            : args.kind === 'interactive' && args.headerImageLink
+              ? storagePublicUrl(args.headerImageLink)
+              : null,
         template_name,
         message_id: waMessageId,
         status: 'sent',
@@ -952,6 +1064,9 @@ export async function sendWhatsAppMessageAndPersist(
         last_message_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         awaiting_reply: false,
+        ...(args.senderType === 'agent' && args.pausesBot
+          ? agentReplyBotPauseUpdate()
+          : {}),
       })
       .eq('id', resolvedConversationId);
 

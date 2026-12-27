@@ -369,6 +369,7 @@ export function AgencyServicesManager() {
                 <div className="space-y-2">
                   <Label className="text-slate-300">Sort Order</Label>
                   <Input
+                    clearable={false}
                     type="number"
                     min="1"
                     value={sortOrder}

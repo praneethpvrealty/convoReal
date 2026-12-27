@@ -1,6 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  Link,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
 import {
   createContext,
   useCallback,
@@ -17,24 +22,39 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
+import { QuickAddContact } from '@/components/quick-add-contact';
 import {
   AppDialog,
   showAppDialog,
   useAppDialog,
 } from '@/components/app-dialog';
+import { TourTarget } from '@/components/copilot-tour';
 import { InlineDateTimePicker } from '@/components/datetime-field';
 import { ConvoRealLoader } from '@/components/loader';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { EmptyState, FilterChip } from '@/components/ui';
+import { ContactPeekCard } from '@/components/contact-peek-card';
+import { EventDealLink } from '@/components/event-deal-link';
+import {
+  ClearableTextInput,
+  ChoiceChip,
+  EmptyState,
+  FilterChip,
+  Tag,
+  nameTagCap,
+} from '@/components/ui';
 import { useUndoBar, type UndoBarHandle } from '@/components/undo-bar';
 import { apiFetch, ApiError } from '@/lib/api';
+import { CALL_BACKS_QUERY_KEY, fetchCallBacks } from '@/lib/call-backs';
+import { callBackBucket } from '@shared/lib/calendar/call-backs';
+import { agendaPdfPath } from '@/lib/agenda-pdf';
 import { useAuthStore } from '@/lib/auth-store';
 import {
   DEAL_DATE_HORIZON_DAYS,
@@ -82,7 +102,13 @@ import { openContactChat } from '@/lib/open-chat';
 import { queryClient } from '@/lib/query';
 import { buildTodoParticipantCheckIn } from '@/lib/todo-check-in';
 import { supabase } from '@/lib/supabase';
-import { radius, spacing, useTheme, fonts } from '@/lib/theme';
+import {
+  classificationColors,
+  radius,
+  spacing,
+  useTheme,
+  fonts,
+} from '@/lib/theme';
 import { eventTypeFields, type EventFieldKey } from '@/lib/event-fields';
 import {
   addTodo,
@@ -101,22 +127,47 @@ import {
   CLEAR_COMPLETED_LABEL,
   clearCompletedPrompt,
   completedTodoIds,
+  DEAL_TASK_LABEL,
   DONE_TODOS_LABEL,
+  isTodoOverdue,
+  OVERDUE_TODO_LABEL,
   splitTodosByCompletion,
+  TODO_PRIORITY_LABELS,
 } from '@shared/lib/calendar/todo-groups';
+import {
+  hasUnsavedChanges,
+  todoEditDraft,
+  type TodoEditDraft,
+} from '@/lib/unsaved-changes';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { useDebounced } from '@/lib/use-debounced';
+import { CONTACT_LIST_COLUMNS } from '@shared/lib/contacts/list-columns';
+import { EVENT_TYPE_LABELS } from '@shared/lib/calendar/event-type-defaults';
+import { APPOINTMENT_SELECT } from '@shared/lib/calendar/calendar-data';
+import {
+  CLIENT_RESPONSE_LABELS,
+  clientResponse,
+  clientResponseNotice,
+  type ClientResponse,
+} from '@shared/lib/calendar/client-response';
+import { clockTime } from '@shared/lib/format/list-time';
+import {
+  movedEventEnd,
+  PAST_START_CONFIRM,
+  startsInPast,
+} from '@/lib/event-timing';
+import { LoadErrorState } from '@/components/load-error';
 
 const TYPE_META: Record<
   AppointmentType,
   { icon: keyof typeof Ionicons.glyphMap; label: string }
 > = {
-  site_visit: { icon: 'location', label: 'Site visit' },
-  call: { icon: 'call', label: 'Call' },
-  follow_up: { icon: 'repeat', label: 'Follow-up' },
-  document: { icon: 'document-text', label: 'Document' },
-  meeting: { icon: 'people', label: 'Meeting' },
-  other: { icon: 'ellipse', label: 'Other' },
+  site_visit: { icon: 'location', label: EVENT_TYPE_LABELS.site_visit },
+  call: { icon: 'call', label: EVENT_TYPE_LABELS.call },
+  follow_up: { icon: 'repeat', label: EVENT_TYPE_LABELS.follow_up },
+  document: { icon: 'document-text', label: EVENT_TYPE_LABELS.document },
+  meeting: { icon: 'people', label: EVENT_TYPE_LABELS.meeting },
+  other: { icon: 'ellipse', label: EVENT_TYPE_LABELS.other },
 };
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -143,29 +194,25 @@ async function fetchMonth(month: Date): Promise<Appointment[]> {
   return loadEveryPage(async (start, end) => {
     const { data, error } = await supabase
       .from('appointments')
-      .select(
-        '*, contact:contacts(id, name, phone, name_tag), property:properties(id, title, location, sublocality)'
-      )
+      .select(APPOINTMENT_SELECT)
       .gte('start_time', from.toISOString())
       .lt('start_time', to.toISOString())
       .order('start_time', { ascending: true })
       .order('id', { ascending: true })
       .range(start, end);
     if (error) throw error;
-    return (data ?? []) as Appointment[];
+    return (data ?? []) as unknown as Appointment[];
   });
 }
 
 async function fetchAppointment(id: string): Promise<Appointment | null> {
   const { data, error } = await supabase
     .from('appointments')
-    .select(
-      '*, contact:contacts(id, name, phone, name_tag), property:properties(id, title, location, sublocality)'
-    )
+    .select(APPOINTMENT_SELECT)
     .eq('id', id)
     .maybeSingle();
   if (error) throw error;
-  return data as Appointment | null;
+  return data as unknown as Appointment | null;
 }
 
 async function fetchUpcomingAppointments(now: Date): Promise<Appointment[]> {
@@ -175,15 +222,13 @@ async function fetchUpcomingAppointments(now: Date): Promise<Appointment[]> {
   return loadEveryPage(async (from, to) => {
     const { data, error } = await supabase
       .from('appointments')
-      .select(
-        '*, contact:contacts(id, name, phone, name_tag), property:properties(id, title, location, sublocality)'
-      )
+      .select(APPOINTMENT_SELECT)
       .gte('start_time', tomorrow.toISOString())
       .order('start_time', { ascending: true })
       .order('id', { ascending: true })
       .range(from, to);
     if (error) throw error;
-    return (data ?? []) as Appointment[];
+    return (data ?? []) as unknown as Appointment[];
   });
 }
 
@@ -254,7 +299,7 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
   const [detail, setDetail] = useState<Appointment | null>(null);
   const [dismissedEventId, setDismissedEventId] = useState<string | null>(null);
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['appointments', month.getFullYear(), month.getMonth()],
     queryFn: () => fetchMonth(month),
   });
@@ -298,6 +343,18 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
     }, [])
   );
   const [dealOnly, setDealOnly] = useState(false);
+  const canSeeCallBacks = useAuthStore(
+    (s) => !!s.profile && s.profile.account_role !== 'viewer'
+  );
+  const callBacksQuery = useQuery({
+    queryKey: CALL_BACKS_QUERY_KEY,
+    queryFn: fetchCallBacks,
+    enabled: canSeeCallBacks,
+  });
+  const callBacks = callBacksQuery.data ?? [];
+  const callBacksDue = callBacks.filter(
+    (c) => callBackBucket(c.start_time, today) !== 'upcoming'
+  ).length;
   const userId = useAuthStore((s) => s.session?.user.id);
   const archivedViewQuery = useQuery({
     queryKey: ['calendar-archived-view', userId],
@@ -533,6 +590,27 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
       : null;
   const openedDetail = detail ?? requestedDetail;
 
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function openAgendaPdf() {
+    if (pdfBusy) return;
+    haptic.tap();
+    setPdfBusy(true);
+    try {
+      const res = await apiFetch<{ data: { url: string } }>(
+        agendaPdfPath(selected)
+      );
+      await WebBrowser.openBrowserAsync(res.data.url);
+    } catch (err) {
+      showDialog({
+        title: 'Could not open the PDF',
+        message:
+          err instanceof ApiError ? err.message : 'Please try again shortly.',
+      });
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
   function shiftMonth(delta: number) {
     haptic.tap();
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
@@ -551,18 +629,59 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
         >
           Calendar
         </Text>
-        <Link href="/(app)/appointment-new" asChild>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: spacing.md,
+          }}
+        >
           <Pressable
+            onPress={openAgendaPdf}
+            disabled={pdfBusy}
             hitSlop={10}
             accessibilityRole="button"
-            accessibilityLabel="New appointment"
+            accessibilityLabel="Download the selected day's agenda as PDF"
           >
-            <Ionicons name="add-circle" size={30} color={colors.primary} />
+            {pdfBusy ? (
+              <ActivityIndicator size="small" color={colors.textMuted} />
+            ) : (
+              <Ionicons
+                name="document-text-outline"
+                size={24}
+                color={colors.textMuted}
+              />
+            )}
           </Pressable>
-        </Link>
+          <Link href="/(app)/calendar-feed" asChild>
+            <Pressable
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Subscribe in your calendar app"
+            >
+              <Ionicons
+                name="share-outline"
+                size={24}
+                color={colors.textMuted}
+              />
+            </Pressable>
+          </Link>
+          <TourTarget id="new-appointment">
+            <Link href="/(app)/appointment-new" asChild>
+              <Pressable
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="New appointment"
+              >
+                <Ionicons name="add-circle" size={30} color={colors.primary} />
+              </Pressable>
+            </Link>
+          </TourTarget>
+        </View>
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         testID="calendar-screen"
         style={{ flex: 1 }}
         contentContainerStyle={{
@@ -650,6 +769,38 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
               setDealOnly(true);
             }}
           />
+          <View style={{ flex: 1 }} />
+          {canSeeCallBacks ? (
+            <Pressable
+              testID="calendar-call-backs"
+              onPress={() => {
+                haptic.tap();
+                router.push('/(app)/call-backs');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Call backs, ${callBacks.length} open, ${callBacksDue} due`}
+              style={[
+                styles.callBacksButton,
+                {
+                  backgroundColor:
+                    callBacksDue > 0 ? colors.primarySoft : colors.glass,
+                  borderColor:
+                    callBacksDue > 0 ? colors.primary : colors.glassBorder,
+                },
+              ]}
+            >
+              <Ionicons name="call" size={14} color={colors.primary} />
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: f.bold,
+                  color: colors.primary,
+                }}
+              >
+                Call backs{callBacks.length ? ` (${callBacks.length})` : ''}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Grid */}
@@ -811,6 +962,11 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
           <ConvoRealLoader
             style={{ alignSelf: 'center', paddingVertical: 20 }}
           />
+        ) : isError && !data ? (
+          <LoadErrorState
+            title="Couldn’t load this month"
+            onRetry={() => void refetch()}
+          />
         ) : dayAppointments.length === 0 && dayDealDates.length === 0 ? (
           dealOnly ? (
             <EmptyState
@@ -848,6 +1004,18 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
         {upcomingAppointmentsQuery.isLoading || todosQuery.isLoading ? (
           <ConvoRealLoader
             style={{ alignSelf: 'center', paddingVertical: 20 }}
+          />
+        ) : (upcomingAppointmentsQuery.isError &&
+            !upcomingAppointmentsQuery.data) ||
+          (todosQuery.isError && !todosQuery.data) ? (
+          <LoadErrorState
+            title="Couldn’t load what’s coming up"
+            onRetry={() =>
+              Promise.all([
+                upcomingAppointmentsQuery.refetch(),
+                todosQuery.refetch(),
+              ])
+            }
           />
         ) : upcomingItems.length === 0 ? (
           <Text style={{ fontSize: 13, color: colors.textMuted }}>
@@ -888,6 +1056,11 @@ function CalendarContent({ undoBar }: { undoBar: React.ReactNode }) {
         {todosQuery.isLoading ? (
           <ConvoRealLoader
             style={{ alignSelf: 'center', paddingVertical: 20 }}
+          />
+        ) : todosQuery.isError && !todosQuery.data ? (
+          <LoadErrorState
+            title="Couldn’t load your tasks"
+            onRetry={() => void todosQuery.refetch()}
           />
         ) : (
           <>
@@ -950,10 +1123,12 @@ function TodoQuickAdd() {
   const [picker, setPicker] = useState<'date' | 'time' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saving = useRef(false);
 
   async function save() {
     const trimmed = title.trim();
-    if (!trimmed || !accountId) return;
+    if (!trimmed || !accountId || saving.current) return;
+    saving.current = true;
     haptic.tap();
     setBusy(true);
     setError(null);
@@ -969,6 +1144,7 @@ function TodoQuickAdd() {
       haptic.warn();
       setError('Could not add this task. Check your connection and try again.');
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
@@ -976,7 +1152,7 @@ function TodoQuickAdd() {
   return (
     <View style={{ gap: spacing.sm }}>
       <View style={styles.todoAddRow}>
-        <TextInput
+        <ClearableTextInput
           value={title}
           onChangeText={setTitle}
           placeholder="Add a task…"
@@ -1017,10 +1193,10 @@ function TodoQuickAdd() {
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
           >
             {PRIORITIES.map((p) => (
-              <FilterChip
+              <ChoiceChip
                 key={p}
                 label={p === 'low' ? 'Low' : p === 'medium' ? 'Medium' : 'High'}
-                active={priority === p}
+                selected={priority === p}
                 onPress={() => {
                   haptic.tap();
                   setPriority(p);
@@ -1055,7 +1231,7 @@ function TodoQuickAdd() {
                 }}
               >
                 {dueDate
-                  ? `${dueDate.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${dueDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  ? `${dueDate.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${clockTime(dueDate.toISOString())}`
                   : 'Due date'}
               </Text>
               {dueDate ? (
@@ -1230,9 +1406,16 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
     todo.due_date ? new Date(todo.due_date) : null
   );
   const [editPicker, setEditPicker] = useState<'date' | 'time' | null>(null);
+  const { show: showDialog, close: closeDialog, dialogProps } = useAppDialog();
   const due = todo.due_date ? new Date(todo.due_date) : null;
-  const overdue =
-    due !== null && !todo.completed && due.getTime() < now.getTime();
+  const overdue = isTodoOverdue(todo, now);
+  const editDraft: TodoEditDraft = {
+    title: editTitle,
+    description: editDescription,
+    priority: editPriority,
+    completed: editCompleted,
+    due: editDue ? editDue.toISOString() : null,
+  };
 
   async function toggle() {
     haptic.tap();
@@ -1257,10 +1440,10 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
     setBusy(true);
     setError(null);
     try {
-      await deleteTodo(todo.id);
+      const deleted = await deleteTodo(todo.id);
       queryClient.invalidateQueries({ queryKey: ['todos'] });
       showUndo(`Deleted "${todo.title}"`, async () => {
-        await restoreTodo(todo as unknown as Record<string, unknown>);
+        await restoreTodo(deleted);
         queryClient.invalidateQueries({ queryKey: ['todos'] });
       });
     } catch {
@@ -1298,7 +1481,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
     }
   }
 
-  function cancelEdit() {
+  function loadEdit() {
     setEditTitle(todo.title);
     setEditDescription(todo.description ?? '');
     setEditPriority(todo.priority);
@@ -1306,17 +1489,69 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
     setEditDue(todo.due_date ? new Date(todo.due_date) : null);
     setEditPicker(null);
     setError(null);
+  }
+
+  function openEdit() {
+    haptic.tap();
+    loadEdit();
+    setEditing(true);
+  }
+
+  function cancelEdit() {
+    loadEdit();
     setEditing(false);
   }
 
+  function requestCloseEdit() {
+    if (busy || !hasUnsavedChanges(todoEditDraft(todo), editDraft)) {
+      cancelEdit();
+      return;
+    }
+    showDialog({
+      title: 'Discard changes?',
+      message: 'Your edits to this task have not been saved.',
+      actions: [
+        { label: 'Keep editing', variant: 'muted', onPress: closeDialog },
+        {
+          label: 'Discard',
+          variant: 'destructive',
+          onPress: () => {
+            closeDialog();
+            cancelEdit();
+          },
+        },
+      ],
+    });
+  }
+
+  const contact = todo.contact;
+  const property = todo.property;
   const meta = [
     due
-      ? `${due.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${due.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      ? `${due.toLocaleDateString([], { day: 'numeric', month: 'short' })} · ${clockTime(due.toISOString())}`
       : null,
-    todo.contact ? todo.contact.name || todo.contact.phone : null,
-    todo.property?.title ?? null,
-    todo.deal_id ? 'Deal task' : null,
+    todo.deal_id ? DEAL_TASK_LABEL : null,
   ].filter(Boolean);
+  const recordLinks = [
+    contact
+      ? {
+          key: 'contact',
+          icon: 'person-outline' as const,
+          label: contact.name || contact.phone,
+          a11y: `Open contact ${contact.name || contact.phone}`,
+          href: `/(app)/contact/${contact.id}` as const,
+        }
+      : null,
+    property?.title
+      ? {
+          key: 'property',
+          icon: 'home-outline' as const,
+          label: property.title,
+          a11y: `Open property ${property.title}`,
+          href: `/(app)/property/${property.id}` as const,
+        }
+      : null,
+  ].filter((link) => link !== null);
 
   return (
     <>
@@ -1367,9 +1602,53 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
               }}
               numberOfLines={1}
             >
-              {overdue ? 'Overdue · ' : ''}
+              {overdue ? `${OVERDUE_TODO_LABEL} · ` : ''}
               {meta.join(' · ')}
             </Text>
+          ) : null}
+          {recordLinks.length > 0 ? (
+            <View style={styles.todoRecordLinks}>
+              {recordLinks.map((link) => (
+                <Pressable
+                  key={link.key}
+                  onPress={() => router.push(link.href)}
+                  hitSlop={6}
+                  accessibilityRole="link"
+                  accessibilityLabel={link.a11y}
+                  style={({ pressed }) => [
+                    styles.todoRecordLink,
+                    { backgroundColor: colors.primarySoft },
+                    pressed && { opacity: 0.6 },
+                  ]}
+                >
+                  <Ionicons name={link.icon} size={13} color={colors.primary} />
+                  <Text
+                    style={{
+                      flexShrink: 1,
+                      fontSize: 12,
+                      fontFamily: f.semibold,
+                      color: colors.primary,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {link.label}
+                  </Text>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={12}
+                    color={colors.primary}
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {!todo.completed ? (
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <Tag
+                label={TODO_PRIORITY_LABELS[todo.priority]}
+                color={priorityColor(todo.priority, colors)}
+              />
+            </View>
           ) : null}
           {error ? (
             <Text style={{ fontSize: 11.5, color: colors.danger }}>
@@ -1378,12 +1657,9 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
           ) : null}
         </View>
         <Pressable
-          onPress={() => {
-            haptic.tap();
-            setEditing(true);
-          }}
+          onPress={openEdit}
           disabled={busy}
-          hitSlop={8}
+          style={styles.todoIconButton}
           accessibilityRole="button"
           accessibilityLabel={`Edit ${todo.title}`}
         >
@@ -1392,7 +1668,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
         <Pressable
           onPress={remove}
           disabled={busy}
-          hitSlop={8}
+          style={styles.todoIconButton}
           accessibilityRole="button"
           accessibilityLabel="Delete task"
         >
@@ -1401,7 +1677,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
       </View>
       <BottomSheet
         visible={editing}
-        onClose={cancelEdit}
+        onClose={requestCloseEdit}
         contentStyle={styles.sheet}
       >
         <ScrollView
@@ -1418,7 +1694,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
           >
             Edit task
           </Text>
-          <TextInput
+          <ClearableTextInput
             value={editTitle}
             onChangeText={setEditTitle}
             placeholder="Task title"
@@ -1433,7 +1709,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
               },
             ]}
           />
-          <TextInput
+          <ClearableTextInput
             multiline
             value={editDescription}
             onChangeText={setEditDescription}
@@ -1453,7 +1729,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
           >
             {PRIORITIES.map((priority) => (
-              <FilterChip
+              <ChoiceChip
                 key={priority}
                 label={
                   priority === 'low'
@@ -1462,20 +1738,20 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
                       ? 'Medium'
                       : 'High'
                 }
-                active={editPriority === priority}
+                selected={editPriority === priority}
                 onPress={() => setEditPriority(priority)}
               />
             ))}
           </View>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <FilterChip
+            <ChoiceChip
               label="Open"
-              active={!editCompleted}
+              selected={!editCompleted}
               onPress={() => setEditCompleted(false)}
             />
-            <FilterChip
+            <ChoiceChip
               label="Completed"
-              active={editCompleted}
+              selected={editCompleted}
               onPress={() => setEditCompleted(true)}
             />
           </View>
@@ -1542,10 +1818,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
                     color: colors.text,
                   }}
                 >
-                  {editDue.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {clockTime(editDue.toISOString())}
                 </Text>
               </Pressable>
             ) : null}
@@ -1700,6 +1973,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
             />
           </View>
         </ScrollView>
+        <AppDialog {...dialogProps} />
       </BottomSheet>
     </>
   );
@@ -1716,16 +1990,14 @@ function AppointmentCard({
 }) {
   const { colors, fonts: f } = useTheme();
   const meta = TYPE_META[appointment.event_type] ?? TYPE_META.other;
-  const time = new Date(appointment.start_time).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = clockTime(appointment.start_time);
   const date = new Date(appointment.start_time).toLocaleDateString([], {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
   });
   const done = appointment.status !== 'scheduled';
+  const response = clientResponse(appointment);
 
   return (
     <Pressable
@@ -1771,6 +2043,7 @@ function AppointmentCard({
             {appointment.contact.name || appointment.contact.phone}
           </Text>
         ) : null}
+        {response ? <ClientResponseTag response={response} /> : null}
       </View>
       {done ? (
         <Text
@@ -1792,6 +2065,54 @@ function AppointmentCard({
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       )}
     </Pressable>
+  );
+}
+
+function ClientResponseTag({ response }: { response: ClientResponse }) {
+  const { colors, fonts: f } = useTheme();
+  const reschedule = response.kind === 'reschedule_requested';
+  const tint = reschedule ? colors.warning : colors.success;
+  return (
+    <View
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+      accessibilityLabel={CLIENT_RESPONSE_LABELS[response.kind]}
+    >
+      <Ionicons
+        name={reschedule ? 'refresh-circle' : 'checkmark-circle'}
+        size={13}
+        color={tint}
+      />
+      <Text style={{ fontSize: 12, fontFamily: f.semibold, color: tint }}>
+        {CLIENT_RESPONSE_LABELS[response.kind]}
+      </Text>
+    </View>
+  );
+}
+
+function ClientResponseBanner({ response }: { response: ClientResponse }) {
+  const { colors } = useTheme();
+  const reschedule = response.kind === 'reschedule_requested';
+  const tint = reschedule ? colors.warning : colors.success;
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.sm,
+        padding: spacing.sm,
+        borderRadius: 10,
+        backgroundColor: reschedule ? colors.warningSoft : colors.successSoft,
+      }}
+    >
+      <Ionicons
+        name={reschedule ? 'refresh-circle' : 'checkmark-circle'}
+        size={16}
+        color={tint}
+      />
+      <Text style={{ flex: 1, fontSize: 12.5, color: tint }}>
+        {clientResponseNotice(response)}
+      </Text>
+    </View>
   );
 }
 
@@ -1941,6 +2262,39 @@ function postFieldLabel(eventType: Appointment['event_type']): string {
   return post ? `Add ${post.label.toLowerCase()}` : 'Add notes';
 }
 
+function ParticipantMeta({
+  contact,
+  tags,
+}: {
+  contact: Contact;
+  tags: string[];
+}) {
+  const { colors, dark } = useTheme();
+  const clsColor = contact.classification
+    ? classificationColors[contact.classification]?.[dark ? 'dark' : 'light']
+    : undefined;
+  if (!contact.classification && !contact.name && tags.length === 0)
+    return null;
+  return (
+    <View style={styles.participantMeta}>
+      {contact.classification ? (
+        <Tag label={contact.classification} color={clsColor} />
+      ) : null}
+      {tags.slice(0, 2).map((tag) => (
+        <Tag key={tag} label={tag} />
+      ))}
+      {contact.name && contact.phone ? (
+        <Text
+          style={{ fontSize: 12, color: colors.textMuted }}
+          numberOfLines={1}
+        >
+          {contact.phone}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 /** Bottom sheet: full info + complete / cancel / reschedule. */
 function AppointmentDetail({
   appointment,
@@ -1951,6 +2305,7 @@ function AppointmentDetail({
 }) {
   const { colors, fonts: f } = useTheme();
   const showUndo = useContext(UndoBarContext);
+  const userId = useAuthStore((s) => s.session?.user.id);
   const profile = useAuthStore((s) => s.profile);
   const canEdit = Boolean(
     profile && profile.account_role !== 'viewer' && !profile.is_read_only
@@ -1983,6 +2338,9 @@ function AppointmentDetail({
         ? [appointment.contact_id]
         : []
   );
+  const [editRemindCreator, setEditRemindCreator] = useState(
+    appointment?.remind_creator !== false
+  );
   const [contactSearch, setContactSearch] = useState('');
   const debouncedContactSearch = useDebounced(contactSearch);
   const [notificationScope, setNotificationScope] = useState<
@@ -2000,7 +2358,7 @@ function AppointmentDetail({
     queryFn: async () => {
       const { data, error: queryError } = await supabase
         .from('contacts')
-        .select('id, name, phone, name_tag')
+        .select('id, name, phone, name_tag, classification')
         .in('id', editContactIds);
       if (queryError) throw queryError;
       return (data ?? []) as Contact[];
@@ -2016,17 +2374,38 @@ function AppointmentDetail({
       const term = `%${debouncedContactSearch.trim()}%`;
       const { data, error: queryError } = await supabase
         .from('contacts')
-        .select('id, name, phone, name_tag')
+        .select(CONTACT_LIST_COLUMNS)
         .eq('is_merged', false)
         .or(`name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term}`)
         .limit(8);
       if (queryError) throw queryError;
-      return (data ?? []) as Contact[];
+      const contacts = (data ?? []) as unknown as Contact[];
+      const tags: Record<string, string[]> = {};
+      if (contacts.length) {
+        const { data: tagRows } = await supabase
+          .from('contact_tags')
+          .select('contact_id, tag:tags(name)')
+          .in(
+            'contact_id',
+            contacts.map((contact) => contact.id)
+          );
+        for (const row of (tagRows ?? []) as {
+          contact_id: string;
+          tag: { name: string } | { name: string }[] | null;
+        }[]) {
+          const tag = Array.isArray(row.tag) ? row.tag[0] : row.tag;
+          if (tag?.name) (tags[row.contact_id] ??= []).push(tag.name);
+        }
+      }
+      return { contacts, tags };
     },
   });
+  const [peekContactId, setPeekContactId] = useState<string | null>(null);
+  const { show: showDialog, close: closeDialog, dialogProps } = useAppDialog();
 
   if (!appointment) return null;
   const meta = TYPE_META[appointment.event_type] ?? TYPE_META.other;
+  const sheetResponse = clientResponse(appointment);
   const start = new Date(appointment.start_time);
   const effectiveStart = newStart ?? start;
   const participantContacts = editContactIds
@@ -2045,16 +2424,113 @@ function AppointmentDetail({
     setError(null);
   }
 
+  const savedContactIds = appointment.contact_ids?.length
+    ? appointment.contact_ids
+    : appointment.contact_id
+      ? [appointment.contact_id]
+      : [];
+  const detailsDirty =
+    editingDetails &&
+    hasUnsavedChanges(
+      {
+        title: appointment.title,
+        description: appointment.description ?? '',
+        location: appointment.location ?? '',
+        type: appointment.event_type,
+        start: start.toISOString(),
+        contacts: savedContactIds,
+        remind: appointment.remind_creator !== false,
+      },
+      {
+        title: editTitle,
+        description: editDescription,
+        location: editLocation,
+        type: editType,
+        start: editStart.toISOString(),
+        contacts: editContactIds,
+        remind: editRemindCreator,
+      }
+    );
+  const notesDirty =
+    editingNotes &&
+    hasUnsavedChanges(
+      {
+        agenda: appointment.agenda ?? '',
+        minutes: appointment.minutes ?? '',
+        outcome: appointment.outcome ?? '',
+      },
+      notes
+    );
+  const rescheduleDirty =
+    rescheduling && newStart !== null && newStart.getTime() !== start.getTime();
+
+  function close() {
+    reset();
+    onClose();
+  }
+
+  function requestClose() {
+    if (busy || !(detailsDirty || notesDirty || rescheduleDirty)) {
+      close();
+      return;
+    }
+    showDialog({
+      title: 'Discard changes?',
+      message: 'Your edits to this event have not been saved.',
+      actions: [
+        { label: 'Keep editing', variant: 'muted', onPress: closeDialog },
+        {
+          label: 'Discard',
+          variant: 'destructive',
+          onPress: () => {
+            closeDialog();
+            close();
+          },
+        },
+      ],
+    });
+  }
+
+  function confirmPastStart(next: Date, run: () => void) {
+    if (!startsInPast(next)) {
+      run();
+      return;
+    }
+    showDialog({
+      title: PAST_START_CONFIRM.title,
+      message: PAST_START_CONFIRM.message,
+      actions: [
+        { label: 'Change time', variant: 'muted', onPress: closeDialog },
+        {
+          label: PAST_START_CONFIRM.confirmLabel,
+          variant: 'primary',
+          onPress: () => {
+            closeDialog();
+            run();
+          },
+        },
+      ],
+    });
+  }
+
+  function requestSaveDetails() {
+    if (editStart.getTime() === start.getTime()) {
+      void saveDetails();
+      return;
+    }
+    confirmPastStart(editStart, () => void saveDetails());
+  }
+
+  function requestSaveReschedule() {
+    if (!newStart) return;
+    confirmPastStart(newStart, () => void saveReschedule());
+  }
+
   async function saveDetails() {
     if (!appointment || !editTitle.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const oldStart = new Date(appointment.start_time).getTime();
-      const oldEnd = appointment.end_time
-        ? new Date(appointment.end_time).getTime()
-        : oldStart + 60 * 60 * 1000;
-      const duration = Math.max(oldEnd - oldStart, 15 * 60 * 1000);
       const result = await apiFetch<{
         notifications: {
           sent: number;
@@ -2069,9 +2545,14 @@ function AppointmentDetail({
           location: editLocation.trim() || null,
           event_type: editType,
           start_time: editStart.toISOString(),
-          end_time: new Date(editStart.getTime() + duration).toISOString(),
+          end_time: movedEventEnd(
+            appointment.start_time,
+            appointment.end_time,
+            editStart
+          ).toISOString(),
           contact_id: editContactIds[0] ?? null,
           contact_ids: editContactIds,
+          remind_creator: editRemindCreator,
           notify_participants: notificationScope !== 'none',
           notification_scope: notificationScope === 'all' ? 'all' : 'new',
         }),
@@ -2198,7 +2679,11 @@ function AppointmentDetail({
     setBusy(true);
     setError(null);
     try {
-      const end = new Date(newStart.getTime() + 60 * 60 * 1000);
+      const end = movedEventEnd(
+        appointment.start_time,
+        appointment.end_time,
+        newStart
+      );
       // The PUT route re-arms WhatsApp reminders when the time moves —
       // that's why this is not a direct table update.
       await apiFetch(`/api/appointments/${appointment.id}`, {
@@ -2221,14 +2706,7 @@ function AppointmentDetail({
   }
 
   return (
-    <BottomSheet
-      visible
-      onClose={() => {
-        reset();
-        onClose();
-      }}
-      contentStyle={styles.sheet}
-    >
+    <BottomSheet visible onClose={requestClose} contentStyle={styles.sheet}>
       <ScrollView
         style={sheetScrollArea}
         keyboardShouldPersistTaps="handled"
@@ -2263,18 +2741,18 @@ function AppointmentDetail({
                 day: 'numeric',
                 month: 'short',
               })}{' '}
-              ·{' '}
-              {effectiveStart.toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              · {clockTime(effectiveStart.toISOString())}
             </Text>
           </View>
         </View>
 
+        {sheetResponse ? (
+          <ClientResponseBanner response={sheetResponse} />
+        ) : null}
+
         {editingDetails ? (
           <View style={{ gap: spacing.md }}>
-            <TextInput
+            <ClearableTextInput
               value={editTitle}
               onChangeText={setEditTitle}
               placeholder="Event title"
@@ -2297,10 +2775,10 @@ function AppointmentDetail({
               }}
             >
               {(Object.keys(TYPE_META) as AppointmentType[]).map((type) => (
-                <FilterChip
+                <ChoiceChip
                   key={type}
                   label={TYPE_META[type].label}
-                  active={editType === type}
+                  selected={editType === type}
                   onPress={() => setEditType(type)}
                 />
               ))}
@@ -2360,10 +2838,7 @@ function AppointmentDetail({
                     color: colors.text,
                   }}
                 >
-                  {editStart.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {clockTime(editStart.toISOString())}
                 </Text>
               </Pressable>
             </View>
@@ -2375,7 +2850,7 @@ function AppointmentDetail({
                 onClose={() => setDetailsPicker(null)}
               />
             ) : null}
-            <TextInput
+            <ClearableTextInput
               value={editLocation}
               onChangeText={setEditLocation}
               placeholder="Location or meeting link"
@@ -2390,7 +2865,7 @@ function AppointmentDetail({
                 },
               ]}
             />
-            <TextInput
+            <ClearableTextInput
               multiline
               value={editDescription}
               onChangeText={setEditDescription}
@@ -2431,12 +2906,26 @@ function AppointmentDetail({
                   size={16}
                   color={colors.primary}
                 />
-                <Text
-                  style={{ flex: 1, fontSize: 14, color: colors.text }}
-                  numberOfLines={1}
-                >
-                  {contact.name || contact.phone}
-                </Text>
+                <View style={{ flex: 1, gap: 3 }}>
+                  <View style={styles.participantNameRow}>
+                    <Text
+                      style={{
+                        flexShrink: 1,
+                        fontSize: 14,
+                        color: colors.text,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {contact.name || contact.phone}
+                    </Text>
+                    {contact.name_tag ? (
+                      <View style={nameTagCap}>
+                        <Tag label={contact.name_tag} />
+                      </View>
+                    ) : null}
+                  </View>
+                  <ParticipantMeta contact={contact} tags={[]} />
+                </View>
                 <Pressable
                   onPress={() =>
                     setEditContactIds((ids) =>
@@ -2455,7 +2944,7 @@ function AppointmentDetail({
                 </Pressable>
               </View>
             ))}
-            <TextInput
+            <ClearableTextInput
               value={contactSearch}
               onChangeText={setContactSearch}
               placeholder="Add participant — search name or phone"
@@ -2470,61 +2959,165 @@ function AppointmentDetail({
                 },
               ]}
             />
-            {(contactOptionsQuery.data ?? [])
+            <QuickAddContact
+              query={contactSearch}
+              onCreated={(contact) => {
+                setEditContactIds((ids) =>
+                  ids.includes(contact.id) ? ids : [...ids, contact.id]
+                );
+                setContactSearch('');
+              }}
+            />
+            {(contactOptionsQuery.data?.contacts ?? [])
               .filter((contact) => !editContactIds.includes(contact.id))
-              .map((contact) => (
-                <Pressable
-                  key={contact.id}
-                  onPress={() => {
-                    setEditContactIds((ids) => [...ids, contact.id]);
-                    setContactSearch('');
-                  }}
-                  style={[
-                    styles.participantRow,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name="person-add-outline"
-                    size={16}
-                    color={colors.primary}
-                  />
-                  <Text
-                    style={{ flex: 1, fontSize: 14, color: colors.text }}
-                    numberOfLines={1}
-                  >
-                    {contact.name || contact.phone}
-                  </Text>
-                </Pressable>
-              ))}
+              .map((contact) => {
+                const label = contact.name || contact.phone;
+                const contactTags =
+                  contactOptionsQuery.data?.tags[contact.id] ?? [];
+                const peeking = peekContactId === contact.id;
+                return (
+                  <View key={contact.id} style={{ gap: spacing.sm }}>
+                    <Pressable
+                      onPress={() => {
+                        setEditContactIds((ids) => [...ids, contact.id]);
+                        setContactSearch('');
+                        setPeekContactId(null);
+                      }}
+                      onLongPress={() => {
+                        haptic.tap();
+                        setPeekContactId(contact.id);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${label}. Long press for a quick preview.`}
+                      style={[
+                        styles.participantRow,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: peeking ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="person-add-outline"
+                        size={16}
+                        color={colors.primary}
+                      />
+                      <View style={{ flex: 1, gap: 3 }}>
+                        <View style={styles.participantNameRow}>
+                          <Text
+                            style={{
+                              flexShrink: 1,
+                              fontSize: 14,
+                              color: colors.text,
+                            }}
+                            numberOfLines={1}
+                          >
+                            {label}
+                          </Text>
+                          {contact.name_tag ? (
+                            <View style={nameTagCap}>
+                              <Tag label={contact.name_tag} />
+                            </View>
+                          ) : null}
+                        </View>
+                        <ParticipantMeta contact={contact} tags={contactTags} />
+                      </View>
+                      <Pressable
+                        onPress={() =>
+                          setPeekContactId(peeking ? null : contact.id)
+                        }
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          peeking
+                            ? `Hide preview of ${label}`
+                            : `Preview ${label}`
+                        }
+                      >
+                        <Ionicons
+                          name={peeking ? 'eye-off-outline' : 'eye-outline'}
+                          size={18}
+                          color={colors.textMuted}
+                        />
+                      </Pressable>
+                    </Pressable>
+                    {peeking ? (
+                      <ContactPeekCard
+                        contact={contact}
+                        tags={contactTags}
+                        inset={0}
+                      />
+                    ) : null}
+                  </View>
+                );
+              })}
             {editContactIds.length > 0 ? (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: spacing.sm,
-                }}
-              >
-                <FilterChip
-                  label="Inform new participants"
-                  active={notificationScope === 'new'}
-                  onPress={() => setNotificationScope('new')}
-                />
-                <FilterChip
-                  label="Notify everyone"
-                  active={notificationScope === 'all'}
-                  onPress={() => setNotificationScope('all')}
-                />
-                <FilterChip
-                  label="No message"
-                  active={notificationScope === 'none'}
-                  onPress={() => setNotificationScope('none')}
-                />
-              </View>
+              <>
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontFamily: f.bold,
+                    color: colors.textMuted,
+                  }}
+                >
+                  WHATSAPP AFTER SAVING
+                </Text>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: spacing.sm,
+                  }}
+                >
+                  <ChoiceChip
+                    label="Inform new participants"
+                    selected={notificationScope === 'new'}
+                    onPress={() => setNotificationScope('new')}
+                  />
+                  <ChoiceChip
+                    label="Notify everyone"
+                    selected={notificationScope === 'all'}
+                    onPress={() => setNotificationScope('all')}
+                  />
+                  <ChoiceChip
+                    label="No message"
+                    selected={notificationScope === 'none'}
+                    onPress={() => setNotificationScope('none')}
+                  />
+                </View>
+              </>
             ) : null}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: spacing.md,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text
+                  style={{
+                    fontSize: 13.5,
+                    fontFamily: f.semibold,
+                    color: colors.text,
+                  }}
+                >
+                  {appointment.user_id && appointment.user_id !== userId
+                    ? 'Remind the creator'
+                    : 'Remind me'}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                  WhatsApp brief before the event and a line in the morning
+                  digest, as well as the person it is assigned to.
+                </Text>
+              </View>
+              <Switch
+                value={editRemindCreator}
+                onValueChange={setEditRemindCreator}
+                trackColor={{ true: colors.primary }}
+                accessibilityLabel="Send the creator reminders for this event"
+              />
+            </View>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <SheetButton
                 label="Save event"
@@ -2532,7 +3125,7 @@ function AppointmentDetail({
                 textColor={colors.onPrimary}
                 disabled={busy || !editTitle.trim()}
                 busy={busy}
-                onPress={saveDetails}
+                onPress={requestSaveDetails}
               />
               <SheetButton
                 label="Back"
@@ -2603,7 +3196,7 @@ function AppointmentDetail({
                         : '  — fill in after the event'}
                     </Text>
                   </Text>
-                  <TextInput
+                  <ClearableTextInput
                     multiline
                     value={notes[field.key]}
                     onChangeText={(next) =>
@@ -2724,6 +3317,14 @@ function AppointmentDetail({
             </Pressable>
           </Link>
         ) : null}
+        {!editingDetails ? (
+          <EventDealLink
+            key={appointment.id}
+            appointment={appointment}
+            canEdit={canEdit}
+            onNavigate={onClose}
+          />
+        ) : null}
 
         {error ? (
           <Text style={{ fontSize: 12.5, color: colors.danger }}>{error}</Text>
@@ -2783,10 +3384,7 @@ function AppointmentDetail({
                       color: colors.text,
                     }}
                   >
-                    {effectiveStart.toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {clockTime(effectiveStart.toISOString())}
                   </Text>
                 </Pressable>
               </View>
@@ -2805,7 +3403,7 @@ function AppointmentDetail({
                   textColor={colors.onPrimary}
                   disabled={!newStart || busy}
                   busy={busy}
-                  onPress={saveReschedule}
+                  onPress={requestSaveReschedule}
                 />
                 <SheetButton
                   label="Back"
@@ -2879,6 +3477,7 @@ function AppointmentDetail({
           </View>
         ) : null}
       </ScrollView>
+      <AppDialog {...dialogProps} />
     </BottomSheet>
   );
 }
@@ -2962,6 +3561,15 @@ function SheetButton({
 }
 
 const styles = StyleSheet.create({
+  callBacksButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
   screenHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3056,6 +3664,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: fonts.regular,
   },
+  participantNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  participantMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
   participantRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3076,6 +3691,27 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   todoAddRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  todoRecordLinks: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
+  todoRecordLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '100%',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  todoIconButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   todoInput: {
     flex: 1,
     borderWidth: StyleSheet.hairlineWidth,

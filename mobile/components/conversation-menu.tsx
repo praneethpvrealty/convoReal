@@ -8,13 +8,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { SectionLabel } from '@/components/ui';
+import { ClearableTextInput, SectionLabel } from '@/components/ui';
 import {
   setConversationArchived,
   setConversationStatus,
@@ -157,7 +156,7 @@ export function ConversationMenu({
               {closeNote.length}/{CONVERSATION_CLOSE_NOTE_MAX_LENGTH}
             </Text>
           </View>
-          <TextInput
+          <ClearableTextInput
             value={closeNote}
             onChangeText={setCloseNote}
             maxLength={CONVERSATION_CLOSE_NOTE_MAX_LENGTH}

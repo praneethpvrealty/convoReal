@@ -43,6 +43,9 @@ import {
   rebuildRequirements,
   buildWidenSearchQuestion,
   describeBrief,
+  namedLocality,
+  nearbyMatchesOpening,
+  shortlistOutsideLocality,
 } from './buyer-qualification';
 import {
   EMPTY_PREFERENCES,
@@ -139,6 +142,50 @@ describe('portal enquiry context', () => {
     expect(
       nextQualifier({ ...saved, budget_max: 60_000, listing_types: ['Sale'] })
     ).toBeNull();
+  });
+
+  it('[CTM-016] drops a known size cap the new floor has passed', () => {
+    const known = prefs({
+      property_types: ['Residential Plot'],
+      land_area_min_sqft: 2400,
+      land_area_max_sqft: 2400,
+    });
+    const extracted = prefs({ land_area_min_sqft: 4000 });
+    const merged = mergeKnownPreferences(extracted, known);
+
+    expect(merged.land_area_min_sqft).toBe(4000);
+    expect(merged.land_area_max_sqft).toBeNull();
+  });
+
+  it('[CTM-016] lets a re-extracted floor shed the point cap stored before the floor rule', () => {
+    const known = prefs({
+      property_types: ['Residential Plot'],
+      land_area_min_sqft: 4000,
+      land_area_max_sqft: 4000,
+    });
+    const extracted = prefs({ land_area_min_sqft: 4000 });
+    const merged = mergeKnownPreferences(extracted, known);
+
+    expect(merged.land_area_min_sqft).toBe(4000);
+    expect(merged.land_area_max_sqft).toBeNull();
+    expect(
+      mergeKnownPreferences(
+        prefs({ land_area_min_sqft: 4000 }),
+        prefs({ land_area_min_sqft: 2000, land_area_max_sqft: 6000 })
+      ).land_area_max_sqft
+    ).toBe(6000);
+  });
+
+  it('[CTM-016] drops a known floor a newly stated cap falls under', () => {
+    const known = prefs({
+      property_types: ['Residential Plot'],
+      land_area_min_sqft: 4000,
+    });
+    const extracted = prefs({ land_area_max_sqft: 2400 });
+    const merged = mergeKnownPreferences(extracted, known);
+
+    expect(merged.land_area_min_sqft).toBeNull();
+    expect(merged.land_area_max_sqft).toBe(2400);
   });
 
   it('keeps the known Villa type when the buyer only adds budget and area', () => {
@@ -1354,6 +1401,79 @@ describe('buildQualificationReply — enquiry budget disparity handling', () => 
   });
 });
 
+describe('[INB-051] enquiry budget disparity for a commercial brief', () => {
+  const commercialBuilding: Property = {
+    id: 'prop-2125',
+    account_id: 'acc',
+    title: 'Prime Commercial Building for Sale in HSR Layout',
+    property_code: 'PROP-2125',
+    price: 210_000_000,
+    location: 'HSR Layout',
+    sublocality: 'HSR Layout',
+    city: 'Bengaluru',
+    type: 'Commercial Building',
+    status: 'Available',
+    listing_type: 'Sale',
+    land_area: 2400,
+    land_area_unit: 'sqft',
+  } as Property;
+  const brief = prefs({
+    property_types: ['Commercial Building'],
+    property_categories: ['commercial'],
+    listing_types: ['Sale'],
+    budget_min: 100_000_000,
+    budget_max: 150_000_000,
+    areas: ['HSR Layout', 'Koramangala', 'BTM Layout', 'Indiranagar'],
+  });
+  const ack =
+    "Thanks Dr Subbaiha! Your enquiry for *Prime Commercial Building for Sale in HSR Layout* has reached our team — you'll receive the complete details right here shortly.";
+  const reply = (recentBotTexts: (string | null)[]) =>
+    buildQualificationReply(
+      brief,
+      'Dr Subbaiha',
+      [],
+      [],
+      'https://convoreal.com',
+      'contact-1',
+      ['budget', 'location'],
+      recentBotTexts,
+      { property: commercialBuilding, leadPortal: 'phone_import' }
+    ).reply;
+
+  it('never pitches residential stock to a lead who asked for commercial', () => {
+    const text = reply([ack]);
+    expect(text).not.toMatch(/residential|BHK|apartment|house/i);
+    expect(text).toContain('commercial building');
+    expect(text).toContain('above your ₹10 Cr–₹15 Cr budget');
+    expect(text).toContain(
+      'in HSR Layout, Koramangala, BTM Layout, and Indiranagar'
+    );
+  });
+
+  it('greets a titled lead by name and keeps the contact source out of the reply', () => {
+    const text = reply([ack]);
+    expect(text).toContain('Hi Dr Subbaiha,');
+    expect(text).not.toContain('phone_import');
+    expect(text).not.toContain(' on Housing.com');
+  });
+
+  it('does not point at details the thread has not sent yet', () => {
+    expect(reply([ack])).toContain('your initial inquiry was for');
+    expect(
+      reply([
+        '🏠 *Prime Commercial Building for Sale in HSR Layout*\n💰 *Price:* ₹21 Cr',
+      ])
+    ).toContain('the details above are for');
+  });
+
+  it('is never sent twice in a row', () => {
+    const first = reply([ack]);
+    const second = reply([first, ack]);
+    expect(second).not.toBe(first);
+    expect(second).toContain('Nothing in our live inventory matches');
+  });
+});
+
 describe('a bot question that is not the ladder’s own', () => {
   it('recognises each rung it asks', () => {
     expect(
@@ -1622,5 +1742,246 @@ describe('portal plot lead replay (sandhiya)', () => {
         [field]
       );
     }
+  });
+});
+
+describe('[INB-039] a shortlist outside the named locality says so', () => {
+  const horamavuBrief = prefs({
+    property_types: ['Residential House'],
+    listing_types: ['Sale'],
+    budget_max: 147_000_000,
+    areas: ['Horamavu'],
+  });
+  const neighbour = (id: string, sublocality: string): RankedPropertyMatch => ({
+    ...match({
+      id,
+      title: `4 BHK Villa in ${sublocality}`,
+      sublocality,
+      type: 'Residential House',
+    }),
+    details: { ...match({}).details, named_area: 'unknown' },
+  });
+  const inHoramavu: RankedPropertyMatch = {
+    ...match({
+      id: 'prop-h',
+      title: '5 BHK Residential House in Horamavu',
+      sublocality: 'Horamavu',
+      type: 'Residential House',
+    }),
+    details: { ...match({}).details, named_area: 'match' },
+  };
+
+  it('names the locality the shortlist sits outside of', () => {
+    expect(
+      shortlistOutsideLocality(
+        ['Horamavu'],
+        [neighbour('p1', 'TC Palaya'), neighbour('p2', 'Banaswadi')]
+      )
+    ).toBe('Horamavu');
+    expect(
+      shortlistOutsideLocality(
+        ['Horamavu'],
+        [neighbour('p1', 'TC Palaya'), inHoramavu]
+      )
+    ).toBeNull();
+    expect(shortlistOutsideLocality(['Horamavu'], [])).toBeNull();
+  });
+
+  it('calls a listing close by only when the matcher placed it within radius', () => {
+    const bypassed: RankedPropertyMatch = {
+      ...neighbour('p3', 'Whitefield'),
+      details: {
+        ...match({}).details,
+        location: 'unknown',
+        named_area: 'unknown',
+      },
+    };
+    const namedProject: RankedPropertyMatch = {
+      ...neighbour('p4', 'Sarjapur'),
+      details: {
+        ...match({}).details,
+        project: 'match',
+        named_area: 'unknown',
+      },
+    };
+    expect(
+      shortlistOutsideLocality(
+        ['Horamavu'],
+        [neighbour('p1', 'TC Palaya'), bypassed]
+      )
+    ).toBeNull();
+    expect(shortlistOutsideLocality(['Horamavu'], [namedProject])).toBeNull();
+    expect(
+      shortlistOutsideLocality(
+        ['Horamavu', 'any location'],
+        [neighbour('p1', 'TC Palaya')]
+      )
+    ).toBeNull();
+  });
+
+  it('never names a market zone or a placeholder as a locality', () => {
+    expect(namedLocality(['North Bengaluru'])).toBeNull();
+    expect(namedLocality(['any location', 'Horamavu'])).toBeNull();
+    expect(namedLocality(['Anywhere in Bangalore'])).toBeNull();
+    expect(namedLocality(['North Bengaluru', 'Horamavu'])).toBe('Horamavu');
+    expect(namedLocality([])).toBeNull();
+    expect(
+      shortlistOutsideLocality(
+        ['North Bengaluru'],
+        [neighbour('p1', 'TC Palaya')]
+      )
+    ).toBeNull();
+  });
+
+  it('opens the ladder shortlist with the gap before the nearby listings', () => {
+    const out = buildQualificationReply(
+      horamavuBrief,
+      'Pradeep Naidu',
+      [neighbour('p1', 'TC Palaya'), neighbour('p2', 'Banaswadi')],
+      [],
+      'https://convoreal.com',
+      'c1'
+    );
+    expect(out.missing).toBeNull();
+    expect(out.reply).toContain(
+      'Thanks Pradeep — nothing new in Horamavu itself right now, but here are 2 residential house options for sale close by 👇'
+    );
+    expect(out.reply).not.toContain('matching');
+    expect(out.reply).toContain('4 BHK Villa in TC Palaya');
+    expect(out.sentPropertyIds).toEqual(['p1', 'p2']);
+
+    const one = buildQualificationReply(
+      horamavuBrief,
+      'Pradeep Naidu',
+      [neighbour('p1', 'TC Palaya')],
+      [],
+      'https://convoreal.com',
+      'c1'
+    );
+    expect(one.reply).toContain(
+      "nothing new in Horamavu itself right now, but here's one residential house for sale close by 👇"
+    );
+  });
+
+  it('keeps the ordinary opening when a listing in the named locality is shown', () => {
+    const out = buildQualificationReply(
+      horamavuBrief,
+      'Pradeep Naidu',
+      [inHoramavu, neighbour('p1', 'TC Palaya')],
+      [],
+      'https://convoreal.com',
+      'c1'
+    );
+    expect(out.reply).toContain(
+      'here are 2 matching residential house options for sale 👇'
+    );
+    expect(out.reply).not.toContain('itself right now');
+  });
+
+  it('gives the post-call matches pack the same opening', () => {
+    expect(
+      nearbyMatchesOpening(
+        'Pradeep Naidu',
+        ['Horamavu'],
+        [neighbour('p1', 'TC Palaya'), neighbour('p2', 'Banaswadi')]
+      )
+    ).toBe(
+      'Thanks Pradeep — nothing new in Horamavu itself right now, but here are 2 close by 👇'
+    );
+    expect(
+      nearbyMatchesOpening('Pradeep Naidu', ['Horamavu'], [inHoramavu])
+    ).toBeNull();
+    expect(
+      buildMatchesReply(
+        'Pradeep Naidu',
+        [neighbour('p1', 'TC Palaya')],
+        'https://convoreal.com',
+        'c1',
+        null,
+        nearbyMatchesOpening(
+          'Pradeep Naidu',
+          ['Horamavu'],
+          [neighbour('p1', 'TC Palaya')]
+        )
+      )
+    ).toContain(
+      "nothing new in Horamavu itself right now, but here's one close by 👇"
+    );
+  });
+});
+
+describe('[CNV-011] a two-letter acknowledgement is not a locality', () => {
+  const inventory = [
+    { locality_canonical: 'Chikkaballapur', sublocality: null, project: null },
+    { locality_canonical: 'Koramangala', sublocality: null, project: null },
+  ];
+
+  it('reads "Ik" as "I know", never as the locality that contains those letters', () => {
+    for (const text of ['Ik', 'ik', 'K', 'Ok sir', 'Noted', 'Got it']) {
+      expect(resolveInventoryLocalityReply(text, inventory), text).toBeNull();
+    }
+  });
+
+  it('needs a stem of the name, not a substring of it', () => {
+    expect(resolveInventoryLocalityReply('ram', inventory)).toBeNull();
+    expect(resolveInventoryLocalityReply('Chikkaballapur', inventory)).toBe(
+      'Chikkaballapur'
+    );
+    expect(resolveInventoryLocalityReply('Chikkabalapur', inventory)).toBe(
+      'Chikkaballapur'
+    );
+    expect(
+      resolveInventoryLocalityReply('Koramangala 5th block', inventory)
+    ).toBe('Koramangala');
+  });
+
+  it('[INB-004] still reads a locality written as initials', () => {
+    const initials = [
+      { locality_canonical: 'JP Nagar', sublocality: null, project: null },
+      { locality_canonical: 'RT Nagar', sublocality: null, project: null },
+    ];
+    expect(resolveInventoryLocalityReply('J P Nagar', initials)).toBe(
+      'JP Nagar'
+    );
+    expect(resolveInventoryLocalityReply('J.P. Nagar', initials)).toBe(
+      'JP Nagar'
+    );
+    expect(resolveInventoryLocalityReply('R T Nagar', initials)).toBe(
+      'RT Nagar'
+    );
+    expect(resolveInventoryLocalityReply('JP Nagar 7th phase', initials)).toBe(
+      'JP Nagar'
+    );
+  });
+});
+
+describe('[INB-045] burstRequirements keeps a sectioned brief apart', () => {
+  it('files only the first section of an earlier brief in the burst', () => {
+    const brief =
+      'COMMERCIAL:\nOffice inside a tech park in Whitefield\nBudget: 20cr-100 cr+\nRESIDENTIAL:\nVilla, plot 6000 sqft\nBudget: 10cr-100 cr+';
+    const burst = burstRequirements(
+      [
+        { sender_type: 'customer', content_text: 'Also Sarjapur road is fine' },
+        { sender_type: 'customer', content_text: brief },
+        { sender_type: 'agent', content_text: 'Ok' },
+      ],
+      'Also Sarjapur road is fine'
+    );
+    expect(burst.join('\n')).not.toContain('RESIDENTIAL');
+    expect(burst[0]).toMatch(/^COMMERCIAL:/);
+  });
+});
+
+describe('[INB-048] resolveInventoryLocalityReply never reads a question as a locality', () => {
+  const rows = [{ sublocality: 'Whitefield', city: 'Bangalore' }] as never;
+
+  it('answers a bare locality reply, not a where-question naming it', () => {
+    expect(resolveInventoryLocalityReply('Whitefield', rows)).toBe(
+      'Whitefield'
+    );
+    expect(resolveInventoryLocalityReply('Where in Whitefield..?', rows)).toBe(
+      null
+    );
+    expect(resolveInventoryLocalityReply('Which Whitefield?', rows)).toBe(null);
   });
 });

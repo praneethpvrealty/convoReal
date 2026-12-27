@@ -34,6 +34,14 @@ export async function POST(request: NextRequest) {
   try {
     const db = supabaseAdmin();
 
+    // With the gate off the trigger checks no invitation at all, so a
+    // refusal came from somewhere else. Never blame an invite for it.
+    const { data: program } = await db
+      .from('beta_program')
+      .select('gate_enabled, account_cap')
+      .maybeSingle();
+    if (program?.gate_enabled === false) return reason('eligible');
+
     // A live team invite authorises the signup on its own, exactly as
     // in handle_new_user().
     if (teamToken) {
@@ -68,10 +76,6 @@ export async function POST(request: NextRequest) {
     if (invite.status === 'accepted') return reason('claimed');
     if (new Date(invite.expires_at) <= new Date()) return reason('expired');
 
-    const { data: program } = await db
-      .from('beta_program')
-      .select('account_cap')
-      .maybeSingle();
     const { data: taken } = await db.rpc('beta_seats_taken');
     if (program && typeof taken === 'number' && taken >= program.account_cap)
       return reason('seats_full');

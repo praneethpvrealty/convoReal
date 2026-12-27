@@ -7,6 +7,8 @@ import { resolveLanguage } from '@/lib/whatsapp/template-language';
 import { metaLanguageCode } from '@/lib/languages';
 import { csvPhoneDigits } from '@/lib/broadcasts/csv-audience';
 import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
+import { contactFullName } from '@/lib/contacts/full-name';
+import { MAX_SEND_LIST, type SendList } from './send-list';
 import {
   loadEnquiryNoticeContext,
   resolveEnquiryNoticeParams,
@@ -364,12 +366,78 @@ export async function countAudienceOnServer(
   return Number(data ?? 0);
 }
 
+interface SendListRow {
+  id: string;
+  name: string | null;
+  second_name: string | null;
+  name_tag: string | null;
+  phone: string | null;
+  buyer_alerts_consent: string | null;
+}
+
+export async function listAudienceOnServer(
+  supabase: SupabaseClient,
+  accountId: string,
+  audience: AudienceConfig,
+  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+): Promise<SendList | null> {
+  const everyone = { ...audience, excludeTagIds: undefined };
+  const total = await countAudienceOnServer(supabase, accountId, everyone);
+  if (total > MAX_SEND_LIST) return null;
+
+  const narrowed = optedInOnly || (audience.excludeTagIds?.length ?? 0) > 0;
+  const [ids, receivingIds] = await Promise.all([
+    audienceContactIds(supabase, accountId, everyone, false),
+    narrowed
+      ? audienceContactIds(supabase, accountId, audience, optedInOnly)
+      : null,
+  ]);
+  const receiving = receivingIds ? new Set(receivingIds) : null;
+  const rows = await contactsByIds<SendListRow>(
+    supabase,
+    accountId,
+    ids,
+    'id, name, second_name, name_tag, phone, buyer_alerts_consent'
+  );
+
+  const people = rows
+    .map((row) => ({
+      id: row.id,
+      name: contactFullName(row) || null,
+      name_tag: row.name_tag,
+      phone: row.phone,
+      skip:
+        !receiving || receiving.has(row.id)
+          ? null
+          : optedInOnly && row.buyer_alerts_consent !== 'granted'
+            ? ('not_opted_in' as const)
+            : ('skipped_tag' as const),
+    }))
+    .sort((a, b) =>
+      (a.name ?? a.phone ?? '').localeCompare(b.name ?? b.phone ?? '')
+    );
+  return {
+    people,
+    leftOut:
+      audience.type === 'contacts'
+        ? new Set(audience.contactIds).size - people.length
+        : 0,
+  };
+}
+
+export interface DispatchOutcome {
+  handled: number;
+  rateLimited: number;
+}
+
+const NO_DISPATCH: DispatchOutcome = { handled: 0, rateLimited: 0 };
+
 export async function sendBroadcastRecipients(
   broadcastId: string,
   accountId: string,
   userId: string,
   limit: number = 200
-) {
+): Promise<DispatchOutcome> {
   const supabase = supabaseAdmin(); // Use admin/service role client to bypass user RLS constraints on updates
 
   // Fetch the broadcast details
@@ -380,7 +448,7 @@ export async function sendBroadcastRecipients(
     .single();
 
   if (bErr || !broadcast || broadcast.status !== 'sending') {
-    return;
+    return NO_DISPATCH;
   }
 
   // Only one dispatcher may send a broadcast at a time. Recipients are
@@ -399,17 +467,17 @@ export async function sendBroadcastRecipients(
       `[Broadcast Sender] Could not claim dispatch for ${broadcastId}:`,
       claimErr.message
     );
-    return;
+    return NO_DISPATCH;
   }
   if (claimed !== true) {
     console.log(
       `[Broadcast Sender] ${broadcastId} already being dispatched elsewhere — standing down.`
     );
-    return;
+    return NO_DISPATCH;
   }
 
   try {
-    await dispatchClaimedRecipients(
+    return await dispatchClaimedRecipients(
       broadcast,
       broadcastId,
       accountId,
@@ -444,7 +512,7 @@ async function dispatchClaimedRecipients(
   accountId: string,
   userId: string,
   limit: number
-) {
+): Promise<DispatchOutcome> {
   const supabase = supabaseAdmin();
 
   // Claiming IS the permission to send. Reading rows that are merely
@@ -463,7 +531,7 @@ async function dispatchClaimedRecipients(
       `[Broadcast Sender] Error claiming recipients for ${broadcastId}:`,
       rFetchErr.message
     );
-    return;
+    return NO_DISPATCH;
   }
 
   // The claim returns the row only; contacts are loaded separately
@@ -472,9 +540,29 @@ async function dispatchClaimedRecipients(
     id: string;
     contact_id: string;
     retry_count?: number | null;
+    personal_sent_at?: string | null;
     contact?: Contact;
   };
-  const claimed = (claimedRows ?? []) as ClaimedRecipient[];
+  const rows = (claimedRows ?? []) as ClaimedRecipient[];
+  const claimed = rows.filter((r) => !r.personal_sent_at);
+  if (claimed.length < rows.length) {
+    // A member messaged them from their own WhatsApp while a retry was
+    // still settling, which put the row back in the queue.
+    const { error: heldErr } = await supabase
+      .from('broadcast_recipients')
+      .update({ status: 'failed', retry_after: null })
+      .in(
+        'id',
+        rows.filter((r) => r.personal_sent_at).map((r) => r.id)
+      )
+      .select('id');
+    if (heldErr) {
+      console.error(
+        `[Broadcast Sender] Could not close personally messaged recipients for ${broadcastId}:`,
+        heldErr.message
+      );
+    }
+  }
   let recipients: ClaimedRecipient[] = [];
   if (claimed.length > 0) {
     const { data: contactRows } = await supabase
@@ -519,7 +607,7 @@ async function dispatchClaimedRecipients(
         })
         .eq('id', broadcastId);
     }
-    return;
+    return NO_DISPATCH;
   }
 
   // Fetch the template details
@@ -612,6 +700,7 @@ async function dispatchClaimedRecipients(
   const BATCH_SIZE = 10;
   const DELAY_MS = 1000;
   const MAX_RETRIES = 5;
+  let rateLimitedCount = 0;
 
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     // A long batch outlives the lease at one send per second, so renew
@@ -761,6 +850,7 @@ async function dispatchClaimedRecipients(
         } else {
           const errMsg = result.error || 'Unknown error';
           const rateLimited = isRateLimitError(errMsg);
+          if (rateLimited) rateLimitedCount += 1;
           const backoffMs = Math.min(300_000, 1000 * Math.pow(2, newCount)); // cap 5m
           const retryAfter =
             rateLimited && newCount < MAX_RETRIES
@@ -799,6 +889,41 @@ async function dispatchClaimedRecipients(
       await sleep(DELAY_MS);
     }
   }
+  return { handled: recipients.length, rateLimited: rateLimitedCount };
+}
+
+export const DISPATCH_CHUNK_SIZE = 20;
+export const DISPATCH_BUDGET_MS = 240_000;
+
+export async function dispatchBroadcast(
+  broadcastId: string,
+  accountId: string,
+  userId: string,
+  {
+    budgetMs = DISPATCH_BUDGET_MS,
+    chunkSize = DISPATCH_CHUNK_SIZE,
+    now = Date.now,
+    send = sendBroadcastRecipients,
+  }: {
+    budgetMs?: number;
+    chunkSize?: number;
+    now?: () => number;
+    send?: typeof sendBroadcastRecipients;
+  } = {}
+): Promise<number> {
+  const deadline = now() + budgetMs;
+  let total = 0;
+  while (now() < deadline) {
+    const { handled, rateLimited } = await send(
+      broadcastId,
+      accountId,
+      userId,
+      chunkSize
+    );
+    total += handled;
+    if (handled === 0 || rateLimited > 0) break;
+  }
+  return total;
 }
 
 export async function sweepAndSendBroadcasts() {

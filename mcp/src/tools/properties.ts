@@ -5,8 +5,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import type { ConvoRealClient } from '../client.js';
-import { toToolError } from '../errors.js';
+import type { ConvoRealClient } from '../client.ts';
+import { toToolError } from '../errors.ts';
 import {
   bullets,
   formatDate,
@@ -14,9 +14,9 @@ import {
   renderPage,
   renderRecord,
   type PageEnvelope,
-} from '../format.js';
-import { idField, paginationFields, responseFormatField } from '../schemas.js';
-import type { ContactMatch, V1Property, V1PropertyDetail } from '../types.js';
+} from '../format.ts';
+import { idField, paginationFields, responseFormatField } from '../schemas.ts';
+import type { ContactMatch, V1Property, V1PropertyDetail } from '../types.ts';
 
 /** One listing as a markdown block. Shared by search and match results
  *  so a property reads the same wherever it appears. */

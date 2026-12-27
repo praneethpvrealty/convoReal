@@ -23,10 +23,22 @@ import {
   HANDOVER_TEXT,
   CALLBACK_HANDOVER_TEXT,
   PHOTO_IDENTIFICATION_HANDOVER_TEXT,
+  LISTING_DISPUTE_HANDOVER_TEXT,
+  asksForContactNumber,
+  contactNumberHandoverText,
   mergeLeadAnswers,
   isHandoverText,
   previousLeadQuestion,
   questionSubjectProperties,
+  asksExactLocation,
+  EXACT_LOCATION_FILED_TEXT,
+  EXACT_LOCATION_PENDING_TEXT,
+  EXACT_LOCATION_SENT_TEXT,
+  EXACT_LOCATION_OFFER_TEXT,
+  EXACT_LOCATION_ON_REQUEST_TEXT,
+  EXACT_LOCATION_HANDOVER_TEXT,
+  LOCATION_REST_HANDOVER_TEXT,
+  asksBeyondLocation,
 } from './lead-question';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -217,6 +229,79 @@ describe('requestsHumanContact', () => {
     );
   });
 
+  it('[INB-011] reads a lead asking for our number as asking for a person', () => {
+    // The reported bug: this was answered as a question about each of
+    // the three listings last sent, one of them by the model.
+    for (const text of [
+      'Could you share me an appropriate number to discuss over an call',
+      'What is your contact number?',
+      'Can I have your number',
+      'share ur mobile no',
+      'Please send the office number',
+      'whom should I call',
+      'Can I call you?',
+      'can we discuss over a call',
+      'Is there a number to call for a site visit',
+      "What's the owner's contact number",
+      "I'd like to discuss over a call",
+      "let's connect on a call",
+      'Could we talk about the price on a call',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(true);
+      expect(asksForContactNumber(text), text).toBe(true);
+    }
+    for (const text of [
+      'my contact number is 9900277111',
+      'my alternate contact number is 9900277111',
+      'please update my mobile number',
+      'can you update my alternate contact number',
+      "what's the survey number",
+      'what is the plot number',
+      "don't share your number with anyone",
+      'no need to send your number',
+      'Thanks, I saved your contact number',
+      'I already have your number',
+      'As discussed over a call, my budget is 2 cr',
+      'We spoke on the phone yesterday',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(false);
+      expect(asksForContactNumber(text), text).toBe(false);
+    }
+    expect(asksForContactNumber('Call me')).toBe(false);
+  });
+
+  it('[INB-041] reads a lead asking for an expert or an official as asking for a person', () => {
+    for (const text of [
+      'I think I need a expert to guide me ?\n\nI am not able to figure out my requirement in your website?',
+      'Any official?',
+      'any official',
+      'Is there a human?',
+      'Is there anyone from your team',
+      'are you a bot?',
+      'Hi, are you a real person',
+      'I need someone to guide me',
+      'want to speak to a consultant',
+      'need an advisor',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(true);
+    }
+    for (const text of [
+      "I don't need an expert",
+      'no need for a consultant',
+      'Any official documents?',
+      'I need official documents for this plot',
+      'want official papers',
+      'require official approval copy',
+      'need expert opinion on the price',
+      'Is the khata official?',
+      'Any approvals?',
+      'I am an expert in this area',
+      'Need a 3 BHK in Whitefield',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(false);
+    }
+  });
+
   it('leaves ordinary requirement talk to the ladder', () => {
     for (const text of [
       '3 BHK in Whitefield',
@@ -231,6 +316,16 @@ describe('requestsHumanContact', () => {
 });
 
 describe('repliesRatherThanOpens', () => {
+  it('[INB-043] keeps a details request about a sent listing out of flow entry', () => {
+    const text = 'Commercial property in hope farm 48 cr, details';
+    expect(repliesRatherThanOpens(text, { listingAlreadySent: true })).toBe(
+      true
+    );
+    expect(repliesRatherThanOpens(text, { listingAlreadySent: false })).toBe(
+      false
+    );
+  });
+
   // The reported bug. A buyer sent a commercial building's card asked
   // four questions about it; `rent`, in "rent received per tenant??",
   // matched the showcase funnel's keyword trigger and the welcome menu
@@ -247,6 +342,17 @@ describe('repliesRatherThanOpens', () => {
     expect(
       repliesRatherThanOpens(tenantQuestions, { listingAlreadySent: true })
     ).toBe(true);
+  });
+
+  it('[CNV-011] claims a dispute about the listing already sent, so no funnel keyword restarts a flow on it', () => {
+    const dispute =
+      "Based on the location you've sent, it doesn't seem to be a 30-50 plot";
+    expect(repliesRatherThanOpens(dispute, { listingAlreadySent: true })).toBe(
+      true
+    );
+    expect(repliesRatherThanOpens(dispute, { listingAlreadySent: false })).toBe(
+      false
+    );
   });
 
   it('[INB-011] leaves the funnel to qualify a lead sent nothing yet', () => {
@@ -362,6 +468,43 @@ describe('answerLeadQuestion', () => {
       expect(res.source).toBe('handover');
       expect(res.text).toBe(CALLBACK_HANDOVER_TEXT);
     }
+    expect(generateText).not.toHaveBeenCalled();
+    expect(burnCredits).not.toHaveBeenCalled();
+  });
+
+  it('[INB-011] gives a lead who asks for our number the account number, and still summons a person', async () => {
+    const question =
+      'Could you share me an appropriate number to discuss over an call';
+    for (const subject of [property, null]) {
+      const res = await answerLeadQuestion({
+        accountId: 'a1',
+        question,
+        property: subject,
+        contactPhone: '+91 99002 77111',
+      });
+      expect(res).toEqual({
+        text: "Of course — you can reach the team on +91 99002 77111. I'll also have someone call you shortly.",
+        source: 'handover',
+      });
+    }
+    // No number on file: the callback promise, never a made-up number.
+    for (const contactPhone of [undefined, null, '  ']) {
+      const res = await answerLeadQuestion({
+        accountId: 'a1',
+        question,
+        property,
+        contactPhone,
+      });
+      expect(res).toEqual({ text: CALLBACK_HANDOVER_TEXT, source: 'handover' });
+    }
+    // "Call me" wants a call, not a number to dial.
+    const callMe = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Call me',
+      property,
+      contactPhone: '+91 99002 77111',
+    });
+    expect(callMe.text).toBe(CALLBACK_HANDOVER_TEXT);
     expect(generateText).not.toHaveBeenCalled();
     expect(burnCredits).not.toHaveBeenCalled();
   });
@@ -695,6 +838,59 @@ describe('answerLeadQuestion — portal rung and persona', () => {
     });
     expect(res.source).toBe('handover');
   });
+
+  it('treats "I will confirm … and get back to you" as a handover too', async () => {
+    // Sent to a lead on 17 October as source "ai": "I will" is not
+    // "I'll", and "get back to you" is not "come back to you".
+    vi.mocked(generateText).mockResolvedValue(
+      'I will confirm our direct contact number and get back to you shortly. In the meantime, please feel free to ask any questions you have about this property right here.'
+    );
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'which number should I reach the office on',
+      property,
+    });
+    expect(res.source).toBe('handover');
+    expect(res.text).toBe(HANDOVER_TEXT);
+  });
+});
+
+describe('[CNV-011] a dispute about the listing is settled by a person', () => {
+  beforeEach(() => {
+    vi.mocked(burnCredits).mockResolvedValue({ deficit: 0 } as never);
+    vi.mocked(generateText).mockResolvedValue('It is a 30x50 plot.');
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('hands the dimension dispute over without asking the model or the fields', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'acc-1',
+      question:
+        "Based on the location you've sent, it doesn't seem to be a 30-50 plot",
+      property,
+    });
+    expect(res).toEqual({
+      text: LISTING_DISPUTE_HANDOVER_TEXT,
+      source: 'handover',
+      intent: 'listing_dispute',
+    });
+    expect(generateText).not.toHaveBeenCalled();
+    expect(isHandoverText(LISTING_DISPUTE_HANDOVER_TEXT)).toBe(true);
+  });
+
+  it('lets the portal rung answer a comparison with a portal listing first', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'acc-1',
+      question: 'Is the magicbricks listing different from this one?',
+      property,
+      portalListings: [{ portal: 'magicbricks', areaSqft: 4000 }],
+    });
+    expect(res.source).toBe('listing');
+    expect(res.intent).toBe('portal_compare');
+    expect(generateText).not.toHaveBeenCalled();
+  });
 });
 
 describe('[INB-035] isHandoverText', () => {
@@ -702,6 +898,9 @@ describe('[INB-035] isHandoverText', () => {
     expect(isHandoverText(HANDOVER_TEXT)).toBe(true);
     expect(isHandoverText(CALLBACK_HANDOVER_TEXT)).toBe(true);
     expect(isHandoverText(PHOTO_IDENTIFICATION_HANDOVER_TEXT)).toBe(true);
+    expect(isHandoverText(contactNumberHandoverText('+91 99002 77111'))).toBe(
+      true
+    );
     expect(
       isHandoverText(`*Plot A*\n2,400 sq.ft.\n\n*Plot B*\n${HANDOVER_TEXT}`)
     ).toBe(true);
@@ -958,5 +1157,327 @@ describe('[INB-034] previousLeadQuestion', () => {
     expect(
       await previousLeadQuestion(fakeDb({}), 'conv', 'This one')
     ).toBeNull();
+  });
+});
+
+// Thirty days of lead threads, read on 24 October 2026: the messages
+// below each went unanswered, or were answered by the wrong handler.
+describe("[INB-038] a lead's message is read for what it asks", () => {
+  it('reads a question that follows a greeting or a comma', () => {
+    for (const text of [
+      'Hi ji \nWhich old building',
+      'Sir, is it still available',
+      'I am a real estate agent if I get a buyer, will I get commission',
+      'Good morning. Can we visit on Sunday',
+    ]) {
+      expect(looksLikeQuestion(text), text).toBe(true);
+    }
+    for (const text of [
+      'Hi',
+      'Okay sir',
+      'Hello ji, noted',
+      'Out of town',
+      'Ok, do it',
+      'Yes, do that',
+      'Sent the docs, did it yesterday',
+      'Sir will call you in the evening',
+      'Team is visiting the site',
+      'Madam is out of station',
+      'Hi, will call you in the evening',
+      'Good morning will send the documents',
+      'Hello\nWill visit Sunday',
+      'Noted sir\nWill call you in the evening',
+      'Ok\nWill send documents tomorrow',
+    ]) {
+      expect(looksLikeQuestion(text), text).toBe(false);
+    }
+    expect(looksLikeQuestion('Hi, will you be there on Sunday')).toBe(true);
+    expect(looksLikeQuestion('Noted sir\nWill you be there on Sunday')).toBe(
+      true
+    );
+    expect(looksLikeQuestion('Will visit Sunday')).toBe(true);
+  });
+
+  it('reads a bare "call" and a meeting with the owner as asking for a person', () => {
+    for (const text of [
+      'Call ?',
+      'call',
+      'Pls call',
+      'Call back',
+      'Can you arrange a meeting with the owner',
+      'I want to meet the owner',
+      'set up a call with your agent',
+      'Meet the owner',
+      "please don't call, but can we have a meeting with the owner",
+      'I want to meet the owner of the 30/40 site',
+      'I want to meet the owner, my offer is at 1.8 cr',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(true);
+    }
+    for (const text of [
+      "I'll call back tomorrow",
+      'Meeting went well',
+      'the owner is my uncle',
+      'I had a discussion with the owner, he is ready at 1.8 cr',
+      'Had a call with your agent yesterday, looking for a 3bhk villa in Whitefield 2cr',
+      "I don't want a meeting with the owner",
+      'I want to visit the site and meet the owner on Saturday at 11am',
+      'Can I visit tomorrow at 11am to meet the owner?',
+      'pls confirm after your discussion with the owner',
+      'Meeting with the owner done, he agreed to 1.8 cr',
+      'Discussion with owner went well',
+      'I want to meet the owner on 25th October',
+      'can we meet the owner next week',
+      'I want to meet the owner at 5 pm',
+      'can we meet the owner on 25/10',
+      'please arrange a meeting with the owner at 18:30',
+      'can we meet the owner on Oct 25',
+    ]) {
+      expect(requestsHumanContact(text), text).toBe(false);
+    }
+  });
+
+  it('hands over when the model asks the lead for their own number', async () => {
+    vi.mocked(burnCredits).mockResolvedValue({ deficit: 0 } as never);
+    vi.mocked(generateText).mockResolvedValue(
+      'I would be glad to speak with you! Please share your contact number and a convenient time, and I will give you a call.'
+    );
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Is the owner open to a joint development instead?',
+      property,
+    });
+    expect(res.source).toBe('handover');
+    expect(res.text).toBe(HANDOVER_TEXT);
+  });
+
+  it('hands "what all are available" to a person without a model call', async () => {
+    vi.mocked(burnCredits).mockResolvedValue({ deficit: 0 } as never);
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'what all are available',
+      property,
+    });
+    expect(res).toMatchObject({
+      source: 'handover',
+      text: HANDOVER_TEXT,
+      intent: 'more_listings',
+    });
+    expect(burnCredits).not.toHaveBeenCalled();
+    expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('[PRP-050] keeps the regret for "what all are available" about a sold listing', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'what all are available',
+      property: { ...property, status: 'Sold' },
+      briefOnFile: true,
+    });
+    expect(res.source).toBe('listing');
+    expect(res.intent).toBe('availability');
+    expect(res.text).toMatch(/already been sold/);
+    expect(res.text).toMatch(/requirement on file/);
+    expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('claims an attribute-only message from a lead already sent a listing', () => {
+    expect(
+      repliesRatherThanOpens('Location road width', {
+        listingAlreadySent: true,
+      })
+    ).toBe(true);
+    expect(
+      repliesRatherThanOpens('Location road width', {
+        listingAlreadySent: false,
+      })
+    ).toBe(false);
+  });
+});
+
+describe('[INB-050] exact location of a guarded listing on WhatsApp', () => {
+  const guarded = {
+    ...property,
+    type: 'Land',
+    location: 'Plot 12, 3rd Cross, Banashankari 6th Stage',
+    sublocality: 'Banashankari 6th Stage',
+    city: 'Bangalore',
+    location_privacy: 'locality',
+  } as unknown as QaProperty;
+
+  beforeEach(() => {
+    vi.mocked(burnCredits).mockResolvedValue({ deficit: 0 } as never);
+    vi.mocked(generateText).mockResolvedValue('');
+  });
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('reads a request for the exact location, and not a question about the area', () => {
+    for (const text of [
+      'Pls share location',
+      'I had asked for the exact location',
+      'Can u share the exact location?',
+      'send google maps pin',
+      'location pin pls',
+      'exact address please',
+      "Please share the exact location, I'll send my budget after",
+      "Send exact location pls, I'll share my number",
+      'can i send my number, also share exact location',
+    ]) {
+      expect(asksExactLocation(text), text).toBe(true);
+    }
+    for (const text of [
+      'Where is it?',
+      'Which part of Whitefield?',
+      'Looking for a plot in a good location',
+      'Could you share me an appropriate number to discuss',
+      "I'll share my location",
+      'let me send my address',
+      'can I give my location for pickup',
+      'Sharing our address for the agreement, please send the price',
+    ]) {
+      expect(asksExactLocation(text), text).toBe(false);
+    }
+  });
+
+  it('files the request and tells the lead it went to the team', async () => {
+    const requestExactLocation = vi.fn().mockResolvedValue('filed');
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Pls share location',
+      property: guarded,
+      requestExactLocation,
+    });
+    expect(requestExactLocation).toHaveBeenCalledTimes(1);
+    expect(res.source).toBe('listing');
+    expect(res.intent).toBe('exact_location_request');
+    expect(res.text).toContain('Banashankari 6th Stage');
+    expect(res.text).not.toContain('Plot 12');
+    expect(res.text).toContain(EXACT_LOCATION_FILED_TEXT);
+    expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('files a request phrased without a question or a field name', async () => {
+    const requestExactLocation = vi.fn().mockResolvedValue('filed');
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'send google maps pin',
+      property: guarded,
+      requestExactLocation,
+    });
+    expect(requestExactLocation).toHaveBeenCalledTimes(1);
+    expect(res.text).toContain(EXACT_LOCATION_FILED_TEXT);
+    expect(res.text).not.toContain('Plot 12');
+    expect(generateText).not.toHaveBeenCalled();
+  });
+
+  it('keeps the answer to the rest of a combined question', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Pls share the price and exact location',
+      property: guarded,
+      requestExactLocation: vi.fn().mockResolvedValue('filed'),
+    });
+    expect(res.text).toContain('₹34.50 Cr');
+    expect(res.text).toContain(EXACT_LOCATION_FILED_TEXT);
+    expect(res.text).not.toContain('Plot 12');
+  });
+
+  it('hands the rest of a combined question to a person when the listing cannot answer it', async () => {
+    const requestExactLocation = vi.fn().mockResolvedValue('filed');
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question:
+        'Share the exact location and will the owner accept staggered payments?',
+      property: guarded,
+      requestExactLocation,
+    });
+    expect(requestExactLocation).toHaveBeenCalledTimes(1);
+    expect(res.source).toBe('handover');
+    expect(res.text).toContain(EXACT_LOCATION_FILED_TEXT);
+    expect(res.text).toContain(LOCATION_REST_HANDOVER_TEXT);
+  });
+
+  it('sees nothing beyond a plain location ask', () => {
+    for (const text of [
+      'Pls share location',
+      'I had asked for the exact location',
+      'Can u share the exact location?',
+      'send google maps pin',
+      'Where is it?',
+    ]) {
+      expect(asksBeyondLocation(text), text).toBe(false);
+    }
+    expect(
+      asksBeyondLocation('exact location and is there a good school nearby?')
+    ).toBe(true);
+  });
+
+  it('answers a plain area question without a handover', async () => {
+    for (const question of [
+      'Which area is it in?',
+      'Where is it located in Bangalore?',
+      'What area is this in?',
+    ]) {
+      const res = await answerLeadQuestion({
+        accountId: 'a1',
+        question,
+        property: guarded,
+        requestExactLocation: vi.fn(),
+      });
+      expect(res.source, question).toBe('listing');
+      expect(res.text).not.toContain(LOCATION_REST_HANDOVER_TEXT);
+    }
+  });
+
+  it('does not file a second request while one is pending or already sent', async () => {
+    for (const [outcome, line] of [
+      ['pending', EXACT_LOCATION_PENDING_TEXT],
+      ['sent', EXACT_LOCATION_SENT_TEXT],
+    ] as const) {
+      const res = await answerLeadQuestion({
+        accountId: 'a1',
+        question: 'I had asked for the exact location',
+        property: guarded,
+        requestExactLocation: vi.fn().mockResolvedValue(outcome),
+      });
+      expect(res.text).toContain(line);
+      expect(res.source).toBe('listing');
+    }
+  });
+
+  it('hands over to a person when the request cannot be filed', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Pls share location',
+      property: guarded,
+      requestExactLocation: vi.fn().mockResolvedValue(null),
+    });
+    expect(res.source).toBe('handover');
+    expect(res.text).toContain(EXACT_LOCATION_HANDOVER_TEXT);
+    expect(res.text).not.toContain(EXACT_LOCATION_ON_REQUEST_TEXT);
+  });
+
+  it('answers an area question with the locality and offers the request without filing it', async () => {
+    const requestExactLocation = vi.fn();
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Where is it?',
+      property: guarded,
+      requestExactLocation,
+    });
+    expect(requestExactLocation).not.toHaveBeenCalled();
+    expect(res.text).toContain(EXACT_LOCATION_OFFER_TEXT);
+  });
+
+  it('keeps "shared on request" where no request can be filed', async () => {
+    const res = await answerLeadQuestion({
+      accountId: 'a1',
+      question: 'Pls share location',
+      property: guarded,
+    });
+    expect(res.text).toContain(EXACT_LOCATION_ON_REQUEST_TEXT);
+    expect(res.text).not.toContain('Plot 12');
   });
 });

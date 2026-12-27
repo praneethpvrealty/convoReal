@@ -257,6 +257,7 @@ function OtpGate({
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="w-40">
             <Input
+              clearable={false}
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}

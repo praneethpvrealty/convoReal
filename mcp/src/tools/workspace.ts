@@ -6,8 +6,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import type { ConvoRealClient } from '../client.js';
-import { toToolError } from '../errors.js';
+import type { ConvoRealClient } from '../client.ts';
+import { toToolError } from '../errors.ts';
 import {
   bullets,
   formatDate,
@@ -16,9 +16,9 @@ import {
   renderRecord,
   ResponseFormat,
   type PageEnvelope,
-} from '../format.js';
-import { idField, paginationFields, responseFormatField } from '../schemas.js';
-import type { V1Agenda, V1Deal, V1RadarEvent, V1Todo } from '../types.js';
+} from '../format.ts';
+import { idField, paginationFields, responseFormatField } from '../schemas.ts';
+import type { V1Agenda, V1Deal, V1RadarEvent, V1Todo } from '../types.ts';
 
 const RadarInput = z
   .object({
@@ -49,15 +49,11 @@ const DealsInput = z
       .enum(['open', 'won', 'lost'])
       .optional()
       .describe('Filter by deal outcome.'),
-    pipeline_id: z
-      .string()
-      .uuid()
+    pipeline_id: z.guid()
       .optional()
       .describe('Restrict to one pipeline.'),
-    stage_id: z.string().uuid().optional().describe('Restrict to one stage.'),
-    contact_id: z
-      .string()
-      .uuid()
+    stage_id: z.guid().optional().describe('Restrict to one stage.'),
+    contact_id: z.guid()
       .optional()
       .describe("Restrict to one contact's deals."),
     min_value: z

@@ -6,6 +6,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { ShowcaseView } from '@/components/showcase/showcase-view';
 import { AuthorityLinks } from '@/components/showcase/authority-links';
 import { MarketingLanding } from '@/components/landing/marketing-landing';
+import { MARKETING_HOME_METADATA } from '@/lib/marketing/home-metadata';
 import {
   cachedFetchFallbackAccount,
   cachedFetchShowcaseData,
@@ -14,6 +15,7 @@ import {
   cachedResolveSellerPage,
   cachedResolveShowcaseRef,
   cachedResolveVisitorIsAgent,
+  cachedResolveSharePinnedIds,
   resolveSubdomainFromHost,
   toPublicProperties,
 } from '@/lib/showcase/public-data';
@@ -49,23 +51,16 @@ import {
   SHOWCASE_STYLES,
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
+import { splitFirstScreen } from '@/lib/showcase/first-screen';
 import { dealFloorFontClassName } from '@/lib/showcase/deal-floor-fonts';
-
-const DEFAULT_METADATA: Metadata = {
-  title: `${BRANDING.name} — AI-Powered WhatsApp Deal Engine & Property Portals`,
-  description:
-    'ConvoReal is a WhatsApp-first, AI-powered real estate CRM and deal engine connecting buyers, property owners, and agents. Auto-capture leads, manage inventories, match properties, and run campaigns.',
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
 
 interface PageProps {
   searchParams: Promise<{
     account_id?: string;
     preview_style?: string;
     ref?: string;
+    /** Hand-picked listings (codes or ids) a curated share opens on. */
+    ids?: string;
     agent_id?: string;
     property_id?: string;
     category?: string;
@@ -78,8 +73,9 @@ interface PageProps {
      *  links append v=<contact_id>). Unlike ref=, it never filters the
      *  catalog — it only attributes engagement events. */
     v?: string;
-    /** Share-instance token for generic (recipient-unknown) shares —
-     *  labels which share a visit came from in Pulse. Never filters. */
+    /** Share-instance token (migration 173) — labels which share a visit
+     *  came from in Pulse, and opens the listings the share pinned when
+     *  it was minted with search results or a hand-picked set. */
     s?: string;
     /** Share-grant token (migration 198) — unmasks the exact address,
      *  map pin and documents for the one property it was minted for.
@@ -140,7 +136,7 @@ export async function generateMetadata({
       resolvedParams.account_id ||
       resolvedParams.agent_id;
 
-    if (!subdomain && !ref) return DEFAULT_METADATA;
+    if (!subdomain && !ref) return MARKETING_HOME_METADATA;
 
     let accountId = subdomain
       ? await cachedResolveAccountFromSubdomain(subdomain)
@@ -150,7 +146,7 @@ export async function generateMetadata({
     }
     if (!accountId)
       accountId = process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID || null;
-    if (!accountId) return DEFAULT_METADATA;
+    if (!accountId) return MARKETING_HOME_METADATA;
 
     const data = await cachedFetchShowcaseData(accountId, false);
     const siteName = data.accountName || BRANDING.name;
@@ -183,12 +179,13 @@ export async function generateMetadata({
 
   const accountId = process.env.NEXT_PUBLIC_DEFAULT_ACCOUNT_ID || null;
   const property = await cachedResolvePropertyById(propertyId, accountId);
-  if (!property || !opensByDirectLink(property, false)) return DEFAULT_METADATA;
+  if (!property || !opensByDirectLink(property, false))
+    return MARKETING_HOME_METADATA;
 
   // A buyers-only listing does not exist for the co-broker view, so a
   // mode=view link to it unfurls as the agency, not the listing.
   if (isAgentViewMode(resolvedParams.mode) && isBuyersOnly(property)) {
-    return DEFAULT_METADATA;
+    return MARKETING_HOME_METADATA;
   }
 
   // Gated without consulting ?g=: this is the unfurl a forwarded link
@@ -431,6 +428,8 @@ export default async function RootPage({ searchParams }: PageProps) {
     }
   }
 
+  const referredByLink = Boolean(filterContactId || filterUserId);
+
   // Fallback to default account
   if (!accountId) {
     accountId = await cachedFetchFallbackAccount();
@@ -460,10 +459,14 @@ export default async function RootPage({ searchParams }: PageProps) {
   // The co-broker view is mode=view; the same contact opening the
   // plain link is caught by the visitor id the link carries. A
   // buyers-only listing never reaches either, deep-linked or not.
-  const visitorIsAgent =
+  const [visitorIsAgent, sharePinnedIds] = await Promise.all([
     !isAgentMode && !sellerPage && resolvedParams.v
-      ? await cachedResolveVisitorIsAgent(accountId, resolvedParams.v)
-      : false;
+      ? cachedResolveVisitorIsAgent(accountId, resolvedParams.v)
+      : Promise.resolve(false),
+    !sellerPage && resolvedParams.s
+      ? cachedResolveSharePinnedIds(accountId, resolvedParams.s)
+      : Promise.resolve([]),
+  ]);
   const agentView = isAgentMode || visitorIsAgent;
   const targetHiddenFromViewer =
     targetProperty !== null && agentView && isBuyersOnly(targetProperty);
@@ -592,6 +595,18 @@ export default async function RootPage({ searchParams }: PageProps) {
     }
   );
 
+  const firstScreen = splitFirstScreen(propertiesWithAgent, {
+    siteName,
+    settings,
+    dealFloor: presentation.style === 'deal-floor',
+    keepKeys: [
+      targetProperty?.id ?? initialPropertyId,
+      ...(typeof resolvedParams.ids === 'string' && resolvedParams.ids
+        ? resolvedParams.ids.split(',')
+        : sharePinnedIds),
+    ],
+  });
+
   // Render
   return (
     <>
@@ -631,11 +646,14 @@ export default async function RootPage({ searchParams }: PageProps) {
           reach the gate. Translating here fixes the links already
           sent. */}
       <ShowcaseView
-        properties={propertiesWithAgent}
+        properties={firstScreen.properties}
+        catalogue={firstScreen.catalogue}
+        overview={firstScreen.overview}
         settings={settings}
         accountId={accountId}
         siteName={accountName}
         referrerContactId={filterContactId || undefined}
+        referredByLink={referredByLink}
         referrerPhone={referrerPhone || undefined}
         engineWhatsAppPhone={engineWhatsAppPhone}
         initialPropertyId={
@@ -648,6 +666,7 @@ export default async function RootPage({ searchParams }: PageProps) {
         initialOnboardOffer={resolvedParams.onboard === '1'}
         visitorRef={resolvedParams.v}
         shareId={resolvedParams.s}
+        initialIds={sharePinnedIds}
         shareGrantToken={shareGrant?.token}
         services={services}
         articles={articles}

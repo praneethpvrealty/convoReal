@@ -36,18 +36,20 @@ interface PreviewResponse {
 const SIDE_LABELS: Record<PortfolioSide, string> = {
   buyer: 'Buyer Portfolio',
   owner: 'Owner Portfolio',
-  agent: 'Agent Invite',
+  agent: 'ConvoReal Invite',
 };
 
 export function PortfolioInviteSheet({
   visible,
   onClose,
   contact,
+  initialSide = null,
   onSent,
 }: {
   visible: boolean;
   onClose: () => void;
-  contact: Pick<Contact, 'id' | 'name' | 'phone'>;
+  contact: Pick<Contact, 'id' | 'name' | 'phone' | 'classification'>;
+  initialSide?: PortfolioSide | null;
   onSent: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
@@ -56,7 +58,9 @@ export function PortfolioInviteSheet({
     side: PortfolioSide;
     delivery: 'free_text' | 'template';
   } | null>(null);
-  const [chosenSide, setChosenSide] = useState<PortfolioSide | null>(null);
+  const [chosenSide, setChosenSide] = useState<PortfolioSide | null>(
+    initialSide
+  );
   const [sendError, setSendError] = useState<string | null>(null);
   const name = contact.name?.trim() || contact.phone || 'this contact';
   const path = `/api/contacts/${contact.id}/portfolio-invite`;
@@ -79,6 +83,7 @@ export function PortfolioInviteSheet({
     setSending(false);
     setSent(null);
     setSendError(null);
+    setChosenSide(initialSide);
     onClose();
   }
 
@@ -230,12 +235,12 @@ export function PortfolioInviteSheet({
     <BottomSheet
       visible={visible}
       onClose={closeSheet}
-      title="Portfolio invite"
+      title={agentSide ? 'ConvoReal invite' : 'Portfolio invite'}
     >
       <View style={{ paddingHorizontal: spacing.lg, gap: spacing.lg }}>
         <Text style={{ color: colors.textMuted, fontSize: 14, lineHeight: 20 }}>
           {agentSide
-            ? `Invite ${name} to ConvoReal to run their own inventory, so you can share listings and requirements with them directly.`
+            ? `Invite ${name} to their own ConvoReal login to run their own inventory, so you can share listings and requirements with them directly.`
             : side === 'owner'
               ? `Invite ${name} to their Owner Portfolio to track enquiries, visits and offers on their property and add new listings themselves.`
               : side === 'buyer'
@@ -301,7 +306,9 @@ export function PortfolioInviteSheet({
               style={{ color: colors.text, fontSize: 13.5, lineHeight: 20 }}
             >
               {agentRegistered
-                ? `${name} already uses ConvoReal. Use Share Inventory to send listings straight to their Pending Review queue.`
+                ? contact.classification === 'Agent'
+                  ? `${name} already uses ConvoReal. Use Share Inventory to send listings straight to their Pending Review queue.`
+                  : `${name} already has a ConvoReal login. Classify them as Agent and use Share Inventory to send listings straight to their Pending Review queue.`
                 : `Personal WhatsApp creates a ConvoReal invite link for ${name}, using one of your invite seats, and opens it ready to send from your own WhatsApp.`}
             </Text>
           ) : message ? (
@@ -318,7 +325,7 @@ export function PortfolioInviteSheet({
                 lineHeight: 20,
               }}
             >
-              {`Portfolio is for buyers and owners. Classify ${name} as a Buyer, Owner or Seller, or link them to a listing or enquiry, and the invite will be ready here. Classify an agent as Agent to invite them to ConvoReal.`}
+              {`Portfolio is for buyers and owners. Classify ${name} as a Buyer, Owner or Seller, or link them to a listing or enquiry, and the invite will be ready here.`}
             </Text>
           )}
         </View>
@@ -344,7 +351,7 @@ export function PortfolioInviteSheet({
             }}
           >
             {agentSide
-              ? 'A ConvoReal invite is a personal note from you to another agent, so it goes from your own WhatsApp, never the business number. The invite is noted on the timeline.'
+              ? 'A ConvoReal invite is a personal note from you to a fellow consultant, so it goes from your own WhatsApp, never the business number. The invite is noted on the timeline.'
               : 'Business WhatsApp is sent and tracked in ConvoReal; outside the 24-hour window it goes out as the approved Portfolio access template with a sign-in button. Personal WhatsApp opens this message in your own app and notes the invite on the timeline.'}
           </Text>
         </View>

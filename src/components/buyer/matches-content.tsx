@@ -11,6 +11,7 @@
 // ============================================================
 
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import {
@@ -18,6 +19,7 @@ import {
   Bath,
   ExternalLink,
   Lock,
+  IndianRupee,
   MapPin,
   Ruler,
   SlidersHorizontal,
@@ -29,6 +31,10 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { formatInrCompact } from '@/lib/format/currency';
+import {
+  RENTAL_INCOME_LABEL,
+  RENTAL_INCOME_PARAM,
+} from '@/lib/inventory/list-scope';
 
 interface MatchProperty {
   id: string;
@@ -86,22 +92,64 @@ function formatPrice(value: number | null): string | null {
 }
 
 export function BuyerMatchesContent() {
-  const [feed, setFeed] = useState<MatchFeed | null>(null);
+  const [rentalIncome, setRentalIncome] = useState(false);
+  const matches = useQuery({
+    queryKey: ['buyer-matches', { rentalIncome }],
+    queryFn: async () => {
+      const res = await fetch(
+        rentalIncome
+          ? `/api/buyer/matches?${RENTAL_INCOME_PARAM}=true`
+          : '/api/buyer/matches'
+      );
+      if (!res.ok) throw new Error('Could not load your matches');
+      return (await res.json()) as MatchFeed;
+    },
+  });
+  const failed = matches.isError;
 
   useEffect(() => {
-    (async () => {
-      const res = await fetch('/api/buyer/matches');
-      if (!res.ok) {
-        toast.error('Could not load your matches');
-        return;
-      }
-      setFeed((await res.json()) as MatchFeed);
-    })();
-  }, []);
+    if (failed) toast.error('Could not load your matches');
+  }, [failed]);
 
-  if (feed === null) {
+  const feed = matches.data;
+  if (!feed) {
+    if (!failed) {
+      return (
+        <p className="text-muted-foreground text-sm">Finding your matches…</p>
+      );
+    }
     return (
-      <p className="text-muted-foreground text-sm">Finding your matches…</p>
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-muted-foreground text-sm">
+          {rentalIncome
+            ? `Could not load your ${RENTAL_INCOME_LABEL.toLowerCase()} matches.`
+            : 'Could not load your matches.'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void matches.refetch()}
+            className={cn(
+              buttonVariants({ size: 'sm', variant: 'outline' }),
+              'text-xs font-bold'
+            )}
+          >
+            Try again
+          </button>
+          {rentalIncome && (
+            <button
+              type="button"
+              onClick={() => setRentalIncome(false)}
+              className={cn(
+                buttonVariants({ size: 'sm' }),
+                'text-xs font-bold'
+              )}
+            >
+              Show all matches
+            </button>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -114,16 +162,35 @@ export function BuyerMatchesContent() {
             Listings that fit your brief, refreshed as new ones come in.
           </p>
         </div>
-        <Link
-          href="/buyer/preferences"
-          className={cn(
-            buttonVariants({ variant: 'outline', size: 'sm' }),
-            'text-xs font-bold'
+        <div className="flex flex-wrap items-center gap-2">
+          {feed.has_preferences && (
+            <button
+              type="button"
+              aria-pressed={rentalIncome}
+              onClick={() => setRentalIncome((on) => !on)}
+              title="Pre-leased or tenanted listings, and listings with a rental income or ROI"
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'sm' }),
+                'text-xs font-bold',
+                rentalIncome &&
+                  'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+              )}
+            >
+              <IndianRupee className="mr-1 h-3.5 w-3.5" />
+              {RENTAL_INCOME_LABEL}
+            </button>
           )}
-        >
-          <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
-          Edit preferences
-        </Link>
+          <Link
+            href="/buyer/preferences"
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'sm' }),
+              'text-xs font-bold'
+            )}
+          >
+            <SlidersHorizontal className="mr-1 h-3.5 w-3.5" />
+            Edit preferences
+          </Link>
+        </div>
       </div>
 
       {!feed.has_preferences ? (
@@ -147,6 +214,29 @@ export function BuyerMatchesContent() {
             >
               Set my preferences
             </Link>
+          </CardContent>
+        </Card>
+      ) : feed.curated.length === 0 && rentalIncome ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <IndianRupee className="text-muted-foreground/40 h-10 w-10" />
+            <p className="text-sm font-semibold">
+              None of your matches earn rent yet
+            </p>
+            <p className="text-muted-foreground max-w-sm text-xs">
+              No listing that fits your brief is pre-leased or has a rental
+              income recorded. Turn off {RENTAL_INCOME_LABEL} to see them all.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRentalIncome(false)}
+              className={cn(
+                buttonVariants({ size: 'sm' }),
+                'mt-1 text-xs font-bold'
+              )}
+            >
+              Show all matches
+            </button>
           </CardContent>
         </Card>
       ) : feed.curated.length === 0 ? (
@@ -276,6 +366,13 @@ export function BuyerMatchesContent() {
         <p className="text-muted-foreground text-[11px]">
           Showing the best of the most recent listings — your agent can search
           the full inventory.
+        </p>
+      )}
+
+      {rentalIncome && feed.has_preferences && (
+        <p className="text-muted-foreground text-[11px]">
+          Direct-from-owner matches don&apos;t share rental income, so
+          they&apos;re hidden while {RENTAL_INCOME_LABEL} is on.
         </p>
       )}
 

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 
 import {
   activeFilterCount,
+  isNarrowed,
+  segmentChipCount,
   EMPTY_FILTERS,
   filtersKey,
   isDirty,
@@ -109,5 +111,33 @@ describe('filtersKey', () => {
     expect(filtersKey(withFilters({ minBudget: 0 }))).not.toBe(
       filtersKey(EMPTY_FILTERS)
     );
+  });
+});
+
+describe('[CTM-013] segment pill counts under a narrowed list', () => {
+  it('treats a search, an interest filter or an attribute filter as narrowing', () => {
+    const none = { search: '  ', interest: false, filterCount: 0 };
+    expect(isNarrowed(none)).toBe(false);
+    expect(isNarrowed({ ...none, search: 'asha' })).toBe(true);
+    expect(isNarrowed({ ...none, interest: true })).toBe(true);
+    expect(isNarrowed({ ...none, filterCount: 1 })).toBe(true);
+  });
+
+  it('shows the account-wide count when nothing narrows', () => {
+    expect(
+      segmentChipCount({ narrowed: false, accountCount: 8, resultCount: 2 })
+    ).toBe(8);
+  });
+
+  it('shows the narrowed count, zero included, when narrowed', () => {
+    const narrowed = { narrowed: true, accountCount: 864 };
+    expect(segmentChipCount({ ...narrowed, resultCount: 5 })).toBe(5);
+    expect(segmentChipCount({ ...narrowed, resultCount: 0 })).toBe(0);
+  });
+
+  it('shows no number while the narrowed count is unknown', () => {
+    expect(
+      segmentChipCount({ narrowed: true, accountCount: 864, resultCount: null })
+    ).toBeUndefined();
   });
 });

@@ -15,10 +15,19 @@ import { NextRequest } from 'next/server';
 let mockUser: { id: string } | null = null;
 let mockError: (Error & { code?: string }) | null = null;
 let getUserCalls = 0;
+let getClaimsCalls = 0;
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
     auth: {
+      getClaims: async () => {
+        getClaimsCalls++;
+        return {
+          data:
+            mockError || !mockUser ? null : { claims: { sub: mockUser.id } },
+          error: mockError,
+        };
+      },
       getUser: async () => {
         getUserCalls++;
         return {
@@ -66,6 +75,7 @@ describe('proxy — Meta Flows endpoint auth exemption', () => {
     mockUser = null;
     mockError = null;
     getUserCalls = 0;
+    getClaimsCalls = 0;
   });
 
   it('passes through unauthenticated to the Flows data-exchange endpoint (Meta calls this directly)', async () => {
@@ -121,6 +131,7 @@ describe('proxy — mobile bearer-token transport', () => {
     mockUser = null;
     mockError = null;
     getUserCalls = 0;
+    getClaimsCalls = 0;
   });
 
   it('passes a cookieless bearer-JWT request through to /api/whatsapp/send', async () => {
@@ -167,6 +178,7 @@ describe('proxy — stale refresh token', () => {
     mockUser = null;
     mockError = staleRefreshTokenError();
     getUserCalls = 0;
+    getClaimsCalls = 0;
   });
 
   it('serves a public page instead of bouncing the visitor to /login', async () => {
@@ -201,6 +213,13 @@ describe('proxy — stale refresh token', () => {
     expect(res.cookies.get(SESSION_COOKIE)?.value).toBe('');
   });
 
+  it('[ACC-010] tells the login page the session expired', async () => {
+    const res = await proxy(signedInReq('/dashboard'));
+    const location = new URL(res.headers.get('location') ?? '');
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('reason')).toBe('expired');
+  });
+
   it('still 401s an auth-gated /api/whatsapp/* route, and clears the cookie', async () => {
     const res = await proxy(signedInReq('/api/whatsapp/config'));
     expect(res.status).toBe(401);
@@ -218,21 +237,33 @@ describe('proxy — skips the auth round-trip when no session cookie is present'
     mockUser = null;
     mockError = null;
     getUserCalls = 0;
+    getClaimsCalls = 0;
   });
 
-  it('does not call getUser for a cookieless request', async () => {
+  it('does not check the session for a cookieless request', async () => {
     await proxy(req('/api/whatsapp/webhook'));
+    expect(getClaimsCalls).toBe(0);
     expect(getUserCalls).toBe(0);
   });
 
-  it('does not call getUser for a cookieless request carrying only non-auth cookies', async () => {
+  it('does not check the session for a cookieless request carrying only non-auth cookies', async () => {
     await proxy(req('/', { cookie: 'theme=violet' }));
+    expect(getClaimsCalls).toBe(0);
     expect(getUserCalls).toBe(0);
   });
 
-  it('still calls getUser when a session cookie is present', async () => {
+  it('[ACC-010] sends a never-signed-in visitor to /login without an expiry notice', async () => {
+    const res = await proxy(req('/dashboard'));
+    const location = new URL(res.headers.get('location') ?? '');
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.has('reason')).toBe(false);
+  });
+
+  it('[ACC-012] verifies a cookie session locally, without a GoTrue getUser call', async () => {
     mockUser = { id: 'user-1' };
-    await proxy(signedInReq('/dashboard'));
-    expect(getUserCalls).toBe(1);
+    const res = await proxy(signedInReq('/dashboard'));
+    expect(res.headers.get('location')).toBeNull();
+    expect(getClaimsCalls).toBe(1);
+    expect(getUserCalls).toBe(0);
   });
 });

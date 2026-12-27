@@ -29,6 +29,7 @@ vi.mock('@/lib/showcase/account-showcase-url', () => ({
 
 const {
   buildRequirementSummary,
+  requirementReviewAlreadyShown,
   sendRequirementReview,
   handleRequirementTweakReply,
 } = await import('./requirement-review');
@@ -68,6 +69,18 @@ describe('buildRequirementSummary', () => {
     expect(summary).toContain('₹1.56 Cr');
   });
 
+  it('[CNV-016] plays back the facing, tower and floor range the lead stated', () => {
+    const summary = buildRequirementSummary({
+      ...aryan,
+      pref_facing: ['East'],
+      pref_towers: ['10'],
+      pref_floor_min: 8,
+      pref_floor_max: 28,
+    } as unknown as Contact);
+    expect(summary).toContain('East facing · Tower 10 · 8th–28th floor');
+    expect(buildRequirementSummary(aryan)).not.toMatch(/facing|Tower|floor/);
+  });
+
   it('drops the city filler and case-duplicate localities', () => {
     // "Surya City Phase II, Surya City Phase 2, Bangalore" reads as a
     // database dump, not a brief a person recognises as their own.
@@ -83,6 +96,16 @@ describe('buildRequirementSummary', () => {
       no_budget: true,
     } as Contact);
     expect(summary).toContain('no fixed budget');
+  });
+
+  it('[INB-043] shows one figure when the budget range has collapsed to it', () => {
+    const summary = buildRequirementSummary({
+      ...aryan,
+      pref_budget_min: 500_000_000,
+      pref_budget_max: 500_000_000,
+    } as Contact)!;
+    expect(summary).toContain('₹50 Cr');
+    expect(summary).not.toContain('₹50 Cr–₹50 Cr');
   });
 
   it('shows a BHK range when one is on file', () => {
@@ -247,6 +270,31 @@ describe('sendRequirementReview', () => {
     expect(accountShowcaseBrowseUrl).not.toHaveBeenCalled();
   });
 
+  it('[PRP-050] takes a regret opening and closing in place of the no-match copy', async () => {
+    await sendRequirementReview({
+      db: {} as never,
+      accountId: 'acct-1',
+      userId: 'u1',
+      contactId: 'c1',
+      conversationId: 'conv-1',
+      contact: aryan,
+      opening: "Here's the requirement I have on file for you, Aryan:",
+      closing:
+        "Tap *All correct* and I'll send you the closest live options right away.",
+    });
+    const call = sendWhatsAppMessageAndPersist.mock.calls[0][0] as {
+      interactiveBody: string;
+    };
+    expect(call.interactiveBody).toMatch(
+      /^Here's the requirement I have on file for you, Aryan:\n\n📌 Commercial Land/
+    );
+    expect(call.interactiveBody).toContain(
+      "Tap *All correct* and I'll send you the closest live options right away."
+    );
+    expect(call.interactiveBody).not.toContain('nothing live fits this yet');
+    expect(call.interactiveBody).not.toContain('Spot something off?');
+  });
+
   it('declines to send when there is nothing on file to review', async () => {
     const sent = await sendRequirementReview({
       db: {} as never,
@@ -281,6 +329,18 @@ describe('handleRequirementTweakReply', () => {
     );
   });
 
+  it('[PRP-050] hands a confirmed brief to the caller when it wants the matches sent', async () => {
+    const onConfirm = vi.fn(async () => undefined);
+    const handled = await handleRequirementTweakReply({
+      ...base,
+      replyId: 'tw_ok',
+      onConfirm,
+    });
+    expect(handled).toBe(true);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
+  });
+
   it('re-opens the type list on a type tweak', async () => {
     await handleRequirementTweakReply({ ...base, replyId: 'tw_type' });
     expect(sendPropertyTypePrompt).toHaveBeenCalledWith(
@@ -308,5 +368,40 @@ describe('handleRequirementTweakReply', () => {
     expect(
       await handleRequirementTweakReply({ ...base, replyId: 'tw_forged' })
     ).toBe(false);
+  });
+});
+
+describe('[CNV-011] the playback card is not repeated for an unchanged brief', () => {
+  it('recognises its own card for this brief as the latest bot message', () => {
+    const summary = buildRequirementSummary(aryan)!;
+    expect(
+      requirementReviewAlreadyShown(aryan, [
+        `Thanks Aryan — nothing live fits this yet, but our engine is watching. Here's what I'm matching against:\n\n📌 ${summary}\n\nYou'll hear from us the moment a matching listing arrives.`,
+      ])
+    ).toBe(true);
+  });
+
+  it('lets the card go out when the brief has moved, or an older card is not the latest message', () => {
+    const summary = buildRequirementSummary(aryan)!;
+    expect(
+      requirementReviewAlreadyShown(aryan, [
+        'Thanks Aryan — nothing live fits this yet. 📌 Residential Plot · near Chikkaballapur',
+      ])
+    ).toBe(false);
+    expect(
+      requirementReviewAlreadyShown(aryan, [
+        'Plot dimensions: 30x50.',
+        `📌 ${summary}`,
+      ])
+    ).toBe(false);
+    expect(requirementReviewAlreadyShown(aryan, [])).toBe(false);
+  });
+
+  it('compares the whole line, so a brief that lost its trailing field is a new brief', () => {
+    const summary = buildRequirementSummary(aryan)!;
+    expect(
+      requirementReviewAlreadyShown(aryan, [`📌 ${summary} · to rent`])
+    ).toBe(false);
+    expect(requirementReviewAlreadyShown(aryan, [`📌 ${summary}`])).toBe(true);
   });
 });

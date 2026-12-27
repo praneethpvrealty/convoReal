@@ -30,6 +30,8 @@ export interface TourStep {
   skipIfNextRouteActive?: boolean;
   /** Target lives in the sidebar — open the mobile drawer first. */
   requiresSidebar?: boolean;
+  /** Target lives in the Helper panel — keep the panel open for it. */
+  inHelper?: boolean;
 }
 
 export type MobileAdvanceOn = 'press-target' | 'next';
@@ -70,6 +72,60 @@ export interface Tour {
 const ANYWHERE = { route: '/', routeMatch: 'prefix' as const };
 
 export const TOURS: Tour[] = [
+  {
+    id: 'helper-commands',
+    title: 'Tell the Helper what to do',
+    description:
+      'Schedule a visit, change or add a listing or contact by speaking or typing to the Helper, then confirm the card',
+    triggers: [
+      /\b(?:voice|spoken)\s+(?:commands?|instructions?)\b/i,
+      /\b(?:speak|talk|bol(?:o|kar|ke)?)\b.{0,20}\b(?:helper|assistant|copilot)\b/i,
+      /\b(?:helper|assistant|copilot)\b.{0,30}\b(?:by voice|with (?:my )?voice|mic|bol ?kar|bol ?ke|commands?)\b/i,
+      /\bhow\b.{0,25}\b(?:tell|ask)\b.{0,10}\b(?:the )?(?:helper|assistant|copilot)\b.{0,20}\bto\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-mic',
+        title: 'Speak to the Helper',
+        body: 'Tap the **mic** and say what you want done, in English, Hindi, Kannada, Telugu or Tamil. A clear instruction is sent as soon as you stop.',
+        advanceOn: 'next',
+      },
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-composer',
+        title: 'Or type it',
+        body: 'Type the same thing here, like **Site visit with Ramesh tomorrow 5 pm**, **Change the Whitefield villa price to 1.75 crore** or **Add a 3 BHK in HSR Layout, 1.8 crore**. Name a listing the way you say it; no property ID needed.',
+        advanceOn: 'next',
+      },
+      {
+        ...ANYWHERE,
+        inHelper: true,
+        target: 'copilot-composer',
+        title: 'Nothing is saved until you confirm',
+        body: 'The Helper shows a card with every field it understood. Check it and tap **Confirm**. If a change was wrong, tap **Undo**. \u2705',
+        advanceOn: 'next',
+      },
+    ],
+    mobileSteps: [
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Speak or type to the Helper',
+        body: 'Open the Helper, tap the **mic** and say what you want done, in English, Hindi, Kannada, Telugu or Tamil. Or type it, like **Site visit with Ramesh tomorrow 5 pm** or **Change the Whitefield villa price to 1.75 crore**. No property ID needed.',
+        advanceOn: 'next',
+      },
+      {
+        screen: '/(app)/(tabs)',
+        target: 'copilot-button',
+        title: 'Nothing is saved until you confirm',
+        body: 'The Helper shows a card with every field it understood. Check it and tap **Confirm**; tap **Undo** if a change was wrong. Tap the Helper to try it. \u2705',
+        advanceOn: 'press-target',
+      },
+    ],
+  },
   {
     id: 'add-contact',
     title: 'Add a contact',
@@ -222,7 +278,7 @@ export const TOURS: Tour[] = [
         route: '/broadcasts/new',
         target: 'broadcast-steps',
         title: 'Just follow the steps',
-        body: 'Follow these 4 steps — pick a template, choose people, personalise, and send. WhatsApp only allows approved templates for broadcasts.',
+        body: 'Follow these 3 steps — write your message, choose people, and send. ConvoReal picks the approved WhatsApp template for you, so there is nothing to choose.',
         advanceOn: 'next',
       },
     ],
@@ -238,7 +294,7 @@ export const TOURS: Tour[] = [
         screen: '/(app)/broadcast-new',
         target: 'broadcast-compose',
         title: 'Just follow the steps',
-        body: 'Pick a template, choose people, personalise, and send. WhatsApp only allows approved templates for broadcasts.',
+        body: 'Write your message, choose people, and send. ConvoReal picks the approved WhatsApp template for you, so there is nothing to choose.',
         advanceOn: 'next',
       },
     ],
@@ -555,6 +611,216 @@ export const TOURS: Tour[] = [
         target: 'conversation-gaps',
         title: 'Resolve what needs attention',
         body: 'Every morning, ConvoReal reviews the previous day’s WhatsApp conversations. Open the important items first, then mark each one done or dismiss it — this screen never sends a message on its own.',
+        advanceOn: 'next',
+      },
+    ],
+  },
+  {
+    id: 'use-inbox',
+    title: 'Reply to customers in the Inbox',
+    description:
+      'Find every WhatsApp chat in one place, filter what needs a reply, and answer',
+    triggers: [
+      /\b(inbox|chats?|conversations?)\b.{0,30}\b(how|use|work|open|find|where|kaise|kahan|kya)\b/i,
+      /\b(how|where)\b.{0,30}\b(inbox|chats?|conversations?)\b/i,
+      /\breply\b.{0,25}\b(customer|lead|buyer|client|message|whatsapp)\b/i,
+      /\b(customer|lead|buyer|client)\b.{0,20}\b(reply|jawab|jawaab)\b/i,
+      /\b(message|msg|chat)\b.{0,20}\b(kaise dekhu|kahan|kaise karu)\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        target: 'nav-inbox',
+        title: 'Open the Inbox',
+        body: 'Every WhatsApp chat with a customer lands in the **Inbox**. Click it in the menu.',
+        advanceOn: 'click-target',
+        skipIfNextRouteActive: true,
+        requiresSidebar: true,
+      },
+      {
+        route: '/inbox',
+        target: 'conversation-list',
+        title: 'Your conversations',
+        body: 'Newest chats are at the top and unread ones are highlighted. Use the search box and the filters above the list to find the chats that still need a reply.',
+        advanceOn: 'next',
+      },
+      {
+        route: '/inbox',
+        target: 'conversation-list',
+        title: 'Open a chat and reply',
+        body: 'Click any chat to read it and type your reply at the bottom. Inside 24 hours of the customer’s last message you can write anything; after that, pick an approved template and the chat opens again when they answer. \u{1F4AC}',
+        advanceOn: 'next',
+      },
+    ],
+    mobileSteps: [
+      {
+        screen: '/(app)/(tabs)',
+        target: 'inbox-search',
+        title: 'Your conversations',
+        body: 'Every WhatsApp chat with a customer lands here, newest first. Search by name, phone or message to find one quickly.',
+        advanceOn: 'next',
+      },
+      {
+        screen: '/(app)/(tabs)',
+        target: 'inbox-filters',
+        title: 'Find what needs a reply',
+        body: 'Tap **Needs reply** or **Unread** to see only the chats waiting on you, then open a chat and type your reply at the bottom. \u{1F4AC}',
+        advanceOn: 'next',
+      },
+    ],
+  },
+  {
+    id: 'track-deals',
+    title: 'Track a deal on the board',
+    description:
+      'Add a deal for a buyer and move it across pipeline stages as it progresses',
+    triggers: [
+      /\b(track|manage|move|add|create|open|use|start|record)\b.{0,20}\b(deals?|pipelines?|transactions?)\b/i,
+      /\b(deals?|pipelines?|transactions?)\b.{0,25}\b(track|manage|kaise|kahan|where|how|add|create|stage)\b/i,
+      /\bhow (do|can) i\b.{0,25}\b(deals?|pipeline)\b/i,
+      /\bnay[ai] deal\b/i,
+      /\bdeal\b.{0,20}\b(banau|banao|dalo|dalu|jodo)\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        target: 'nav-deals',
+        title: 'Open Transactions',
+        body: 'Deals live on the pipeline board under **Transactions**. Click it in the menu.',
+        advanceOn: 'click-target',
+        skipIfNextRouteActive: true,
+        requiresSidebar: true,
+      },
+      {
+        route: '/deals',
+        target: 'add-deal',
+        title: 'Add a deal',
+        body: 'Click **Add Deal** to put a buyer and a property on the board.',
+        advanceOn: 'click-target',
+      },
+      {
+        route: '/deals',
+        target: 'add-deal',
+        title: 'Move it as it progresses',
+        body: 'Pick the contact, the property and the stage, then press Save. Drag the card between stages as the deal moves — the journey map and closing record follow it automatically. \u{1F4CB}',
+        advanceOn: 'next',
+      },
+    ],
+    mobileSteps: [
+      {
+        screen: '/(app)/deals',
+        target: 'deals-stages',
+        title: 'Your pipeline stages',
+        body: 'Each stage shows how many deals sit in it and their value. Tap a stage to jump to its cards.',
+        advanceOn: 'next',
+      },
+      {
+        screen: '/(app)/deals',
+        target: 'new-deal',
+        title: 'Add a deal',
+        body: 'Tap **+** to put a buyer and a property on the board. Long-press any card later to move it to the next stage.',
+        advanceOn: 'press-target',
+      },
+    ],
+  },
+  {
+    id: 'schedule-visit',
+    title: 'Schedule a site visit',
+    description:
+      'Book a site visit or meeting on the calendar with automatic WhatsApp reminders',
+    triggers: [
+      /\b(schedule|book|plan|set ?up|add|create|fix)\b.{0,25}\b(site ?visit|visit|appointment|meeting|viewing)\b/i,
+      /\b(site ?visit|visit|appointment|meeting|viewing)\b.{0,25}\b(schedule|book|kaise|kese|lagao|fix|add|create|rakho|rakhu)\b/i,
+      /\b(how|where)\b.{0,25}\bcalendar\b/i,
+      /\bcalendar\b.{0,25}\b(use|kaise|how|work|add)\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        target: 'nav-calendar',
+        title: 'Open the Calendar',
+        body: 'Site visits and meetings live on the **Calendar**. Click it in the menu.',
+        advanceOn: 'click-target',
+        skipIfNextRouteActive: true,
+        requiresSidebar: true,
+      },
+      {
+        route: '/calendar',
+        target: 'schedule-appointment',
+        title: 'Schedule it',
+        body: 'Click **Schedule** to open the appointment form.',
+        advanceOn: 'click-target',
+      },
+      {
+        route: '/calendar',
+        target: 'schedule-appointment',
+        title: 'Reminders go out by themselves',
+        body: 'Pick the contact, the property, the date and the time, then press Save. The customer gets a WhatsApp reminder before the visit automatically, and a reply from them lands back in your Inbox. \u{1F4C5}',
+        advanceOn: 'next',
+      },
+    ],
+    mobileSteps: [
+      {
+        screen: '/(app)/(tabs)/calendar',
+        target: 'new-appointment',
+        title: 'Schedule a visit',
+        body: 'Tap **+** to book a site visit or meeting.',
+        advanceOn: 'press-target',
+      },
+      {
+        screen: '/(app)/appointment-new',
+        target: 'appointment-form',
+        title: 'Reminders go out by themselves',
+        body: 'Pick the contact, the property, the date and the time, then save. The customer gets a WhatsApp reminder before the visit automatically. \u{1F4C5}',
+        advanceOn: 'next',
+      },
+    ],
+  },
+  {
+    id: 'invite-team',
+    title: 'Invite a teammate',
+    description:
+      'Add an agent or admin to your workspace so they can work the same inbox and inventory',
+    triggers: [
+      /\b(invite|add|onboard)\b.{0,25}\b(team ?mates?|team ?members?|agents?|colleagues?|members?|staff|users?|admins?)\b/i,
+      /\b(team ?mates?|team ?members?|agents?|colleagues?|members?|staff)\b.{0,25}\b(invite|add|jodo|kaise|how)\b/i,
+      /\bhow (do|can) i\b.{0,20}\b(invite|add)\b.{0,20}\b(team|agent|member|user)\b/i,
+      /\b(team|agent)\b.{0,15}\b(ko )?(add|invite) (karu|karo|kare)\b/i,
+    ],
+    steps: [
+      {
+        ...ANYWHERE,
+        target: 'nav-settings',
+        title: 'Open Settings',
+        body: 'Your team is managed in **Settings**. Click it at the bottom of the menu.',
+        advanceOn: 'click-target',
+        skipIfNextRouteActive: true,
+        requiresSidebar: true,
+      },
+      {
+        route: '/settings',
+        routeMatch: 'prefix',
+        target: 'settings-tab-members',
+        title: 'Go to Members',
+        body: 'Click the **Members** tab.',
+        advanceOn: 'click-target',
+      },
+      {
+        route: '/settings',
+        routeMatch: 'prefix',
+        query: { tab: 'members' },
+        target: 'invite-member',
+        title: 'Invite a teammate',
+        body: 'Click **Invite member**. Only owners and admins see this button.',
+        advanceOn: 'click-target',
+      },
+      {
+        route: '/settings',
+        routeMatch: 'prefix',
+        query: { tab: 'members' },
+        target: 'invite-member',
+        title: 'Choose their role',
+        body: 'Enter their email, pick a role — **Agent** works contacts, properties and chats; **Admin** also manages the team — and send. They get a link to join your workspace. \u{1F91D}',
         advanceOn: 'next',
       },
     ],

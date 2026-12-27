@@ -3,14 +3,20 @@ import {
   CLOSED_LISTING_STATUSES,
   CLOSED_LISTING_STATUS_FILTER,
   isListingClosed,
+  isListingLive,
   listingAvailabilityNotice,
   listingStatusInquiryLine,
   appendListingStatusNote,
+  listingStatusNote,
+  unavailableListingSharePrompt,
   listingStatusAgentLine,
   unavailableListingReply,
   listingAvailabilityAnswer,
   listingStatusCaveat,
   listingAvailabilityContext,
+  BRIEF_ON_FILE_NUDGE,
+  REQUIREMENTS_NUDGE,
+  unavailableListingReplyVariants,
 } from './listing-status';
 import { PROPERTY_STATUSES } from './property-options';
 
@@ -38,6 +44,25 @@ describe('isListingClosed', () => {
   it('closes the ones that have left the market', () => {
     expect(isListingClosed('Sold')).toBe(true);
     expect(isListingClosed('Off Market')).toBe(true);
+  });
+});
+
+describe('isListingLive', () => {
+  it('[INB-009] counts only a listing explicitly published and still Available', () => {
+    expect(isListingLive({ status: 'Available', is_published: true })).toBe(
+      true
+    );
+    expect(isListingLive({ status: null, is_published: true })).toBe(true);
+    expect(isListingLive({ status: 'Available', is_published: null })).toBe(
+      false
+    );
+    expect(isListingLive({ status: 'Available' })).toBe(false);
+    expect(isListingLive({ status: 'Available', is_published: false })).toBe(
+      false
+    );
+    for (const status of ['Under Contract', 'Sold', 'Off Market', 'Archived']) {
+      expect(isListingLive({ status, is_published: true }), status).toBe(false);
+    }
   });
 });
 
@@ -91,6 +116,38 @@ describe('appendListingStatusNote', () => {
     expect(text.startsWith('Thanks!\n\nPlease note:')).toBe(true);
     expect(text).toMatch(/under contract/);
     expect(text).toMatch(/latest status with the owner/);
+  });
+});
+
+describe('unavailableListingSharePrompt', () => {
+  it('[PRP-048] asks nothing for a listing that is still available', () => {
+    expect(unavailableListingSharePrompt('Available')).toBeNull();
+    expect(unavailableListingSharePrompt(null)).toBeNull();
+    expect(listingStatusNote('Available')).toBeNull();
+  });
+
+  it('[PRP-048] asks before an under-contract listing is shared and shows the note the buyer would get', () => {
+    const prompt = unavailableListingSharePrompt('Under Contract');
+    expect(prompt?.label).toBe('Under contract');
+    expect(prompt?.title).toBe(
+      'This listing is under contract — share it anyway?'
+    );
+    expect(prompt?.message).toMatch(/under contract with another buyer/);
+    expect(prompt?.note).toBe(listingStatusNote('Under Contract'));
+    expect(appendListingStatusNote('Hi!', 'Under Contract')).toBe(
+      `Hi!\n\n${prompt?.note}`
+    );
+  });
+
+  it('[PRP-048] asks for every status the editor can set other than Available', () => {
+    for (const status of PROPERTY_STATUSES) {
+      const prompt = unavailableListingSharePrompt(status);
+      if (status === 'Available') expect(prompt).toBeNull();
+      else
+        expect(prompt?.note.startsWith('Please note: this property is')).toBe(
+          true
+        );
+    }
   });
 });
 
@@ -165,6 +222,77 @@ describe('unavailableListingReply', () => {
   it('greets a placeholder-named portal lead without the placeholder', () => {
     expect(unavailableListingReply('99acres Lead', 'Plot', 'Sold')).toMatch(
       /^Hi, thank you/
+    );
+  });
+});
+
+describe('[PRP-050] a buyer with a requirement on file is not asked for it again', () => {
+  it('offers to confirm the saved brief instead of asking for requirements and budget', () => {
+    const sold = unavailableListingReply(
+      'Ramanathan',
+      'Plot',
+      'Sold',
+      null,
+      true
+    );
+    expect(sold).toContain(BRIEF_ON_FILE_NUDGE);
+    expect(sold).not.toContain(REQUIREMENTS_NUDGE);
+    const held = unavailableListingReply(
+      'Ramanathan',
+      'Plot',
+      'Under Contract',
+      'https://aryavarta.convoreal.com/?v=c1',
+      true
+    );
+    expect(held).toMatch(
+      /update you right here\. Meanwhile, I already have your requirement on file/
+    );
+    expect(held).toMatch(/Browse every live listing any time/);
+    expect(
+      unavailableListingReply('Ramanathan', 'Plot', 'Sold', null, false)
+    ).toContain(REQUIREMENTS_NUDGE);
+  });
+
+  it('lists both wordings so a thread holding either counts as told', () => {
+    const variants = unavailableListingReplyVariants(
+      'Ramanathan',
+      'Plot',
+      'Sold',
+      'https://aryavarta.convoreal.com/?v=c1'
+    );
+    expect(variants).toEqual([
+      unavailableListingReply(
+        'Ramanathan',
+        'Plot',
+        'Sold',
+        'https://aryavarta.convoreal.com/?v=c1',
+        true
+      ),
+      unavailableListingReply(
+        'Ramanathan',
+        'Plot',
+        'Sold',
+        'https://aryavarta.convoreal.com/?v=c1',
+        false
+      ),
+    ]);
+    expect(
+      unavailableListingReplyVariants('Ramanathan', 'Plot', 'Available')
+    ).toEqual([]);
+  });
+
+  it('does the same in the availability answer', () => {
+    expect(listingAvailabilityAnswer('Sold', 'Sale', true)).toBe(
+      `I'm sorry — this property has already been sold. I'd be glad to find you something similar. ${BRIEF_ON_FILE_NUDGE}`
+    );
+    expect(listingAvailabilityAnswer('Under Contract', 'Sale', true)).toMatch(
+      /Meanwhile, I already have your requirement on file/
+    );
+    expect(listingAvailabilityAnswer('Sold', 'Sale')).toContain(
+      REQUIREMENTS_NUDGE
+    );
+    expect(listingAvailabilityAnswer('Available', 'Sale', true)).toMatch(
+      /currently available/
     );
   });
 });

@@ -10,6 +10,7 @@ vi.mock('@/lib/ai/gemini-keys', async (importOriginal) => ({
       label: 'import-key',
       key: 'AIza-test',
       scope: 'import',
+      priority: null,
       restingUntil: 0,
       lastError: null,
     },

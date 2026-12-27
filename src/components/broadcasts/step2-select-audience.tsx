@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { SendListDialog } from '@/components/broadcasts/send-list-dialog';
 import {
   Users,
   Tags,
@@ -15,6 +17,9 @@ import {
   ArrowLeft,
   X,
   RefreshCw,
+  Sparkles,
+  ListChecks,
+  Pencil,
 } from 'lucide-react';
 import {
   useAudienceCount,
@@ -29,7 +34,7 @@ import {
 import { MAX_CSV_CONTACTS } from '@/lib/broadcasts/audience';
 import { DEFAULT_COUNTRY_CODE } from '@/lib/whatsapp/phone-utils';
 
-type AudienceType = 'all' | 'tags' | 'custom_field' | 'csv';
+type AudienceType = 'all' | 'tags' | 'contacts' | 'custom_field' | 'csv';
 
 export function isAudienceComplete(
   audience: AudienceConfig | null
@@ -57,17 +62,26 @@ export function isAudienceComplete(
 
 interface Step2Props {
   audience: AudienceConfig | null;
+  /** People the Helper picked for this broadcast, offered as an audience. */
+  pickedContactIds?: string[];
+  /** The send list after the agent edited it by name. */
+  editedContactIds?: string[] | null;
+  optedInOnly?: boolean;
   onUpdate: (audience: AudienceConfig) => void;
+  onEditList: (contactIds: string[]) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
-const audienceOptions: {
+interface AudienceOption {
   type: AudienceType;
   label: string;
   description: string;
   icon: typeof Users;
-}[] = [
+  contactIds?: string[];
+}
+
+const audienceOptions: AudienceOption[] = [
   {
     type: 'all',
     label: 'All Contacts',
@@ -102,7 +116,11 @@ const OPERATOR_OPTIONS: { value: CustomFieldOperator; label: string }[] = [
 
 export function Step2SelectAudience({
   audience,
+  pickedContactIds,
+  editedContactIds,
+  optedInOnly = false,
   onUpdate,
+  onEditList,
   onNext,
   onBack,
 }: Step2Props) {
@@ -114,6 +132,7 @@ export function Step2SelectAudience({
     (audience?.csvContacts ?? []).map(csvAudienceLine).join('\n')
   );
   const [csvSkipped, setCsvSkipped] = useState(0);
+  const [listOpen, setListOpen] = useState(false);
 
   const [settledAudience, setSettledAudience] = useState(audience);
 
@@ -220,6 +239,26 @@ export function Step2SelectAudience({
     applyCsv(await file.text());
   }
 
+  const options: AudienceOption[] = [...audienceOptions];
+  if (editedContactIds?.length) {
+    options.unshift({
+      type: 'contacts',
+      label: 'Your send list',
+      description: `${editedContactIds.length} ${editedContactIds.length === 1 ? 'contact' : 'contacts'}, edited by you`,
+      icon: ListChecks,
+      contactIds: editedContactIds,
+    });
+  }
+  if (pickedContactIds?.length) {
+    options.unshift({
+      type: 'contacts',
+      label: 'Picked by the Helper',
+      description: `${pickedContactIds.length} ${pickedContactIds.length === 1 ? 'contact' : 'contacts'} from your request`,
+      icon: Sparkles,
+      contactIds: pickedContactIds,
+    });
+  }
+
   const csvCount = audience?.csvContacts?.length ?? 0;
   const canContinue =
     complete && recipientCount !== undefined && recipientCount > 0;
@@ -234,12 +273,15 @@ export function Step2SelectAudience({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {audienceOptions.map((option) => {
-          const isSelected = audience?.type === option.type;
+        {options.map((option) => {
+          const isSelected =
+            audience?.type === option.type &&
+            (option.type !== 'contacts' ||
+              audience.contactIds === option.contactIds);
           const Icon = option.icon;
           return (
             <button
-              key={option.type}
+              key={option.label}
               type="button"
               aria-pressed={isSelected}
               onClick={() =>
@@ -247,6 +289,7 @@ export function Step2SelectAudience({
                   type: option.type,
                   excludeTagIds: audience?.excludeTagIds,
                   tagIds: option.type === 'tags' ? audience?.tagIds : undefined,
+                  contactIds: option.contactIds,
                   customField:
                     option.type === 'custom_field'
                       ? audience?.customField
@@ -399,7 +442,7 @@ export function Step2SelectAudience({
                   </option>
                 ))}
               </select>
-              <input
+              <ClearableInput
                 type="text"
                 value={audience.customField?.value ?? ''}
                 onChange={(e) => updateCustomField({ value: e.target.value })}
@@ -455,7 +498,20 @@ export function Step2SelectAudience({
         className="rounded-xl border border-slate-800 bg-slate-900/50 p-4"
         aria-live="polite"
       >
-        <p className="mb-2 text-sm font-medium text-white">Audience Summary</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-sm font-medium text-white">Audience Summary</p>
+          {complete && audience.type !== 'csv' && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setListOpen(true)}
+              className="border-slate-700 text-slate-300"
+            >
+              <Pencil />
+              Edit send list
+            </Button>
+          )}
+        </div>
         {!complete ? (
           <p className="text-xs text-slate-500">
             {audience
@@ -520,6 +576,18 @@ export function Step2SelectAudience({
           <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
+
+      {listOpen && complete && (
+        <SendListDialog
+          audience={audience}
+          optedInOnly={optedInOnly}
+          onClose={() => setListOpen(false)}
+          onSave={(contactIds) => {
+            onEditList(contactIds);
+            setListOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

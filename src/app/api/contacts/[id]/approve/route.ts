@@ -13,6 +13,7 @@ import {
 } from '@/lib/share-message-builder';
 import { fallbackSiteUrl } from '@/lib/showcase/site-url';
 import { sendPropertyToContact } from '@/lib/whatsapp/share-property-send';
+import { tellApprovedLeadListingUnavailable } from '@/lib/contacts/approve-unavailable-listing';
 import type { Property } from '@/types';
 
 // POST /api/contacts/[id]/approve
@@ -28,12 +29,28 @@ import type { Property } from '@/types';
 // here costs the client one request and lets the legs that don't depend
 // on each other run in parallel.
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type RouteParams = { params: Promise<{ id: string }> };
 
-export async function POST(_request: NextRequest, { params }: RouteParams) {
+export async function POST(request: NextRequest, { params }: RouteParams) {
   try {
     const { id: contactId } = await params;
     const ctx = await requireRole('agent');
+    const body = (await request.json().catch(() => null)) as {
+      property_id?: unknown;
+    } | null;
+    const chosenPropertyId =
+      typeof body?.property_id === 'string' && body.property_id.trim()
+        ? body.property_id.trim()
+        : null;
+    if (chosenPropertyId && !UUID_PATTERN.test(chosenPropertyId)) {
+      return NextResponse.json(
+        { error: 'Property not found' },
+        { status: 404 }
+      );
+    }
 
     const limit = await checkRateLimit(
       `contact:approve:${ctx.userId}`,
@@ -50,27 +67,72 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     if (contactErr) throw contactErr;
     if (!contact)
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
+    if (contact.status !== 'pending_review') {
+      return NextResponse.json({
+        data: { approved: true, sent: false, already_approved: true },
+      });
+    }
+
+    // The listing the agent named when asked which one a lead with no
+    // linked listing enquired about. A lead that already has one keeps
+    // it: a pick from a stale prompt never replaces it. It is checked
+    // before anything is written, so a bad pick never approves the lead
+    // with nothing sent.
+    const pickedPropertyId = contact.last_inquired_property_id
+      ? null
+      : chosenPropertyId;
+    if (pickedPropertyId) {
+      const { data: chosen, error: chosenErr } = await ctx.supabase
+        .from('properties')
+        .select('id')
+        .eq('id', pickedPropertyId)
+        .eq('account_id', ctx.accountId)
+        .maybeSingle();
+      if (chosenErr) throw chosenErr;
+      if (!chosen)
+        return NextResponse.json(
+          { error: 'Property not found' },
+          { status: 404 }
+        );
+    }
 
     const { data: approved, error: updateErr } = await ctx.supabase
       .from('contacts')
-      .update({ status: 'active', updated_at: new Date().toISOString() })
+      .update({
+        status: 'active',
+        updated_at: new Date().toISOString(),
+        ...(pickedPropertyId
+          ? { last_inquired_property_id: pickedPropertyId }
+          : {}),
+      })
       .eq('id', contactId)
       .eq('account_id', ctx.accountId)
+      .eq('status', 'pending_review')
       .select('id');
     if (updateErr) {
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
     }
     if (!approved?.length) {
-      // The read above passed, so this is the write policy refusing —
-      // approving and then sending details on an unapproved contact
-      // would be worse than stopping here.
+      const { data: current, error: currentErr } = await ctx.supabase
+        .from('contacts')
+        .select('status')
+        .eq('id', contactId)
+        .eq('account_id', ctx.accountId)
+        .maybeSingle();
+      if (currentErr) throw currentErr;
+      if (current && current.status !== 'pending_review') {
+        return NextResponse.json({
+          data: { approved: true, sent: false, already_approved: true },
+        });
+      }
       return NextResponse.json(
         { error: 'You do not have permission to approve this contact.' },
         { status: 403 }
       );
     }
 
-    const propertyId = contact.last_inquired_property_id as string | null;
+    const propertyId =
+      pickedPropertyId ?? (contact.last_inquired_property_id as string | null);
     if (!propertyId) {
       // Approved, but there is nothing to send — the lead never named a
       // property. Still a success; the client just skips the send copy.
@@ -100,6 +162,55 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
     }
     const typedProperty = property as Property;
 
+    // The lead is being handled now — clear the chatbot's "Talk to an
+    // Agent" handoff so the thread stops reading as pending. Fire and
+    // forget: it is bookkeeping, and failing it must not fail an
+    // approval whose message already went out.
+    const reopenHandoff = async (conversationId: string | null) => {
+      if (!conversationId) return;
+      await supabaseAdmin()
+        .from('conversations')
+        .update({ status: 'open', updated_at: new Date().toISOString() })
+        .eq('id', conversationId)
+        .eq('account_id', ctx.accountId)
+        .eq('status', 'pending');
+    };
+
+    // A listing that has left the market gets the regret, never its
+    // details: the lead hears it is not available and is pointed to
+    // the showcase instead of being sent the photos of a sold plot.
+    const unavailable = await tellApprovedLeadListingUnavailable({
+      db: supabaseAdmin(),
+      accountId: ctx.accountId,
+      userId: ctx.userId,
+      contactId,
+      contactName: (contact.name as string | null) ?? null,
+      property: typedProperty,
+    });
+    if (unavailable) {
+      await reopenHandoff(unavailable.conversationId);
+      const sent =
+        unavailable.notice === 'freeform' || unavailable.notice === 'template';
+      return NextResponse.json({
+        data: {
+          approved: true,
+          sent,
+          ...(sent ? { channel: unavailable.notice } : {}),
+          property: typedProperty,
+          details_message: unavailable.message,
+          conversation_id: unavailable.conversationId,
+          unavailable: {
+            status: unavailable.status,
+            label: unavailable.label,
+            notice: unavailable.notice,
+          },
+          ...(unavailable.notice === 'failed'
+            ? { send_error: 'The listing status notice could not be sent' }
+            : {}),
+        },
+      });
+    }
+
     const base = showcaseBaseUrl(
       fallbackSiteUrl(),
       (settings?.subdomain as string | null) ?? null,
@@ -120,18 +231,7 @@ export async function POST(_request: NextRequest, { params }: RouteParams) {
       message: detailsMessage,
     });
 
-    // The lead is being handled now — clear the chatbot's "Talk to an
-    // Agent" handoff so the thread stops reading as pending. Fire and
-    // forget: it is bookkeeping, and failing it must not fail an
-    // approval whose message already went out.
-    if (outcome.conversationId) {
-      await supabaseAdmin()
-        .from('conversations')
-        .update({ status: 'open', updated_at: new Date().toISOString() })
-        .eq('id', outcome.conversationId)
-        .eq('account_id', ctx.accountId)
-        .eq('status', 'pending');
-    }
+    await reopenHandoff(outcome.conversationId);
 
     return NextResponse.json({
       data: {

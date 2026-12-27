@@ -16,6 +16,8 @@ import {
   CheckCircle,
   XCircle,
   Eye,
+  AlertTriangle,
+  Send,
 } from 'lucide-react';
 
 interface PropertyRequestsPanelsProps {
@@ -160,7 +162,7 @@ export function PropertyRequestsPanels({
 
   const handleLocRequestAction = async (
     reqId: string,
-    action: 'approve' | 'reject'
+    action: 'approve' | 'reject' | 'resend'
   ) => {
     if (!property?.id) return;
     setProcessingLocReqId(reqId);
@@ -175,10 +177,27 @@ export function PropertyRequestsPanels({
       );
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'Failed');
-      if (action === 'approve') {
-        toast.success(
-          'Request approved! Location link sent to the requester via WhatsApp.'
-        );
+      if (action === 'resend') {
+        if (json.reveal_sent) {
+          toast.success('Location link sent to the requester via WhatsApp.');
+        } else {
+          toast.error(
+            'Still could not deliver on WhatsApp — the link is copied so you can send it yourself.'
+          );
+        }
+        if (json.share_link) {
+          navigator.clipboard.writeText(json.share_link).catch(() => {});
+        }
+      } else if (action === 'approve') {
+        if (json.reveal_sent) {
+          toast.success(
+            'Request approved! Location link sent to the requester via WhatsApp.'
+          );
+        } else {
+          toast.warning(
+            'Approved, but the link could not be delivered on WhatsApp — it is copied so you can send it, or tap Resend.'
+          );
+        }
         if (json.share_link) {
           navigator.clipboard.writeText(json.share_link).catch(() => {});
         }
@@ -551,8 +570,8 @@ export function PropertyRequestsPanels({
                     </div>
                   )}
 
-                  {req.status === 'approved' && req.share_token && (
-                    <div className="flex items-center gap-2 pt-1">
+                  {req.status === 'approved' && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                       {req.share_token_expires_at &&
                       new Date() > new Date(req.share_token_expires_at) ? (
                         <span className="flex items-center gap-1 text-[10px] text-amber-500">
@@ -569,12 +588,32 @@ export function PropertyRequestsPanels({
                           </span>
                         )
                       )}
-                      {req.share_sent_at && (
+                      {req.share_sent_at ? (
                         <span className="ml-1 flex items-center gap-1 text-[10px] text-emerald-500">
                           <CheckCircle className="size-3" />
                           Sent via WA
                         </span>
+                      ) : (
+                        <span className="ml-1 flex items-center gap-1 text-[10px] text-amber-500">
+                          <AlertTriangle className="size-3" />
+                          Not delivered
+                        </span>
                       )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={processingLocReqId === req.id}
+                        onClick={() => handleLocRequestAction(req.id, 'resend')}
+                        className="ml-auto flex h-6 items-center gap-1 border-slate-700 text-[10px] text-slate-400 hover:text-white"
+                      >
+                        {processingLocReqId === req.id ? (
+                          <Loader2 className="size-3 animate-spin" />
+                        ) : (
+                          <Send className="size-3" />
+                        )}
+                        Resend
+                      </Button>
                       {req.view_count > 0 && (
                         <span className="text-primary ml-1 flex items-center gap-1 text-[10px]">
                           <Eye className="size-3" />

@@ -155,10 +155,12 @@ export function reachableAudienceIds(
   return { ids, unreachable: audience.length - ids.length };
 }
 
+export const AUDIENCE_LISTINGS_LIMIT = 1000;
+
 export async function fetchAudienceListings(
   db: SupabaseClient,
   accountId: string,
-  limit = 25
+  limit = AUDIENCE_LISTINGS_LIMIT
 ): Promise<AudienceListing[]> {
   const { data, error } = await db.rpc('account_audience_listings', {
     p_account_id: accountId,

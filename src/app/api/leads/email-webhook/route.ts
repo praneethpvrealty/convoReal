@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveConversation } from '@/lib/conversations/resolve';
+import { findEnquiryContact } from '@/lib/contacts/enquiry-contact';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   parseMimeEmail,
@@ -21,7 +22,12 @@ import { writeSyncLog, assignTagsToContact } from './db-utils';
 import { sendLeadArrivalReplies } from './lead-replies';
 import { portalKeyFromSource } from '@/lib/portals/listing-identity';
 import { placeholderLeadName } from '@/lib/contacts/lead-placeholder';
+import {
+  isReopenedByNewEnquiry,
+  reviveContact,
+} from '@/lib/contacts/lifecycle';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
+import { recordJourneyLeadInterest } from '@/lib/journey/lead-interest';
 
 // Re-export for route.test.ts and backward compatibility
 export {
@@ -1014,12 +1020,10 @@ export async function POST(request: Request) {
     };
 
     const cleanPhone = normalizedPhoneNum.replace(/\D/g, '');
-    const { data: existingContact } = await supabase
-      .from('contacts')
-      .select('id, name, pref_areas')
-      .eq('account_id', accountId)
-      .or(`phone.eq.${normalizedPhoneNum},phone.eq.${cleanPhone}`)
-      .maybeSingle();
+    const existingContact = await findEnquiryContact(supabase, accountId, [
+      normalizedPhoneNum,
+      cleanPhone,
+    ]);
 
     // Get user_id for tag creation (needed for both existing and new contacts)
     const { data: profile } = await supabase
@@ -1062,7 +1066,11 @@ export async function POST(request: Request) {
         last_inquired_property_id?: string | null;
         lead_portal?: string;
         lead_portal_listing_id?: string;
-      } = {};
+        stop_asked_at: null;
+      } = {
+        // Enquiring again is the buyer reaching out, which ends a STOP hold.
+        stop_asked_at: null,
+      };
       if (maxBudget) updatePayload.max_budget = maxBudget;
       if (areasOfInterest.length > 0)
         updatePayload.areas_of_interest = areasOfInterest;
@@ -1089,12 +1097,56 @@ export async function POST(request: Request) {
       updatePayload.company = parsed.source;
       updatePayload.source = parsed.source;
 
-      await supabase
+      const { error: contactUpdateError } = await supabase
         .from('contacts')
         // Opportunistic enrichment from a portal email; the inquiry below
         // is the point of this webhook, not the backfill.
         .update(updatePayload)
         .eq('id', existingContact.id);
+      if (contactUpdateError && existingContact.stop_asked_at) {
+        // Still held, so the greeting would be refused; the reconcile
+        // cron re-ingests the lead.
+        return NextResponse.json(
+          { error: contactUpdateError.message },
+          { status: 500 }
+        );
+      }
+
+      // A lead who closed their search from WhatsApp and then enquires
+      // again on a portal has reopened it themselves. Revived before
+      // anything is sent, so the welcome below and the reply to its
+      // button agree on whether this lead may be messaged — the
+      // dispatcher refuses every automated send to a dead contact,
+      // including the answer to a button we just put in front of them.
+      // The anchor follows the new enquiry, or is dropped when it matched
+      // nothing, so the listing they dropped is not what the next matches
+      // reply pins. A lead who replied STOP to every message stays
+      // stopped until they say START ALERTS: an enquiry on a portal does
+      // not opt them back in. A contact an agent took off automated sending
+      // (manual or bulk cleanup) stays dead: the enquiry is still
+      // recorded for them, but no greeting goes out, since the bulk
+      // route's revive is that decision.
+      const leadClosedOwnSearch =
+        existingContact.is_dead &&
+        isReopenedByNewEnquiry(existingContact.dead_reason);
+      if (leadClosedOwnSearch) {
+        const revived = await reviveContact({
+          db: supabase,
+          accountId,
+          contactId: existingContact.id,
+          lastInquiredPropertyId: matchedPropertyIds[0] ?? null,
+          note: `Lead enquired again on ${parsed.source} — revived from closed enquiry`,
+        });
+        if (!revived) {
+          // Greeting a lead who is still dead recreates the silence this
+          // revival exists to end; the reconcile cron re-ingests the lead.
+          return NextResponse.json(
+            { error: 'Failed to revive closed lead' },
+            { status: 500 }
+          );
+        }
+      }
+      const staysDead = existingContact.is_dead && !leadClosedOwnSearch;
 
       // The budget and its enquiry anchor land in one transaction, under
       // the row lock, so concurrent enquiries cannot pair one budget with
@@ -1154,6 +1206,13 @@ export async function POST(request: Request) {
             { status: 500 }
           );
         }
+        await recordJourneyLeadInterest(supabase, {
+          accountId,
+          userId,
+          contactId: existingContact.id,
+          propertyId: matchedPropertyIds[0],
+          source: 'portal_enquiry',
+        });
       }
 
       // Auto-assign tags based on property interests and budget
@@ -1269,18 +1328,43 @@ export async function POST(request: Request) {
         match: matchAudit,
       });
 
-      await sendLeadArrivalReplies({
-        supabase,
-        accountId,
-        userId,
-        syncConfig,
-        contactId: existingContact.id,
-        conversationId: conversationId || null,
-        cleanPhone,
-        leadName: existingContact.name || '',
-        leadSource: parsed.source || '',
-        matchedPropertyId: matchedPropertyIds[0] ?? null,
-      });
+      if (existingContact.do_not_contact) {
+        console.log(
+          `[lead-webhook] Contact ${existingContact.id} is marked do not contact; enquiry recorded, no greeting sent`
+        );
+      } else if (staysDead) {
+        console.log(
+          `[lead-webhook] Contact ${existingContact.id} was taken off automated sending (${existingContact.dead_reason}); enquiry recorded, no greeting sent`
+        );
+        if (existingContact.dead_reason === 'stop_alerts') {
+          const { error: noteError } = await supabase
+            .from('contact_notes')
+            .insert({
+              contact_id: existingContact.id,
+              account_id: accountId,
+              user_id: null,
+              note_text: `Lead enquired again on ${parsed.source}. They replied STOP to all messages, so nothing was sent automatically. Reply from the inbox or call them.`,
+            });
+          if (noteError)
+            console.error(
+              '[lead-webhook] Opt-out note failed:',
+              noteError.message
+            );
+        }
+      } else {
+        await sendLeadArrivalReplies({
+          supabase,
+          accountId,
+          userId,
+          syncConfig,
+          contactId: existingContact.id,
+          conversationId: conversationId || null,
+          cleanPhone,
+          leadName: existingContact.name || '',
+          leadSource: parsed.source || '',
+          matchedPropertyId: matchedPropertyIds[0] ?? null,
+        });
+      }
 
       // Fire automations for existing contact getting a new lead
       void runAutomationsForTrigger({
@@ -1348,15 +1432,42 @@ export async function POST(request: Request) {
     // Record the inquiry in the junction table — top-scored match only,
     // same reasoning as the existing-contact branch above.
     if (matchedPropertyIds.length > 0 && newContact) {
-      await supabase.from('contact_property_inquiries').upsert(
-        {
-          account_id: accountId,
-          contact_id: newContact.id,
-          property_id: matchedPropertyIds[0],
-          inquiry_source: parsed.source,
-        },
-        { onConflict: 'contact_id,property_id' }
-      );
+      const recorded = await Promise.all([
+        supabase.from('contact_property_inquiries').upsert(
+          {
+            account_id: accountId,
+            contact_id: newContact.id,
+            property_id: matchedPropertyIds[0],
+            inquiry_source: parsed.source,
+          },
+          { onConflict: 'contact_id,property_id' }
+        ),
+        supabase.from('listing_feedback').upsert(
+          {
+            account_id: accountId,
+            contact_id: newContact.id,
+            property_id: matchedPropertyIds[0],
+            verdict: 'interested',
+            reason: null,
+          },
+          { onConflict: 'contact_id,property_id' }
+        ),
+      ]);
+      const recordError = recorded.find((result) => result.error)?.error;
+      if (recordError) {
+        console.error(
+          '[lead-webhook] Enquiry not recorded for new contact:',
+          recordError.message
+        );
+      } else {
+        await recordJourneyLeadInterest(supabase, {
+          accountId,
+          userId,
+          contactId: newContact.id,
+          propertyId: matchedPropertyIds[0],
+          source: 'portal_enquiry',
+        });
+      }
     }
 
     // Auto-assign tags based on property interests and budget

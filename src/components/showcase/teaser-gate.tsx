@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { storagePublicUrl } from '@/lib/storage/url';
 import type { Property } from '@/types';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface TeaserGateProps {
   property: Property;
@@ -129,8 +131,8 @@ export function TeaserGate({
           <div className="relative flex h-44 items-center justify-center overflow-hidden bg-slate-950">
             {coverImage ? (
               <>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ListingPhoto
+                  sizes={fullWidthPhotoSizes('512px')}
                   src={coverImage}
                   alt={property.title}
                   className="h-full w-full object-cover opacity-70"

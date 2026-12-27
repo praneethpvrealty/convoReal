@@ -125,7 +125,10 @@ export default function SharedRequirementDetailScreen() {
           subtitle="It may no longer be available to this account."
         />
       ) : (
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={styles.content}
+        >
           <View
             style={[
               styles.card,

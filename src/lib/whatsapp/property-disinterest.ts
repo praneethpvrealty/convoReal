@@ -7,6 +7,9 @@ import {
   resolvePropertySubject,
   type InboundSubjectContext,
 } from '@/lib/learning/subject';
+import { clearAgentMarkReasons } from '@/lib/inventory/listing-feedback-writes';
+import { clearJourneyLeadInterest } from '@/lib/journey/lead-interest';
+import { dropRejectedJourneyBranches } from '@/lib/journey/rejection-drop';
 import type { Property } from '@/types';
 
 /**
@@ -14,11 +17,13 @@ import type { Property } from '@/types';
  * interested in a property or current options shown to them.
  */
 const DISINTEREST_PATTERNS = [
-  /\b(?:i(?:'m| am)?\s+)?not\s+interested\b/i,
+  // "Not interested in investment" names a purpose, not a listing.
+  /\b(?:i(?:'m| am)?\s+)?not\s+interested\b(?!\s+in\s+(?:invest\w*|rent(?:al|als|ing)?|leas(?:e|ing)|under[\s-]?construction|resale|loans?|financ\w*|pre[\s-]?launch|new\s+launch\w*)\b)/i,
   /\b(?:i(?:'m| am)?\s+)?not\s+(?:for\s+me|for\s+us)\b/i,
   /\b(?:i\s+)?(?:don'?t|dont|do\s+not)\s+(?:like|want|prefer)\s+(?:this|it|the\s+property|these)\b/i,
   /\b(?:not\s+looking\s+for\s+(?:this|that|these)|not\s+what\s+i(?:'m|\s+am)?\s+looking\s+for)\b/i,
   /\b(?:not\s+(?:suitable|fitting|matching)(?:\s+(?:for\s+me|for\s+us))?)\b/i,
+  /\b(?:not|won['’]?t\s+be)\s+(?:very\s+|too\s+|really\s+)?keen\s+on\s+(?:this|it|that|these)\b/i,
   /\b(?:doesn'?t|doesnt|does\s+not)\s+(?:suit|fit|work|match)(?:\s+(?:for\s+me|for\s+us|me|my\s+requirement))?\b/i,
   /\b(?:no\s+this\s+(?:doesn'?t|doesnt)\s+work|no\s+not\s+this|no\s+i\s+don'?t\s+want\s+this)\b/i,
   /\b(?:pass\s+on\s+this|drop\s+this|skip\s+this(?:\s+one)?|reject\s+this)\b/i,
@@ -115,10 +120,21 @@ export async function handlePropertyDisinterestMessage(args: {
     inbound,
   } = args;
 
+  const { data: ownedRows } = await db
+    .from('properties')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('owner_contact_id', contact.id);
+  const ownedIds = new Set(
+    ((ownedRows ?? []) as { id: string }[]).map((row) => row.id)
+  );
+  const notOwned = (propertyId: string | null | undefined) =>
+    !!propertyId && !ownedIds.has(propertyId);
+
   let subjectProperty: Pick<Property, 'id' | 'title'> | null = null;
 
   // 1. Quoted property id from quote-reply context
-  if (quotedPropertyId) {
+  if (notOwned(quotedPropertyId)) {
     const { data } = await db
       .from('properties')
       .select('id, title')
@@ -138,9 +154,7 @@ export async function handlePropertyDisinterestMessage(args: {
       inboundText,
       inbound
     );
-    if (subjects.length > 0) {
-      subjectProperty = subjects[0];
-    }
+    subjectProperty = subjects.find((s) => notOwned(s.id)) ?? null;
   }
 
   // 3. Thread property subject
@@ -152,7 +166,7 @@ export async function handlePropertyDisinterestMessage(args: {
       conversationId,
       inbound
     );
-    if (propId) {
+    if (notOwned(propId)) {
       const { data } = await db
         .from('properties')
         .select('id, title')
@@ -164,7 +178,7 @@ export async function handlePropertyDisinterestMessage(args: {
   }
 
   // 4. Last inquired property on contact
-  if (!subjectProperty && contact.last_inquired_property_id) {
+  if (!subjectProperty && notOwned(contact.last_inquired_property_id)) {
     const { data } = await db
       .from('properties')
       .select('id, title')
@@ -174,10 +188,15 @@ export async function handlePropertyDisinterestMessage(args: {
     if (data) subjectProperty = data;
   }
 
+  if (!subjectProperty && ownedIds.size > 0) return false;
+
   // Record rejection if a subject property was identified
   if (subjectProperty?.id) {
     try {
-      await db.from('listing_feedback').upsert(
+      await clearAgentMarkReasons(db, accountId, contact.id, [
+        subjectProperty.id,
+      ]);
+      const { error: feedbackError } = await db.from('listing_feedback').upsert(
         {
           account_id: accountId,
           contact_id: contact.id,
@@ -186,6 +205,17 @@ export async function handlePropertyDisinterestMessage(args: {
         },
         { onConflict: 'contact_id,property_id' }
       );
+      if (feedbackError) throw feedbackError;
+      await clearJourneyLeadInterest(db, {
+        accountId,
+        contactId: contact.id,
+        propertyIds: [subjectProperty.id],
+      });
+      await dropRejectedJourneyBranches(db, {
+        accountId,
+        contactId: contact.id,
+        propertyIds: [subjectProperty.id],
+      });
     } catch (err) {
       console.error('[property-disinterest] feedback recording failed:', err);
     }

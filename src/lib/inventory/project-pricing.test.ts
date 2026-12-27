@@ -7,6 +7,8 @@ import {
   projectPriceHeadline,
   projectRateHeadline,
   projectSoldPercent,
+  unitDetailParts,
+  unitLabel,
   unitPremiumPercent,
   unitRatePerSqft,
   unitStatsFromProperties,
@@ -275,5 +277,22 @@ describe('projectSoldPercent', () => {
     expect(projectSoldPercent(stats({ units: 4, sold_or_contract: 9 }))).toBe(
       100
     );
+  });
+
+  it('[PRP-075] labels a unit by tower and number and lists only the facts it has', () => {
+    expect(unitLabel({ tower: 'B', unit_no: '402' })).toBe('B 402');
+    expect(unitLabel({ tower: null, unit_no: '7' })).toBe('7');
+    expect(unitLabel({})).toBe('');
+    expect(
+      unitDetailParts({
+        price: 22500000,
+        area_sqft: 1500,
+        bedrooms: 3,
+        status: 'Available',
+      })
+    ).toEqual(['₹2.25 Cr', '₹15,000/sqft', '3 BHK', 'Available']);
+    expect(
+      unitDetailParts({ price: 0, bedrooms: null, status: 'Sold' })
+    ).toEqual(['Sold']);
   });
 });

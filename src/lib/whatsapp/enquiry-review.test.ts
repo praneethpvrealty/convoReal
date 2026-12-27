@@ -4,6 +4,19 @@ const sendWhatsAppMessageAndPersist = vi.fn();
 const sendAlertsOnboarding = vi.fn();
 const createNotification = vi.fn();
 
+const journeyInterest = vi.hoisted(() => ({
+  clear: vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined),
+  record: vi.fn<
+    (...args: unknown[]) => Promise<{ itemId: string; error: null }>
+  >(async () => ({ itemId: 'ji-1', error: null })),
+}));
+vi.mock('@/lib/journey/lead-interest', () => ({
+  clearJourneyLeadInterest: (...args: unknown[]) =>
+    journeyInterest.clear(...args),
+  recordJourneyLeadInterest: (...args: unknown[]) =>
+    journeyInterest.record(...args),
+}));
+
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: (...args: unknown[]) =>
     sendWhatsAppMessageAndPersist(...args),
@@ -225,6 +238,28 @@ describe('closePropertyEnquiry', () => {
     );
   });
 
+  it('[JRN-023] leaves the listing status alone when the close comes from a sold report', async () => {
+    setListingStatusFromDeal.mockClear();
+    const { db } = stubDb({
+      journey_items: [{ id: 'item-1', stage_id: 'stage-a' }],
+      deals: [[{ property_id: P1 }]],
+    });
+
+    await closePropertyEnquiry({
+      db,
+      accountId: 'acct-1',
+      contact: { id: 'c1', name: 'Ramanathan' },
+      property: {
+        id: P1,
+        title: 'Vijaya Bank Layout plot',
+        property_code: null,
+      },
+      keepListingStatus: true,
+    });
+
+    expect(setListingStatusFromDeal).not.toHaveBeenCalled();
+  });
+
   it('[PRP-014] reports a failed deal lookup on a closed branch instead of treating it as no deals', async () => {
     setListingStatusFromDeal.mockClear();
     const { db } = stubDb({
@@ -307,6 +342,115 @@ describe('closePropertyEnquiry', () => {
       ),
     });
     expect(calls.some((c) => c.table === 'contacts')).toBe(false);
+  });
+
+  it('[CNV-007] moves a last-enquired pointer on the closed listing to the next open enquiry', async () => {
+    const { db, calls } = stubDb({
+      journey_items: [{ id: 'item-1', stage_id: 'stage-a' }, null, openRows],
+    });
+
+    await closePropertyEnquiry({
+      db,
+      accountId: 'acct-1',
+      contact: { id: 'c1', name: 'Afrana' },
+      property: { id: P1, title: 'BTM Layout Plot', property_code: null },
+    });
+
+    const update = calls.find(
+      (c) => c.table === 'contacts' && c.method === 'update'
+    );
+    expect(update?.args[0]).toMatchObject({ last_inquired_property_id: P2 });
+    expect(update?.args[0]).not.toHaveProperty('lead_temp');
+    const eqs = calls
+      .filter((c) => c.table === 'contacts' && c.method === 'eq')
+      .map((c) => c.args);
+    expect(eqs).toEqual([
+      ['id', 'c1'],
+      ['account_id', 'acct-1'],
+      ['last_inquired_property_id', P1],
+    ]);
+  });
+
+  it('[CNV-007] leaves the pointer alone when the close itself failed', async () => {
+    journeyInterest.clear.mockClear();
+    const { db, calls } = stubDb({
+      journey_items: [{ id: 'item-1', stage_id: 'stage-a' }, null, openRows],
+    });
+    const from = (db as { from: (t: string) => Record<string, unknown> }).from;
+    (db as { from: unknown }).from = (table: string) => {
+      const chain = from(table);
+      if (table === 'listing_feedback') {
+        chain.then = (resolve: (v: unknown) => unknown) =>
+          Promise.resolve(
+            resolve({ data: null, error: { message: 'timeout' } })
+          );
+      }
+      return chain;
+    };
+
+    const closed = await closePropertyEnquiry({
+      db,
+      accountId: 'acct-1',
+      contact: { id: 'c1' },
+      property: { id: P1, title: 'Plot' },
+    });
+
+    expect(closed).toBe(false);
+    expect(calls.some((c) => c.table === 'contacts')).toBe(false);
+    expect(journeyInterest.clear).not.toHaveBeenCalled();
+  });
+
+  it('[CNV-007] reports the close as failed when the next open enquiry cannot be read', async () => {
+    const { db } = stubDb({
+      journey_items: [{ id: 'item-1', stage_id: 'stage-a' }, null],
+    });
+    const from = (db as { from: (t: string) => Record<string, unknown> }).from;
+    let reads = 0;
+    (db as { from: unknown }).from = (table: string) => {
+      const chain = from(table);
+      if (table === 'journey_items' && ++reads === 3) {
+        chain.then = (resolve: (v: unknown) => unknown) =>
+          Promise.resolve(
+            resolve({ data: null, error: { message: 'timeout' } })
+          );
+      }
+      return chain;
+    };
+
+    const closed = await closePropertyEnquiry({
+      db,
+      accountId: 'acct-1',
+      contact: { id: 'c1' },
+      property: { id: P1, title: 'Plot' },
+    });
+
+    expect(closed).toBe(false);
+  });
+
+  it('[CNV-007] reports the close as failed when the pointer cannot be moved', async () => {
+    const { db } = stubDb({
+      journey_items: [{ id: 'item-1', stage_id: 'stage-a' }, null, openRows],
+    });
+    const from = (db as { from: (t: string) => Record<string, unknown> }).from;
+    (db as { from: unknown }).from = (table: string) => {
+      const chain = from(table);
+      if (table === 'contacts') {
+        chain.then = (resolve: (v: unknown) => unknown) =>
+          Promise.resolve(
+            resolve({ data: null, error: { message: 'timeout' } })
+          );
+      }
+      return chain;
+    };
+
+    const closed = await closePropertyEnquiry({
+      db,
+      accountId: 'acct-1',
+      contact: { id: 'c1' },
+      property: { id: P1, title: 'Plot' },
+    });
+
+    expect(closed).toBe(false);
   });
 
   it.each(['listing_feedback', 'journey_items'])(
@@ -476,8 +620,9 @@ describe('handleEnquiryReviewReply', () => {
         { id: 'item-2', stage_id: 'stage-a' },
         null,
         [openRows[1]],
+        [openRows[1]],
       ],
-      contacts: [{ assigned_agent_id: 'agent-7' }],
+      contacts: [null, { assigned_agent_id: 'agent-7' }],
     });
 
     const handled = await handleEnquiryReviewReply(

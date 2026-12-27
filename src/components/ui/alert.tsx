@@ -39,7 +39,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="alert-title"
       className={cn(
-        'font-heading [&_a]:hover:text-foreground font-medium group-has-[>svg]/alert:col-start-2 [&_a]:underline [&_a]:underline-offset-3',
+        'font-heading [&_a]:hover:text-foreground font-medium [&_a]:underline [&_a]:underline-offset-3 [svg~&]:col-start-2',
         className
       )}
       {...props}

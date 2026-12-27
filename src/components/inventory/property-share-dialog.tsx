@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { formatDistanceToNowStrict } from 'date-fns';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useCan } from '@/hooks/useCan';
@@ -16,10 +18,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog';
+import { LoadError } from '@/components/ui/load-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   Loader2,
@@ -52,6 +57,8 @@ import {
   type MatchDetails,
 } from '@/lib/matching';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
+import { fetchListingMatchFeedback } from '@/lib/inventory/match-feedback-request';
+import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import {
   SHARE_UNRECORDED_NOTICE,
   recordPropertyShares,
@@ -74,11 +81,21 @@ import {
 } from '@/lib/inventory/share-grants';
 import { MatchDetailChips } from '@/components/inventory/match-detail-chips';
 import { ListingAudiencePicker } from '@/components/inventory/listing-audience-picker';
+import { ListingBuyersPicker } from '@/components/inventory/listing-buyers-picker';
+import {
+  MATCH_CRITERIA,
+  MATCH_CRITERION_LABELS,
+  matchCriteriaParam,
+  matchCriteriaSummary,
+  toggleMatchCriterion,
+  type MatchCriterion,
+} from '@/lib/match-criteria';
 import {
   audienceListingLabel,
   type AudienceListing,
 } from '@/lib/inventory/listing-audience';
 import { MatchTargetRow } from '@/components/matching/match-target-row';
+import { lastSharedAt } from '@/lib/inventory/recent-share';
 import {
   fetchInquiredProperties,
   inquiredPropertyLabel,
@@ -105,6 +122,12 @@ import {
   type ShareTone,
 } from '@/lib/share-message-builder';
 import {
+  appendListingStatusNote,
+  unavailableListingSharePrompt,
+  type UnavailableShareChoice,
+} from '@/lib/inventory/listing-availability';
+import {
+  AlertTriangle,
   MessageCircle,
   Mail,
   RotateCcw,
@@ -132,6 +155,17 @@ interface ActiveGrant {
   contact: { id: string; name: string | null; phone: string } | null;
 }
 
+type BroadcastNoteOutcome = 'sent' | 'window_closed' | 'failed' | undefined;
+
+const BROADCAST_NOTE_OUTCOME: Record<
+  NonNullable<BroadcastNoteOutcome>,
+  string
+> = {
+  sent: 'Availability note followed',
+  window_closed: 'Availability note skipped: no reply in the last 24 hours',
+  failed: 'Availability note could not be sent',
+};
+
 const SHARE_TONE_CHOICES: { value: ShareTone; label: string }[] = [
   { value: 'professional', label: 'Professional' },
   { value: 'casual', label: 'Casual' },
@@ -154,10 +188,17 @@ interface PropertyShareDialogProps {
   property: Property | null;
   onSaved?: () => void;
   preSelectedContactId?: string;
+  /** More recipients to tick on open, beside `preSelectedContactId`. */
+  preSelectedContactIds?: string[];
   openListingAudience?: boolean;
   /** When provided (Meta Ads enabled), shows a "Promote as WhatsApp Ad"
    *  action that opens the Click-to-WhatsApp Meta ad wizard. */
   onPromote?: (property: Property) => void;
+}
+
+function sharedAtLabel(sharedAt: string | undefined): string | null {
+  if (!sharedAt) return null;
+  return `Shared ${formatDistanceToNowStrict(new Date(sharedAt), { addSuffix: true })}`;
 }
 
 export function PropertyShareDialog({
@@ -166,9 +207,16 @@ export function PropertyShareDialog({
   property,
   onSaved,
   preSelectedContactId,
+  preSelectedContactIds,
   openListingAudience = false,
   onPromote,
 }: PropertyShareDialogProps) {
+  const preSelectedKey = [
+    ...new Set([
+      ...(preSelectedContactId ? [preSelectedContactId] : []),
+      ...(preSelectedContactIds ?? []),
+    ]),
+  ].join(',');
   const supabase = createClient();
   const { user, accountId, profile } = useAuth();
   // Minting and revoking are agent+ server-side (requireRole('agent')) —
@@ -193,6 +241,11 @@ export function PropertyShareDialog({
   // Who the matched list offers: buyers by default, agents only for a
   // co-broker blast, or both together.
   const [matchAudience, setMatchAudience] = useState<MatchAudience>('buyers');
+  // Which criteria the matched list ranks on. Unselecting one ignores it:
+  // a buyer who only failed it is let in and it stops counting.
+  const [matchCriteria, setMatchCriteria] = useState<MatchCriterion[]>([
+    ...MATCH_CRITERIA,
+  ]);
 
   // Template config
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
@@ -216,6 +269,7 @@ export function PropertyShareDialog({
       phone: string;
       status: 'sent' | 'failed';
       error?: string;
+      note?: BroadcastNoteOutcome;
     }>
   >([]);
 
@@ -256,6 +310,22 @@ export function PropertyShareDialog({
   // User edits to the composed message; null = follow the auto-generated
   // text. Reset whenever any composer input changes.
   const [messageDraft, setMessageDraft] = useState<string | null>(null);
+  // A listing that has left the market is shared only once the agent has
+  // said so, and said whether the message carries the availability note.
+  const [unavailableShare, setUnavailableShare] =
+    useState<UnavailableShareChoice | null>(null);
+  // The broadcast composer asks again: it reaches many buyers at once,
+  // and there the note can only follow the template as free text.
+  const [broadcastAcknowledged, setBroadcastAcknowledged] = useState(false);
+  const sharePrompt = property
+    ? unavailableListingSharePrompt(property.status, property.listing_type)
+    : null;
+  const step =
+    sharePrompt && unavailableShare === null
+      ? 'confirm'
+      : sharePrompt && broadcastStep === 'matches' && !broadcastAcknowledged
+        ? 'confirm_broadcast'
+        : broadcastStep;
 
   // ── Unmask this share (migration 198) ───────────────────────────
   // Off by default: the masked link is what turns a viewer into a
@@ -276,6 +346,7 @@ export function PropertyShareDialog({
   // and pull any of them back. Bumping the version refetches.
   const [activeGrants, setActiveGrants] = useState<ActiveGrant[] | null>(null);
   const [grantsVersion, setGrantsVersion] = useState(0);
+  const [grantsLoadFailed, setGrantsLoadFailed] = useState(false);
   const [revokingGrantId, setRevokingGrantId] = useState<string | null>(null);
   const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
   useEffect(() => {
@@ -320,6 +391,11 @@ export function PropertyShareDialog({
   }, [open, accountId, supabase]);
 
   const propertyId = property?.id ?? null;
+  useEffect(() => {
+    if (!open) return;
+    setUnavailableShare(null);
+    setBroadcastAcknowledged(false);
+  }, [open, propertyId]);
 
   const propertyDocumentCount = useMemo(
     () => (property?.documents ?? []).filter((d) => d?.trim()).length,
@@ -359,10 +435,12 @@ export function PropertyShareDialog({
         if (cancelled) return;
         if (!res.ok) throw new Error(json.error || 'Failed to load links');
         setActiveGrants(json.data as ActiveGrant[]);
+        setGrantsLoadFailed(false);
       } catch (err) {
         if (cancelled) return;
         console.error('[property-share] Grant list load failed:', err);
-        setActiveGrants([]);
+        setActiveGrants(null);
+        setGrantsLoadFailed(true);
       }
     });
     return () => {
@@ -447,9 +525,17 @@ export function PropertyShareDialog({
       agentName: profile?.full_name || undefined,
       agentPhone: profile?.phone || undefined,
     });
+    const noted =
+      unavailableShare === 'with_note'
+        ? appendListingStatusNote(
+            message,
+            property.status,
+            property.listing_type
+          )
+        : message;
     return offerInventoryOnboarding && audienceTab === 'agent'
-      ? `${message}\n\n♻️ Want to share this with your own name or agency? Open the property and tap “Request ConvoReal invite”. Once onboarded, it will be added to your inventory for review.`
-      : message;
+      ? `${noted}\n\n♻️ Want to share this with your own name or agency? Open the property and tap “Request ConvoReal invite”. Once onboarded, it will be added to your inventory for review.`
+      : noted;
   }, [
     property,
     audienceTab,
@@ -459,6 +545,7 @@ export function PropertyShareDialog({
     profile,
     showcaseSubdomain,
     offerInventoryOnboarding,
+    unavailableShare,
   ]);
 
   // Any composer input change discards manual edits back to auto text.
@@ -470,6 +557,7 @@ export function PropertyShareDialog({
     messageStyle,
     property?.id,
     offerInventoryOnboarding,
+    unavailableShare,
   ]);
 
   const currentMessage = messageDraft ?? autoMessage;
@@ -793,19 +881,20 @@ export function PropertyShareDialog({
 
       // If a contact was pre-selected but not in the active list (e.g., pending_review),
       // fetch it separately and add it to the list
-      if (
-        preSelectedContactId &&
-        !contactsList.some((c) => c.id === preSelectedContactId)
-      ) {
-        const { data: preSelectedContact } = await supabase
+      const preSelectedIds = preSelectedKey ? preSelectedKey.split(',') : [];
+      const missingIds = preSelectedIds.filter(
+        (id) => !contactsList.some((c) => c.id === id)
+      );
+      if (missingIds.length) {
+        const { data: preSelectedContacts } = await supabase
           .from('contacts')
           .select('*, contact_notes(note_text)')
-          .eq('id', preSelectedContactId)
-          .maybeSingle();
-
-        if (preSelectedContact) {
-          contactsList = [preSelectedContact, ...contactsList];
-        }
+          .eq('account_id', accountId)
+          .in('id', missingIds);
+        contactsList = [
+          ...((preSelectedContacts || []) as unknown as Contact[]),
+          ...contactsList,
+        ];
       }
 
       setContacts(contactsList);
@@ -852,22 +941,12 @@ export function PropertyShareDialog({
                 accountId,
                 refreshed as unknown as Contact[]
               );
-              // Re-add pre-selected contact if it was filtered out
-              if (
-                preSelectedContactId &&
-                !hydrated.some((c) => c.id === preSelectedContactId)
-              ) {
-                const preSelected = contactsList.find(
-                  (c) => c.id === preSelectedContactId
-                );
-                if (preSelected) {
-                  setContacts([preSelected, ...hydrated]);
-                } else {
-                  setContacts(hydrated);
-                }
-              } else {
-                setContacts(hydrated);
-              }
+              const dropped = contactsList.filter(
+                (c) =>
+                  preSelectedIds.includes(c.id) &&
+                  !hydrated.some((kept) => kept.id === c.id)
+              );
+              setContacts([...dropped, ...hydrated]);
             }
           }
         }
@@ -878,7 +957,7 @@ export function PropertyShareDialog({
     } finally {
       setLoadingContacts(false);
     }
-  }, [supabase, accountId, preSelectedContactId]);
+  }, [supabase, accountId, preSelectedKey]);
 
   // Fetch approved Meta WhatsApp message templates
   const fetchTemplates = useCallback(async () => {
@@ -915,14 +994,17 @@ export function PropertyShareDialog({
   // Reset dialog states only when open changes from false to true
   useEffect(() => {
     if (open) {
+      const preSelected = preSelectedKey ? preSelectedKey.split(',') : [];
       setBroadcastStep(
-        preSelectedContactId || openListingAudience ? 'matches' : 'link'
+        preSelected.length || openListingAudience ? 'matches' : 'link'
       );
       setSearchQuery('');
       setCopiedLink(false);
-      setSelectedContactIds(preSelectedContactId ? [preSelectedContactId] : []);
-      setMatchAudience('buyers');
+      setSelectedContactIds(preSelected);
+      setMatchAudience(preSelected.length > 1 ? 'all' : 'buyers');
       setAppliedAudience(null);
+      setAppliedListingBuyers(null);
+      setMatchCriteria([...MATCH_CRITERIA]);
       setSelectedTemplate(null);
       setVariableMappings({});
       setCustomVariableValues({});
@@ -936,7 +1018,7 @@ export function PropertyShareDialog({
       setOfferInventoryOnboarding(false);
       setContacts([]); // Clear contacts so we don't show stale cached list
     }
-  }, [open, openListingAudience, preSelectedContactId]);
+  }, [open, openListingAudience, preSelectedKey, propertyId]);
 
   // Track what was last fetched to prevent duplicate/infinite fetching
   const lastFetchedRef = useRef<{
@@ -980,6 +1062,43 @@ export function PropertyShareDialog({
     }
   }, [open, accountId, property, fetchContacts, fetchTemplates, supabase]);
 
+  // The listing's "Not a fit" marks, from the cache the Matching
+  // Contacts tab fills, so a contact ruled out there is not suggested
+  // for a broadcast here.
+  const matchFeedbackQuery = useQuery({
+    queryKey: ['property-match-feedback', property?.id],
+    queryFn: () => fetchListingMatchFeedback(property!.id),
+    enabled: open && !!property?.id,
+    staleTime: 30_000,
+  });
+
+  const sharedContactsQuery = useQuery({
+    queryKey: ['property-shared-contacts', accountId, property?.id],
+    enabled: open && !!accountId && !!property?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('property_shares')
+        .select('contact_id, created_at, last_shared_at')
+        .eq('account_id', accountId!)
+        .eq('property_id', property!.id);
+      if (error) throw error;
+      const sharedAt = new Map<string, string>();
+      for (const row of data ?? []) {
+        const at = lastSharedAt(row);
+        const earlier = sharedAt.get(row.contact_id);
+        if (at && (!earlier || at > earlier)) sharedAt.set(row.contact_id, at);
+      }
+      return sharedAt;
+    },
+  });
+
+  const [appliedListingBuyers, setAppliedListingBuyers] = useState<{
+    ids: string[];
+    offered: string[];
+    listings: number;
+    failed: number;
+  } | null>(null);
+
   // Get matching contacts from list
   const matchedContacts = useMemo(() => {
     if (!property || contacts.length === 0) return [];
@@ -991,8 +1110,12 @@ export function PropertyShareDialog({
         hasPhone(c) &&
         (c.classification === 'Buyer' || c.classification === 'Agent')
     );
-    return getMatchingContacts(property, targetContacts);
-  }, [contacts, property]);
+    return partitionMatchesByFeedback(
+      getMatchingContacts(property, targetContacts, undefined, matchCriteria),
+      matchFeedbackQuery.data?.marks ?? [],
+      targetContacts
+    ).visible;
+  }, [contacts, property, matchFeedbackQuery.data, matchCriteria]);
 
   // Combine search query and matching contacts logic
   // Exclude contacts who were already messaged in the last 14 days from
@@ -1034,10 +1157,32 @@ export function PropertyShareDialog({
         }
       }
 
+      const offeredIds = new Set(appliedListingBuyers?.offered ?? []);
+      for (const c of contacts) {
+        if (
+          offeredIds.has(c.id) &&
+          !result.some((r) => r.contact.id === c.id)
+        ) {
+          result.push({
+            contact: c,
+            score: 0,
+            details: {
+              type: 'unknown',
+              location: 'unknown',
+              budget: 'unknown',
+              bhk: 'unknown',
+              roi: 'unknown',
+            },
+            matchedFields: { budget: false, area: false, interest: false },
+          });
+        }
+      }
+
       // Exclude contacts who were already contacted in the last 14 days,
       // except for contacts that are pre-selected or explicitly searched.
       result = result.filter(({ contact: c }) => {
-        if (selectedContactIds.includes(c.id)) return true;
+        if (selectedContactIds.includes(c.id) || offeredIds.has(c.id))
+          return true;
         if (
           c.last_contacted_at &&
           new Date(c.last_contacted_at).getTime() > recentCutoff
@@ -1090,6 +1235,7 @@ export function PropertyShareDialog({
     matchedContacts,
     matchAudience,
     selectedContactIds,
+    appliedListingBuyers,
   ]);
 
   // Switching audience drops selections outside it (except the
@@ -1100,7 +1246,7 @@ export function PropertyShareDialog({
     if (audience === 'all') return;
     setSelectedContactIds((prev) =>
       prev.filter((id) => {
-        if (id === preSelectedContactId) return true;
+        if (preSelectedKey.split(',').includes(id)) return true;
         const c = contacts.find((x) => x.id === id);
         return !c || inMatchAudience(c.classification, audience);
       })
@@ -1131,6 +1277,95 @@ export function PropertyShareDialog({
     },
     []
   );
+
+  const addListingBuyersToSelection = useCallback(
+    (ids: string[], applied: { listings: number; failed: number }) => {
+      if (!matchFeedbackQuery.isSuccess) {
+        if (matchFeedbackQuery.isError) void matchFeedbackQuery.refetch();
+        toast.error(
+          'Could not check who was marked Not a fit for this listing. Try again in a moment.'
+        );
+        return false;
+      }
+      const loaded = new Set(
+        contacts.filter((c) => hasPhone(c)).map((c) => c.id)
+      );
+      // A buyer ruled out for this listing stays out whichever listing
+      // suggests them.
+      const ruledOut = new Set(
+        (matchFeedbackQuery.data?.marks ?? []).map((mark) => mark.contactId)
+      );
+      const failedNote =
+        applied.failed > 0
+          ? ` ${applied.failed} listing${applied.failed === 1 ? '' : 's'} could not be loaded.`
+          : '';
+      const reachable = ids.filter((id) => loaded.has(id) && !ruledOut.has(id));
+      const fitsListing = new Set(matchedContacts.map((m) => m.contact.id));
+      if (reachable.length === 0) {
+        toast.error(
+          `None of those buyers can be messaged on WhatsApp.${failedNote}`
+        );
+        return true;
+      }
+      // Undo removes this batch and any earlier one still on the banner,
+      // never a buyer the agent had ticked already.
+      const unpicked = reachable.filter(
+        (id) => !selectedContactIds.includes(id)
+      );
+      const fresh = unpicked.filter((id) => fitsListing.has(id));
+      const offered = unpicked.filter((id) => !fitsListing.has(id));
+      if (unpicked.length === 0) {
+        toast.info(`Those buyers are already selected.${failedNote}`);
+        return true;
+      }
+      setSelectedContactIds((prev) => [...new Set([...prev, ...fresh])]);
+      setAppliedListingBuyers((earlier) => ({
+        listings: applied.listings + (earlier?.listings ?? 0),
+        failed: applied.failed + (earlier?.failed ?? 0),
+        ids: [...(earlier?.ids ?? []), ...fresh],
+        offered: [
+          ...new Set([
+            ...(earlier?.offered ?? []).filter((id) => !fresh.includes(id)),
+            ...offered,
+          ]),
+        ],
+      }));
+      return true;
+    },
+    [contacts, matchFeedbackQuery, matchedContacts, selectedContactIds]
+  );
+
+  useEffect(() => {
+    if (!appliedListingBuyers || !property || contacts.length === 0) return;
+    const fits = new Set(matchedContacts.map((m) => m.contact.id));
+    const lapsed = appliedListingBuyers.ids.filter((id) => !fits.has(id));
+    const nowFit = appliedListingBuyers.offered.filter((id) => fits.has(id));
+    if (lapsed.length === 0 && nowFit.length === 0) return;
+    setSelectedContactIds((prev) => [
+      ...new Set([...prev.filter((id) => !lapsed.includes(id)), ...nowFit]),
+    ]);
+    setAppliedListingBuyers({
+      ...appliedListingBuyers,
+      ids: [
+        ...appliedListingBuyers.ids.filter((id) => fits.has(id)),
+        ...nowFit,
+      ],
+      offered: [
+        ...appliedListingBuyers.offered.filter((id) => !fits.has(id)),
+        ...lapsed,
+      ],
+    });
+  }, [appliedListingBuyers, contacts.length, matchedContacts, property]);
+
+  const undoAppliedListingBuyers = useCallback(() => {
+    setAppliedListingBuyers((applied) => {
+      if (applied) {
+        const removed = new Set(applied.ids);
+        setSelectedContactIds((prev) => prev.filter((id) => !removed.has(id)));
+      }
+      return null;
+    });
+  }, []);
 
   const undoAppliedAudience = useCallback(() => {
     setAppliedAudience((applied) => {
@@ -1164,6 +1399,23 @@ export function PropertyShareDialog({
       // Add missing displayed matches to selected ids
       setSelectedContactIds((prev) => [...new Set([...prev, ...allIds])]);
     }
+  }
+
+  async function addQuickContact(created: QuickAddedContact) {
+    const { data } = await supabase
+      .from('contacts')
+      .select('*')
+      .eq('id', created.id)
+      .maybeSingle();
+    if (!data) {
+      toast.error(
+        'The contact was saved, but this list could not refresh. Search for them to share.'
+      );
+      setPersonalSearch(created.name || created.phone || '');
+      return;
+    }
+    setContacts((prev) => [data, ...prev.filter((c) => c.id !== data.id)]);
+    setPersonalSearch(data.name || data.phone || '');
   }
 
   // Save fresh contact inline
@@ -1570,6 +1822,7 @@ export function PropertyShareDialog({
           template_name: selectedTemplate.name,
           template_language: selectedTemplate.language || 'en_US',
           property_id: property.id,
+          availability_note: unavailableShare === 'with_note',
         }),
       });
 
@@ -1586,6 +1839,7 @@ export function PropertyShareDialog({
             phone: string;
             status?: 'sent' | 'failed' | null;
             error?: string | null;
+            note?: BroadcastNoteOutcome;
           }) =>
             c.phone !== null &&
             (r.phone === c.phone ||
@@ -1599,6 +1853,7 @@ export function PropertyShareDialog({
           error:
             matchResult?.error ||
             (matchResult?.status === 'failed' ? 'Delivery failure' : undefined),
+          note: matchResult?.note,
         };
       });
 
@@ -1654,6 +1909,7 @@ export function PropertyShareDialog({
           product_retailer_id: catalogProductRetailerId(property),
           content_text: catalogProductCaption(property, currency),
           property_id: property.id,
+          availability_note: unavailableShare === 'with_note',
         }),
       });
 
@@ -1664,6 +1920,11 @@ export function PropertyShareDialog({
 
       const resData = await response.json();
 
+      const noteFor = (phone: string | null): BroadcastNoteOutcome =>
+        (
+          resData.results as
+            { phone: string; note?: BroadcastNoteOutcome }[] | undefined
+        )?.find((r) => phone !== null && r.phone === phone)?.note;
       const resultsMap = matchCatalogSendResults(
         selectedContacts,
         resData.results
@@ -1672,6 +1933,7 @@ export function PropertyShareDialog({
         phone: contact.phone ?? '',
         status: (sent ? 'sent' : 'failed') as 'sent' | 'failed',
         error,
+        note: sent ? noteFor(contact.phone) : undefined,
       }));
 
       captureSharesToJourney(
@@ -1733,6 +1995,7 @@ export function PropertyShareDialog({
           recipients: recipientsPayload,
           broadcast_type: 'greeting',
           property_id: property.id,
+          availability_note: unavailableShare === 'with_note',
         }),
       });
 
@@ -1749,6 +2012,7 @@ export function PropertyShareDialog({
             phone: string;
             status?: 'sent' | 'failed' | null;
             error?: string | null;
+            note?: BroadcastNoteOutcome;
           }) =>
             c.phone !== null &&
             (r.phone === c.phone ||
@@ -1762,6 +2026,7 @@ export function PropertyShareDialog({
           error:
             matchResult?.error ||
             (matchResult?.status === 'failed' ? 'Delivery failure' : undefined),
+          note: matchResult?.note,
         };
       });
 
@@ -1790,6 +2055,38 @@ export function PropertyShareDialog({
     (property.title || 'this listing').trim().replace(/[.\s]+$/, '') ||
     'this listing';
 
+  const unavailableChoiceRow = (engine: boolean) =>
+    sharePrompt && unavailableShare ? (
+      <div
+        data-testid="share-unavailable-choice"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs"
+      >
+        <span className="flex items-center gap-1.5 text-amber-300">
+          <AlertTriangle className="size-3.5 shrink-0" />
+          {`${sharePrompt.label} · availability note ${
+            unavailableShare !== 'with_note'
+              ? 'left out'
+              : engine
+                ? 'follows the template inside the 24-hour window'
+                : 'included'
+          }`}
+        </span>
+        <button
+          type="button"
+          onClick={() =>
+            setUnavailableShare((prev) =>
+              prev === 'with_note' ? 'without_note' : 'with_note'
+            )
+          }
+          className="font-semibold text-amber-200 hover:text-white"
+        >
+          {unavailableShare === 'with_note'
+            ? 'Leave the note out'
+            : 'Include the note'}
+        </button>
+      </div>
+    ) : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto border-slate-700 bg-slate-900 text-slate-200 sm:max-w-4xl">
@@ -1809,9 +2106,117 @@ export function PropertyShareDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {step === 'confirm' && sharePrompt && (
+          <div
+            data-testid="share-unavailable-gate"
+            className="space-y-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-400" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-white">
+                  {sharePrompt.title}
+                </h3>
+                <p className="text-xs text-slate-300">{sharePrompt.message}</p>
+              </div>
+            </div>
+            <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+              <p className="text-xs font-semibold text-slate-400">
+                The availability note, if you include it
+              </p>
+              <p className="text-xs text-slate-200">{sharePrompt.note}</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onOpenChange(false)}
+                className="hover:bg-slate-850 h-9 border-slate-800 text-xs text-slate-300"
+              >
+                Don’t share
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUnavailableShare('without_note')}
+                className="hover:bg-slate-850 h-9 border-slate-800 text-xs text-slate-300"
+              >
+                Share without the note
+              </Button>
+              <Button
+                type="button"
+                onClick={() => setUnavailableShare('with_note')}
+                className="h-9 text-xs"
+              >
+                Share with the note
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {step === 'confirm_broadcast' && sharePrompt && (
+          <div
+            data-testid="broadcast-unavailable-gate"
+            className="space-y-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-400" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-white">
+                  {`Broadcast a listing that is ${sharePrompt.label.toLowerCase()}?`}
+                </h3>
+                <p className="text-xs text-slate-300">{sharePrompt.message}</p>
+                <p className="text-xs text-slate-400">
+                  {shareMode === 'greeting'
+                    ? 'The greeting itself cannot carry the note; the full details sent after the buyer taps “Sure, please send” always do.'
+                    : 'An approved template or catalog card cannot carry the note. With the note, it follows as a second message for every buyer who has written in the last 24 hours; the others get the template alone and the results say so.'}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+              <p className="text-xs font-semibold text-slate-400">
+                The availability note
+              </p>
+              <p className="text-xs text-slate-200">{sharePrompt.note}</p>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setBroadcastStep('link')}
+                className="hover:bg-slate-850 h-9 border-slate-800 text-xs text-slate-300"
+              >
+                Don’t broadcast
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setUnavailableShare('without_note');
+                  setBroadcastAcknowledged(true);
+                }}
+                className="hover:bg-slate-850 h-9 border-slate-800 text-xs text-slate-300"
+              >
+                Broadcast without the note
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setUnavailableShare('with_note');
+                  setBroadcastAcknowledged(true);
+                }}
+                className="h-9 text-xs"
+              >
+                Broadcast with the note
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* STEP 0: compose & share externally, or hand off to Engine flows */}
-        {broadcastStep === 'link' && (
+        {step === 'link' && (
           <div className="flex min-h-0 flex-1 flex-col space-y-4">
+            {unavailableChoiceRow(audienceTab === 'engine')}
             {/* Audience tabs — the first decision is WHO this goes to */}
             <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
               {(
@@ -1980,7 +2385,7 @@ export function PropertyShareDialog({
                       </span>
                     )}
                   </div>
-                  <textarea
+                  <ClearableTextarea
                     ref={messageRef}
                     value={currentMessage}
                     onChange={(e) => setMessageDraft(e.target.value)}
@@ -2130,6 +2535,12 @@ export function PropertyShareDialog({
 
                   {/* Live keys on this listing — including any minted in an
                       earlier session, so nothing stays unmasked unnoticed. */}
+                  {grantsLoadFailed && (
+                    <LoadError
+                      what="the active unmasked links on this listing"
+                      onRetry={bumpGrants}
+                    />
+                  )}
                   {activeGrants && activeGrants.length > 0 && (
                     <div className="space-y-1.5 border-t border-slate-800 pt-2.5">
                       <p className="text-xs font-bold tracking-wider text-slate-400 uppercase">
@@ -2475,6 +2886,13 @@ export function PropertyShareDialog({
                       </button>
                     )}
                   </div>
+
+                  {audienceTab !== 'agent' && (
+                    <QuickAddContact
+                      query={personalSearch}
+                      onCreated={(created) => void addQuickContact(created)}
+                    />
+                  )}
 
                   {loadingContacts && contacts.length === 0 ? (
                     <div className="space-y-2">
@@ -2933,11 +3351,13 @@ export function PropertyShareDialog({
         )}
 
         {/* STEP 1: Audience & Matches */}
-        {broadcastStep === 'matches' && (
+        {step === 'matches' && (
           <div className="animate-fade-in flex min-h-0 flex-1 flex-col space-y-4">
+            {unavailableChoiceRow(true)}
             {/* Search Input */}
             <div className="relative">
               <Input
+                clearable={false}
                 placeholder="Search contacts by name or phone number..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -2990,6 +3410,78 @@ export function PropertyShareDialog({
                 </button>
               </div>
             )}
+
+            {property && (
+              <ListingBuyersPicker
+                accountId={accountId}
+                excludePropertyId={property.id}
+                criteria={matchCriteriaParam(matchCriteria)}
+                onSelect={addListingBuyersToSelection}
+              />
+            )}
+
+            {appliedListingBuyers && (
+              <div className="border-primary/30 bg-primary/10 flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5">
+                <UserCheck className="text-primary mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-white">
+                    {appliedListingBuyers.ids.length > 0
+                      ? `${appliedListingBuyers.ids.length} buyer${appliedListingBuyers.ids.length === 1 ? '' : 's'} from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} selected`
+                      : `None of the buyers from ${appliedListingBuyers.listings} other listing${appliedListingBuyers.listings === 1 ? '' : 's'} match this listing`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Only buyers who match this listing are ticked, scored
+                    against it.
+                    {appliedListingBuyers.offered.length > 0 &&
+                      ` ${appliedListingBuyers.offered.length} who don't match it are listed below, unticked.`}
+                    {appliedListingBuyers.failed > 0 &&
+                      ` ${appliedListingBuyers.failed} listing${appliedListingBuyers.failed === 1 ? '' : 's'} could not be loaded.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={undoAppliedListingBuyers}
+                  className="text-primary hover:text-primary/80 shrink-0 cursor-pointer text-xs font-bold"
+                >
+                  Undo
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-semibold text-slate-400">
+                Match on
+              </span>
+              {MATCH_CRITERIA.map((criterion) => {
+                const active = matchCriteria.includes(criterion);
+                return (
+                  <button
+                    key={criterion}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={active}
+                    onClick={() =>
+                      setMatchCriteria((prev) =>
+                        toggleMatchCriterion(prev, criterion)
+                      )
+                    }
+                    className={`flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-all ${
+                      active
+                        ? 'border-primary bg-primary/15 text-primary font-bold'
+                        : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {active && <Check className="size-3" />}
+                    {MATCH_CRITERION_LABELS[criterion]}
+                  </button>
+                );
+              })}
+              {matchCriteriaSummary(matchCriteria) && (
+                <span className="text-xs text-slate-500">
+                  {matchCriteriaSummary(matchCriteria)}
+                </span>
+              )}
+            </div>
 
             {/* Action Bar / Matching Status */}
             <div className="border-slate-850 flex flex-col justify-between gap-3 rounded-xl border bg-slate-950/20 p-3.5 sm:flex-row sm:items-center">
@@ -3204,7 +3696,7 @@ export function PropertyShareDialog({
                     inquiries={(inquiriesByContact.get(c.id) ?? []).map(
                       inquiredPropertyLabel
                     )}
-                    scoreLabel={`${score}% Match`}
+                    scoreLabel={score > 0 ? `${score}% Match` : 'Not a match'}
                     tone={
                       score >= 70 ? 'strong' : score >= 30 ? 'fair' : 'weak'
                     }
@@ -3227,6 +3719,9 @@ export function PropertyShareDialog({
                     }
                     selected={selectedContactIds.includes(c.id)}
                     onToggle={() => toggleContactSelection(c.id)}
+                    sharedLabel={sharedAtLabel(
+                      sharedContactsQuery.data?.get(c.id)
+                    )}
                   />
                 ))
               )}
@@ -3344,8 +3839,9 @@ export function PropertyShareDialog({
         )}
 
         {/* STEP 2: Configure Broadcast Message */}
-        {broadcastStep === 'configure' && (
+        {step === 'configure' && (
           <div className="space-y-4">
+            {unavailableChoiceRow(true)}
             <div className="mb-2 flex items-center gap-2 border-b border-slate-800 pb-2.5">
               <Button
                 type="button"
@@ -3687,7 +4183,7 @@ export function PropertyShareDialog({
         )}
 
         {/* STEP 3: Sending State */}
-        {broadcastStep === 'sending' && (
+        {step === 'sending' && (
           <div className="flex flex-col items-center justify-center space-y-4 py-16">
             <Loader2 className="text-primary size-10 animate-spin" />
             <div className="text-center">
@@ -3703,7 +4199,7 @@ export function PropertyShareDialog({
         )}
 
         {/* STEP 4: Results Log View */}
-        {broadcastStep === 'results' && (
+        {step === 'results' && (
           <div className="space-y-4">
             <div className="mb-2 flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 className="text-sm font-semibold text-white">
@@ -3730,9 +4226,22 @@ export function PropertyShareDialog({
                   </div>
                   <div className="flex items-center gap-2">
                     {res.status === 'sent' ? (
-                      <Badge className="border border-green-500/20 bg-green-500/10 text-xs font-bold text-green-400">
-                        Success
-                      </Badge>
+                      <div className="flex flex-col items-end">
+                        <Badge className="border border-green-500/20 bg-green-500/10 text-xs font-bold text-green-400">
+                          Success
+                        </Badge>
+                        {res.note && (
+                          <span
+                            className={`mt-0.5 text-xs ${
+                              res.note === 'sent'
+                                ? 'text-slate-400'
+                                : 'text-amber-400'
+                            }`}
+                          >
+                            {BROADCAST_NOTE_OUTCOME[res.note]}
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex flex-col items-end">
                         <Badge className="border border-red-500/20 bg-red-500/10 text-xs font-bold text-red-400">

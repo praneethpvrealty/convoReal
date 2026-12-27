@@ -136,6 +136,18 @@ export function isApartmentType(type: string): boolean {
   return APARTMENT_TYPES.includes(type);
 }
 
+export const UNIT_FLOOR_TYPES = [
+  ...APARTMENT_TYPES,
+  'Commercial Office Space',
+  'Office in IT Park/ SEZ',
+  'Commercial Shop',
+  'Commercial Showroom',
+];
+
+export function hasUnitFloor(type: string): boolean {
+  return UNIT_FLOOR_TYPES.includes(type);
+}
+
 export function hasCommercialBuildingFields(type: string): boolean {
   return COMMERCIAL_TYPES.includes(type) && !isLandType(type);
 }

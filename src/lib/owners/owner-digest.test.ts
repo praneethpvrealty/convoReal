@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { buildOwnerDigestConsentTemplatePayload } from '@/lib/whatsapp/owner-digest-template';
+import type { MessageTemplate } from '@/types';
+import { describe, it, expect, vi } from 'vitest';
 import {
   isDigestDueToday,
   digestPeriod,
@@ -6,8 +8,13 @@ import {
   buildOwnerDigestSummaryLine,
   buildOwnerDigestMessage,
   buildConsentRequestMessage,
+  chooseOwnerConsentTemplate,
   gatherOwnerDigests,
   parseOwnerDigestCommand,
+  isBareOptOut,
+  periodAfterCoverage,
+  digestCoverageByRecipient,
+  narrowToCoverage,
   CONSENT_BUTTONS,
   istHour,
   resolveOwnerActivityAudience,
@@ -249,6 +256,38 @@ describe('parseOwnerDigestCommand', () => {
 });
 
 describe('buildConsentRequestMessage', () => {
+  it('[INB-064] introduces the agent and agency by name before the ask', () => {
+    const msg = buildConsentRequestMessage(digest(), {
+      agentName: 'Praneeth',
+      agencyName: 'Arivartha Realty',
+    });
+    expect(msg).toMatch(
+      /^Hi Gopi, this is Praneeth from Arivartha Realty, and this is my business number\./
+    );
+    expect(msg).toContain(
+      "I'm getting in touch about your listings *Premium Commercial Property, Hoodi* and *Vacant Plot, JP Nagar*. Buyers have been showing interest in them"
+    );
+    expect(msg).toContain('STOP UPDATES');
+  });
+
+  it('introduces whichever of agent or agency is known', () => {
+    expect(
+      buildConsentRequestMessage(digest(), { agencyName: 'Arivartha Realty' })
+    ).toContain('this is Arivartha Realty, and this is my business number');
+    expect(
+      buildConsentRequestMessage(digest(), { agentName: 'Praneeth' })
+    ).toContain('this is Praneeth, and this is my business number');
+  });
+
+  it('keeps the plain ask when no sender is known', () => {
+    const msg = buildConsentRequestMessage(digest(), {
+      agentName: '  ',
+      agencyName: null,
+    });
+    expect(msg).not.toContain('business number');
+    expect(msg).toMatch(/^Hi Gopi, buyers have been showing interest/);
+  });
+
   it('greets by first name and asks for consent with the control hint', () => {
     const msg = buildConsentRequestMessage(digest());
     expect(msg).toContain('Hi Gopi');
@@ -425,5 +464,319 @@ describe('gatherOwnerDigests', () => {
     expect(owner.properties[0].drop_feedback[0].reason).toBe(
       'the prospect preferred another locality'
     );
+  });
+});
+
+describe('[CNV-007] isBareOptOut', () => {
+  it('reads a one-word opt-out as one', () => {
+    for (const text of ['STOP', 'stop', 'Stop.', 'Unsubscribe', 'stop all']) {
+      expect(isBareOptOut(text), text).toBe(true);
+    }
+  });
+
+  it('never reads a sentence as an opt-out', () => {
+    for (const text of [
+      'stop calling me',
+      'please stop',
+      'bus stop near the plot?',
+      '',
+      null,
+    ]) {
+      expect(isBareOptOut(text), String(text)).toBe(false);
+    }
+  });
+});
+
+describe('[CNV-007] periodAfterCoverage', () => {
+  const NOW = new Date('2026-10-14T04:45:26.302Z');
+  const period = digestPeriod('daily', NOW);
+
+  it('starts where the last digest that went out stopped, so nothing is counted twice', () => {
+    const narrowed = periodAfterCoverage(period, '2026-10-13 06:57:41.829+00');
+    expect(narrowed.startIso).toBe('2026-10-13T06:57:41.829Z');
+    expect(narrowed.endIso).toBe(period.endIso);
+    expect(narrowed.label).toBe(period.label);
+  });
+
+  it('keeps the full period when the last digest ended before it', () => {
+    expect(periodAfterCoverage(period, '2026-10-12T04:45:00Z')).toEqual(period);
+    expect(periodAfterCoverage(period, null)).toEqual(period);
+  });
+
+  it('never starts after the period ends', () => {
+    const narrowed = periodAfterCoverage(period, '2026-10-15T00:00:00Z');
+    expect(narrowed.startIso).toBe(period.endIso);
+  });
+});
+
+describe('[CNV-007] per-recipient digest coverage', () => {
+  const NOW = new Date('2026-10-14T04:45:26.302Z');
+  const period = digestPeriod('daily', NOW);
+
+  it("narrows only a recipient whose own last digest overlaps today's window", async () => {
+    const regather = vi.fn(async (own: { startIso: string }, ids: string[]) =>
+      ids.map((id) => ({ contactId: id, startIso: own.startIso }))
+    );
+    const out = await narrowToCoverage(
+      [
+        { contactId: 'raghavendra', startIso: period.startIso },
+        { contactId: 'beyond-cap', startIso: period.startIso },
+      ],
+      new Map([['raghavendra', '2026-10-13 06:57:41.829+00']]),
+      period,
+      regather
+    );
+    expect(regather).toHaveBeenCalledTimes(1);
+    expect(out).toEqual([
+      { contactId: 'raghavendra', startIso: '2026-10-13T06:57:41.829Z' },
+      { contactId: 'beyond-cap', startIso: period.startIso },
+    ]);
+  });
+
+  it('re-gathers everyone a late run covered in one pass, in their original order', async () => {
+    const lateRunEnd = '2026-10-13 06:57:41.829+00';
+    const regather = vi.fn(async (own: { startIso: string }, ids: string[]) =>
+      ids.map((id) => ({ contactId: id, startIso: own.startIso }))
+    );
+    const out = await narrowToCoverage(
+      [
+        { contactId: 'a1', startIso: period.startIso },
+        { contactId: 'a2', startIso: period.startIso },
+        { contactId: 'a3', startIso: period.startIso },
+      ],
+      new Map([
+        ['a1', lateRunEnd],
+        ['a3', lateRunEnd],
+      ]),
+      period,
+      regather
+    );
+    expect(regather).toHaveBeenCalledTimes(1);
+    expect(regather.mock.calls[0][1]).toEqual(['a1', 'a3']);
+    expect(out.map((d) => d.contactId)).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('drops a recipient with nothing left after their own coverage', async () => {
+    const out = await narrowToCoverage(
+      [{ contactId: 'c1' }],
+      new Map([['c1', '2026-10-13T06:57:41Z']]),
+      period,
+      async () => []
+    );
+    expect(out).toEqual([]);
+  });
+
+  it("reads each recipient's latest delivered digest from earlier days only", async () => {
+    const calls: [string, unknown[]][] = [];
+    const chain: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'in', 'gt', 'lt']) {
+      chain[m] = (...args: unknown[]) => {
+        calls.push([m, args]);
+        return chain;
+      };
+    }
+    (chain as { then: unknown }).then = (resolve: (v: unknown) => unknown) =>
+      resolve({
+        data: [
+          { agent_contact_id: 'a1', period_end: '2026-10-13T05:00:00Z' },
+          { agent_contact_id: 'a1', period_end: '2026-10-13T06:57:41Z' },
+          { agent_contact_id: 'a2', period_end: '2026-10-13T04:50:00Z' },
+        ],
+      });
+    const db = { from: () => chain } as never;
+
+    const coverage = await digestCoverageByRecipient(
+      db,
+      { table: 'agent_inventory_digest_log', recipient: 'agent_contact_id' },
+      'acc-1',
+      period
+    );
+
+    expect(Object.fromEntries(coverage)).toEqual({
+      a1: '2026-10-13T06:57:41Z',
+      a2: '2026-10-13T04:50:00Z',
+    });
+    expect(calls).toContainEqual(['in', ['channel', ['freeform', 'template']]]);
+    expect(calls).toContainEqual(['gt', ['period_end', period.startIso]]);
+    expect(calls).toContainEqual(['lt', ['digest_date', period.digestDate]]);
+  });
+
+  it("aborts rather than send the full window when coverage can't be read", async () => {
+    const chain: Record<string, unknown> = {};
+    for (const m of ['select', 'eq', 'in', 'gt', 'lt']) chain[m] = () => chain;
+    (chain as { then: unknown }).then = (resolve: (v: unknown) => unknown) =>
+      resolve({ data: null, error: { message: 'statement timeout' } });
+    const db = { from: () => chain } as never;
+
+    await expect(
+      digestCoverageByRecipient(
+        db,
+        { table: 'owner_digest_log', recipient: 'owner_contact_id' },
+        'acc-1',
+        period
+      )
+    ).rejects.toThrow('statement timeout');
+  });
+});
+
+describe('chooseOwnerConsentTemplate', () => {
+  const template = (name: string, category: string) =>
+    ({
+      id: name,
+      name,
+      category,
+      body_text: 'x',
+      status: 'APPROVED',
+    }) as unknown as MessageTemplate;
+  const intro = template('owner_digest_intro_consent', 'UTILITY');
+  const plain = template('owner_digest_consent', 'UTILITY');
+  const sender = { agentName: 'Praneeth', agencyName: 'Arivartha Realty' };
+
+  it('[INB-064] sends the introduction when it is Utility and both names are known', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [intro],
+        consentTemplate: plain,
+        ownerName: 'Tarun Meridian',
+        propertyTitles: ['3 BHK Flat for Sale in Prestige Meridian Park'],
+        sender,
+      })
+    ).toEqual({
+      template: intro,
+      params: [
+        'Tarun',
+        'Praneeth',
+        'Arivartha Realty',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    });
+  });
+
+  it('[INB-064] falls back to the plain ask when the introduction is Marketing', () => {
+    const pick = chooseOwnerConsentTemplate({
+      introConsentTemplates: [
+        template('owner_digest_intro_consent', 'MARKETING'),
+      ],
+      consentTemplate: plain,
+      ownerName: 'Tarun',
+      propertyTitles: ['A'],
+      sender,
+    });
+    expect(pick?.template).toBe(plain);
+    expect(pick?.params).toEqual(['Tarun', 'your listing "A"']);
+  });
+
+  it('[INB-064] falls back to the plain ask when a name is missing', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [intro],
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender: { agencyName: 'Arivartha Realty' },
+      })?.template
+    ).toBe(plain);
+  });
+
+  it('[INB-064] keeps the plain ask when it matches the owner language and the introduction does not', () => {
+    const telugu = { ...plain, language: 'te' } as MessageTemplate;
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [
+          { ...intro, language: 'en_US' } as MessageTemplate,
+        ],
+        consentTemplate: telugu,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(telugu);
+  });
+
+  it('[INB-064] prefers the retried Utility introduction over a Marketing one', () => {
+    const retry = template('owner_listing_update_consent', 'UTILITY');
+    const marketing = template('owner_digest_intro_consent', 'Marketing');
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [retry, marketing],
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(retry);
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [
+          template('owner_listing_update_consent', 'MARKETING'),
+          marketing,
+        ],
+        consentTemplate: plain,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })?.template
+    ).toBe(plain);
+  });
+
+  it('[INB-064] introduces the sender inside the approved Utility template when no introduction template is Utility', () => {
+    const approved = {
+      ...plain,
+      language: 'en_US',
+      body_text: buildOwnerDigestConsentTemplatePayload().body_text,
+    } as MessageTemplate;
+    const pick = chooseOwnerConsentTemplate({
+      introConsentTemplates: [
+        template('owner_listing_update_consent', 'Marketing'),
+        template('owner_digest_intro_consent', 'Marketing'),
+      ],
+      consentTemplate: approved,
+      ownerName: 'Tarun Meridian',
+      propertyTitles: ['3 BHK Flat for Sale in Prestige Meridian Park'],
+      sender: { agentName: 'Praneeth', agencyName: 'Aryavarta Ventures' },
+    });
+    expect(pick?.template).toBe(approved);
+    expect(pick?.params).toEqual([
+      'Tarun, this is Praneeth from Aryavarta Ventures',
+      'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+    ]);
+    expect(
+      approved.body_text
+        .replace('{{1}}', pick!.params[0])
+        .replace('{{2}}', pick!.params[1])
+        .split('\n')[0]
+    ).toBe(
+      'Hi Tarun, this is Praneeth from Aryavarta Ventures, there has been interest in your listing "3 BHK Flat for Sale in Prestige Meridian Park".'
+    );
+  });
+
+  it('[INB-064] keeps the plain name in a translated or reworded consent template', () => {
+    const body = buildOwnerDigestConsentTemplatePayload().body_text;
+    for (const other of [
+      { ...plain, language: 'te', body_text: body },
+      { ...plain, language: 'en_US', body_text: 'Hello {{1}}, about {{2}}.' },
+    ] as MessageTemplate[]) {
+      expect(
+        chooseOwnerConsentTemplate({
+          introConsentTemplates: [],
+          consentTemplate: other,
+          ownerName: 'Tarun',
+          propertyTitles: ['A'],
+          sender,
+        })?.params[0]
+      ).toBe('Tarun');
+    }
+  });
+
+  it('[INB-064] has nothing to send without an approved template', () => {
+    expect(
+      chooseOwnerConsentTemplate({
+        introConsentTemplates: [null],
+        consentTemplate: null,
+        ownerName: 'Tarun',
+        propertyTitles: ['A'],
+        sender,
+      })
+    ).toBeNull();
   });
 });

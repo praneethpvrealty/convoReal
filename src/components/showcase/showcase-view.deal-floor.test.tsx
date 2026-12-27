@@ -19,6 +19,7 @@ import {
   within,
 } from '@testing-library/react';
 import type { Property, ShowcaseSettings } from '@/types';
+import { featuredProperty } from '@/lib/showcase/deal-floor';
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -40,6 +41,10 @@ vi.mock('@/components/showcase/showcase-lead-bot', () => ({
 }));
 vi.mock('@/components/showcase/similar-properties', () => ({
   SimilarProperties: () => null,
+}));
+vi.mock('@/components/showcase/add-to-inventory', () => ({
+  AddToInventory: () => null,
+  useShowcaseImportViewers: () => ({ offersImport: false }),
 }));
 
 import { ShowcaseView } from './showcase-view';
@@ -303,7 +308,9 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(
       screen.getByRole('button', { name: 'Locality' }).textContent
     ).toContain('near Kasavanahalli');
-    expect(screen.getByRole('button', { name: /See 2 matches/ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /See 2 matches/ })
+    ).toBeTruthy();
     expect(
       screen.getByText(
         'Listings in Kasavanahalli first, then nearby by distance.'
@@ -380,18 +387,24 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(face).toBeTruthy();
   });
 
-  it('features the priciest photographed sale listing and counts localities on the board', () => {
+  it("features today's rotation pick and counts localities on the board", () => {
     renderDealFloor();
     const board = within(
       screen.getByRole('region', { name: 'This week on the floor' })
     );
     const featured = board.getByRole('button', { name: /Featured/ });
-    expect(featured.textContent).toContain(building.title);
-    expect(featured.textContent).toContain('₹32 Cr');
+    const expected = featuredProperty([villa, plot, building, rental]);
+    expect(expected).not.toBeNull();
+    expect(featured.textContent).toContain(expected?.title);
 
     const grid = () => within(screen.getByLabelText('Property listings'));
     const newTile = board.getByRole('button', { name: /New this week/ });
     expect(newTile.textContent).toContain('1');
+    const thumbs = newTile.querySelectorAll('[data-new-previews] img');
+    expect(thumbs).toHaveLength(1);
+    expect(thumbs[0].getAttribute('src')).toContain(
+      'property-images/acct-1/img.jpg'
+    );
     fireEvent.click(newTile);
     expect(screen.getByRole('button', { name: /See 1 match$/ })).toBeTruthy();
     expect(grid().queryByText(plot.title)).toBeNull();
@@ -413,11 +426,12 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     ).toBeTruthy();
   });
 
-  it('plays Quick Picks against the live shortlist and offers the report after three picks', () => {
+  it('plays Quick Picks against the live shortlist and offers the report after three picks', async () => {
     renderDealFloor();
     fireEvent.click(
       screen.getByRole('button', { name: /or play Quick Picks/ })
     );
+    await screen.findByRole('region', { name: 'Quick Picks' });
     const deck = () =>
       within(screen.getByRole('region', { name: 'Quick Picks' }));
 
@@ -452,7 +466,7 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     expect(screen.getByRole('dialog', { name: 'Your shortlist' })).toBeTruthy();
   });
 
-  it("keeps an earlier round's shortlist when a replayed pick is undone", () => {
+  it("keeps an earlier round's shortlist when a replayed pick is undone", async () => {
     localStorage.setItem(
       'showcase_shortlist:acct-1',
       JSON.stringify([villa.id])
@@ -462,6 +476,7 @@ describe('Deal Floor showcase design [PRP-020]', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /or play Quick Picks/ })
     );
+    await screen.findByRole('region', { name: 'Quick Picks' });
     const deck = () =>
       within(screen.getByRole('region', { name: 'Quick Picks' }));
 
@@ -562,7 +577,9 @@ describe('Deal Floor showcase design [PRP-020]', () => {
           String(url).startsWith('/api/public/properties/near?')
         )
     ).toBe(true);
-    expect(screen.getByRole('button', { name: /See 1 match$/ })).toBeTruthy();
+    expect(
+      await screen.findByRole('button', { name: /See 1 match$/ })
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Locality' }).textContent
     ).toContain('near Hebbal');

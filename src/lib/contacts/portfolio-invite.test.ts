@@ -30,7 +30,6 @@ import {
   portfolioInviteSides,
   AGENT_INVITE_PERSONAL_ONLY_ERROR,
   portfolioInviteUrl,
-  PORTFOLIO_INVITE_NOT_ELIGIBLE_ERROR,
   PORTFOLIO_INVITE_WINDOW_CLOSED_ERROR,
   sendPortfolioInvite,
 } from './portfolio-invite';
@@ -99,24 +98,25 @@ afterEach(() => {
 describe('portfolioInviteSides', () => {
   const none = { hasBuyerActivity: false, ownsListing: false };
 
-  it('[CTM-011] offers the sides a Portfolio sign-in would link the contact to', () => {
-    expect(portfolioInviteSides('Buyer', none)).toEqual(['buyer']);
-    expect(portfolioInviteSides('Owner', none)).toEqual(['owner']);
-    expect(portfolioInviteSides('Seller', none)).toEqual(['owner']);
+  it('[CTM-011] offers the sides a Portfolio sign-in would link the contact to, then the ConvoReal invite', () => {
+    expect(portfolioInviteSides('Buyer', none)).toEqual(['buyer', 'agent']);
+    expect(portfolioInviteSides('Owner', none)).toEqual(['owner', 'agent']);
+    expect(portfolioInviteSides('Seller', none)).toEqual(['owner', 'agent']);
     expect(portfolioInviteSides('Owner & Buyer', none)).toEqual([
       'owner',
       'buyer',
+      'agent',
     ]);
   });
 
   it('[CTM-011] counts an enquiry, rating or owner-direct listing the way sign-in linking does', () => {
     expect(
       portfolioInviteSides('Others', { ...none, hasBuyerActivity: true })
-    ).toEqual(['buyer']);
+    ).toEqual(['buyer', 'agent']);
     expect(portfolioInviteSides(null, { ...none, ownsListing: true })).toEqual([
       'owner',
+      'agent',
     ]);
-    expect(portfolioInviteSides('Others', none)).toEqual([]);
     expect(portfolioInviteSides('Agent', none)).toEqual(['agent']);
     expect(
       portfolioInviteSides('Agent', {
@@ -319,7 +319,15 @@ describe('sendPortfolioInvite', () => {
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 
-  it('[CTM-011] sends nothing to a contact Portfolio would not link', async () => {
+  it('[CTM-011] offers a consultant with no Portfolio side only the ConvoReal invite, never from the business number', async () => {
+    for (const classification of ['Others', 'Developer', null]) {
+      expect(
+        portfolioInviteSides(classification, {
+          hasBuyerActivity: false,
+          ownsListing: false,
+        })
+      ).toEqual(['agent']);
+    }
     const result = await sendPortfolioInvite({
       db: makeDb() as never,
       accountId: 'acc-1',
@@ -328,8 +336,8 @@ describe('sendPortfolioInvite', () => {
     });
     expect(result).toMatchObject({
       success: false,
-      side: null,
-      error: PORTFOLIO_INVITE_NOT_ELIGIBLE_ERROR,
+      side: 'agent',
+      error: AGENT_INVITE_PERSONAL_ONLY_ERROR,
     });
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });

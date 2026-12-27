@@ -1,25 +1,32 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
-import { createClient } from '@/lib/supabase/client';
-import { useAuth } from '@/hooks/useAuth';
+import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { MessageTemplate } from '@/types';
-import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-template';
+import { Step1ComposeMessage } from '@/components/broadcasts/step1-compose-message';
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
-import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
 import {
   useBroadcastSending,
+  useBroadcastTemplate,
   type AudienceConfig,
 } from '@/hooks/useBroadcastSending';
-import { Check } from 'lucide-react';
+import { broadcastMessageProblem } from '@/lib/broadcasts/carrier-template';
+import {
+  clearBroadcastPrefill,
+  pendingBroadcastPrefill,
+  watchBroadcastPrefill,
+  type BroadcastPrefill,
+} from '@/lib/broadcasts/prefill';
+import { Check, Sparkles } from 'lucide-react';
+
+const DISCARD_BROADCAST_CONFIRM =
+  'Discard this broadcast? Your message and audience will be lost.';
 
 const steps = [
-  { label: 'Template', key: 'template' },
+  { label: 'Message', key: 'message' },
   { label: 'Audience', key: 'audience' },
-  { label: 'Personalize', key: 'personalize' },
   { label: 'Send', key: 'send' },
 ] as const;
 
@@ -27,32 +34,89 @@ export default function NewBroadcastPage() {
   const router = useRouter();
   const { createAndSendBroadcast, isProcessing, progress } =
     useBroadcastSending();
-  const { user, accountId } = useAuth();
+  const templateQuery = useBroadcastTemplate();
 
   const [currentStep, setCurrentStep] = useState(0);
-  const [template, setTemplate] = useState<MessageTemplate | null>(null);
+  const [message, setMessage] = useState('');
   const [audience, setAudience] = useState<AudienceConfig | null>(null);
-  const [variables, setVariables] = useState<
-    Record<string, { type: 'static' | 'field' | 'custom_field'; value: string }>
-  >({});
+  const [editedContactIds, setEditedContactIds] = useState<string[] | null>(
+    null
+  );
+  const [optedInOnly, setOptedInOnly] = useState(false);
   const [name, setName] = useState('');
+  const sentRef = useRef(false);
+
+  const offered = useSyncExternalStore(
+    watchBroadcastPrefill,
+    pendingBroadcastPrefill,
+    () => null
+  );
+  const [prefill, setPrefill] = useState<BroadcastPrefill | null>(null);
+  if (offered && offered !== prefill) {
+    setPrefill(offered);
+    setMessage(offered.message);
+    setAudience({ type: 'contacts', contactIds: offered.contactIds });
+    setEditedContactIds(null);
+    setName(offered.name);
+    setCurrentStep(0);
+  }
+  useEffect(() => {
+    if (offered) clearBroadcastPrefill(offered);
+  }, [offered]);
+
+  const hasContent =
+    message.trim() !== '' || audience !== null || name.trim() !== '';
+  const guardLeave = hasContent && !isProcessing;
+
+  useEffect(() => {
+    if (!guardLeave) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (sentRef.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [guardLeave]);
+
+  function leaveWizard() {
+    if (hasContent && !window.confirm(DISCARD_BROADCAST_CONFIRM)) return;
+    router.push('/broadcasts');
+  }
+
+  // Counted in SQL (migration 284), not with a client-side
+  // count: 'exact' over the account's contacts — see AGENTS.md §2.6.
+  const optedInCountQuery = useQuery({
+    queryKey: ['contacts', 'consent-counts'],
+    queryFn: async () => {
+      const res = await fetch('/api/contacts/consent-counts');
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: { granted?: number };
+      };
+      return typeof body.data?.granted === 'number' ? body.data.granted : null;
+    },
+    enabled: currentStep === 2,
+    staleTime: 60_000,
+  });
 
   async function handleSend() {
-    if (!template || !audience) return;
+    if (broadcastMessageProblem(message) || !audience) return;
 
     try {
       const broadcastId = await createAndSendBroadcast({
         name,
-        template,
+        message,
+        optedInOnly,
         audience: {
           type: audience.type,
           tagIds: audience.tagIds,
+          contactIds: audience.contactIds,
           customField: audience.customField,
           csvContacts: audience.csvContacts,
           excludeTagIds: audience.excludeTagIds,
         },
-        variables,
       });
+      sentRef.current = true;
       router.push(`/broadcasts/${broadcastId}`);
     } catch (err) {
       // Previously swallowed with console.error — the wizard would
@@ -63,63 +127,28 @@ export default function NewBroadcastPage() {
     }
   }
 
-  /**
-   * Writes a draft broadcast row — no recipients, no sending. The user
-   * can revisit it via the list page to finish the flow later. We
-   * don't persist the in-progress audience/variable config here
-   * because the current schema doesn't carry it past `audience_filter`
-   * and `template_variables`; those are enough for the user to
-   * recognize the draft but not to exactly round-trip into the wizard.
-   * A full resume-draft UX is a future polish.
-   */
-  async function handleSaveDraft() {
-    if (!template || !audience || !name.trim()) {
-      toast.error('Give the broadcast a name before saving a draft.');
-      return;
-    }
-    const supabase = createClient();
-    if (!user || !accountId) {
-      toast.error('Not signed in.');
-      return;
-    }
-
-    const { error } = await supabase.from('broadcasts').insert({
-      user_id: user.id,
-      account_id: accountId,
-      name: name.trim(),
-      template_name: template.name,
-      template_language: template.language ?? 'en_US',
-      template_variables: variables,
-      audience_filter: {
-        type: audience.type,
-        tagIds: audience.tagIds,
-      },
-      status: 'draft',
-      total_recipients: 0,
-      sent_count: 0,
-      delivered_count: 0,
-      read_count: 0,
-      replied_count: 0,
-      failed_count: 0,
-    });
-
-    if (error) {
-      toast.error(`Failed to save draft: ${error.message}`);
-      return;
-    }
-    toast.success('Draft saved');
-    router.push('/broadcasts');
-  }
-
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-white">New Broadcast</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Create and send a broadcast message to your contacts.
+          Write a message, choose who gets it, and send. ConvoReal handles the
+          WhatsApp template for you.
         </p>
       </div>
+
+      {prefill && (
+        <div className="border-primary/30 bg-primary/10 flex gap-3 rounded-xl border px-4 py-3 text-sm text-slate-200">
+          <Sparkles className="text-primary mt-0.5 h-4 w-4 shrink-0" />
+          <p>
+            The Helper wrote this message and picked {prefill.contactIds.length}{' '}
+            {prefill.contactIds.length === 1 ? 'person' : 'people'} from your
+            request. Nothing has been sent. Check the message and the audience,
+            then send it yourself.
+          </p>
+        </div>
+      )}
 
       {/* Step Indicator */}
       <div
@@ -178,39 +207,53 @@ export default function NewBroadcastPage() {
           }}
         >
           {currentStep === 0 && (
-            <Step1ChooseTemplate
-              selectedTemplate={template}
-              onSelect={setTemplate}
+            <Step1ComposeMessage
+              message={message}
+              onChange={setMessage}
+              template={templateQuery.data}
+              templateLoading={templateQuery.isLoading}
+              templateError={
+                templateQuery.isError
+                  ? templateQuery.error instanceof Error
+                    ? templateQuery.error.message
+                    : 'Could not check broadcast setup'
+                  : null
+              }
+              onRetryTemplate={() => void templateQuery.refetch()}
               onNext={() => setCurrentStep(1)}
-              onBack={() => router.push('/broadcasts')}
+              onBack={leaveWizard}
             />
           )}
           {currentStep === 1 && (
             <Step2SelectAudience
               audience={audience}
+              pickedContactIds={prefill?.contactIds}
+              editedContactIds={editedContactIds}
+              optedInOnly={optedInOnly}
               onUpdate={setAudience}
+              onEditList={(contactIds) => {
+                setEditedContactIds(contactIds);
+                setAudience({
+                  type: 'contacts',
+                  contactIds,
+                  excludeTagIds: audience?.excludeTagIds,
+                });
+              }}
               onNext={() => setCurrentStep(2)}
               onBack={() => setCurrentStep(0)}
             />
           )}
-          {currentStep === 2 && template && (
-            <Step3Personalize
-              template={template}
-              variables={variables}
-              onUpdate={setVariables}
-              onNext={() => setCurrentStep(3)}
-              onBack={() => setCurrentStep(1)}
-            />
-          )}
-          {currentStep === 3 && template && audience && (
+          {currentStep === 2 && audience && (
             <Step4ScheduleSend
               name={name}
               onNameChange={setName}
-              template={template}
+              message={message}
               audience={audience}
+              optedInOnly={optedInOnly}
+              onOptedInOnlyChange={setOptedInOnly}
+              optedInCount={optedInCountQuery.data ?? null}
               onSend={handleSend}
-              onSaveDraft={handleSaveDraft}
-              onBack={() => setCurrentStep(2)}
+              onBack={() => setCurrentStep(1)}
               isProcessing={isProcessing}
               progress={progress}
             />

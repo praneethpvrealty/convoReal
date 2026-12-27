@@ -16,9 +16,16 @@ import {
   Loader2,
   MessageCircle,
   ArrowRightCircle,
+  Ban,
   UserX,
 } from 'lucide-react';
+import { ClearableTextarea } from '@/components/ui/clearable-field';
 import { DEAD_CONTACT_NOTICE } from '@/lib/contacts/lifecycle';
+import { DO_NOT_CONTACT_NOTICE } from '@/lib/contacts/do-not-contact';
+import {
+  CUSTOMER_WINDOW_COMPOSER_NOTICE,
+  CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER,
+} from '@/lib/conversations/customer-session';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { GatedButton } from '@/components/ui/gated-button';
@@ -60,6 +67,9 @@ interface MessageComposerProps {
    *  is still allowed here — this is the one channel a dead contact can
    *  be reached on — but the agent should know before they type. */
   contactDead?: boolean;
+  /** An agent marked the contact Do not contact: nothing may be sent,
+   *  this box included, so the composer gives way to the notice. */
+  doNotContact?: boolean;
   /** Draft handed in by whoever opened the thread (the journey sheet's
    *  check-in nudge, today). Seeds the box once per distinct value and
    *  never overwrites something the agent has already typed. */
@@ -77,6 +87,7 @@ export function MessageComposer({
   replyTo,
   onClearReply,
   contactDead = false,
+  doNotContact = false,
   initialText,
 }: MessageComposerProps) {
   const [text, setText] = useState(() => readDraft(conversationId));
@@ -124,17 +135,18 @@ export function MessageComposer({
   }, [conversationId, text]);
 
   // Seed the box from a handed-in draft. Deferred setter (repo-wide
-  // pattern) and keyed on the value, so a re-render can't retype a
+  // pattern) and keyed on the thread and value, so a re-render can't retype a
   // draft the agent has since cleared or edited.
   const seededDraftRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!initialText || seededDraftRef.current === initialText) return;
-    seededDraftRef.current = initialText;
+    const seed = `${conversationId}\n${initialText}`;
+    if (!initialText || seededDraftRef.current === seed) return;
+    seededDraftRef.current = seed;
     Promise.resolve().then(() => {
       setText((prev) => (prev ? prev : initialText));
       textareaRef.current?.focus();
     });
-  }, [initialText]);
+  }, [conversationId, initialText]);
 
   const handleSend = useCallback(async () => {
     const trimmed = text.trim();
@@ -255,6 +267,17 @@ export function MessageComposer({
     []
   );
 
+  if (doNotContact) {
+    return (
+      <div className="relative z-10 border-t border-slate-900/60 bg-slate-950/70 p-4 backdrop-blur-md">
+        <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2">
+          <Ban className="mt-0.5 size-3.5 shrink-0 text-rose-400" />
+          <p className="text-xs text-rose-200">{DO_NOT_CONTACT_NOTICE}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative z-10 border-t border-slate-900/60 bg-slate-950/70 p-4 backdrop-blur-md">
       {replyTo && (
@@ -276,7 +299,7 @@ export function MessageComposer({
       {sessionExpired && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-500/10 px-3 py-2">
           <p className="text-xs text-amber-400">
-            24-hour session expired. Reach them another way:
+            {CUSTOMER_WINDOW_COMPOSER_NOTICE}
           </p>
           {/* Three routes, cheapest first. A template keeps the thread
               on the business number; the agent's own WhatsApp delivers
@@ -393,7 +416,7 @@ export function MessageComposer({
             <LayoutTemplate className="h-4 w-4" />
           </GatedButton>
 
-          <textarea
+          <ClearableTextarea
             ref={textareaRef}
             value={text}
             onChange={handleChange}
@@ -402,7 +425,7 @@ export function MessageComposer({
               readOnly
                 ? 'Read-only — viewers can browse but not reply'
                 : sessionExpired
-                  ? 'Session expired - use a template'
+                  ? CUSTOMER_WINDOW_COMPOSER_PLACEHOLDER
                   : 'Type a message... (Shift+Enter for new line)'
             }
             disabled={sessionExpired || readOnly}
@@ -437,13 +460,6 @@ export function MessageComposer({
           </GatedButton>
         </div>
       )}
-
-      {/* Hint sits outside the flex row so its height doesn't push
-          `items-end` buttons below the textarea. Indented to line up
-          under the textarea left edge (w-9 button + gap-2 = 44px). */}
-      <p className="mt-1 pl-11 text-[10px] text-slate-600">
-        Type &apos;/&apos; for quick replies
-      </p>
     </div>
   );
 }

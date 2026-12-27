@@ -10,7 +10,13 @@ import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import * as Sharing from 'expo-sharing';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState, type ReactNode } from 'react';
+import {
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -21,13 +27,17 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
 } from 'react-native';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { InvoiceEditorSheet } from '@/components/invoice-editor-sheet';
+import { InlineLoadError } from '@/components/load-error';
 import { LostReasonSheet } from '@/components/lost-reason-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
+  ClearableTextInput,
+  ChoiceChip,
   EmptyState,
   FilterChip,
   PrimaryButton,
@@ -163,6 +173,7 @@ import { friendlyError } from '@/lib/errors';
 import {
   auditDate,
   auditDateTime,
+  dateOnlyLabel,
   formatInr,
   priceInWords,
 } from '@/lib/format';
@@ -171,6 +182,7 @@ import {
   dealStatusForStage,
   isLostStage,
   needsBrokerageCapture,
+  stageTypeOf,
 } from '@/lib/stage-semantics';
 import { supabase } from '@/lib/supabase';
 import { haptic } from '@/lib/haptics';
@@ -180,8 +192,20 @@ import {
   applyMilestonePatch,
   withMilestoneRow,
 } from '@shared/lib/deals/milestones';
+import {
+  MONEY_MILESTONES,
+  earlierOpenMilestones,
+  groupMilestonesByPhase,
+  isMoneyMilestone,
+  milestonesBehindStage,
+  moneyMissingForMilestones,
+  suggestedNextStage,
+} from '@shared/lib/deals/closing-phases';
 import { CLOSING_RECORD_LABEL } from '@shared/lib/deals/routes';
-import { dealFee, formatDealAmount } from '@shared/lib/pipelines/deal-money';
+import {
+  dealBrokerageShare,
+  formatDealAmount,
+} from '@shared/lib/pipelines/deal-money';
 
 /** `friendlyError` takes the message text, and a rejected fetch can throw
  *  anything — so narrow it once here rather than at every call site. */
@@ -201,6 +225,7 @@ interface DealHead {
   brokerage_type: 'percentage' | 'fixed' | null;
   brokerage_value: number | null;
   brokerage_amount: number | null;
+  co_broker_payout_total: number | null;
   deal_group_id: string | null;
   status: 'open' | 'won' | 'lost' | null;
   lost_reason: string | null;
@@ -244,6 +269,9 @@ export default function DealWorkspaceScreen() {
     profile && profile.account_role !== 'viewer' && !profile.is_read_only
   );
   const [tab, setTab] = useState<DealWorkspaceTab>('overview');
+  const [moneyDraft, setMoneyDraft] = useState<Record<string, string> | null>(
+    null
+  );
   const [pickingStage, setPickingStage] = useState(false);
   const [movingStage, setMovingStage] = useState(false);
   const [lostPrompt, setLostPrompt] = useState<PipelineStage | null>(null);
@@ -265,7 +293,7 @@ export default function DealWorkspaceScreen() {
       const { data, error } = await supabase
         .from('deals')
         .select(
-          'id, title, contact_id, property_id, pipeline_id, stage_id, value, currency, brokerage_type, brokerage_value, brokerage_amount, deal_group_id, status, lost_reason, lost_note, ' +
+          'id, title, contact_id, property_id, pipeline_id, stage_id, value, currency, brokerage_type, brokerage_value, brokerage_amount, co_broker_payout_total, deal_group_id, status, lost_reason, lost_note, ' +
             'stage:pipeline_stages(name), contact:contacts(name, second_name), group:deal_groups(id, name)'
         )
         .eq('id', dealId)
@@ -351,6 +379,14 @@ export default function DealWorkspaceScreen() {
   }
 
   const stageName = head ? (one(head.stage)?.name ?? '—') : null;
+  const currentStage =
+    (stages ?? []).find((s) => s.id === head?.stage_id) ?? null;
+  const { data: headMilestones = [] } = useQuery({
+    queryKey: ['deal-milestones', dealId],
+    queryFn: () => fetchDealMilestones(dealId),
+    enabled: Boolean(dealId),
+  });
+  const behindStage = milestonesBehindStage(headMilestones, currentStage);
   const headGroup = head ? one(head.group) : null;
   const headContact = head ? one(head.contact) : null;
   const headContactName =
@@ -406,6 +442,22 @@ export default function DealWorkspaceScreen() {
             </Text>
           )
         ) : null}
+        {behindStage.length > 0 ? (
+          <Pressable
+            onPress={() => setTab('milestones')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`${behindStage.length} milestones behind the stage. Open Milestones`}
+            style={styles.bundleRow}
+          >
+            <Ionicons name="warning-outline" size={14} color={colors.warning} />
+            <Text style={[styles.bundleLine, { color: colors.warning }]}>
+              {behindStage.length === 1
+                ? '1 milestone behind stage'
+                : `${behindStage.length} milestones behind stage`}
+            </Text>
+          </Pressable>
+        ) : null}
         {head && (headGroup || canEdit) ? (
           <Pressable
             onPress={() => setBundleOpen(true)}
@@ -443,16 +495,33 @@ export default function DealWorkspaceScreen() {
           <OverviewTab
             dealId={dealId}
             head={head ?? null}
+            stage={currentStage}
             canEdit={canEdit}
             onOpenTab={setTab}
           />
         )}
-        {tab === 'money' && <FinancialsTab dealId={dealId} canEdit={canEdit} />}
+        {tab === 'money' && (
+          <FinancialsTab
+            dealId={dealId}
+            canEdit={canEdit}
+            draft={moneyDraft}
+            onDraftChange={setMoneyDraft}
+          />
+        )}
         {tab === 'timeline' && (
           <TimelineTab dealId={dealId} canEdit={canEdit} />
         )}
         {tab === 'milestones' && (
-          <MilestonesTab dealId={dealId} canEdit={canEdit} />
+          <MilestonesTab
+            dealId={dealId}
+            canEdit={canEdit}
+            stage={currentStage}
+            stages={stages ?? []}
+            onMoveStage={pickStage}
+            onOpenTab={setTab}
+            contactId={head?.contact_id ?? null}
+            propertyId={head?.property_id ?? null}
+          />
         )}
         {tab === 'tasks' && (
           <TasksTab
@@ -494,7 +563,7 @@ export default function DealWorkspaceScreen() {
         <Text style={[styles.sheetTitle, { color: colors.text }]}>
           Move to…
         </Text>
-        <ScrollView style={sheetScrollArea}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={sheetScrollArea}>
           {(stages ?? [])
             .filter((s) => s.id !== head?.stage_id)
             .map((s) => (
@@ -540,14 +609,14 @@ export default function DealWorkspaceScreen() {
             the brokerage rate or amount first, as the pipeline board does.
           </Text>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <FilterChip
+            <ChoiceChip
               label="Percentage (%)"
-              active={brokerageType === 'percentage'}
+              selected={brokerageType === 'percentage'}
               onPress={() => setBrokerageType('percentage')}
             />
-            <FilterChip
+            <ChoiceChip
               label="Fixed amount"
-              active={brokerageType === 'fixed'}
+              selected={brokerageType === 'fixed'}
               onPress={() => setBrokerageType('fixed')}
             />
           </View>
@@ -769,7 +838,10 @@ function BundleSheet({
             ) : bundleLoading || !bundle ? (
               <Loading />
             ) : (
-              <ScrollView style={sheetScrollArea}>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                style={sheetScrollArea}
+              >
                 <Text
                   style={{
                     fontSize: 12.5,
@@ -864,7 +936,10 @@ function BundleSheet({
                 onChangeText={setName}
               />
             </View>
-            <ScrollView style={sheetScrollArea}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={sheetScrollArea}
+            >
               {isLoading ? (
                 <Loading />
               ) : candidates.length === 0 ? (
@@ -1000,18 +1075,27 @@ function OverviewSection({
 function OverviewFigure({
   label,
   value,
+  hint,
   strong,
 }: {
   label: string;
   value: string;
+  hint?: string | null;
   strong?: boolean;
 }) {
   const { colors } = useTheme();
   return (
     <View style={styles.figureRow}>
-      <Text style={[styles.cardMeta, { color: colors.textMuted, flex: 1 }]}>
-        {label}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+          {label}
+        </Text>
+        {hint ? (
+          <Text style={[styles.cardMeta, { color: colors.textFaint }]}>
+            {hint}
+          </Text>
+        ) : null}
+      </View>
       <Text
         style={{
           fontFamily: strong ? fonts.bold : fonts.semibold,
@@ -1028,11 +1112,13 @@ function OverviewFigure({
 function OverviewTab({
   dealId,
   head,
+  stage,
   canEdit,
   onOpenTab,
 }: {
   dealId: string;
   head: DealHead | null;
+  stage: PipelineStage | null;
   canEdit: boolean;
   onOpenTab: (tab: DealWorkspaceTab) => void;
 }) {
@@ -1070,6 +1156,11 @@ function OverviewTab({
   const tranchesQuery = useQuery({
     queryKey: ['deal-tranches', dealId],
     queryFn: () => fetchDealTranches(dealId),
+    enabled,
+  });
+  const invoicesQuery = useQuery({
+    queryKey: ['deal-invoices', dealId],
+    queryFn: () => fetchInvoices(dealId),
     enabled,
   });
 
@@ -1118,26 +1209,40 @@ function OverviewTab({
     .filter((group) => group.people.length > 0);
 
   const financials = financialsQuery.data ?? null;
-  const brokerage = head
-    ? dealFee({
-        value: head.value,
-        brokerage_type: head.brokerage_type,
-        brokerage_value: head.brokerage_value,
-        brokerage_amount: head.brokerage_amount,
-      })
-    : null;
-  const collected = financials?.brokerage_received_amount ?? null;
+  const {
+    brokerage,
+    rateHint,
+    payouts: coBrokerPayouts,
+    share: yourShare,
+  } = dealBrokerageShare(head ?? {});
+  const collected = Number(financials?.brokerage_received_amount ?? 0);
   const tokenSafe = financials?.token_source === 'token_safe';
   const tokenAmount = tokenSafe
     ? (financials?.token.amount ?? null)
     : (financials?.token_amount ?? null);
+  const tokenReceived = tokenSafe
+    ? (financials?.token.received_at ?? null)
+    : (financials?.token_received_at ?? null);
   const tranches = tranchesQuery.data?.summary ?? null;
   const currency = head?.currency ?? 'INR';
   const money = (amount: number | null | undefined) =>
-    amount ? formatDealAmount(amount, currency) : '—';
+    formatDealAmount(amount, currency);
+  const behind = milestonesBehindStage(milestones, stage);
+  const moneyMissing = moneyMissingForMilestones(milestones, financials).filter(
+    (m) => !(m.template_key === 'token_paid' && tokenSafe)
+  );
+  const stageType = stage ? stageTypeOf(stage) : null;
+  const needsInvoice =
+    (stageType === 'won' || stageType === 'brokerage_pending') &&
+    invoicesQuery.isSuccess &&
+    !invoicesQuery.data.some((invoice) => invoice.status !== 'cancelled') &&
+    brokerage > 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <OverviewSection
         title="Next up"
         openLabel={label('milestones')}
@@ -1154,6 +1259,12 @@ function OverviewTab({
             <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
               {milestonesDone} / {milestones.length} done
             </Text>
+            {behind.length > 0 ? (
+              <WarningRow
+                text={`${behind.length === 1 ? '1 milestone is' : `${behind.length} milestones are`} behind the stage: ${behind.map((m) => m.title).join(', ')}`}
+                onPress={() => onOpenTab('milestones')}
+              />
+            ) : null}
             {nextMilestone ? (
               <View style={styles.row}>
                 <Pressable
@@ -1196,6 +1307,18 @@ function OverviewTab({
                     >
                       Due {auditDate(nextMilestone.target_date)}
                     </Text>
+                  ) : canEdit ? (
+                    <Pressable
+                      onPress={() => onOpenTab('milestones')}
+                      accessibilityRole="button"
+                    >
+                      <Text
+                        style={[styles.cardMeta, { color: colors.textMuted }]}
+                      >
+                        No due date — set one so it reaches Today and the
+                        calendar
+                      </Text>
+                    </Pressable>
                   ) : null}
                 </View>
               </View>
@@ -1217,7 +1340,7 @@ function OverviewTab({
           <ActivityIndicator color={colors.primary} />
         ) : openTasks.length === 0 ? (
           <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-            Nothing open
+            Nothing to do on this deal
           </Text>
         ) : (
           <>
@@ -1302,7 +1425,7 @@ function OverviewTab({
           <ActivityIndicator color={colors.primary} />
         ) : sides.length === 0 ? (
           <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
-            No stakeholders yet
+            Nobody on this deal yet
           </Text>
         ) : (
           sides.map((group) => (
@@ -1341,41 +1464,122 @@ function OverviewTab({
         <OverviewFigure label="Deal value" value={money(head?.value)} />
         <OverviewFigure
           label="Brokerage"
-          value={brokerage === null ? 'Not set' : money(brokerage)}
+          value={money(brokerage)}
+          hint={rateHint}
         />
-        <OverviewFigure label="Collected" value={money(collected)} />
-        {brokerage !== null ? (
+        {yourShare !== null ? (
           <OverviewFigure
-            label="Outstanding"
-            value={money(Math.max(0, brokerage - (collected ?? 0)))}
-            strong
+            label="Your share"
+            value={money(yourShare)}
+            hint={`After ${money(coBrokerPayouts)} to co-brokers`}
           />
         ) : null}
-        <OverviewFigure
-          label={tokenSafe ? 'Token (Token Safe)' : 'Token'}
-          value={
-            tokenAmount != null
-              ? money(tokenAmount)
-              : tokenSafe && financials?.token.status
-                ? `Escrow ${financials.token.status}`
-                : '—'
-          }
-        />
-        {tranches && tranches.count > 0 ? (
+        {financialsQuery.isLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : (
           <>
             <OverviewFigure
-              label="Payment schedule received"
-              value={money(tranches.received)}
+              label="Brokerage collected"
+              value={money(collected)}
             />
             <OverviewFigure
-              label="Payment schedule outstanding"
-              value={money(tranches.outstanding)}
+              label="Brokerage outstanding"
+              value={money(Math.max(0, brokerage - collected))}
+              strong
+            />
+            <OverviewFigure
+              label="Token"
+              value={
+                tokenAmount != null
+                  ? money(tokenAmount)
+                  : tokenSafe && financials?.token.status
+                    ? `Escrow ${financials.token.status}`
+                    : 'Not yet'
+              }
+              hint={
+                tokenReceived
+                  ? `Received ${dateOnlyLabel(tokenReceived)}${tokenSafe ? ' · Token Safe' : ''}`
+                  : tokenSafe
+                    ? 'Token Safe'
+                    : null
+              }
             />
           </>
+        )}
+        {tranchesQuery.isLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : (
+          <OverviewFigure
+            label="Payment schedule"
+            value={
+              tranches && tranches.count > 0
+                ? `${money(tranches.received)} received`
+                : 'No tranches yet'
+            }
+            hint={
+              tranches && tranches.count > 0
+                ? `${money(tranches.outstanding)} outstanding`
+                : null
+            }
+          />
+        )}
+        {moneyMissing.map((m) =>
+          isMoneyMilestone(m.template_key) ? (
+            <WarningRow
+              key={m.id}
+              text={`${m.title} is ticked, but no ${MONEY_MILESTONES[m.template_key].amountLabel.toLowerCase()} is recorded in Money.`}
+              onPress={() => onOpenTab('money')}
+            />
+          ) : null
+        )}
+        {needsInvoice ? (
+          <WarningRow
+            text={`No brokerage invoice yet for ${money(brokerage)}. Tap to raise one.`}
+            onPress={() => onOpenTab('invoices')}
+            tone="muted"
+          />
         ) : null}
       </OverviewSection>
       <AppDialog {...dialog.dialogProps} />
     </ScrollView>
+  );
+}
+
+function WarningRow({
+  text,
+  onPress,
+  tone = 'warning',
+}: {
+  text: string;
+  onPress?: () => void;
+  tone?: 'warning' | 'muted';
+}) {
+  const { colors } = useTheme();
+  const color = tone === 'warning' ? colors.warning : colors.textMuted;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={text}
+      style={[
+        styles.warningRow,
+        {
+          borderColor: color,
+          backgroundColor:
+            tone === 'warning' ? colors.warningSoft : colors.surface,
+        },
+      ]}
+    >
+      <Ionicons
+        name={tone === 'warning' ? 'warning-outline' : 'document-text-outline'}
+        size={15}
+        color={color}
+      />
+      <Text style={[styles.warningRowText, { color: colors.text }]}>
+        {text}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -1424,29 +1628,45 @@ function toDraft(f: DealFinancialsRow): Record<string, string> {
   return out;
 }
 
+type MoneyDraft = Record<string, string> | null;
+
 function FinancialsTab({
   dealId,
   canEdit,
+  draft,
+  onDraftChange,
 }: {
   dealId: string;
   canEdit: boolean;
+  draft: MoneyDraft;
+  onDraftChange: Dispatch<SetStateAction<MoneyDraft>>;
 }) {
-  const { data, isLoading } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ['deal-financials', dealId],
     queryFn: () => fetchDealFinancials(dealId),
     enabled: Boolean(dealId),
   });
 
-  if (isLoading || !data) return <Loading />;
+  if (!data) {
+    return isError ? (
+      <View style={styles.list}>
+        <InlineLoadError
+          label="Couldn’t load the money details"
+          onRetry={() => void refetch()}
+        />
+      </View>
+    ) : (
+      <Loading />
+    );
+  }
 
-  // Keyed on the server row so a save (which replaces the query data)
-  // remounts the form with the fresh values — no effect needed.
   return (
     <FinancialsForm
-      key={JSON.stringify(data)}
       dealId={dealId}
       canEdit={canEdit}
       data={data}
+      storedDraft={draft}
+      onDraftChange={onDraftChange}
     />
   );
 }
@@ -1455,20 +1675,37 @@ function FinancialsForm({
   dealId,
   canEdit,
   data,
+  storedDraft,
+  onDraftChange,
 }: {
   dealId: string;
   canEdit: boolean;
   data: DealFinancialsRow;
+  storedDraft: MoneyDraft;
+  onDraftChange: Dispatch<SetStateAction<MoneyDraft>>;
 }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const dialog = useAppDialog();
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    toDraft(data)
-  );
+  const draft = { ...toDraft(data), ...storedDraft };
+  const setDraft = (
+    update: (current: Record<string, string>) => Record<string, string>
+  ) =>
+    onDraftChange((edited) => {
+      const base = { ...toDraft(data), ...edited };
+      const next = update(base);
+      const touched: Record<string, string> = { ...edited };
+      for (const key of Object.keys(next)) {
+        if (next[key] !== base[key]) touched[key] = next[key];
+      }
+      return touched;
+    });
   const [saving, setSaving] = useState(false);
 
   const tokenSafe = data.token_source === 'token_safe';
+  const dirty =
+    Object.keys(financialsPatch(toDraft(data), draft, data.token_source))
+      .length > 0;
 
   async function save() {
     const patch = financialsPatch(toDraft(data), draft, data.token_source);
@@ -1477,6 +1714,7 @@ function FinancialsForm({
     try {
       const next = await updateDealFinancials(dealId, patch);
       queryClient.setQueryData(['deal-financials', dealId], next);
+      onDraftChange(null);
       await queryClient.invalidateQueries({
         queryKey: ['deal-events', dealId],
       });
@@ -1539,10 +1777,10 @@ function FinancialsForm({
       <Text style={[styles.cardMeta, { color: colors.textMuted }]}>TDS</Text>
       <View style={styles.chipRow}>
         {(Object.keys(TDS_STATUS_LABELS) as TdsStatus[]).map((status) => (
-          <FilterChip
+          <ChoiceChip
             key={status}
             label={TDS_STATUS_LABELS[status]}
-            active={draft.tds_status === status}
+            selected={draft.tds_status === status}
             onPress={() =>
               canEdit &&
               setDraft((d) => ({
@@ -1555,9 +1793,10 @@ function FinancialsForm({
       </View>
       {canEdit ? (
         <PrimaryButton
-          label="Save financials"
+          label={dirty ? 'Save financials' : 'No changes'}
           onPress={() => void save()}
           busy={saving}
+          disabled={!dirty}
         />
       ) : null}
       <TranchesSection dealId={dealId} canEdit={canEdit} />
@@ -1807,10 +2046,10 @@ function TranchesSection({
             <>
               <View style={styles.chipRow}>
                 {TRANCHE_LABEL_SUGGESTIONS.map((s) => (
-                  <FilterChip
+                  <ChoiceChip
                     key={s}
                     label={s}
-                    active={label === s}
+                    selected={label === s}
                     onPress={() => setLabel(s)}
                   />
                 ))}
@@ -2099,24 +2338,24 @@ function CoBrokingSection({
               </Text>
               {data.brokers.length > 0 || paidFor.stakeholder_id ? (
                 <View style={styles.chipRow}>
-                  <FilterChip
+                  <ChoiceChip
                     label="Not linked"
-                    active={editStakeholder === null}
+                    selected={editStakeholder === null}
                     onPress={() => setEditStakeholder(null)}
                   />
                   {paidFor.stakeholder_id &&
                   !data.brokers.some((b) => b.id === paidFor.stakeholder_id) ? (
-                    <FilterChip
+                    <ChoiceChip
                       label={`${paidFor.payee_name} (no longer a broker)`}
-                      active={editStakeholder === paidFor.stakeholder_id}
+                      selected={editStakeholder === paidFor.stakeholder_id}
                       onPress={() => setEditStakeholder(paidFor.stakeholder_id)}
                     />
                   ) : null}
                   {data.brokers.map((b) => (
-                    <FilterChip
+                    <ChoiceChip
                       key={b.id}
                       label={b.name}
-                      active={editStakeholder === b.id}
+                      selected={editStakeholder === b.id}
                       onPress={() => {
                         if (editStakeholder === b.id) {
                           setEditStakeholder(null);
@@ -2139,10 +2378,10 @@ function CoBrokingSection({
               />
               <View style={styles.chipRow}>
                 {(['buyer', 'seller'] as const).map((s) => (
-                  <FilterChip
+                  <ChoiceChip
                     key={s}
                     label={PAYOUT_SIDE_LABELS[s]}
-                    active={editSide === s}
+                    selected={editSide === s}
                     onPress={() => setEditSide(editSide === s ? null : s)}
                   />
                 ))}
@@ -2235,10 +2474,10 @@ function CoBrokingSection({
               {data.brokers.length > 0 ? (
                 <View style={styles.chipRow}>
                   {data.brokers.map((b) => (
-                    <FilterChip
+                    <ChoiceChip
                       key={b.id}
                       label={b.name}
-                      active={payee === b.id}
+                      selected={payee === b.id}
                       onPress={() => pickPayee(payee === b.id ? null : b.id)}
                     />
                   ))}
@@ -2260,10 +2499,10 @@ function CoBrokingSection({
               />
               <View style={styles.chipRow}>
                 {(['buyer', 'seller'] as const).map((s) => (
-                  <FilterChip
+                  <ChoiceChip
                     key={s}
                     label={PAYOUT_SIDE_LABELS[s]}
-                    active={side === s}
+                    selected={side === s}
                     onPress={() => setSide(side === s ? null : s)}
                   />
                 ))}
@@ -2327,7 +2566,12 @@ function TimelineTab({
   const [saving, setSaving] = useState(false);
   const [composerOpen, setComposerOpen] = useState<boolean | null>(null);
 
-  const { data: events = [], isLoading } = useQuery({
+  const {
+    data: events = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-events', dealId],
     queryFn: () => fetchDealEvents(dealId),
     enabled: Boolean(dealId),
@@ -2356,6 +2600,9 @@ function TimelineTab({
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="the timeline" onRetry={() => void refetch()} />;
+  }
 
   const showComposer = composerOpen ?? events.length === 0;
 
@@ -2507,9 +2754,21 @@ async function tickMilestone(
 function MilestonesTab({
   dealId,
   canEdit,
+  stage,
+  stages,
+  onMoveStage,
+  onOpenTab,
+  contactId,
+  propertyId,
 }: {
   dealId: string;
   canEdit: boolean;
+  stage: PipelineStage | null;
+  stages: PipelineStage[];
+  onMoveStage: (stage: PipelineStage) => void;
+  onOpenTab: (tab: DealWorkspaceTab) => void;
+  contactId: string | null;
+  propertyId: string | null;
 }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -2517,11 +2776,17 @@ function MilestonesTab({
   const { busy, lock, release } = useBusyIds();
   const [title, setTitle] = useState('');
 
-  const { data: milestones = [], isLoading } = useQuery({
+  const {
+    data: milestones = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-milestones', dealId],
     queryFn: () => fetchDealMilestones(dealId),
     enabled: Boolean(dealId),
   });
+  const behind = milestonesBehindStage(milestones, stage);
 
   const refresh = () =>
     Promise.all([
@@ -2564,11 +2829,144 @@ function MilestonesTab({
     });
   }
 
+  const showError = (err: unknown) =>
+    dialog.show({
+      title: 'That did not work',
+      message: friendlyError(errorText(err)),
+    });
+
+  async function nudgeMoney(rows: DealMilestoneRow[]) {
+    const money = rows.filter((row) => isMoneyMilestone(row.template_key));
+    if (money.length === 0) return;
+    const financials = await queryClient
+      .fetchQuery({
+        queryKey: ['deal-financials', dealId],
+        queryFn: () => fetchDealFinancials(dealId),
+      })
+      .catch(() => null);
+    if (!financials) return;
+    const m = money.find(
+      (row) =>
+        isMoneyMilestone(row.template_key) &&
+        financials[MONEY_MILESTONES[row.template_key].amountField] == null &&
+        !(
+          row.template_key === 'token_paid' &&
+          financials.token_source === 'token_safe'
+        )
+    );
+    if (!m || !isMoneyMilestone(m.template_key)) return;
+    const spec = MONEY_MILESTONES[m.template_key];
+    dialog.show({
+      title: 'Record it in Money',
+      message: `${m.title} is done. Add the ${spec.amountLabel.toLowerCase()} in Money so the figures agree.`,
+      actions: [
+        {
+          label: 'Open Money',
+          onPress: () => {
+            dialog.close();
+            onOpenTab('money');
+          },
+        },
+        { label: 'Later', variant: 'muted' as const, onPress: dialog.close },
+      ],
+    });
+  }
+
+  async function complete(m: DealMilestoneRow, earlier: DealMilestoneRow[]) {
+    dialog.close();
+    const done: DealMilestoneRow[] = [];
+    for (const row of [...earlier, m]) {
+      let ok = true;
+      await tickMilestone(queryClient, dealId, row.id, 'completed', {
+        lock,
+        release,
+        onError: (err) => {
+          ok = false;
+          showError(err);
+        },
+      });
+      if (ok) done.push(row);
+    }
+    await nudgeMoney(done.includes(m) ? [m, ...done] : done);
+  }
+
+  function toggle(m: DealMilestoneRow) {
+    if (m.status === 'completed') {
+      void tickMilestone(queryClient, dealId, m.id, 'pending', {
+        lock,
+        release,
+        onError: showError,
+      });
+      return;
+    }
+    const earlier = earlierOpenMilestones(milestones, m).filter(
+      (row) => !busy.has(row.id)
+    );
+    if (earlier.length === 0) {
+      void complete(m, []);
+      return;
+    }
+    dialog.show({
+      title: 'Earlier milestones are still open',
+      message: `${m.title} comes after: ${earlier.map((row) => row.title).join(', ')}.`,
+      actions: [
+        {
+          label: 'Complete them too',
+          onPress: () => void complete(m, earlier),
+        },
+        { label: 'Only this one', onPress: () => void complete(m, []) },
+        { label: 'Cancel', variant: 'muted' as const, onPress: dialog.close },
+      ],
+    });
+  }
+
+  async function settleBehind(status: 'completed' | 'skipped') {
+    const done: DealMilestoneRow[] = [];
+    for (const row of behind) {
+      let ok = true;
+      await tickMilestone(queryClient, dealId, row.id, status, {
+        lock,
+        release,
+        onError: (err) => {
+          ok = false;
+          showError(err);
+        },
+      });
+      if (ok) done.push(row);
+    }
+    if (status === 'completed') await nudgeMoney(done);
+  }
+
   function chooseStatus(m: DealMilestoneRow) {
     dialog.show({
       title: m.title,
-      message: 'Completing a milestone never moves the pipeline stage.',
+      message: 'Ticking a milestone never moves the stage by itself.',
       actions: [
+        ...(m.status === 'pending' || m.status === 'in_progress'
+          ? [
+              {
+                label: 'Make a task',
+                onPress: () => {
+                  dialog.close();
+                  void run(`task-${m.id}`, () =>
+                    addDealTask(dealId, {
+                      title: m.title,
+                      priority: 'medium',
+                      dueDate: m.target_date
+                        ? new Date(`${m.target_date}T09:00:00`).toISOString()
+                        : null,
+                      contactId,
+                      propertyId,
+                    }).then(() =>
+                      queryClient.invalidateQueries({
+                        queryKey: ['deal-tasks', dealId],
+                      })
+                    )
+                  );
+                },
+              },
+            ]
+          : []),
         {
           label: `Visibility: ${DEAL_VISIBILITY_LABELS[m.visibility ?? 'internal']}`,
           onPress: () => {
@@ -2599,10 +2997,16 @@ function MilestonesTab({
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="milestones" onRetry={() => void refetch()} />;
+  }
 
   const done = milestones.filter(
     (m) => m.status === 'completed' || m.status === 'skipped'
   ).length;
+  const nextStage = suggestedNextStage(stages, stage, milestones);
+  const groups = groupMilestonesByPhase(milestones);
+  const settling = behind.some((m) => busy.has(m.id));
 
   return (
     <ScrollView
@@ -2631,104 +3035,171 @@ function MilestonesTab({
           <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
             {done} / {milestones.length} done
           </Text>
-          {milestones.map((m) => {
-            const isDone = m.status === 'completed' || m.status === 'skipped';
-            const checked = m.status === 'completed';
-            const meta = [
-              m.target_date ? `Due ${auditDate(m.target_date)}` : null,
-              m.completed_at ? `Done ${auditDate(m.completed_at)}` : null,
-              m.status === 'in_progress' || m.status === 'skipped'
-                ? DEAL_MILESTONE_STATUS_LABELS[m.status]
-                : null,
-              m.visibility && m.visibility !== 'internal'
-                ? DEAL_VISIBILITY_LABELS[m.visibility]
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' · ');
-            return (
-              <View
-                key={m.id}
-                style={[
-                  styles.card,
-                  styles.row,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    opacity: isDone ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Pressable
-                  disabled={!canEdit || busy.has(m.id)}
-                  onPress={() =>
-                    void tickMilestone(
-                      queryClient,
-                      dealId,
-                      m.id,
-                      checked ? 'pending' : 'completed',
-                      {
-                        lock,
-                        release,
-                        onError: (err) =>
-                          dialog.show({
-                            title: 'That did not work',
-                            message: friendlyError(errorText(err)),
-                          }),
-                      }
-                    )
-                  }
-                  hitSlop={10}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{
-                    checked,
-                    disabled: !canEdit || busy.has(m.id),
-                  }}
-                  accessibilityLabel={
-                    checked ? `Reopen ${m.title}` : `Mark ${m.title} completed`
-                  }
-                >
-                  <Ionicons
-                    name={
-                      checked
-                        ? 'checkmark-circle'
-                        : m.status === 'skipped'
-                          ? 'remove-circle-outline'
-                          : 'ellipse-outline'
-                    }
-                    size={24}
-                    color={checked ? colors.success : colors.textMuted}
+          {behind.length > 0 && stage ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.warningSoft,
+                  borderColor: colors.warning,
+                },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>
+                {behind.length === 1
+                  ? '1 milestone is behind the stage'
+                  : `${behind.length} milestones are behind the stage`}
+              </Text>
+              <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
+                The deal is on {stage.name}, but{' '}
+                {behind.map((m) => m.title).join(', ')}{' '}
+                {behind.length === 1 ? 'is' : 'are'} still open.
+              </Text>
+              {canEdit ? (
+                <View style={[styles.row, { marginTop: spacing.sm }]}>
+                  <ActionButton
+                    label="Mark them done"
+                    icon="checkmark-done-outline"
+                    busy={settling}
+                    onPress={() => void settleBehind('completed')}
                   />
-                </Pressable>
-                <Pressable
-                  style={{ flex: 1 }}
-                  disabled={!canEdit || busy.has(m.id)}
-                  onPress={() => chooseStatus(m)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`More options for ${m.title}`}
-                >
-                  <Text
+                  <ActionButton
+                    label="Skip them"
+                    icon="play-skip-forward-outline"
+                    busy={settling}
+                    onPress={() => void settleBehind('skipped')}
+                  />
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          {nextStage && canEdit ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.success,
+                },
+              ]}
+            >
+              <Text style={[styles.cardMeta, { color: colors.text }]}>
+                Everything for this stage is done. Move the deal to{' '}
+                {nextStage.name}?
+              </Text>
+              <View style={[styles.row, { marginTop: spacing.sm }]}>
+                <ActionButton
+                  label="Move stage"
+                  icon="arrow-forward"
+                  onPress={() => onMoveStage(nextStage)}
+                />
+              </View>
+            </View>
+          ) : null}
+          {groups.map((group) => (
+            <View key={group.label} style={{ gap: spacing.sm }}>
+              <Text
+                style={[styles.phaseHeading, { color: colors.textMuted }]}
+                accessibilityRole="header"
+              >
+                {group.label.toUpperCase()} · {group.done}/{group.items.length}
+              </Text>
+              {group.items.map((m) => {
+                const isDone =
+                  m.status === 'completed' || m.status === 'skipped';
+                const checked = m.status === 'completed';
+                const meta = [
+                  m.target_date ? `Due ${auditDate(m.target_date)}` : null,
+                  m.completed_at ? `Done ${auditDate(m.completed_at)}` : null,
+                  m.status === 'in_progress' || m.status === 'skipped'
+                    ? DEAL_MILESTONE_STATUS_LABELS[m.status]
+                    : null,
+                  m.visibility && m.visibility !== 'internal'
+                    ? DEAL_VISIBILITY_LABELS[m.visibility]
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <View
+                    key={m.id}
                     style={[
-                      styles.cardTitle,
+                      styles.card,
+                      styles.row,
                       {
-                        color: colors.text,
-                        textDecorationLine: checked ? 'line-through' : 'none',
+                        backgroundColor: colors.surface,
+                        borderColor: colors.border,
+                        opacity: isDone ? 0.7 : 1,
                       },
                     ]}
                   >
-                    {m.title}
-                  </Text>
-                  {meta ? (
-                    <Text
-                      style={[styles.cardMeta, { color: colors.textMuted }]}
+                    <Pressable
+                      disabled={!canEdit || busy.has(m.id)}
+                      onPress={() => toggle(m)}
+                      hitSlop={10}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{
+                        checked,
+                        disabled: !canEdit || busy.has(m.id),
+                      }}
+                      accessibilityLabel={
+                        checked
+                          ? `Reopen ${m.title}`
+                          : `Mark ${m.title} completed`
+                      }
                     >
-                      {meta}
-                    </Text>
-                  ) : null}
-                </Pressable>
-              </View>
-            );
-          })}
+                      <Ionicons
+                        name={
+                          checked
+                            ? 'checkmark-circle'
+                            : m.status === 'skipped'
+                              ? 'remove-circle-outline'
+                              : 'ellipse-outline'
+                        }
+                        size={24}
+                        color={checked ? colors.success : colors.textMuted}
+                      />
+                    </Pressable>
+                    <Pressable
+                      style={{ flex: 1 }}
+                      disabled={!canEdit || busy.has(m.id)}
+                      onPress={() => chooseStatus(m)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`More options for ${m.title}`}
+                    >
+                      <Text
+                        style={[
+                          styles.cardTitle,
+                          {
+                            color: colors.text,
+                            textDecorationLine: checked
+                              ? 'line-through'
+                              : 'none',
+                          },
+                        ]}
+                      >
+                        {m.title}
+                      </Text>
+                      {meta ? (
+                        <Text
+                          style={[styles.cardMeta, { color: colors.textMuted }]}
+                        >
+                          {meta}
+                        </Text>
+                      ) : null}
+                      {behind.some((b) => b.id === m.id) ? (
+                        <Text
+                          style={[styles.cardMeta, { color: colors.warning }]}
+                        >
+                          Behind the stage
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
           {canEdit ? (
             <>
               <TextField
@@ -2773,9 +3244,14 @@ function TasksTab({
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState<DealTaskRow['priority']>('medium');
   const [busy, setBusy] = useState<string | null>(null);
-  const titleInput = useRef<TextInput>(null);
+  const titleInput = useRef<TextInputInstance>(null);
 
-  const { data: tasks = [], isLoading } = useQuery({
+  const {
+    data: tasks = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-tasks', dealId],
     queryFn: () => fetchDealTasks(dealId),
     enabled: Boolean(dealId),
@@ -2801,6 +3277,9 @@ function TasksTab({
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="tasks" onRetry={() => void refetch()} />;
+  }
 
   const ordered = [
     ...tasks.filter((t) => !t.completed),
@@ -2822,10 +3301,10 @@ function TasksTab({
           />
           <View style={styles.chipRow}>
             {(['low', 'medium', 'high'] as const).map((p) => (
-              <FilterChip
+              <ChoiceChip
                 key={p}
                 label={p}
-                active={priority === p}
+                selected={priority === p}
                 onPress={() => setPriority(p)}
               />
             ))}
@@ -2923,7 +3402,12 @@ function InvoicesTab({ dealId }: { dealId: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const { data: invoices = [], isLoading } = useQuery({
+  const {
+    data: invoices = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-invoices', dealId],
     queryFn: () => fetchInvoices(dealId),
     enabled: Boolean(dealId),
@@ -3002,9 +3486,15 @@ function InvoicesTab({ dealId }: { dealId: string }) {
   if (isLoading) {
     return <Loading />;
   }
+  if (isLoadingError) {
+    return <TabLoadError what="invoices" onRetry={() => void refetch()} />;
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <Pressable
         onPress={create}
         disabled={busy === 'new'}
@@ -3162,7 +3652,12 @@ function DocumentsTab({
   const [expiryFor, setExpiryFor] = useState<string | null>(null);
   const [expiryText, setExpiryText] = useState('');
 
-  const { data: documents = [], isLoading } = useQuery({
+  const {
+    data: documents = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-documents', dealId],
     queryFn: () => fetchDealDocuments(dealId),
     enabled: Boolean(dealId),
@@ -3349,19 +3844,25 @@ function DocumentsTab({
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="documents" onRetry={() => void refetch()} />;
+  }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.chipRow}
       >
         {DEAL_DOCUMENT_CATEGORIES.map((option) => (
-          <FilterChip
+          <ChoiceChip
             key={option.value}
             label={option.label}
-            active={category === option.value}
+            selected={category === option.value}
             onPress={() => setCategory(option.value)}
           />
         ))}
@@ -3531,7 +4032,7 @@ function DocumentsTab({
 
               {expiryFor === doc.id && (
                 <View style={styles.extraction}>
-                  <TextInput
+                  <ClearableTextInput
                     value={expiryText}
                     onChangeText={setExpiryText}
                     placeholder="YYYY-MM-DD (blank to clear)"
@@ -3601,10 +4102,10 @@ function VisibilityChips({
   return (
     <View style={styles.chipRow}>
       {(Object.keys(DEAL_VISIBILITY_LABELS) as DealVisibility[]).map((v) => (
-        <FilterChip
+        <ChoiceChip
           key={v}
           label={DEAL_VISIBILITY_LABELS[v]}
-          active={value === v}
+          selected={value === v}
           onPress={() => onChange(v)}
         />
       ))}
@@ -3635,7 +4136,12 @@ function StakeholdersTab({
   const [otp, setOtp] = useState(false);
   const [formOpen, setFormOpen] = useState<boolean | null>(null);
 
-  const { data: stakeholders = [], isLoading } = useQuery({
+  const {
+    data: stakeholders = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-stakeholders', dealId],
     queryFn: () => fetchDealStakeholders(dealId),
     enabled: Boolean(dealId),
@@ -3716,10 +4222,10 @@ function StakeholdersTab({
       <View style={styles.chipRow}>
         {(Object.keys(STAKEHOLDER_ROLE_LABELS) as StakeholderRole[]).map(
           (r) => (
-            <FilterChip
+            <ChoiceChip
               key={r}
               label={STAKEHOLDER_ROLE_LABELS[r]}
-              active={role === r}
+              selected={role === r}
               onPress={() => {
                 setRole(r);
                 setSide(defaultSideForRole(r));
@@ -3731,10 +4237,10 @@ function StakeholdersTab({
       <Text style={[styles.cardMeta, { color: colors.textMuted }]}>Side</Text>
       <View style={styles.chipRow}>
         {(Object.keys(STAKEHOLDER_SIDE_LABELS) as DealSide[]).map((sd) => (
-          <FilterChip
+          <ChoiceChip
             key={sd}
             label={STAKEHOLDER_SIDE_LABELS[sd]}
-            active={side === sd}
+            selected={side === sd}
             onPress={() => setSide(sd)}
           />
         ))}
@@ -3827,6 +4333,9 @@ function StakeholdersTab({
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="stakeholders" onRetry={() => void refetch()} />;
+  }
 
   return (
     <ScrollView
@@ -3922,10 +4431,10 @@ function StakeholdersTab({
                 </Text>
                 <View style={styles.chipRow}>
                   {DEAL_SHARE_TTL_CHOICES.map((c) => (
-                    <FilterChip
+                    <ChoiceChip
                       key={c.key}
                       label={c.label}
-                      active={ttl === c.key}
+                      selected={ttl === c.key}
                       onPress={() => setTtl(c.key)}
                     />
                   ))}
@@ -3986,9 +4495,26 @@ function StakeholdersTab({
                       icon="ban-outline"
                       busy={busy === link.id}
                       onPress={() =>
-                        void run(link.id, () =>
-                          revokeDealShareLink(dealId, link.id)
-                        )
+                        dialog.show({
+                          title: 'Revoke this link?',
+                          message: 'It stops working on the next open.',
+                          actions: [
+                            {
+                              label: 'Revoke',
+                              onPress: () => {
+                                dialog.close();
+                                void run(link.id, () =>
+                                  revokeDealShareLink(dealId, link.id)
+                                );
+                              },
+                            },
+                            {
+                              label: 'Cancel',
+                              variant: 'muted' as const,
+                              onPress: dialog.close,
+                            },
+                          ],
+                        })
                       }
                     />
                   ) : null}
@@ -4025,7 +4551,12 @@ function UpdatesTab({ dealId, canEdit }: { dealId: string; canEdit: boolean }) {
   const [handoffs, setHandoffs] = useState<DealUpdateRecipientRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const { data: updates = [], isLoading } = useQuery({
+  const {
+    data: updates = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery({
     queryKey: ['deal-updates', dealId],
     queryFn: () => fetchDealUpdates(dealId),
     enabled: Boolean(dealId),
@@ -4090,6 +4621,9 @@ function UpdatesTab({ dealId, canEdit }: { dealId: string; canEdit: boolean }) {
   }
 
   if (isLoading) return <Loading />;
+  if (isLoadingError) {
+    return <TabLoadError what="updates" onRetry={() => void refetch()} />;
+  }
 
   if (composing !== false) {
     return (
@@ -4109,7 +4643,10 @@ function UpdatesTab({ dealId, canEdit }: { dealId: string; canEdit: boolean }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.list}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.list}
+    >
       <Text style={[styles.cardMeta, { color: colors.textMuted }]}>
         What each side has been told, frozen when it was published. A correction
         is a new update that names the one it replaces.
@@ -4411,10 +4948,10 @@ function UpdateComposer({
         </Text>
         <View style={styles.chipRow}>
           {DEAL_UPDATE_VISIBILITIES.map((v) => (
-            <FilterChip
+            <ChoiceChip
               key={v}
               label={DEAL_VISIBILITY_LABELS[v]}
-              active={visibility === v}
+              selected={visibility === v}
               onPress={() => setVisibility(v)}
             />
           ))}
@@ -4424,10 +4961,11 @@ function UpdateComposer({
         </Text>
         <View style={styles.chipRow}>
           {quotable.map((m) => (
-            <FilterChip
+            <ChoiceChip
+              multi
               key={m.id}
               label={m.title}
-              active={milestoneIds.includes(m.id)}
+              selected={milestoneIds.includes(m.id)}
               onPress={() =>
                 setMilestoneIds((ids) =>
                   ids.includes(m.id)
@@ -4450,10 +4988,11 @@ function UpdateComposer({
             </Text>
             <View style={styles.chipRow}>
               {quotableEvents.map((e) => (
-                <FilterChip
+                <ChoiceChip
+                  multi
                   key={e.id}
                   label={e.title}
-                  active={eventIds.includes(e.id)}
+                  selected={eventIds.includes(e.id)}
                   onPress={() =>
                     setEventIds((ids) =>
                       ids.includes(e.id)
@@ -4495,10 +5034,10 @@ function UpdateComposer({
                 {UPDATE_CHANNELS.filter(
                   (c) => c === 'portal_only' || Boolean(s.phone)
                 ).map((c) => (
-                  <FilterChip
+                  <ChoiceChip
                     key={c}
                     label={UPDATE_CHANNEL_LABELS[c]}
-                    active={recipients[s.id] === c}
+                    selected={recipients[s.id] === c}
                     onPress={() => setRecipients((r) => ({ ...r, [s.id]: c }))}
                   />
                 ))}
@@ -4516,10 +5055,10 @@ function UpdateComposer({
         </Text>
         <View style={styles.chipRow}>
           {DEAL_SHARE_TTL_CHOICES.map((c) => (
-            <FilterChip
+            <ChoiceChip
               key={c.key}
               label={c.label}
-              active={ttl === c.key}
+              selected={ttl === c.key}
               onPress={() => setTtl(c.key)}
             />
           ))}
@@ -4587,6 +5126,20 @@ function ActionButton({
   );
 }
 
+function TabLoadError({
+  what,
+  onRetry,
+}: {
+  what: string;
+  onRetry: () => void;
+}) {
+  return (
+    <View style={styles.list}>
+      <InlineLoadError label={`Couldn’t load ${what}`} onRetry={onRetry} />
+    </View>
+  );
+}
+
 function Loading() {
   const { colors } = useTheme();
   return (
@@ -4597,6 +5150,22 @@ function Loading() {
 }
 
 const styles = StyleSheet.create({
+  warningRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  warningRowText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  phaseHeading: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    marginTop: spacing.sm,
+  },
   screen: { flex: 1 },
   stageLine: {
     fontFamily: fonts.medium,

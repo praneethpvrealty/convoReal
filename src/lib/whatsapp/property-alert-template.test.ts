@@ -125,6 +125,21 @@ describe('buildPropertyAlertParams', () => {
     expect(specs).toBe('₹85,000/mo rent · 1,650 Sq.Ft. · 3 BHK');
   });
 
+  it('states the floor after the BHK when one is recorded', () => {
+    const [, , , specs] = buildPropertyAlertParams(
+      null,
+      prop({
+        type: 'Flat/ Apartment',
+        price: 21500000,
+        bedrooms: 3,
+        area_sqft: 1641,
+        floor_number: 4,
+        total_floors: 31,
+      })
+    );
+    expect(specs).toBe('₹2.15 Cr · 1,641 Sq.Ft. · 3 BHK · 4th floor of 31');
+  });
+
   it('greets a placeholder-named lead as "there", not by its portal', () => {
     // A lead whose name never parsed is filed as "Housing Lead"; greeting
     // on the first word made that "Hi Housing," to a real buyer.

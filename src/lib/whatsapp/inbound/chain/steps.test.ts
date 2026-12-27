@@ -9,13 +9,18 @@ import {
 } from './test-source';
 
 const EXPECTED_ORDER = [
+  'releaseStopHold',
   'controlReply',
+  'referredEnquiry',
   'enquiryDropoffReason',
   'enquiryReviewReply',
   'bridgedAgentReply',
+  'stopRequest',
   'autoHeat',
+  'pausedRequirementCapture',
   'showcaseViewNudgeTap',
   'inventorySelection',
+  'ownerListings',
   'specificPropertyInterest',
   'deliberateEnquiry',
   'leadPing',
@@ -34,17 +39,18 @@ const EXPECTED_ORDER = [
   'listingVerification',
   'requirementReply',
   'ownerChatbot',
+  'stuckThreadRescue',
   'leadConversation',
   'sharedContacts',
   'calendarQuery',
   'updateSessionInput',
   'listingFeedbackList',
   'requirementTweak',
+  'preferenceNextStepTap',
   'onboardingRungTap',
   'preferenceFlowRequest',
   'updateIntent',
   'interactiveReplyDispatch',
-  'ownerListings',
   'agentHandling',
   'flowDispatch',
   'agentInventoryRequest',
@@ -125,5 +131,17 @@ describe('[JRN-015] a check-in reply about calling reaches the right handler', (
     expect(disinterest).toContain(
       'recordOnly: requestsHumanContact(contentText)'
     );
+  });
+});
+
+describe('[INB-038] an attribute-only message is a reply, not a flow opener', () => {
+  it('consults the share ledger for it before a keyword flow can claim it', () => {
+    const source = inboundStepSource('flow-dispatch');
+    const gate = source.slice(
+      source.indexOf('listingAlreadySent:'),
+      source.indexOf('hasBeenSentAListing(')
+    );
+    expect(gate).toContain('looksLikeQuestion(inboundText) ||');
+    expect(gate).toContain('asksListingAttribute(inboundText)');
   });
 });

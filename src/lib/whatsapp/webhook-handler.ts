@@ -48,6 +48,7 @@ import {
   buildCatalogOrderMessage,
   isDirectPropertyInterest,
   resolvePropertyReference,
+  refersToConversationSubject,
   isDeliberateEnquiry,
   type PropertyInterestCandidate,
   type WhatsAppCatalogOrder,
@@ -58,7 +59,11 @@ import {
   lookupInternalIdByMetaId,
 } from '@/lib/whatsapp/inbound/reactions';
 import { handleInboundChain } from '@/lib/whatsapp/inbound/chain/run';
+import { isBotPaused } from '@/lib/conversations/bot-pause';
 import type { InboundChainPayload } from '@/lib/whatsapp/inbound/chain/context';
+import { FIRST_CONTACT_FILTER } from '@/lib/conversations/first-contact';
+import { resolveInteractiveReplyLabel } from '@/lib/whatsapp/inbound/list-reply-label';
+import { recentConversationSubjectId } from '@/lib/whatsapp/conversation-subject';
 
 export interface WhatsAppMessage {
   id: string;
@@ -823,6 +828,7 @@ async function processMessage(
   let enquiryIsDeliberate = false;
   let enquiryPropertyTitle: string | null = null;
   let enquiryPropertyStatus: string | null = null;
+  let enquiryPropertyListingType: string | null = null;
   const specificPropertyInterest =
     message.type === 'order' || isDirectPropertyInterest(contentText);
   let propertyReferenceNeedsAgent = false;
@@ -831,13 +837,20 @@ async function processMessage(
       const { data: properties, error: propertiesError } = await supabaseAdmin()
         .from('properties')
         .select(
-          'id, title, property_code, status, is_published, land_area, land_area_unit, area_sqft, area_unit, sublocality, locality_canonical, location, project, tags'
+          'id, title, property_code, status, listing_type, is_published, land_area, land_area_unit, area_sqft, area_unit, sublocality, locality_canonical, location, project, tags'
         )
         .eq('account_id', accountId)
         .eq('is_published', true);
       if (propertiesError) throw propertiesError;
 
       if (properties) {
+        const recentSubjectId = refersToConversationSubject(contentText)
+          ? await recentConversationSubjectId(
+              supabaseAdmin(),
+              accountId,
+              contactRecord.id
+            )
+          : null;
         const catalogItemCount = message.order?.product_items?.length ?? 0;
         const resolution =
           message.type === 'order' && catalogItemCount !== 1
@@ -845,7 +858,7 @@ async function processMessage(
             : resolvePropertyReference(
                 contentText,
                 properties as PropertyInterestCandidate[],
-                contactRecord.last_inquired_property_id
+                recentSubjectId ?? contactRecord.last_inquired_property_id
               );
 
         if (resolution.kind === 'match') {
@@ -863,6 +876,7 @@ async function processMessage(
           enquiryPropertyId = matchedProperty.id;
           enquiryPropertyTitle = matchedProperty.title;
           enquiryPropertyStatus = matchedProperty.status ?? null;
+          enquiryPropertyListingType = matchedProperty.listing_type ?? null;
           await supabaseAdmin()
             .from('contacts')
             .update({
@@ -920,11 +934,20 @@ async function processMessage(
       ? 'image'
       : 'text';
 
+  const storedText =
+    message.type === 'interactive'
+      ? await resolveInteractiveReplyLabel(
+          accountId,
+          interactiveReplyId,
+          contentText
+        )
+      : contentText;
+
   const { count: priorCustomerMsgCount } = await supabaseAdmin()
     .from('messages')
     .select('id', { count: 'exact', head: true })
     .eq('conversation_id', conversation.id)
-    .eq('sender_type', 'customer');
+    .or(FIRST_CONTACT_FILTER);
   const isFirstInboundMessage = (priorCustomerMsgCount ?? 0) === 0;
 
   const { error: msgError } = await supabaseAdmin()
@@ -933,7 +956,7 @@ async function processMessage(
       conversation_id: conversation.id,
       sender_type: 'customer',
       content_type: contentType,
-      content_text: contentText,
+      content_text: storedText,
       media_url: mediaUrl,
       message_id: message.id,
       status: 'delivered',
@@ -980,7 +1003,7 @@ async function processMessage(
   const { error: convError } = await supabaseAdmin()
     .from('conversations')
     .update({
-      last_message_text: contentText || `[${message.type}]`,
+      last_message_text: storedText || `[${message.type}]`,
       last_message_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       ...(ownerCheck.isOwner
@@ -1024,6 +1047,7 @@ async function processMessage(
       enquiryIsDeliberate,
       enquiryPropertyTitle,
       enquiryPropertyStatus,
+      enquiryPropertyListingType,
       specificPropertyInterest,
       propertyReferenceNeedsAgent,
       isFirstInboundMessage,
@@ -1070,7 +1094,7 @@ async function listingAlreadyDiscussed(
   return false;
 }
 
-async function qualifyDeferredLine(
+export async function qualifyDeferredLine(
   messageId: string,
   contactRecord: ContactRow,
   conversation: ConversationRow,
@@ -1090,6 +1114,7 @@ async function qualifyDeferredLine(
     `[webhook] deferred message ${messageId} carried no payload; ${line ? 'qualifying it only' : 'nothing to rerun'}`
   );
   if (!line) return;
+  if (await isBotPaused(supabaseAdmin(), accountId, conversation.id)) return;
   await processBuyerQualificationMessage(
     line,
     contactRecord,
@@ -1283,17 +1308,25 @@ export interface ContactRow {
   phone: string;
   secondary_phones?: string[] | null;
   name: string;
+  assigned_agent_id?: string | null;
   classification?: string;
   last_inquired_property_id?: string | null;
   owner_digest_consent?: string | null;
   owner_digest_consent_requested_at?: string | null;
   is_merged?: boolean;
   merged_into_id?: string | null;
+  do_not_contact?: boolean | null;
+  is_dead?: boolean | null;
+  dead_reason?: string | null;
+  buyer_alerts_consent?: 'pending' | 'granted' | 'declined';
+  stop_asked_at?: string | null;
 }
 
 export interface PropertyRow {
   id: string;
   title: string;
+  status?: string | null;
+  listing_type?: string | null;
   price: number | string | null;
   area_sqft: number | null;
   area_unit: string | null;

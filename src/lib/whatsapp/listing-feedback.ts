@@ -21,6 +21,14 @@ import { sendPreferenceFlowToContact } from '@/lib/whatsapp/meta-flow-service';
 import { sendBudgetBandPrompt } from '@/lib/whatsapp/budget-band';
 import { createNotification } from '@/lib/notifications/create';
 import { isPlaceholderLeadName } from '@/lib/contacts/lead-placeholder';
+import { clearAgentMarkReasons } from '@/lib/inventory/listing-feedback-writes';
+import {
+  clearJourneyLeadInterest,
+  recordJourneyLeadInterest,
+} from '@/lib/journey/lead-interest';
+import { dropRejectedJourneyBranches } from '@/lib/journey/rejection-drop';
+import { greetingName } from '@/lib/contacts/greeting-name';
+import { listingTitleForMessage } from '@/lib/inventory/listing-title';
 import type { Property } from '@/types';
 
 /** Every id this module owns starts with this. */
@@ -148,7 +156,7 @@ export async function sendListingFeedbackPrompt(args: {
 }
 
 function firstName(name: string | null | undefined): string {
-  return isPlaceholderLeadName(name) ? 'there' : name!.trim().split(/\s+/)[0];
+  return isPlaceholderLeadName(name) ? 'there' : greetingName(name);
 }
 
 /** Ids arrive from the webhook, so nothing embedded in them is
@@ -219,7 +227,7 @@ export async function handleListingFeedbackReply(args: {
         .maybeSingle();
       if (!property) return false;
 
-      await db.from('listing_feedback').upsert(
+      const { error: feedbackError } = await db.from('listing_feedback').upsert(
         {
           account_id: accountId,
           contact_id: contact.id,
@@ -229,17 +237,53 @@ export async function handleListingFeedbackReply(args: {
         },
         { onConflict: 'contact_id,property_id' }
       );
+      if (feedbackError) {
+        console.error(
+          `[listing-feedback] recording interest in ${propertyId} for contact ${contact.id} failed:`,
+          feedbackError
+        );
+      } else {
+        await recordJourneyLeadInterest(db, {
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contact.id,
+          propertyId,
+          source: 'whatsapp_interested',
+        });
+      }
+
+      const { data: contactRow } = await db
+        .from('contacts')
+        .select('assigned_agent_id, status')
+        .eq('id', contact.id)
+        .eq('account_id', accountId)
+        .maybeSingle();
+
+      // The thread is now about this listing: the questions that follow
+      // ("dimensions of the plot?") and any size the lead gives relative
+      // to it are answered against it, not against an older enquiry.
+      // A lead still awaiting approval keeps their enquiry pointer: the
+      // approval sends the details of the listing they enquired about.
+      if (contactRow?.status !== 'pending_review') {
+        const { error: pinError } = await db
+          .from('contacts')
+          .update({
+            last_inquired_property_id: propertyId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', contact.id)
+          .eq('account_id', accountId);
+        if (pinError) {
+          console.error(
+            `[listing-feedback] pinning ${propertyId} on contact ${contact.id} failed:`,
+            pinError
+          );
+        }
+      }
 
       await send(
         `Great choice 👌 I've flagged your interest in *${property.title}* — our team will reach out shortly with photos and next steps. Want a site visit? Just say when.`
       );
-
-      const { data: contactRow } = await db
-        .from('contacts')
-        .select('assigned_agent_id')
-        .eq('id', contact.id)
-        .eq('account_id', accountId)
-        .maybeSingle();
 
       // Interest is perishable — ping the human while the lead is
       // still in the chat.
@@ -265,13 +309,18 @@ export async function handleListingFeedbackReply(args: {
 
       const { data: owned } = await db
         .from('properties')
-        .select('id')
+        .select('id, title')
         .eq('account_id', accountId)
         .in('id', ids);
       const ownedIds = (owned ?? []).map((p) => p.id as string);
+      const onlyTitle =
+        owned?.length === 1
+          ? listingTitleForMessage(owned[0].title as string | null)
+          : '';
 
       if (ownedIds.length > 0) {
-        await db.from('listing_feedback').upsert(
+        await clearAgentMarkReasons(db, accountId, contact.id, ownedIds);
+        const { error: rejectError } = await db.from('listing_feedback').upsert(
           ownedIds.map((propertyId) => ({
             account_id: accountId,
             contact_id: contact.id,
@@ -280,6 +329,23 @@ export async function handleListingFeedbackReply(args: {
           })),
           { onConflict: 'contact_id,property_id' }
         );
+        if (rejectError) {
+          console.error(
+            `[listing-feedback] recording rejections for contact ${contact.id} failed:`,
+            rejectError
+          );
+        } else {
+          await clearJourneyLeadInterest(db, {
+            accountId,
+            contactId: contact.id,
+            propertyIds: ownedIds,
+          });
+          await dropRejectedJourneyBranches(db, {
+            accountId,
+            contactId: contact.id,
+            propertyIds: ownedIds,
+          });
+        }
       }
 
       await sendWhatsAppMessageAndPersist({
@@ -290,8 +356,13 @@ export async function handleListingFeedbackReply(args: {
         kind: 'interactive',
         senderType: 'bot',
         interactiveType: 'list',
-        interactiveBody:
-          "No problem — those are off your list and won't come back. What didn't fit? One tap helps me tune your matches.",
+        interactiveBody: `No problem — ${
+          onlyTitle
+            ? `*${onlyTitle}* is off your list`
+            : ownedIds.length > 1
+              ? `those ${ownedIds.length} are off your list`
+              : 'that one is off your list'
+        } and won't come back. What didn't fit? One tap helps me tune your matches.`,
         interactiveButtonLabel: 'Tell me',
         interactiveSections: [
           {

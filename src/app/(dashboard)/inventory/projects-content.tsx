@@ -11,7 +11,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Building2, Loader2, MapPin, Pencil, Plus, Layers } from 'lucide-react';
+import {
+  Building2,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  Layers,
+  Share2,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
@@ -24,6 +32,7 @@ import {
   projectSoldPercent,
 } from '@/lib/inventory/project-pricing';
 import { ProjectFormDialog } from '@/components/inventory/project-form-dialog';
+import { ProjectShareDialog } from '@/components/inventory/project-share-dialog';
 import { ProjectUnitsDialog } from '@/components/inventory/project-units-dialog';
 import type { Project } from '@/types';
 
@@ -31,10 +40,12 @@ export function ProjectCard({
   project,
   onEdit,
   onManageUnits,
+  onShare,
 }: {
   project: ProjectWithStats;
   onEdit: () => void;
   onManageUnits: () => void;
+  onShare?: () => void;
 }) {
   const where = [project.sublocality, project.city].filter(Boolean).join(', ');
   const rate = projectRateHeadline(project.stats);
@@ -127,6 +138,18 @@ export function ProjectCard({
           <Pencil className="mr-1 size-3.5" />
           Edit
         </Button>
+        {onShare && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onShare}
+            aria-label={`Share ${project.name} and its listings`}
+            className="pointer-events-auto h-8 cursor-pointer border-slate-700 text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            <Share2 className="mr-1 size-3.5" />
+            Share
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -141,6 +164,7 @@ export default function ProjectsContent() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Project | null>(null);
   const [unitsFor, setUnitsFor] = useState<Project | null>(null);
+  const [sharing, setSharing] = useState<Project | null>(null);
 
   const load = useCallback(async () => {
     if (!accountId) return;
@@ -209,6 +233,7 @@ export default function ProjectsContent() {
                 setFormOpen(true);
               }}
               onManageUnits={() => setUnitsFor(p)}
+              onShare={() => setSharing(p)}
             />
           ))}
         </div>
@@ -219,6 +244,13 @@ export default function ProjectsContent() {
         onOpenChange={setFormOpen}
         project={editing}
         onSaved={load}
+      />
+
+      <ProjectShareDialog
+        project={sharing}
+        onOpenChange={(open) => {
+          if (!open) setSharing(null);
+        }}
       />
 
       <ProjectUnitsDialog

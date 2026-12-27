@@ -25,6 +25,7 @@ const WIDGET_ICONS: Record<WidgetId, keyof typeof Ionicons.glyphMap> = {
   properties: 'home-outline',
   deals: 'trending-up-outline',
   broadcasts: 'megaphone-outline',
+  pulse: 'analytics-outline',
 };
 
 /** Tapping a widget opens the screen it summarizes. */
@@ -35,6 +36,7 @@ const WIDGET_ROUTES: Record<WidgetId, Href> = {
   properties: '/(app)/(tabs)/properties',
   deals: '/(app)/deals',
   broadcasts: '/(app)/broadcasts',
+  pulse: '/(app)/pulse',
 };
 
 export { HOME_WIDGET_QUERY_KEY };

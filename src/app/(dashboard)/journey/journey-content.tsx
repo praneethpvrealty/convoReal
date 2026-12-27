@@ -57,7 +57,7 @@ export default function JourneyPage({
   const searchParams = useSearchParams();
   const router = useRouter();
   const { accountId } = useAuth();
-  const canEdit = useCan('send-messages');
+  const canEdit = useCan('make-changes');
 
   // Focused subject (deep link) — absent on the overview.
   const contactParam = searchParams.get('contact');

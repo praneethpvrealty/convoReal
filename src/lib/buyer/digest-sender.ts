@@ -38,13 +38,20 @@ import {
   accountBrandName,
   accountPropertiesShowcaseUrl,
 } from '@/lib/showcase/account-showcase-url';
-import { curateForBuyer, hasBuyerBrief } from './matches-ranking';
+import {
+  curateForBuyer,
+  hasBuyerBrief,
+  isAlertWorthyMatch,
+} from './matches-ranking';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import {
+  messageSenderLabel,
+  resolveMessageSender,
+} from '@/lib/whatsapp/message-sender';
+import {
   buildConsentRequestMessage,
   buildMatchDigestMessage,
-  MAX_DIGEST_MATCHES,
   REPEAT_SUPPRESSION_DAYS,
   selectUnsentMatches,
 } from './digest';
@@ -231,6 +238,7 @@ async function runAccount(
     .eq('account_id', accountId)
     .eq('status', 'active')
     .eq('is_merged', false)
+    .eq('do_not_contact', false)
     .in('classification', BUYER_CLASSIFICATIONS)
     .not('phone', 'is', null)
     .limit(MAX_BUYERS_PER_ACCOUNT);
@@ -294,9 +302,9 @@ async function runAccount(
     }
 
     try {
-      const ranked = curateForBuyer(pool, buyer, {
-        limit: MAX_DIGEST_MATCHES * 3,
-      });
+      const ranked = curateForBuyer(pool, buyer).filter((match) =>
+        isAlertWorthyMatch(match.details)
+      );
       const sentIds = sentIdsByBuyer.get(buyer.id) ?? new Set<string>();
       const matches = selectUnsentMatches(ranked, sentIds);
 
@@ -375,6 +383,12 @@ async function runAccount(
         accountBrandImage(db, accountId),
         accountBrandName(db, accountId),
       ]);
+      const sender = await resolveMessageSender(
+        db,
+        accountId,
+        [buyer.assigned_agent_id],
+        brandName
+      );
       const showcaseUrl = await accountPropertiesShowcaseUrl(
         db,
         accountId,
@@ -389,6 +403,7 @@ async function runAccount(
           contactName: buyer.name,
           matches,
           portalUrl: showcaseUrl,
+          senderLabel: messageSenderLabel(sender, 'en'),
         }),
         templateName: PROPERTY_SHARE_TEMPLATE_NAMES,
         pickTemplate: (rows) =>
@@ -396,7 +411,12 @@ async function runAccount(
         // The params must match whichever name pickTemplate lands on,
         // so they are built from it rather than assumed.
         buildParams: (template) =>
-          propertyShareParams(template.name, buyer.name, top, brandName),
+          propertyShareParams(
+            template.name,
+            buyer.name,
+            top,
+            messageSenderLabel(sender, template.language)
+          ),
         // The URL button carries the listing so a tap opens straight to
         // it — same v= attribution as every other property-share send.
         buildButtonParams: (template) => {

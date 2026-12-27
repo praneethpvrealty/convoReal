@@ -1072,6 +1072,7 @@ export type Database = {
           contact_ids: string[];
           copilot_search_text: string | null;
           created_at: string | null;
+          deal_id: string | null;
           description: string | null;
           end_time: string;
           event_type: string;
@@ -1108,6 +1109,7 @@ export type Database = {
           contact_ids?: string[];
           copilot_search_text?: string | null;
           created_at?: string | null;
+          deal_id?: string | null;
           description?: string | null;
           end_time: string;
           event_type?: string;
@@ -1144,6 +1146,7 @@ export type Database = {
           contact_ids?: string[];
           copilot_search_text?: string | null;
           created_at?: string | null;
+          deal_id?: string | null;
           description?: string | null;
           end_time?: string;
           event_type?: string;
@@ -2855,6 +2858,10 @@ export type Database = {
           dead_at: string | null;
           dead_reason: string | null;
           do_not_call: boolean;
+          do_not_contact: boolean;
+          do_not_contact_at: string | null;
+          do_not_contact_by: string | null;
+          do_not_contact_reason: string | null;
           dob: string | null;
           email: string | null;
           feedback_status: string;
@@ -2883,6 +2890,10 @@ export type Database = {
           pref_bhk_max: number | null;
           pref_bhk_min: number | null;
           pref_budget_anchor: number | null;
+          pref_facing: string[] | null;
+          pref_floor_max: number | null;
+          pref_floor_min: number | null;
+          pref_towers: string[] | null;
           pref_budget_max: number | null;
           pref_budget_min: number | null;
           pref_excluded_areas: string[] | null;
@@ -2913,6 +2924,7 @@ export type Database = {
           seller_page_slug: string | null;
           source: string | null;
           status: string;
+          stop_asked_at: string | null;
           strict_area_match: boolean | null;
           strict_project_match: boolean | null;
           updated_at: string | null;
@@ -2939,6 +2951,10 @@ export type Database = {
           dead_at?: string | null;
           dead_reason?: string | null;
           do_not_call?: boolean;
+          do_not_contact?: boolean;
+          do_not_contact_at?: string | null;
+          do_not_contact_by?: string | null;
+          do_not_contact_reason?: string | null;
           dob?: string | null;
           email?: string | null;
           feedback_status?: string;
@@ -2967,6 +2983,10 @@ export type Database = {
           pref_bhk_max?: number | null;
           pref_bhk_min?: number | null;
           pref_budget_anchor?: number | null;
+          pref_facing?: string[] | null;
+          pref_floor_max?: number | null;
+          pref_floor_min?: number | null;
+          pref_towers?: string[] | null;
           pref_budget_max?: number | null;
           pref_budget_min?: number | null;
           pref_excluded_areas?: string[] | null;
@@ -2997,6 +3017,7 @@ export type Database = {
           seller_page_slug?: string | null;
           source?: string | null;
           status?: string;
+          stop_asked_at?: string | null;
           strict_area_match?: boolean | null;
           strict_project_match?: boolean | null;
           updated_at?: string | null;
@@ -3023,6 +3044,10 @@ export type Database = {
           dead_at?: string | null;
           dead_reason?: string | null;
           do_not_call?: boolean;
+          do_not_contact?: boolean;
+          do_not_contact_at?: string | null;
+          do_not_contact_by?: string | null;
+          do_not_contact_reason?: string | null;
           dob?: string | null;
           email?: string | null;
           feedback_status?: string;
@@ -3051,6 +3076,10 @@ export type Database = {
           pref_bhk_max?: number | null;
           pref_bhk_min?: number | null;
           pref_budget_anchor?: number | null;
+          pref_facing?: string[] | null;
+          pref_floor_max?: number | null;
+          pref_floor_min?: number | null;
+          pref_towers?: string[] | null;
           pref_budget_max?: number | null;
           pref_budget_min?: number | null;
           pref_excluded_areas?: string[] | null;
@@ -3081,6 +3110,7 @@ export type Database = {
           seller_page_slug?: string | null;
           source?: string | null;
           status?: string;
+          stop_asked_at?: string | null;
           strict_area_match?: boolean | null;
           strict_project_match?: boolean | null;
           updated_at?: string | null;
@@ -3443,6 +3473,7 @@ export type Database = {
           last_message_text: string | null;
           routing_rule_used: string | null;
           status: string;
+          stuck_rescue_at: string | null;
           unread_count: number | null;
           updated_at: string | null;
           user_id: string;
@@ -3467,6 +3498,7 @@ export type Database = {
           last_message_text?: string | null;
           routing_rule_used?: string | null;
           status?: string;
+          stuck_rescue_at?: string | null;
           unread_count?: number | null;
           updated_at?: string | null;
           user_id: string;
@@ -3491,6 +3523,7 @@ export type Database = {
           last_message_text?: string | null;
           routing_rule_used?: string | null;
           status?: string;
+          stuck_rescue_at?: string | null;
           unread_count?: number | null;
           updated_at?: string | null;
           user_id?: string;
@@ -9972,6 +10005,123 @@ export type Database = {
           },
         ];
       };
+      property_draft_photo_uploads: {
+        Row: {
+          account_id: string;
+          created_at: string;
+          id: string;
+          media_id: string;
+          session_id: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          account_id: string;
+          created_at?: string;
+          id?: string;
+          media_id: string;
+          session_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          account_id?: string;
+          created_at?: string;
+          id?: string;
+          media_id?: string;
+          session_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'property_draft_photo_uploads_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'property_draft_photo_uploads_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_photo_uploads_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: false;
+            referencedRelation: 'property_draft_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      property_draft_preview_dues: {
+        Row: {
+          account_id: string;
+          conversation_id: string;
+          created_at: string | null;
+          header: string;
+          heartbeat_at: string;
+          id: string;
+          phone_number_id: string;
+          saved_at: string;
+          session_id: string;
+          updated_at: string | null;
+        };
+        Insert: {
+          account_id: string;
+          conversation_id: string;
+          created_at?: string | null;
+          header: string;
+          heartbeat_at?: string;
+          id?: string;
+          phone_number_id: string;
+          saved_at: string;
+          session_id: string;
+          updated_at?: string | null;
+        };
+        Update: {
+          account_id?: string;
+          conversation_id?: string;
+          created_at?: string | null;
+          header?: string;
+          heartbeat_at?: string;
+          id?: string;
+          phone_number_id?: string;
+          saved_at?: string;
+          session_id?: string;
+          updated_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'property_draft_preview_dues_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_conversation_id_fkey';
+            columns: ['conversation_id'];
+            isOneToOne: false;
+            referencedRelation: 'conversations';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'property_draft_preview_dues_session_id_fkey';
+            columns: ['session_id'];
+            isOneToOne: true;
+            referencedRelation: 'property_draft_sessions';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       property_draft_sessions: {
         Row: {
           account_id: string;
@@ -11559,6 +11709,7 @@ export type Database = {
           public_business_description: string | null;
           public_property_expertise: string[] | null;
           showcase_3d_enabled: boolean;
+          visitor_gate_enabled: boolean;
           showcase_style: string;
           subdomain: string | null;
           theme: string;
@@ -11580,6 +11731,7 @@ export type Database = {
           public_business_description?: string | null;
           public_property_expertise?: string[] | null;
           showcase_3d_enabled?: boolean;
+          visitor_gate_enabled?: boolean;
           showcase_style?: string;
           subdomain?: string | null;
           theme?: string;
@@ -11601,6 +11753,7 @@ export type Database = {
           public_business_description?: string | null;
           public_property_expertise?: string[] | null;
           showcase_3d_enabled?: boolean;
+          visitor_gate_enabled?: boolean;
           showcase_style?: string;
           subdomain?: string | null;
           theme?: string;
@@ -11627,22 +11780,31 @@ export type Database = {
       showcase_share_links: {
         Row: {
           account_id: string;
+          contact_id: string | null;
           created_at: string;
           id: string;
+          label: string | null;
+          pinned_ids: string[] | null;
           updated_at: string | null;
           user_id: string | null;
         };
         Insert: {
           account_id: string;
+          contact_id?: string | null;
           created_at?: string;
           id?: string;
+          label?: string | null;
+          pinned_ids?: string[] | null;
           updated_at?: string | null;
           user_id?: string | null;
         };
         Update: {
           account_id?: string;
+          contact_id?: string | null;
           created_at?: string;
           id?: string;
+          label?: string | null;
+          pinned_ids?: string[] | null;
           updated_at?: string | null;
           user_id?: string | null;
         };
@@ -11659,6 +11821,13 @@ export type Database = {
             columns: ['account_id'];
             isOneToOne: false;
             referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'showcase_share_links_contact_id_fkey';
+            columns: ['contact_id'];
+            isOneToOne: false;
+            referencedRelation: 'contacts';
             referencedColumns: ['id'];
           },
         ];
@@ -11721,8 +11890,12 @@ export type Database = {
           id: string;
           referrer: string | null;
           session_key: string;
+          source_host: string | null;
           stage: string;
           user_agent: string | null;
+          utm_campaign: string | null;
+          utm_medium: string | null;
+          utm_source: string | null;
         };
         Insert: {
           created_at?: string | null;
@@ -11732,8 +11905,12 @@ export type Database = {
           id?: string;
           referrer?: string | null;
           session_key: string;
+          source_host?: string | null;
           stage: string;
           user_agent?: string | null;
+          utm_campaign?: string | null;
+          utm_medium?: string | null;
+          utm_source?: string | null;
         };
         Update: {
           created_at?: string | null;
@@ -11743,8 +11920,12 @@ export type Database = {
           id?: string;
           referrer?: string | null;
           session_key?: string;
+          source_host?: string | null;
           stage?: string;
           user_agent?: string | null;
+          utm_campaign?: string | null;
+          utm_medium?: string | null;
+          utm_source?: string | null;
         };
         Relationships: [];
       };
@@ -12661,6 +12842,7 @@ export type Database = {
           access_token: string | null;
           account_id: string;
           auto_qualify_leads: boolean;
+          rescue_stuck_threads: boolean;
           auto_sync_catalog: boolean;
           catalog_id: string | null;
           connected_at: string | null;
@@ -12695,6 +12877,7 @@ export type Database = {
           access_token?: string | null;
           account_id: string;
           auto_qualify_leads?: boolean;
+          rescue_stuck_threads?: boolean;
           auto_sync_catalog?: boolean;
           catalog_id?: string | null;
           connected_at?: string | null;
@@ -12729,6 +12912,7 @@ export type Database = {
           access_token?: string | null;
           account_id?: string;
           auto_qualify_leads?: boolean;
+          rescue_stuck_threads?: boolean;
           auto_sync_catalog?: boolean;
           catalog_id?: string | null;
           connected_at?: string | null;
@@ -13737,8 +13921,104 @@ export type Database = {
           properties: Json;
         }[];
       };
+      contacts_interest_counts: {
+        Args: {
+          p_account_id: string;
+          p_projects: string[];
+          p_property_ids: string[];
+        };
+        Returns: {
+          contacts: number;
+          kind: string;
+          value: string;
+        }[];
+      };
+      contacts_listable: {
+        Args: { p_account_id: string };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      contacts_listable_interested: {
+        Args: {
+          p_account_id: string;
+          p_property_id: string | null;
+          p_project: string | null;
+          p_tag_id: string | null;
+        };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      contacts_listable_interested_any: {
+        Args: {
+          p_account_id: string;
+          p_property_ids: string[];
+          p_projects: string[];
+          p_tag_id: string | null;
+        };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
+      contacts_interest_unit_matches: {
+        Args: {
+          p_account_id: string;
+          p_contact_ids: string[];
+          p_projects: string[];
+          p_property_ids: string[];
+        };
+        Returns: {
+          contact_id: string;
+          property_id: string;
+        }[];
+      };
+      contacts_project_unit_matches: {
+        Args: {
+          p_account_id: string;
+          p_contact_ids: string[];
+          p_project: string;
+        };
+        Returns: {
+          contact_id: string;
+          property_id: string;
+        }[];
+      };
+      contacts_listable_tagged: {
+        Args: { p_account_id: string; p_tag_id: string };
+        Returns: Database['public']['Tables']['contacts']['Row'][];
+        SetofOptions: {
+          from: '*';
+          to: 'contacts';
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       contacts_tab_counts: {
         Args: { p_account_id: string };
+        Returns: {
+          active: number;
+          archived: number;
+          favorites: number;
+          market_active: number;
+          pending_review: number;
+          transacted: number;
+        }[];
+      };
+      contacts_tab_counts_for: {
+        Args: { p_account_id: string; p_contact_ids: string[] };
         Returns: {
           active: number;
           archived: number;
@@ -13894,6 +14174,14 @@ export type Database = {
           user_id: string;
         }[];
       };
+      find_agent_profile_accounts_batch: {
+        Args: { p_phone_last10s: string[] };
+        Returns: {
+          account_id: string;
+          phone_last10: string;
+          user_id: string;
+        }[];
+      };
       find_agent_source_contacts: {
         Args: { p_phone_last10: string };
         Returns: {
@@ -14031,6 +14319,10 @@ export type Database = {
           import_count: number;
           property_id: string;
         }[];
+      };
+      inventory_overview: {
+        Args: { p_account_id: string };
+        Returns: Json;
       };
       inventory_source_breakdown: {
         Args: { p_account_id: string };
@@ -14491,6 +14783,32 @@ export type Database = {
           views_count: number;
         }[];
       };
+      pulse_shared_links: {
+        Args: {
+          p_account_id: string;
+          p_before?: string;
+          p_before_id?: string;
+          p_limit?: number;
+        };
+        Returns: {
+          contact_id: string;
+          contact_name: string;
+          contact_phone: string;
+          created_at: string;
+          dwell_ms: number;
+          first_opened_at: string;
+          id: string;
+          known_visitors: Json;
+          label: string;
+          last_opened_at: string;
+          listings: Json;
+          listings_shared: number;
+          opened_by_recipient: boolean;
+          opens: number;
+          other_visitors: number;
+          visitors: number;
+        }[];
+      };
       pulse_stats: {
         Args: { p_account_id: string };
         Returns: {
@@ -14502,6 +14820,23 @@ export type Database = {
       pulse_top_properties: {
         Args: { p_account_id: string; p_limit?: number };
         Returns: {
+          price: number;
+          property_code: string;
+          property_id: string;
+          title: string;
+          unique_views_count: number;
+          views_count: number;
+        }[];
+      };
+      pulse_viewed_listings: {
+        Args: {
+          p_account_id: string;
+          p_days?: number;
+          p_limit?: number;
+          p_sort?: string;
+        };
+        Returns: {
+          last_viewed_at: string;
           price: number;
           property_code: string;
           property_id: string;

@@ -17,9 +17,12 @@ import { nativeMapsAvailable } from '@/lib/maps-support';
 import { openInMaps } from '@/lib/open-maps';
 import { formatInr } from '@/lib/format';
 import { buildPropertyParams } from '@/app/(app)/(tabs)/properties';
+import { cardListRequest } from '@/lib/property-card-request';
 import { propertyFiltersKey } from '@/lib/property-filters';
 import { usePropertySearch } from '@/lib/property-search-store';
 import { mapPin, radius, spacing, useTheme, fonts } from '@/lib/theme';
+import { busiestAreaPins } from '@shared/lib/inventory/map-focus';
+import { cappedResultsNotice } from '@shared/lib/inventory/result-cap';
 import type { PropertiesResponse, Property } from '@/lib/types';
 
 const BENGALURU = {
@@ -42,7 +45,7 @@ export default function PropertiesMapScreen() {
     usePropertySearch();
   const mapRef = useRef<MapView>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: [
       'properties-map',
       search.trim(),
@@ -64,9 +67,8 @@ export default function PropertiesMapScreen() {
         locations
       );
       params.set('limit', '100');
-      return apiFetch<PropertiesResponse>(
-        `/api/properties?${params.toString()}`
-      );
+      const { path, init } = cardListRequest(params);
+      return apiFetch<PropertiesResponse>(path, init);
     },
   });
 
@@ -79,11 +81,17 @@ export default function PropertiesMapScreen() {
     [data]
   );
 
+  const cappedNotice = cappedResultsNotice(
+    data?.data.length ?? 0,
+    data?.pagination?.total
+  );
+
   useEffect(() => {
     if (pinned.length === 0) return;
+    const focus = near ? pinned : busiestAreaPins(pinned);
     const t = setTimeout(() => {
       mapRef.current?.fitToCoordinates(
-        pinned.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
+        focus.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
         {
           edgePadding: { top: 80, right: 60, bottom: 120, left: 60 },
           animated: true,
@@ -91,7 +99,7 @@ export default function PropertiesMapScreen() {
       );
     }, 350);
     return () => clearTimeout(t);
-  }, [pinned]);
+  }, [pinned, near]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -175,9 +183,9 @@ export default function PropertiesMapScreen() {
       >
         {isLoading ? (
           <ActivityIndicator color={colors.primary} size="small" />
-        ) : (
+        ) : isError && !data ? (
           <>
-            <Ionicons name="location" size={14} color={colors.primary} />
+            <Ionicons name="alert-circle" size={14} color={colors.danger} />
             <Text
               style={{
                 fontSize: 13,
@@ -185,8 +193,52 @@ export default function PropertiesMapScreen() {
                 color: colors.text,
               }}
             >
-              {pinned.length} of {data?.data.length ?? 0} results have map pins
+              Couldn’t load the map listings
             </Text>
+            <View style={{ flex: 1 }} />
+            <Pressable
+              onPress={() => void refetch()}
+              disabled={isFetching}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: f.bold,
+                  color: colors.primary,
+                }}
+              >
+                {isFetching ? 'Retrying…' : 'Retry'}
+              </Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Ionicons name="location" size={14} color={colors.primary} />
+            <View style={{ flexShrink: 1 }}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontFamily: f.semibold,
+                  color: colors.text,
+                }}
+              >
+                {pinned.length} of {data?.data.length ?? 0} results have map
+                pins
+              </Text>
+              {cappedNotice ? (
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontFamily: f.semibold,
+                    color: colors.textFaint,
+                  }}
+                >
+                  {cappedNotice}
+                </Text>
+              ) : null}
+            </View>
             <View style={{ flex: 1 }} />
             <Pressable onPress={() => router.back()} hitSlop={8}>
               <Text
@@ -253,7 +305,7 @@ function MapFallback({
             textAlign: 'center',
           }}
         >
-          Map tiles need the installed app
+          The map can't load in this app build
         </Text>
         <Text
           style={{
@@ -263,9 +315,9 @@ function MapFallback({
             textAlign: 'center',
           }}
         >
-          Expo Go on Android can't render Google Maps. Your {count} pinned
-          result{count === 1 ? '' : 's'} will appear here in the full app build
-          — for now, browse them in the List or open the area in Google Maps.
+          This build has no Google Maps access. Browse your {count} pinned
+          result{count === 1 ? '' : 's'} in the List, or open the area in Google
+          Maps.
         </Text>
         <Pressable
           onPress={openArea}

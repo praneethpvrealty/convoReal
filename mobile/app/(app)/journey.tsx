@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -22,23 +23,29 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  CloseJourneySheet,
+  DropBranchSheet,
+} from '@/components/journey-reason-sheets';
+import { JourneyNotesSheet } from '@/components/journey-notes-sheet';
+import { LoadErrorState } from '@/components/load-error';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import {
+  ChoiceChip,
   Avatar,
   ConversationSkeleton,
   EmptyState,
-  FilterChip,
   PrimaryButton,
   TextField,
 } from '@/components/ui';
 import {
   ApiError,
-  addJourneyStageNote,
   loadJourneyEnquiries,
   loadJourneyCompartments,
   loadJourneyOverview,
   logPersonalWhatsAppJourneySend,
   removeJourneyItems,
+  setJourneyBranchStatus,
   updateJourneyOverview,
   setJourneyCompartment,
 } from '@/lib/api';
@@ -46,7 +53,9 @@ import { useAuthStore } from '@/lib/auth-store';
 import { buildCheckInMessage } from '@/lib/checkin-message';
 import { copilotFabClearance } from '@/lib/copilot-fab';
 import { moveJourneyItem } from '@/lib/deal-workspace-api';
-import { auditDate, formatInr } from '@/lib/format';
+import { auditDate } from '@/lib/format';
+import { useAccountCurrency } from '@/lib/use-account-currency';
+import { formatDealAmount } from '@shared/lib/pipelines/deal-money';
 import { haptic } from '@/lib/haptics';
 import {
   JOURNEY_ITEM_SOURCE_LABELS,
@@ -54,11 +63,18 @@ import {
   capturedItemTitle,
 } from '@/lib/journey-captured';
 import {
+  journeyLeadInterestCountLabel,
+  journeyLeadInterestLabel,
+  sortCapturedByLeadInterest,
+} from '@shared/lib/journey/lead-interest-labels';
+import {
   CLOSED_JOURNEY_STATUS_LABELS,
   DEFAULT_JOURNEY_SORT,
-  JOURNEY_CLOSURE_REASONS,
+  JOURNEY_PRIORITY_LABELS,
+  JOURNEY_PRIORITY_ORDER,
   JOURNEY_SORT_LABELS,
   focusBuckets,
+  isJourneyPriority,
   journeyEnquiryLabel,
   journeyEnquirySourceOptions,
   journeyRaceLabel,
@@ -71,13 +87,18 @@ import {
   splitJourneysByCompartment,
   type ClosedJourneyStatus,
   type JourneyLifecycleStatus,
+  type JourneyPriority,
   type JourneySort,
 } from '@/lib/journey-overview';
+import { loadJourneyItems, loadJourneyStages } from '@/lib/journey-items';
 import { useRememberedJourneySource } from '@/lib/journey-source-preference';
 import { openContactChat } from '@/lib/open-chat';
 import { contactPropertyShareUrl } from '@/lib/showcase-share';
 import { supabase } from '@/lib/supabase';
-import { BOARD_FOCUS_QUERY_KEY } from '@/lib/deal-workspace';
+import {
+  BOARD_FOCUS_QUERY_KEY,
+  DEAL_SAVED_QUERY_KEYS,
+} from '@/lib/deal-workspace';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import type {
   JourneyItem,
@@ -85,14 +106,11 @@ import type {
   JourneyOverviewGroup,
   JourneyOverviewState,
   JourneyStage,
-  JourneyStageNote,
 } from '@/lib/types';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 
 type JourneyView = 'active' | 'closed' | 'archived';
 type JourneyMode = 'buyer' | 'property';
-const JOURNEY_BRANCH_PAGE_SIZE = 1000;
-const JOURNEY_NOTE_PAGE_SIZE = 500;
 
 interface JourneyGroup {
   subjectId: string;
@@ -100,6 +118,8 @@ interface JourneyGroup {
   property: JourneyItem['property'];
   active: number;
   captured: number;
+  interested: number;
+  interestedHidden: number;
   furthestStageIdx: number;
   lostStageId: string | null;
   lastUpdated: string;
@@ -112,6 +132,7 @@ interface JourneyGroup {
   closureReason: string | null;
   archivedAt: string | null;
   sortOrder: number;
+  priority: JourneyPriority | null;
 }
 
 interface JourneyBucket {
@@ -136,8 +157,12 @@ export function JourneyBody() {
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
   const profile = useAuthStore((state) => state.profile);
+  const userId = useAuthStore((state) => state.session?.user.id ?? null);
+  const accountCurrency = useAccountCurrency();
   const accountId = profile?.account_id;
-  const canEdit = Boolean(profile && profile.account_role !== 'viewer');
+  const canEdit = Boolean(
+    profile && profile.account_role !== 'viewer' && !profile.is_read_only
+  );
   const { show, close, dialogProps } = useAppDialog();
   const [trayGroup, setTrayGroup] = useState<JourneyGroup | null>(null);
   const [enquiryGroup, setEnquiryGroup] = useState<JourneyGroup | null>(null);
@@ -145,6 +170,8 @@ export function JourneyBody() {
   const [trayError, setTrayError] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [moveTarget, setMoveTarget] = useState<JourneyItem | null>(null);
+  const [dropTarget, setDropTarget] = useState<JourneyItem | null>(null);
+  const [closeTarget, setCloseTarget] = useState<JourneyGroup | null>(null);
   const [brokeragePrompt, setBrokeragePrompt] = useState<{
     item: JourneyItem;
     stage: JourneyStage;
@@ -158,7 +185,7 @@ export function JourneyBody() {
     subjectId: string;
     itemId: string;
   } | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const bucketOffsets = useRef(new Map<string, number>());
   const cardOffsets = useRef(new Map<string, number>());
   const revealedMove = useRef<string | null>(null);
@@ -226,7 +253,7 @@ export function JourneyBody() {
     accountId,
     mode
   );
-  const sourceChipsRef = useRef<ScrollView>(null);
+  const sourceChipsRef = useRef<ScrollViewInstance>(null);
   useEffect(() => {
     sourceChipsRef.current?.scrollTo({ x: 0, animated: true });
   }, [enquirySource, mode, view]);
@@ -244,28 +271,11 @@ export function JourneyBody() {
     item: JourneyItem;
     stage: JourneyStage;
   } | null>(null);
-  const [noteText, setNoteText] = useState('');
-  const [savingNote, setSavingNote] = useState(false);
 
   const stagesQuery = useQuery({
     queryKey: ['journey-stages', accountId],
     enabled: Boolean(accountId),
-    queryFn: async () => {
-      const synced = await supabase.rpc('sync_journey_stages_from_pipeline', {
-        p_account_id: accountId!,
-        p_pipeline_id: null,
-      });
-      if (!synced.error && Array.isArray(synced.data) && synced.data.length) {
-        return synced.data as JourneyStage[];
-      }
-      const { data, error } = await supabase
-        .from('journey_stages')
-        .select('id, name, color, position, pipeline_stage_id')
-        .not('pipeline_stage_id', 'is', null)
-        .order('position');
-      if (error) throw error;
-      return (data ?? []) as JourneyStage[];
-    },
+    queryFn: () => loadJourneyStages(accountId!),
   });
 
   const summariesQuery = useQuery({
@@ -294,6 +304,31 @@ export function JourneyBody() {
     },
   });
 
+  const prioritiesQuery = useQuery({
+    queryKey: ['journey-priorities', accountId, mode],
+    enabled: Boolean(accountId),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('journey_priorities')
+        .select('subject_id, priority')
+        .eq('account_id', accountId!)
+        .eq('mode', mode);
+      if (error) throw error;
+      return (data ?? []) as { subject_id: string; priority: string }[];
+    },
+  });
+  const priorityBySubject = useMemo(
+    () =>
+      new Map(
+        (prioritiesQuery.data ?? []).flatMap((row) =>
+          isJourneyPriority(row.priority)
+            ? [[row.subject_id, row.priority] as const]
+            : []
+        )
+      ),
+    [prioritiesQuery.data]
+  );
+
   const statesQuery = useQuery({
     queryKey: ['journey-overview-states', mode],
     enabled: Boolean(accountId),
@@ -311,12 +346,6 @@ export function JourneyBody() {
     [compartmentsQuery.data]
   );
   const compartmentsOn = view === 'active' && compartmentsQuery.isSuccess;
-
-  const notesQuery = useQuery({
-    queryKey: ['journey-stage-notes', noteTarget?.item.id],
-    enabled: Boolean(noteTarget),
-    queryFn: () => loadJourneyStageNotes(noteTarget!.item.id),
-  });
 
   const subjectEnquiriesQuery = useQuery({
     queryKey: [
@@ -336,7 +365,7 @@ export function JourneyBody() {
     queryFn: () => loadJourneyItems(mode, trayGroup!.subjectId, true),
   });
   const capturedItems = useMemo(
-    () => capturedQuery.data ?? [],
+    () => sortCapturedByLeadInterest(capturedQuery.data ?? []),
     [capturedQuery.data]
   );
 
@@ -346,6 +375,7 @@ export function JourneyBody() {
       summariesQuery.refetch(),
       enquiriesQuery.refetch(),
       statesQuery.refetch(),
+      prioritiesQuery.refetch(),
       compartmentsQuery.refetch(),
       queryClient.invalidateQueries({ queryKey: ['journey-branch-items'] }),
     ]);
@@ -405,6 +435,8 @@ export function JourneyBody() {
               : null,
           active: Number(row.active_count),
           captured: Number(row.captured_count),
+          interested: Number(row.interested_count ?? 0),
+          interestedHidden: Number(row.interested_hidden_count ?? 0),
           furthestStageIdx: stageIndexById.get(row.furthest_stage_id) ?? -1,
           lostStageId: row.lost_stage_id ?? null,
           lastUpdated: row.last_updated,
@@ -420,6 +452,7 @@ export function JourneyBody() {
             orderOverrides.get(row.subject_id) ??
             state?.sort_order ??
             Number.MAX_SAFE_INTEGER,
+          priority: priorityBySubject.get(row.subject_id) ?? null,
         };
       });
     return sortJourneys(summaries, sort);
@@ -428,6 +461,7 @@ export function JourneyBody() {
     enquiryBySubject,
     mode,
     orderOverrides,
+    priorityBySubject,
     propertyId,
     sort,
     stageIndexById,
@@ -620,27 +654,11 @@ export function JourneyBody() {
     }
   }
 
-  function chooseClosure(group: JourneyGroup, status: ClosedJourneyStatus) {
-    show({
-      title: CLOSED_JOURNEY_STATUS_LABELS[status],
-      message:
-        'Choose the clearest reason. It remains searchable in Closed journeys.',
-      actions: [
-        ...JOURNEY_CLOSURE_REASONS[status].map((reason) => ({
-          label: reason,
-          onPress: () => void closeGroup(group, status, reason),
-        })),
-        { label: 'Cancel', variant: 'muted', onPress: close },
-      ],
-    });
-  }
-
   async function closeGroup(
     group: JourneyGroup,
     status: ClosedJourneyStatus,
     reason: string
   ) {
-    close();
     try {
       await updateJourneyOverview({
         action: 'close',
@@ -650,6 +668,7 @@ export function JourneyBody() {
         reason,
       });
       haptic.success();
+      setCloseTarget(null);
       await statesQuery.refetch();
     } catch (error) {
       haptic.warn();
@@ -658,6 +677,144 @@ export function JourneyBody() {
         message: error instanceof Error ? error.message : 'Please try again.',
       });
     }
+  }
+
+  async function setPriority(
+    group: JourneyGroup,
+    priority: JourneyPriority | null
+  ) {
+    close();
+    if (!canEdit || !accountId) return;
+    const key = ['journey-priorities', accountId, mode];
+    await queryClient.cancelQueries({ queryKey: key });
+    const previous =
+      queryClient.getQueryData<{ subject_id: string; priority: string }[]>(key);
+    queryClient.setQueryData(key, [
+      ...(previous ?? []).filter((row) => row.subject_id !== group.subjectId),
+      ...(priority ? [{ subject_id: group.subjectId, priority }] : []),
+    ]);
+    const { data, error } = priority
+      ? await supabase
+          .from('journey_priorities')
+          .upsert(
+            {
+              account_id: accountId,
+              mode,
+              subject_id: group.subjectId,
+              priority,
+              created_by: userId,
+            },
+            { onConflict: 'account_id,mode,subject_id' }
+          )
+          .select('id')
+      : await supabase
+          .from('journey_priorities')
+          .delete()
+          .eq('account_id', accountId)
+          .eq('mode', mode)
+          .eq('subject_id', group.subjectId)
+          .select('id');
+    if (error || !data?.length) {
+      queryClient.setQueryData(key, previous);
+      haptic.warn();
+      show({
+        title: 'Could not set priority',
+        message: error?.message ?? 'Please try again.',
+      });
+      return;
+    }
+    haptic.success();
+  }
+
+  function choosePriority(group: JourneyGroup) {
+    show({
+      title: 'Priority',
+      actions: [
+        ...JOURNEY_PRIORITY_ORDER.map((priority) => ({
+          label: JOURNEY_PRIORITY_LABELS[priority],
+          variant:
+            group.priority === priority
+              ? ('primary' as const)
+              : ('default' as const),
+          onPress: () => void setPriority(group, priority),
+        })),
+        ...(group.priority
+          ? [
+              {
+                label: 'Clear priority',
+                onPress: () => void setPriority(group, null),
+              },
+            ]
+          : []),
+        { label: 'Cancel', variant: 'muted' as const, onPress: close },
+      ],
+    });
+  }
+
+  const priorityAction = (group: JourneyGroup) => ({
+    label: group.priority
+      ? `Priority: ${JOURNEY_PRIORITY_LABELS[group.priority]}`
+      : 'Set priority',
+    onPress: () => choosePriority(group),
+  });
+
+  async function changeBranchStatus(
+    item: JourneyItem,
+    action: 'drop' | 'reactivate',
+    reason?: string
+  ) {
+    let warning: string | null = null;
+    try {
+      await setJourneyBranchStatus({ itemId: item.id, action, reason });
+    } catch (error) {
+      if (!(
+        error instanceof ApiError && error.code === 'LISTING_SYNC_FAILED'
+      )) {
+        haptic.warn();
+        show({
+          title: action === 'drop' ? 'Could not drop' : 'Could not reactivate',
+          message: error instanceof Error ? error.message : 'Please try again.',
+        });
+        return;
+      }
+      warning = error.message;
+    }
+    setDropTarget(null);
+    if (warning) {
+      haptic.warn();
+      show({
+        title: action === 'drop' ? 'Branch dropped' : 'Branch reactivated',
+        message: warning,
+      });
+    } else {
+      haptic.success();
+    }
+    await Promise.all([
+      summariesQuery.refetch(),
+      statesQuery.refetch(),
+      queryClient.invalidateQueries({ queryKey: ['journey-branch-items'] }),
+      queryClient.invalidateQueries({ queryKey: ['transaction-index'] }),
+    ]);
+  }
+
+  function askReactivateItem(item: JourneyItem) {
+    if (!canEdit) return;
+    const stageName = stageById.get(item.stage_id)?.name ?? 'current stage';
+    show({
+      title: `Reactivate at ${stageName}?`,
+      message: item.drop_reason ?? undefined,
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: close },
+        {
+          label: `Reactivate at ${stageName}`,
+          variant: 'primary',
+          onPress: () => {
+            close();
+            void changeBranchStatus(item, 'reactivate');
+          },
+        },
+      ],
+    });
   }
 
   async function removeItems(
@@ -681,7 +838,9 @@ export function JourneyBody() {
         summariesQuery.refetch(),
         statesQuery.refetch(),
         queryClient.invalidateQueries({ queryKey: ['journey-branch-items'] }),
-        queryClient.invalidateQueries({ queryKey: ['transaction-index'] }),
+        ...DEAL_SAVED_QUERY_KEYS.map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey })
+        ),
       ]);
     } catch (error) {
       haptic.warn();
@@ -746,6 +905,7 @@ export function JourneyBody() {
             variant: 'primary',
             onPress: () => void mutateGroup(group, 'restore'),
           },
+          priorityAction(group),
           removeJourneyAction(group),
           { label: 'Cancel', variant: 'muted', onPress: close },
         ],
@@ -766,6 +926,7 @@ export function JourneyBody() {
             label: 'Archive',
             onPress: () => void mutateGroup(group, 'archive'),
           },
+          priorityAction(group),
           removeJourneyAction(group),
           { label: 'Cancel', variant: 'muted', onPress: close },
         ],
@@ -790,26 +951,12 @@ export function JourneyBody() {
         {
           label: 'Close with outcome',
           variant: 'primary',
-          onPress: () =>
-            show({
-              title: 'How did this journey end?',
-              actions: [
-                {
-                  label: 'Completed successfully',
-                  onPress: () => chooseClosure(group, 'completed'),
-                },
-                {
-                  label: 'Paused — may return',
-                  onPress: () => chooseClosure(group, 'paused'),
-                },
-                {
-                  label: 'Not proceeding',
-                  onPress: () => chooseClosure(group, 'not_proceeding'),
-                },
-                { label: 'Cancel', variant: 'muted', onPress: close },
-              ],
-            }),
+          onPress: () => {
+            close();
+            setCloseTarget(group);
+          },
         },
+        priorityAction(group),
         {
           label: 'Archive',
           onPress: () => void mutateGroup(group, 'archive'),
@@ -886,28 +1033,6 @@ export function JourneyBody() {
         title: 'Could not save order',
         message: error instanceof Error ? error.message : 'Please try again.',
       });
-    }
-  }
-
-  async function saveNote() {
-    if (!canEdit || !noteTarget || !noteText.trim() || savingNote) return;
-    setSavingNote(true);
-    try {
-      await addJourneyStageNote({
-        itemId: noteTarget.item.id,
-        note: noteText.trim(),
-      });
-      haptic.success();
-      setNoteText('');
-      await notesQuery.refetch();
-    } catch (error) {
-      haptic.warn();
-      show({
-        title: 'Could not save note',
-        message: error instanceof Error ? error.message : 'Please try again.',
-      });
-    } finally {
-      setSavingNote(false);
     }
   }
 
@@ -1033,6 +1158,14 @@ export function JourneyBody() {
     summariesQuery.isLoading ||
     statesQuery.isLoading ||
     compartmentsQuery.isLoading;
+  const loadFailed =
+    stagesQuery.isError || summariesQuery.isError || statesQuery.isError;
+  const retryLoad = () => {
+    void stagesQuery.refetch();
+    void summariesQuery.refetch();
+    void statesQuery.refetch();
+    void compartmentsQuery.refetch();
+  };
 
   return (
     <ScrollView
@@ -1070,7 +1203,6 @@ export function JourneyBody() {
                 setOpenGroups(new Set());
                 setFocusedBucket(null);
                 setNoteTarget(null);
-                setNoteText('');
                 setEnquiryGroup(null);
                 closeTray();
               }}
@@ -1273,7 +1405,9 @@ export function JourneyBody() {
         </ScrollView>
       ) : null}
 
-      {isLoading && buckets.length === 0 ? (
+      {loadFailed && buckets.length === 0 ? (
+        <LoadErrorState title="Couldn’t load journeys" onRetry={retryLoad} />
+      ) : isLoading && buckets.length === 0 ? (
         <View style={{ marginHorizontal: -spacing.lg }}>
           {Array.from({ length: 5 }, (_, i) => (
             <ConversationSkeleton key={i} />
@@ -1359,9 +1493,10 @@ export function JourneyBody() {
                 onMoveItem={(item) => canEdit && setMoveTarget(item)}
                 onOpenDeal={(dealId) => router.push(`/deal/${dealId}`)}
                 onRemoveItem={askRemoveItem}
+                onDropItem={(item) => canEdit && setDropTarget(item)}
+                onReactivateItem={askReactivateItem}
                 onAddNote={(item, stage) => {
                   setNoteTarget({ item, stage });
-                  setNoteText('');
                 }}
               />
             ));
@@ -1595,134 +1730,12 @@ export function JourneyBody() {
         })
       )}
 
-      <BottomSheet
-        visible={Boolean(noteTarget)}
-        onClose={() => {
-          setNoteTarget(null);
-          setNoteText('');
-        }}
-        title="Notes"
-      >
-        <ScrollView
-          style={sheetScrollArea}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: spacing.lg, gap: spacing.md }}
-        >
-          {noteTarget && canEdit ? (
-            <Text style={{ fontSize: 12, color: colors.textFaint }}>
-              Saved with the date, time and {noteTarget.stage.name}
-            </Text>
-          ) : null}
-          {canEdit ? (
-            <>
-              <TextInput
-                multiline
-                autoFocus
-                value={noteText}
-                maxLength={1000}
-                onChangeText={setNoteText}
-                placeholder="Add a note, e.g. ₹1 lakh token paid"
-                placeholderTextColor={colors.textFaint}
-                style={[
-                  styles.noteInput,
-                  {
-                    color: colors.text,
-                    backgroundColor: colors.glass,
-                    borderColor: colors.glassBorder,
-                  },
-                ]}
-              />
-              <PrimaryButton
-                label="Save note"
-                busy={savingNote}
-                disabled={!noteText.trim()}
-                onPress={() => void saveNote()}
-              />
-            </>
-          ) : null}
-          {(notesQuery.data ?? []).length > 0 ? (
-            <Text
-              style={{
-                fontSize: 11,
-                fontFamily: f.bold,
-                color: colors.textMuted,
-                textTransform: 'uppercase',
-              }}
-            >
-              All notes
-            </Text>
-          ) : null}
-          {!notesQuery.isLoading && (notesQuery.data ?? []).length === 0 ? (
-            <Text style={{ fontSize: 13, color: colors.textFaint }}>
-              No notes yet.
-            </Text>
-          ) : null}
-          {(notesQuery.data ?? []).map((note) => (
-            <View
-              key={note.id}
-              style={[
-                styles.note,
-                {
-                  backgroundColor: colors.glass,
-                  borderColor: colors.glassBorder,
-                },
-              ]}
-            >
-              <View style={styles.noteTags}>
-                <View
-                  style={[
-                    styles.noteTag,
-                    { backgroundColor: colors.surfaceWell },
-                  ]}
-                >
-                  <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
-                    {noteTimestamp(note.created_at)}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.noteTag,
-                    { borderWidth: 1, borderColor: colors.glassBorder },
-                  ]}
-                >
-                  <View
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: note.stage_color ?? colors.textFaint,
-                    }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: 10.5,
-                      color: note.stage_color ?? colors.textMuted,
-                    }}
-                  >
-                    {note.stage_name}
-                  </Text>
-                </View>
-              </View>
-              <Text
-                style={{ marginTop: 6, fontSize: 13.5, color: colors.text }}
-              >
-                {note.note}
-              </Text>
-              {note.created_by_name ? (
-                <Text
-                  style={{
-                    marginTop: 4,
-                    fontSize: 10.5,
-                    color: colors.textFaint,
-                  }}
-                >
-                  {note.created_by_name}
-                </Text>
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-      </BottomSheet>
+      <JourneyNotesSheet
+        key={noteTarget?.item.id ?? 'closed'}
+        target={noteTarget}
+        canEdit={canEdit}
+        onClose={() => setNoteTarget(null)}
+      />
 
       <BottomSheet
         visible={enquiryGroup !== null}
@@ -1835,7 +1848,8 @@ export function JourneyBody() {
           <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
             {mode === 'buyer'
               ? 'Properties shared with this contact that were captured automatically. Show the ones worth tracking; remove the rest.'
-              : 'Contacts this property was shared with, captured automatically. Show the ones worth tracking; remove the rest.'}
+              : 'Contacts this property was shared with, captured automatically. Show the ones worth tracking; remove the rest.'}{' '}
+            A lead who said Interested or Shortlisted is listed first.
           </Text>
           {trayError ? (
             <Text style={{ fontSize: 12.5, color: colors.danger }}>
@@ -1854,6 +1868,7 @@ export function JourneyBody() {
           ) : null}
           {capturedItems.map((item) => {
             const confirming = confirmRemoveId === item.id;
+            const interest = journeyLeadInterestLabel(item);
             const meta = [
               capturedItemSubtitle(item, mode),
               item.source ? JOURNEY_ITEM_SOURCE_LABELS[item.source] : null,
@@ -1890,6 +1905,21 @@ export function JourneyBody() {
                   >
                     {capturedItemTitle(item, mode)}
                   </Text>
+                  {interest ? (
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 11,
+                        fontFamily: f.bold,
+                        color: colors.success,
+                      }}
+                    >
+                      {interest}
+                      {item.lead_interest_at
+                        ? ` · ${auditDate(item.lead_interest_at)}`
+                        : ''}
+                    </Text>
+                  ) : null}
                   {meta ? (
                     <Text
                       numberOfLines={1}
@@ -2088,14 +2118,14 @@ export function JourneyBody() {
             Record the brokerage rate or amount first.
           </Text>
           <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            <FilterChip
+            <ChoiceChip
               label="Percentage (%)"
-              active={brokerageType === 'percentage'}
+              selected={brokerageType === 'percentage'}
               onPress={() => setBrokerageType('percentage')}
             />
-            <FilterChip
+            <ChoiceChip
               label="Fixed amount"
-              active={brokerageType === 'fixed'}
+              selected={brokerageType === 'fixed'}
               onPress={() => setBrokerageType('fixed')}
             />
           </View>
@@ -2119,10 +2149,11 @@ export function JourneyBody() {
               }}
             >
               Calculated brokerage:{' '}
-              {formatInr(
+              {formatDealAmount(
                 brokerageType === 'fixed'
                   ? Number(brokerageValue)
-                  : (brokeragePrompt.dealValue * Number(brokerageValue)) / 100
+                  : (brokeragePrompt.dealValue * Number(brokerageValue)) / 100,
+                accountCurrency
               )}
             </Text>
           ) : null}
@@ -2139,6 +2170,30 @@ export function JourneyBody() {
           />
         </View>
       </BottomSheet>
+
+      <CloseJourneySheet
+        journeyName={closeTarget ? groupTitle(closeTarget, mode) : null}
+        onClose={() => setCloseTarget(null)}
+        onSubmit={(status, reason) =>
+          closeTarget
+            ? closeGroup(closeTarget, status, reason)
+            : Promise.resolve()
+        }
+      />
+
+      <DropBranchSheet
+        stageName={
+          dropTarget
+            ? (stageById.get(dropTarget.stage_id)?.name ?? 'current stage')
+            : null
+        }
+        onClose={() => setDropTarget(null)}
+        onSubmit={(reason) =>
+          dropTarget
+            ? changeBranchStatus(dropTarget, 'drop', reason)
+            : Promise.resolve()
+        }
+      />
 
       <AppDialog {...dialogProps} />
     </ScrollView>
@@ -2170,6 +2225,8 @@ function DraggableJourneyCard({
   onMoveItem,
   onOpenDeal,
   onRemoveItem,
+  onDropItem,
+  onReactivateItem,
   onAddNote,
 }: {
   group: JourneyGroup;
@@ -2196,6 +2253,8 @@ function DraggableJourneyCard({
   onMoveItem: (item: JourneyItem) => void;
   onOpenDeal: (dealId: string) => void;
   onRemoveItem: (item: JourneyItem) => void;
+  onDropItem: (item: JourneyItem) => void;
+  onReactivateItem: (item: JourneyItem) => void;
   onAddNote: (item: JourneyItem, stage: JourneyStage) => void;
 }) {
   const { colors, fonts: f } = useTheme();
@@ -2227,6 +2286,12 @@ function DraggableJourneyCard({
       ? null
       : CLOSED_JOURNEY_STATUS_LABELS[group.lifecycleStatus];
   const enquiryLabel = journeyEnquiryLabel(group);
+  const priorityColor =
+    group.priority === 'high'
+      ? colors.danger
+      : group.priority === 'medium'
+        ? colors.warning
+        : colors.textMuted;
   const statusLabel = stageInHeader
     ? journeyRaceLabel(group.active)
     : [stage?.name, lifecycleLabel].filter(Boolean).join(' · ');
@@ -2245,6 +2310,7 @@ function DraggableJourneyCard({
   const renderItem = (item: JourneyItem) => {
     const itemStage = stageById.get(item.stage_id);
     const dropped = item.status === 'dropped';
+    const itemInterest = journeyLeadInterestLabel(item);
     const highlighted =
       stageInHeader &&
       Boolean(stage) &&
@@ -2295,6 +2361,19 @@ function DraggableJourneyCard({
               ? item.property?.title || 'Property'
               : item.contact?.name || item.contact?.phone || 'Contact'}
           </Text>
+          {itemInterest ? (
+            <Text
+              numberOfLines={1}
+              accessibilityLabel={`Lead ${itemInterest.toLowerCase()}`}
+              style={{
+                fontSize: 10.5,
+                fontFamily: f.bold,
+                color: colors.success,
+              }}
+            >
+              {itemInterest}
+            </Text>
+          ) : null}
           <Text
             style={{
               fontSize: 11,
@@ -2343,6 +2422,25 @@ function DraggableJourneyCard({
               name="document-text-outline"
               size={17}
               color={colors.textMuted}
+            />
+          </Pressable>
+        ) : null}
+        {canEdit ? (
+          <Pressable
+            onPress={() =>
+              dropped ? onReactivateItem(item) : onDropItem(item)
+            }
+            accessibilityLabel={
+              dropped
+                ? `Reactivate at ${itemStage?.name ?? 'current stage'}`
+                : `Drop at ${itemStage?.name ?? 'current stage'}`
+            }
+            hitSlop={8}
+          >
+            <Ionicons
+              name={dropped ? 'refresh-outline' : 'ban-outline'}
+              size={17}
+              color={dropped ? colors.primary : colors.textMuted}
             />
           </Pressable>
         ) : null}
@@ -2401,6 +2499,29 @@ function DraggableJourneyCard({
                 {groupSubtitle(group, mode)}
                 {group.closureReason ? ` · ${group.closureReason}` : ''}
               </Text>
+              {group.priority ? (
+                <View
+                  accessibilityLabel={`${JOURNEY_PRIORITY_LABELS[group.priority]} priority`}
+                  style={[
+                    styles.capturedChip,
+                    {
+                      borderColor: `${priorityColor}66`,
+                      backgroundColor: `${priorityColor}14`,
+                    },
+                  ]}
+                >
+                  <Ionicons name="flag" size={11} color={priorityColor} />
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontFamily: f.bold,
+                      color: priorityColor,
+                    }}
+                  >
+                    {JOURNEY_PRIORITY_LABELS[group.priority]}
+                  </Text>
+                </View>
+              ) : null}
               {enquiryLabel ? (
                 <Pressable
                   onPress={onEnquiries}
@@ -2431,6 +2552,42 @@ function DraggableJourneyCard({
                     }}
                   >
                     {enquiryLabel}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {journeyLeadInterestCountLabel(group.interested) ? (
+                <Pressable
+                  onPress={() => {
+                    if (group.interestedHidden > 0) {
+                      onCaptured();
+                      return;
+                    }
+                    if (!expanded) onToggle();
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${journeyLeadInterestCountLabel(group.interested)}`}
+                  style={[
+                    styles.capturedChip,
+                    {
+                      borderColor: `${colors.success}66`,
+                      backgroundColor: `${colors.success}14`,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="thumbs-up-outline"
+                    size={11}
+                    color={colors.success}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontFamily: f.bold,
+                      color: colors.success,
+                    }}
+                  >
+                    {journeyLeadInterestCountLabel(group.interested)}
                   </Text>
                 </Pressable>
               ) : null}
@@ -2574,70 +2731,6 @@ function linkedDealId(item: JourneyItem): string | null {
   return deal?.id ?? null;
 }
 
-async function loadJourneyItems(
-  mode: JourneyMode,
-  subjectId: string,
-  hidden: boolean
-): Promise<JourneyItem[]> {
-  const rows: JourneyItem[] = [];
-  let afterId: string | null = null;
-  for (;;) {
-    let query = supabase
-      .from('journey_items')
-      .select(
-        'id, contact_id, property_id, stage_id, status, source, drop_reason, hidden, created_at, updated_at, ' +
-          'contact:contacts(id, name, phone, classification), property:properties(id, title, property_code, location), ' +
-          'deal:deals!deals_source_journey_item_id_fkey(id)'
-      )
-      .eq('hidden', hidden)
-      .order('id', { ascending: true })
-      .limit(JOURNEY_BRANCH_PAGE_SIZE);
-    query =
-      mode === 'buyer'
-        ? query.eq('contact_id', subjectId)
-        : query.eq('property_id', subjectId);
-    if (afterId) query = query.gt('id', afterId);
-
-    const { data, error } = await query;
-    if (error) throw error;
-    const page = (data ?? []) as unknown as JourneyItem[];
-    rows.push(...page);
-    if (page.length < JOURNEY_BRANCH_PAGE_SIZE) return rows;
-    afterId = page[page.length - 1].id;
-  }
-}
-
-async function loadJourneyStageNotes(
-  itemId: string
-): Promise<JourneyStageNote[]> {
-  const rows: JourneyStageNote[] = [];
-  for (let from = 0; ; from += JOURNEY_NOTE_PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from('journey_stage_notes')
-      .select(
-        'id, item_id, stage_id, stage_name, stage_color, note, created_by_name, created_at'
-      )
-      .eq('item_id', itemId)
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(from, from + JOURNEY_NOTE_PAGE_SIZE - 1);
-    if (error) throw error;
-    const page = (data ?? []) as JourneyStageNote[];
-    rows.push(...page);
-    if (page.length < JOURNEY_NOTE_PAGE_SIZE) return rows;
-  }
-}
-
-function noteTimestamp(createdAt: string) {
-  return new Date(createdAt).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
 function groupTitle(group: JourneyGroup, mode: JourneyMode) {
   return mode === 'buyer'
     ? group.contact?.name || group.contact?.phone || 'Unknown contact'
@@ -2666,20 +2759,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  noteTags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  noteTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
   },
   container: { padding: spacing.lg, gap: spacing.md },
   sheetHeader: {
@@ -2842,12 +2921,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  noteInput: {
-    minHeight: 96,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    textAlignVertical: 'top',
-  },
-  note: { borderWidth: 1, borderRadius: radius.md, padding: spacing.md },
 });

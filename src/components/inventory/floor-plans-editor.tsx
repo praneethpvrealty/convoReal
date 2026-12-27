@@ -13,7 +13,17 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { planMediaCopy } from '@/lib/inventory/plan-media-copy';
+import {
+  LAND_DOCUMENT_TYPES,
+  OTHER_LAND_DOCUMENT_TYPE,
+  customLandDocumentName,
+  landDocumentNameFromDraft,
+  landDocumentShowsArea,
+  planMediaCopy,
+  selectedLandDocumentType,
+  shiftPickedOther,
+} from '@/lib/inventory/plan-media-copy';
+import { cn } from '@/lib/utils';
 import { storagePublicUrl } from '@/lib/storage/url';
 import { isPlanPdf, planMediaAccept } from '@/lib/inventory/floor-plans';
 
@@ -48,6 +58,9 @@ export function FloorPlansEditor({
   isLand = false,
 }: FloorPlansEditorProps) {
   const [busyIdx, setBusyIdx] = useState<number | null>(null);
+  const [pickedOther, setPickedOther] = useState<Map<number, string>>(
+    () => new Map()
+  );
   const inputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const newInputRef = useRef<HTMLInputElement | null>(null);
   const copy = planMediaCopy(isLand);
@@ -55,6 +68,31 @@ export function FloorPlansEditor({
 
   const update = (idx: number, key: keyof FloorPlanDraft, v: string) =>
     onChange(value.map((p, i) => (i === idx ? { ...p, [key]: v } : p)));
+
+  function chooseLandType(idx: number, type: string, floor: string) {
+    const isOther = type === OTHER_LAND_DOCUMENT_TYPE;
+    const wasOther =
+      selectedLandDocumentType(floor, pickedOther.has(idx)) ===
+      OTHER_LAND_DOCUMENT_TYPE;
+    setPickedOther((prev) => {
+      const next = new Map(prev);
+      if (!isOther) next.delete(idx);
+      else if (!next.has(idx))
+        next.set(idx, wasOther ? customLandDocumentName(floor) : '');
+      return next;
+    });
+    if (!(isOther && wasOther)) update(idx, 'floor', type);
+  }
+
+  function typeCustomName(idx: number, name: string) {
+    setPickedOther((prev) => new Map(prev).set(idx, name));
+    update(idx, 'floor', landDocumentNameFromDraft(name));
+  }
+
+  function remove(idx: number) {
+    setPickedOther((prev) => shiftPickedOther(prev, idx));
+    onChange(value.filter((_, i) => i !== idx));
+  }
 
   async function pick(idx: number, file: File | undefined) {
     if (!file) return;
@@ -91,7 +129,7 @@ export function FloorPlansEditor({
           </p>
           <p className="mt-0.5 text-[11px] text-slate-500">
             {isLand
-              ? 'Survey sketches, Tippans, layout plans and site plans.'
+              ? 'E-Khata, sale deed, sketch, Tippan and other land papers. PDF or image.'
               : 'One plan per floor. Plans found in an uploaded brochure are pinned here automatically.'}
           </p>
         </div>
@@ -133,7 +171,7 @@ export function FloorPlansEditor({
             </span>
             <button
               type="button"
-              onClick={() => onChange(value.filter((_, i) => i !== idx))}
+              onClick={() => remove(idx)}
               className="text-slate-500 transition-colors hover:text-rose-400"
               aria-label={`Remove ${copy.itemLabel.toLowerCase()} ${idx + 1}`}
             >
@@ -164,31 +202,99 @@ export function FloorPlansEditor({
             </div>
 
             <div className="flex-1 space-y-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
+              {isLand ? (
+                <div className="space-y-2">
                   <Label className="text-[11px] text-slate-400">
                     {copy.nameLabel}
                   </Label>
-                  <Input
-                    value={plan.floor}
-                    onChange={(e) => update(idx, 'floor', e.target.value)}
-                    placeholder={copy.namePlaceholder}
-                    className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
-                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {LAND_DOCUMENT_TYPES.map((type) => {
+                      const active =
+                        selectedLandDocumentType(
+                          plan.floor,
+                          pickedOther.has(idx)
+                        ) === type;
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => chooseLandType(idx, type, plan.floor)}
+                          className={cn(
+                            'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                            active
+                              ? 'border-primary bg-primary/15 text-primary'
+                              : 'border-slate-700 text-slate-400 hover:bg-slate-800'
+                          )}
+                        >
+                          {type}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {selectedLandDocumentType(
+                      plan.floor,
+                      pickedOther.has(idx)
+                    ) === OTHER_LAND_DOCUMENT_TYPE && (
+                      <Input
+                        value={
+                          pickedOther.get(idx) ??
+                          customLandDocumentName(plan.floor)
+                        }
+                        onChange={(e) => typeCustomName(idx, e.target.value)}
+                        placeholder={copy.namePlaceholder}
+                        aria-label="Document name"
+                        className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                      />
+                    )}
+                    {landDocumentShowsArea(
+                      selectedLandDocumentType(
+                        plan.floor,
+                        pickedOther.has(idx)
+                      ) ?? '',
+                      plan.area_sqft
+                    ) && (
+                      <Input
+                        type="number"
+                        value={plan.area_sqft}
+                        onChange={(e) =>
+                          update(idx, 'area_sqft', e.target.value)
+                        }
+                        placeholder="Area (Sq.Ft.)"
+                        aria-label="Area (Sq.Ft.)"
+                        className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-slate-400">
-                    Area (Sq.Ft.)
-                  </Label>
-                  <Input
-                    type="number"
-                    value={plan.area_sqft}
-                    onChange={(e) => update(idx, 'area_sqft', e.target.value)}
-                    placeholder="2400"
-                    className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
-                  />
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-slate-400">
+                      {copy.nameLabel}
+                    </Label>
+                    <Input
+                      value={plan.floor}
+                      onChange={(e) => update(idx, 'floor', e.target.value)}
+                      placeholder={copy.namePlaceholder}
+                      className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-[11px] text-slate-400">
+                      Area (Sq.Ft.)
+                    </Label>
+                    <Input
+                      type="number"
+                      value={plan.area_sqft}
+                      onChange={(e) => update(idx, 'area_sqft', e.target.value)}
+                      placeholder="2400"
+                      className="h-8 border-slate-700 bg-slate-800 text-xs text-white placeholder:text-slate-500"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex gap-2">
                 <Input

@@ -16,12 +16,16 @@ import {
   View,
 } from 'react-native';
 
-import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  AppDialog,
+  showAppDialog,
+  useAppDialog,
+} from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { BottomSheet } from '@/components/sheet';
 import {
+  ChoiceChip,
   EmptyState,
-  FilterChip,
   PrimaryButton,
   SectionLabel,
   TextField,
@@ -48,6 +52,12 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import { useAppConfig } from '@/lib/use-app-config';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { recountOutcome } from '@shared/lib/broadcasts/recount';
+import {
+  GREETING_IN_FLIGHT_POLL_MS,
+  greetingInFlightWarning,
+  greetingStatusDisplay,
+  isGreetingDeliveryInFlight,
+} from '@shared/lib/greetings/delivery';
 import type { Contact } from '@/lib/types';
 
 interface OccasionOption {
@@ -60,6 +70,7 @@ interface TemplateState {
   status: string | null;
   category: string | null;
   rejectionReason: string | null;
+  planBlockReason?: string | null;
 }
 
 interface Tag {
@@ -81,6 +92,10 @@ export default function GreetingsScreen() {
     queryKey: ['occasion-greetings'],
     queryFn: async () =>
       (await apiFetch<{ data: Greeting[] }>('/api/greetings')).data,
+    refetchInterval: (query) =>
+      query.state.data?.some((g) => isGreetingDeliveryInFlight(g.delivery))
+        ? GREETING_IN_FLIGHT_POLL_MS
+        : false,
   });
   const pull = usePullRefresh(refetch);
 
@@ -206,7 +221,7 @@ export default function GreetingsScreen() {
           </View>
         }
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <EmptyState
               icon="cloud-offline-outline"
               title="Couldn’t load greetings"
@@ -223,7 +238,13 @@ export default function GreetingsScreen() {
             <EmptyState
               icon="sparkles-outline"
               title="No greetings yet"
-              subtitle="Pick an occasion above — the AI writes the greeting in your agency's name and designs the card, ready to send."
+              subtitle={
+                !canManage
+                  ? 'Greetings your team writes appear here, ready to send to your clients.'
+                  : upcoming.length > 0
+                    ? "Pick an occasion above — the AI writes the greeting in your agency's name and designs the card, ready to send."
+                    : "Tap + to write one — the AI writes the greeting in your agency's name and designs the card, ready to send."
+              }
             />
           )
         }
@@ -268,13 +289,15 @@ export default function GreetingsScreen() {
                       fontSize: 11.5,
                       fontFamily: f.bold,
                       textTransform: 'uppercase',
-                      color:
-                        item.status === 'sent'
-                          ? colors.success
-                          : colors.textFaint,
+                      color: {
+                        draft: colors.textFaint,
+                        sending: colors.warning,
+                        sent: colors.success,
+                        failed: colors.danger,
+                      }[greetingStatusDisplay(item.status, item.delivery).tone],
                     }}
                   >
-                    {item.status}
+                    {greetingStatusDisplay(item.status, item.delivery).label}
                   </Text>
                 </View>
                 <Text
@@ -336,7 +359,11 @@ export default function GreetingsScreen() {
         onClose={() => setEditTarget(null)}
       />
       <SendGreetingSheet
-        greeting={sendTarget}
+        greeting={
+          sendTarget
+            ? ((data ?? []).find((g) => g.id === sendTarget.id) ?? sendTarget)
+            : null
+        }
         onClose={() => setSendTarget(null)}
       />
       {cardPreview?.image_path ? (
@@ -380,7 +407,7 @@ function ComposeGreetingSheet({
   const { colors } = useTheme();
   const dialog = useAppDialog();
   const cost = useAppConfig()?.ai_costs.greetings_generate ?? 10;
-  const [occasionId, setOccasionId] = useState<string | null>(null);
+  const [pickedOccasionId, setOccasionId] = useState<string | null>(null);
   const [tone, setTone] = useState<GreetingTone>('warm');
   const [notes, setNotes] = useState('');
   const [withImage, setWithImage] = useState(true);
@@ -392,17 +419,20 @@ function ComposeGreetingSheet({
   );
   const [cardExpanded, setCardExpanded] = useState(false);
   const [lastPreset, setLastPreset] = useState<string | null>(null);
+  const [composedText, setComposedText] = useState('');
 
   if (visible && presetOccasionId !== lastPreset) {
     setLastPreset(presetOccasionId);
     if (presetOccasionId) setOccasionId(presetOccasionId);
   }
 
+  const occasionId = pickedOccasionId ?? occasions[0]?.id ?? null;
   const selected = occasions.find((o) => o.id === occasionId);
   const occasionLabel = selected?.label ?? '';
 
   const reset = () => {
     setMessage('');
+    setComposedText('');
     setImagePath(null);
     setImageUrl(null);
     setCardStatus('loading');
@@ -430,6 +460,7 @@ function ComposeGreetingSheet({
       }),
     onSuccess: ({ data }) => {
       setMessage(data.text);
+      setComposedText(data.text);
       // Always replace, never merge: a second compose with images off —
       // or one whose image failed — would otherwise keep the previous
       // occasion's card and attach it to the new greeting.
@@ -469,15 +500,62 @@ function ComposeGreetingSheet({
       dialog.show({ title: 'Could not save', message: err.message }),
   });
 
+  const hasDraft =
+    message.trim().length > 0 || imagePath !== null || notes.trim().length > 0;
+
+  const discard = () => {
+    onClose();
+    reset();
+  };
+
+  const requestClose = () => {
+    if (!hasDraft || saveMutation.isPending) {
+      discard();
+      return;
+    }
+    dialog.show({
+      title: 'Discard draft?',
+      message: composedText
+        ? `The greeting you composed is lost. Composing it again costs ${cost} credits.`
+        : 'The greeting you started is lost.',
+      actions: [
+        { label: 'Keep editing', variant: 'muted', onPress: dialog.close },
+        {
+          label: 'Discard',
+          variant: 'destructive',
+          onPress: () => {
+            dialog.close();
+            discard();
+          },
+        },
+      ],
+    });
+  };
+
+  const compose = () => {
+    if (!message.trim() || message === composedText) {
+      generateMutation.mutate();
+      return;
+    }
+    dialog.show({
+      title: 'Replace your text?',
+      message: `Composing again replaces the greeting you edited and costs ${cost} credits again.`,
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: dialog.close },
+        {
+          label: 'Compose again',
+          variant: 'primary',
+          onPress: () => {
+            dialog.close();
+            generateMutation.mutate();
+          },
+        },
+      ],
+    });
+  };
+
   return (
-    <BottomSheet
-      visible={visible}
-      onClose={() => {
-        onClose();
-        reset();
-      }}
-      title="New greeting"
-    >
+    <BottomSheet visible={visible} onClose={requestClose} title="New greeting">
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: spacing.md, paddingBottom: spacing.lg }}
@@ -487,10 +565,10 @@ function ComposeGreetingSheet({
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
         >
           {occasions.map((o) => (
-            <FilterChip
+            <ChoiceChip
               key={o.id}
               label={`${o.emoji} ${o.label}`}
-              active={occasionId === o.id}
+              selected={occasionId === o.id}
               onPress={() => setOccasionId(o.id)}
             />
           ))}
@@ -499,10 +577,10 @@ function ComposeGreetingSheet({
         <SectionLabel text="Tone" style={{ color: colors.textMuted }} />
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {GREETING_TONES.map((t) => (
-            <FilterChip
+            <ChoiceChip
               key={t}
-              label={t}
-              active={tone === t}
+              label={t.charAt(0).toUpperCase() + t.slice(1)}
+              selected={tone === t}
               onPress={() => setTone(t)}
             />
           ))}
@@ -538,7 +616,7 @@ function ComposeGreetingSheet({
           icon="sparkles-outline"
           disabled={!occasionLabel}
           busy={generateMutation.isPending}
-          onPress={() => generateMutation.mutate()}
+          onPress={compose}
         />
 
         <TextField
@@ -829,7 +907,7 @@ function SendGreetingSheet({
       setSelectedContacts([]);
       setContactPickerOpen(false);
       onClose();
-      dialog.show({
+      showAppDialog({
         title: 'Greeting on its way',
         message: `Going out to ${data.recipientsCount} contact${data.recipientsCount === 1 ? '' : 's'}.`,
       });
@@ -916,10 +994,10 @@ function SendGreetingSheet({
     }
   };
 
-  const blocked = templateBlockReason(
-    template?.status ?? null,
-    template?.rejectionReason
-  );
+  const planBlock = template?.planBlockReason ?? null;
+  const blocked =
+    planBlock ??
+    templateBlockReason(template?.status ?? null, template?.rejectionReason);
 
   return (
     <>
@@ -943,14 +1021,14 @@ function SendGreetingSheet({
           <View
             style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
           >
-            <FilterChip
+            <ChoiceChip
               label="ConvoReal WhatsApp"
-              active={sendChannel === 'engine'}
+              selected={sendChannel === 'engine'}
               onPress={() => setSendChannel('engine')}
             />
-            <FilterChip
+            <ChoiceChip
               label="Personal WhatsApp"
-              active={sendChannel === 'personal'}
+              selected={sendChannel === 'personal'}
               onPress={() => {
                 setSendChannel('personal');
                 setAudienceType('contacts');
@@ -973,8 +1051,8 @@ function SendGreetingSheet({
               }}
             >
               <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
-                This greeting was already sent. Recipients who already received
-                it will get it again.
+                {greetingInFlightWarning(greeting.delivery) ??
+                  'This greeting was already sent. Recipients who already received it will get it again.'}
               </Text>
             </View>
           ) : null}
@@ -991,7 +1069,7 @@ function SendGreetingSheet({
               <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
                 {blocked}
               </Text>
-              {template.status === null ? (
+              {template.status === null && !planBlock ? (
                 <PrimaryButton
                   label="Set up greeting template"
                   icon="cloud-upload-outline"
@@ -1011,25 +1089,25 @@ function SendGreetingSheet({
           >
             {sendChannel === 'engine' ? (
               <>
-                <FilterChip
+                <ChoiceChip
                   label="All contacts"
-                  active={audienceType === 'all'}
+                  selected={audienceType === 'all'}
                   onPress={() => setAudienceType('all')}
                 />
-                <FilterChip
+                <ChoiceChip
                   label="By tag"
-                  active={audienceType === 'tags'}
+                  selected={audienceType === 'tags'}
                   onPress={() => setAudienceType('tags')}
                 />
               </>
             ) : null}
-            <FilterChip
+            <ChoiceChip
               label={
                 sendChannel === 'personal'
                   ? 'Choose contact'
                   : 'Select contacts'
               }
-              active={audienceType === 'contacts'}
+              selected={audienceType === 'contacts'}
               onPress={() => {
                 setAudienceType('contacts');
                 setContactPickerOpen(true);
@@ -1045,10 +1123,11 @@ function SendGreetingSheet({
               }}
             >
               {(tags ?? []).map((tag) => (
-                <FilterChip
+                <ChoiceChip
+                  multi
                   key={tag.id}
                   label={tag.name}
-                  active={tagIds.includes(tag.id)}
+                  selected={tagIds.includes(tag.id)}
                   onPress={() =>
                     setTagIds((prev) =>
                       prev.includes(tag.id)
@@ -1183,6 +1262,7 @@ function SendGreetingSheet({
               sendChannel === 'personal'
                 ? selectedContacts.length !== 1 || !selectedContacts[0]?.phone
                 : audienceType === null ||
+                  Boolean(planBlock) ||
                   !reach ||
                   !canSendGreeting(
                     audienceType,

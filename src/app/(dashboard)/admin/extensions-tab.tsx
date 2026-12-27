@@ -13,6 +13,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  ClearableInput,
+  ClearableTextarea,
+} from '@/components/ui/clearable-field';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
+import {
   Card,
   CardContent,
   CardDescription,
@@ -353,7 +358,8 @@ export default function ExtensionsTab() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs font-bold text-slate-300">Days</Label>
-              <input
+              <ClearableInput
+                clearable={false}
                 type="number"
                 min={1}
                 max={MAX_EXTENSION_DAYS}
@@ -381,7 +387,7 @@ export default function ExtensionsTab() {
                 Incident reference{' '}
                 {selected.size > 1 && <span className="text-amber-400">*</span>}
               </Label>
-              <input
+              <ClearableInput
                 type="text"
                 value={incidentRef}
                 onChange={(e) => setIncidentRef(e.target.value)}
@@ -393,7 +399,7 @@ export default function ExtensionsTab() {
               <Label className="text-xs font-bold text-slate-300">
                 Note (optional)
               </Label>
-              <input
+              <ClearableInput
                 type="text"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -427,7 +433,7 @@ export default function ExtensionsTab() {
 
             {notify ? (
               <>
-                <textarea
+                <ClearableTextarea
                   value={customerMessage}
                   onChange={(e) =>
                     setCustomerMessage(e.target.value.slice(0, 600))
@@ -490,8 +496,9 @@ export default function ExtensionsTab() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by name or owner email"
-                className="focus:border-primary w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-3 pl-9 text-sm text-white outline-none placeholder:text-slate-600"
+                className="focus:border-primary w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pr-9 pl-9 text-sm text-white outline-none placeholder:text-slate-600"
               />
+              <ClearInputButton value={search} onClear={() => setSearch('')} />
             </div>
 
             <div className="max-h-72 divide-y divide-slate-800 overflow-y-auto rounded-xl border border-slate-800">

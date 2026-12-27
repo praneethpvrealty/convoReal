@@ -13,8 +13,8 @@ const NONE = {
   minBudget: 'All',
   maxBudget: 'All',
   areas: [],
-  interestProperty: 'All',
-  interestProject: 'All',
+  interestProperties: [],
+  interestProjects: [],
 };
 
 describe('contact sorts', () => {
@@ -47,8 +47,8 @@ describe('contact sorts', () => {
     expect(
       activeContactFilterCount({
         ...NONE,
-        interestProperty: 'prop-1',
-        interestProject: 'Prestige Lakeside',
+        interestProperties: ['prop-1', 'prop-2'],
+        interestProjects: ['Prestige Lakeside'],
         tag: 'tag-1',
       })
     ).toBe(3);
@@ -89,9 +89,18 @@ describe('contact sorts', () => {
       0,
       'active',
       'created_desc',
-      { ...NONE, interestProject: 'Prestige Lakeside' },
+      { ...NONE, interestProjects: ['Prestige Lakeside'] },
+      ''
+    );
+    const c = contactListCacheKey(
+      'acct',
+      0,
+      'active',
+      'created_desc',
+      { ...NONE, interestProjects: ['Prestige Lakeside', 'Meridian Park'] },
       ''
     );
     expect(a).not.toBe(b);
+    expect(b).not.toBe(c);
   });
 });

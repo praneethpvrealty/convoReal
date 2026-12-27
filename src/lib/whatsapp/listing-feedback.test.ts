@@ -24,6 +24,23 @@ vi.mock('@/lib/whatsapp/budget-band', () => ({
   sendBudgetBandPrompt: (...args: unknown[]) => sendBudgetBandPrompt(...args),
 }));
 
+const recordJourneyLeadInterest = vi.fn();
+const clearJourneyLeadInterest = vi.fn();
+
+vi.mock('@/lib/journey/lead-interest', () => ({
+  recordJourneyLeadInterest: (...args: unknown[]) =>
+    recordJourneyLeadInterest(...args),
+  clearJourneyLeadInterest: (...args: unknown[]) =>
+    clearJourneyLeadInterest(...args),
+}));
+
+const dropRejectedJourneyBranches = vi.fn();
+
+vi.mock('@/lib/journey/rejection-drop', () => ({
+  dropRejectedJourneyBranches: (...args: unknown[]) =>
+    dropRejectedJourneyBranches(...args),
+}));
+
 const {
   buildListingFeedbackSections,
   sendListingFeedbackPrompt,
@@ -94,15 +111,20 @@ describe('buildListingFeedbackSections', () => {
 
 /** Chainable query stub: every method returns itself; awaiting any
  *  chain resolves to the next queued result. */
-function stubDb(results: Record<string, unknown[]>) {
+function stubDb(
+  results: Record<string, unknown[]>,
+  writeErrors: Record<string, unknown> = {}
+) {
   const calls: { table: string; method: string; args: unknown[] }[] = [];
   const queues = new Map(Object.entries(results));
   const from = (table: string) => {
     const chain: Record<string, unknown> = {};
+    let mutates = false;
     const handler =
       (method: string) =>
       (...args: unknown[]) => {
         calls.push({ table, method, args });
+        if (method === 'update' || method === 'upsert') mutates = true;
         return chain;
       };
     for (const m of [
@@ -122,6 +144,11 @@ function stubDb(results: Record<string, unknown[]>) {
       return { data: q.shift() ?? null };
     };
     (chain as { then?: unknown }).then = (resolve: (v: unknown) => unknown) => {
+      // A write resolves without consuming the rows queued for reads.
+      if (mutates)
+        return Promise.resolve(
+          resolve({ data: null, error: writeErrors[table] ?? null })
+        );
       const q = queues.get(table) ?? [];
       return Promise.resolve(resolve({ data: q.shift() ?? null }));
     };
@@ -144,6 +171,7 @@ beforeEach(() => {
   sendWhatsAppMessageAndPersist.mockResolvedValue({ success: true });
   sendPreferenceFlowToContact.mockResolvedValue({ success: true });
   createNotification.mockResolvedValue({});
+  recordJourneyLeadInterest.mockResolvedValue({ itemId: 'ji-1', error: null });
 });
 
 describe('handleListingFeedbackReply', () => {
@@ -184,6 +212,61 @@ describe('handleListingFeedbackReply', () => {
     expect(createNotification).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'agent-7', type: 'listing_interest' })
     );
+    // …and it lands on the Journey tab, the one place that lists who said yes.
+    expect(recordJourneyLeadInterest).toHaveBeenCalledWith(db, {
+      accountId: 'acct-1',
+      userId: 'owner-1',
+      contactId: 'c1',
+      propertyId: P1,
+      source: 'whatsapp_interested',
+    });
+  });
+
+  it('[JRN-026] still confirms to the lead when the journey stamp fails', async () => {
+    recordJourneyLeadInterest.mockResolvedValueOnce({
+      itemId: null,
+      error: 'stages missing',
+    });
+    const { db } = stubDb({
+      properties: [{ id: P1, title: 'Plot in Koramangala', user_id: 'u9' }],
+      contacts: [{ assigned_agent_id: 'agent-7' }],
+    });
+    expect(await handleListingFeedbackReply(baseArgs(db, `lfb_y_${P1}`))).toBe(
+      true
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('Plot in Koramangala'),
+      })
+    );
+  });
+
+  it('[JRN-026] leaves the journey unstamped when the Interested write failed', async () => {
+    const { db } = stubDb(
+      {
+        properties: [{ id: P1, title: 'Plot in Koramangala', user_id: 'u9' }],
+        contacts: [{ assigned_agent_id: 'agent-7' }],
+      },
+      { listing_feedback: { message: 'connection reset' } }
+    );
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await handleListingFeedbackReply(baseArgs(db, `lfb_y_${P1}`))).toBe(
+      true
+    );
+
+    expect(recordJourneyLeadInterest).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('recording interest'),
+      { message: 'connection reset' }
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('Plot in Koramangala'),
+      })
+    );
+    expect(createNotification).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 
   it('records nothing for a property outside the account', async () => {
@@ -197,6 +280,7 @@ describe('handleListingFeedbackReply', () => {
       calls.some((c) => c.table === 'listing_feedback' && c.method === 'upsert')
     ).toBe(false);
     expect(createNotification).not.toHaveBeenCalled();
+    expect(recordJourneyLeadInterest).not.toHaveBeenCalled();
   });
 
   it('rejects every shown listing at once and asks why with one-tap reasons', async () => {
@@ -217,6 +301,83 @@ describe('handleListingFeedbackReply', () => {
     const rowIds = sent.interactiveSections[0].rows.map((r) => r.id);
     expect(rowIds.some((id) => id.startsWith('lfbr_budget_'))).toBe(true);
     expect(rowIds.some((id) => id.startsWith('lfbr_location_'))).toBe(true);
+    // [JRN-026] saying no takes back the yes on the Journey tab.
+    expect(clearJourneyLeadInterest).toHaveBeenCalledWith(db, {
+      accountId: 'acct-1',
+      contactId: 'c1',
+      propertyIds: [P1, P2],
+    });
+  });
+
+  it('[INB-068] names the one listing it took off the list, and counts several', async () => {
+    const one = stubDb({
+      properties: [[{ id: P1, title: 'Corner Plot in HSR.' }]],
+    });
+    await handleListingFeedbackReply(baseArgs(one.db, `lfb_n_${P1}`));
+    expect(sendWhatsAppMessageAndPersist.mock.lastCall?.[0]).toMatchObject({
+      interactiveBody: expect.stringMatching(
+        /^No problem — \*Corner Plot in HSR\* is off your list and won't come back\./
+      ),
+    });
+
+    const two = stubDb({ properties: [[{ id: P1 }, { id: P2 }]] });
+    await handleListingFeedbackReply(baseArgs(two.db, `lfb_n_${P1}.${P2}`));
+    expect(sendWhatsAppMessageAndPersist.mock.lastCall?.[0]).toMatchObject({
+      interactiveBody: expect.stringContaining('those 2 are off your list'),
+    });
+  });
+
+  it('[JRN-026] keeps the stamp when the rejection could not be written', async () => {
+    const { db } = stubDb(
+      { properties: [[{ id: P1 }, { id: P2 }]] },
+      { listing_feedback: { message: 'connection reset' } }
+    );
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const handled = await handleListingFeedbackReply(
+      baseArgs(db, `lfb_n_${P1}.${P2}`)
+    );
+
+    expect(handled).toBe(true);
+    expect(clearJourneyLeadInterest).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringContaining('recording rejections'),
+      { message: 'connection reset' }
+    );
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ interactiveType: 'list' })
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('[JRN-029] drops the journey branches of every listing the lead turned down', async () => {
+    dropRejectedJourneyBranches.mockClear();
+    const { db } = stubDb({ properties: [[{ id: P1 }, { id: P2 }]] });
+
+    await handleListingFeedbackReply(baseArgs(db, `lfb_n_${P1}.${P2}`));
+
+    expect(dropRejectedJourneyBranches).toHaveBeenCalledWith(db, {
+      accountId: 'acct-1',
+      contactId: 'c1',
+      propertyIds: [P1, P2],
+    });
+  });
+
+  it('[JRN-029] leaves the journey alone when the rejection could not be written', async () => {
+    dropRejectedJourneyBranches.mockClear();
+    const { db } = stubDb(
+      { properties: [[{ id: P1 }]] },
+      { listing_feedback: { message: 'connection reset' } }
+    );
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await handleListingFeedbackReply(baseArgs(db, `lfb_n_${P1}`));
+
+    expect(dropRejectedJourneyBranches).not.toHaveBeenCalled();
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({ interactiveType: 'list' })
+    );
+    errorSpy.mockRestore();
   });
 
   it('drops malformed ids inside a none-fit tap instead of trusting them', async () => {
@@ -321,6 +482,48 @@ describe('sendListingFeedbackPrompt', () => {
         kind: 'interactive',
         interactiveType: 'list',
         senderType: 'bot',
+      })
+    );
+  });
+});
+
+describe('[CNV-011] an Interested tap pins the thread to that listing', () => {
+  it('points last_inquired_property_id at the listing the lead chose', async () => {
+    const { db, calls } = stubDb({
+      properties: [{ id: P1, title: 'Plot in Koramangala', user_id: 'u9' }],
+      contacts: [{ assigned_agent_id: 'agent-7' }],
+    });
+
+    await handleListingFeedbackReply(baseArgs(db, `lfb_y_${P1}`));
+
+    const pin = calls.find(
+      (c) => c.table === 'contacts' && c.method === 'update'
+    );
+    expect(pin?.args[0]).toMatchObject({ last_inquired_property_id: P1 });
+    const scope = calls
+      .filter((c) => c.table === 'contacts' && c.method === 'eq')
+      .map((c) => c.args);
+    expect(scope).toContainEqual(['id', 'c1']);
+    expect(scope).toContainEqual(['account_id', 'acct-1']);
+  });
+
+  it('keeps the enquiry pointer of a lead still awaiting approval', async () => {
+    const { db, calls } = stubDb({
+      properties: [{ id: P1, title: 'Plot in Koramangala', user_id: 'u9' }],
+      contacts: [{ assigned_agent_id: 'agent-7', status: 'pending_review' }],
+    });
+
+    const handled = await handleListingFeedbackReply(
+      baseArgs(db, `lfb_y_${P1}`)
+    );
+
+    expect(handled).toBe(true);
+    expect(
+      calls.some((c) => c.table === 'contacts' && c.method === 'update')
+    ).toBe(false);
+    expect(sendWhatsAppMessageAndPersist).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('Plot in Koramangala'),
       })
     );
   });

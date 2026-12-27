@@ -4,6 +4,10 @@ import { isReengagementError } from '@/lib/whatsapp/customer-window';
 import { unavailableListingReply } from '@/lib/inventory/listing-status';
 import { accountShowcaseBrowseUrl } from '@/lib/showcase/account-showcase-url';
 import {
+  hasRequirementOnFile,
+  sendRequirementConfirmAfterRegret,
+} from '@/lib/whatsapp/unavailable-brief-followup';
+import {
   buildEnquiryNoticeParams,
   enquiryNoticeParamCount,
   pickEnquiryNoticeTemplate,
@@ -22,7 +26,12 @@ import { languageForMetaCode } from '@/lib/languages';
 import type { MessageTemplate, Property } from '@/types';
 
 export type UnavailableListingOutcome =
-  'available' | 'text' | 'template' | 'no_template' | 'failed';
+  | 'available'
+  | 'text'
+  | 'template'
+  | 'no_template'
+  | 'window_closed'
+  | 'failed';
 
 export function enquiryNoticeSendParams(
   templateName: string,
@@ -48,6 +57,7 @@ export async function sendUnavailableListingReply({
   conversationId,
   leadName,
   propertyId,
+  templateFallback = true,
 }: {
   supabase: SupabaseClient;
   accountId: string;
@@ -56,6 +66,9 @@ export async function sendUnavailableListingReply({
   conversationId: string | null;
   leadName: string;
   propertyId: string;
+  /** False when the lead already holds the status notice template, so a
+   *  closed window ends here instead of sending it a second time. */
+  templateFallback?: boolean;
 }): Promise<UnavailableListingOutcome> {
   const { data: property } = await supabase
     .from('properties')
@@ -73,11 +86,17 @@ export async function sendUnavailableListingReply({
     )
   )
     return 'available';
+  const [showcaseUrl, briefOnFile] = await Promise.all([
+    accountShowcaseBrowseUrl(supabase, accountId, contactId),
+    hasRequirementOnFile(supabase, accountId, contactId),
+  ]);
   const reply = unavailableListingReply(
     leadName,
     (property as Property).title,
     (property as Property).status,
-    await accountShowcaseBrowseUrl(supabase, accountId, contactId)
+    showcaseUrl,
+    briefOnFile,
+    (property as Property).listing_type
   );
   if (!reply) return 'available';
 
@@ -97,13 +116,25 @@ export async function sendUnavailableListingReply({
   });
   // A send Meta accepted is a message the lead has: a failure after
   // that (persistence, bookkeeping) must not earn them a second one.
-  if (textResult.success || textResult.reachedMeta) return 'text';
+  if (textResult.success || textResult.reachedMeta) {
+    if (briefOnFile) {
+      await sendRequirementConfirmAfterRegret({
+        db: supabase,
+        accountId,
+        userId,
+        contactId,
+        conversationId,
+      });
+    }
+    return 'text';
+  }
   if (!isReengagementError(textResult.error)) {
     console.error(
       `[lead-webhook] Unavailable-listing reply failed for contact ${contactId}: ${textResult.error}`
     );
     return 'failed';
   }
+  if (!templateFallback) return 'window_closed';
 
   const { data: current, error: currentError } = await supabase
     .from('properties')

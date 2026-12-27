@@ -57,6 +57,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { RequireRole } from '@/components/auth/require-role';
+import { ConnectedAppsSection } from '@/components/settings/connected-apps-section';
 import { useAuth } from '@/hooks/useAuth';
 import { usePlan } from '@/hooks/usePlan';
 import { cn } from '@/lib/utils';
@@ -289,6 +290,8 @@ export function ApiKeysTab() {
           like passwords.
         </p>
       )}
+
+      <ConnectedAppsSection />
 
       <CreateKeyDialog
         open={createOpen}

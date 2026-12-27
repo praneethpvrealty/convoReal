@@ -8,6 +8,7 @@ import {
   appHrefForWebRoute,
   executeCopilotAction,
   transcribeCopilotAudio,
+  undoCopilotCommand,
 } from './copilot';
 
 const action = {
@@ -34,6 +35,30 @@ describe('mobile Copilot actions', () => {
     ).toBe(
       '/(app)/property/22222222-2222-4222-8222-222222222222?share=33333333-3333-4333-8333-333333333333'
     );
+  });
+
+  it('[CPL-034] carries the people picked for a share to the native share sheet', () => {
+    expect(
+      appHrefForWebRoute(
+        '/inventory?sharePropertyId=22222222-2222-4222-8222-222222222222&shareContactIds=55555555-5555-4555-8555-555555555555%2C66666666-6666-4666-8666-666666666666&copilotAction=live-abc'
+      )
+    ).toBe(
+      '/(app)/property/22222222-2222-4222-8222-222222222222?share=live-abc&shareContacts=55555555-5555-4555-8555-555555555555,66666666-6666-4666-8666-666666666666'
+    );
+    expect(
+      appHrefForWebRoute(
+        '/inventory?sharePropertyId=22222222-2222-4222-8222-222222222222&shareContactIds=not-an-id&copilotAction=live-abc'
+      )
+    ).toBe(
+      '/(app)/property/22222222-2222-4222-8222-222222222222?share=live-abc'
+    );
+  });
+
+  it('[CPL-004] maps a WhatsApp thread link to the native conversation screen', () => {
+    expect(
+      appHrefForWebRoute('/inbox?c=44444444-4444-4444-8444-444444444444')
+    ).toBe('/(app)/conversation/44444444-4444-4444-8444-444444444444');
+    expect(appHrefForWebRoute('/inbox')).toBe('/(app)/(tabs)');
   });
 
   it('[CPL-004] maps a listing link and its audience picker to native screens', () => {
@@ -96,17 +121,57 @@ describe('mobile Copilot actions', () => {
     });
   });
 
-  it('transcribes a voice instruction without sending it', async () => {
-    apiFetch.mockResolvedValue({ data: { transcript: 'Open PROP-1633' } });
+  it('[CPL-012] transcribes a voice instruction with its quality verdict', async () => {
+    const voice = {
+      transcript: 'Site visit with Ramesh tomorrow at 5 pm',
+      heard: 'రేపు సాయంత్రం 5 గంటలకు రమేష్ తో సైట్ విజిట్',
+      language: 'te',
+      languageName: 'Telugu',
+      clarity: 'clear',
+      autoSend: true,
+      reviewNote: null,
+    };
+    apiFetch.mockResolvedValue({ data: voice });
 
     await expect(
       transcribeCopilotAudio({ base64: 'AAAA', mimeType: 'audio/mp4' })
-    ).resolves.toBe('Open PROP-1633');
+    ).resolves.toEqual(voice);
     expect(apiFetch).toHaveBeenCalledWith('/api/copilot/transcribe', {
       method: 'POST',
       body: JSON.stringify({
         audio: { base64: 'AAAA', mimeType: 'audio/mp4' },
+        platform: 'mobile',
       }),
     });
+  });
+});
+
+describe('mobile Helper record updates', () => {
+  it('[CPL-013] undoes a record update through the shared undo route', async () => {
+    apiFetch.mockResolvedValue({
+      data: { status: 'undone', navigateTo: '/contacts?contactId=c-1' },
+    });
+    const result = await undoCopilotCommand({
+      id: '33333333-3333-4333-8333-333333333333',
+      type: 'update_contact',
+    });
+    expect(apiFetch).toHaveBeenCalledWith('/api/copilot/actions/undo', {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: '33333333-3333-4333-8333-333333333333',
+        type: 'update_contact',
+        platform: 'mobile',
+      }),
+    });
+    expect(result.status).toBe('undone');
+  });
+
+  it('[CPL-013] opens an updated record natively', () => {
+    expect(appHrefForWebRoute('/contacts?contactId=c-1')).toBe(
+      '/(app)/contact/c-1'
+    );
+    expect(appHrefForWebRoute('/inventory?propertyId=p-1')).toBe(
+      '/(app)/property/p-1'
+    );
   });
 });

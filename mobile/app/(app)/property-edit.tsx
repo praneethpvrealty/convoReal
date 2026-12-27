@@ -1,22 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
+import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { InlineDateTimePicker } from '@/components/datetime-field';
+import { LoadErrorState, NotFoundState } from '@/components/load-error';
 import { ConvoRealLoader } from '@/components/loader';
 import { OptionSheet } from '@/components/option-sheet';
 import {
@@ -26,8 +28,8 @@ import {
 import { PropertyPhotoEditor } from '@/components/property-photo-editor';
 import { PropertyVideoEditor } from '@/components/property-video-editor';
 import {
+  ChoiceChip,
   Banner,
-  FilterChip,
   PriceHint,
   PrimaryButton,
   SectionLabel,
@@ -36,7 +38,6 @@ import {
 import { pickAndUploadFloorPlan } from '@/lib/floor-plan-upload';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { formatInr } from '@/lib/format';
-import { propertyEditKeyboardBehavior } from '@/lib/property-edit-keyboard';
 import { TagsField } from '@/components/tags-field';
 import { apiFetch, ApiError } from '@/lib/api';
 import { EKhataReviewSheet } from '@/components/e-khata-review-sheet';
@@ -64,19 +65,34 @@ import {
   hasBedsBaths,
   hasCommercialBuildingFields,
   hasTotalFloors,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
   isRawLandType,
   propertyTypeGroupsFor,
 } from '@/lib/property-options';
 import { queryClient } from '@/lib/query';
+import { isFreshSeed } from '@/lib/query-seed';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import type { Property } from '@/lib/types';
 // The row shape the server sanitizes into. Type-only, so nothing from
 // the web lib reaches the bundle.
+import {
+  PROPERTY_CHANGED_CODE,
+  propertyEditVersion,
+} from '@shared/lib/inventory/edit-version';
 import type { FloorTenancy } from '@shared/lib/inventory/floor-tenancies';
+import {
+  closedPriceLabel,
+  listingStatusLabel,
+} from '@shared/lib/inventory/listing-status-label';
+import { validateListingCore } from '@shared/lib/inventory/listing-core-validation';
 import { contactHandle, hasPhone } from '@/lib/reachability';
+import { useDiscardGuard } from '@/lib/use-discard-guard';
+import { useHeaderHeight } from '@/lib/use-header-height';
+import { useKeyboardReveal } from '@/lib/use-keyboard-reveal';
+import { parseAmountInput } from '@shared/lib/format/currency';
 
 const STATUSES = [
   'Available',
@@ -86,6 +102,12 @@ const STATUSES = [
   'Archived',
 ] as const;
 const ROAD_WIDTH_UNITS = ['Feet', 'Meters'];
+const num = parseAmountInput;
+
+function floorNumberValue(value: string): number | null {
+  const n = Number(value.trim());
+  return value.trim() !== '' && Number.isInteger(n) ? n : null;
+}
 
 // String drafts of lib/inventory/floor-tenancies rows (web parity).
 interface TenancyDraft {
@@ -130,7 +152,7 @@ async function fetchProperty(id: string): Promise<Property | null> {
     .from('properties')
     .select(
       'id, title, description, price, rent_per_month, maintenance, status, listing_type, sold_price, ' +
-        'bedrooms, bathrooms, area_sqft, area_unit, total_floors, is_published, type, images, ' +
+        'bedrooms, bathrooms, area_sqft, area_unit, floor_number, total_floors, is_published, type, images, ' +
         'video_url, video_status, video_generated_at, youtube_video_id, youtube_status, youtube_error, ' +
         'location, sublocality, city, state, land_area, land_area_unit, super_built_area, ' +
         'dimensions, road_width, road_width_unit, facing_direction, google_map_link, showcase_visibility, showcase_audience, features, nearby_highlights, tags, ' +
@@ -154,23 +176,59 @@ async function fetchProperty(id: string): Promise<Property | null> {
 export default function PropertyEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const { data: property, isLoading } = useQuery({
+  const {
+    data: property,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['property-edit', id],
     queryFn: () => fetchProperty(id),
     enabled: Boolean(id),
+    initialData: () => {
+      const seed = queryClient.getQueryState<Property | null>(['property', id]);
+      return isFreshSeed(seed?.dataUpdatedAt, Date.now())
+        ? (seed?.data ?? undefined)
+        : undefined;
+    },
+    initialDataUpdatedAt: () =>
+      queryClient.getQueryState(['property', id])?.dataUpdatedAt,
+    refetchOnMount: 'always',
   });
+
+  // The form copies the listing into its own state once. Until the agent
+  // touches it, a refetch that brings different values rebuilds the form
+  // from them, so a draft never starts from a copy the server has moved on
+  // from; after the first touch the draft is theirs and is left alone.
+  const [touched, setTouched] = useState(false);
+  const [draft, setDraft] = useState({ source: property, version: 0 });
+  if (property && property !== draft.source && !touched) {
+    setDraft({ source: property, version: draft.version + 1 });
+  }
 
   return (
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Edit property' }} />
-      {isLoading || !property ? (
+      {draft.source ? (
+        <View style={{ flex: 1 }} onTouchStart={() => setTouched(true)}>
+          <EditForm key={draft.version} property={draft.source} />
+        </View>
+      ) : isError ? (
+        <LoadErrorState
+          title="Couldn’t load this property"
+          onRetry={() => void refetch()}
+        />
+      ) : isPending && id ? (
         <View
           style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
         >
           <ConvoRealLoader />
         </View>
       ) : (
-        <EditForm property={property} />
+        <NotFoundState
+          title="Property not found"
+          subtitle="It may have been deleted, or you no longer have access to it."
+        />
       )}
     </View>
   );
@@ -178,6 +236,11 @@ export default function PropertyEditScreen() {
 
 function EditForm({ property }: { property: Property }) {
   const { colors, fonts: f } = useTheme();
+  const dialog = useAppDialog();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const headerHeight = useHeaderHeight();
+  const onScroll = useKeyboardReveal(scrollRef);
+  const [photosBusy, setPhotosBusy] = useState(false);
 
   const [images, setImages] = useState<string[]>(property.images ?? []);
   const [title, setTitle] = useState(property.title);
@@ -186,13 +249,13 @@ function EditForm({ property }: { property: Property }) {
     property.listing_type ?? 'Sale'
   );
   const [price, setPrice] = useState(
-    property.price ? String(property.price) : ''
+    property.price != null ? String(property.price) : ''
   );
   const [rent, setRent] = useState(
-    property.rent_per_month ? String(property.rent_per_month) : ''
+    property.rent_per_month != null ? String(property.rent_per_month) : ''
   );
   const [maintenance, setMaintenance] = useState(
-    property.maintenance ? String(property.maintenance) : ''
+    property.maintenance != null ? String(property.maintenance) : ''
   );
   const [status, setStatus] = useState(property.status ?? 'Available');
   const [soldPrice, setSoldPrice] = useState(
@@ -216,6 +279,9 @@ function EditForm({ property }: { property: Property }) {
   );
   const [superBuilt, setSuperBuilt] = useState(
     property.super_built_area ? String(property.super_built_area) : ''
+  );
+  const [floorNumber, setFloorNumber] = useState(
+    property.floor_number != null ? String(property.floor_number) : ''
   );
   const [totalFloors, setTotalFloors] = useState(
     property.total_floors != null ? String(property.total_floors) : ''
@@ -300,7 +366,10 @@ function EditForm({ property }: { property: Property }) {
   const [ownerLabel, setOwnerLabel] = useState(
     property.owner?.name || property.owner?.phone || ''
   );
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    text: string;
+    draft: string;
+  } | null>(null);
   const [planBusyIdx, setPlanBusyIdx] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [sheet, setSheet] = useState<
@@ -313,15 +382,70 @@ function EditForm({ property }: { property: Property }) {
   const isRawLand = isRawLandType(type);
   const isApartment = isApartmentType(type);
   const showTotalFloors = hasTotalFloors(type);
+  const showFloorNumber = hasUnitFloor(type);
   const showBedsBaths = hasBedsBaths(type);
 
-  useEffect(() => {
-    setError(null);
-  }, [title, price, rent, status]);
+  const draft = JSON.stringify([
+    images,
+    title,
+    type,
+    listingType,
+    price,
+    rent,
+    maintenance,
+    status,
+    soldPrice,
+    bedrooms,
+    bathrooms,
+    area,
+    areaUnit,
+    landArea,
+    landAreaUnit,
+    superBuilt,
+    floorNumber,
+    totalFloors,
+    ownershipStatus,
+    landZone,
+    legalStatus,
+    conversionType,
+    dimensions,
+    roadWidth,
+    roadWidthUnit,
+    facing,
+    khataEpid,
+    khataForm,
+    yearBuilt,
+    pin,
+    location,
+    sublocality,
+    city,
+    stateVal,
+    mapLink,
+    confidential,
+    buyersOnly,
+    features,
+    nearby,
+    tenancies,
+    floorPlans,
+    description,
+    tags,
+    published,
+    ownerContactId,
+  ]);
+  const [initialDraft] = useState(draft);
+  const allowLeave = useDiscardGuard(draft !== initialDraft, dialog);
 
-  function num(value: string): number | null {
-    const n = Number(value.replace(/[^\d.]/g, ''));
-    return value.trim() && Number.isFinite(n) ? n : null;
+  const error =
+    errorState && errorState.draft === draft ? errorState.text : null;
+
+  function setError(text: string | null) {
+    setErrorState(text ? { text, draft } : null);
+  }
+
+  function showError(message: string) {
+    haptic.warn();
+    setError(message);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
 
   function updateTenancy(idx: number, key: keyof TenancyDraft, value: string) {
@@ -440,11 +564,33 @@ function EditForm({ property }: { property: Property }) {
     0
   );
 
-  async function save() {
-    if (!title.trim()) {
-      setError('Give the listing a title.');
+  async function save(overwrite: boolean) {
+    const invalid = validateListingCore({
+      title,
+      type,
+      listingType,
+      price,
+      rentPerMonth: rent,
+      maintenance,
+      sublocality,
+      searchQuery: location,
+      city,
+      stateVal,
+      landArea,
+    });
+    if (invalid) {
+      showError(invalid);
       return;
     }
+    if (
+      showFloorNumber &&
+      floorNumber.trim() !== '' &&
+      floorNumberValue(floorNumber) === null
+    ) {
+      showError('Floor must be a whole number (0 = Ground, -1 = Basement)');
+      return;
+    }
+    if (photosBusy) return;
     setSaving(true);
     setError(null);
     const body: Record<string, unknown> = {
@@ -464,6 +610,7 @@ function EditForm({ property }: { property: Property }) {
       land_area: isApartment ? null : num(landArea),
       land_area_unit: isApartment ? null : landAreaUnit,
       super_built_area: isLand ? null : num(superBuilt),
+      floor_number: showFloorNumber ? floorNumberValue(floorNumber) : null,
       total_floors: showTotalFloors ? num(totalFloors) : null,
       ownership_status: isLand ? ownershipStatus || null : null,
       land_zone: isRawLand ? landZone || null : (property.land_zone ?? null),
@@ -528,7 +675,6 @@ function EditForm({ property }: { property: Property }) {
     } else {
       body.floor_tenancies = [];
     }
-    if (isLand) body.floor_number = null;
     // This shared JSON field stores floor plans for built assets and
     // sketches for land, so it is always sent. Server-side
     // sanitizeFloorPlans() drops rows carrying
@@ -539,6 +685,11 @@ function EditForm({ property }: { property: Property }) {
       area_sqft: num(fp.area_sqft),
       notes: fp.notes.trim() || null,
     }));
+    if (!overwrite) {
+      body.expected_version = propertyEditVersion(
+        property as unknown as Record<string, unknown>
+      );
+    }
     try {
       await apiFetch(`/api/properties/${property.id}`, {
         method: 'PUT',
@@ -546,8 +697,26 @@ function EditForm({ property }: { property: Property }) {
       });
     } catch (e) {
       setSaving(false);
-      haptic.warn();
-      setError(
+      if (e instanceof ApiError && e.code === PROPERTY_CHANGED_CODE) {
+        dialog.show({
+          title: 'This listing was changed',
+          message:
+            'Someone changed it after you opened it here. Saving now replaces those changes with what is in this form.',
+          actions: [
+            { label: 'Cancel', onPress: dialog.close },
+            {
+              label: 'Save anyway',
+              variant: 'destructive',
+              onPress: () => {
+                dialog.close();
+                void save(true);
+              },
+            },
+          ],
+        });
+        return;
+      }
+      showError(
         friendlyError(
           e instanceof ApiError ? e.message : 'Could not save changes.'
         )
@@ -556,6 +725,7 @@ function EditForm({ property }: { property: Property }) {
     }
     setSaving(false);
     haptic.success();
+    allowLeave();
     queryClient.invalidateQueries({ queryKey: ['property', property.id] });
     queryClient.invalidateQueries({ queryKey: ['property-edit', property.id] });
     queryClient.invalidateQueries({ queryKey: ['properties'] });
@@ -565,16 +735,24 @@ function EditForm({ property }: { property: Property }) {
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={propertyEditKeyboardBehavior(Platform.OS)}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        onScroll={onScroll}
+        scrollEventThrottle={16}
       >
         {error ? <Banner kind="error" text={error} /> : null}
 
-        <PropertyPhotoEditor images={images} onChange={setImages} />
+        <PropertyPhotoEditor
+          images={images}
+          onChange={setImages}
+          onBusyChange={setPhotosBusy}
+        />
 
         <PropertyVideoEditor
           propertyId={property.id}
@@ -606,10 +784,10 @@ function EditForm({ property }: { property: Property }) {
         <SectionLabel text="Listing type" />
         <View style={styles.chips}>
           {LISTING_TYPES.map((lt) => (
-            <FilterChip
+            <ChoiceChip
               key={lt.value}
               label={lt.label}
-              active={listingType === lt.value}
+              selected={listingType === lt.value}
               onPress={() => setListingType(lt.value)}
             />
           ))}
@@ -651,10 +829,10 @@ function EditForm({ property }: { property: Property }) {
         <SectionLabel text="Status" />
         <View style={styles.chips}>
           {STATUSES.map((s) => (
-            <FilterChip
+            <ChoiceChip
               key={s}
-              label={s}
-              active={status === s}
+              label={listingStatusLabel(s, listingType)}
+              selected={status === s}
               onPress={() => setStatus(s)}
             />
           ))}
@@ -663,11 +841,19 @@ function EditForm({ property }: { property: Property }) {
         {status === 'Sold' ? (
           <View style={{ gap: 4 }}>
             <TextField
-              label="Final sale price (₹)"
+              label={`${closedPriceLabel(listingType)} (₹)`}
               value={soldPrice}
               onChangeText={setSoldPrice}
               keyboardType="numeric"
-              placeholder={num(price) ? `e.g. ${num(price)}` : 'e.g. 8500000'}
+              placeholder={
+                isRent
+                  ? num(rent)
+                    ? `e.g. ${num(rent)}`
+                    : 'e.g. 45000'
+                  : num(price)
+                    ? `e.g. ${num(price)}`
+                    : 'e.g. 8500000'
+              }
             />
             <PriceHint value={soldPrice} />
             <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
@@ -713,10 +899,10 @@ function EditForm({ property }: { property: Property }) {
             </View>
             <View style={styles.chips}>
               {AREA_UNITS.map((u) => (
-                <FilterChip
+                <ChoiceChip
                   key={u}
                   label={u}
-                  active={landAreaUnit === u}
+                  selected={landAreaUnit === u}
                   onPress={() => setLandAreaUnit(u)}
                 />
               ))}
@@ -759,10 +945,10 @@ function EditForm({ property }: { property: Property }) {
                 </View>
                 <View style={styles.chips}>
                   {AREA_UNITS.map((u) => (
-                    <FilterChip
+                    <ChoiceChip
                       key={u}
                       label={u}
-                      active={landAreaUnit === u}
+                      selected={landAreaUnit === u}
                       onPress={() => setLandAreaUnit(u)}
                     />
                   ))}
@@ -797,6 +983,16 @@ function EditForm({ property }: { property: Property }) {
               />
             </View>
           </View>
+        ) : null}
+
+        {showFloorNumber ? (
+          <TextField
+            label="Floor no."
+            value={floorNumber}
+            onChangeText={setFloorNumber}
+            keyboardType="numbers-and-punctuation"
+            placeholder="e.g. 4 (0 = Ground)"
+          />
         ) : null}
 
         {showTotalFloors ? (
@@ -849,10 +1045,10 @@ function EditForm({ property }: { property: Property }) {
         <SectionLabel text="Facing" />
         <View style={styles.chips}>
           {FACING_DIRECTIONS.map((d) => (
-            <FilterChip
+            <ChoiceChip
               key={d}
               label={d}
-              active={facing === d}
+              selected={facing === d}
               onPress={() => setFacing(facing === d ? '' : d)}
             />
           ))}
@@ -873,10 +1069,10 @@ function EditForm({ property }: { property: Property }) {
         />
         <View style={styles.chips}>
           {(['A', 'B'] as const).map((form) => (
-            <FilterChip
+            <ChoiceChip
               key={form}
               label={`Form-${form}`}
-              active={khataForm === form}
+              selected={khataForm === form}
               onPress={() => setKhataForm(khataForm === form ? '' : form)}
             />
           ))}
@@ -1296,7 +1492,12 @@ function EditForm({ property }: { property: Property }) {
           />
         </View>
 
-        <PrimaryButton label="Save changes" busy={saving} onPress={save} />
+        <PrimaryButton
+          label={photosBusy ? 'Uploading photos…' : 'Save changes'}
+          busy={saving}
+          disabled={photosBusy}
+          onPress={() => void save(false)}
+        />
         <Text
           style={{ fontSize: 12, color: colors.textFaint, textAlign: 'center' }}
         >
@@ -1345,7 +1546,8 @@ function EditForm({ property }: { property: Property }) {
         visible={sheet === 'owner'}
         onClose={() => setSheet(null)}
         title="Owner / Agent"
-        hint="Search your contacts — the assigned person shows on the property and gets owner digests."
+        quickAddClassification="Owner"
+        hint="Search your contacts — the assigned person shows on the property and gets owner digests, unless they are marked Do not contact."
         onSelect={(contact) => {
           setOwnerContactId(contact.id);
           setOwnerLabel(contact.name || contactHandle(contact));
@@ -1362,6 +1564,7 @@ function EditForm({ property }: { property: Property }) {
             : undefined
         }
       />
+      <AppDialog {...dialog.dialogProps} />
     </KeyboardAvoidingView>
   );
 }
@@ -1385,10 +1588,10 @@ function ChipRow({
       <SectionLabel text={label} style={{ color: colors.textMuted }} />
       <View style={styles.chips}>
         {options.map((o) => (
-          <FilterChip
+          <ChoiceChip
             key={o}
             label={o}
-            active={value === o}
+            selected={value === o}
             onPress={() => onSelect(value === o ? '' : o)}
           />
         ))}

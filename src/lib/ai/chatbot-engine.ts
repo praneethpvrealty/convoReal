@@ -4,8 +4,10 @@ import {
 } from '@/lib/whatsapp/phone-utils';
 import { suggestNameTagSplit } from '@/lib/contacts/name-tag-split';
 import { BRANDING } from '@/config/branding';
+import { claimCreditsLockedNotice } from '@/lib/credits/locked-notice';
 import type { Contact } from '@/types';
 import {
+  looksLikePropertyListing,
   parseListingFromImageOrText,
   updateListingDraft,
   type ParsedPropertyDraft,
@@ -42,6 +44,22 @@ import {
   parkClientReply,
   takePendingClientReply,
 } from '@/lib/journey/pending-client-reply';
+import {
+  addPhotoToDraft,
+  classifyDraftPhoto,
+  fillDraftFromPhoto,
+  hasPhotoDetails,
+  isPhotoMimeType,
+  isPrivatePhotoKind,
+  photoReadTarget,
+  photosAddedHeader,
+  readLegalDocumentPhoto,
+  UNRECOGNISED_PHOTO_REPLY,
+  UNSUPPORTED_LISTING_FILE_REPLY,
+  type DraftPhotoDetails,
+  type DraftPhotoKind,
+  type StoredDraftPhoto,
+} from '@/lib/ai/draft-photo-reading';
 import { applyListingDerivations } from '@/lib/ai/listing-derivations';
 import {
   uploadPropertyImage,
@@ -55,20 +73,31 @@ import {
   downloadMedia,
   getMediaUrl,
   sendInteractiveButtons,
-  sendReactionMessage,
 } from '@/lib/whatsapp/meta-api';
 import { autoSyncPropertyCatalogIfNeeded } from '@/lib/whatsapp/catalog-sync-helper';
 import {
   uploadBrochureImages,
+  uploadOfficeImages,
   storeBrochureDocument,
 } from '@/lib/pdf/brochure-images';
+import { isOfficeDocument } from '@/lib/office/document';
 import { DOCUMENT_SIZE_LIMIT } from '@/lib/inventory/documents';
 import {
   pinBrochurePlans,
   sanitizeFloorPlans,
   plansWithImages,
 } from '@/lib/inventory/floor-plans';
-import { checkAccountPropertyLimit } from '@/lib/billing/gates';
+import { checkAccountPropertyLimit, getAccountPlan } from '@/lib/billing/gates';
+import {
+  PROPERTY_VIDEO_PREMIUM_MAX_BYTES,
+  PROPERTY_VIDEO_STARTER_MAX_BYTES,
+  propertyVideoMaxBytes,
+  type WalkthroughDropReason,
+  isStorageTooLargeError,
+  walkthroughDroppedNote,
+  walkthroughTooLargeReply,
+  walkthroughUploadFailedReply,
+} from '@/lib/inventory/property-video';
 import { burnCredits } from '@/lib/credits/burn';
 import { newBurnKey, refundBurn } from '@/lib/credits/refund-burn';
 import { AI_FEATURE_COSTS, type AiFeatureKey } from '@/lib/credits/types';
@@ -108,9 +137,19 @@ import {
 import { resolveReplayTarget, replayText } from '@/lib/whatsapp/message-replay';
 import {
   applyRecordUpdate,
+  MEDIA_EDIT_INSTRUCTION,
   formatRecordUnchangedReply,
   formatRecordUpdateFailureReply,
 } from '@/lib/ai/record-edit';
+import {
+  findPropertyByCode,
+  formatNamedEditNotFound,
+  formatNamedEditPrompt,
+  namedEditStatesChange,
+  parseNamedPropertyEdit,
+  pendingNamedEditTarget,
+  type NamedPropertyRow,
+} from '@/lib/ai/named-property-edit';
 import { matchProjectByName } from '@/lib/inventory/projects';
 import { extractEKhata } from '@/lib/inventory/e-khata';
 import {
@@ -165,15 +204,44 @@ import {
   insertContactDraftSession,
   mutateContactDraft,
   insertPropertyDraftSession,
+  discardIdlePropertyDraft,
   isContactCardBurst,
   isDraftSessionExpired,
+  isPropertyDraftDecision,
+  propertyDraftDisposition,
   isReplyToContactDraft,
   mutatePropertyDraft,
   overwriteContactDraftSession,
   touchPropertyDraftSession,
   type ContactDraftSessionRow,
   type DraftSessionStatus,
+  type PropertyDraftSessionMode,
+  type PropertyDraftSessionRow,
+  type SingleResult,
 } from '@/lib/ai/draft-sessions';
+import { waitForDraftToSettle } from '@/lib/ai/draft-preview-settle';
+import {
+  clearDraftPhotoUploading,
+  countDraftPhotosUploading,
+  listEarlierDraftPhotosUploading,
+  DRAFT_PHOTO_MARKER_MAX_WAIT_MS,
+  markDraftPhotoUploading,
+  waitForDraftPhotoMarkers,
+  type DraftPhotoMarker,
+  type DraftPhotoMarkerWait,
+} from '@/lib/ai/draft-photo-markers';
+import {
+  draftPhotoProgress,
+  draftPhotosSettled,
+  pendingDraftPhotos,
+  queueDraftPhoto,
+} from '@/lib/ai/draft-photo-uploads';
+import {
+  clearDraftPreviewDue,
+  heartbeatDraftPreviewDue,
+  recordDraftPreviewDue,
+} from '@/lib/ai/draft-preview-dues';
+import { isConversationLeaseLive } from '@/lib/ai/qualification-lease';
 import {
   findContactByName,
   findContactByPhoneVariants,
@@ -195,6 +263,7 @@ import {
   type PhoneVariants,
 } from '@/lib/ai/owner-contacts';
 import { recordRequirementResponse } from '@/lib/requirements/respond';
+import { toRoomCount } from '@/lib/inventory/room-count';
 
 // Debounces the low-balance WhatsApp ping per account so a Manager
 // isn't paged on every single inbound message once their balance
@@ -327,15 +396,151 @@ async function readForwardedEKhata(
   return null;
 }
 
+async function readDraftPhotoDetails(
+  accountId: string,
+  kind: DraftPhotoKind | null,
+  buffer: Buffer,
+  mimeType: string,
+  caption: string | null
+): Promise<DraftPhotoDetails | null> {
+  const target = photoReadTarget(kind, caption);
+  if (!target) return null;
+  const readBurn = await gatedBurnReceipt(accountId, 'listing_parse');
+  if (!readBurn.allowed) return null;
+  try {
+    const details =
+      target === 'legal'
+        ? await readLegalDocumentPhoto(buffer, mimeType)
+        : await parseListingFromImageOrText(caption ?? '', buffer, mimeType);
+    if (hasPhotoDetails(details)) return details;
+  } catch (err) {
+    console.warn('[chatbot-engine] reading a draft photo failed:', err);
+  }
+  if (readBurn.burnKey) {
+    await refundBurn(accountId, 'listing_parse', readBurn.burnKey, {
+      reason: 'Draft photo read found nothing',
+    });
+  }
+  return null;
+}
+
+function legalPhotoFilename(mediaId: string, mimeType: string): string {
+  const ext = mimeType.split('/')[1]?.split(';')[0] || 'jpeg';
+  const id = mediaId.replace(/[^a-zA-Z0-9]/g, '');
+  return `doc-${Date.now()}-${id}-document.${ext}`;
+}
+
+async function storeDraftPhoto(
+  accountId: string,
+  mediaId: string,
+  buffer: Buffer,
+  mimeType: string,
+  caption: string | null
+): Promise<StoredDraftPhoto> {
+  const kind = await classifyDraftPhoto(buffer, mimeType);
+  let image: string | null = null;
+  let document: string | null = null;
+  if (isPrivatePhotoKind(kind)) {
+    const stored = await storeBrochureDocument(
+      accountId,
+      buffer,
+      mimeType,
+      legalPhotoFilename(mediaId, mimeType)
+    );
+    if (!stored.url) throw new DocumentTooLargeError(buffer.length);
+    document = stored.url;
+  } else {
+    image = await uploadPropertyImage(accountId, buffer, mimeType);
+  }
+  const details = await readDraftPhotoDetails(
+    accountId,
+    kind,
+    buffer,
+    mimeType,
+    caption
+  );
+  return { image, document, details, caption };
+}
+
+function draftPhotoOf(
+  message: {
+    type: string;
+    image?: { id: string };
+    document?: { id: string; mime_type: string; filename?: string };
+  },
+  contentText: string | null
+): { mediaId: string; caption: string | null } | null {
+  const said = contentText?.trim() || null;
+  if (message.type === 'image' && message.image?.id) {
+    return { mediaId: message.image.id, caption: said };
+  }
+  const file = message.type === 'document' ? message.document : undefined;
+  if (!file?.id || !isPhotoMimeType(file.mime_type)) return null;
+  return {
+    mediaId: file.id,
+    caption: said === file.filename?.trim() ? null : said,
+  };
+}
+
+const PHOTO_QUESTION_QUIET_MS = 10 * 60 * 1000;
+
+async function askWhatPhotoIs(
+  accountId: string,
+  contactId: string,
+  conversationId: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string
+): Promise<void> {
+  const openFor = (table: 'flow_runs' | 'update_sessions', status: string) =>
+    supabaseAdmin()
+      .from(table)
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('contact_id', contactId)
+      .eq('status', status)
+      .limit(1);
+  const lookups = await Promise.all([
+    supabaseAdmin()
+      .from('messages')
+      .select('id')
+      .eq('account_id', accountId)
+      .eq('conversation_id', conversationId)
+      .eq('sender_type', 'bot')
+      .eq('content_text', UNRECOGNISED_PHOTO_REPLY)
+      .gt(
+        'created_at',
+        new Date(Date.now() - PHOTO_QUESTION_QUIET_MS).toISOString()
+      )
+      .limit(1),
+    openFor('flow_runs', 'active'),
+    openFor('update_sessions', 'collecting'),
+  ]);
+  if (lookups.some((l) => l.error || (l.data?.length ?? 0) > 0)) return;
+  const sendRes = await sendTextMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    text: UNRECOGNISED_PHOTO_REPLY,
+  });
+  await saveBotMessage(
+    conversationId,
+    UNRECOGNISED_PHOTO_REPLY,
+    sendRes.messageId
+  );
+}
+
 const CREDITS_LOCKED_REPLY =
   "🔒 *Out of AI credits — this message wasn't processed.* Buy more credits or upgrade your plan from the dashboard to unlock AI features.";
 
 async function sendCreditsLockedReply(
+  accountId: string,
   phoneNumberId: string,
   accessToken: string,
   toPhone: string,
   conversationId: string
 ): Promise<true> {
+  if (!(await claimCreditsLockedNotice(accountId, conversationId))) return true;
   const sendRes = await sendTextMessage({
     phoneNumberId,
     accessToken,
@@ -486,41 +691,7 @@ async function sendPropertyDraftPreview(
   await saveBotMessage(conversationId, reply, sendRes.messageId);
 }
 
-// How long the draft must sit quiet before the confirmation card goes
-// out. Media arrivals "touch" the session immediately (see
-// reactToInboundMessage / touchDraftSession below), so while an album
-// is still streaming in, every earlier preview thread sees a newer
-// write and yields — the user gets ONE final card, not one per photo.
-const DRAFT_PREVIEW_DEBOUNCE_MS = 8000;
-
 export { DRAFT_SESSION_TIMEOUT_MS };
-
-/** Lightweight per-media ack: a reaction on the user's own message
- *  (⏳ while uploading, ✅ when attached) instead of a chat bubble.
- *  Best-effort — a failed reaction never blocks the upload. */
-async function reactToInboundMessage(
-  phoneNumberId: string,
-  accessToken: string,
-  to: string,
-  targetMessageId: string | undefined,
-  emoji: string
-): Promise<void> {
-  if (!targetMessageId) return;
-  try {
-    await sendReactionMessage({
-      phoneNumberId,
-      accessToken,
-      to,
-      targetMessageId,
-      emoji,
-    });
-  } catch (err) {
-    console.warn(
-      '[chatbot-engine] media ack reaction failed (non-fatal):',
-      err
-    );
-  }
-}
 
 /** Touch the draft session's updated_at BEFORE the slow media
  *  download/upload, so any older pending preview thread sees a newer
@@ -533,6 +704,17 @@ async function touchDraftSession(sessionId: string): Promise<void> {
       '[chatbot-engine] draft arrival touch failed (non-fatal):',
       err
     );
+  }
+}
+
+async function walkthroughMaxBytes(accountId: string): Promise<number> {
+  try {
+    return propertyVideoMaxBytes(
+      await getAccountPlan(supabaseAdmin(), accountId)
+    );
+  } catch (err) {
+    console.error('[chatbot-engine] Plan lookup failed for walkthrough:', err);
+    return PROPERTY_VIDEO_PREMIUM_MAX_BYTES;
   }
 }
 
@@ -559,7 +741,255 @@ function brochureDroppedNote(bytes: number | null): string {
   );
 }
 
+export async function deliverPropertyDraftPreview(
+  session: Pick<PropertyDraftSessionRow, 'draft_data'>,
+  header: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const latestDraft = session.draft_data;
+  const validation = validateDraft(latestDraft);
+  const nextStatus = validation.isValid
+    ? 'awaiting_confirmation'
+    : 'collecting';
+  const missingFields = validation.missingFields;
+
+  // Customize header counts — this thread may be summarizing several
+  // attachments that landed after the header string was built. The
+  // rewrites below replace the whole header, so any note appended by
+  // the caller is lifted off first and put back after; losing it would
+  // leave a dropped brochure unexplained.
+  const noteAt = header.indexOf(BROCHURE_NOTE_MARKER);
+  const note = noteAt === -1 ? '' : header.slice(noteAt);
+  const base = noteAt === -1 ? header : header.slice(0, noteAt);
+  let finalHeader = header;
+  if (
+    base.includes('Photo added successfully') ||
+    base.includes('Photos added successfully')
+  ) {
+    finalHeader = photosAddedHeader(latestDraft) + note;
+  } else if (
+    base.includes('Document added successfully') ||
+    base.includes('Documents added successfully')
+  ) {
+    // A brochure usually arrives carrying pictures too. Saying so is
+    // what tells the sender the PDF was read, not merely filed.
+    const plans = plansWithImages(latestDraft.floor_plans).length;
+    const extras = [
+      latestDraft.images.length
+        ? `*${latestDraft.images.length}* photo(s)`
+        : '',
+      plans ? `*${plans}* floor plan(s)` : '',
+    ].filter(Boolean);
+    finalHeader =
+      `📄 *Documents added successfully!* Total documents attached: *${(latestDraft.documents || []).length}*.` +
+      (extras.length
+        ? `\nRead from the brochure: ${extras.join(' and ')}.`
+        : '') +
+      note;
+  }
+
+  await sendPropertyDraftPreview(
+    phoneNumberId,
+    accessToken,
+    to,
+    finalHeader,
+    latestDraft,
+    nextStatus,
+    missingFields,
+    conversationId
+  );
+}
+
+const ownDraftPhotoMarkers = new Set<string>();
+const DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS = 3;
+
+async function markDraftPhotoInFlight(
+  sessionId: string,
+  accountId: string,
+  mediaId: string
+): Promise<DraftPhotoMarker | null> {
+  try {
+    const marker = await markDraftPhotoUploading(supabaseAdmin(), {
+      sessionId,
+      accountId,
+      mediaId,
+    });
+    ownDraftPhotoMarkers.add(marker.id);
+    return marker;
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to mark a photo in flight:', err);
+    return null;
+  }
+}
+
+async function clearDraftPhotoInFlight(
+  marker: DraftPhotoMarker | null,
+  accountId: string
+): Promise<void> {
+  if (!marker) return;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await clearDraftPhotoUploading(supabaseAdmin(), marker.id, accountId);
+      ownDraftPhotoMarkers.delete(marker.id);
+      return;
+    } catch (err) {
+      if (attempt >= DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS) throw err;
+      await pauseBeforeRetry(attempt * 500);
+    }
+  }
+}
+
+async function reportDraftPhotoNotAttached(
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const reply =
+    '📷 A photo finished uploading after this listing draft was closed, so it was not attached. Send it again if you still need it.';
+  const sendRes = await sendTextMessage({
+    phoneNumberId,
+    accessToken,
+    to,
+    text: reply,
+  });
+  await saveBotMessage(conversationId, reply, sendRes.messageId);
+}
+
+async function reportDraftPhotoProgress(
+  sessionId: string,
+  phoneNumberId: string,
+  accessToken: string,
+  to: string,
+  conversationId: string
+): Promise<void> {
+  const progress = draftPhotoProgress(sessionId);
+  if (!progress) return;
+  try {
+    const reply = `⏳ *${progress.attached} of ${progress.total} photos uploaded.* The rest are still uploading…`;
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to,
+      text: reply,
+    });
+    await saveBotMessage(conversationId, reply, sendRes.messageId);
+  } catch (err) {
+    console.error('[chatbot-engine] Photo progress note failed:', err);
+  }
+}
+
+async function waitForEarlierDraftPhotos(
+  marker: DraftPhotoMarker | null,
+  sessionId: string,
+  accountId: string
+): Promise<void> {
+  if (!marker) return;
+  try {
+    await waitForDraftPhotoMarkers({
+      countUploading: async () => {
+        const earlier = await listEarlierDraftPhotosUploading(
+          supabaseAdmin(),
+          sessionId,
+          accountId,
+          marker.createdAt,
+          Date.now()
+        );
+        return earlier.filter((id) => !ownDraftPhotoMarkers.has(id)).length;
+      },
+      sleep: pauseBeforeRetry,
+      now: Date.now,
+    });
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read earlier photos:', err);
+  }
+}
+
+async function draftPhotosInFlightElsewhere(
+  sessionId: string,
+  accountId: string
+): Promise<boolean> {
+  try {
+    const uploading = await countDraftPhotosUploading(
+      supabaseAdmin(),
+      sessionId,
+      accountId,
+      Date.now()
+    );
+    return uploading > 0;
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read photos in flight:', err);
+    return false;
+  }
+}
+
+const draftPhotoWaitGaveUp = new Map<string, number>();
+
+async function findSettledPropertyDraftSession(
+  contactId: string,
+  messageType: string,
+  mode?: PropertyDraftSessionMode
+): Promise<SingleResult<PropertyDraftSessionRow>> {
+  const found = await findPropertyDraftSession(
+    supabaseAdmin(),
+    contactId,
+    mode
+  );
+  if (!found.data || messageType === 'image') return found;
+
+  const { id: sessionId, account_id: accountId } = found.data;
+  const gaveUpUntil = draftPhotoWaitGaveUp.get(sessionId) ?? 0;
+  if (gaveUpUntil > Date.now()) return found;
+  draftPhotoWaitGaveUp.delete(sessionId);
+
+  const deadline = Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS;
+  const giveUp = () => {
+    draftPhotoWaitGaveUp.set(
+      sessionId,
+      Date.now() + DRAFT_PHOTO_MARKER_MAX_WAIT_MS
+    );
+    return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
+  };
+
+  const waitedHere = pendingDraftPhotos(sessionId) > 0;
+  if (waitedHere) {
+    await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);
+    if (pendingDraftPhotos(sessionId) > 0) return giveUp();
+  }
+
+  let elsewhere: DraftPhotoMarkerWait = 'waited';
+  try {
+    elsewhere = await waitForDraftPhotoMarkers({
+      countUploading: () =>
+        countDraftPhotosUploading(
+          supabaseAdmin(),
+          sessionId,
+          accountId,
+          Date.now()
+        ),
+      sleep: pauseBeforeRetry,
+      now: Date.now,
+      deadline,
+    });
+  } catch (err) {
+    console.error('[chatbot-engine] Failed to read photos in flight:', err);
+  }
+
+  if (elsewhere === 'timedOut') return giveUp();
+  if (!waitedHere && elsewhere === 'clear') return found;
+  return findPropertyDraftSession(supabaseAdmin(), contactId, mode);
+}
+
+const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS = 3;
+
+const pauseBeforeRetry = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function sendPropertyDraftPreviewDebounced(
+  accountId: string,
   sessionId: string,
   updatedAtString: string,
   phoneNumberId: string,
@@ -568,85 +998,58 @@ async function sendPropertyDraftPreviewDebounced(
   header: string,
   conversationId: string
 ): Promise<void> {
+  let dueAccountId: string | null = null;
+  let sendAttempted = false;
+  const leaseAccountId = accountId;
+  const clearAccountId = accountId;
   try {
-    // Wait for concurrent uploads/messages to settle
-    await new Promise((resolve) =>
-      setTimeout(resolve, DRAFT_PREVIEW_DEBOUNCE_MS)
-    );
+    try {
+      await recordDraftPreviewDue(supabaseAdmin(), {
+        sessionId,
+        accountId: leaseAccountId,
+        conversationId,
+        phoneNumberId,
+        header,
+        savedAt: updatedAtString,
+      });
+      dueAccountId = leaseAccountId;
+    } catch (err) {
+      console.error('[chatbot-engine] draft card due record failed:', err);
+    }
 
-    // Query database to see if a newer update was made
-    const { data: currentSession } = await findPropertyDraftSessionById(
-      supabaseAdmin(),
-      sessionId
-    );
-
-    // If session was deleted (confirmed/cancelled) or has a newer timestamp, exit silently
+    const currentSession = await waitForDraftToSettle({
+      savedAt: updatedAtString,
+      readSession: async () => {
+        if (dueAccountId) {
+          await heartbeatDraftPreviewDue(
+            supabaseAdmin(),
+            sessionId,
+            dueAccountId
+          ).catch((err: unknown) =>
+            console.error('[chatbot-engine] draft card heartbeat failed:', err)
+          );
+        }
+        const { data } = await findPropertyDraftSessionById(
+          supabaseAdmin(),
+          sessionId,
+          accountId
+        );
+        return data;
+      },
+      isConversationBusy: async () =>
+        pendingDraftPhotos(sessionId) > 0 ||
+        (await draftPhotosInFlightElsewhere(sessionId, accountId)) ||
+        isConversationLeaseLive(leaseAccountId, conversationId),
+    });
     if (!currentSession) return;
 
-    const dbTime = new Date(currentSession.updated_at).getTime();
-    const ourTime = new Date(updatedAtString).getTime();
-
-    // Allow a tiny tolerance (e.g. 50ms) for clock drift, but generally dbTime > ourTime means newer update exists
-    if (dbTime > ourTime + 50) {
-      console.log(
-        `[chatbot-engine] Newer update detected (DB: ${currentSession.updated_at}, Ours: ${updatedAtString}). Skipping preview in this thread.`
-      );
-      return;
-    }
-
-    // We are the latest thread! Send the preview with the latest data from the DB
-    const latestDraft = currentSession.draft_data as ParsedPropertyDraft;
-    const validation = validateDraft(latestDraft);
-    const nextStatus = validation.isValid
-      ? 'awaiting_confirmation'
-      : 'collecting';
-    const missingFields = validation.missingFields;
-
-    // Customize header counts — this thread may be summarizing several
-    // attachments that landed after the header string was built. The
-    // rewrites below replace the whole header, so any note appended by
-    // the caller is lifted off first and put back after; losing it would
-    // leave a dropped brochure unexplained.
-    const noteAt = header.indexOf(BROCHURE_NOTE_MARKER);
-    const note = noteAt === -1 ? '' : header.slice(noteAt);
-    const base = noteAt === -1 ? header : header.slice(0, noteAt);
-    let finalHeader = header;
-    if (
-      base.includes('Photo added successfully') ||
-      base.includes('Photos added successfully')
-    ) {
-      finalHeader =
-        `📸 *Photos added successfully!* Total photos attached: *${latestDraft.images.length}*.` +
-        note;
-    } else if (
-      base.includes('Document added successfully') ||
-      base.includes('Documents added successfully')
-    ) {
-      // A brochure usually arrives carrying pictures too. Saying so is
-      // what tells the sender the PDF was read, not merely filed.
-      const plans = plansWithImages(latestDraft.floor_plans).length;
-      const extras = [
-        latestDraft.images.length
-          ? `*${latestDraft.images.length}* photo(s)`
-          : '',
-        plans ? `*${plans}* floor plan(s)` : '',
-      ].filter(Boolean);
-      finalHeader =
-        `📄 *Documents added successfully!* Total documents attached: *${(latestDraft.documents || []).length}*.` +
-        (extras.length
-          ? `\nRead from the brochure: ${extras.join(' and ')}.`
-          : '') +
-        note;
-    }
-
-    await sendPropertyDraftPreview(
+    sendAttempted = true;
+    await deliverPropertyDraftPreview(
+      currentSession,
+      header,
       phoneNumberId,
       accessToken,
       to,
-      finalHeader,
-      latestDraft,
-      nextStatus,
-      missingFields,
       conversationId
     );
   } catch (err) {
@@ -654,6 +1057,32 @@ async function sendPropertyDraftPreviewDebounced(
       '[chatbot-engine] Error in sendPropertyDraftPreviewDebounced:',
       err
     );
+  } finally {
+    if (sendAttempted) {
+      for (
+        let attempt = 1;
+        attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS;
+        attempt++
+      ) {
+        try {
+          await clearDraftPreviewDue(
+            supabaseAdmin(),
+            sessionId,
+            clearAccountId,
+            updatedAtString
+          );
+          break;
+        } catch (err) {
+          console.error(
+            `[chatbot-engine] draft card due clear failed (attempt ${attempt}):`,
+            err
+          );
+          if (attempt < DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS) {
+            await pauseBeforeRetry(attempt * 1000);
+          }
+        }
+      }
+    }
   }
 }
 
@@ -1039,7 +1468,7 @@ export async function processOwnerChatbotMessage(
 ): Promise<boolean> {
   // 1. Fetch active sessions for this contact
   const { data: propSessionData, error: propSessionErr } =
-    await findPropertyDraftSession(supabaseAdmin(), contactRecord.id);
+    await findSettledPropertyDraftSession(contactRecord.id, message.type);
 
   const { data: contactSessionData, error: contactSessionErr } =
     await findContactDraftSession(supabaseAdmin(), contactRecord.id);
@@ -1075,6 +1504,7 @@ export async function processOwnerChatbotMessage(
   if (isAudioMsg) {
     if (!(await gatedBurn(accountId, 'voice_transcribe'))) {
       return await sendCreditsLockedReply(
+        accountId,
         phoneNumberId,
         accessToken,
         contactRecord.phone,
@@ -1225,17 +1655,48 @@ export async function processOwnerChatbotMessage(
     }
   }
 
-  // 1.5. Session Expiry Timeout (an hour of inactivity)
+  // 1.5. Session Expiry Timeout. After an hour of inactivity the next
+  // message is new business, but the draft is kept for a day so a
+  // Confirm or Cancel aimed at it still lands.
   const now = Date.now();
+  const tappedButtonId =
+    message.type === 'interactive'
+      ? (message.interactive?.button_reply?.id ??
+        message.interactive?.list_reply?.id)
+      : null;
+  const tappedDraftDecision = isPropertyDraftDecision(tappedButtonId);
 
   if (propSession) {
-    if (isDraftSessionExpired(propSession, now)) {
+    const disposition = propertyDraftDisposition(
+      propSession,
+      now,
+      tappedDraftDecision
+    );
+    if (disposition === 'discard') {
       console.log(
         `[chatbot-engine] Expiring inactive property draft session ${propSession.id}`
       );
       await deletePropertyDraftSession(supabaseAdmin(), propSession.id);
       propSession = null;
+    } else if (disposition === 'set_aside') {
+      propSession = null;
     }
+  }
+
+  // A Confirm or Cancel tapped on a card whose draft is gone used to be
+  // met with silence. A tap that waited behind another message is the
+  // second half of a double tap, which the first already answered.
+  if (!propSession && !propSessionErr && tappedDraftDecision && !waited) {
+    const reply =
+      '⌛ *That listing draft is no longer open.* It was already confirmed or cancelled, or it passed the 24 hours a draft is kept. If it still needs listing, forward it again and I will draft it afresh.';
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to: contactRecord.phone,
+      text: reply,
+    });
+    await saveBotMessage(conversation.id, reply, sendRes.messageId);
+    return true;
   }
 
   if (contactSession) {
@@ -1283,6 +1744,7 @@ export async function processOwnerChatbotMessage(
   async function runClientReplyCapture(): Promise<boolean> {
     if (!(await gatedBurn(accountId, 'contact_parse'))) {
       return await sendCreditsLockedReply(
+        accountId,
         phoneNumberId,
         accessToken,
         contactRecord.phone,
@@ -1695,10 +2157,71 @@ export async function processOwnerChatbotMessage(
   // is gone or no longer editable falls through to the create paths, so
   // the correction still lands — the reply just says "added" not
   // "updated".
+  const isEditFile = Boolean(isImageMsg || isDocMsg);
   let editTarget =
-    cleanedText && !isInteractiveTap
+    (cleanedText || isEditFile) && !isInteractiveTap
       ? await resolveBotTarget({ accountId, contextId: message.context?.id })
       : null;
+  if (!cleanedText && editTarget?.entityType !== 'property') editTarget = null;
+
+  // 1.652. An edit that names its listing by code ("update the rental
+  // details of PROP-2680") is aimed at that row as surely as a quote
+  // is. Without this it reached the intake below and opened a draft
+  // with every field Missing. The question it may be answered with is
+  // read back for the next plain text message only.
+  let namedEdit: NamedPropertyRow | null = null;
+  let answersNamedEditPrompt = false;
+  const isPlainText = message.type === 'text' || isAudioMsg;
+  if (
+    !editTarget &&
+    (isPlainText ? Boolean(cleanedText) : isEditFile) &&
+    !message.context?.id
+  ) {
+    const namedCode = parseNamedPropertyEdit(cleanedText);
+    if (namedCode) {
+      const found = await findPropertyByCode({ accountId, code: namedCode });
+      if (!found) {
+        const reply =
+          found === null
+            ? formatNamedEditNotFound(namedCode)
+            : formatRecordUpdateFailureReply('property');
+        const sendRes = await sendTextMessage({
+          phoneNumberId,
+          accessToken,
+          to: contactRecord.phone,
+          text: reply,
+        });
+        await saveBotMessage(conversation.id, reply, sendRes.messageId);
+        return true;
+      }
+      namedEdit = found;
+      if (!isEditFile && !namedEditStatesChange(cleanedText)) {
+        const reply = formatNamedEditPrompt(found);
+        const sendRes = await sendTextMessage({
+          phoneNumberId,
+          accessToken,
+          to: contactRecord.phone,
+          text: reply,
+        });
+        await saveBotMessage(conversation.id, reply, sendRes.messageId);
+        await recordBotTarget({
+          accountId,
+          waMessageId: sendRes.messageId,
+          entityType: 'property',
+          entityId: found.id,
+        });
+        return true;
+      }
+      editTarget = { entityType: 'property', entityId: found.id };
+    } else {
+      editTarget = await pendingNamedEditTarget({
+        accountId,
+        conversationId: conversation.id,
+        text: cleanedText,
+      });
+      answersNamedEditPrompt = Boolean(editTarget);
+    }
+  }
 
   // 1.64. The answer to "how did it go?".
   //
@@ -1763,6 +2286,14 @@ export async function processOwnerChatbotMessage(
     return true;
   }
 
+  let fileEditBurnKey: string | null = null;
+  async function refundFileEdit(reason: string): Promise<void> {
+    if (!fileEditBurnKey) return;
+    const burnKey = fileEditBurnKey;
+    fileEditBurnKey = null;
+    await refundBurn(accountId, 'listing_parse', burnKey, { reason });
+  }
+
   if (editTarget) {
     try {
       if (
@@ -1784,21 +2315,33 @@ export async function processOwnerChatbotMessage(
         });
         if (outcome === 'edited') return true;
       } else {
-        if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
+        const editBurn = await gatedBurnReceipt(
+          accountId,
+          isEditFile ? 'listing_parse' : 'chatbot_classify'
+        );
+        if (!editBurn.allowed) {
           return await sendCreditsLockedReply(
+            accountId,
             phoneNumberId,
             accessToken,
             contactRecord.phone,
             conversation.id
           );
         }
+        if (isEditFile) fileEditBurnKey = editBurn.burnKey;
+        const editFile = isEditFile ? await loadInboundMedia() : null;
         const result = await applyRecordUpdate({
           entityType: editTarget.entityType,
           entityId: editTarget.entityId,
           accountId,
-          instruction: cleanedText,
+          instruction: cleanedText || MEDIA_EDIT_INSTRUCTION,
+          media:
+            editFile?.buffer && editFile.mimeType
+              ? { buffer: editFile.buffer, mimeType: editFile.mimeType }
+              : undefined,
         });
         if (result && result !== 'stale' && result !== 'unchanged') {
+          fileEditBurnKey = null;
           const label =
             editTarget.entityType === 'contact'
               ? 'Contact updated'
@@ -1827,7 +2370,24 @@ export async function processOwnerChatbotMessage(
           });
           return true;
         }
-        if (result === 'unchanged') {
+        if (result === 'unchanged' && namedEdit) {
+          const reply = formatNamedEditPrompt(namedEdit);
+          const sendRes = await sendTextMessage({
+            phoneNumberId,
+            accessToken,
+            to: contactRecord.phone,
+            text: reply,
+          });
+          await saveBotMessage(conversation.id, reply, sendRes.messageId);
+          await recordBotTarget({
+            accountId,
+            waMessageId: sendRes.messageId,
+            entityType: 'property',
+            entityId: namedEdit.id,
+          });
+          return true;
+        }
+        if (result === 'unchanged' && (!answersNamedEditPrompt || isEditFile)) {
           const reply = formatRecordUnchangedReply(editTarget.entityType);
           const sendRes = await sendTextMessage({
             phoneNumberId,
@@ -1838,7 +2398,8 @@ export async function processOwnerChatbotMessage(
           await saveBotMessage(conversation.id, reply, sendRes.messageId);
           return true;
         }
-        if (result === null) {
+        if (result === null || (result === 'stale' && namedEdit)) {
+          await refundFileEdit('listing could not be updated');
           const reply = formatRecordUpdateFailureReply(editTarget.entityType);
           const sendRes = await sendTextMessage({
             phoneNumberId,
@@ -1852,6 +2413,18 @@ export async function processOwnerChatbotMessage(
       }
     } catch (err) {
       console.error('[chatbot-engine] quote-reply edit failed:', err);
+      await refundFileEdit('attachment edit failed');
+      if (namedEdit || (isEditFile && editTarget.entityType === 'property')) {
+        const reply = formatRecordUpdateFailureReply('property');
+        const sendRes = await sendTextMessage({
+          phoneNumberId,
+          accessToken,
+          to: contactRecord.phone,
+          text: reply,
+        });
+        await saveBotMessage(conversation.id, reply, sendRes.messageId);
+        return true;
+      }
     }
   }
 
@@ -2003,6 +2576,7 @@ export async function processOwnerChatbotMessage(
   if (propSession && hasContactKeywords) {
     if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
       return await sendCreditsLockedReply(
+        accountId,
         phoneNumberId,
         accessToken,
         contactRecord.phone,
@@ -2031,6 +2605,7 @@ export async function processOwnerChatbotMessage(
     // contact screenshot is left for the merge branch below to enrich.
     if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
       return await sendCreditsLockedReply(
+        accountId,
         phoneNumberId,
         accessToken,
         contactRecord.phone,
@@ -2077,6 +2652,7 @@ export async function processOwnerChatbotMessage(
     if (isNewContactForward || isPropertyListing) {
       if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
         return await sendCreditsLockedReply(
+          accountId,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
@@ -2235,8 +2811,8 @@ export async function processOwnerChatbotMessage(
           location: draft.location!.trim(),
           type: draft.type || 'Others',
           status: 'Available',
-          bedrooms: parseNumeric(draft.bedrooms),
-          bathrooms: parseNumeric(draft.bathrooms),
+          bedrooms: toRoomCount(parseNumeric(draft.bedrooms)),
+          bathrooms: toRoomCount(parseNumeric(draft.bathrooms)),
           area_sqft: parseNumeric(draft.area_sqft),
           sublocality: draft.sublocality,
           city: draft.city || 'Bangalore',
@@ -2418,117 +2994,126 @@ export async function processOwnerChatbotMessage(
     }
 
     // Handle image upload inside active session
-    if (message.type === 'image' && message.image?.id) {
-      // Ack with a ⏳ reaction on the photo itself (no chat bubble per
-      // photo) and touch the session so pending preview threads yield —
-      // an album ends as ONE confirmation card, not one per photo.
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
+    const isKhataFile =
+      isDocMsg &&
+      (looksLikeEKhata(message.document?.filename) ||
+        looksLikeEKhata(contentText));
+    const draftPhoto = isKhataFile ? null : draftPhotoOf(message, contentText);
+    if (draftPhoto) {
       await touchDraftSession(propSession.id);
 
-      try {
-        const mediaId = message.image.id;
-        const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
-        const { buffer } = await downloadMedia({
-          downloadUrl: url,
-          accessToken,
-        });
+      const photoSessionId = propSession.id;
+      const { mediaId, caption } = draftPhoto;
+      const photoMarker = markDraftPhotoInFlight(
+        photoSessionId,
+        propSession.account_id,
+        mediaId
+      );
+      queueDraftPhoto(photoSessionId, {
+        onSettled: async () =>
+          clearDraftPhotoInFlight(await photoMarker, propSession.account_id),
+        upload: async () => {
+          const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
+          const { buffer } = await downloadMedia({
+            downloadUrl: url,
+            accessToken,
+          });
+          return storeDraftPhoto(accountId, mediaId, buffer, mimeType, caption);
+        },
+        append: async (photo) => {
+          await waitForEarlierDraftPhotos(
+            await photoMarker,
+            photoSessionId,
+            propSession.account_id
+          );
+          const mutation = await mutatePropertyDraft(
+            supabaseAdmin(),
+            photoSessionId,
+            (latestSession) => {
+              const currentDraft = latestSession.draft_data;
+              const updatedDraft = addPhotoToDraft(currentDraft, photo);
 
-        const publicUrl = await uploadPropertyImage(
-          accountId,
-          buffer,
-          mimeType
-        );
+              const validation = validateDraft(updatedDraft);
+              const nextStatus = validation.isValid
+                ? 'awaiting_confirmation'
+                : 'collecting';
+              return { draft_data: updatedDraft, status: nextStatus };
+            }
+          );
 
-        const mutation = await mutatePropertyDraft(
-          supabaseAdmin(),
-          propSession.id,
-          (latestSession) => {
-            const currentDraft = latestSession.draft_data;
-            const currentImages = currentDraft.images || [];
-            const updatedImages = currentImages.includes(publicUrl)
-              ? currentImages
-              : [...currentImages, publicUrl];
-
-            const updatedDraft = { ...currentDraft, images: updatedImages };
-
-            const validation = validateDraft(updatedDraft);
-            const nextStatus = validation.isValid
-              ? 'awaiting_confirmation'
-              : 'collecting';
-            return { draft_data: updatedDraft, status: nextStatus };
+          if (mutation.status === 'gone') {
+            console.log(
+              '[chatbot-engine] Active session was deleted concurrently. Exiting photo upload flow.'
+            );
+            await reportDraftPhotoNotAttached(
+              phoneNumberId,
+              accessToken,
+              contactRecord.phone,
+              conversation.id
+            );
+            return;
           }
-        );
+          if (mutation.status === 'error') {
+            throw (
+              mutation.error ||
+              new Error('Session not found during image append retry')
+            );
+          }
+          if (mutation.status !== 'ok') {
+            throw new Error(
+              'Failed to update draft session due to concurrent modifications'
+            );
+          }
 
-        if (mutation.status === 'gone') {
-          console.log(
-            '[chatbot-engine] Active session was deleted concurrently. Exiting photo upload flow.'
+          const updatedDraft = mutation.next.draft_data;
+          const savedTime = mutation.row.updated_at;
+
+          await reportDraftPhotoProgress(
+            photoSessionId,
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            conversation.id
           );
-          return true;
-        }
-        if (mutation.status === 'error') {
-          throw (
-            mutation.error ||
-            new Error('Session not found during image append retry')
+
+          sendPropertyDraftPreviewDebounced(
+            accountId,
+            photoSessionId,
+            savedTime,
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            photosAddedHeader(updatedDraft),
+            conversation.id
           );
-        }
-        if (mutation.status !== 'ok') {
-          throw new Error(
-            'Failed to update draft session due to concurrent modifications'
+        },
+        onError: async (err) => {
+          console.error('[chatbot-engine] Error processing photo upload:', err);
+          const reply =
+            '❌ *Failed to upload image.* Please verify the photo format and try again.';
+          const sendRes = await sendTextMessage({
+            phoneNumberId,
+            accessToken,
+            to: contactRecord.phone,
+            text: reply,
+          });
+          await saveBotMessage(conversation.id, reply, sendRes.messageId);
+          // Our arrival touch may have silenced an earlier thread's card —
+          // fire a recovery preview so the album still ends with one card.
+          sendPropertyDraftPreviewDebounced(
+            accountId,
+            photoSessionId,
+            new Date().toISOString(),
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            '📝 *Draft Listing:*',
+            conversation.id
           );
-        }
-
-        const updatedDraft = mutation.next.draft_data;
-        const savedTime = mutation.row.updated_at;
-
-        // Flip the ⏳ to ✅ on the user's photo — the only per-photo ack.
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
-
-        sendPropertyDraftPreviewDebounced(
-          propSession.id,
-          savedTime,
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
-          conversation.id
-        );
-        return true;
-      } catch (err) {
-        console.error('[chatbot-engine] Error processing photo upload:', err);
-        const reply =
-          '❌ *Failed to upload image.* Please verify the photo format and try again.';
-        const sendRes = await sendTextMessage({
-          phoneNumberId,
-          accessToken,
-          to: contactRecord.phone,
-          text: reply,
-        });
-        await saveBotMessage(conversation.id, reply, sendRes.messageId);
-        // Our arrival touch may have silenced an earlier thread's card —
-        // fire a recovery preview so the album still ends with one card.
-        sendPropertyDraftPreviewDebounced(
-          propSession.id,
-          new Date().toISOString(),
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          '📝 *Draft Listing:*',
-          conversation.id
-        );
-        return true;
-      }
+        },
+      });
+      await photoMarker;
+      return true;
     }
 
     // Handle walkthrough video inside active session — same ack
@@ -2537,16 +3122,12 @@ export async function processOwnerChatbotMessage(
     // draft stamps it onto the property and (when a YouTube channel is
     // connected) queues the unlisted YouTube upload.
     if (isVideoMsg) {
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
       await touchDraftSession(propSession.id);
 
+      let videoBytes = 0;
+      let videoMaxBytes = PROPERTY_VIDEO_STARTER_MAX_BYTES;
       try {
+        videoMaxBytes = await walkthroughMaxBytes(accountId);
         const { buffer, mimeType } = await loadInboundMedia();
         if (!mimeType?.includes('mp4')) {
           const reply =
@@ -2558,6 +3139,28 @@ export async function processOwnerChatbotMessage(
             text: reply,
           });
           await saveBotMessage(conversation.id, reply, sendRes.messageId);
+          return true;
+        }
+        videoBytes = buffer!.length;
+        if (videoBytes > videoMaxBytes) {
+          const reply = walkthroughTooLargeReply(videoBytes, videoMaxBytes);
+          const sendRes = await sendTextMessage({
+            phoneNumberId,
+            accessToken,
+            to: contactRecord.phone,
+            text: reply,
+          });
+          await saveBotMessage(conversation.id, reply, sendRes.messageId);
+          sendPropertyDraftPreviewDebounced(
+            accountId,
+            propSession.id,
+            new Date().toISOString(),
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            '📝 *Draft Listing:*',
+            conversation.id
+          );
           return true;
         }
         const publicUrl = await uploadPropertyVideo(
@@ -2601,15 +3204,8 @@ export async function processOwnerChatbotMessage(
 
         const savedTime = mutation.row.updated_at;
 
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
-
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2621,8 +3217,11 @@ export async function processOwnerChatbotMessage(
         return true;
       } catch (err) {
         console.error('[chatbot-engine] Error processing video upload:', err);
-        const reply =
-          "❌ *Failed to upload video.* Please make sure it's an MP4 under 16MB and try again.";
+        const reply = walkthroughUploadFailedReply(
+          err,
+          videoBytes,
+          videoMaxBytes
+        );
         const sendRes = await sendTextMessage({
           phoneNumberId,
           accessToken,
@@ -2631,6 +3230,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2645,15 +3245,6 @@ export async function processOwnerChatbotMessage(
 
     // Handle document upload inside active session
     if (message.type === 'document' && message.document?.id) {
-      // Same lightweight ack pattern as photos: react + touch, no
-      // per-document chat bubble.
-      await reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '⏳'
-      );
       await touchDraftSession(propSession.id);
 
       try {
@@ -2677,7 +3268,9 @@ export async function processOwnerChatbotMessage(
         const brochure =
           mimeType === 'application/pdf' && !isKhata
             ? await uploadBrochureImages(accountId, buffer!)
-            : { photos: [], planCandidates: [] };
+            : isOfficeDocument(mimeType, filename) && !isKhata
+              ? await uploadOfficeImages(accountId, buffer!)
+              : { photos: [], planCandidates: [] };
         const khata = isKhata
           ? await readForwardedEKhata(accountId, buffer!, mimeType!)
           : null;
@@ -2748,15 +3341,8 @@ export async function processOwnerChatbotMessage(
         const updatedDraft = mutation.next.draft_data;
         const savedTime = mutation.row.updated_at;
 
-        void reactToInboundMessage(
-          phoneNumberId,
-          accessToken,
-          contactRecord.phone,
-          message.id,
-          '✅'
-        );
-
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           savedTime,
           phoneNumberId,
@@ -2788,6 +3374,7 @@ export async function processOwnerChatbotMessage(
         });
         await saveBotMessage(conversation.id, reply, sendRes.messageId);
         sendPropertyDraftPreviewDebounced(
+          accountId,
           propSession.id,
           new Date().toISOString(),
           phoneNumberId,
@@ -2814,6 +3401,7 @@ export async function processOwnerChatbotMessage(
       // re-run the AI merge but must not re-charge the account.
       if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
         return await sendCreditsLockedReply(
+          accountId,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
@@ -2891,6 +3479,7 @@ export async function processOwnerChatbotMessage(
           : null;
 
       sendPropertyDraftPreviewDebounced(
+        accountId,
         propSession.id,
         actualSavedTime,
         phoneNumberId,
@@ -3552,6 +4141,7 @@ export async function processOwnerChatbotMessage(
     if (isMediaMsg) {
       if (!(await gatedBurn(accountId, 'contact_parse'))) {
         return await sendCreditsLockedReply(
+          accountId,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
@@ -3689,6 +4279,7 @@ export async function processOwnerChatbotMessage(
       if (!updatedContainer) {
         if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
           return await sendCreditsLockedReply(
+            accountId,
             phoneNumberId,
             accessToken,
             contactRecord.phone,
@@ -3763,6 +4354,7 @@ export async function processOwnerChatbotMessage(
     } else {
       if (!(await gatedBurn(accountId, 'chatbot_classify'))) {
         return await sendCreditsLockedReply(
+          accountId,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
@@ -3774,6 +4366,25 @@ export async function processOwnerChatbotMessage(
           // from the caption alone.
           await classifyImageOrText(cleanedText, undefined, undefined)
         : await classifyImageOrText(cleanedText, mediaBuffer, mediaMimeType);
+    }
+
+    const freshPhoto = draftPhotoOf(message, contentText);
+    let photoKind: DraftPhotoKind | null = null;
+    if (
+      freshPhoto &&
+      mediaBuffer &&
+      mediaMimeType &&
+      ['property', 'contact', 'none'].includes(classification)
+    ) {
+      photoKind = await classifyDraftPhoto(mediaBuffer, mediaMimeType);
+      if (
+        photoKind === 'legal_document' ||
+        (photoKind === 'listing_details' && classification === 'none')
+      ) {
+        classification = 'property';
+      } else if (photoKind === 'identity_document' && !freshPhoto.caption) {
+        classification = 'none';
+      }
     }
 
     // --- SCHEDULING FLOW (screenshot of a chat that fixes a meeting) ---
@@ -3815,8 +4426,10 @@ export async function processOwnerChatbotMessage(
     if (classification === 'property') {
       // Gate the parse burn before announcing "Analyzing…" so a
       // drained balance produces the lock reply, not a dead promise.
-      if (!(await gatedBurn(accountId, 'listing_parse'))) {
+      const parseBurn = await gatedBurnReceipt(accountId, 'listing_parse');
+      if (!parseBurn.allowed) {
         return await sendCreditsLockedReply(
+          accountId,
           phoneNumberId,
           accessToken,
           contactRecord.phone,
@@ -3843,13 +4456,61 @@ export async function processOwnerChatbotMessage(
         // Its contents still made it in; the sender is told which half
         // was kept so a missing document is never a silent surprise.
         let droppedBrochureBytes: number | null = null;
+        let droppedVideoBytes: number | null = null;
+        let droppedVideoReason: WalkthroughDropReason = 'too_large';
+        let videoMaxBytes = PROPERTY_VIDEO_STARTER_MAX_BYTES;
 
         if (isMediaMsg && mediaBuffer && mediaMimeType) {
-          if (isImageMsg) {
+          if (freshPhoto && isPrivatePhotoKind(photoKind)) {
+            const { mediaId, caption } = freshPhoto;
+            const [spoken, details, stored] = await Promise.all([
+              looksLikePropertyListing(caption ?? undefined)
+                ? parseListingFromImageOrText(caption ?? '')
+                : null,
+              photoKind === 'legal_document'
+                ? readLegalDocumentPhoto(mediaBuffer, mediaMimeType).catch(
+                    (err: unknown) => {
+                      console.warn(
+                        '[chatbot-engine] Property record read failed; keeping the file:',
+                        err
+                      );
+                      return null;
+                    }
+                  )
+                : null,
+              storeBrochureDocument(
+                accountId,
+                mediaBuffer,
+                mediaMimeType,
+                legalPhotoFilename(mediaId, mediaMimeType)
+              ),
+            ]);
+            if (
+              !spoken &&
+              !(details && hasPhotoDetails(details)) &&
+              parseBurn.burnKey
+            ) {
+              await refundBurn(accountId, 'listing_parse', parseBurn.burnKey, {
+                reason: 'Draft photo read found nothing',
+              });
+            }
+            parsedDraft = fillDraftFromPhoto(
+              spoken ??
+                ({
+                  images: [],
+                  listing_type: 'Sale',
+                } as unknown as ParsedPropertyDraft),
+              details,
+              caption
+            );
+            parsedDraft.images = [];
+            parsedDraft.documents = stored.url ? [stored.url] : [];
+            droppedBrochureBytes = stored.droppedBytes;
+          } else if (freshPhoto) {
             // Parallel parse and upload to save latency
             const [parsed, publicUrl] = await Promise.all([
               parseListingFromImageOrText(
-                contentText || '',
+                freshPhoto.caption || '',
                 mediaBuffer,
                 mediaMimeType
               ),
@@ -3863,10 +4524,31 @@ export async function processOwnerChatbotMessage(
             // Video bytes don't go to Gemini — parse the caption text,
             // and upload the walkthrough in parallel (mp4 only; the
             // property-videos bucket rejects other formats).
+            videoMaxBytes = await walkthroughMaxBytes(accountId);
+            const fits =
+              mediaMimeType.includes('mp4') &&
+              mediaBuffer.length <= videoMaxBytes;
+            if (mediaMimeType.includes('mp4') && !fits) {
+              droppedVideoBytes = mediaBuffer.length;
+            }
             const [parsed, videoUrl] = await Promise.all([
               parseListingFromImageOrText(cleanedText),
-              mediaMimeType.includes('mp4')
-                ? uploadPropertyVideo(accountId, mediaBuffer, mediaMimeType)
+              fits
+                ? uploadPropertyVideo(
+                    accountId,
+                    mediaBuffer,
+                    mediaMimeType
+                  ).catch((err: unknown) => {
+                    console.error(
+                      '[chatbot-engine] Walkthrough upload failed; keeping the listing:',
+                      err
+                    );
+                    droppedVideoBytes = mediaBuffer.length;
+                    droppedVideoReason = isStorageTooLargeError(err)
+                      ? 'too_large'
+                      : 'failed';
+                    return null;
+                  })
                 : Promise.resolve(null),
             ]);
             parsedDraft = parsed;
@@ -3910,17 +4592,24 @@ export async function processOwnerChatbotMessage(
             parsedDraft.images = [];
             parsedDraft.documents = stored.url ? [stored.url] : [];
             droppedBrochureBytes = stored.droppedBytes;
-          } else if (mediaMimeType === 'application/pdf') {
+          } else if (
+            mediaMimeType === 'application/pdf' ||
+            isOfficeDocument(mediaMimeType, message.document?.filename)
+          ) {
+            const isPdf = mediaMimeType === 'application/pdf';
             const filename =
-              message.document?.filename || `doc-${Date.now()}.pdf`;
-            // Parallel parse text details, extract images, and upload the PDF document itself
+              message.document?.filename ||
+              `doc-${Date.now()}${isPdf ? '.pdf' : ''}`;
+            // Parallel parse text details, extract images, and upload the document itself
             const [parsed, brochure, stored] = await Promise.all([
               parseListingFromImageOrText(
                 contentText || '',
                 mediaBuffer,
                 mediaMimeType
               ),
-              uploadBrochureImages(accountId, mediaBuffer),
+              isPdf
+                ? uploadBrochureImages(accountId, mediaBuffer)
+                : uploadOfficeImages(accountId, mediaBuffer),
               storeBrochureDocument(
                 accountId,
                 mediaBuffer,
@@ -3952,7 +4641,7 @@ export async function processOwnerChatbotMessage(
               parsedDraft.images = uploadedImages;
             }
             console.log(
-              `[chatbot-engine] PDF gave ${brochure.photos.length} photo(s) and ${brochure.planCandidates.length} plan drawing(s) across ${plans.length} floor(s).`
+              `[chatbot-engine] Document gave ${brochure.photos.length} photo(s) and ${brochure.planCandidates.length} plan drawing(s) across ${plans.length} floor(s).`
             );
           } else {
             // Other document types fallback
@@ -4010,6 +4699,12 @@ export async function processOwnerChatbotMessage(
         const { isValid } = validateDraft(parsedDraft);
         const initialStatus = isValid ? 'awaiting_confirmation' : 'collecting';
 
+        // A draft set aside after its hour gives way to the new listing.
+        await discardIdlePropertyDraft(
+          supabaseAdmin(),
+          contactRecord.id,
+          Date.now()
+        );
         // Insert new active session
         const { data: insertedData, error: insertErr } =
           await insertPropertyDraftSession(supabaseAdmin(), {
@@ -4036,16 +4731,17 @@ export async function processOwnerChatbotMessage(
 
               // 1. Check if it is a duplicate of the same ingestion (e.g. duplicate webhook retry)
               const isDuplicate =
-                (parsedDraft.title &&
+                !freshPhoto &&
+                ((parsedDraft.title &&
                   currentDraft.title === parsedDraft.title) ||
-                (parsedDraft.location &&
-                  currentDraft.location === parsedDraft.location) ||
-                (parsedDraft.images &&
-                  parsedDraft.images.length > 0 &&
-                  currentDraft.images &&
-                  currentDraft.images.some((img: string) =>
-                    parsedDraft.images.includes(img)
-                  ));
+                  (parsedDraft.location &&
+                    currentDraft.location === parsedDraft.location) ||
+                  (parsedDraft.images &&
+                    parsedDraft.images.length > 0 &&
+                    currentDraft.images &&
+                    currentDraft.images.some((img: string) =>
+                      parsedDraft.images.includes(img)
+                    )));
 
               if (isDuplicate) {
                 console.log(
@@ -4180,13 +4876,19 @@ export async function processOwnerChatbotMessage(
               if (mutation.status === 'ok') {
                 const savedTime = mutation.row.updated_at;
                 sendPropertyDraftPreviewDebounced(
+                  accountId,
                   existingSession.id,
                   savedTime,
                   phoneNumberId,
                   accessToken,
                   contactRecord.phone,
                   `📝 *Listing details and photos merged into draft!*` +
-                    brochureDroppedNote(droppedBrochureBytes),
+                    brochureDroppedNote(droppedBrochureBytes) +
+                    walkthroughDroppedNote(
+                      droppedVideoBytes,
+                      videoMaxBytes,
+                      droppedVideoReason
+                    ),
                   conversation.id
                 );
                 return true;
@@ -4216,6 +4918,7 @@ export async function processOwnerChatbotMessage(
 
           const savedTime = insertedData[0].updated_at;
           sendPropertyDraftPreviewDebounced(
+            accountId,
             insertedData[0].id,
             savedTime,
             phoneNumberId,
@@ -4224,7 +4927,12 @@ export async function processOwnerChatbotMessage(
             (filedContact?.created
               ? `📝 *Draft Property Listing Created!*\n👤 _Saved ${filedContact.name} to Contacts._`
               : `📝 *Draft Property Listing Created!*`) +
-              brochureDroppedNote(droppedBrochureBytes),
+              brochureDroppedNote(droppedBrochureBytes) +
+              walkthroughDroppedNote(
+                droppedVideoBytes,
+                videoMaxBytes,
+                droppedVideoReason
+              ),
             conversation.id
           );
         }
@@ -4263,6 +4971,7 @@ export async function processOwnerChatbotMessage(
         parseBurnKey = parseBurn.burnKey;
         if (!parseBurn.allowed) {
           return await sendCreditsLockedReply(
+            accountId,
             phoneNumberId,
             accessToken,
             contactRecord.phone,
@@ -4450,6 +5159,17 @@ export async function processOwnerChatbotMessage(
         return true;
       }
     }
+
+    if (classification === 'none' && isImageMsg && !cleanedText) {
+      await askWhatPhotoIs(
+        accountId,
+        contactRecord.id,
+        conversation.id,
+        phoneNumberId,
+        accessToken,
+        contactRecord.phone
+      );
+    }
   }
 
   // Handle help command or general welcome instructions.
@@ -4555,6 +5275,7 @@ export async function processExternalListingMessage(
     id: string;
     type: string;
     image?: { id: string; mime_type: string };
+    document?: { id: string; mime_type: string; filename?: string };
     interactive?: {
       type: 'button_reply' | 'list_reply' | 'nfm_reply';
       button_reply?: { id: string; title: string };
@@ -4570,9 +5291,9 @@ export async function processExternalListingMessage(
   phoneNumberId: string
 ): Promise<boolean> {
   const { data: propSessionData, error: propSessionErr } =
-    await findPropertyDraftSession(
-      supabaseAdmin(),
+    await findSettledPropertyDraftSession(
       contactRecord.id,
+      message.type,
       'external'
     );
 
@@ -4586,8 +5307,20 @@ export async function processExternalListingMessage(
   const propSession = propSessionData;
   if (!propSession) return false;
 
-  // Session Expiry Timeout (an hour of inactivity) — mirrors the owner flow.
-  if (isDraftSessionExpired(propSession, Date.now())) {
+  // Session Expiry Timeout — mirrors the owner flow: idle for an hour,
+  // the draft still takes a Confirm or Cancel for a day.
+  if (
+    propertyDraftDisposition(
+      propSession,
+      Date.now(),
+      isPropertyDraftDecision(
+        message.type === 'interactive'
+          ? (message.interactive?.button_reply?.id ??
+              message.interactive?.list_reply?.id)
+          : null
+      )
+    ) !== 'use'
+  ) {
     console.log(
       `[chatbot-engine] Expiring inactive external listing session ${propSession.id}`
     );
@@ -4723,8 +5456,8 @@ export async function processExternalListingMessage(
         location: draft.location!.trim(),
         type: draft.type || 'Others',
         status: 'Pending Review',
-        bedrooms: draft.bedrooms,
-        bathrooms: draft.bathrooms,
+        bedrooms: toRoomCount(parseNumeric(draft.bedrooms)),
+        bathrooms: toRoomCount(parseNumeric(draft.bathrooms)),
         area_sqft: draft.area_sqft,
         sublocality: draft.sublocality,
         city: draft.city || 'Bangalore',
@@ -4827,109 +5560,138 @@ export async function processExternalListingMessage(
   }
 
   // Handle image upload inside active session
-  if (message.type === 'image' && message.image?.id) {
-    // React + touch instead of a per-photo chat bubble — see the owner
-    // intake image branch for the full rationale.
-    await reactToInboundMessage(
-      phoneNumberId,
-      accessToken,
-      contactRecord.phone,
-      message.id,
-      '⏳'
-    );
+  const draftPhoto = draftPhotoOf(message, contentText);
+  if (draftPhoto) {
     await touchDraftSession(propSession.id);
 
-    try {
-      const mediaId = message.image.id;
-      const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
-      const { buffer } = await downloadMedia({ downloadUrl: url, accessToken });
+    const photoSessionId = propSession.id;
+    const { mediaId, caption } = draftPhoto;
+    const photoMarker = markDraftPhotoInFlight(
+      photoSessionId,
+      propSession.account_id,
+      mediaId
+    );
+    queueDraftPhoto(photoSessionId, {
+      onSettled: async () =>
+        clearDraftPhotoInFlight(await photoMarker, propSession.account_id),
+      upload: async () => {
+        const { url, mimeType } = await getMediaUrl({ mediaId, accessToken });
+        const { buffer } = await downloadMedia({
+          downloadUrl: url,
+          accessToken,
+        });
+        return storeDraftPhoto(accountId, mediaId, buffer, mimeType, caption);
+      },
+      append: async (photo) => {
+        await waitForEarlierDraftPhotos(
+          await photoMarker,
+          photoSessionId,
+          propSession.account_id
+        );
+        const mutation = await mutatePropertyDraft(
+          supabaseAdmin(),
+          photoSessionId,
+          (latestSession) => {
+            const currentDraft = latestSession.draft_data;
+            const updatedDraft = addPhotoToDraft(currentDraft, photo);
 
-      const publicUrl = await uploadPropertyImage(accountId, buffer, mimeType);
+            const validation = validateDraft(updatedDraft);
+            const nextStatus = validation.isValid
+              ? 'awaiting_confirmation'
+              : 'collecting';
+            return { draft_data: updatedDraft, status: nextStatus };
+          }
+        );
 
-      const mutation = await mutatePropertyDraft(
-        supabaseAdmin(),
-        propSession.id,
-        (latestSession) => {
-          const currentDraft = latestSession.draft_data;
-          const currentImages = currentDraft.images || [];
-          const updatedImages = currentImages.includes(publicUrl)
-            ? currentImages
-            : [...currentImages, publicUrl];
-
-          const updatedDraft = { ...currentDraft, images: updatedImages };
-
-          const validation = validateDraft(updatedDraft);
-          const nextStatus = validation.isValid
-            ? 'awaiting_confirmation'
-            : 'collecting';
-          return { draft_data: updatedDraft, status: nextStatus };
+        if (mutation.status === 'gone') {
+          console.log(
+            '[chatbot-engine] Active external session was deleted concurrently. Exiting photo upload flow.'
+          );
+          await reportDraftPhotoNotAttached(
+            phoneNumberId,
+            accessToken,
+            contactRecord.phone,
+            conversation.id
+          );
+          return;
         }
-      );
+        if (mutation.status === 'error') {
+          throw (
+            mutation.error ||
+            new Error('Session not found during image append retry')
+          );
+        }
+        if (mutation.status !== 'ok') {
+          throw new Error(
+            'Failed to update external draft session due to concurrent modifications'
+          );
+        }
 
-      if (mutation.status === 'gone') {
-        console.log(
-          '[chatbot-engine] Active external session was deleted concurrently. Exiting photo upload flow.'
+        const updatedDraft = mutation.next.draft_data;
+        const savedTime = mutation.row.updated_at;
+
+        await reportDraftPhotoProgress(
+          photoSessionId,
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          conversation.id
         );
-        return true;
-      }
-      if (mutation.status === 'error') {
-        throw (
-          mutation.error ||
-          new Error('Session not found during image append retry')
+
+        sendPropertyDraftPreviewDebounced(
+          accountId,
+          photoSessionId,
+          savedTime,
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          photosAddedHeader(updatedDraft),
+          conversation.id
         );
-      }
-      if (mutation.status !== 'ok') {
-        throw new Error(
-          'Failed to update external draft session due to concurrent modifications'
+      },
+      onError: async (err) => {
+        console.error(
+          '[chatbot-engine] Error processing external listing photo upload:',
+          err
         );
-      }
+        const reply =
+          '❌ *Failed to upload image.* Please verify the photo format and try again.';
+        const sendRes = await sendTextMessage({
+          phoneNumberId,
+          accessToken,
+          to: contactRecord.phone,
+          text: reply,
+        });
+        await saveBotMessage(conversation.id, reply, sendRes.messageId);
+        sendPropertyDraftPreviewDebounced(
+          accountId,
+          photoSessionId,
+          new Date().toISOString(),
+          phoneNumberId,
+          accessToken,
+          contactRecord.phone,
+          '📝 *Draft Listing:*',
+          conversation.id
+        );
+      },
+    });
+    await photoMarker;
+    return true;
+  }
 
-      const updatedDraft = mutation.next.draft_data;
-      const savedTime = mutation.row.updated_at;
-
-      void reactToInboundMessage(
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        message.id,
-        '✅'
-      );
-
-      sendPropertyDraftPreviewDebounced(
-        propSession.id,
-        savedTime,
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        `📸 *Photos added successfully!* Total photos attached: *${updatedDraft.images.length}*.`,
-        conversation.id
-      );
-      return true;
-    } catch (err) {
-      console.error(
-        '[chatbot-engine] Error processing external listing photo upload:',
-        err
-      );
-      const reply =
-        '❌ *Failed to upload image.* Please verify the photo format and try again.';
-      const sendRes = await sendTextMessage({
-        phoneNumberId,
-        accessToken,
-        to: contactRecord.phone,
-        text: reply,
-      });
-      await saveBotMessage(conversation.id, reply, sendRes.messageId);
-      sendPropertyDraftPreviewDebounced(
-        propSession.id,
-        new Date().toISOString(),
-        phoneNumberId,
-        accessToken,
-        contactRecord.phone,
-        '📝 *Draft Listing:*',
-        conversation.id
-      );
-      return true;
-    }
+  if (message.type === 'document') {
+    const sendRes = await sendTextMessage({
+      phoneNumberId,
+      accessToken,
+      to: contactRecord.phone,
+      text: UNSUPPORTED_LISTING_FILE_REPLY,
+    });
+    await saveBotMessage(
+      conversation.id,
+      UNSUPPORTED_LISTING_FILE_REPLY,
+      sendRes.messageId
+    );
+    return true;
   }
 
   // Handle conversational update/correction text.
@@ -4990,6 +5752,7 @@ export async function processExternalListingMessage(
     const actualSavedTime = mutation.row.updated_at;
 
     sendPropertyDraftPreviewDebounced(
+      accountId,
       propSession.id,
       actualSavedTime,
       phoneNumberId,

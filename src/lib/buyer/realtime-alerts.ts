@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
+import {
+  messageSenderLabel,
+  resolveMessageSender,
+} from '@/lib/whatsapp/message-sender';
 import { getMatchingContacts, type MatchingResult } from '@/lib/matching';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
 import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
@@ -16,7 +20,7 @@ import {
   accountPropertyShowcaseUrl,
 } from '@/lib/showcase/account-showcase-url';
 import { buildMatchDigestMessage } from '@/lib/buyer/digest';
-import { matchReasons } from '@/lib/buyer/matches-ranking';
+import { isAlertWorthyMatch, matchReasons } from '@/lib/buyer/matches-ranking';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 
 const MIN_SCORE = 60;
@@ -51,6 +55,7 @@ function canReceiveRealtimeAlert(contact: RealtimeAlertContact): boolean {
     contact.requirement_active !== false &&
     !contact.is_dead &&
     !contact.is_archived &&
+    !contact.do_not_contact &&
     !contact.is_merged
   );
 }
@@ -71,7 +76,11 @@ export async function enqueueRealtimeBuyerAlerts(
   const contactIds = [
     ...new Set(
       matches
-        .filter((match) => canReceiveRealtimeAlert(match.contact))
+        .filter(
+          (match) =>
+            canReceiveRealtimeAlert(match.contact) &&
+            isAlertWorthyMatch(match.details)
+        )
         .map((match) => match.contact.id)
     ),
   ].slice(0, MAX_ALERTS_PER_PROPERTY);
@@ -246,7 +255,8 @@ export async function deliverRealtimeBuyerAlerts(
 
     const [hydrated] = await attachInquiredListingTypes(db, accountId, [buyer]);
     const match = getMatchingContacts(listing, [hydrated]).find(
-      (candidate) => candidate.score >= MIN_SCORE
+      (candidate) =>
+        candidate.score >= MIN_SCORE && isAlertWorthyMatch(candidate.details)
     );
     if (!match) {
       await cancelDelivery(db, row, 'No longer matches');
@@ -282,6 +292,12 @@ export async function deliverRealtimeBuyerAlerts(
       images: listing.images,
       brandImage,
     });
+    const sender = await resolveMessageSender(
+      db,
+      accountId,
+      [buyer.assigned_agent_id],
+      brandName
+    );
     const text = buildMatchDigestMessage({
       contactName: buyer.name,
       matches: [
@@ -293,6 +309,7 @@ export async function deliverRealtimeBuyerAlerts(
         },
       ],
       portalUrl,
+      senderLabel: messageSenderLabel(sender, 'en'),
     });
     const delivered = await sendDenNotification(db, {
       accountId,
@@ -304,7 +321,12 @@ export async function deliverRealtimeBuyerAlerts(
           hasImage: Boolean(headerImage),
         }),
       buildParams: (template) =>
-        propertyShareParams(template.name, buyer.name, listing, brandName),
+        propertyShareParams(
+          template.name,
+          buyer.name,
+          listing,
+          messageSenderLabel(sender, template.language)
+        ),
       buildButtonParams: (template) => {
         const buttonParams: Record<number, string> = {};
         (template.buttons ?? []).forEach((button, index) => {

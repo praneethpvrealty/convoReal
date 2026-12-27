@@ -11,29 +11,41 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  CalendarCheck2,
   ArrowRight,
+  AudioLines,
+  BookOpen,
+  Building2,
+  CalendarCheck2,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Compass,
   Copy,
+  ExternalLink,
   LifeBuoy,
   Lightbulb,
+  ListTodo,
+  PencilLine,
+  Undo2,
+  UserPlus,
   Loader2,
   Mic,
   Send,
   Share2,
   Sparkles,
+  Square,
   ThumbsDown,
   ThumbsUp,
+  UserRound,
   TriangleAlert,
-  Square,
   X,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { cn } from '@/lib/utils';
 import { TOURS } from '@/lib/copilot/tours';
+import { localizeTour } from '@/lib/copilot/tour-copy';
 import { useCopilot } from './copilot-context';
-import { useT } from '@/hooks/useLocale';
+import { useLocale } from '@/hooks/useLocale';
 import {
   activeEntityQuery,
   entitySymbolForKind,
@@ -44,10 +56,28 @@ import {
 import { CopilotEntityPicker } from './copilot-entity-picker';
 import {
   COPILOT_APPOINTMENT_COMPLETED_EVENT,
+  COPILOT_COMMAND_SAVED_EVENT,
   type CopilotActionExecutionResult,
   type CopilotActionProposal,
+  type CopilotCommandExecutionResult,
+  type CopilotCommandUndoResult,
 } from '@/lib/copilot/actions';
+import { commandHints } from '@/lib/copilot/command-hints';
+import {
+  COPILOT_COMMANDS_ENABLED,
+  COPILOT_LIVE_ENABLED,
+} from '@/lib/copilot/config';
+import {
+  commandCardCopy,
+  isCommandType,
+  isUpdateCommandType,
+} from '@/lib/copilot/commands';
+import {
+  heardCaption,
+  type CopilotVoiceTranscript,
+} from '@/lib/copilot/voice-quality';
 import type { CopilotNavigationLink } from '@/lib/copilot/engine';
+import type { RecordChoice } from '@/lib/copilot/record-reference';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 
 type ActionState = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed';
@@ -56,6 +86,7 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 interface ChatTurn {
   role: 'user' | 'assistant';
   text: string;
+  heard?: string;
   /** Present when the answer lives in the shared learning cache —
    *  enables the 👍/👎 feedback row under the bubble. */
   cacheId?: string;
@@ -73,7 +104,25 @@ interface ChatTurn {
   actionState?: ActionState;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
+  actionLink?: string;
+  actionUndoable?: boolean;
+  undoState?: 'running' | 'done' | 'failed';
+  undoError?: string;
   links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
+  choiceMade?: string;
+}
+
+interface HelperAnswer {
+  reply: string;
+  tourId?: string;
+  navigateTo?: string;
+  cacheId?: string;
+  unsupported?: boolean;
+  action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  links?: CopilotNavigationLink[];
+  choices?: RecordChoice[];
 }
 
 const SUGGESTIONS = [
@@ -82,11 +131,31 @@ const SUGGESTIONS = [
   'Property views kaise dekhu?',
 ];
 
+function CommandHintList({ hint }: { hint: ReturnType<typeof commandHints> }) {
+  return (
+    <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/40 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+        <Mic className="text-primary h-3.5 w-3.5" />
+        {hint.heading}
+      </p>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {hint.hints.map((text) => (
+          <li key={text} className="text-xs text-slate-400">
+            “{text}”
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[11px] text-slate-500">{hint.note}</p>
+    </div>
+  );
+}
+
 export function CopilotPanel() {
-  const { panelOpen, closePanel, startTour } = useCopilot();
+  const { panelOpen, closePanel, startTour, startLive, handoff, clearHandoff } =
+    useCopilot();
   const pathname = usePathname();
   const router = useRouter();
-  const t = useT();
+  const { language, t } = useLocale();
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState('');
@@ -102,13 +171,23 @@ export function CopilotPanel() {
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const voiceDraftRef = useRef(false);
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceStreamRef = useRef<MediaStream | null>(null);
   const discardVoiceRef = useRef(false);
   const voicePrefixRef = useRef('');
+  const handledHandoffRef = useRef<unknown>(null);
+  const applyAnswerRef = useRef<
+    ((message: string, data: HelperAnswer) => void) | null
+  >(null);
+  const latestSendRef = useRef<{
+    send: (raw: string, heard?: string | null) => Promise<void>;
+    busy: boolean;
+  } | null>(null);
   const activeEntity = activeEntityQuery(input, entities);
 
   useEffect(() => {
@@ -123,6 +202,15 @@ export function CopilotPanel() {
     voiceStreamRef.current = null;
     setVoicePhase('idle');
   }, [panelOpen]);
+
+  useEffect(() => {
+    if (!handoff || handledHandoffRef.current === handoff) return;
+    handledHandoffRef.current = handoff;
+    clearHandoff();
+    setShowGuides(false);
+    setTurns((t) => [...t, { role: 'user', text: handoff.message }]);
+    applyAnswerRef.current?.(handoff.message, handoff.answer as HelperAnswer);
+  }, [handoff, clearHandoff]);
 
   if (!panelOpen) return null;
 
@@ -143,7 +231,16 @@ export function CopilotPanel() {
   const updateActionTurn = (
     actionId: string,
     update: Partial<
-      Pick<ChatTurn, 'actionState' | 'actionOutcome' | 'actionError'>
+      Pick<
+        ChatTurn,
+        | 'actionState'
+        | 'actionOutcome'
+        | 'actionError'
+        | 'actionLink'
+        | 'actionUndoable'
+        | 'undoState'
+        | 'undoError'
+      >
     >
   ) => {
     setTurns((current) =>
@@ -155,10 +252,63 @@ export function CopilotPanel() {
 
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
+    const action = turns.find((item) => item.action?.id === actionId)?.action;
     updateActionTurn(actionId, {
       actionState: 'cancelled',
       actionError: undefined,
     });
+    if (action && isCommandType(action.type)) {
+      void fetch('/api/copilot/actions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actionId: action.id,
+          type: action.type,
+          platform: 'web',
+          decision: 'cancel',
+        }),
+      }).catch(() => {});
+    }
+  };
+
+  const undoAction = async (actionId: string) => {
+    const turn = turns.find((item) => item.action?.id === actionId);
+    const action = turn?.action;
+    if (
+      !action ||
+      !isUpdateCommandType(action.type) ||
+      turn.undoState === 'running' ||
+      turn.undoState === 'done'
+    ) {
+      return;
+    }
+    updateActionTurn(actionId, { undoState: 'running', undoError: undefined });
+    try {
+      const response = await fetch('/api/copilot/actions/undo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actionId: action.id,
+          type: action.type,
+          platform: 'web',
+        }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        data?: CopilotCommandUndoResult;
+        error?: string;
+      };
+      if (!response.ok || !payload.data) {
+        throw new Error(payload.error || 'Could not undo this');
+      }
+      updateActionTurn(actionId, { undoState: 'done' });
+      window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+    } catch (error) {
+      updateActionTurn(actionId, {
+        undoState: 'failed',
+        undoError:
+          error instanceof Error ? error.message : 'Could not undo this',
+      });
+    }
   };
 
   const confirmAction = async (actionId: string) => {
@@ -186,6 +336,42 @@ export function CopilotPanel() {
       actionState: 'running',
       actionError: undefined,
     });
+    if (action.type !== 'complete_event') {
+      try {
+        const response = await fetch('/api/copilot/actions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actionId: action.id,
+            type: action.type,
+            platform: 'web',
+            decision: 'confirm',
+          }),
+        });
+        const payload = (await response.json().catch(() => ({}))) as {
+          data?: CopilotCommandExecutionResult;
+          error?: string;
+        };
+        if (!response.ok || !payload.data) {
+          throw new Error(payload.error || 'Could not save this');
+        }
+        updateActionTurn(action.id, {
+          actionState: 'completed',
+          actionLink: payload.data.navigateTo,
+          actionUndoable: payload.data.undoable,
+        });
+        window.dispatchEvent(new CustomEvent(COPILOT_COMMAND_SAVED_EVENT));
+      } catch (error) {
+        updateActionTurn(action.id, {
+          actionState: 'failed',
+          actionError:
+            error instanceof Error ? error.message : 'Could not save this',
+        });
+      } finally {
+        executingActionIdsRef.current.delete(action.id);
+      }
+      return;
+    }
     try {
       const response = await fetch('/api/copilot/actions', {
         method: 'POST',
@@ -267,14 +453,57 @@ export function CopilotPanel() {
     }
   };
 
-  const send = async (raw: string) => {
+  const applyAnswer = (message: string, data: HelperAnswer) => {
+    const [firstAction, ...moreActions] = data.action
+      ? [data.action]
+      : (data.actions ?? []);
+    setTurns((t) => [
+      ...t,
+      {
+        role: 'assistant',
+        text: data.reply,
+        cacheId: data.cacheId,
+        unsupported: data.unsupported,
+        question: message,
+        action: firstAction,
+        actionState: firstAction ? 'pending' : undefined,
+        links: data.links,
+        choices: data.choices,
+      },
+      ...moreActions.map((action, index): ChatTurn => ({
+        role: 'assistant',
+        text: `Item ${index + 2} of ${moreActions.length + 1}`,
+        action,
+        actionState: 'pending',
+      })),
+    ]);
+    if (data.tourId) {
+      startTour(data.tourId); // closes the panel via startTour
+    } else if (data.navigateTo) {
+      router.push(data.navigateTo);
+    }
+  };
+
+  const send = async (
+    raw: string,
+    heard?: string | null,
+    chosen?: EntityReference[]
+  ) => {
     const message = raw.trim();
     if (!message || busy) return;
-    setInput('');
-    const messageEntities = entities;
-    setEntities([]);
+    if (!chosen) setInput('');
+    setVoiceNote(null);
+    const messageEntities = chosen ?? entities;
+    const viaVoice = chosen ? false : voiceDraftRef.current;
+    if (!chosen) {
+      voiceDraftRef.current = false;
+      setEntities([]);
+    }
     setShowGuides(false);
-    setTurns((t) => [...t, { role: 'user', text: message }]);
+    setTurns((t) => [
+      ...t,
+      { role: 'user', text: message, ...(heard ? { heard } : {}) },
+    ]);
     setBusy(true);
     try {
       const res = await fetch('/api/copilot', {
@@ -285,6 +514,8 @@ export function CopilotPanel() {
           pathname,
           history: turns.slice(-6),
           entities: messageEntities,
+          commands: true,
+          viaVoice,
         }),
       });
       if (res.status === 429) {
@@ -298,33 +529,7 @@ export function CopilotPanel() {
         return;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data: {
-        reply: string;
-        tourId?: string;
-        navigateTo?: string;
-        cacheId?: string;
-        unsupported?: boolean;
-        action?: CopilotActionProposal;
-        links?: CopilotNavigationLink[];
-      } = await res.json();
-      setTurns((t) => [
-        ...t,
-        {
-          role: 'assistant',
-          text: data.reply,
-          cacheId: data.cacheId,
-          unsupported: data.unsupported,
-          question: message,
-          action: data.action,
-          actionState: data.action ? 'pending' : undefined,
-          links: data.links,
-        },
-      ]);
-      if (data.tourId) {
-        startTour(data.tourId); // closes the panel via startTour
-      } else if (data.navigateTo) {
-        router.push(data.navigateTo);
-      }
+      applyAnswer(message, (await res.json()) as HelperAnswer);
     } catch {
       setTurns((t) => [
         ...t,
@@ -337,6 +542,19 @@ export function CopilotPanel() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const chooseRecord = (turnIndex: number, choice: RecordChoice) => {
+    const question = turns[turnIndex]?.question;
+    if (!question || busy) return;
+    setTurns((current) =>
+      current.map((turn, index) =>
+        index === turnIndex ? { ...turn, choiceMade: choice.id } : turn
+      )
+    );
+    void send(question, null, [
+      { kind: choice.kind, id: choice.id, label: choice.label },
+    ]);
   };
 
   const updateInput = (value: string) => {
@@ -382,6 +600,9 @@ export function CopilotPanel() {
     ]);
   };
 
+  latestSendRef.current = { send, busy };
+  applyAnswerRef.current = applyAnswer;
+
   const transcribeVoice = async (blob: Blob) => {
     if (blob.size < 1000) {
       setVoiceError('That recording was too short. Tap the mic and try again.');
@@ -402,22 +623,28 @@ export function CopilotPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           audio: { base64, mimeType: blob.type || 'audio/webm' },
+          platform: 'web',
         }),
       });
       const payload = (await response.json().catch(() => ({}))) as {
-        data?: { transcript?: string };
+        data?: Partial<CopilotVoiceTranscript>;
         error?: string;
       };
-      if (!response.ok || !payload.data?.transcript) {
+      const voice = payload.data;
+      if (!response.ok || !voice?.transcript) {
         throw new Error(payload.error || 'Could not understand the recording.');
       }
       const prefix = voicePrefixRef.current;
-      updateInput(
-        prefix
-          ? `${prefix} ${payload.data.transcript}`
-          : payload.data.transcript
-      );
+      const text = prefix ? `${prefix} ${voice.transcript}` : voice.transcript;
+      const latest = latestSendRef.current;
+      voiceDraftRef.current = true;
       setVoiceError(null);
+      if (voice.autoSend === true && latest && !latest.busy) {
+        void latest.send(text, heardCaption(voice));
+      } else {
+        updateInput(text);
+        setVoiceNote(voice.reviewNote ?? 'Check the text below and tap send.');
+      }
     } catch (error) {
       setVoiceError(
         error instanceof Error
@@ -431,6 +658,7 @@ export function CopilotPanel() {
 
   const startVoice = async () => {
     setVoiceError(null);
+    setVoiceNote(null);
     if (
       typeof MediaRecorder === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia
@@ -501,6 +729,17 @@ export function CopilotPanel() {
           </div>
           <p className="text-sm font-bold text-white">{t('copilot.title')}</p>
         </div>
+        {COPILOT_LIVE_ENABLED && (
+          <button
+            type="button"
+            onClick={startLive}
+            data-tour="copilot-live"
+            className="border-primary/40 text-primary hover:bg-primary/10 ml-auto flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold"
+          >
+            <AudioLines className="h-3.5 w-3.5" />
+            Live
+          </button>
+        )}
         <button
           type="button"
           onClick={closePanel}
@@ -535,6 +774,10 @@ export function CopilotPanel() {
           </div>
         )}
 
+        {turns.length === 0 && COPILOT_COMMANDS_ENABLED && (
+          <CommandHintList hint={commandHints(pathname, language)} />
+        )}
+
         {/* Chat turns */}
         <div className="mt-3 flex flex-col gap-2">
           {turns.map((turn, i) => (
@@ -554,6 +797,11 @@ export function CopilotPanel() {
                 )}
               >
                 {turn.text}
+                {turn.heard ? (
+                  <span className="mt-1 block text-[11px] opacity-80">
+                    {turn.heard}
+                  </span>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -609,12 +857,58 @@ export function CopilotPanel() {
                   )}
                 </div>
               ) : null}
+              {turn.role === 'assistant' &&
+              turn.choices?.length &&
+              turn.question ? (
+                <div className="mt-2 flex flex-col gap-1.5">
+                  {turn.choices.map((choice) => (
+                    <button
+                      key={`${choice.kind}:${choice.id}`}
+                      type="button"
+                      disabled={busy || !!turn.choiceMade}
+                      onClick={() => chooseRecord(i, choice)}
+                      className={cn(
+                        'flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[11px] transition-colors disabled:cursor-default',
+                        turn.choiceMade === choice.id
+                          ? 'border-primary bg-primary/15 text-primary'
+                          : 'hover:border-primary/60 border-slate-700 bg-slate-900/60 text-slate-200 disabled:opacity-50'
+                      )}
+                    >
+                      {choice.kind === 'contact' ? (
+                        <UserRound className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Building2 className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-bold">
+                          {choice.label}
+                        </span>
+                        {choice.subtitle ? (
+                          <span className="truncate text-[10px] opacity-75">
+                            {choice.subtitle}
+                          </span>
+                        ) : null}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               {turn.role === 'assistant' && turn.action && (
                 <div className="mt-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
                   <div className="flex items-start gap-2.5">
                     <span className="bg-primary/15 text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
                       {turn.action.type === 'complete_event' ? (
                         <CalendarCheck2 className="h-4 w-4" />
+                      ) : turn.action.type === 'create_event' ? (
+                        <CalendarPlus className="h-4 w-4" />
+                      ) : turn.action.type === 'create_task' ? (
+                        <ListTodo className="h-4 w-4" />
+                      ) : turn.action.type === 'create_property' ? (
+                        <Building2 className="h-4 w-4" />
+                      ) : turn.action.type === 'create_contact' ? (
+                        <UserPlus className="h-4 w-4" />
+                      ) : isUpdateCommandType(turn.action.type) ? (
+                        <PencilLine className="h-4 w-4" />
                       ) : (
                         <Share2 className="h-4 w-4" />
                       )}
@@ -629,7 +923,71 @@ export function CopilotPanel() {
                     </span>
                   </div>
 
-                  {turn.actionState === 'completed' ? (
+                  {'fields' in turn.action && (
+                    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-lg bg-slate-950/60 p-2.5 text-[11px]">
+                      {turn.action.fields.map((field) => (
+                        <div key={field.label} className="contents">
+                          <dt className="font-semibold text-slate-500">
+                            {field.label}
+                          </dt>
+                          <dd className="min-w-0 break-words text-slate-200">
+                            {field.previous !== undefined && (
+                              <>
+                                <span className="text-slate-500 line-through">
+                                  {field.previous}
+                                </span>
+                                <ArrowRight className="mx-1 inline h-3 w-3 text-slate-500" />
+                              </>
+                            )}
+                            {field.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+
+                  {turn.actionState === 'completed' &&
+                  'fields' in turn.action ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-emerald-400">
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                        {turn.undoState === 'done'
+                          ? commandCardCopy(turn.action.type).undone
+                          : commandCardCopy(turn.action.type).saved}
+                      </span>
+                      {turn.actionLink && (
+                        <Link
+                          href={turn.actionLink}
+                          onClick={closePanel}
+                          className="text-primary flex items-center gap-1 font-bold"
+                        >
+                          {commandCardCopy(turn.action.type).open}
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      )}
+                      {turn.actionUndoable && turn.undoState !== 'done' && (
+                        <button
+                          type="button"
+                          disabled={turn.undoState === 'running'}
+                          onClick={() => void undoAction(turn.action!.id)}
+                          className="flex items-center gap-1 font-bold text-slate-300 disabled:opacity-50"
+                        >
+                          {turn.undoState === 'running' ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Undo2 className="h-3 w-3" />
+                          )}
+                          Undo
+                        </button>
+                      )}
+                      {turn.undoState === 'failed' && (
+                        <span className="flex w-full items-start gap-1.5 text-rose-400">
+                          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          {turn.undoError || 'Could not undo this.'}
+                        </span>
+                      )}
+                    </p>
+                  ) : turn.actionState === 'completed' ? (
                     <p className="mt-2 flex items-start gap-1.5 text-[11px] text-emerald-400">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       {turn.action.type === 'share_property'
@@ -719,7 +1077,7 @@ export function CopilotPanel() {
                         </button>
                       ))}
                     </div>
-                    <input
+                    <ClearableInput
                       value={supportDest}
                       onChange={(e) => setSupportDest(e.target.value)}
                       placeholder={
@@ -809,21 +1167,41 @@ export function CopilotPanel() {
               <Compass className="h-3 w-3" /> {t('copilot.guides')}
             </p>
             <div className="flex flex-col gap-1.5">
-              {TOURS.map((tour) => (
-                <button
-                  key={tour.id}
-                  type="button"
-                  onClick={() => startTour(tour.id)}
-                  className="hover:border-primary/40 rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2.5 text-left transition-colors hover:bg-slate-900"
-                >
-                  <p className="text-sm font-semibold text-white">
-                    {tour.title}
-                  </p>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    {tour.description}
-                  </p>
-                </button>
-              ))}
+              {TOURS.map((raw) => {
+                const tour = localizeTour(raw, language);
+                return (
+                  <button
+                    key={tour.id}
+                    type="button"
+                    onClick={() => startTour(tour.id)}
+                    className="hover:border-primary/40 rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2.5 text-left transition-colors hover:bg-slate-900"
+                  >
+                    <p className="text-sm font-semibold text-white">
+                      {tour.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-400">
+                      {tour.description}
+                    </p>
+                  </button>
+                );
+              })}
+              <a
+                href="/help"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:border-primary/40 flex items-center gap-3 rounded-xl border border-dashed border-slate-800 bg-slate-900/20 px-3 py-2.5 text-left transition-colors hover:bg-slate-900"
+              >
+                <BookOpen className="text-primary h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-white">
+                    {t('copilot.helpCentre')}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-slate-400">
+                    {t('copilot.helpCentreHint')}
+                  </span>
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+              </a>
             </div>
           </div>
         )}
@@ -862,13 +1240,14 @@ export function CopilotPanel() {
             void send(input);
           }}
         >
-          <input
+          <ClearableInput
             value={input}
             onChange={(e) => updateInput(e.target.value)}
             disabled={voicePhase !== 'idle'}
             placeholder="Ask anything… Use # properties, @ contacts, & events"
             maxLength={500}
             aria-label="Ask the helper"
+            data-tour="copilot-composer"
             className="focus:border-primary/50 h-10 flex-1 rounded-xl border border-slate-800 bg-slate-900/60 px-3 text-sm text-white placeholder:text-slate-500 focus:outline-none"
           />
           <button
@@ -877,6 +1256,7 @@ export function CopilotPanel() {
               voicePhase === 'recording' ? stopVoice() : void startVoice()
             }
             disabled={busy || voicePhase === 'transcribing'}
+            data-tour="copilot-mic"
             aria-label={
               voicePhase === 'recording'
                 ? 'Stop voice instruction'
@@ -922,6 +1302,10 @@ export function CopilotPanel() {
         ) : voiceError ? (
           <p className="mt-1.5 text-[11px] font-medium text-rose-400">
             {voiceError}
+          </p>
+        ) : voiceNote ? (
+          <p className="mt-1.5 text-[11px] font-medium text-amber-400">
+            {voiceNote}
           </p>
         ) : null}
       </div>

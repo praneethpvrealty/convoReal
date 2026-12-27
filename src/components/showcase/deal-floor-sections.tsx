@@ -1,10 +1,11 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import {
   ArrowRight,
   Check,
   ChevronDown,
+  IndianRupee,
   Loader2,
   LocateFixed,
   MapPin,
@@ -13,6 +14,8 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { cn } from '@/lib/utils';
 import {
   Popover,
@@ -32,9 +35,12 @@ import {
   DEAL_FLOOR_BUDGETS,
   dealFloorLocality,
   dealFloorPriceLabel,
+  featuredCover,
   MATCH_REPORT_SHORTLIST,
   type DealFloorKindCount,
 } from '@/lib/showcase/deal-floor';
+import { ListingPhoto } from '@/components/showcase/listing-photo';
+import { fullWidthPhotoSizes } from '@/lib/storage/photo-sizes';
 
 interface DealFloorHeroProps {
   siteName: string;
@@ -53,7 +59,7 @@ interface DealFloorHeroProps {
   nearbyError: string | null;
   maxBudget: number | null;
   onBudgetChange: (value: number | null) => void;
-  matchCount: number;
+  matchCount: number | null;
   onSeeMatches: () => void;
   onPlay: () => void;
 }
@@ -273,6 +279,14 @@ function LocalityBlank({
               }
             }}
           />
+          <ClearInputButton
+            value={query}
+            onClear={() => {
+              setQuery('');
+              setActive(0);
+            }}
+            className="static translate-y-0 text-current hover:text-current"
+          />
           {nearbyPending && (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           )}
@@ -318,7 +332,7 @@ function LocalityBlank({
   );
 }
 
-export function DealFloorHero({
+export const DealFloorHero = memo(function DealFloorHero({
   siteName,
   fontClassName,
   total,
@@ -391,7 +405,9 @@ export function DealFloorHero({
       </h1>
       <div className="df-hero-actions">
         <button type="button" className="df-btn-accent" onClick={onSeeMatches}>
-          See {matchCount} {matchCount === 1 ? 'match' : 'matches'}
+          {matchCount === null
+            ? 'See matches'
+            : `See ${matchCount} ${matchCount === 1 ? 'match' : 'matches'}`}
           <ArrowRight className="size-5" />
         </button>
         {selectedLocation && !nearbyLabel && (
@@ -431,7 +447,7 @@ export function DealFloorHero({
       </p>
     </section>
   );
-}
+});
 
 const DEAL_TYPE_OPTIONS = [
   { value: 'All', label: 'Any deal type' },
@@ -518,6 +534,9 @@ interface DealFloorRefineProps {
   onListingTypeChange: (value: string) => void;
   minBeds: string;
   onMinBedsChange: (value: string) => void;
+  showRentalIncome: boolean;
+  rentalIncomeOnly: boolean;
+  onRentalIncomeChange: (on: boolean) => void;
   sortBy: string;
   onSortChange: (value: string) => void;
   nearbyActive: boolean;
@@ -531,12 +550,15 @@ interface DealFloorRefineProps {
   onClearChips: () => void;
 }
 
-export function DealFloorRefine({
+export const DealFloorRefine = memo(function DealFloorRefine({
   fontClassName,
   listingType,
   onListingTypeChange,
   minBeds,
   onMinBedsChange,
+  showRentalIncome,
+  rentalIncomeOnly,
+  onRentalIncomeChange,
   sortBy,
   onSortChange,
   nearbyActive,
@@ -569,6 +591,18 @@ export function DealFloorRefine({
           onChange={onMinBedsChange}
           fontClassName={fontClassName}
         />
+        {showRentalIncome && (
+          <button
+            type="button"
+            className="df-pill"
+            aria-pressed={rentalIncomeOnly}
+            data-active={rentalIncomeOnly ? 'true' : undefined}
+            onClick={() => onRentalIncomeChange(!rentalIncomeOnly)}
+          >
+            <IndianRupee className="size-4" aria-hidden="true" />
+            Rental income
+          </button>
+        )}
         <Pill
           label="Sort"
           value={nearbyActive ? 'nearest' : sortBy}
@@ -608,7 +642,8 @@ export function DealFloorRefine({
                 Search near a place
               </label>
               <div className="df-near-row">
-                <input
+                <ClearableInput
+                  className="flex-1"
                   id="df-near-input"
                   value={place}
                   onChange={(event) => setPlace(event.target.value)}
@@ -669,7 +704,7 @@ export function DealFloorRefine({
       {nearbyNote && <p className="df-refine-note">{nearbyNote}</p>}
     </div>
   );
-}
+});
 
 interface DealFloorKindsProps {
   total: number;
@@ -678,7 +713,7 @@ interface DealFloorKindsProps {
   onSelect: (value: string) => void;
 }
 
-export function DealFloorKinds({
+export const DealFloorKinds = memo(function DealFloorKinds({
   total,
   kinds,
   selectedType,
@@ -713,13 +748,16 @@ export function DealFloorKinds({
       </div>
     </section>
   );
-}
+});
 
 interface DealFloorBoardProps {
   featured: Property | null;
+  prioritizeFeatured: boolean;
+  photosReady: boolean;
   formatPrice: (amount: number) => string;
   onOpen: (property: Property) => void;
   newCount: number;
+  newPreviews: Property[];
   recentOnly: boolean;
   onSeeNew: () => void;
   localities: Array<{ name: string; count: number }>;
@@ -730,11 +768,14 @@ interface DealFloorBoardProps {
   onRequirements: () => void;
 }
 
-export function DealFloorBoard({
+export const DealFloorBoard = memo(function DealFloorBoard({
   featured,
+  prioritizeFeatured,
+  photosReady,
   formatPrice,
   onOpen,
   newCount,
+  newPreviews,
   recentOnly,
   onSeeNew,
   localities,
@@ -764,11 +805,18 @@ export function DealFloorBoard({
             className="df-tile df-tile-featured"
             onClick={() => onOpen(featured)}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={storagePublicUrl(featured.images[0])}
+            <ListingPhoto
+              sizes={fullWidthPhotoSizes('(max-width: 1023px) 100vw, 50vw')}
+              src={
+                photosReady
+                  ? storagePublicUrl(
+                      featuredCover(featured) ?? featured.images[0]
+                    )
+                  : undefined
+              }
               alt={featured.title}
-              loading="lazy"
+              loading={prioritizeFeatured ? 'eager' : 'lazy'}
+              fetchPriority={prioritizeFeatured ? 'high' : undefined}
             />
             <span className="df-tile-tags">
               <span className="df-tag df-tag-accent">Featured</span>
@@ -795,7 +843,33 @@ export function DealFloorBoard({
           onClick={onSeeNew}
         >
           <span className="df-eyebrow">New this week</span>
-          <span className="df-serif df-tile-number">{newCount}</span>
+          <span className="df-tile-new-row">
+            <span className="df-serif df-tile-number">{newCount}</span>
+            {newPreviews.length > 0 && (
+              <span className="df-tile-thumbs" data-new-previews>
+                {newCount > newPreviews.length && (
+                  <span className="df-tile-thumb-more">
+                    +{newCount - newPreviews.length}
+                  </span>
+                )}
+                {[...newPreviews].reverse().map((property) => (
+                  <ListingPhoto
+                    sizes="56px"
+                    key={property.id}
+                    src={
+                      photosReady
+                        ? storagePublicUrl(
+                            featuredCover(property) ?? property.images[0]
+                          )
+                        : undefined
+                    }
+                    alt=""
+                    loading="lazy"
+                  />
+                ))}
+              </span>
+            )}
+          </span>
           <span className="df-tile-link">
             {recentOnly ? 'Show everything' : 'See them'}
             <ArrowRight className="size-4" />
@@ -852,7 +926,9 @@ export function DealFloorBoard({
           </span>
           <label className="df-ask-field">
             <span className="sr-only">Ask anything about these listings</span>
-            <input
+            <ClearableInput
+              aria-label="Ask anything about these listings"
+              className="flex-1"
               type="search"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
@@ -914,4 +990,4 @@ export function DealFloorBoard({
       </div>
     </section>
   );
-}
+});

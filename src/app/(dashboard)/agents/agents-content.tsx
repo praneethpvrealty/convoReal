@@ -6,10 +6,12 @@ import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import type { Contact, Property, ContactNote } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PropertyForm } from '@/components/inventory/property-form';
@@ -36,6 +38,7 @@ import {
 import { readStored, writeStored } from '@/lib/safe-storage';
 import { formatCurrency } from '@/lib/format/currency';
 import { getInitials } from '@/lib/format/text';
+import { listingStatusLabel } from '@/lib/inventory/listing-status-label';
 
 export default function AgentsPage() {
   const supabase = createClient();
@@ -317,10 +320,15 @@ export default function AgentsPage() {
           <div className="relative">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
             <Input
+              clearable={false}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search agents by name, company..."
-              className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pl-9 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+              className="focus-visible:ring-primary h-8 border-slate-700 bg-slate-800 pr-9 pl-9 text-xs text-white placeholder:text-slate-500 focus-visible:ring-1 focus-visible:ring-offset-0"
+            />
+            <ClearInputButton
+              value={searchQuery}
+              onClear={() => setSearchQuery('')}
             />
           </div>
         </div>
@@ -354,6 +362,7 @@ export default function AgentsPage() {
                     <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
                       {getInitials(agent.name)}
                     </AvatarFallback>
+                    <ContactPhoto contact={agent} />
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 truncate text-xs font-medium text-white">
@@ -443,6 +452,7 @@ export default function AgentsPage() {
                         <AvatarFallback className="bg-primary/10 text-primary text-[8px] font-bold">
                           {getInitials(agent.name)}
                         </AvatarFallback>
+                        <ContactPhoto contact={agent} />
                       </Avatar>
                       <span className="text-[10px] font-semibold whitespace-nowrap">
                         {(agent.name || 'Unnamed').split(' ')[0]}
@@ -460,6 +470,7 @@ export default function AgentsPage() {
                   <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">
                     {getInitials(selectedAgent.name)}
                   </AvatarFallback>
+                  <ContactPhoto contact={selectedAgent} />
                 </Avatar>
                 <div>
                   <div className="flex items-center gap-2">
@@ -599,7 +610,10 @@ export default function AgentsPage() {
                             )}
                             <div className="absolute top-2 left-2">
                               <span className="py-0.2 rounded border border-slate-800 bg-slate-950/80 px-1.5 text-[8px] font-semibold tracking-wider text-slate-300 uppercase">
-                                {prop.status}
+                                {listingStatusLabel(
+                                  prop.status,
+                                  prop.listing_type
+                                )}
                               </span>
                             </div>
                           </div>

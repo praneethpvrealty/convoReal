@@ -19,6 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   buildConsentRequestMessage,
   digestPeriod,
+  resolveOwnerConsentSender,
   CONSENT_BUTTONS,
 } from './owner-digest';
 import type { OwnedListing } from './owner-reply';
@@ -65,7 +66,8 @@ export async function claimOwnerConsentAsk(
   db: SupabaseClient,
   accountId: string,
   contact: OwnerConsentFields,
-  listings: OwnedListing[]
+  listings: OwnedListing[],
+  agentUserId: string | null = null
 ): Promise<string | null> {
   if (!shouldAskOwnerConsent(contact, listings)) return null;
 
@@ -94,11 +96,19 @@ export async function claimOwnerConsentAsk(
     .select('id');
   if (error || !data || data.length === 0) return null;
 
-  return buildConsentRequestMessage({
-    name: contact.name ?? null,
-    properties: listings.map((listing) => ({
-      title: listing.title,
-      listing_type: listing.listing_type,
-    })),
-  });
+  const sender = await resolveOwnerConsentSender(
+    db,
+    accountId,
+    agentUserId
+  ).catch(() => ({}));
+  return buildConsentRequestMessage(
+    {
+      name: contact.name ?? null,
+      properties: listings.map((listing) => ({
+        title: listing.title,
+        listing_type: listing.listing_type,
+      })),
+    },
+    sender
+  );
 }

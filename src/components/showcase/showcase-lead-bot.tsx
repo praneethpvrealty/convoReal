@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { MessageCircle, UserPlus } from 'lucide-react';
 import { LeadBot } from '@/components/chat/lead-bot';
 import { useLeadFunnel, type LeadFunnelApi } from '@/hooks/useLeadFunnel';
@@ -44,6 +44,9 @@ interface ShowcaseLeadBotProps {
   onWhatsAppClick?: () => void;
   /** Fired when the visitor takes up the free buyer account. */
   onAccountClick?: () => void;
+  /** Floating only — hide the closed launcher while a listing panel owns
+   *  the bottom of the screen. */
+  launcherHidden?: boolean;
 }
 
 const SHOWCASE_ENGINE_FUNNEL = engineFunnel('showcase');
@@ -64,7 +67,7 @@ function priceLabel(property: Property): string {
   return property.price ? formatInrCompact(property.price) : 'Price on request';
 }
 
-export function ShowcaseLeadBot({
+export const ShowcaseLeadBot = memo(function ShowcaseLeadBot({
   variant,
   accountId,
   properties,
@@ -75,6 +78,7 @@ export function ShowcaseLeadBot({
   onSelectProperty,
   onWhatsAppClick,
   onAccountClick,
+  launcherHidden = false,
 }: ShowcaseLeadBotProps) {
   const sessionKey = useMemo(getShowcaseSessionKey, []);
   // Which funnel finished, so the closing state offers the right next
@@ -421,6 +425,9 @@ export function ShowcaseLeadBot({
       title="Property assistant"
       subtitle="Tell me what you need — I'll find it"
       launcherLabel="Find my property"
+      launcherHidden={launcherHidden}
+      launcherCompactOnScroll
+      launcherDodgesControls
       messages={bot.messages}
       chips={bot.chips}
       multiSelect={Boolean(bot.step?.multi)}
@@ -443,4 +450,4 @@ export function ShowcaseLeadBot({
       }
     />
   );
-}
+});

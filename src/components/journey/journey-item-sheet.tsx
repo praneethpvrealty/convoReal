@@ -28,6 +28,7 @@ import {
   ExternalLink,
   EyeOff,
   Home,
+  Loader2,
   MapPin,
   MessageSquare,
   Phone,
@@ -54,6 +55,7 @@ import {
 import { describeEnquiredProperty } from '@/lib/whatsapp/enquiry-notice-template';
 import { propertyShowcaseUrl } from '@/lib/share-message-builder';
 import { formatCurrencyShort } from '@/lib/currency-utils';
+import { journeyLeadInterestLabel } from '@/lib/journey/lead-interest-labels';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -115,6 +117,7 @@ export interface JourneyItemSheetProps {
    *  the listing in the prefilled check-in message. */
   property: Property | null;
   onClose: () => void;
+  moving?: boolean;
   onAdvance: (item: JourneyItem) => void;
   onMoveTo: (item: JourneyItem, stageId: string) => void;
   onDrop: (item: JourneyItem, reason: string) => void;
@@ -136,6 +139,7 @@ export function JourneyItemSheet({
   contact,
   property,
   onClose,
+  moving = false,
   onAdvance,
   onMoveTo,
   onDrop,
@@ -409,6 +413,18 @@ export function JourneyItemSheet({
             {dropped && (
               <span className="shrink-0 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-red-300 uppercase">
                 Dropped
+              </span>
+            )}
+            {journeyLeadInterestLabel(item) && (
+              <span
+                className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-emerald-300 uppercase"
+                title={
+                  item.lead_interest_at
+                    ? `${journeyLeadInterestLabel(item)} ${formatDistanceToNow(new Date(item.lead_interest_at), { addSuffix: true })}`
+                    : undefined
+                }
+              >
+                {journeyLeadInterestLabel(item)}
               </span>
             )}
           </SheetTitle>
@@ -688,14 +704,22 @@ export function JourneyItemSheet({
                       <Button
                         size="sm"
                         className="flex-1"
+                        disabled={moving}
                         onClick={() => onAdvance(item)}
                       >
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        {moving ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        )}
                         Advance to {nextStage.name}
                       </Button>
                     )}
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800">
+                      <DropdownMenuTrigger
+                        disabled={moving}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
                         Move to
                         <ChevronDown className="h-3 w-3" />
                       </DropdownMenuTrigger>

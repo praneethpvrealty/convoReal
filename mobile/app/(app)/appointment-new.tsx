@@ -1,18 +1,35 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import {
+  Stack,
+  router,
+  useLocalSearchParams,
+  useNavigation,
+} from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
+  Switch,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
   type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 
+import { QuickAddContact } from '@/components/quick-add-contact';
+import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  PropertyRow,
+  fetchLinkedProperty,
+  usePropertyOptions,
+  type LinkedProperty,
+} from '@/components/appointment-property-field';
+import { TourTarget } from '@/components/copilot-tour';
 import { InlineDateTimePicker } from '@/components/datetime-field';
 import {
   Avatar,
@@ -33,13 +50,33 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import type { AppointmentType, Contact } from '@/lib/types';
 import { voiceHints, type VoicePrefill } from '@/lib/voice-event';
 import { contactHandle } from '@/lib/reachability';
+import { hasUnsavedChanges } from '@/lib/unsaved-changes';
+import {
+  DEFAULT_EVENT_DURATION_MS,
+  PAST_START_CONFIRM,
+  eventTimesError,
+  startsInPast,
+} from '@/lib/event-timing';
+import {
+  EVENT_TYPE_LABELS,
+  EVENT_TYPE_ORDER,
+  eventTypeFromParam,
+} from '@shared/lib/calendar/event-type-defaults';
+import {
+  linkedContactForProperty,
+  participantsForLinkedProperty,
+} from '@shared/lib/calendar/auto-link';
+import {
+  propertyArea,
+  stripPropertyTag,
+  titleForLinkedProperty,
+  trailingPropertyTag,
+} from '@shared/lib/calendar/property-hashtag';
 
-const TYPES: { value: AppointmentType; label: string; icon: string }[] = [
-  { value: 'site_visit', label: 'Site visit', icon: 'location-outline' },
-  { value: 'meeting', label: 'Meeting', icon: 'people-outline' },
-  { value: 'call', label: 'Call', icon: 'call-outline' },
-  { value: 'follow_up', label: 'Follow-up', icon: 'repeat-outline' },
-];
+const TYPES = EVENT_TYPE_ORDER.map((value) => ({
+  value,
+  label: EVENT_TYPE_LABELS[value],
+}));
 
 export default function NewAppointmentScreen() {
   const { colors, fonts: f } = useTheme();
@@ -58,7 +95,7 @@ export default function NewAppointmentScreen() {
 
   const [title, setTitle] = useState(params.title ?? '');
   const [eventType, setEventType] = useState<AppointmentType>(
-    params.eventType === 'follow_up' ? 'follow_up' : 'site_visit'
+    eventTypeFromParam(params.eventType)
   );
   const [start, setStart] = useState(() => {
     const d = new Date();
@@ -69,16 +106,23 @@ export default function NewAppointmentScreen() {
   const [location, setLocation] = useState('');
   const [contactSearch, setContactSearch] = useState('');
   const debouncedContactSearch = useDebounced(contactSearch);
-  const [contact, setContact] = useState<Contact | null>(() =>
+  const [contacts, setContacts] = useState<Contact[]>(() =>
     params.contactId && params.contactPhone
-      ? ({
-          id: params.contactId,
-          name: params.contactName || undefined,
-          phone: params.contactPhone,
-        } as Contact)
-      : null
+      ? [
+          {
+            id: params.contactId,
+            name: params.contactName || undefined,
+            phone: params.contactPhone,
+          } as Contact,
+        ]
+      : []
   );
-  const locationRef = useRef<TextInput>(null);
+  const [remindMe, setRemindMe] = useState(true);
+  const [peopleAppliedFor, setPeopleAppliedFor] = useState<string | null>(null);
+  const [property, setProperty] = useState<LinkedProperty | null>(null);
+  const [propertyCleared, setPropertyCleared] = useState(false);
+  const [propertySearch, setPropertySearch] = useState('');
+  const locationRef = useRef<TextInputInstance>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [voice, setVoice] = useState<{
@@ -86,6 +130,225 @@ export default function NewAppointmentScreen() {
     description: string | null;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const navigation = useNavigation();
+  const dialog = useAppDialog();
+  const saved = useRef(false);
+  const [initialDraft] = useState(() => ({
+    title: params.title ?? '',
+    type: eventTypeFromParam(params.eventType),
+    start: start.toISOString(),
+    location: '',
+    contact: contacts.map((c) => c.id).join(','),
+    property: params.propertyId ?? '',
+    remind: true,
+  }));
+  const dirty =
+    voice !== null ||
+    hasUnsavedChanges(initialDraft, {
+      title,
+      type: eventType,
+      start: start.toISOString(),
+      location,
+      contact: contacts.map((c) => c.id).join(','),
+      property:
+        property?.id ?? (propertyCleared ? '' : (params.propertyId ?? '')),
+      remind: remindMe,
+    });
+
+  usePreventRemove(dirty && !saving, ({ data }) => {
+    if (saved.current) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    dialog.show({
+      title: 'Discard this appointment?',
+      message: 'What you entered has not been scheduled.',
+      actions: [
+        { label: 'Keep editing', variant: 'muted', onPress: dialog.close },
+        {
+          label: 'Discard',
+          variant: 'destructive',
+          onPress: () => {
+            dialog.close();
+            navigation.dispatch(data.action);
+          },
+        },
+      ],
+    });
+  });
+
+  const propertyRef = useRef(property);
+  const contactsRef = useRef(contacts);
+  const propertyClearedRef = useRef(propertyCleared);
+  useEffect(() => {
+    propertyClearedRef.current = propertyCleared;
+  }, [propertyCleared]);
+  useEffect(() => {
+    propertyRef.current = property;
+  }, [property]);
+  useEffect(() => {
+    contactsRef.current = contacts;
+  }, [contacts]);
+
+  const { data: prefilledProperty, isPending: prefillPending } = useQuery({
+    queryKey: ['appointment-prefill-property', params.propertyId],
+    enabled: Boolean(params.propertyId),
+    queryFn: () => fetchLinkedProperty(params.propertyId as string),
+  });
+  const [prefillApplied, setPrefillApplied] = useState(false);
+  if (prefilledProperty && !prefillApplied) {
+    setPrefillApplied(true);
+    if (!property && !propertyCleared) {
+      setProperty(prefilledProperty);
+      setTitle((current) =>
+        titleForLinkedProperty(
+          current,
+          EVENT_TYPE_LABELS[eventType],
+          prefilledProperty.title
+        )
+      );
+      setLocation((current) => current || propertyArea(prefilledProperty));
+    }
+  }
+
+  const propertyHeld =
+    Boolean(property) || (Boolean(params.propertyId) && !propertyCleared);
+  const propertyTag = propertyHeld ? null : trailingPropertyTag(title);
+  const { data: tagOptions } = usePropertyOptions(propertyTag, 0);
+  const { data: propertyOptions } = usePropertyOptions(
+    propertyHeld || propertyTag !== null ? null : propertySearch,
+    2
+  );
+
+  const { data: propertyPeople } = useQuery({
+    queryKey: [
+      'appointment-property-people',
+      property?.id,
+      property?.owner_contact_id,
+    ],
+    enabled: Boolean(property),
+    queryFn: async () => {
+      const linked = property as LinkedProperty;
+      const columns =
+        'id, name, name_tag, phone, avatar_url, last_inquired_property_id';
+      const { data: enquirers } = await supabase
+        .from('contacts')
+        .select(columns)
+        .eq('status', 'active')
+        .eq('last_inquired_property_id', linked.id)
+        .order('name')
+        .limit(1);
+      const { data: owner } = linked.owner_contact_id
+        ? await supabase
+            .from('contacts')
+            .select(columns)
+            .eq('status', 'active')
+            .eq('id', linked.owner_contact_id)
+            .maybeSingle()
+        : { data: null };
+      return {
+        propertyId: linked.id,
+        enquirer: linkedContactForProperty(
+          linked.id,
+          (enquirers ?? []) as Contact[]
+        ),
+        owner: (owner as Contact | null) ?? null,
+      };
+    },
+  });
+  if (
+    property &&
+    propertyPeople?.propertyId === property.id &&
+    peopleAppliedFor !== property.id
+  ) {
+    setPeopleAppliedFor(property.id);
+    const currentIds = contacts.map((c) => c.id);
+    const ids = participantsForLinkedProperty(
+      currentIds,
+      propertyPeople.enquirer?.id ?? null,
+      propertyPeople.owner?.id ?? null
+    );
+    if (ids.length !== currentIds.length) {
+      const byId = new Map(contacts.map((c) => [c.id, c]));
+      for (const person of [propertyPeople.enquirer, propertyPeople.owner]) {
+        if (person && !byId.has(person.id)) byId.set(person.id, person);
+      }
+      setContacts(
+        ids.map((id) => byId.get(id)).filter((c): c is Contact => Boolean(c))
+      );
+      const notes: string[] = [];
+      const { enquirer, owner } = propertyPeople;
+      if (enquirer && ids.includes(enquirer.id) && enquirer.id !== owner?.id) {
+        if (!currentIds.includes(enquirer.id)) {
+          notes.push(
+            `Added ${enquirer.name || contactHandle(enquirer)} — they enquired about this property.`
+          );
+        }
+      }
+      if (owner && !currentIds.includes(owner.id)) {
+        notes.push(
+          `Added ${owner.name || contactHandle(owner)} as the property's owner — remove them if they shouldn't get reminders.`
+        );
+      }
+      if (notes.length > 0) setNotice(notes.join(' '));
+    }
+  }
+
+  async function linkPropertyForContact(contactId: string) {
+    const { data } = await supabase
+      .from('contacts')
+      .select('last_inquired_property_id')
+      .eq('id', contactId)
+      .maybeSingle();
+    const propertyId = (data as { last_inquired_property_id?: string | null })
+      ?.last_inquired_property_id;
+    if (!propertyId) return;
+    const found = await fetchLinkedProperty(propertyId);
+    if (!found || propertyRef.current) return;
+    if (params.propertyId && !propertyClearedRef.current) return;
+    if (!contactsRef.current.some((c) => c.id === contactId)) return;
+    setProperty(found);
+    setPropertyCleared(false);
+    setTitle((current) =>
+      titleForLinkedProperty(current, EVENT_TYPE_LABELS[eventType], found.title)
+    );
+    setLocation((current) => current || propertyArea(found));
+    setNotice(`Linked ${found.title} from this contact's enquiry.`);
+  }
+
+  function linkProperty(next: LinkedProperty, fromTag: boolean) {
+    haptic.tap();
+    setProperty(next);
+    setPropertyCleared(false);
+    setPropertySearch('');
+    setTitle((current) =>
+      titleForLinkedProperty(
+        fromTag ? stripPropertyTag(current) : current,
+        EVENT_TYPE_LABELS[eventType],
+        next.title
+      )
+    );
+    setLocation((current) => current || propertyArea(next));
+  }
+
+  function clearProperty() {
+    setProperty(null);
+    setPropertyCleared(true);
+    setPeopleAppliedFor(null);
+  }
+
+  function attachContact(next: Contact) {
+    setContactSearch('');
+    if (contacts.some((c) => c.id === next.id)) return;
+    setContacts((current) =>
+      current.some((c) => c.id === next.id) ? current : [...current, next]
+    );
+    if (!propertyHeld) void linkPropertyForContact(next.id);
+  }
+
+  function removeContact(id: string) {
+    setContacts((current) => current.filter((c) => c.id !== id));
+  }
 
   function applyVoicePrefill(prefill: VoicePrefill) {
     setError(null);
@@ -93,10 +356,7 @@ export default function NewAppointmentScreen() {
     setEventType(prefill.eventType);
     if (prefill.start) setStart(prefill.start);
     if (prefill.location) setLocation(prefill.location);
-    if (prefill.contact) {
-      setContact(prefill.contact);
-      setContactSearch('');
-    }
+    if (prefill.contact) attachContact(prefill.contact);
     setVoice({
       transcript: prefill.transcript,
       description: prefill.description,
@@ -111,12 +371,12 @@ export default function NewAppointmentScreen() {
 
   const { data: contactOptions } = useQuery({
     queryKey: ['contact-picker', debouncedContactSearch],
-    enabled: debouncedContactSearch.trim().length >= 2 && !contact,
+    enabled: debouncedContactSearch.trim().length >= 2,
     queryFn: async () => {
       const term = `%${debouncedContactSearch.trim()}%`;
       const { data } = await supabase
         .from('contacts')
-        .select('id, name, name_tag, phone')
+        .select('id, name, name_tag, phone, avatar_url')
         .eq('is_merged', false)
         .or(`name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term}`)
         .limit(6);
@@ -140,11 +400,40 @@ export default function NewAppointmentScreen() {
     [start]
   );
 
+  function requestSave() {
+    if (!title.trim() || saving) return;
+    if (!startsInPast(start)) {
+      void save();
+      return;
+    }
+    dialog.show({
+      title: PAST_START_CONFIRM.title,
+      message: PAST_START_CONFIRM.message,
+      actions: [
+        { label: 'Change time', variant: 'muted', onPress: dialog.close },
+        {
+          label: PAST_START_CONFIRM.confirmLabel,
+          variant: 'primary',
+          onPress: () => {
+            dialog.close();
+            void save();
+          },
+        },
+      ],
+    });
+  }
+
   async function save() {
     if (!title.trim() || !session || !accountId) return;
+    const end = new Date(start.getTime() + DEFAULT_EVENT_DURATION_MS);
+    const timesError = eventTimesError(start, end);
+    if (timesError) {
+      haptic.warn();
+      setError(timesError);
+      return;
+    }
     setSaving(true);
     setError(null);
-    const end = new Date(start.getTime() + 60 * 60 * 1000);
     // Same direct insert the web's schedule dialog performs — WhatsApp
     // reminders are cron-driven off the row, no API call needed.
     const { error: insertError } = await supabase.from('appointments').insert({
@@ -156,9 +445,11 @@ export default function NewAppointmentScreen() {
       location: location.trim() || null,
       status: 'scheduled',
       event_type: eventType,
-      contact_id: contact?.id ?? null,
-      contact_ids: contact ? [contact.id] : [],
-      property_id: params.propertyId ?? null,
+      contact_id: contacts[0]?.id ?? null,
+      contact_ids: contacts.map((c) => c.id),
+      remind_creator: remindMe,
+      property_id:
+        property?.id ?? (propertyCleared ? null : (params.propertyId ?? null)),
       ...(voice
         ? {
             source: 'voice',
@@ -175,11 +466,12 @@ export default function NewAppointmentScreen() {
     }
     haptic.success();
     queryClient.invalidateQueries({ queryKey: ['appointments'] });
-    if (contact) {
+    for (const attached of contacts) {
       queryClient.invalidateQueries({
-        queryKey: ['contact-appointments', contact.id],
+        queryKey: ['contact-appointments', attached.id],
       });
     }
+    saved.current = true;
     router.back();
   }
 
@@ -214,16 +506,31 @@ export default function NewAppointmentScreen() {
         />
         {notice ? <Banner kind="info" text={notice} /> : null}
 
-        <TextField
-          placeholder="Title · e.g. Site visit — Prestige Lakeview"
-          returnKeyType="next"
-          onSubmitEditing={() => locationRef.current?.focus()}
-          blurOnSubmit={false}
-          value={title}
-          onChangeText={setTitle}
-        />
+        <TourTarget id="appointment-form">
+          <TextField
+            placeholder="Title · type # to tag a property"
+            returnKeyType="next"
+            onSubmitEditing={() => locationRef.current?.focus()}
+            blurOnSubmit={false}
+            value={title}
+            onChangeText={setTitle}
+          />
+        </TourTarget>
+        {propertyTag !== null && (tagOptions ?? []).length > 0 ? (
+          <View style={{ gap: spacing.sm }}>
+            {(tagOptions ?? []).map((p) => (
+              <PropertyRow
+                key={p.id}
+                property={p}
+                onPress={() => linkProperty(p, true)}
+              />
+            ))}
+          </View>
+        ) : null}
 
-        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        <View
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
+        >
           {TYPES.map((t) => {
             const active = eventType === t.value;
             return (
@@ -312,6 +619,33 @@ export default function NewAppointmentScreen() {
           />
         ) : null}
 
+        {property ? (
+          <PropertyRow property={property} onClear={clearProperty} />
+        ) : params.propertyId && !propertyCleared ? (
+          <PropertyRow
+            property={{
+              id: params.propertyId,
+              title: prefillPending ? 'Loading property…' : 'Linked property',
+            }}
+            onClear={clearProperty}
+          />
+        ) : propertyTag === null ? (
+          <View style={{ gap: spacing.sm }}>
+            <TextField
+              placeholder="Link property — search title, code or area (optional)"
+              value={propertySearch}
+              onChangeText={setPropertySearch}
+            />
+            {(propertyOptions ?? []).map((p) => (
+              <PropertyRow
+                key={p.id}
+                property={p}
+                onPress={() => linkProperty(p, false)}
+              />
+            ))}
+          </View>
+        ) : null}
+
         <TextField
           ref={locationRef}
           placeholder="Location (optional)"
@@ -320,45 +654,64 @@ export default function NewAppointmentScreen() {
           onChangeText={setLocation}
         />
 
-        {contact ? (
-          <View
-            style={[
-              styles.contactRow,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Avatar name={contact.name || contactHandle(contact)} size={30} />
-            <Text
-              style={{
-                flex: 1,
-                fontSize: 14.5,
-                fontFamily: f.semibold,
-                color: colors.text,
-              }}
+        <View style={{ gap: spacing.sm }}>
+          {contacts.map((attached) => (
+            <View
+              key={attached.id}
+              style={[
+                styles.contactRow,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
             >
-              {contact.name || contactHandle(contact)}
-            </Text>
-            <Pressable
-              onPress={() => setContact(null)}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Remove attached contact"
-            >
-              <Ionicons
-                name="close-circle"
-                size={18}
-                color={colors.textFaint}
+              <Avatar
+                name={attached.name || contactHandle(attached)}
+                size={30}
+                contact={attached}
               />
-            </Pressable>
-          </View>
-        ) : (
-          <View style={{ gap: spacing.sm }}>
-            <TextField
-              placeholder="Attach contact — search name or phone (optional)"
-              value={contactSearch}
-              onChangeText={setContactSearch}
-            />
-            {(contactOptions ?? []).map((c) => (
+              <Text
+                style={{
+                  flexShrink: 1,
+                  fontSize: 14.5,
+                  fontFamily: f.semibold,
+                  color: colors.text,
+                }}
+                numberOfLines={1}
+              >
+                {attached.name || contactHandle(attached)}
+              </Text>
+              {attached.id === property?.owner_contact_id ? (
+                <View style={nameTagCap}>
+                  <Tag label="Owner" />
+                </View>
+              ) : null}
+              <View style={{ flex: 1 }} />
+              <Pressable
+                onPress={() => removeContact(attached.id)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${attached.name || 'contact'}`}
+              >
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={colors.textFaint}
+                />
+              </Pressable>
+            </View>
+          ))}
+          <TextField
+            placeholder={
+              contacts.length > 0
+                ? 'Add another contact — search name or phone'
+                : 'Attach contact — search name or phone (optional)'
+            }
+            value={contactSearch}
+            onChangeText={setContactSearch}
+          />
+          <QuickAddContact query={contactSearch} onCreated={attachContact} />
+          {(contactOptions ?? [])
+            .filter((c) => !contacts.some((attached) => attached.id === c.id))
+            .map((c) => (
               <Pressable
                 key={c.id}
                 style={[
@@ -368,12 +721,13 @@ export default function NewAppointmentScreen() {
                     borderColor: colors.border,
                   },
                 ]}
-                onPress={() => {
-                  setContact(c);
-                  setContactSearch('');
-                }}
+                onPress={() => attachContact(c)}
               >
-                <Avatar name={c.name || contactHandle(c)} size={30} />
+                <Avatar
+                  name={c.name || contactHandle(c)}
+                  size={30}
+                  contact={c}
+                />
                 <Text
                   style={{ flexShrink: 1, fontSize: 14.5, color: colors.text }}
                   numberOfLines={1}
@@ -387,15 +741,43 @@ export default function NewAppointmentScreen() {
                 ) : null}
               </Pressable>
             ))}
+        </View>
+
+        <View
+          style={[
+            styles.contactRow,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={{
+                fontSize: 14.5,
+                fontFamily: f.semibold,
+                color: colors.text,
+              }}
+            >
+              Remind me
+            </Text>
+            <Text style={{ fontSize: 12, color: colors.textMuted }}>
+              WhatsApp brief before the event and a line in your morning digest,
+              as well as the person it is assigned to.
+            </Text>
           </View>
-        )}
+          <Switch
+            value={remindMe}
+            onValueChange={setRemindMe}
+            trackColor={{ true: colors.primary }}
+            accessibilityLabel="Remind me about this appointment"
+          />
+        </View>
 
         <View style={{ marginTop: spacing.sm }}>
           <PrimaryButton
             label="Schedule"
             busy={saving}
             disabled={!title.trim()}
-            onPress={save}
+            onPress={requestSave}
           />
         </View>
 
@@ -407,6 +789,7 @@ export default function NewAppointmentScreen() {
             : 'Attached contacts get automatic WhatsApp reminders (morning-of and 1 hour before).'}
         </Text>
       </ScrollView>
+      <AppDialog {...dialog.dialogProps} />
     </KeyboardAvoidingView>
   );
 }
@@ -414,7 +797,8 @@ export default function NewAppointmentScreen() {
 const styles = StyleSheet.create({
   container: { padding: spacing.lg, gap: spacing.md },
   typeChip: {
-    flex: 1,
+    flexBasis: '30%',
+    flexGrow: 1,
     alignItems: 'center',
     borderRadius: radius.full,
     borderWidth: 1,

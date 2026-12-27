@@ -188,29 +188,30 @@ export async function POST(request: NextRequest) {
 
     const rzSub = await razorpayRes.json();
 
-    // Persist a pending subscription row so the webhook knows which account to activate
+    // The account keeps its current plan until Razorpay reports a charge.
+    // This row is how the webhook and /api/billing/confirm-subscription find
+    // the account and plan that charge belongs to.
     const admin = supabaseAdmin();
-    await admin.from('subscriptions').upsert(
-      {
+    const { error: checkoutError } = await admin
+      .from('subscription_events')
+      .insert({
         account_id: ctx.accountId,
-        plan,
-        billing_cycle: cycle,
-        status: 'trialing',
-        razorpay_subscription_id: rzSub.id,
-        razorpay_plan_id: planId,
-      },
-      { onConflict: 'account_id' }
-    );
-
-    // Log the event
-    await admin.from('subscription_events').insert({
-      account_id: ctx.accountId,
-      event_type: 'subscription_created',
-      from_plan: limits.plan,
-      to_plan: plan,
-      razorpay_event_id: rzSub.id,
-      metadata: { cycle, plan_display: priceConfig.name },
-    });
+        event_type: 'subscription_created',
+        from_plan: limits.plan,
+        to_plan: plan,
+        razorpay_event_id: rzSub.id,
+        metadata: { cycle, plan_display: priceConfig.name },
+      });
+    if (checkoutError) {
+      console.error(
+        '[billing/create-subscription] could not record checkout:',
+        checkoutError
+      );
+      return NextResponse.json(
+        { error: 'Could not start checkout. Please try again.' },
+        { status: 500 }
+      );
+    }
 
     // Return the short_url so the client can redirect to Razorpay checkout
     return NextResponse.json({

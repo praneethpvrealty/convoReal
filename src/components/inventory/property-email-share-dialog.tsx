@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import type { Property, Contact } from '@/types';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   Loader2,
@@ -372,10 +374,15 @@ export function PropertyEmailShareDialog({
               <div className="relative">
                 <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-500" />
                 <Input
+                  clearable={false}
                   value={contactSearch}
                   onChange={(e) => setContactSearch(e.target.value)}
                   placeholder="Search contacts by name or email..."
-                  className="h-9 border-slate-700 bg-slate-800 pl-8 text-white placeholder:text-slate-500"
+                  className="h-9 border-slate-700 bg-slate-800 pr-9 pl-8 text-white placeholder:text-slate-500"
+                />
+                <ClearInputButton
+                  value={contactSearch}
+                  onClear={() => setContactSearch('')}
                 />
               </div>
               {contactSearch.trim() && (
@@ -409,6 +416,33 @@ export function PropertyEmailShareDialog({
                   )}
                 </div>
               )}
+
+              <QuickAddContact
+                withEmail
+                query={contactSearch}
+                onCreated={(contact) => {
+                  const email = contact.email;
+                  if (!email) {
+                    toast.info(
+                      `${contact.name} has no email on file — add one to email them`
+                    );
+                    return;
+                  }
+                  setRecipients((prev) =>
+                    prev.some((r) => r.id === contact.id)
+                      ? prev
+                      : [
+                          ...prev,
+                          {
+                            id: contact.id,
+                            name: contact.name || email,
+                            email,
+                          },
+                        ]
+                  );
+                  setContactSearch('');
+                }}
+              />
 
               <div className="flex gap-2">
                 <Input

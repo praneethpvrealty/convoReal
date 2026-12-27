@@ -85,7 +85,10 @@ vi.mock('@/lib/learning/record', () => ({
   recordLearnedFacts: (...args: unknown[]) => recordLearnedFacts(...args),
 }));
 
-vi.mock('@/lib/whatsapp/requirement-review', () => ({
+vi.mock('@/lib/whatsapp/requirement-review', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/lib/whatsapp/requirement-review')
+  >()),
   sendRequirementReview: (...args: unknown[]) => sendRequirementReview(...args),
 }));
 
@@ -103,12 +106,17 @@ vi.mock('@/lib/ai/preference-extraction', async (importOriginal) => {
   };
 });
 
-const { processBuyerQualificationMessage } =
-  await import('./buyer-qualification');
+const {
+  processBuyerQualificationMessage,
+  mergeKnownPreferences,
+  clearedBandColumns,
+} = await import('./buyer-qualification');
 const { runSerializedInbound } =
   await import('@/lib/whatsapp/serialized-inbound');
 const { EMPTY_PREFERENCES, buildPreferenceSourceText, preferenceSourceHash } =
   await import('./preference-extraction');
+const { buildRequirementSummary } =
+  await import('@/lib/whatsapp/requirement-review');
 
 const fullPrefs = {
   ...EMPTY_PREFERENCES,
@@ -402,6 +410,7 @@ describe('processBuyerQualificationMessage — free-text requirement updates', (
 
     expect(handled).toBe(true);
     expect(extractContactPreferences).toHaveBeenCalledWith(
+      expect.stringContaining('Preferred location: Domlur'),
       expect.stringContaining('Preferred location: Domlur')
     );
     expect(recordLearnedFacts).toHaveBeenCalledWith(
@@ -528,6 +537,37 @@ describe('processBuyerQualificationMessage — free-text requirement updates', (
     expect(handled).toBe(true);
     expect(recordLearnedFacts).toHaveBeenCalled();
     expect(sendRequirementReview).toHaveBeenCalled();
+  });
+
+  it('[CNV-011] acknowledges instead of repeating the playback card the lead is already looking at', async () => {
+    const summary = buildRequirementSummary({
+      name: 'Aryan',
+      pref_property_types: fullPrefs.property_types,
+      pref_property_categories: [],
+      pref_listing_types: fullPrefs.listing_types,
+      pref_budget_max: fullPrefs.budget_max,
+      pref_areas: fullPrefs.areas,
+    } as never)!;
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'budget is 2 cr now' },
+        {
+          sender_type: 'bot',
+          content_text: `Thanks Aryan — nothing live fits this yet, but our engine is watching. Here's what I'm matching against:\n\n📌 ${summary}\n\nYou'll hear from us the moment a matching listing arrives.`,
+        },
+      ],
+    ];
+
+    const handled = await run('owner-1');
+
+    expect(handled).toBe(true);
+    expect(sendRequirementReview).not.toHaveBeenCalled();
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(sendTextMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: expect.stringContaining('your brief stands as above'),
+      })
+    );
   });
 
   it('falls back to the plain no-match text without an owner user id', async () => {
@@ -1163,5 +1203,365 @@ describe('processBuyerQualificationMessage — a buy-or-rent correction', () => 
         p_conversation_id: 'conv-1',
       })
     );
+  });
+});
+
+describe('[INB-045] a sectioned brief is filed as one requirement per section', () => {
+  const brief =
+    'COMMERCIAL:\nOffice floor inside a tech park in Whitefield\nBudget: 20cr-100 cr+\n\nRESIDENTIAL:\nVilla, plot size 6000 sqft minimum\nBudget: 10cr-100 cr+';
+  const commercialPrefs = {
+    ...EMPTY_PREFERENCES,
+    property_types: ['Office in IT Park/ SEZ'],
+    listing_types: ['Sale' as const],
+    budget_min: 200_000_000,
+    areas: ['Whitefield'],
+  };
+  const residentialPrefs = {
+    ...EMPTY_PREFERENCES,
+    property_types: ['Villa'],
+    listing_types: ['Sale' as const],
+    budget_min: 100_000_000,
+    land_area_min_sqft: 6000,
+  };
+  const file = () =>
+    processBuyerQualificationMessage(
+      brief,
+      { id: 'c1', phone: '919000000000', name: 'Gourishankar' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+  beforeEach(() => {
+    extractContactPreferences.mockImplementation(async (text: string) =>
+      text.startsWith('RESIDENTIAL:') ? residentialPrefs : commercialPrefs
+    );
+  });
+
+  it('files the first section as the primary brief and the next as a profile of its own', async () => {
+    await file();
+
+    const profiles = updates.find((u) => 'requirement_profiles' in u.payload)
+      ?.payload.requirement_profiles as {
+      raw_text: string;
+      budget_min: number | null;
+      property_types: string[];
+    }[];
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0].raw_text).toMatch(/^RESIDENTIAL:/);
+    expect(profiles[0].budget_min).toBe(100_000_000);
+    expect(profiles[0].property_types).toEqual(['Villa']);
+
+    const primary = updates.find((u) => 'requirements' in u.payload)?.payload
+      .requirements as string;
+    expect(primary).toMatch(/^COMMERCIAL:/);
+    expect(primary).not.toContain('RESIDENTIAL');
+  });
+
+  it('files a repeated section once and never a copy of the primary', async () => {
+    await processBuyerQualificationMessage(
+      `${brief}\n\nRESIDENTIAL:\nVilla, plot size 6000 sqft minimum\nBudget: 10cr-100 cr+\n\nCOMMERCIAL:\nOffice floor inside a tech park in Whitefield\nBudget: 20cr-100 cr+`,
+      { id: 'c1', phone: '919000000000', name: 'Gourishankar' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+    const profiles = updates.find((u) => 'requirement_profiles' in u.payload)
+      ?.payload.requirement_profiles as { raw_text: string }[];
+    expect(profiles.map((p) => p.raw_text.split('\n')[0])).toEqual([
+      'RESIDENTIAL:',
+    ]);
+  });
+
+  it('does not file a section already on record twice', async () => {
+    queues.contacts = [
+      contactRow({
+        requirement_profiles: [
+          {
+            id: 'p1',
+            raw_text:
+              'RESIDENTIAL:\nVilla, plot size 6000 sqft minimum\nBudget: 10cr-100 cr+',
+          },
+        ],
+      }),
+    ];
+
+    await file();
+
+    expect(updates.some((u) => 'requirement_profiles' in u.payload)).toBe(
+      false
+    );
+    expect(extractContactPreferences).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^RESIDENTIAL:/)
+    );
+  });
+});
+
+describe('[INB-047] a hold set while the brief is being read holds the reply back', () => {
+  const held = () => [
+    { bot_paused_until: new Date(Date.now() + 60 * 60_000).toISOString() },
+  ];
+  const ask = (text = 'Commercial land in Koramangala, 2 cr') =>
+    processBuyerQualificationMessage(
+      text,
+      { id: 'c1', phone: '919000000000', name: 'Gourishankar' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+  it('sends no requirement card when the agent replied during extraction', async () => {
+    queues.conversations = held();
+
+    expect(await ask()).toBe(false);
+    expect(recordLearnedFacts).toHaveBeenCalled();
+    expect(sendRequirementReview).not.toHaveBeenCalled();
+    expect(sendTextMessage).not.toHaveBeenCalled();
+    expect(generateMatchEventForContact).toHaveBeenCalled();
+  });
+
+  it('sends no shortlist when the agent replied while it was being ranked', async () => {
+    rankPropertiesForContact.mockResolvedValue([
+      {
+        property: {
+          id: 'p-kora',
+          title: 'Commercial Land in Koramangala',
+          type: 'Commercial Land',
+          price: 19_000_000,
+          location: 'Koramangala',
+          city: 'Bangalore',
+        },
+        score: 90,
+        details: {},
+      },
+    ]);
+    queues.conversations = held();
+
+    expect(await ask()).toBe(false);
+    expect(rankPropertiesForContact).toHaveBeenCalled();
+    expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends no "more listings" reply when the agent replied while they were ranked', async () => {
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'More site' },
+        { sender_type: 'bot', content_text: 'Here are 3 that fit' },
+      ],
+    ];
+    queues.conversations = held();
+
+    expect(await ask('More site')).toBe(false);
+    expect(rankPropertiesForContact).toHaveBeenCalled();
+    expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends the shortlist but holds back and keeps the consent ask when the hold lands after it', async () => {
+    rankPropertiesForContact.mockResolvedValue([
+      {
+        property: {
+          id: 'p-kora',
+          title: 'Commercial Land in Koramangala',
+          type: 'Commercial Land',
+          price: 19_000_000,
+          location: 'Koramangala',
+          city: 'Bangalore',
+        },
+        score: 90,
+        details: {},
+      },
+    ]);
+    queues.conversations = [null, ...held()];
+
+    expect(await ask()).toBe(true);
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(queues.conversations).toEqual([]);
+    expect(
+      updates.some((u) => 'buyer_alerts_consent_requested_at' in u.payload)
+    ).toBe(false);
+  });
+
+  it('still answers when no hold is set', async () => {
+    expect(await ask()).toBe(true);
+    expect(sendRequirementReview).toHaveBeenCalled();
+  });
+});
+
+describe('[INB-048] a where-question about the shared listing is not filed', () => {
+  it('stands down on "Where in Whitefield..?" without extracting, filing or replying', async () => {
+    queues.properties = [[{ sublocality: 'Whitefield', city: 'Bangalore' }]];
+
+    expect(
+      await processBuyerQualificationMessage(
+        'Where in Whitefield..?',
+        { id: 'c1', phone: '919000000000', name: 'Gourishankar' },
+        { id: 'conv-1' },
+        'acct-1',
+        'token',
+        'phone-id',
+        'owner-1'
+      )
+    ).toBe(false);
+    expect(extractContactPreferences).not.toHaveBeenCalled();
+    expect(recordLearnedFacts).not.toHaveBeenCalled();
+    expect(sendRequirementReview).not.toHaveBeenCalled();
+    expect(sendTextMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('[INB-070] a budget opened past its ceiling', () => {
+  it('drops the old ceiling, keeps the floor and clears the stored maximum', async () => {
+    queues.contacts = [
+      contactRow({
+        requirements: 'Residential plot in Duo Layout',
+        pref_property_types: ['Residential Plot'],
+        pref_listing_types: ['Sale'],
+        pref_areas: ['Duo Layout'],
+        pref_budget_min: 5_000_000,
+        pref_budget_max: 10_000_000,
+      }),
+    ];
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'Above 1 crore also fine' },
+        { sender_type: 'bot', content_text: 'Nothing live fits this yet' },
+      ],
+      { count: 0 },
+    ];
+    extractContactPreferences.mockResolvedValue({
+      ...EMPTY_PREFERENCES,
+      property_types: ['Residential Plot'],
+      listing_types: ['Sale'],
+      areas: ['Duo Layout'],
+      budget_min: 10_000_000,
+    });
+
+    await processBuyerQualificationMessage(
+      'Above 1 crore also fine',
+      { id: 'c1', phone: '919000000000', name: 'Pramod' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+    expect(recordLearnedFacts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        facts: expect.arrayContaining([
+          { field: 'pref_budget_min', value: 5_000_000 },
+          { field: 'pref_budget_max', value: null },
+        ]),
+      })
+    );
+    expect(
+      clearedBandColumns(
+        { ...EMPTY_PREFERENCES, budget_min: 5_000_000, budget_max: 10_000_000 },
+        { ...EMPTY_PREFERENCES, budget_min: 5_000_000 }
+      )
+    ).toEqual({ pref_budget_max: null, pref_budget_anchor: null });
+  });
+
+  it('narrows the band when the lead turns the old figure down', () => {
+    for (const text of [
+      '1 crore is too much, max 40 lakh',
+      '1 crore is also too high, max 40 lakh',
+      'up to 40 lakh is fine',
+    ]) {
+      expect(
+        mergeKnownPreferences(
+          { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+          {
+            ...EMPTY_PREFERENCES,
+            budget_min: 5_000_000,
+            budget_max: 10_000_000,
+          },
+          text
+        ),
+        text
+      ).toMatchObject({ budget_min: null, budget_max: 4_000_000 });
+    }
+  });
+
+  it('moves the band when the new figure replaces the old one', () => {
+    const known = {
+      ...EMPTY_PREFERENCES,
+      budget_min: 5_000_000,
+      budget_max: 10_000_000,
+    };
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_min: 20_000_000 },
+        known,
+        'Above 2 crore'
+      )
+    ).toMatchObject({ budget_min: 20_000_000, budget_max: null });
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+        known,
+        'under 40 lakhs'
+      )
+    ).toMatchObject({ budget_min: null, budget_max: 4_000_000 });
+    expect(
+      mergeKnownPreferences(
+        { ...EMPTY_PREFERENCES, budget_max: 4_000_000 },
+        known,
+        'under 40 lakhs also fine'
+      )
+    ).toMatchObject({ budget_min: null, budget_max: 10_000_000 });
+  });
+});
+
+describe('[INB-070] "Any commercials available" from a lead whose brief says so already', () => {
+  it('sends the next unsent listings instead of staying silent', async () => {
+    queues.contacts = [
+      contactRow({
+        requirements: 'Commercial building in Koramangala',
+        pref_property_types: ['Commercial Building'],
+        pref_listing_types: ['Sale'],
+        pref_areas: ['Koramangala'],
+      }),
+    ];
+    queues.messages = [
+      [
+        { sender_type: 'customer', content_text: 'Any commercials available' },
+        { sender_type: 'bot', content_text: 'Happy to help!' },
+      ],
+      { count: 0 },
+    ];
+    extractContactPreferences.mockResolvedValue({
+      ...EMPTY_PREFERENCES,
+      property_types: ['Commercial Building'],
+      listing_types: ['Sale'],
+      areas: ['Koramangala'],
+    });
+    rankPropertiesForContact.mockResolvedValue([]);
+
+    const handled = await processBuyerQualificationMessage(
+      'Any commercials available',
+      { id: 'c1', phone: '919000000000', name: 'Pramod' },
+      { id: 'conv-1' },
+      'acct-1',
+      'token',
+      'phone-id',
+      'owner-1'
+    );
+
+    expect(handled).toBe(true);
+    expect(rankPropertiesForContact).toHaveBeenCalledWith(
+      expect.anything(),
+      'acct-1',
+      'c1',
+      expect.objectContaining({ excludeAlreadySent: true })
+    );
+    expect(sendTextMessage).toHaveBeenCalledTimes(1);
   });
 });

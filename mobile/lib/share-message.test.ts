@@ -104,3 +104,25 @@ describe('land area', () => {
     expect(msg).not.toContain(' land');
   });
 });
+
+describe('floor number', () => {
+  const flat = {
+    ...property,
+    floor_number: 0,
+    total_floors: 12,
+  } as unknown as Property;
+
+  it('states the floor on a complete share and the details reveal', () => {
+    const msg = buildPropertyShareMessage({
+      property: flat,
+      url: URL,
+      audience: 'client',
+      detail: 'complete',
+      tone: 'professional',
+    });
+    expect(msg).toContain('Ground floor of 12');
+    expect(buildInquiryDetailsMessage({ property: flat, url: URL })).toContain(
+      'Ground floor of 12'
+    );
+  });
+});

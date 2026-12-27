@@ -159,7 +159,7 @@ export const CHUNKS: KnowledgeChunk[] = [
     route: '/broadcasts',
     title: 'Broadcasts',
     kind: 'page',
-    body: 'Send one approved WhatsApp template message to many contacts at once — pick a template, choose the audience (all or by tag), personalise, and send. Delivery and read counts are tracked per broadcast.',
+    body: 'Send one WhatsApp message to many contacts at once — write the message, choose the audience (all, by tag or a pasted list), and send. ConvoReal carries it on its approved template, so there is no template to pick. Delivery and read counts are tracked per broadcast.',
     keywords: ['bulk message', 'campaign', 'mass send', 'sabko bhejo'],
   },
   {
@@ -298,6 +298,21 @@ export const CHUNKS: KnowledgeChunk[] = [
     kind: 'concept',
     body: 'Texting your own ConvoReal number gives you a personal assistant: send listing text, an ad screenshot or a brochure PDF to add a property; forward a lead to save a contact; send "today" for your agenda; dictate events and to-dos by voice note. Drafts are confirmed with Confirm/Cancel and expire after 15 minutes. Send "help" for the full guide.',
     keywords: ['bot commands', 'voice note', 'draft', 'self chat', 'intake'],
+  },
+  {
+    id: 'helper.commands',
+    title: 'Helper commands by voice or text',
+    kind: 'concept',
+    body: 'Tap the mic in the Helper, or type, to act: "Site visit with Ramesh tomorrow at 5 pm", "Change the BTM property price to 85 lakh", "Add contact Ramesh 98450 12345, buyer". Name a listing by its area, project or tag. You confirm a card before anything is saved; changes can be undone for 24 hours. Your plan includes a monthly number of commands.',
+    keywords: [
+      'what can you do',
+      'voice command',
+      'mic',
+      'bolkar',
+      'add listing by voice',
+      'update by voice',
+      'allowance',
+    ],
   },
   {
     id: 'whatsapp.update-sessions',

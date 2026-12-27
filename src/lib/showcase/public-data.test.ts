@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   cachedFetchShowcaseData,
+  cachedResolveSharePinnedIds,
   splitShowcaseListings,
   toPublicProperties,
 } from './public-data';
@@ -15,19 +16,30 @@ const state = {
   images: ['old.jpg'],
   catalogueFetches: 0,
   catalogueError: null as Error | null,
+  catalogueTransportFailures: 0,
   orFilters: [] as string[],
+  shareLookups: [] as Array<Record<string, unknown>>,
+  sharePinnedIds: null as string[] | null,
+  shareError: null as Error | null,
 };
 
 vi.mock('@/lib/supabase/admin', () => {
   const builder = (table: string) => {
     let isVersionProbe = false;
+    let memoisedDeadResponse = false;
+    let bypassesFetchMemo = false;
 
     const self = {
       select: (_columns: string, options?: { count?: string }) => {
         isVersionProbe = options?.count === 'exact';
         return self;
       },
-      eq: () => self,
+      eq: (column: string, value: unknown) => {
+        if (table === 'showcase_share_links') {
+          state.shareLookups.push({ [column]: value });
+        }
+        return self;
+      },
       in: () => self,
       or: (filter: string) => {
         state.orFilters.push(filter);
@@ -45,12 +57,40 @@ vi.mock('@/lib/supabase/admin', () => {
           data:
             table === 'accounts'
               ? { name: state.accountName, updated_at: state.accountUpdatedAt }
-              : { updated_at: state.settingsUpdatedAt },
-          error: null,
+              : table === 'showcase_share_links'
+                ? state.shareError
+                  ? null
+                  : { pinned_ids: state.sharePinnedIds }
+                : { updated_at: state.settingsUpdatedAt },
+          error: table === 'showcase_share_links' ? state.shareError : null,
         }),
+      abortSignal: () => {
+        bypassesFetchMemo = true;
+        return self;
+      },
       then: (resolve: (value: unknown) => unknown) => {
         if (table === 'properties' && !isVersionProbe) state.catalogueFetches++;
+        const replaysDeadResponse = memoisedDeadResponse && !bypassesFetchMemo;
+        if (
+          table === 'properties' &&
+          !isVersionProbe &&
+          (replaysDeadResponse || state.catalogueTransportFailures > 0)
+        ) {
+          if (!replaysDeadResponse) state.catalogueTransportFailures--;
+          memoisedDeadResponse = true;
+          return Promise.resolve({
+            data: null,
+            error: {
+              message: 'TypeError: terminated',
+              details: 'TypeError: terminated\n    at ...',
+              hint: '',
+              code: '',
+            },
+            status: 0,
+          }).then(resolve);
+        }
         return Promise.resolve({
+          status: 200,
           data:
             table === 'properties'
               ? state.catalogueError
@@ -90,6 +130,7 @@ describe('cachedFetchShowcaseData', () => {
   beforeEach(() => {
     state.catalogueFetches = 0;
     state.catalogueError = null;
+    state.catalogueTransportFailures = 0;
   });
 
   it('serves repeat visits from cache while nothing changes', async () => {
@@ -164,6 +205,70 @@ describe('cachedFetchShowcaseData', () => {
     );
     consoleError.mockRestore();
   });
+
+  it('retries once when the catalogue body dies in transit after a 200 (a HEAD probe)', async () => {
+    state.catalogueTransportFailures = 1;
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    const result = await cachedFetchShowcaseData('acc-head-probe', false);
+
+    expect(state.catalogueFetches).toBe(2);
+    expect(result.properties).toHaveLength(1);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+
+  it('retries the co-broker catalogue read the same way', async () => {
+    state.catalogueTransportFailures = 1;
+
+    const result = await cachedFetchShowcaseData('acc-head-probe-agent', true);
+
+    expect(state.catalogueFetches).toBe(2);
+    expect(result.properties).toHaveLength(1);
+  });
+
+  it('gives up after one retry and names the transport failure', async () => {
+    state.catalogueTransportFailures = 2;
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    await expect(
+      cachedFetchShowcaseData('acc-head-probe-dead', false)
+    ).rejects.toThrow(
+      'Failed to load public showcase properties: TypeError: terminated'
+    );
+
+    expect(state.catalogueFetches).toBe(2);
+    expect(consoleError).toHaveBeenCalledWith(
+      'Failed to load public showcase properties:',
+      expect.objectContaining({
+        accountId: 'acc-head-probe-dead',
+        status: 0,
+        message: 'TypeError: terminated',
+      })
+    );
+    consoleError.mockRestore();
+  });
+
+  it('does not retry a database error, which carries a real status', async () => {
+    state.catalogueError = new Error('permission denied for table properties');
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+
+    await expect(
+      cachedFetchShowcaseData('acc-db-error', false)
+    ).rejects.toThrow(
+      'Failed to load public showcase properties: permission denied for table properties'
+    );
+
+    expect(state.catalogueFetches).toBe(1);
+    state.catalogueError = null;
+    consoleError.mockRestore();
+  });
 });
 
 describe('showcase audience', () => {
@@ -195,6 +300,47 @@ describe('showcase audience', () => {
       'quiet',
       'open',
     ]);
+  });
+});
+
+describe('cachedResolveSharePinnedIds', () => {
+  const SHARE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  beforeEach(() => {
+    state.shareLookups = [];
+    state.sharePinnedIds = null;
+    state.shareError = null;
+  });
+
+  it('[PRP-005] a failed lookup fails closed instead of opening the whole catalogue', async () => {
+    state.shareError = new Error('connection reset');
+    await expect(
+      cachedResolveSharePinnedIds('acc-outage', SHARE)
+    ).rejects.toThrow('connection reset');
+  });
+
+  it('[PRP-005] returns the listings the share pinned, scoped to the account', async () => {
+    state.sharePinnedIds = ['PROP-2263', 'PROP-2249'];
+    await expect(
+      cachedResolveSharePinnedIds('acc-pins', SHARE)
+    ).resolves.toEqual(['PROP-2263', 'PROP-2249']);
+    expect(state.shareLookups).toEqual([
+      { id: SHARE },
+      { account_id: 'acc-pins' },
+    ]);
+  });
+
+  it('[PRP-005] a plain tracking token or a token from another account pins nothing', async () => {
+    await expect(
+      cachedResolveSharePinnedIds('acc-plain', SHARE)
+    ).resolves.toEqual([]);
+  });
+
+  it('never queries for a token that is not a uuid', async () => {
+    await expect(
+      cachedResolveSharePinnedIds('acc-garbage', 'PROP-1,PROP-2')
+    ).resolves.toEqual([]);
+    expect(state.shareLookups).toEqual([]);
   });
 });
 

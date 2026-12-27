@@ -8,6 +8,7 @@
  * of this widens the API surface.
  */
 import { BUDGET_STEPS, budgetStepLabel } from '@/lib/money-ladder';
+import { PROPERTY_SORTS as WEB_PROPERTY_SORTS } from '@shared/lib/inventory/property-sorts';
 
 export { BUDGET_STEPS, budgetStepLabel };
 
@@ -26,6 +27,11 @@ export interface PropertyFilters {
   minPrice: number | null;
   maxPrice: number | null;
   needsAttention: boolean;
+  /** No owner or agent contact linked (`owner_contact_id` is null),
+   *  whatever `source` says — an unassigned listing defaults to owner. */
+  noOwnerContact: boolean;
+  /** Earns rent: a rental income or ROI, or a rent-roll floor with a rent or tenant. */
+  rentalIncome: boolean;
   sort: PropertySort;
 }
 
@@ -37,6 +43,8 @@ export const EMPTY_PROPERTY_FILTERS: PropertyFilters = {
   minPrice: null,
   maxPrice: null,
   needsAttention: false,
+  noOwnerContact: false,
+  rentalIncome: false,
   sort: 'newest',
 };
 
@@ -55,25 +63,20 @@ export const PROPERTY_STATUSES = [
   'Rejected',
 ];
 
-/** Sort keys mapped onto the route's `sort` + `order` pair. Only fields
- *  in its ALLOWED_SORT_FIELDS list are offered. */
+/** Sort keys mapped onto the route's `sort` + `order` pair, with the
+ *  web inventory's own labels. Only fields in its ALLOWED_SORT_FIELDS
+ *  list are offered. */
 export const PROPERTY_SORTS: {
   key: PropertySort;
   label: string;
   field: string;
   order: 'asc' | 'desc';
-}[] = [
-  { key: 'newest', label: 'Newest', field: 'created_at', order: 'desc' },
-  {
-    key: 'updated',
-    label: 'Recently updated',
-    field: 'updated_at',
-    order: 'desc',
-  },
-  { key: 'price_desc', label: 'Price high', field: 'price', order: 'desc' },
-  { key: 'price_asc', label: 'Price low', field: 'price', order: 'asc' },
-  { key: 'title_asc', label: 'Title A–Z', field: 'title', order: 'asc' },
-];
+}[] = WEB_PROPERTY_SORTS.map((s) => ({
+  key: s.key as PropertySort,
+  label: s.label,
+  field: s.field,
+  order: s.order,
+}));
 
 /** How many narrowing filters are on. Sort orders rather than narrows,
  *  so it stays out of the badge — same rule as the Contacts chip. */
@@ -86,7 +89,10 @@ export function activePropertyFilterCount(filters: PropertyFilters): number {
       filters.showcase,
       filters.minPrice,
       filters.maxPrice,
-    ].filter((v) => v !== null).length + (filters.needsAttention ? 1 : 0)
+    ].filter((v) => v !== null).length +
+    (filters.needsAttention ? 1 : 0) +
+    (filters.noOwnerContact ? 1 : 0) +
+    (filters.rentalIncome ? 1 : 0)
   );
 }
 
@@ -106,6 +112,8 @@ export function propertyFiltersKey(filters: PropertyFilters): string {
     filters.minPrice ?? '',
     filters.maxPrice ?? '',
     filters.needsAttention ? 'attention' : '',
+    filters.noOwnerContact ? 'no-owner-contact' : '',
+    filters.rentalIncome ? 'rental-income' : '',
     filters.sort,
   ].join('|');
 }
@@ -143,6 +151,8 @@ export function applyPropertyFilterParams(
   if (filters.needsAttention) params.set('needs_attention', 'true');
   if (filters.type) params.set('type', filters.type);
   if (filters.source) params.set('listing_source', filters.source);
+  if (filters.noOwnerContact) params.set('no_owner_contact', 'true');
+  if (filters.rentalIncome) params.set('rental_income_only', 'true');
   if (filters.showcase) params.set('is_published', filters.showcase);
   if (filters.minPrice !== null)
     params.set('min_price', String(filters.minPrice));

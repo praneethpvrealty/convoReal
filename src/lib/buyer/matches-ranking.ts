@@ -11,6 +11,8 @@
 // ============================================================
 
 import type { Contact, Property } from '@/types';
+import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
+import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import {
   compareForBuyer,
   getMatchingContacts,
@@ -58,6 +60,20 @@ export interface CuratedMatch {
  *  buyer — the same floor the Deal Mode sweep uses. */
 export const MIN_BUYER_MATCH_SCORE = 60;
 
+/** A match pushed to a buyer unprompted needs the place to fit (or the
+ *  buyer waived it) or the price inside a budget they stated: type and
+ *  size alone sent a Rajankunte site to a Huskur villa-plot buyer. */
+export function isAlertWorthyMatch(details: MatchDetails): boolean {
+  return (
+    details.location === 'match' ||
+    details.location === 'partial' ||
+    details.project === 'match' ||
+    details.named_area === 'match' ||
+    details.location_waived === true ||
+    details.budget === 'match'
+  );
+}
+
 export function matchReasons(details: MatchDetails): string[] {
   const reasons: string[] = [];
   // Leads, and takes the place of the location line: a named-project
@@ -74,6 +90,9 @@ export function matchReasons(details: MatchDetails): string[] {
   if (details.budget === 'match') reasons.push('Within budget');
   else if (details.budget === 'partial') reasons.push('Just off budget');
   if (details.bhk === 'match') reasons.push('BHK fits');
+  if (details.facing === 'match') reasons.push('Facing you asked for');
+  if (details.tower === 'match') reasons.push('Tower you asked for');
+  if (details.floor === 'match') reasons.push('Floor you asked for');
   if (details.roi === 'match') reasons.push('Meets your yield');
   return reasons;
 }
@@ -86,12 +105,17 @@ export function matchReasons(details: MatchDetails): string[] {
 export function curateForBuyer(
   properties: Property[],
   contact: Contact,
-  opts: { limit?: number; minScore?: number } = {}
+  opts: { limit?: number; minScore?: number; rentalIncomeOnly?: boolean } = {}
 ): CuratedMatch[] {
   const minScore = opts.minScore ?? MIN_BUYER_MATCH_SCORE;
   const matches: CuratedMatch[] = [];
 
   for (const property of properties) {
+    if (
+      opts.rentalIncomeOnly &&
+      (isTeaserGated(property) || !propertyEarnsRent(property))
+    )
+      continue;
     let result;
     try {
       result = getMatchingContacts(property, [contact])[0];

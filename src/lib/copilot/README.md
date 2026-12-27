@@ -52,7 +52,12 @@ property" as a locality — and names the listing from a `#` reference, a
 `PROP-…` code, its owner (a possessive, "property where X is the owner",
 "owned by X", an `@` contact), a quoted or `called …` title, a described
 one ("the Banashankari commercial plot"), or nothing but a time window
-("who enquired today" reads every listing since IST midnight). The verb
+("who enquired today" reads every listing since IST midnight). A `#` or
+`@` typed into the text is read even when the client sent no selected
+reference for it — "interested buyers for the #KHB Plot for sale in
+Suryanagar phase 2 property" looks the title up, and "@Ramesh" is read
+as the name — so the answer never falls through to the model because a
+picker chip was lost. The verb
 narrows the signal (enquired, viewed, shortlisted, site visit, liked) and
 "this week" / "last 7 days" the window. The reverse form — "what has
 Ramesh enquired about?", "which listings did @Ramesh view?" — lists the
@@ -65,19 +70,197 @@ function guarded by `is_account_member()` that unions
 `contact_property_inquiries`, identified `showcase_events` views, `deals`,
 site-visit `appointments`, `journey_items` (with stage and drop state) and
 `property_likes` per (listing, contact), latest first, never the listing's
-own owner. The answer carries one `links[]` entry per contact (or per
-listing in the reverse form), the listing itself, and the listing-audience
-picker when more engaged than it can show — no phone numbers, no model
-call, and nothing enters the shared cache. A question that names no
+own owner, each row with the contact's WhatsApp thread (`conversations`,
+one per contact per account since migration 229). The answer carries one
+`links[]` entry per contact (or per listing in the reverse form), a
+`Message …` link into that thread (`/inbox?c=…` on web, the native
+conversation screen on mobile) for every contact whose thread the caller
+can open — the function is `SECURITY DEFINER`, so the query layer re-reads
+the returned thread ids through the caller's RLS client and keeps only the
+ones `conversations_select` (migration 162) lets that agent see — the
+listing itself, and the listing-audience picker when more engaged than it
+can show — no phone numbers, no model call, and nothing enters the shared
+cache. The contact and thread links are how staff act on the answer
+without leaving the Helper's context: tap the name for the card, Message
+to reply on WhatsApp. A question that names no
 listing ("who viewed my property") asks for one rather than guessing.
+A name that matches several listings — a project such as "all the buyers of
+the project Meridian Park. Thank you." — reads up to twelve of them, ignores
+the courtesy closing and the leading "project", and returns the ten latest
+contacts when the member asked for all of them (six otherwise).
+
+## Helper Live (talk to it, watch it work)
+
+`src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps the
+Helper button, which starts Live at once (CPL-039), then speaks or types a task ("list the buyers of Meridian
+Park", "deals above 2 crore", "what visits do I have this week"). The Helper
+shows the task with a Stop button, opens the screens it reads, and ends with a
+result card of tappable records and honest caveats (CPL-020 to CPL-022).
+
+- **One tap to Live (CPL-039).** `launcherTarget` (`live/client.ts`,
+  shared by web and mobile) decides what the Helper button opens: Live, or the
+  Helper where Live is off and on mobile while a tour points at the button.
+  **Guides and chat** above the Live bar opens the full Helper, which still
+  has its own Helper Live row; **Type instead** stays on the bar. The web
+  sidebar entry still opens the Helper.
+- **Turn-based over HTTP, not a streaming voice provider.** One utterance is
+  one request; the route streams newline-delimited `LiveEvent`s
+  (`protocol.ts`): `task`, `status`, `navigate`, `result`, `answer`, `error`,
+  `done`. It uses the existing Gemini key and transcription route, so there is
+  no new provider, token broker or CSP host.
+- **Feature-agnostic by catalogue.** `catalog.ts` describes each record kind
+  once (table, safe columns, filters, sorts, page, how to title a row).
+  `records.ts` reads any of them; text search goes through the
+  `copilot_live_text_search` SQL function (SECURITY INVOKER, so RLS decides),
+  which also searches tags, notes, areas and requirement profiles. A new
+  feature joins Live by adding one catalogue entry and one branch in that
+  function.
+- **The model never writes names.** `agent.ts` runs at most three rounds of
+  tool calls (`find_records`, `who_engaged`) and a final step that points at
+  rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
+- **Reads only.** Instructions and how-to questions go to `answerQuestion`.
+  An answer that needs the chat (a confirm card, a tour, the command meter, a
+  mobile coverage notice) comes back as an `answer` event and the client hands
+  it to the normal Helper. An answer of words and links is shown in the Live
+  card as a `result` with `text`, so Live stays open (CPL-031).
+- **Broadcasts (CPL-029).** One message to many people (`isLiveBroadcast`)
+  always goes to the model, which reads the people and replies `broadcast`
+  with the lists and its draft. The server repeats the interest read through
+  `copilot_property_interest_v5` (up to 500 people, where the card's own list
+  stops at ten), decides who gets it (below) and puts `{ name, message, contactIds }` on the result. The
+  client hands that to the New Broadcast composer through
+  `src/lib/broadcasts/prefill.ts`, in memory, for one navigation. Live never
+  calls the send route. A cut-off model reply still yields the broadcast, with
+  a plain default draft.
+- **Who gets a message (CPL-041 to CPL-043).** The model only names lists;
+  the server decides. `readLiveAudience` (`live/people.ts`) reads the role out
+  of the member's own words ("the buyers", "not the agents"), with the model's
+  `who` as the fallback for a role said earlier. `findLivePeople` reads each
+  person through `copilot_live_people` (SECURITY INVOKER) and `sortLivePeople`
+  puts them in one of three groups: ticked, weaker matches (unticked) and left
+  out with the reason. `ticks.ts` keeps the title and `contactIds` in step with
+  the ticks on both clients. A portal enquiry counts as a bulk import, not
+  interest, when the same person has five or more within a minute.
+- **From the member's own WhatsApp (CPL-044).** `isLiveFollowUp` spots the
+  request; the newest broadcasts are read first unless one is open, and the
+  model answers `followUp` with a broadcast handle. `findLiveUnreached` lists
+  the `failed` and `rate_limited` recipients. The clients walk the ticked
+  people one chat at a time (`follow-up.ts`): `POST
+/api/broadcasts/[id]/personal` checks the person again and returns their
+  `wa.me` link with a tracked listing link, writing nothing; `PATCH` records
+  the send once the member says it went. `personal_sent_at` keeps Retry from
+  messaging them again. Nothing is known about delivery on a personal number,
+  only whether the link was opened.
+- **Never around a WhatsApp limit (CPL-045).** `undeliveredReason` marks a
+  recipient `limit` when Meta dropped the message under a marketing limit
+  (131049, 130472), when the business number was rate limited or is still
+  retrying, or when the contact's `whatsapp_marketing_suppressed_until` is in
+  the future. The card leaves them out with that reason and no tick, and the
+  `POST` refuses with 409: a second number must not be used to get around a
+  limit. Retry failed on the broadcast is the way back once it lifts. A failed
+  recipient with no known reason is `unknown` and refused the same way: older
+  broadcasts hold marketing limits with nothing stored on the recipient.
+- **Choices, never "#" (CPL-030).** A share or complete instruction with
+  nothing selected is no longer handed to the Helper's "select it with #"
+  reply: the model looks the name up and replies `choose` when unsure. The
+  card's rows then carry `pick`, and a tap runs the same task again with
+  `picked` (kind and id, validated in `screen.ts`). If the Helper still
+  answers with a # / @ / & request, `chooseInstead` shows records to tap.
+- **Use what the app already has (CPL-034).** Live opens the app's own
+  screens with things picked; it does not rebuild them. Sharing a listing with
+  someone is the `share` reply: `buildShareResult` returns a result whose
+  `share.navigateTo` is `/inventory?sharePropertyId=…&shareContactIds=…`, and
+  both clients open it at once without raising a card. Web's inventory page
+  hands the ids to `PropertyShareDialog` (`preSelectedContactIds`); mobile maps
+  the link in `appHrefForWebRoute` and the property screen opens
+  `PropertyShareSheet` with those contacts. `share-prefill.ts` reads the ids
+  (record ids only, 20 at most). A share request is never handed to the Helper
+  early, so the person is looked up too; if the model cannot answer, the
+  Helper's own share card is the fallback. Add the next existing flow the same
+  way: a reply that names records, and a link the existing screen already
+  understands.
+- **The record open on screen (CPL-036).** `liveOpenRecord` in `client.ts`
+  reads the listing or contact from the route (`/property/<id>` in the app,
+  `?propertyId=` on web) and both clients send it as `open`. The route checks
+  it like `picked`, the agent re-reads it as handle `o1`, and "this" means
+  `o1.1`. On web a listing or contact opened from a list does not change
+  the address, so those views call `showLiveOpenRecord` (`open-record.ts`)
+  while they are open. A listing the member selected or named by code is
+  handed to the model the same way.
+- **The bar while listening (CPL-038).** Both bars keep the last level the
+  microphone gave in `levelRef`; `LiveVoiceWave` samples it every
+  `VOICE_WAVE_TICK_MS` and scrolls one bar (`nextVoiceBar` in
+  `voice-activity.ts`, shared by web and mobile). `enter(phase)` opens the
+  panel for listening and closes it for idle and working; touching the words
+  toggles it. The panel is only as tall as its handle and the wave
+  (`LIVE_WAVE_PANEL_HEIGHT` on mobile, `h-7` on web). On mobile `liveDockBottom` (`mobile/lib/copilot-live.ts`) puts
+  the bar above the floating tab bar on a tab screen and at the bottom edge
+  elsewhere, and `liveResultMaxHeight` ends the result card above it.
+- **Sharing a result (CPL-037).** The card's Share button sends
+  `liveResultToShareText` (`share-text.ts`). When the result lists listings,
+  the client first posts their ids to `POST /api/copilot/live/share-links`,
+  which keeps the ones on the showcase, records one `showcase_share_links` row
+  (pinned listings and the result's title as `label`) and returns each
+  listing's public link carrying `?s=<share>`, plus one link for all of them.
+  Pulse names visits by that label. The route needs a member who may make
+  changes and fails when the share row cannot be written, so no link goes
+  out untracked. Copy is unchanged and makes no request.
+- **Who a share is for (CPL-040).** When the result lists listings, Share
+  first shows "Who is this for?" (`live-share-to.tsx` on web,
+  `ContactPickerSheet` on mobile). A chosen contact goes to the same route as
+  `contactId`: it answers 404 for a contact outside the account and 409 for one
+  marked Do not contact, leaves buyers-only listings out for an agent
+  (`withheld`), adds `&v=<contact>` to every link and stores `contact_id` on
+  the share row. `liveShareChatUrl` opens their WhatsApp chat, then the client
+  posts the listings to `/api/contacts/[id]/share-listings`. Web opens the tab
+  before the request, because a later one is blocked as a pop-up. Pulse's
+  Shared links view (`pulse_shared_links`, PLS-017) reads the result.
+- **No invented actions (CPL-035).** The Helper's written answer can only
+  guide. `honest-reply.ts` replaces a reply that claims something was sent or
+  changed, and that reply is not cached.
+- **Clients.** Web: `src/components/copilot/copilot-live.tsx`. Mobile:
+  `mobile/components/copilot-live.tsx`. Both share `client.ts` (stream
+  reader) and `voice-activity.ts` (pause detection, listening window).
+- **One tap, one utterance (CPL-025).** Nothing reopens the microphone except
+  the member. Every stop bumps a capture counter, so a recording or transcript
+  that finishes late is ignored. Live runs a transcript only when it is both
+  `autoSend` and `direct`; the Helper chat mic, held on purpose, needs only
+  `autoSend` (CPL-012).
+- **Follow-ups (CPL-027).** While a card is open the client sends `screen`
+  (record kinds and ids). `screen.ts` validates it, the agent re-reads the rows
+  as handles `s1`, `s2`, and the model narrows them (`within`), drafts messages
+  to them (`message`) or names them for the Helper (`about`).
+- **See all (CPL-026).** `list-link.ts` maps a query to the list screen's link
+  and says whether every filter carried over.
+- **Reading aloud (CPL-028).** Web uses the browser's voice. Mobile calls
+  `POST /api/copilot/speak` and plays the file with `expo-audio`; adding a
+  native speech module would change the app fingerprint and stop over-the-air
+  updates to installed apps. `GEMINI_TTS_MODEL` overrides the voice model.
+- **Results stay for the session.** `results.ts` keeps the last five results
+  with the task that produced them (CPL-024): in the Copilot context on web
+  and in the widget on mobile, in memory only. The Live bar's history button
+  reopens them.
+- **Names for the transcriber (CPL-032).** `voice-vocabulary.ts` reads up to
+  140 project, area, people and listing names of the account (agents and the
+  most recently updated contacts) and the transcribe route passes them as
+  spelling hints. They are data in the user part of the prompt,
+  and the instruction forbids adding a name that was not spoken.
+- **Waiting time (CPL-033).** Transcription and Live steps pass
+  `thinking: 'low'` to `generateJson`; a model that rejects the setting is
+  asked again without it and remembered. Live steps have 4,000 output tokens,
+  because reasoning counts against the cap and 2,000 cut a step off in
+  production. While the words are written down the bar says so.
+- **Limits.** `RATE_LIMITS.copilotLive` (8 a minute per member) and
+  `copilotLiveDaily` (120 a day per account). Kill switch:
+  `NEXT_PUBLIC_COPILOT_LIVE_ENABLED=false`.
 
 ## Confirmed actions
 
 Staff with agent-or-higher access can ask to mark one selected `&` calendar
 event completed or continue to sharing one selected `#` property. These are
-deterministic intents in `actions.ts`; free-form model output can never create a
-write proposal. Every proposal shows its exact target and requires a separate
-confirm tap. Viewers receive guidance without an action.
+deterministic intents in `actions.ts`; free-form model output can never choose
+an action or its target. Every proposal shows its exact target and requires a
+separate confirm tap. Viewers receive guidance without an action.
 
 Calendar completion calls `POST /api/copilot/actions`. Migration
 `20260902090235_copilot_confirmed_actions` installs the narrowly scoped RPC,
@@ -106,11 +289,159 @@ mobile app locations; web shows separate web and app links, while the app shows 
 native link. View-only users receive role guidance without the link. Mentioning an
 already-added property does not start the Add Property tour.
 
-The Helper composer also accepts voice instructions on web and mobile. Audio is
-sent to `POST /api/copilot/transcribe`, converted to text with the existing Gemini
-voice transcriber, and placed back in the composer for review; it is never sent as
-a Helper question automatically. The endpoint accepts only bounded audio payloads
-and has its own per-minute and daily rate limits.
+The Helper composer also accepts voice instructions on web and mobile, spoken in
+English, Hindi, Kannada, Telugu or Tamil (mixed with English words is fine). Audio
+is sent to `POST /api/copilot/transcribe`, where `transcribeCopilotVoice()`
+(`voice-transcribe.ts`) returns, in one Gemini call, the words as heard in the
+original language and script, an English translation, the language and a
+clarity verdict (`clear`, `unsure` or `unclear`). `readVoiceTranscript()` in
+`voice-quality.ts`, shared by web and mobile, decides what happens next:
+
+- A `clear` transcript in one of the five languages is sent as a Helper message at
+  once, in English, so command recognition and answers work the same for every
+  language. The original words are shown under the message ("Heard in Kannada:
+  …") so the member can see what was understood.
+- An `unsure` or partly `unclear` transcript, or speech in another language, is
+  placed in the composer with a note to check it; nothing is sent until the member
+  taps send.
+- Nothing intelligible returns 422 and asks the member to try again. A transcriber
+  failure (quota, network, an unreadable reply) returns 503 and is not logged, so
+  an outage does not look like poor hearing.
+
+Every transcript is recorded in `copilot_voice_transcripts` (language, clarity,
+whether it was sent at once, the heard text and the English) so transcript quality
+can be checked by language. A member can read only their own rows. The endpoint
+accepts only bounded audio payloads and has its own per-minute and daily rate
+limits. Typed commands are recognised in English and Hinglish only.
+
+## Commands (schedule and update by voice or text)
+
+An instruction such as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me
+to call the owner on Friday" becomes a confirm card instead of a guide. The same
+card appears on web and mobile, and nothing is saved until the member taps
+confirm.
+
+- **Recognition is lexical.** `recognizeCommand()` in `commands.ts` decides
+  whether a message is an instruction without a model call. Questions and
+  how-to phrasing ("how do I schedule a site visit?") keep their tour or answer.
+- **No day or time, so it asks.** "Schedule a follow-up with Ramesh" names
+  what and who but not when. `needsScheduleTime()` spots it and the engine
+  replies with `SCHEDULE_TIME_REPLY`, with no model call and no charge. When
+  the next message is a day or time, `completeScheduleTime()` joins it to the
+  instruction from the request history and the card is prepared as usual
+  (CPL-023). A bare "schedule a site visit" still starts its tour.
+- **The model only fills fields.** `runCopilotCommand()` in `command-store.ts`
+  passes the message to the calendar's existing parser
+  (`parseEventsFromInput`), resolves names against the account's contacts,
+  properties and members, and stores each result as a `copilot_commands` row.
+  The model cannot pick the action type outside `create_event` / `create_task`,
+  and a name it could not match is shown as not linked rather than guessed.
+- **Confirm reads the stored row, never the request.** `POST
+/api/copilot/actions` with `{ actionId, type, platform, decision }` loads the
+  row by id, account and member, and inserts the appointment or to-do through
+  the caller's own RLS client. A retry returns the first result; a cancelled or
+  day-old card is refused. A write the database refuses leaves the card
+  confirmable and tells the member.
+- **Old clients are unaffected.** The chat route runs commands only when the
+  request carries `commands: true`, which the current web panel and mobile
+  sheet send.
+- **Kill switch:** `NEXT_PUBLIC_COPILOT_COMMANDS_ENABLED=false` turns commands
+  off and leaves the rest of the Helper running.
+
+### Updating a listing or contact
+
+"Change PROP-1018 price to 1.75 crore and mark it east facing", or "Set @Suresh
+as a Buyer" with the contact picked, becomes a card that shows each field before
+and after (CPL-013).
+
+- **The record is named, never guessed by the model.** The target is the one
+  listing or contact picked with `#` / `@`, the PROP code in the message, or a
+  natural reference (CPL-014). More than one picked record gets guidance, and
+  nothing is charged.
+- **Natural references.** "BTM property is now sold", "Change the Bilekahalli
+  property price to 85 lakh", "Mark Ramesh as buyer": `record-reference.ts`
+  scores the account's listings on their tags (a tag is the listing's nickname),
+  project, locality, address parts and title words, with a one- or two-letter
+  slack on longer words for misheard place names, and uses residential,
+  commercial, type, BHK and for rent/sale words to separate listings in one
+  locality; contacts are matched on their spoken name. `record-reference-search.ts`
+  reads the rows through the member's own client. One clear best match becomes
+  the card. Equal matches come back as up to five `choices`, with no model call
+  and no charge; tapping one resends the instruction with that record picked.
+  Natural recognition needs a field or a new state ("price", "email", "sold",
+  "as buyer") and a word that could name a record, and a message with no match
+  that names no listing or contact goes back to the normal answer
+  (`passThrough`).
+- **Same fields as the WhatsApp edit path.** `parseRecordUpdate()` and
+  `buildRecordPatch()` in `src/lib/ai/record-edit.ts` decide the change against
+  `EDITABLE_FIELDS`; `completeRecordPatch()` adds the derived rental yield, rent
+  and lease total for both paths. A contact takes name, email, classification
+  (from the allowed list), notes, budget (`min_budget` / `max_budget`) and
+  areas wanted (`areas_of_interest`) (CPL-015). An inverted budget range is
+  dropped, setting a budget clears `no_budget`, and the database triggers
+  re-derive the budget band. A stored card that names any other field is refused at confirm.
+- **Confirm writes only an unchanged record.** The card stores the record's
+  `updated_at`; the write goes through the member's own RLS client and matches
+  that value, so a record edited in between is refused with "changed after I
+  read it", and a contact the member may not edit is refused as such.
+- **Undo.** `POST /api/copilot/actions/undo` restores the stored earlier values
+  for 24 hours, only while the record still carries the `updated_at` the
+  confirm left. The restore changes that value, so only one tap can win;
+  `copilot_commands.undone_at` is stamped after it, so a retry reports the
+  finished undo and never one still in flight.
+- **The card shows every change it will write.** A row is kept when the stored
+  values differ, and shows the exact amount, full text or lease lines when the
+  short form would look the same on both sides.
+
+### Adding a listing or contact
+
+"Add a 3 BHK flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar
+98450 12345, buyer" becomes an "Add this listing?" or "Add this contact?" card
+(CPL-016). `recognizeCommand()` reads it as `create` before any update wording;
+`createRecordEntity()` picks contact or listing from the noun the add phrase
+named, or a name followed by a phone number.
+
+- **Same parser and checks as the rest of the product.** The listing is read by
+  `parseListingFromImageOrText()` and checked with `validateDraft()` (title,
+  price or rent, location) plus a type; the contact by
+  `parseContactFromImageOrText()`, needing a name and a phone or email. What is
+  missing is named in the reply and the command is refunded, as is a number the
+  account already holds.
+- **Confirm uses the form's own save.** `createProperty()` and `createContact()`
+  in `src/lib/inventory/create-property.ts` and
+  `src/lib/contacts/create-contact.ts` are what `POST /api/properties` and
+  `POST /api/contacts` run, so plan limits, validation, duplicates, geocoding
+  and the follow-on jobs are identical. Only whitelisted form fields are stored
+  on the card and sent; a listing is saved unpublished.
+- **One record per card.** The record takes the id reserved when the card was
+  claimed, and confirm looks for it first, so a retried confirm returns the
+  first result. Adds have no Undo; the card opens the new record.
+
+### Try saying
+
+Before the first message the Helper shows three example commands for the
+current screen (CPL-017): `commandHints(pathname, language)` in
+`command-hints.ts`, shared with the mobile sheet through `@shared`. They are in
+Hindi, Kannada, Telugu or Tamil for a member using that language and English
+otherwise, and they are not tappable, since a tap would spend a command on
+made-up names. A test runs every English example
+through `recognizeCommand()`. The `helper.commands` knowledge chunk answers
+"what can you do", and the Help Centre guide `helper-voice-commands` is the
+printable version.
+
+### Usage meter
+
+Commands are free: no credits are charged. Each account has a monthly allowance
+by plan (`MONTHLY_COMMAND_ALLOWANCE`: Starter 20, Solo Pro 100, Team 300, Agency
+1000), counted from the 1st of the month in IST. One instruction counts once
+however many cards it produces, and an instruction that produced no card, or
+failed, is not counted. The reply states what is left. When the allowance is
+used up the Helper says so with the reset date, makes no model call, and the
+calendar's own Add stays available. The count is the number of `metered` rows in
+`copilot_commands`, so there is no separate counter to drift. A command is
+reserved before the model call by `reserve_copilot_command()`, which serialises
+reservations per account, so two members sending at once cannot both take the
+last one; the reservation is released when the read fails or finds nothing.
 
 ## Platform awareness (mobile)
 
@@ -140,6 +471,7 @@ AI is used only for genuinely novel free-form questions. Tours, nudges, and
 common "how do I…" questions never call Gemini, and repeat questions are served
 from the semantic cache. Ceilings live in `RATE_LIMITS.copilot*`
 (`src/lib/rate-limit.ts`). Global kill switch: `NEXT_PUBLIC_COPILOT_ENABLED=false`.
+A command makes one parser call and is capped by the monthly allowance above.
 
 ## How to add a guided tour
 
@@ -197,6 +529,14 @@ scoring chunks into the prompt — nothing else. Scoring is semantic (cosine
 against `knowledge-index.gen.ts`, reusing the question embedding the cache
 already paid for) with automatic lexical fallback per chunk when the index is
 missing or stale, so the helper works before the index is ever generated.
+
+### Measuring commands
+
+Admin → Demand reads `copilot_command_summary()` and `copilot_voice_summary()`
+through `/api/admin/copilot-usage` (CPL-018). They count `copilot_commands` rows
+per type, platform and voice (instructions, cards, confirmed, cancelled, undone,
+still open) and `copilot_voice_transcripts` per language and clarity.
+`summarizeCommandMetrics()` in `command-metrics.ts` turns them into the tiles.
 
 ### How to add / edit knowledge
 

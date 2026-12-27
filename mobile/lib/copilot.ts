@@ -9,6 +9,15 @@
 
 import { apiFetch } from './api';
 import type {
+  CopilotCommandField,
+  CopilotCommandMeter,
+  CopilotCommandType,
+  CopilotUpdateCommandType,
+} from '@shared/lib/copilot/commands';
+import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
+import type { RecordChoice } from '@shared/lib/copilot/record-reference';
+import { readShareContactIds } from '@shared/lib/inventory/share-prefill';
+import type {
   CopilotEntityReference,
   CopilotEntitySuggestion,
   CopilotEntitySymbol,
@@ -37,7 +46,33 @@ export type CopilotActionProposal =
       type: 'share_property';
       entity: CopilotEntityReference & { kind: 'property' };
       navigateTo: string;
+    })
+  | (CopilotActionBase & {
+      type: CopilotCommandType;
+      fields: CopilotCommandField[];
     });
+
+export interface CopilotCommandExecutionResult {
+  actionId: string;
+  type: CopilotCommandType;
+  entityId: string;
+  status: 'created' | 'updated';
+  outcome: 'applied';
+  replayed: boolean;
+  executedAt: string;
+  navigateTo: string;
+  undoable: boolean;
+}
+
+export interface CopilotCommandUndoResult {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  entityId: string;
+  status: 'undone';
+  replayed: boolean;
+  undoneAt: string;
+  navigateTo: string;
+}
 
 export interface CopilotActionExecutionResult {
   actionId: string;
@@ -59,8 +94,13 @@ export interface CopilotAnswer {
   coverage?: CopilotCoverage;
   webUrl?: string;
   action?: CopilotActionProposal;
+  actions?: CopilotActionProposal[];
+  commandMeter?: CopilotCommandMeter;
   links?: CopilotNavigationLink[];
+  choices?: CopilotRecordChoice[];
 }
+
+export type CopilotRecordChoice = RecordChoice;
 
 export interface CopilotNavigationLink {
   label: string;
@@ -125,12 +165,22 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
         return `/(app)/property/${encodeURIComponent(sharePropertyId)}?audience=1`;
       }
       const actionId = params.get('copilotAction') ?? '1';
+      const shareContacts = readShareContactIds(params.get('shareContactIds'));
       return `/(app)/property/${encodeURIComponent(
         sharePropertyId
-      )}?share=${encodeURIComponent(actionId)}`;
+      )}?share=${encodeURIComponent(actionId)}${
+        shareContacts.length ? `&shareContacts=${shareContacts.join(',')}` : ''
+      }`;
     }
     const propertyId = params.get('propertyId');
     if (propertyId) return `/(app)/property/${encodeURIComponent(propertyId)}`;
+    const listParams = ['search', 'list'].flatMap((key) => {
+      const value = params.get(key);
+      return value ? [`${key}=${encodeURIComponent(value)}`] : [];
+    });
+    if (listParams.length) {
+      return `/(app)/(tabs)/properties?${listParams.join('&')}`;
+    }
   }
   if (route?.startsWith('/contacts?')) {
     const params = new URLSearchParams(route.split('?')[1]);
@@ -138,6 +188,8 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
     if (contactId) return `/(app)/contact/${encodeURIComponent(contactId)}`;
     const listParams = [
       ['search', params.get('search')],
+      ['classification', params.get('classification')],
+      ['list', params.get('list')],
       ['budgetMin', params.get('budget_min')],
       ['budgetMax', params.get('budget_max')],
     ].filter((entry): entry is [string, string] => !!entry[1]);
@@ -147,12 +199,24 @@ export function appHrefForWebRoute(route: string | undefined): string | null {
         .join('&')}`;
     }
   }
+  if (route?.startsWith('/inbox?')) {
+    const params = new URLSearchParams(route.split('?')[1]);
+    const conversationId = params.get('c');
+    if (conversationId) {
+      const draft = params.get('draft');
+      return `/(app)/conversation/${encodeURIComponent(conversationId)}${
+        draft ? `?draftText=${encodeURIComponent(draft)}` : ''
+      }`;
+    }
+  }
   if (route?.startsWith('/calendar?')) {
     const eventId = new URLSearchParams(route.split('?')[1]).get('eventId');
     if (eventId) {
       return `/(app)/(tabs)/calendar?eventId=${encodeURIComponent(eventId)}`;
     }
   }
+  const broadcastId = route?.match(/^\/broadcasts\/([^/?]+)$/)?.[1];
+  if (broadcastId) return `/(app)/broadcast/${broadcastId}`;
   return (route && APP_HREF[route]) || null;
 }
 
@@ -174,11 +238,69 @@ export async function executeCopilotAction(
   return response.data;
 }
 
+export async function fetchCommandsEnabled(): Promise<boolean> {
+  const response = await apiFetch<{ data: { commandsEnabled: boolean } }>(
+    '/api/copilot/actions'
+  );
+  return response.data.commandsEnabled === true;
+}
+
+export async function fetchLiveEnabled(): Promise<boolean> {
+  const response = await apiFetch<{ data: { liveEnabled?: boolean } }>(
+    '/api/copilot/actions'
+  );
+  return response.data.liveEnabled === true;
+}
+
+export async function decideCopilotCommand(
+  action: Extract<CopilotActionProposal, { type: CopilotCommandType }>,
+  decision: 'confirm' | 'cancel'
+): Promise<CopilotCommandExecutionResult | null> {
+  const response = await apiFetch<{ data: CopilotCommandExecutionResult }>(
+    '/api/copilot/actions',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: action.id,
+        type: action.type,
+        platform: 'mobile',
+        decision,
+      }),
+    }
+  );
+  return decision === 'confirm' ? response.data : null;
+}
+
+export async function undoCopilotCommand(action: {
+  id: string;
+  type: CopilotUpdateCommandType;
+}): Promise<CopilotCommandUndoResult> {
+  const response = await apiFetch<{ data: CopilotCommandUndoResult }>(
+    '/api/copilot/actions/undo',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        actionId: action.id,
+        type: action.type,
+        platform: 'mobile',
+      }),
+    }
+  );
+  return response.data;
+}
+
+export function splitCopilotActions(
+  answer: CopilotAnswer
+): CopilotActionProposal[] {
+  return answer.action ? [answer.action] : (answer.actions ?? []);
+}
+
 export async function askCopilot(args: {
   message: string;
   pathname: string;
   history: CopilotTurn[];
   entities?: CopilotEntityReference[];
+  viaVoice?: boolean;
 }): Promise<CopilotAnswer> {
   return apiFetch<CopilotAnswer>('/api/copilot', {
     method: 'POST',
@@ -188,6 +310,8 @@ export async function askCopilot(args: {
       history: args.history.slice(-6),
       platform: 'mobile',
       entities: args.entities ?? [],
+      commands: true,
+      viaVoice: args.viaVoice === true,
     }),
   });
 }
@@ -195,15 +319,14 @@ export async function askCopilot(args: {
 export async function transcribeCopilotAudio(audio: {
   base64: string;
   mimeType: string;
-}): Promise<string> {
-  const response = await apiFetch<{ data: { transcript: string } }>(
-    '/api/copilot/transcribe',
-    {
-      method: 'POST',
-      body: JSON.stringify({ audio }),
-    }
-  );
-  return response.data.transcript;
+}): Promise<Partial<CopilotVoiceTranscript> & { transcript: string }> {
+  const response = await apiFetch<{
+    data: Partial<CopilotVoiceTranscript> & { transcript: string };
+  }>('/api/copilot/transcribe', {
+    method: 'POST',
+    body: JSON.stringify({ audio, platform: 'mobile' }),
+  });
+  return response.data;
 }
 
 export async function searchCopilotEntities(

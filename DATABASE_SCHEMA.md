@@ -59,6 +59,8 @@ Pending team member invitations.
 - `role` (account_role_enum): Assigned role.
 - `expires_at` / `accepted_at` (TIMESTAMPTZ).
 
+`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023).
+
 ---
 
 ### Group B: Contacts Book
@@ -72,6 +74,7 @@ The Engine address book.
 - `name` (TEXT): Contact full name.
 - `phone` (TEXT): Normalized E.164 phone number.
 - `email` (TEXT): Optional email.
+- `avatar_url` (TEXT): Contact photo, stored as `contact-photos/<account_id>/<file>`. The `contact-photos` bucket is private and has no storage policies: photos are written through `/api/contacts/[id]/photo` and read through short-lived signed links from `/api/contacts/photos`. Deleting the contact deletes the file; a merge keeps the surviving contact's photo, or takes the duplicate's when it has none.
 - `classification` (TEXT): CHECK constraint `('Owner', 'Seller', 'Buyer', 'Agent', 'Others')` (Default: `'Others'`).
 - `status` (TEXT): CHECK constraint `('active', 'pending_review')` (Default: `'active'`).
 - `source` (TEXT): Lead source (e.g. `'MagicBricks'`, `'WhatsApp'`).
@@ -191,6 +194,7 @@ Real estate inventory catalog.
 Public listing portal branding config.
 
 - `id`, `account_id`, `logo_url`, `brand_name`, `theme_color`, `currency` (Default: `'INR'`).
+- `visitor_gate_enabled` (BOOLEAN, default `false`): asks an anonymous visitor who arrived on no shared link for a name and WhatsApp number before a second listing opens (PRP-095).
 
 #### 10. `rera_projects`
 
@@ -212,6 +216,8 @@ Metadata tracking active chat threads.
 - `contact_phone` (TEXT): Normalized recipient phone.
 - `last_message_text` (TEXT) / `last_message_at` (TIMESTAMPTZ).
 - `unread_count` (INTEGER).
+- `bot_paused_at` (TIMESTAMPTZ): set while an agent has switched the bot off for this thread; every automated bot message to it is held back.
+- `bot_paused_until` (TIMESTAMPTZ): a timed hold set for four hours whenever a person replies from the inbox or the reply bridge; the bot stays quiet until it passes.
 
 #### 12. `messages`
 
@@ -244,6 +250,7 @@ WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
+- `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
 
 #### 15a. `whatsapp_number_profiles` (migration 20260918190000)
@@ -251,6 +258,7 @@ WhatsApp Cloud API access parameters.
 Every Official API number an account has saved, so a brokerage that owns more than one WhatsApp number can switch the live one without re-entering the token or the two-step PIN. `whatsapp_config` remains the single live number that every consumer reads; activating a profile copies it there (credentials plus `registered_at`), and the outgoing number is snapshotted back into its own profile first.
 
 - `id` (UUID, PK), `account_id` (UUID, FK -> `accounts`), `created_by` (UUID, FK -> `auth.users`).
+- `onboarded_via`, `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin`: the same five columns as `whatsapp_config`, kept per saved number. A switch restores them to the live row, and the PIN is read back when the number is connected again. (migration 20261222143500)
 - `label` (TEXT): optional name shown in Settings; falls back to `verified_name` / `display_phone_number`.
 - `phone_number_id` (TEXT, UNIQUE across the instance — a number belongs to one brokerage, live or saved), `display_phone_number`, `verified_name`, `waba_id`.
 - `access_token` (TEXT, AES-256-GCM encrypted) / `verify_token` (TEXT, encrypted, nullable).
@@ -367,6 +375,7 @@ Calendar bookings and site viewings.
 - `status` (TEXT): CHECK constraint `('scheduled', 'completed', 'cancelled')`.
 - `reminder_morning_sent` / `reminder_1h_sent` (BOOLEAN, migration 127): Client WhatsApp reminder flags — morning-of (~7 AM IST) and one-hour-before sends that go to every contact in `contact_ids`. Supersede the older `reminder_24h_sent` / `reminder_2h_sent` flags.
 - `reminders_rearmed_at` (TIMESTAMPTZ, migration 20260929103500): The appointment's reminder generation. The `trg_appointments_reminder_generation` trigger (migration 20260929134500) stamps it on the row itself for every writer, and `PUT /api/appointments/[id]` makes the same decision in code, whenever the reminders' premise changes — reopened or moved (with the two flags reset in the same write), moved or reopened into the past (flags set covered instead), or closed with Done / Cancel (flags untouched) — so a reminder fetched, queued or mid-send for the earlier state never goes out. A delivery claim in `appointment_reminder_log` made before this instant is superseded: the reminder cron takes it over and sends again, and a voice note still queued under it is dropped.
+- `deal_id` (UUID, nullable, migration 20261124101500, FK `deals(id)` ON DELETE SET NULL): The deal this event belongs to, set from the event's Connect to a deal action or when a deal is created from the event (CAL-023).
 - `archived_at` (TIMESTAMPTZ, migration 20260929150000): Set when a done or cancelled appointment is archived through `POST /api/appointments/archive`; null otherwise. An archived appointment is greyed out on the calendar grid by default (or hidden from it with Hide archived) and left out of Tasks, the Agenda and mobile's day and Upcoming lists unless List archived is chosen. Reopening clears it, and a scheduled appointment is never treated as archived.
 - `agenda` / `minutes` / `outcome` (TEXT, migration 128): Type-specific structured notes — pre-event agenda (meetings, calls, follow-ups, document work; included in the assignee's pre-event brief), post-event minutes (meetings, calls), and post-event outcome (site visits, follow-ups, document work). Per-type visibility config lives in `src/components/calendar/event-types.ts`.
 
@@ -469,7 +478,13 @@ them by construction; their data access happens through `/api/den/*`
   verified WhatsApp `phone` + `phone_normalized` (last-10 digits), display
   name and notification preferences (`notify_matches`, `notify_bids`,
   `digest_frequency`). Self-select/update RLS only; inserts are
-  service-role.
+  service-role. `referral_source` is the partner slug from the sign-in
+  link (`/den/login?ref=<partner>`), written once when the row is created.
+- `owner_property_values`: The value an owner states for one of their own
+  properties (`property_id` unique, `declared_value` in rupees,
+  `den_user_id` of the owner who set it). RLS is on with **no policy**:
+  the figure is the owner's private one and is read and written only by
+  `/api/den/value` under the caller's `DenContext`.
 - `den_contact_links`: Bridge from a Den user to tenant-scoped `contacts`
   rows matched by phone (one per account — the same owner may be managed by
   several agencies). `status` active/revoked; unique `(den_user_id,
@@ -505,6 +520,10 @@ contact_id)`.
   owner reads through `/api/den/bids`. `properties.min_bid` is the
   owner's optional offer floor. Expiry cron `/api/cron/den-bids-expiry`
   (deadline + 48h deal-mode-off grace).
+- `property_buyer_quotes` (`20261223013000_owner_listing_report.sql`): the
+  latest amount one buyer quoted for one listing, typed in by an agent;
+  unique on (`account_id`, `property_id`, `contact_id`). Feeds the owner
+  listing report with `property_shortlist_count()`.
 - `deal_rooms` + `token_escrows` (migration 136): a room opens per
   ACCEPTED bid (unique bid_id) — meeting scheduling plus optional
   **Token Safe** for the post-meeting token payment (bayana). Token
@@ -566,6 +585,25 @@ contact_id)`.
   call. `ai_key_daily_usage(days)` aggregates calls, failures and tokens
   per Asia/Kolkata day, key label, model and feature for up to 90 days
   (service role only).
+
+### Group L: Connected apps (migration 20261211064744)
+
+OAuth for the hosted MCP connector at `/api/mcp` (`src/lib/auth/oauth/`).
+Every secret is stored as a SHA-256 digest. All four tables have RLS on and
+are written only by the service role.
+
+- `oauth_clients`: apps registered through dynamic client registration
+  (`client_name`, `redirect_uris`, `token_endpoint_auth_method`,
+  `client_secret_hash`). Platform-level: **no `account_id`**, no policies.
+- `oauth_grants`: one row per app an owner or admin connected to a workspace
+  (`account_id`, `user_id`, `client_id`, `scopes`, `last_used_at`,
+  `revoked_at`). Revoking the row kills every token under it. Owners and
+  admins can read their account's rows.
+- `oauth_authorization_codes`: single-use, five-minute codes bound to a PKCE
+  challenge; `grant_id` records the connection a code created so a replay can
+  revoke it. No policies.
+- `oauth_tokens`: access and refresh token pairs under a grant. A refresh
+  stamps `rotated_at` on the old row and inserts a new one. No policies.
 
 ---
 

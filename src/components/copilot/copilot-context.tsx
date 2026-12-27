@@ -27,6 +27,13 @@ import {
 import { usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { getTour, type Tour, type TourStep } from '@/lib/copilot/tours';
+import type { AnswerResult } from '@/lib/copilot/engine';
+import type { LiveResult } from '@/lib/copilot/live/protocol';
+import {
+  editLiveResults,
+  rememberLiveResult,
+  type LiveResultEntry,
+} from '@/lib/copilot/live/results';
 
 type TourStatus =
   'idle' | 'waiting-for-route' | 'waiting-for-target' | 'showing';
@@ -44,6 +51,23 @@ interface CopilotContextValue {
   startTour: (tourId: string) => void;
   advance: () => void;
   endTour: (reason: EndReason) => void;
+  liveActive: boolean;
+  startLive: () => void;
+  stopLive: () => void;
+  /** An answer Helper Live received that the panel must render. */
+  handoff: CopilotHandoff | null;
+  handAnswer: (handoff: CopilotHandoff) => void;
+  clearHandoff: () => void;
+  liveResults: LiveResultEntry[];
+  addLiveResult: (entry: LiveResultEntry) => void;
+  editLiveResult: (
+    edit: (result: LiveResult, index: number) => LiveResult
+  ) => void;
+}
+
+export interface CopilotHandoff {
+  message: string;
+  answer: AnswerResult;
 }
 
 const CopilotContext = createContext<CopilotContextValue | null>(null);
@@ -114,6 +138,31 @@ export function CopilotProvider({
   const [tourStatus, setTourStatus] = useState<TourStatus>('idle');
   const [targetEl, setTargetEl] = useState<HTMLElement | null>(null);
   const activeTourIdRef = useRef<string | null>(null);
+  const [liveActive, setLiveActive] = useState(false);
+  const [handoff, setHandoff] = useState<CopilotHandoff | null>(null);
+
+  const startLive = useCallback(() => {
+    setPanelOpen(false);
+    setLiveActive(true);
+  }, []);
+  const stopLive = useCallback(() => setLiveActive(false), []);
+  const [liveResults, setLiveResults] = useState<LiveResultEntry[]>([]);
+  const addLiveResult = useCallback(
+    (entry: LiveResultEntry) =>
+      setLiveResults((entries) => rememberLiveResult(entries, entry)),
+    []
+  );
+  const editLiveResult = useCallback(
+    (edit: (result: LiveResult, index: number) => LiveResult) =>
+      setLiveResults((entries) => editLiveResults(entries, edit)),
+    []
+  );
+  const handAnswer = useCallback((next: CopilotHandoff) => {
+    setLiveActive(false);
+    setHandoff(next);
+    setPanelOpen(true);
+  }, []);
+  const clearHandoff = useCallback(() => setHandoff(null), []);
 
   const endTour = useCallback((reason: EndReason) => {
     if (reason === 'completed' && activeTourIdRef.current) {
@@ -196,6 +245,7 @@ export function CopilotProvider({
     if (step.requiresSidebar && window.innerWidth < 1024) {
       openSidebar();
     }
+    if (step.inHelper) setPanelOpen(true);
 
     // Poll for the target (150ms) + MutationObserver for instant
     // resolution when async page content lands.
@@ -286,6 +336,15 @@ export function CopilotProvider({
       startTour,
       advance,
       endTour,
+      liveActive,
+      startLive,
+      stopLive,
+      handoff,
+      handAnswer,
+      clearHandoff,
+      liveResults,
+      addLiveResult,
+      editLiveResult,
     }),
     [
       panelOpen,
@@ -296,6 +355,15 @@ export function CopilotProvider({
       startTour,
       advance,
       endTour,
+      liveActive,
+      startLive,
+      stopLive,
+      handoff,
+      handAnswer,
+      clearHandoff,
+      liveResults,
+      addLiveResult,
+      editLiveResult,
     ]
   );
 

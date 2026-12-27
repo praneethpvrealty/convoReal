@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -11,11 +11,28 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
+import {
+  unavailableListingSharePrompt,
+  type UnavailableShareChoice,
+  type UnavailableSharePrompt,
+} from '@shared/lib/inventory/listing-availability';
 import { SHARE_UNRECORDED_NOTICE } from '@shared/lib/inventory/share-log-request';
+import {
+  broadcastSuggestions,
+  mergeListingSuggestions,
+  scoreForListing,
+} from '@shared/lib/inventory/share-recipients';
+import {
+  MATCH_CRITERIA,
+  MATCH_CRITERION_LABELS,
+  matchCriteriaParam,
+  matchCriteriaSummary,
+  toggleMatchCriterion,
+  type MatchCriterion,
+} from '@shared/lib/match-criteria';
 
 import {
   AppDialog,
@@ -24,8 +41,17 @@ import {
 } from '@/components/app-dialog';
 import { CatalogProductShare } from '@/components/catalog-product-share';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
+import {
+  ListingBuyersSheet,
+  type BuyerSourceListing,
+} from '@/components/listing-buyers-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { FilterChip, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  ChoiceChip,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { ENV } from '@/lib/env';
@@ -34,11 +60,19 @@ import { supabase } from '@/lib/supabase';
 import {
   fetchSharePropertyPreview,
   logExternalShare,
+  recentShareFor,
   sendPropertyViaEngine,
   sendPropertyViaEngineMany,
+  shareProgressLabel,
+  type ShareFanoutProgress,
   type SharePropertyPreview,
 } from '@/lib/property-share-actions';
 import { propertyShareUrl } from '@/lib/property-share-link';
+import {
+  fetchPropertyMatches,
+  fetchRankedMatches,
+  propertyMatchesKey,
+} from '@/lib/property-matches';
 import {
   addRecipientGreeting,
   buildPropertyShareMessage,
@@ -48,6 +82,10 @@ import {
   type ShareTone,
 } from '@/lib/share-message';
 import { findContactThread } from '@/lib/open-chat';
+import {
+  RECENT_SHARE_WINDOW_HOURS,
+  recentShareNotice,
+} from '@shared/lib/inventory/recent-share';
 import {
   pendingShareBubbles,
   settlePendingShare,
@@ -114,15 +152,218 @@ export function PropertyShareSheet({
   const [offerInventoryOnboarding, setOfferInventoryOnboarding] =
     useState(false);
   const [message, setMessage] = useState('');
+  // A listing that has left the market is shared only once the agent has
+  // said so, and said whether the message carries the availability note
+  // (web parity: property-share-dialog).
+  const [unavailableShare, setUnavailableShare] =
+    useState<UnavailableShareChoice | null>(null);
+  const sharePrompt = unavailableListingSharePrompt(
+    property.status,
+    property.listing_type
+  );
+  const sharePromptNote = sharePrompt?.note ?? null;
+  const [askedFor, setAskedFor] = useState({ visible, id: property.id });
+  if (askedFor.visible !== visible || askedFor.id !== property.id) {
+    setAskedFor({ visible, id: property.id });
+    setUnavailableShare(null);
+  }
   const [copied, setCopied] = useState<'link' | 'message' | null>(null);
   const [picker, setPicker] = useState<
     'external' | 'engine' | 'inventory' | null
   >(null);
   const [engineSending, setEngineSending] = useState(false);
-  const [engineProgress, setEngineProgress] = useState<{
-    done: number;
-    total: number;
-  } | null>(null);
+  // The same ranked list the listing's Matching Contacts section shows,
+  // read from the shared cache, so the broadcast picker opens on the
+  // buyers this listing suits rather than whoever was messaged last.
+  //
+  // The agent can narrow that ranking to the criteria that matter for
+  // this listing (area a must, budget ignored) and pull in the buyers
+  // suggested for other listings; the server ranks both.
+  const [criteria, setCriteria] = useState<MatchCriterion[]>([
+    ...MATCH_CRITERIA,
+  ]);
+  const [buyerListings, setBuyerListings] = useState<BuyerSourceListing[]>([]);
+  const [choosingListings, setChoosingListings] = useState(false);
+  const [broadcastFor, setBroadcastFor] = useState({
+    visible,
+    id: property.id,
+  });
+  if (broadcastFor.visible !== visible || broadcastFor.id !== property.id) {
+    setBroadcastFor({ visible, id: property.id });
+    if (!visible || broadcastFor.id !== property.id) {
+      setPicker(null);
+      setBuyerListings([]);
+      setChoosingListings(false);
+      setCriteria([...MATCH_CRITERIA]);
+    }
+  }
+  const criteriaParam = matchCriteriaParam(criteria);
+  const matchesQuery = useQuery({
+    queryKey: propertyMatchesKey(property.id, criteriaParam),
+    queryFn: () => fetchPropertyMatches(property.id, criteriaParam),
+    enabled: visible,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const suggestedBuyers = useMemo(
+    () => broadcastSuggestions(matchesQuery.data?.matches ?? []),
+    [matchesQuery.data]
+  );
+  const buyerListingIds = buyerListings.map((listing) => listing.id);
+  const otherBuyersQuery = useQuery({
+    queryKey: ['listing-buyer-suggestions', buyerListingIds, criteriaParam],
+    enabled: visible && buyerListingIds.length > 0,
+    staleTime: 60_000,
+    placeholderData: (previous, previousQuery) =>
+      String(previousQuery?.queryKey[1]) === String(buyerListingIds)
+        ? previous
+        : undefined,
+    queryFn: async () => {
+      const settled = await Promise.allSettled(
+        buyerListingIds.map((id) => fetchRankedMatches(id, criteriaParam))
+      );
+      return {
+        lists: settled.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value.matches] : []
+        ),
+        failed: settled.filter((result) => result.status === 'rejected').length,
+      };
+    },
+  });
+  const ownMatchesLoaded = matchesQuery.isSuccess;
+  const otherBuyers = useMemo(
+    () =>
+      buyerListings.length === 0 || !ownMatchesLoaded
+        ? []
+        : scoreForListing(
+            mergeListingSuggestions(
+              otherBuyersQuery.data?.lists ?? [],
+              (matchesQuery.data?.hidden ?? []).map((row) => row.contact.id)
+            ),
+            matchesQuery.data?.matches ?? []
+          ),
+    [
+      buyerListings.length,
+      ownMatchesLoaded,
+      otherBuyersQuery.data,
+      matchesQuery.data,
+    ]
+  );
+  const extraSuggested = useMemo(
+    () => ({
+      label: `Suggested for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}`,
+      rows: otherBuyers,
+      autoSelect: true,
+    }),
+    [buyerListings.length, otherBuyers]
+  );
+  const [pickerOpenFor, setPickerOpenFor] = useState(picker);
+  if (pickerOpenFor !== picker) {
+    setPickerOpenFor(picker);
+    if (picker !== 'engine') {
+      setBuyerListings([]);
+      setChoosingListings(false);
+      setCriteria([...MATCH_CRITERIA]);
+    }
+  }
+  const criteriaSummary = matchCriteriaSummary(criteria);
+  const otherBuyersFailed = otherBuyersQuery.data?.failed ?? 0;
+  const broadcastTools = (
+    <View style={{ gap: spacing.sm }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 6, alignItems: 'center' }}
+      >
+        <Text
+          style={{
+            fontSize: 12,
+            fontFamily: f.semibold,
+            color: colors.textMuted,
+          }}
+        >
+          Match on
+        </Text>
+        {MATCH_CRITERIA.map((criterion) => (
+          <ChoiceChip
+            key={criterion}
+            multi
+            label={MATCH_CRITERION_LABELS[criterion]}
+            selected={criteria.includes(criterion)}
+            onPress={() => {
+              haptic.tap();
+              setCriteria((prev) => toggleMatchCriterion(prev, criterion));
+            }}
+            accessibilityLabel={`Match on ${MATCH_CRITERION_LABELS[criterion]}`}
+          />
+        ))}
+        {matchesQuery.isFetching || otherBuyersQuery.isFetching ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : null}
+      </ScrollView>
+      {criteriaSummary ? (
+        <Text style={{ fontSize: 12, color: colors.textMuted }}>
+          {criteriaSummary}
+          {suggestedBuyers.length === 0 &&
+          !matchesQuery.isFetching &&
+          !matchesQuery.isError
+            ? ' No buyer fits — select fewer criteria.'
+            : ''}
+        </Text>
+      ) : null}
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          setChoosingListings(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Add buyers from other listings"
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: spacing.sm,
+          borderRadius: radius.md,
+          paddingHorizontal: spacing.md,
+          paddingVertical: 9,
+          backgroundColor: colors.primarySoft,
+        }}
+      >
+        <Ionicons name="albums-outline" size={15} color={colors.primary} />
+        <Text
+          numberOfLines={2}
+          style={{
+            flex: 1,
+            fontSize: 12.5,
+            fontFamily: f.semibold,
+            color: colors.primary,
+          }}
+        >
+          {buyerListings.length === 0
+            ? 'Add buyers from other listings'
+            : otherBuyersQuery.isLoading || matchesQuery.isError
+              ? `Finding buyers for ${buyerListings.length} other listing${buyerListings.length === 1 ? '' : 's'}…`
+              : `${otherBuyers.length} buyer${otherBuyers.length === 1 ? '' : 's'} selected from ${buyerListings.map((l) => l.propertyCode || l.title).join(', ')}`}
+        </Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.primary} />
+      </Pressable>
+      {matchesQuery.isError ? (
+        <Text style={{ fontSize: 12, color: colors.danger }}>
+          Couldn&apos;t load this listing&apos;s matches, so no buyer was added.
+          Check your connection and try again.
+        </Text>
+      ) : null}
+      {otherBuyersFailed > 0 ? (
+        <Text style={{ fontSize: 12, color: colors.danger }}>
+          Couldn&apos;t load the buyers of {otherBuyersFailed} listing
+          {otherBuyersFailed === 1 ? '' : 's'}. Check your connection and pick
+          them again.
+        </Text>
+      ) : null}
+    </View>
+  );
+  const [engineProgress, setEngineProgress] =
+    useState<ShareFanoutProgress | null>(null);
   const [inventorySharing, setInventorySharing] = useState(false);
   const [headerImage, setHeaderImage] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{
@@ -179,9 +420,13 @@ export function PropertyShareSheet({
       agentName,
       agentPhone,
     });
+    const noted =
+      unavailableShare === 'with_note' && sharePromptNote
+        ? `${base}\n\n${sharePromptNote}`
+        : base;
     return offerInventoryOnboarding && audience === 'agent'
-      ? `${base}\n\n♻️ Want to share this with your own name or agency? Open the property and tap “Request ConvoReal invite”. Once onboarded, it will be added to your inventory for review.`
-      : base;
+      ? `${noted}\n\n♻️ Want to share this with your own name or agency? Open the property and tap “Request ConvoReal invite”. Once onboarded, it will be added to your inventory for review.`
+      : noted;
   }, [
     property,
     url,
@@ -191,6 +436,8 @@ export function PropertyShareSheet({
     agentName,
     agentPhone,
     offerInventoryOnboarding,
+    unavailableShare,
+    sharePromptNote,
   ]);
 
   // Picker changes re-draft (discarding edits, same as the web dialog).
@@ -250,10 +497,53 @@ export function PropertyShareSheet({
   // composer's own sends do, and the request finishes behind them. Only
   // a first-ever message has to wait here, since the thread it will
   // land in does not exist until the server creates it.
-  async function sendViaConvoReal(contact: Contact) {
+  function askToResend(contact: Contact, draft: string, sharedAt: string) {
+    const name = contact.name || contactHandle(contact);
+    haptic.warn();
+    setPicker(null);
+    setDialog({
+      title: 'Already sent',
+      message: `${
+        sharedAt
+          ? recentShareNotice(name, sharedAt)
+          : `${name} already got this listing in the last ${RECENT_SHARE_WINDOW_HOURS} hours.`
+      } Send it again?`,
+      actions: [
+        {
+          label: 'Don’t send',
+          variant: 'muted',
+          onPress: () => setDialog(null),
+        },
+        {
+          label: 'Send again',
+          variant: 'primary',
+          onPress: () => {
+            setDialog(null);
+            void sendViaConvoReal(contact, draft, true);
+          },
+        },
+      ],
+    });
+  }
+
+  async function sendViaConvoReal(
+    contact: Contact,
+    draft = message,
+    confirmResend = false
+  ) {
     setEngineSending(true);
     haptic.send();
-    const text = addRecipientGreeting(message, contact.name);
+    if (!confirmResend) {
+      const sharedAt = await recentShareFor(contact.id, property.id).catch(
+        () => null
+      );
+      if (sharedAt) {
+        setEngineSending(false);
+        askToResend(contact, draft, sharedAt);
+        return;
+      }
+    }
+    const text = addRecipientGreeting(draft, contact.name);
     const threadId = await findContactThread(contact.id).catch(() => null);
     if (threadId) {
       const shareId = stagePendingShare(
@@ -273,7 +563,8 @@ export function PropertyShareSheet({
         contact,
         property,
         text,
-        leadImage
+        leadImage,
+        confirmResend
       );
       if (outcome.sent) onShared?.([contact.id]);
       settlePendingShare(shareId, outcome);
@@ -283,10 +574,15 @@ export function PropertyShareSheet({
       contact,
       property,
       text,
-      leadImage
+      leadImage,
+      confirmResend
     );
     setEngineSending(false);
     setPicker(null);
+    if (outcome.recentlySharedAt !== undefined) {
+      askToResend(contact, draft, outcome.recentlySharedAt);
+      return;
+    }
     if (outcome.sent) {
       haptic.success();
       onShared?.([contact.id]);
@@ -340,25 +636,71 @@ export function PropertyShareSheet({
   // their own 24-hour-window verdict, so sends are reported per person
   // rather than as one pass/fail — a closed window for one recipient must
   // not read as a failure for the rest.
-  async function sendViaConvoRealMany(contacts: Contact[]) {
+  async function sendViaConvoRealMany(
+    contacts: Contact[],
+    draft?: string,
+    confirmResend = false
+  ) {
     if (contacts.length === 0) return;
+    // A listing that has left the market is confirmed again here, where
+    // the send reaches buyers from the business number: inside their
+    // 24-hour window the note rides in the message, outside it the
+    // approved template goes alone (web parity: property-share-dialog).
+    if (sharePrompt && sharePromptNote && draft === undefined) {
+      const base = message.split(`\n\n${sharePromptNote}`).join('');
+      const many = contacts.length > 1;
+      setPicker(null);
+      setDialog({
+        title: `${many ? 'Broadcast' : 'Send'} a listing that is ${sharePrompt.label.toLowerCase()}?`,
+        message: `${sharePrompt.message}\n\nWith the note, it is added to the message for ${many ? `these ${contacts.length} buyers` : 'this buyer'}; a template sent outside the 24-hour window cannot carry it.`,
+        actions: [
+          {
+            label: many ? 'Don’t broadcast' : 'Don’t send',
+            variant: 'muted',
+            onPress: () => setDialog(null),
+          },
+          {
+            label: 'Without the note',
+            onPress: () => {
+              setDialog(null);
+              void sendViaConvoRealMany(contacts, base);
+            },
+          },
+          {
+            label: 'With the note',
+            variant: 'primary',
+            onPress: () => {
+              setDialog(null);
+              void sendViaConvoRealMany(
+                contacts,
+                `${base}\n\n${sharePromptNote}`
+              );
+            },
+          },
+        ],
+      });
+      return;
+    }
+    const text = draft ?? message;
     // One recipient keeps the richer single-send path, which lands the
     // agent in the conversation thread afterwards.
     if (contacts.length === 1) {
-      await sendViaConvoReal(contacts[0]);
+      await sendViaConvoReal(contacts[0], text, confirmResend);
       return;
     }
     setEngineSending(true);
-    setEngineProgress({ done: 0, total: contacts.length });
+    setEngineProgress({ done: 0, total: contacts.length, retrying: 0 });
     haptic.send();
     const outcomes = await sendPropertyViaEngineMany(
       contacts,
       property,
-      (c) => addRecipientGreeting(message, c.name),
-      (done, total) => setEngineProgress({ done, total }),
-      leadImage
+      (c) => addRecipientGreeting(text, c.name),
+      (done, total, retrying) => setEngineProgress({ done, total, retrying }),
+      leadImage,
+      confirmResend
     );
     const blocked: string[] = [];
+    const alreadySent: Contact[] = [];
     const failed: string[] = [];
     const pending: string[] = [];
     const reached: string[] = [];
@@ -366,6 +708,8 @@ export function PropertyShareSheet({
       const outcome = outcomes.get(c.id);
       if (outcome?.sent) {
         reached.push(c.id);
+      } else if (outcome?.recentlySharedAt !== undefined) {
+        alreadySent.push(c);
       } else if (outcome?.templateStatus) {
         blocked.push(c.name || contactHandle(c));
       } else if (outcome?.timedOut) {
@@ -398,10 +742,26 @@ export function PropertyShareSheet({
           ? `Still sending — WhatsApp hasn't answered yet, so these may still go out. Check the chats before resending: ${pending.join(', ')}.`
           : null,
         failed.length ? `Could not send to: ${failed.join(', ')}.` : null,
+        alreadySent.length
+          ? `Already got this listing in the last ${RECENT_SHARE_WINDOW_HOURS} hours, so not sent again: ${alreadySent
+              .map((c) => c.name || contactHandle(c))
+              .join(', ')}.`
+          : null,
       ]
         .filter(Boolean)
         .join('\n\n'),
       actions: [
+        ...(alreadySent.length
+          ? [
+              {
+                label: `Send again to ${alreadySent.length}`,
+                onPress: () => {
+                  setDialog(null);
+                  void sendViaConvoRealMany(alreadySent, text, true);
+                },
+              },
+            ]
+          : []),
         { label: 'OK', variant: 'primary', onPress: () => setDialog(null) },
       ],
     });
@@ -571,8 +931,18 @@ export function PropertyShareSheet({
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Share property">
+      {sharePrompt && unavailableShare === null ? (
+        <UnavailableShareGate
+          prompt={sharePrompt}
+          onChoose={setUnavailableShare}
+          onCancel={onClose}
+        />
+      ) : null}
       <ScrollView
-        style={sheetScrollArea}
+        style={[
+          sheetScrollArea,
+          sharePrompt && unavailableShare === null ? { display: 'none' } : null,
+        ]}
         contentContainerStyle={{
           paddingHorizontal: spacing.lg,
           gap: spacing.md,
@@ -581,6 +951,56 @@ export function PropertyShareSheet({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
+        {sharePrompt && unavailableShare ? (
+          <View
+            testID="share-unavailable-choice"
+            style={[
+              styles.notice,
+              {
+                alignItems: 'center',
+                borderColor: colors.warning,
+                backgroundColor: colors.warningSoft,
+              },
+            ]}
+          >
+            <Ionicons name="warning-outline" size={18} color={colors.warning} />
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontFamily: f.bold,
+                  color: colors.text,
+                }}
+              >
+                {sharePrompt.label} · availability note{' '}
+                {unavailableShare === 'with_note' ? 'included' : 'left out'}
+              </Text>
+              <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                A template sent outside the 24-hour window cannot carry it.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() =>
+                setUnavailableShare((prev) =>
+                  prev === 'with_note' ? 'without_note' : 'with_note'
+                )
+              }
+              accessibilityRole="button"
+              hitSlop={8}
+            >
+              <Text
+                style={{
+                  fontSize: 12.5,
+                  fontFamily: f.semibold,
+                  color: colors.warning,
+                }}
+              >
+                {unavailableShare === 'with_note' ? 'Leave out' : 'Include'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <AudienceCard
             title="To Client"
@@ -607,10 +1027,10 @@ export function PropertyShareSheet({
               }}
             >
               {TONES.map((t) => (
-                <FilterChip
+                <ChoiceChip
                   key={t.value}
                   label={t.label}
-                  active={tone === t.value}
+                  selected={tone === t.value}
                   onPress={() => setTone(t.value)}
                 />
               ))}
@@ -621,10 +1041,10 @@ export function PropertyShareSheet({
         <SectionLabel text="How much detail?" />
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {DETAILS.map((d) => (
-            <FilterChip
+            <ChoiceChip
               key={d.value}
               label={d.label}
-              active={detail === d.value}
+              selected={detail === d.value}
               onPress={() => setDetail(d.value)}
             />
           ))}
@@ -681,7 +1101,7 @@ export function PropertyShareSheet({
         ) : null}
 
         <SectionLabel text="Message — tap to edit" />
-        <TextInput
+        <ClearableTextInput
           multiline
           scrollEnabled={false}
           value={message}
@@ -816,7 +1236,7 @@ export function PropertyShareSheet({
             >
               {engineSending
                 ? engineProgress && engineProgress.total > 1
-                  ? `Sending ${engineProgress.done} of ${engineProgress.total}…`
+                  ? shareProgressLabel(engineProgress)
                   : 'Sending from ConvoReal…'
                 : recipientName
                   ? `Send to ${recipientName}`
@@ -840,6 +1260,7 @@ export function PropertyShareSheet({
           recipients={recipients}
           onShared={onShared}
           onDone={onClose}
+          unavailablePrompt={sharePrompt}
         />
 
         <SectionLabel text="Send via" />
@@ -909,10 +1330,27 @@ export function PropertyShareSheet({
         onSelectMany={sendViaConvoRealMany}
         title="Broadcast this property"
         recentWhenEmpty
-        hint="Choose the buyers who should receive this listing. The property stays attached and ConvoReal handles the approved WhatsApp template automatically. Search again to add more — your picks are kept."
+        suggested={matchesQuery.isError ? undefined : suggestedBuyers}
+        suggestedHeader={broadcastTools}
+        extraSuggested={extraSuggested}
+        hint="Buyers this listing suits come first, ranked by match. The property stays attached and ConvoReal handles the approved WhatsApp template automatically. Search to add anyone else — your picks are kept."
         busy={engineSending}
         busyLabel="Sending from ConvoReal…"
-      />
+      >
+        <ListingBuyersSheet
+          visible={choosingListings}
+          onClose={() => setChoosingListings(false)}
+          onConfirm={(listings) => {
+            setBuyerListings(listings);
+            setChoosingListings(false);
+            // A listing that failed to load is asked for again rather
+            // than served from the cached partial answer.
+            if (otherBuyersFailed > 0) void otherBuyersQuery.refetch();
+          }}
+          excludePropertyId={property.id}
+          initialSelected={buyerListings}
+        />
+      </ContactPickerSheet>
       <ContactPickerSheet
         visible={picker === 'inventory'}
         onClose={() => setPicker(null)}
@@ -934,6 +1372,114 @@ export function PropertyShareSheet({
         actions={dialog?.actions ?? []}
       />
     </BottomSheet>
+  );
+}
+
+function UnavailableShareGate({
+  prompt,
+  onChoose,
+  onCancel,
+}: {
+  prompt: UnavailableSharePrompt;
+  onChoose: (choice: UnavailableShareChoice) => void;
+  onCancel: () => void;
+}) {
+  const { colors, fonts: f } = useTheme();
+  return (
+    <ScrollView
+      testID="share-unavailable-gate"
+      style={sheetScrollArea}
+      contentContainerStyle={{
+        paddingHorizontal: spacing.lg,
+        paddingBottom: spacing.lg,
+        gap: spacing.md,
+      }}
+    >
+      <View
+        style={[
+          styles.notice,
+          { borderColor: colors.warning, backgroundColor: colors.warningSoft },
+        ]}
+      >
+        <Ionicons name="warning-outline" size={20} color={colors.warning} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text
+            style={{ fontSize: 14, fontFamily: f.bold, color: colors.text }}
+          >
+            {prompt.title}
+          </Text>
+          <Text
+            style={{ fontSize: 12.5, lineHeight: 18, color: colors.textMuted }}
+          >
+            {prompt.message}
+          </Text>
+        </View>
+      </View>
+      <View
+        style={[
+          styles.draft,
+          {
+            minHeight: 0,
+            backgroundColor: colors.surfaceRaised,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Text
+          style={{
+            fontSize: 11.5,
+            fontFamily: f.semibold,
+            color: colors.textMuted,
+            marginBottom: 4,
+          }}
+        >
+          The availability note, if you include it
+        </Text>
+        <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text }}>
+          {prompt.note}
+        </Text>
+      </View>
+      <PrimaryButton
+        label="Share with the note"
+        onPress={() => onChoose('with_note')}
+        testID="share-with-note"
+      />
+      <Pressable
+        onPress={() => onChoose('without_note')}
+        accessibilityRole="button"
+        accessibilityLabel="Share without the note"
+        style={[
+          styles.notice,
+          {
+            justifyContent: 'center',
+            borderColor: colors.border,
+            backgroundColor: colors.surfaceSunken,
+          },
+        ]}
+      >
+        <Text
+          style={{ fontSize: 14, fontFamily: f.semibold, color: colors.text }}
+        >
+          Share without the note
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={onCancel}
+        accessibilityRole="button"
+        accessibilityLabel="Don’t share"
+        style={{ alignItems: 'center', paddingVertical: spacing.sm }}
+      >
+        <Text
+          style={{
+            fontSize: 14,
+            fontFamily: f.semibold,
+            color: colors.textMuted,
+          }}
+        >
+          Don’t share
+        </Text>
+      </Pressable>
+    </ScrollView>
   );
 }
 

@@ -7,7 +7,13 @@ import {
   replyUsesExpectedScript,
   resolveOwnerReplyLanguage,
   type OwnedListing,
+  claimsSubscriptionChange,
+  speaksAsBuyer,
+  BUYER_CONTEXT_WINDOW_MS,
+  asksWhoWeAre,
+  buildOwnerIdentityReply,
 } from './owner-reply';
+import type { SubjectThread } from '@/lib/learning/subject';
 import type { OwnerDigest } from './owner-digest';
 
 function listing(overrides?: Partial<OwnedListing>): OwnedListing {
@@ -174,5 +180,214 @@ describe('buildOwnerReplyPrompt', () => {
       'any update?'
     );
     expect(prompt).toContain('No fresh tracked activity this week.');
+  });
+});
+
+describe('[CNV-007] claimsSubscriptionChange', () => {
+  it('catches a reply that says a subscription was changed', () => {
+    for (const reply of [
+      'We have successfully processed your request. You have been unsubscribed from our updates.',
+      'Done — you are now subscribed to weekly reports.',
+      'Your preference has been updated.',
+      'Your updates have been stopped.',
+      "I've paused the activity updates for you.",
+      'You will no longer receive these messages.',
+    ]) {
+      expect(claimsSubscriptionChange(reply), reply).toBe(true);
+    }
+  });
+
+  it('lets an ordinary reply through', () => {
+    expect(
+      claimsSubscriptionChange(
+        'Your listing is live on our showcase. Reply STOP UPDATES to pause these updates.'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('[CNV-012] speaksAsBuyer', () => {
+  const ivcRoad = {
+    id: 'ivc',
+    title: '26 Gunta Corner Commercial Land on IVC Road',
+    property_code: 'PROP-1290',
+    status: 'Available',
+  };
+  const koramangala = {
+    id: 'kor',
+    title: '2 BHK Fully Furnished Apartment for Rent',
+    property_code: 'PROP-1213',
+    status: 'Available',
+  };
+  const now = Date.parse('2026-10-28T04:52:00Z');
+
+  function photosThread(overrides?: Partial<SubjectThread>): SubjectThread {
+    return {
+      messages: [
+        {
+          sender: 'customer',
+          text: 'pls send me site google location',
+          at: '2026-10-28T04:52:00Z',
+          messageId: 'in-1',
+        },
+        {
+          sender: 'bot',
+          text: 'Hi Natarajan, sharing the photos you requested for your property enquiry with Aryavarta Ventures:\n\nProperty: 26 Gunta Corner Commercial Land on IVC Road\nDetails: ₹11.05 Cr · 26 Gunta\nLocation: IVC Road, Bengaluru',
+          at: '2026-10-28T04:49:00Z',
+        },
+      ],
+      shares: [{ propertyId: 'ivc', at: '2026-10-28T04:49:00Z' }],
+      candidates: [ivcRoad, koramangala],
+      currentMessageId: 'in-1',
+      ...overrides,
+    };
+  }
+
+  it('hands an owner asking about a listing they enquired on to the buyer Q&A', () => {
+    expect(speaksAsBuyer(photosThread(), ['kor'], now)).toBe(true);
+  });
+
+  it('keeps the owner reply when the latest listing in the thread is their own', () => {
+    const thread = photosThread();
+    thread.messages.splice(1, 0, {
+      sender: 'bot',
+      text: 'Weekly update on 2 BHK Fully Furnished Apartment for Rent (PROP-1213): 3 new enquiries.',
+      at: '2026-10-28T04:50:00Z',
+    });
+    expect(speaksAsBuyer(thread, ['kor'], now)).toBe(false);
+  });
+
+  it('keeps the owner reply when no listing was ever sent to them', () => {
+    expect(
+      speaksAsBuyer(photosThread({ messages: [], shares: [] }), ['kor'], now)
+    ).toBe(false);
+  });
+
+  it('keeps the owner reply after a digest that names none of the listings', () => {
+    const digestAt = Date.parse('2026-10-28T04:50:00Z');
+    const thread = photosThread();
+    thread.messages.splice(1, 0, {
+      sender: 'bot',
+      text: '📊 *Your Property Update*\n\nHi Natarajan, here is the latest activity on your 2 listings (this week):',
+      at: '2026-10-28T04:50:00Z',
+    });
+    expect(speaksAsBuyer(thread, ['kor'], now, digestAt)).toBe(false);
+    expect(
+      speaksAsBuyer(photosThread(), ['kor'], now, digestAt - 2 * 60 * 1000)
+    ).toBe(true);
+  });
+
+  it('keeps the owner reply after an agent names their listing among others', () => {
+    const thread = photosThread();
+    thread.messages.splice(1, 0, {
+      sender: 'agent',
+      text: 'Natarajan, about PROP-1213 and the IVC Road land, let us talk today.',
+      at: '2026-10-28T04:50:00Z',
+    });
+    expect(speaksAsBuyer(thread, ['kor'], now)).toBe(false);
+  });
+
+  it('lets a buyer context lapse after the window', () => {
+    expect(
+      speaksAsBuyer(
+        photosThread(),
+        ['kor'],
+        Date.parse('2026-10-28T04:49:00Z') + BUYER_CONTEXT_WINDOW_MS + 1
+      )
+    ).toBe(false);
+  });
+});
+
+describe('[CNV-014] an owner asking who we are', () => {
+  it('recognises the question however it is put', () => {
+    for (const text of [
+      "Can I know your details please of  the same what's app number",
+      'Your team means you developer Or the channel partner Or real estate representative',
+      'Who are you?',
+      'Which company is this',
+      'who is this?',
+      'Who’s this',
+      'whos this',
+      'What is your company name',
+      'Your name please',
+      'Please tell me your name and company name',
+      'Who are you people? I never listed with anyone',
+      'Are you a broker or the builder?',
+    ]) {
+      expect(asksWhoWeAre(text), text).toBe(true);
+    }
+    for (const text of [
+      'Which land are you talking about',
+      'any update?',
+      'Who is that buyer who visited?',
+      'Who is this buyer you mentioned',
+      'Which company is the buyer from?',
+      'I will come to your office tomorrow',
+      'I sent your details to my brother yesterday',
+      'You are the agent, you tell me what price it will fetch',
+      'Put your name board on the site',
+      'Who are you sending for the site visit?',
+      'Can I send your details to the buyer directly?',
+      'Please share your details with my lawyer',
+      'Are you the agent who visited the site yesterday?',
+      'Who are you showing the land to this week',
+      'Hi we will discuss regarding the above property 2 Acre 4 guntas & 3 acre IVC road...call me after 10.00 a.m today',
+    ]) {
+      expect(asksWhoWeAre(text), text).toBe(false);
+    }
+  });
+
+  it('answers with the agency, the agent and their number', () => {
+    const reply = buildOwnerIdentityReply('Chamraju R', [listing()], {
+      agencyName: 'Aryavarta Ventures',
+      agentName: 'Praneeth',
+      agentPhone: '919900000001',
+    });
+    expect(reply).toContain('Hi Chamraju');
+    expect(reply).toContain('*Aryavarta Ventures*');
+    expect(reply).toContain('real-estate brokerage');
+    expect(reply).toContain('*Praneeth* — +919900000001');
+    expect(reply).toContain('(PROP-1006)');
+  });
+
+  it('never leaves the agent blank when none is on file', () => {
+    const reply = buildOwnerIdentityReply('Chamraju', [listing()], {});
+    expect(reply).toContain('Your agent will follow up with you personally.');
+    expect(reply).not.toContain('**');
+  });
+
+  it('gives the model the agency, the agent and the logged call-back', () => {
+    const prompt = buildOwnerReplyPrompt(
+      'Chamraju',
+      [listing()],
+      null,
+      'granted',
+      'call me after 10.00 a.m today',
+      {
+        agencyName: 'Aryavarta Ventures',
+        agentName: 'Praneeth',
+        agentPhone: '919900000001',
+      },
+      { filed: true, when: 'after 10:00 am today' }
+    );
+    expect(prompt).toContain('Our agency: Aryavarta Ventures');
+    expect(prompt).toContain('Praneeth, phone +919900000001');
+    expect(prompt).toContain(
+      'Call-back: logged for Praneeth, requested time after 10:00 am today (IST).'
+    );
+  });
+
+  it('tells the model not to promise a time when the call-back was not logged', () => {
+    const prompt = buildOwnerReplyPrompt(
+      'Chamraju',
+      [listing()],
+      null,
+      'granted',
+      'call me',
+      {},
+      { filed: false, when: null }
+    );
+    expect(prompt).toContain('could not be logged');
+    expect(prompt).toContain('do not promise a time');
   });
 });

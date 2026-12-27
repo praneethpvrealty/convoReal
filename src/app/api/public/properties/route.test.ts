@@ -20,6 +20,7 @@ vi.mock('@supabase/supabase-js', () => ({
         gte: () => builder,
         lte: () => builder,
         or: () => builder,
+        is: () => builder,
         ilike: () => builder,
         order: () => builder,
         range: () => Promise.resolve({ data: [], error: null, count: 0 }),

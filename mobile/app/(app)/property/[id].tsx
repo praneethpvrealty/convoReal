@@ -1,13 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
 import * as Linking from 'expo-linking';
 import { Link, Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Image,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,19 +14,32 @@ import {
   TextInput,
   View,
   useWindowDimensions,
-  type ImageSourcePropType,
+  type ScrollViewInstance,
 } from 'react-native';
 
 import { BlurView } from 'expo-blur';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  AppDialog,
+  showAppDialog,
+  useAppDialog,
+} from '@/components/app-dialog';
 import { ContextMenu } from '@/components/context-menu';
 import { FlyerSheet } from '@/components/flyer-sheet';
+import { GalleryViewer } from '@/components/gallery-viewer';
 import { ListingAudienceSheet } from '@/components/listing-audience-sheet';
+import {
+  HiddenMatches,
+  NotAFitPanel,
+  TypeSuggestion,
+} from '@/components/match-not-a-fit';
 import { PortalExpirySheet } from '@/components/portal-expiry-sheet';
+import { ProjectPickerSheet } from '@/components/project-picker-sheet';
+import { projectMenuLabel } from '@/lib/project-list';
 import { PropertyInterestFollowUpSheet } from '@/components/property-interest-follow-up-sheet';
+import { LoadErrorState, NotFoundState } from '@/components/load-error';
 import { ConvoRealLoader } from '@/components/loader';
 import { PropertyShareSheet } from '@/components/property-share-sheet';
 import { FilterChip, SectionLabel, Tag, nameTagCap } from '@/components/ui';
@@ -36,6 +48,7 @@ import { propertyMapPin } from '@/lib/map-links';
 import { nativeMapsAvailable } from '@/lib/maps-support';
 import { openInMaps } from '@/lib/open-maps';
 import { isPlanPdf, plansWithImages } from '@/lib/floor-plans';
+import { planMediaCopy, publicLandDocumentTypes } from '@/lib/plan-media-copy';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { emptyPhotoLabel, internalPhotoSources } from '@/lib/photo-sources';
 import { usePhotoSources } from '@/lib/use-photo-source';
@@ -65,6 +78,7 @@ import {
 import {
   fetchPropertyMatches,
   inquiredPropertyLabel,
+  type HiddenPropertyMatch,
   type PropertyMatch,
 } from '@/lib/property-matches';
 import {
@@ -76,10 +90,21 @@ import {
   hasBedsBaths,
   hasCommercialBuildingFields,
   hasTotalFloors,
+  hasUnitFloor,
   isApartmentType,
   isLandType,
 } from '@/lib/property-options';
 import { PropertyDocuments } from '@/components/property-documents';
+import { BuyerQuoteSheet } from '@/components/buyer-quote-sheet';
+import { OwnerReportSheet } from '@/components/owner-report-sheet';
+import { fetchBuyerQuotes } from '@/lib/owner-report';
+import { ENV } from '@/lib/env';
+import { propertyShareUrl } from '@/lib/property-share-link';
+import { fetchShowcaseSubdomain } from '@/lib/showcase-settings';
+import { floorLabel } from '@shared/lib/inventory/floor-label';
+import { canReportToOwner } from '@shared/lib/owners/report-rules';
+import { markInternalView } from '@shared/lib/pulse/internal-view';
+import { isListedOnShowcase } from '@shared/lib/showcase/listed-statuses';
 import { useAuthStore } from '@/lib/auth-store';
 import { queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
@@ -92,7 +117,9 @@ import {
   fonts,
   type ThemeColors,
 } from '@/lib/theme';
+import { readShareContactIds } from '@shared/lib/inventory/share-prefill';
 import type { Contact, Property } from '@/lib/types';
+import { listingStatusLabel } from '@shared/lib/inventory/listing-status-label';
 
 /** Scroll clearance so content ends above the sticky price bar. */
 const BOTTOM_BAR_CLEARANCE = 110;
@@ -103,7 +130,7 @@ async function fetchProperty(id: string): Promise<Property | null> {
   const { data, error } = await supabase
     .from('properties')
     .select(
-      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag)'
+      '*, owner:contacts!properties_owner_contact_id_fkey(id, name, phone, classification, name_tag, do_not_contact)'
     )
     .eq('id', id)
     .maybeSingle();
@@ -111,32 +138,54 @@ async function fetchProperty(id: string): Promise<Property | null> {
   return data as Property | null;
 }
 
+async function fetchShareContacts(ids: string[]): Promise<Contact[] | null> {
+  if (!ids.length) return [];
+  const { data, error } = await supabase
+    .from('contacts')
+    .select('*')
+    .in('id', ids);
+  if (error) return null;
+  const found = (data ?? []) as unknown as Contact[];
+  return ids.flatMap((contactId) =>
+    found.filter((contact) => contact.id === contactId)
+  );
+}
+
 export default function PropertyDetailScreen() {
   const { colors, dark, fonts: f } = useTheme();
-  const { id, share, audience } = useLocalSearchParams<{
+  const { id, share, audience, shareContacts } = useLocalSearchParams<{
     id: string;
     share?: string | string[];
     audience?: string | string[];
+    shareContacts?: string | string[];
   }>();
   const shareRequest = Array.isArray(share) ? share[0] : share;
+  const shareContactKey = readShareContactIds(shareContacts).join(',');
   const audienceRequest =
     (Array.isArray(audience) ? audience[0] : audience) === '1';
   // Viewers read the dashboard and nothing else (AGENTS.md §8.2); the
   // API enforces it too, this just keeps the buttons honest.
   const canEdit = useAuthStore((s) => s.profile?.account_role) !== 'viewer';
+  const isReadOnly = useAuthStore((s) => s.profile?.is_read_only === true);
   // Live window width (module-scope Dimensions is stale on foldables/
   // rotation and broke pager math on wide screens).
   const { width: winW } = useWindowDimensions();
   // Must run before the loading early-return — hooks can't come after
   // a conditional return (hook count would change between renders).
   const insets = useSafeAreaInsets();
-  const pagerRef = useRef<ScrollView>(null);
+  const pagerRef = useRef<ScrollViewInstance>(null);
   const openedShareRequestRef = useRef<string | null>(null);
   const [activeImage, setActiveImage] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [selectedMatchIds, setSelectedMatchIds] = useState<string[]>([]);
   const [shareTo, setShareTo] = useState<Contact[] | null>(null);
-  const { data: property, isLoading } = useQuery({
+  const [ownerReportOpen, setOwnerReportOpen] = useState(false);
+  const {
+    data: property,
+    isPending,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['property', id],
     queryFn: () => fetchProperty(id),
     enabled: Boolean(id),
@@ -159,11 +208,23 @@ export default function PropertyDetailScreen() {
   // the final outbound send behind its own explicit confirmation.
   useEffect(() => {
     if (!property || !shareRequest || !canEdit) return;
-    const requestKey = `${property.id}:${shareRequest}`;
+    const requestKey = `${property.id}:${shareRequest}:${shareContactKey}`;
     if (openedShareRequestRef.current === requestKey) return;
     openedShareRequestRef.current = requestKey;
-    setShareTo([]);
-  }, [canEdit, property, shareRequest]);
+    void fetchShareContacts(
+      shareContactKey ? shareContactKey.split(',') : []
+    ).then((picked) => {
+      if (openedShareRequestRef.current !== requestKey) return;
+      if (!picked) {
+        showAppDialog({
+          title: 'Could not load the people picked',
+          message:
+            'Nothing was sent. Choose who gets this listing on the Share screen.',
+        });
+      }
+      setShareTo(picked ?? []);
+    });
+  }, [canEdit, property, shareRequest, shareContactKey]);
 
   // A gated listing's photos live in the guarded bucket, so the gallery
   // is not `property.images` — those stream through the authenticated
@@ -179,11 +240,23 @@ export default function PropertyDetailScreen() {
         : []
     ) ?? [];
 
-  if (isLoading || !property) {
+  if (!property) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ flex: 1, justifyContent: 'center' }}>
         <Stack.Screen options={{ headerShown: true, title: 'Property' }} />
-        <ConvoRealLoader />
+        {isError ? (
+          <LoadErrorState
+            title="Couldn’t load this property"
+            onRetry={() => void refetch()}
+          />
+        ) : isPending && id ? (
+          <ConvoRealLoader style={{ alignSelf: 'center' }} />
+        ) : (
+          <NotFoundState
+            title="Property not found"
+            subtitle="It may have been deleted, or you no longer have access to it."
+          />
+        )}
       </View>
     );
   }
@@ -221,7 +294,7 @@ export default function PropertyDetailScreen() {
   // (e.g. "Coorg") would just open a vague search, so we hide it.
   const hasMapLocation = Boolean(coords) || !!property.google_map_link;
   const ownerPhone = property.owner?.phone;
-  const selectedContacts = (matchesQuery.data ?? [])
+  const selectedContacts = (matchesQuery.data?.matches ?? [])
     .filter((match) => selectedMatchIds.includes(match.contact.id))
     .map((match) => match.contact);
   const primaryAction = propertyDetailPrimaryAction({
@@ -263,6 +336,17 @@ export default function PropertyDetailScreen() {
           icon: 'water-outline' as const,
           label: 'Bathrooms',
           value: String(property.bathrooms),
+        }
+      : null,
+    hasUnitFloor(propertyType) && property.floor_number != null
+      ? {
+          icon: 'business-outline' as const,
+          label: 'Floor',
+          value:
+            floorLabel({
+              type: propertyType,
+              floor_number: property.floor_number,
+            }) ?? '',
         }
       : null,
     hasTotalFloors(propertyType) && property.total_floors
@@ -361,6 +445,7 @@ export default function PropertyDetailScreen() {
   return (
     <View testID="property-detail-screen" style={{ flex: 1 }}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingBottom: BOTTOM_BAR_CLEARANCE + insets.bottom,
@@ -504,7 +589,14 @@ export default function PropertyDetailScreen() {
               <Tag label={property.listing_type} />
             ) : null}
             {property.type ? <Tag label={property.type} /> : null}
-            {property.status ? <Tag label={property.status} /> : null}
+            {property.status ? (
+              <Tag
+                label={listingStatusLabel(
+                  property.status,
+                  property.listing_type
+                )}
+              />
+            ) : null}
             {property.listing_source === 'agent' ? (
               <Tag label="Agent Referred" color={colors.readTick} />
             ) : null}
@@ -634,7 +726,42 @@ export default function PropertyDetailScreen() {
           ) : null}
 
           {plansWithImages(property.floor_plans).length ? (
-            <Section title={isLand ? 'Land Sketches' : 'Floor Plans'}>
+            <Section title={planMediaCopy(isLand).heading}>
+              {isLand &&
+              publicLandDocumentTypes(property.floor_plans).length ? (
+                <View
+                  style={styles.docTypeRow}
+                  accessibilityLabel={`Land documents: ${publicLandDocumentTypes(property.floor_plans).join(', ')}`}
+                >
+                  {publicLandDocumentTypes(property.floor_plans).map((type) => (
+                    <View
+                      key={type}
+                      style={[
+                        styles.docTypeChip,
+                        {
+                          backgroundColor: colors.primarySoft,
+                          borderColor: colors.primary,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={12}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontFamily: f.bold,
+                          color: colors.primary,
+                        }}
+                      >
+                        {type}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -652,7 +779,7 @@ export default function PropertyDetailScreen() {
                       accessibilityRole={isPdf ? 'link' : undefined}
                       accessibilityLabel={
                         isPdf
-                          ? `Open ${fp.floor || `sketch ${i + 1}`} PDF`
+                          ? `Open ${fp.floor || `document ${i + 1}`} PDF`
                           : undefined
                       }
                       style={[
@@ -701,7 +828,8 @@ export default function PropertyDetailScreen() {
                           color: colors.text,
                         }}
                       >
-                        {fp.floor || `${isLand ? 'Sketch' : 'Floor'} ${i + 1}`}
+                        {fp.floor ||
+                          `${planMediaCopy(isLand).itemLabel} ${i + 1}`}
                       </Text>
                       {fp.area_sqft || fp.notes ? (
                         <Text
@@ -960,7 +1088,46 @@ export default function PropertyDetailScreen() {
                   />
                 </Pressable>
               </Link>
+              {canEdit &&
+              !isReadOnly &&
+              canReportToOwner(property.listing_source, property.owner) ? (
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    setOwnerReportOpen(true);
+                  }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.ownerReportButton,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      borderColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={17}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Send report to owner
+                  </Text>
+                </Pressable>
+              ) : null}
             </Section>
+          ) : null}
+          {ownerReportOpen ? (
+            <OwnerReportSheet
+              propertyId={property.id}
+              onClose={() => setOwnerReportOpen(false)}
+            />
           ) : null}
 
           <EnquiredContactsSection
@@ -969,10 +1136,19 @@ export default function PropertyDetailScreen() {
             isError={audienceQuery.isError}
             property={property}
             canAct={canEdit}
+            canQuote={canEdit && !isReadOnly}
           />
 
           <MatchesSection
-            matches={matchesQuery.data ?? []}
+            propertyId={property.id}
+            matches={matchesQuery.data?.matches ?? []}
+            hidden={matchesQuery.data?.hidden ?? []}
+            canAct={canEdit && !isReadOnly}
+            onFeedbackChanged={() => {
+              void queryClient.invalidateQueries({
+                queryKey: ['property-matches', property.id],
+              });
+            }}
             isLoading={matchesQuery.isLoading}
             isError={matchesQuery.isError}
             selectedIds={selectedMatchIds}
@@ -1102,8 +1278,8 @@ export default function PropertyDetailScreen() {
               textAlign: 'center',
             }}
           >
-            AI descriptions, buyer document requests and the full sharing flows
-            live on the web for now.
+            AI descriptions and this listing's buyer document requests are on
+            the web for now.
           </Text>
         </View>
       </ScrollView>
@@ -1227,17 +1403,30 @@ function EnquiredContactsSection({
   isError,
   property,
   canAct,
+  canQuote,
 }: {
   contacts: AudienceContact[];
   isLoading: boolean;
   isError: boolean;
   property: Property;
   canAct: boolean;
+  canQuote: boolean;
 }) {
   const { colors, fonts: f } = useTheme();
   const [expanded, setExpanded] = useState(true);
   const [messageContact, setMessageContact] = useState<AudienceContact | null>(
     null
+  );
+  const [quoteContact, setQuoteContact] = useState<AudienceContact | null>(
+    null
+  );
+  const quotesQuery = useQuery({
+    queryKey: ['property-quotes', property.id],
+    queryFn: () => fetchBuyerQuotes(property.id),
+    enabled: canQuote,
+  });
+  const quotes = new Map(
+    (quotesQuery.data ?? []).map((quote) => [quote.contact_id, quote])
   );
 
   return (
@@ -1450,6 +1639,40 @@ function EnquiredContactsSection({
                           Follow up
                         </Text>
                       </Pressable>
+                      {canQuote && quotesQuery.isSuccess ? (
+                        <Pressable
+                          onPress={() => {
+                            haptic.tap();
+                            setQuoteContact(contact);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            quotes.has(contact.contactId)
+                              ? `${displayName} quoted ${quotes.get(contact.contactId)?.label}. Change it`
+                              : `Add a quote from ${displayName}`
+                          }
+                          style={styles.enquiryAction}
+                        >
+                          {quotes.has(contact.contactId) ? null : (
+                            <Ionicons
+                              name="pricetag-outline"
+                              size={15}
+                              color={colors.primary}
+                            />
+                          )}
+                          <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            style={{
+                              fontSize: 11.5,
+                              fontFamily: f.semibold,
+                              color: colors.primary,
+                            }}
+                          >
+                            {quotes.get(contact.contactId)?.label ?? 'Quote'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -1458,6 +1681,18 @@ function EnquiredContactsSection({
           </View>
         ) : null}
       </Section>
+      {quoteContact ? (
+        <BuyerQuoteSheet
+          propertyId={property.id}
+          contactId={quoteContact.contactId}
+          contactName={
+            quoteContact.name || quoteContact.phone || 'this contact'
+          }
+          currentAmount={quotes.get(quoteContact.contactId)?.amount ?? null}
+          onClose={() => setQuoteContact(null)}
+          onSaved={() => void quotesQuery.refetch()}
+        />
+      ) : null}
       {messageContact ? (
         <PropertyInterestFollowUpSheet
           visible
@@ -1492,6 +1727,10 @@ function ActionRail({ property }: { property: Property }) {
   const [sharing, setSharing] = useState(false);
   const [flyerOpen, setFlyerOpen] = useState(false);
   const [portalExpiryOpen, setPortalExpiryOpen] = useState(false);
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+  const canWrite = useAuthStore(
+    (s) => s.profile?.account_role !== 'viewer' && !s.profile?.is_read_only
+  );
   const [moreAnchor, setMoreAnchor] = useState<{ x: number; y: number } | null>(
     null
   );
@@ -1659,12 +1898,78 @@ function ActionRail({ property }: { property: Property }) {
       },
     },
   ];
+  async function showcaseLink(): Promise<string> {
+    const accountId = useAuthStore.getState().profile?.account_id ?? null;
+    const subdomain = await fetchShowcaseSubdomain(accountId);
+    return propertyShareUrl({
+      siteUrl: ENV.apiBaseUrl,
+      subdomain,
+      accountId,
+      property,
+      audience: 'client',
+    });
+  }
+
+  async function openShowcase() {
+    haptic.tap();
+    try {
+      await Linking.openURL(markInternalView(await showcaseLink()));
+    } catch {
+      haptic.warn();
+      show({
+        title: 'Could not open the showcase',
+        message: 'Try again.',
+      });
+    }
+  }
+
+  async function copyShowcaseLink() {
+    try {
+      const url = await showcaseLink();
+      await Clipboard.setStringAsync(url);
+      haptic.success();
+      show({ title: 'Showcase link copied', message: url });
+    } catch {
+      haptic.warn();
+      show({
+        title: 'Could not copy the showcase link',
+        message: 'Try again.',
+      });
+    }
+  }
+
   const moreActions = [
+    ...(isListedOnShowcase(property)
+      ? [
+          {
+            icon: 'open-outline' as const,
+            label: 'View on showcase',
+            onPress: () => void openShowcase(),
+          },
+          {
+            icon: 'link-outline' as const,
+            label: 'Copy showcase link',
+            onPress: () => void copyShowcaseLink(),
+          },
+        ]
+      : []),
     {
       icon: 'copy-outline' as const,
       label: 'Duplicate',
       onPress: confirmDuplicate,
     },
+    ...(canWrite
+      ? [
+          {
+            icon: 'business-outline' as const,
+            label: projectMenuLabel(property.project_id),
+            onPress: () => {
+              haptic.tap();
+              setProjectPickerOpen(true);
+            },
+          },
+        ]
+      : []),
     {
       icon: 'scale-outline' as const,
       label: 'Guidance value',
@@ -1705,6 +2010,12 @@ function ActionRail({ property }: { property: Property }) {
         property={property}
         visible={flyerOpen}
         onClose={() => setFlyerOpen(false)}
+      />
+      <ProjectPickerSheet
+        property={property}
+        visible={projectPickerOpen}
+        onClose={() => setProjectPickerOpen(false)}
+        onSaved={(message) => show({ title: message })}
       />
       <PortalExpirySheet
         propertyId={property.id}
@@ -1771,7 +2082,11 @@ function chipColor(tone: MatchChipTone, colors: ThemeColors): string {
  * surfaces.
  */
 function MatchesSection({
+  propertyId,
   matches,
+  hidden,
+  canAct,
+  onFeedbackChanged,
   isLoading,
   isError,
   selectedIds,
@@ -1779,7 +2094,11 @@ function MatchesSection({
   onShare,
   openListingAudience,
 }: {
+  propertyId: string;
   matches: PropertyMatch[];
+  hidden: HiddenPropertyMatch[];
+  canAct: boolean;
+  onFeedbackChanged: () => void;
   isLoading: boolean;
   isError: boolean;
   selectedIds: string[];
@@ -1793,6 +2112,7 @@ function MatchesSection({
   const [expanded, setExpanded] = useState(false);
   const [audiencePickerOpen, setAudiencePickerOpen] = useState(false);
   const [audienceBusyId, setAudienceBusyId] = useState<string | null>(null);
+  const [notFitId, setNotFitId] = useState<string | null>(null);
   // Survives the action that created it: a silent bulk selection is
   // the one thing that could put a listing in front of the wrong 22
   // people, so what was added stays on screen — count, source listing,
@@ -1831,6 +2151,24 @@ function MatchesSection({
     ].some((value) => value?.toLocaleLowerCase().includes(normalizedQuery));
   });
   const sharedCount = audienceRows.filter((m) => m.sharedAt).length;
+  const hiddenAgentCount = hidden.filter(
+    (m) => m.contact.classification === 'Agent'
+  ).length;
+  const hiddenRows = hidden.filter((m) =>
+    inMatchAudience(m.contact.classification, audience)
+  );
+  function feedbackSaved(message: string, contactId?: string) {
+    haptic.success();
+    if (contactId) {
+      setNotFitId(null);
+      setSelectedIds((prev) => prev.filter((id) => id !== contactId));
+    }
+    show({ title: 'Saved', message });
+    onFeedbackChanged();
+  }
+  function feedbackFailed(message: string) {
+    show({ title: 'Could not save', message });
+  }
   const allSelected =
     rows.length > 0 && rows.every((m) => selectedIds.includes(m.contact.id));
   const selectedCount = all.filter((m) =>
@@ -1943,8 +2281,10 @@ function MatchesSection({
 
       {/* Also shown while a non-default audience is active with no
         agents left, so a refetch can never strand the section on an
-        empty tab with no way back. */}
-      {expanded && (agentCount > 0 || audience !== 'buyers') ? (
+        empty tab with no way back, and while the only agents are
+        hidden, so their marks stay reachable under Show hidden. */}
+      {expanded &&
+      (agentCount > 0 || hiddenAgentCount > 0 || audience !== 'buyers') ? (
         <View
           style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}
         >
@@ -2254,6 +2594,37 @@ function MatchesSection({
                         View contact
                       </Text>
                     </Pressable>
+                    {canAct ? (
+                      <Pressable
+                        onPress={() => {
+                          haptic.tap();
+                          setNotFitId((prev) =>
+                            prev === m.contact.id ? null : m.contact.id
+                          );
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          expanded: notFitId === m.contact.id,
+                        }}
+                        accessibilityLabel={`Mark ${displayName} not a fit`}
+                        style={[styles.matchAction, { marginLeft: 'auto' }]}
+                      >
+                        <Ionicons
+                          name="thumbs-down-outline"
+                          size={15}
+                          color={colors.textMuted}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontFamily: f.semibold,
+                            color: colors.textMuted,
+                          }}
+                        >
+                          Not a fit
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     <Pressable
                       onPress={() => {
                         haptic.tap();
@@ -2290,10 +2661,46 @@ function MatchesSection({
                     </Pressable>
                   </>
                 }
+                below={
+                  <>
+                    {m.details?.type === 'unknown' && m.suggestedType ? (
+                      <TypeSuggestion
+                        propertyId={propertyId}
+                        contactId={m.contact.id}
+                        optionId={m.suggestedType}
+                        canAct={canAct}
+                        onSaved={(message) => feedbackSaved(message)}
+                        onError={feedbackFailed}
+                      />
+                    ) : null}
+                    {notFitId === m.contact.id ? (
+                      <NotAFitPanel
+                        propertyId={propertyId}
+                        contactId={m.contact.id}
+                        contactName={displayName}
+                        onClose={() => setNotFitId(null)}
+                        onSaved={(message) =>
+                          feedbackSaved(message, m.contact.id)
+                        }
+                        onError={feedbackFailed}
+                      />
+                    ) : null}
+                  </>
+                }
               />
             );
           })}
         </ScrollView>
+      ) : null}
+
+      {expanded && !isLoading ? (
+        <HiddenMatches
+          propertyId={propertyId}
+          hidden={hiddenRows}
+          canAct={canAct}
+          onRestored={(message) => feedbackSaved(message)}
+          onError={feedbackFailed}
+        />
       ) : null}
 
       <ListingAudienceSheet
@@ -2305,88 +2712,6 @@ function MatchesSection({
 
       <AppDialog {...dialogProps} />
     </Section>
-  );
-}
-
-/**
- * Full-screen photo viewer: paged, pinch-to-zoom on iOS (ScrollView
- * zoom props are iOS-only; Android gets full-screen contain), photo
- * counter and safe-area close button.
- */
-function GalleryViewer({
-  images,
-  initialIndex,
-  onClose,
-}: {
-  images: ImageSourcePropType[];
-  initialIndex: number;
-  onClose: () => void;
-}) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const [index, setIndex] = useState(initialIndex);
-
-  return (
-    <Modal
-      visible
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
-      <View style={{ flex: 1, backgroundColor: '#000' }}>
-        <FlatList
-          data={images}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={initialIndex}
-          getItemLayout={(_, i) => ({
-            length: width,
-            offset: width * i,
-            index: i,
-          })}
-          keyExtractor={(_, i) => String(i)}
-          onMomentumScrollEnd={(e) =>
-            setIndex(
-              Math.round(
-                e.nativeEvent.contentOffset.x /
-                  Math.max(1, e.nativeEvent.layoutMeasurement.width)
-              )
-            )
-          }
-          renderItem={({ item }) => (
-            <ScrollView
-              style={{ width, height }}
-              contentContainerStyle={{ width, height }}
-              minimumZoomScale={1}
-              maximumZoomScale={4}
-              bouncesZoom
-            >
-              <Image
-                source={item}
-                style={{ width, height }}
-                resizeMode="contain"
-                accessibilityIgnoresInvertColors
-              />
-            </ScrollView>
-          )}
-        />
-        <View style={[styles.viewerTopBar, { top: insets.top + spacing.sm }]}>
-          <Text style={styles.viewerCounter}>
-            {index + 1} / {images.length}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityRole="button"
-            accessibilityLabel="Close gallery"
-            style={styles.viewerClose}
-          >
-            <Ionicons name="close" size={22} color="#fff" />
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
   );
 }
 
@@ -2512,32 +2837,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   expandChipText: { color: '#fff', fontSize: 12, fontFamily: fonts.bold },
-  viewerTopBar: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  viewerCounter: {
-    color: '#fff',
-    fontSize: 14,
-    fontFamily: fonts.bold,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    overflow: 'hidden',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-  },
-  viewerClose: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   actionRail: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2590,6 +2889,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
   },
+  docTypeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  docTypeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   notesCard: {
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
@@ -2613,6 +2926,16 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ownerReportButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.sm,
   },
   enquiryRow: {
     gap: spacing.sm,

@@ -8,6 +8,10 @@ import type { Contact, Property } from '@/types';
 import { CATEGORY_SUBTYPES } from '@/lib/search-parser';
 import { formatShareAmount } from '@/lib/share-message-builder';
 import { rankInventoryProperties } from '@/lib/inventory/top-properties';
+import { greetingName } from '@/lib/contacts/greeting-name';
+
+export const INVENTORY_SUMMARY_PROPERTY_COLUMNS =
+  'id, title, type, listing_type, price, price_per_sqft, rent_per_month, rental_income, roi, area_sqft, area_unit, land_area, land_area_unit, bedrooms, location, sublocality, city, project, property_code, listing_source, latitude, longitude, tags, is_starred, images, video_url, description, features, nearby_highlights, google_map_link, showcase_audience, facing_direction, tower, floor_number, floor_tenancies, notes, locality_canonical, created_at, updated_at';
 
 export type SummaryCategory =
   'Residential' | 'Commercial' | 'Agricultural' | 'Other';
@@ -51,14 +55,31 @@ export function categoryForType(
   return 'Other';
 }
 
-function areaSegment(p: Property): string {
-  if (p.land_area && p.land_area > 0) {
-    return `${p.land_area.toLocaleString('en-IN')} ${p.land_area_unit || 'Sq.Ft.'}`;
-  }
-  if (p.area_sqft && p.area_sqft > 0) {
-    return `${p.area_sqft.toLocaleString('en-IN')} ${p.area_unit || 'Sq.Ft.'}`;
-  }
-  return '';
+function formatArea(value: number, unit: string | null | undefined): string {
+  return `${value.toLocaleString('en-IN')} ${unit || 'Sq.Ft.'}`;
+}
+
+function isLandType(type: string | null | undefined): boolean {
+  return /Land|Plot/.test(type || '');
+}
+
+function areaSegments(p: Property): string[] {
+  const land =
+    p.land_area && p.land_area > 0
+      ? formatArea(p.land_area, p.land_area_unit)
+      : '';
+  const builtUp =
+    p.area_sqft && p.area_sqft > 0 ? formatArea(p.area_sqft, p.area_unit) : '';
+  if (isLandType(p.type)) return [land || builtUp].filter(Boolean);
+  if (land && builtUp) return [`Plot ${land}`, `Built-up ${builtUp}`];
+  if (land) return [`Plot ${land}`];
+  return builtUp ? [builtUp] : [];
+}
+
+export function bedroomSegment(p: Property): string {
+  if (!p.bedrooms || p.bedrooms <= 0) return '';
+  if (categoryForType(p.type) === 'Commercial') return '';
+  return p.bedrooms > 5 ? `${p.bedrooms} bedrooms` : `${p.bedrooms} BHK`;
 }
 
 function priceSegments(p: Property): string[] {
@@ -81,17 +102,40 @@ function locationSegment(p: Property): string {
   return p.sublocality?.trim() || p.city?.trim() || '';
 }
 
-/** One WhatsApp line: *Title* | Type | Area | Price [| Rental | ROI] [| BHK] | Location */
+/** One WhatsApp line: *Title* | Type | Area | Price [| Rental | ROI] [| Bedrooms] | Location */
 export function buildSummaryLine(p: Property): string {
   const segments = [
     `*${p.title.trim()}*`,
     TYPE_SHORT_LABELS[p.type] || p.type || '',
-    areaSegment(p),
+    ...areaSegments(p),
     ...priceSegments(p),
-    p.bedrooms && p.bedrooms > 0 ? `${p.bedrooms} BHK` : '',
+    bedroomSegment(p),
     locationSegment(p),
   ];
   return segments.filter(Boolean).join(' | ');
+}
+
+const PROPERTY_LINK_PARAMS = ['ref', 'mode', 's', 'v'];
+
+export const WHATSAPP_TEXT_BUDGET = 4000;
+
+export function summaryPropertyUrl(
+  portalUrl: string,
+  property: Pick<Property, 'id' | 'property_code'>
+): string {
+  if (!portalUrl) return '';
+  try {
+    const source = new URL(portalUrl);
+    const url = new URL(source.origin + source.pathname);
+    url.searchParams.set('property_id', property.property_code || property.id);
+    for (const key of PROPERTY_LINK_PARAMS) {
+      const value = source.searchParams.get(key);
+      if (value) url.searchParams.set(key, value);
+    }
+    return url.toString();
+  } catch {
+    return '';
+  }
 }
 
 export interface InventorySummaryOptions {
@@ -111,14 +155,30 @@ export interface InventorySummaryOptions {
 
 export function buildInventorySummary(
   properties: Property[],
+  options: InventorySummaryOptions
+): string {
+  const requested = Math.max(1, options.maxPerCategory ?? 10);
+  let summary = composeInventorySummary(properties, options, requested);
+  for (
+    let limit = requested - 1;
+    limit >= 1 && summary.length > WHATSAPP_TEXT_BUDGET;
+    limit--
+  ) {
+    summary = composeInventorySummary(properties, options, limit);
+  }
+  return summary;
+}
+
+function composeInventorySummary(
+  properties: Property[],
   {
     portalUrl,
     category = 'All',
-    maxPerCategory = 10,
     contact,
     recipientName,
     preserveOrder = false,
-  }: InventorySummaryOptions
+  }: InventorySummaryOptions,
+  maxPerCategory: number
 ): string {
   const ranking = rankInventoryProperties(properties, contact, {
     preserveOrder,
@@ -133,10 +193,11 @@ export function buildInventorySummary(
   }
 
   const categoryOrder = [...CATEGORY_ORDER];
-  if (ranking.personalized && ranking.matchCount > 0) {
+  const byMatch = ranking.personalized && ranking.matchCount > 0;
+  if (byMatch || ranking.closestFirst) {
     const firstMatchIndex = new Map<SummaryCategory, number>();
     ranking.properties.forEach((property, index) => {
-      if (!ranking.matchedPropertyIds.has(property.id)) return;
+      if (byMatch && !ranking.matchedPropertyIds.has(property.id)) return;
       const cat = categoryForType(property.type);
       if (!firstMatchIndex.has(cat)) firstMatchIndex.set(cat, index);
     });
@@ -157,7 +218,11 @@ export function buildInventorySummary(
     const list = grouped.get(cat);
     if (!list?.length) continue;
     const shown = list.slice(0, maxPerCategory);
-    const lines = shown.map((p, i) => `${i + 1}. ${buildSummaryLine(p)}`);
+    const lines = shown.map((p, i) => {
+      const line = `${i + 1}. ${buildSummaryLine(p)}`;
+      const link = summaryPropertyUrl(portalUrl, p);
+      return link ? `${line}\n🔗 ${link}` : line;
+    });
     if (list.length > shown.length) {
       lines.push(
         `_+${list.length - shown.length} more ${cat} listings on the portal_`
@@ -166,7 +231,7 @@ export function buildInventorySummary(
     sections.push(`*${cat.toUpperCase()}*\n${lines.join('\n')}`);
   }
 
-  const firstName = recipientName?.trim().split(/\s+/)[0];
+  const firstName = greetingName(recipientName);
   const greeting = firstName ? `Hi ${firstName}!` : 'Hi there!';
   if (sections.length === 0) {
     return contact

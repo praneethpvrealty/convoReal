@@ -1,14 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
+import {
+  failUnsentBroadcast,
+  withdrawIfOverPlanLimit,
+} from '@/lib/broadcasts/plan-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
+  dispatchBroadcast,
   resolveAudienceOnServer,
-  sendBroadcastRecipients,
   type AudienceConfig,
 } from '@/lib/broadcasts/sender';
 import {
@@ -22,10 +27,12 @@ import { parseGreetingAudience } from '@/lib/greetings/audience';
 
 const INSERT_BATCH_SIZE = 200;
 
+export const maxDuration = 300;
+
 // POST /api/greetings/[id]/send — broadcast a greeting to the chosen
 // audience on the shared occasion_greeting template. The fan-out is a
 // normal broadcasts row, so delivery tracking, retry and the sweep cron
-// all apply.
+// all apply; after() keeps the dispatch alive once the response is sent.
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -68,6 +75,31 @@ export async function POST(
     const audience: AudienceConfig = parsedAudience.audience;
     const optedInOnly = body?.optedInOnly === true;
 
+    // resolveAudienceOnServer already drops declined contacts; the
+    // strict mode narrows a Marketing-category send to explicit grants
+    // (contacts are asked free-form the first time they message in —
+    // see src/lib/buyer/consent-ask.ts for why there is no ask template).
+    const contacts = await resolveAudienceOnServer(
+      ctx.supabase,
+      ctx.accountId,
+      ctx.userId,
+      audience,
+      { optedInOnly }
+    );
+    if (contacts.length === 0) {
+      return NextResponse.json(
+        {
+          error: optedInOnly
+            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
+            : 'Audience is empty. No contacts matched the criteria.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const gate = await checkPlanLimit(ctx, 'broadcasts', contacts.length);
+    if (!gate.allowed) return gateResponse(gate);
+
     const templateState = await ensureOccasionGreetingTemplate(ctx.accountId);
     if (!templateState.template) {
       if (templateState.status === null) {
@@ -99,28 +131,6 @@ export async function POST(
       );
     }
     const template = templateState.template;
-
-    // resolveAudienceOnServer already drops declined contacts; the
-    // strict mode narrows a Marketing-category send to explicit grants
-    // (contacts are asked free-form the first time they message in —
-    // see src/lib/buyer/consent-ask.ts for why there is no ask template).
-    const contacts = await resolveAudienceOnServer(
-      ctx.supabase,
-      ctx.accountId,
-      ctx.userId,
-      audience,
-      { optedInOnly }
-    );
-    if (contacts.length === 0) {
-      return NextResponse.json(
-        {
-          error: optedInOnly
-            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
-            : 'Audience is empty. No contacts matched the criteria.',
-        },
-        { status: 400 }
-      );
-    }
 
     const admin = supabaseAdmin();
 
@@ -169,15 +179,26 @@ export async function POST(
         .from('broadcast_recipients')
         .insert(batch);
       if (recipientError) {
-        await admin
-          .from('broadcasts')
-          .update({ status: 'failed', failed_count: contacts.length })
-          .eq('id', broadcast.id);
+        await failUnsentBroadcast(
+          admin,
+          ctx.accountId,
+          broadcast.id,
+          contacts.length,
+          'The recipient list could not be saved.'
+        );
         throw new Error(
           `Failed to insert recipient batch: ${recipientError.message}`
         );
       }
     }
+
+    const overLimit = await withdrawIfOverPlanLimit(
+      ctx,
+      admin,
+      broadcast.id,
+      contacts.length
+    );
+    if (overLimit) return overLimit;
 
     const { data: markedSent } = await ctx.supabase
       .from('occasion_greetings')
@@ -195,19 +216,11 @@ export async function POST(
       );
     }
 
-    const reqWithWaitUntil = request as Request & {
-      waitUntil?: (promise: Promise<unknown>) => void;
-    };
-    const dispatch = sendBroadcastRecipients(
-      broadcast.id,
-      ctx.accountId,
-      ctx.userId
-    ).catch((err) => console.error('[Greeting Broadcast Send] error:', err));
-    if (typeof reqWithWaitUntil.waitUntil === 'function') {
-      reqWithWaitUntil.waitUntil(dispatch);
-    } else {
-      void dispatch;
-    }
+    after(() =>
+      dispatchBroadcast(broadcast.id, ctx.accountId, ctx.userId).catch((err) =>
+        console.error('[Greeting Broadcast Send] error:', err)
+      )
+    );
 
     return NextResponse.json({
       data: { broadcastId: broadcast.id, recipientsCount: contacts.length },

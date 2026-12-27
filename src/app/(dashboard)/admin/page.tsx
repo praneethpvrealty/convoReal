@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
+import { formatDistanceToNow } from 'date-fns';
 import {
   Shield,
   Activity,
@@ -18,8 +19,17 @@ import {
   RefreshCw,
   ShieldCheck,
   ArrowLeft,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
 } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { useAuth } from '@/hooks/useAuth';
+import {
+  nextLastActiveSort,
+  sortByLastActive,
+  type LastActiveSort,
+} from '@/lib/admin/sort-by-last-active';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +66,15 @@ const SupportTab = dynamic(() => import('./support-tab'), {
   loading: () => (
     <div className="flex h-96 items-center justify-center">
       <ConvoRealLoader size={26} label="Loading Support" />
+    </div>
+  ),
+});
+
+const SignupFunnelTab = dynamic(() => import('./signup-funnel-tab'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-96 items-center justify-center">
+      <ConvoRealLoader size={26} label="Loading Sign-ups" />
     </div>
   ),
 });
@@ -136,6 +155,7 @@ interface Organization {
   status: string;
   archived_at?: string | null;
   plan: string;
+  last_active_at?: string | null;
 }
 
 export default function AdminDashboardPage() {
@@ -151,6 +171,7 @@ export default function AdminDashboardPage() {
     | 'extensions'
     | 'bugs'
     | 'demand'
+    | 'signups'
     | 'support'
     | 'guidance'
     | 'ai-keys'
@@ -179,6 +200,8 @@ export default function AdminDashboardPage() {
   // DB Data State
   const [whatsappConfigs, setWhatsappConfigs] = useState<WhatsappConfig[]>([]);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [lastActiveSort, setLastActiveSort] = useState<LastActiveSort>(null);
+  const sortedOrganizations = sortByLastActive(organizations, lastActiveSort);
   const [metrics, setMetrics] = useState({ usersCount: 0, orgsCount: 0 });
   const [fallbackConfigAccountId, setFallbackConfigAccountId] = useState<
     string | null
@@ -764,6 +787,16 @@ export default function AdminDashboardPage() {
           Bugs
         </button>
         <button
+          onClick={() => setActiveTab('signups')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+            activeTab === 'signups'
+              ? 'border-primary bg-primary/5 text-white'
+              : 'border-transparent text-slate-400 hover:text-white'
+          }`}
+        >
+          Sign-ups
+        </button>
+        <button
           onClick={() => setActiveTab('demand')}
           className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
             activeTab === 'demand'
@@ -1176,7 +1209,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Display Name
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxDisplayName}
                   disabled={!sandboxIsEditing}
@@ -1194,7 +1227,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Phone Number ID
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxPhoneNumberId}
                   disabled={!sandboxIsEditing}
@@ -1208,7 +1241,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   WABA ID (Optional)
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxWabaId}
                   disabled={!sandboxIsEditing}
@@ -1222,7 +1255,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Permanent Access Token
                 </label>
-                <input
+                <ClearableInput
                   type="password"
                   value={sandboxAccessToken}
                   disabled={!sandboxIsEditing}
@@ -1245,7 +1278,7 @@ export default function AdminDashboardPage() {
                 <label className="text-sm font-semibold text-slate-300">
                   Webhook Verify Token
                 </label>
-                <input
+                <ClearableInput
                   type="text"
                   value={sandboxVerifyToken}
                   disabled={!sandboxIsEditing}
@@ -1580,11 +1613,49 @@ export default function AdminDashboardPage() {
                       <th className="px-6 py-4">Status</th>
                       <th className="px-6 py-4">Plan</th>
                       <th className="px-6 py-4">Created</th>
+                      <th
+                        className="px-6 py-4"
+                        aria-sort={
+                          lastActiveSort === 'desc'
+                            ? 'descending'
+                            : lastActiveSort === 'asc'
+                              ? 'ascending'
+                              : 'none'
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLastActiveSort(
+                              nextLastActiveSort(lastActiveSort)
+                            )
+                          }
+                          title={
+                            lastActiveSort === 'desc'
+                              ? 'Most recently active first'
+                              : lastActiveSort === 'asc'
+                                ? 'Least recently active first'
+                                : 'Sort by last active'
+                          }
+                          className={`inline-flex items-center gap-1 font-bold tracking-wider uppercase transition-colors hover:text-white ${
+                            lastActiveSort ? 'text-white' : ''
+                          }`}
+                        >
+                          Last Active
+                          {lastActiveSort === 'desc' ? (
+                            <ArrowDown className="text-primary size-3" />
+                          ) : lastActiveSort === 'asc' ? (
+                            <ArrowUp className="text-primary size-3" />
+                          ) : (
+                            <ArrowUpDown className="size-3 text-slate-600" />
+                          )}
+                        </button>
+                      </th>
                       <th className="px-6 py-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800">
-                    {organizations.map((org) => {
+                    {sortedOrganizations.map((org) => {
                       const isActioning = orgActionId === org.id;
                       const isArchived = org.status === 'archived';
                       return (
@@ -1646,6 +1717,23 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-6 py-4 text-xs text-slate-500">
                             {new Date(org.created_at).toLocaleDateString()}
+                          </td>
+                          <td
+                            className="px-6 py-4 text-xs text-slate-500"
+                            title={
+                              org.last_active_at
+                                ? new Date(org.last_active_at).toLocaleString()
+                                : undefined
+                            }
+                          >
+                            {org.last_active_at
+                              ? formatDistanceToNow(
+                                  new Date(org.last_active_at),
+                                  { addSuffix: true }
+                                )
+                              : org.last_active_at === null
+                                ? 'Never'
+                                : '—'}
                           </td>
                           <td className="px-6 py-4">
                             <div className="flex items-center justify-end gap-2">
@@ -1897,6 +1985,8 @@ export default function AdminDashboardPage() {
       {activeTab === 'billing' && <BillingTab />}
 
       {activeTab === 'bugs' && <BugsTab />}
+
+      {activeTab === 'signups' && <SignupFunnelTab />}
 
       {activeTab === 'demand' && <DemandTab />}
 

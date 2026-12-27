@@ -51,8 +51,8 @@ export interface ContactListFilters {
   minBudget: string;
   maxBudget: string;
   areas: string[];
-  interestProperty: string;
-  interestProject: string;
+  interestProperties: string[];
+  interestProjects: string[];
 }
 
 export function activeContactFilterCount(filters: ContactListFilters): number {
@@ -80,8 +80,8 @@ export function contactListCacheKey(
     filters.minBudget,
     filters.maxBudget,
     filters.areas.join('+'),
-    filters.interestProperty,
-    filters.interestProject,
+    filters.interestProperties.join('+'),
+    filters.interestProjects.join('+'),
     search,
   ].join('-');
 }

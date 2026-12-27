@@ -1,8 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 import { Link, Stack, router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -12,7 +17,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Swipeable } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -22,6 +26,10 @@ import {
 } from '@/components/app-dialog';
 import { EnterRow, PressScale } from '@/components/motion';
 import { NotificationBell } from '@/components/notification-bell';
+import { SetupChecklist } from '@/components/setup-checklist';
+import { SwipeRow, type SwipeRowHandle } from '@/components/swipe-row';
+import { TourTarget } from '@/components/copilot-tour';
+import { InlineLoadError, LoadErrorState } from '@/components/load-error';
 import {
   Avatar,
   ConversationSkeleton,
@@ -34,6 +42,7 @@ import {
   nameTagCap,
 } from '@/components/ui';
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
+import { useUndoBar, type UndoBarHandle } from '@/components/undo-bar';
 import {
   inboxMessageHitMap,
   inboxSearchTerm,
@@ -52,12 +61,25 @@ import type {
   MessageStatus,
   SenderType,
 } from '@/lib/types';
+import { createBatchLoader } from '@shared/lib/batch-loader';
 import { chatListTime } from '@/lib/format';
 import {
   lastMsgStatusInvalidationKey,
   lastMsgStatusKey,
   outgoingTickStatus,
 } from '@/lib/inbox-ticks';
+import {
+  INBOX_ID_CAP,
+  INBOX_PAGE_SIZE,
+  activeConversationIds,
+  inboxContactSearchFilter,
+  inboxFilterPlan,
+  inboxSearchFilter,
+  matchesLoadedSearch,
+  nextActiveOffset,
+  activeIdsPage,
+} from '@/lib/inbox-query';
+import { nextOffset, uniqueById } from '@/lib/list-paging';
 import { needsReply, needsReplyLabel, unanswered } from '@/lib/reply-state';
 import { queryClient } from '@/lib/query';
 import { supabase, uniqueChannel } from '@/lib/supabase';
@@ -72,18 +94,12 @@ import { useCredits } from '@/lib/use-credits';
 import { useDebounced } from '@/lib/use-debounced';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { contactHandle, hasPhone } from '@/lib/reachability';
-
-const FILTERS = [
-  'All',
-  'Needs reply',
-  'Unanswered',
-  'Unread',
-  'Active',
-  'Closed',
-  'Archived',
-] as const;
-type Filter = (typeof FILTERS)[number];
-const PRIMARY_FILTERS: readonly Filter[] = ['All', 'Needs reply', 'Unread'];
+import {
+  INBOX_FILTERS,
+  PRIMARY_INBOX_FILTERS,
+  inboxFilterTestId,
+  type InboxFilterValue,
+} from '@shared/lib/conversations/inbox-filters';
 
 interface ActivityRow {
   conversation_id: string;
@@ -91,21 +107,75 @@ interface ActivityRow {
   inbound_count: number;
 }
 
-async function fetchConversations(archived: boolean): Promise<Conversation[]> {
-  const { data, error } = await supabase
+interface InboxPageScope {
+  archived: boolean;
+  filter: InboxFilterValue;
+  searchTerm: string;
+  searchFilter: string | null;
+  activeIds: string[] | null;
+}
+
+async function fetchConversations(
+  scope: InboxPageScope,
+  offset: number
+): Promise<Conversation[]> {
+  if (scope.searchTerm && !scope.searchFilter) return [];
+  if (scope.activeIds && scope.activeIds.length === 0) return [];
+  const plan = inboxFilterPlan(scope.filter);
+  let query = supabase
     .from('conversations')
     .select(
       '*, contact:contacts(*), group:whatsapp_groups(id, subject, status)'
     )
-    .eq('is_archived', archived)
+    .eq('is_archived', scope.archived)
     // A conversation row can exist with no messages yet (e.g. an approve
     // flow opened it but the send was blocked by the 24-hour window) —
     // those have nothing to show, so keep them out of the inbox.
-    .not('last_message_at', 'is', null)
-    .order('last_message_at', { ascending: false })
-    .limit(200);
+    .not('last_message_at', 'is', null);
+  if (plan.status) query = query.eq('status', plan.status);
+  if (plan.excludeClosed) query = query.neq('status', 'closed');
+  if (plan.unreadOnly) query = query.gt('unread_count', 0);
+  if (plan.or) query = query.or(plan.or);
+  if (plan.neverAnswered) query = query.is('last_customer_message_at', null);
+  if (plan.notAwaiting) {
+    query = query.not('awaiting_reply', 'is', true).neq('status', 'pending');
+  }
+  if (plan.lastMessageBefore) {
+    query = query.lt('last_message_at', plan.lastMessageBefore);
+  }
+  if (scope.activeIds) {
+    query = query.in('id', activeIdsPage(scope.activeIds, offset));
+  }
+  if (scope.searchFilter) query = query.or(scope.searchFilter);
+  const ordered = query
+    .order(plan.order.column, {
+      ascending: plan.order.ascending,
+      nullsFirst: false,
+    })
+    .order('id', { ascending: false });
+  const { data, error } = await (scope.activeIds
+    ? ordered
+    : ordered.range(offset, offset + INBOX_PAGE_SIZE - 1));
   if (error) throw error;
   return (data ?? []) as Conversation[];
+}
+
+async function fetchSearchContactThreadIds(
+  search: string,
+  archived: boolean
+): Promise<string[]> {
+  const filter = inboxContactSearchFilter(search);
+  if (!filter) return [];
+  const { data, error } = await supabase
+    .from('conversations')
+    .select('id, contacts!inner(id)')
+    .eq('is_archived', archived)
+    .not('last_message_at', 'is', null)
+    .or(filter, { referencedTable: 'contacts' })
+    .order('last_message_at', { ascending: false })
+    .limit(INBOX_ID_CAP);
+  if (error) throw error;
+  return (data ?? []).map((row: { id: string }) => row.id);
 }
 
 export default function InboxScreen() {
@@ -115,22 +185,21 @@ export default function InboxScreen() {
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const userId = useAuthStore((s) => s.session?.user.id);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<Filter>('All');
+  const [filter, setFilter] = useState<InboxFilterValue>('all');
   const [showAllFilters, setShowAllFilters] = useState(false);
-  const archived = filter === 'Archived';
+  const archived = filter === 'archived';
   const { show, dialogProps } = useAppDialog();
-
-  const { data, isLoading, refetch } = useQuery({
-    queryKey: ['conversations', archived],
-    queryFn: () => fetchConversations(archived),
-  });
-  const pull = usePullRefresh(refetch);
+  const undo = useUndoBar({ bottomOffset: TAB_BAR_CLEARANCE });
 
   // Busiest threads over the last 24 hours, counted in SQL — one RPC
   // instead of shipping a day of message rows to the phone.
-  const { data: activity } = useQuery({
+  const {
+    data: activity,
+    isError: activityFailed,
+    refetch: refetchActivity,
+  } = useQuery({
     queryKey: ['conversation-activity', accountId],
-    enabled: Boolean(accountId) && filter === 'Active',
+    enabled: Boolean(accountId) && filter === 'active',
     staleTime: 60_000,
     queryFn: async () => {
       const { data: rows, error } = await supabase.rpc(
@@ -178,7 +247,12 @@ export default function InboxScreen() {
   }, [accountId, userId]);
 
   const searchTerm = inboxSearchTerm(useDebounced(search));
-  const { data: messageHits } = useQuery({
+  const {
+    data: messageHits,
+    isPending: messageHitsPending,
+    isError: messageSearchFailed,
+    refetch: refetchMessageSearch,
+  } = useQuery({
     queryKey: ['inbox-message-search', accountId, searchTerm, archived],
     enabled: Boolean(accountId) && searchTerm !== '',
     staleTime: 30_000,
@@ -208,10 +282,99 @@ export default function InboxScreen() {
     [activity]
   );
 
+  const {
+    data: searchContactIds,
+    isPending: searchContactsPending,
+    isError: contactSearchFailed,
+    refetch: refetchContactSearch,
+  } = useQuery({
+    queryKey: ['inbox-contact-search', accountId, searchTerm, archived],
+    enabled: Boolean(accountId) && searchTerm !== '',
+    staleTime: 30_000,
+    queryFn: () => fetchSearchContactThreadIds(searchTerm, archived),
+  });
+  const searchFailed =
+    searchTerm !== '' && (messageSearchFailed || contactSearchFailed);
+
+  const searchReady =
+    searchTerm === '' || (!messageHitsPending && !searchContactsPending);
+  const searchFilter = useMemo(
+    () =>
+      searchTerm
+        ? inboxSearchFilter(
+            searchTerm,
+            searchContactIds ?? [],
+            Array.from(messageHits?.keys() ?? [])
+          )
+        : null,
+    [searchTerm, searchContactIds, messageHits]
+  );
+  const activeIds = useMemo(
+    () => (filter === 'active' ? activeConversationIds(activity ?? []) : null),
+    [filter, activity]
+  );
+  const scope: InboxPageScope = {
+    archived,
+    filter,
+    searchTerm,
+    searchFilter,
+    activeIds,
+  };
+
+  const {
+    data: pages,
+    isLoading: pagesLoading,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useInfiniteQuery({
+    queryKey: [
+      'conversations',
+      archived,
+      filter,
+      searchTerm,
+      searchFilter,
+      activeIds,
+    ],
+    queryFn: ({ pageParam }) => fetchConversations(scope, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (_last, all) =>
+      activeIds
+        ? nextActiveOffset(activeIds, all.length)
+        : nextOffset(all, INBOX_PAGE_SIZE),
+    enabled:
+      searchReady &&
+      !searchFailed &&
+      (filter !== 'active' || activity !== undefined),
+    placeholderData: keepPreviousData,
+  });
+  const data = useMemo(
+    () => (pages ? uniqueById(pages.pages) : undefined),
+    [pages]
+  );
+  const loadFailed =
+    isError || searchFailed || (filter === 'active' && activityFailed);
+  const isLoading = pagesLoading || (!data && !loadFailed);
+  const pull = usePullRefresh(() =>
+    Promise.all([
+      searchTerm ? refetchMessageSearch() : null,
+      searchTerm ? refetchContactSearch() : null,
+      refetch(),
+      filter === 'active' ? refetchActivity() : null,
+    ])
+  );
+
+  const shortSearch = searchTerm === '' ? search.trim() : '';
   const filtered = useMemo(() => {
+    if (searchFailed) return [];
     let list = data ?? [];
-    if (filter === 'Unread') list = list.filter((c) => c.unread_count > 0);
-    else if (filter === 'Needs reply')
+    if (shortSearch)
+      list = list.filter((c) => matchesLoadedSearch(c, shortSearch));
+    if (filter === 'unread') list = list.filter((c) => c.unread_count > 0);
+    else if (filter === 'needs_reply')
       // Longest-waiting first: the closer a thread is to losing its
       // 24-hour window, the higher it sits.
       list = list
@@ -225,7 +388,7 @@ export default function InboxScreen() {
               b.last_customer_message_at ?? b.last_message_at ?? 0
             ).getTime()
         );
-    else if (filter === 'Unanswered')
+    else if (filter === 'unanswered')
       // Longest silence first: the lead who has ignored us for a week
       // is the one worth another approach.
       list = list
@@ -235,36 +398,45 @@ export default function InboxScreen() {
             new Date(a.last_message_at ?? 0).getTime() -
             new Date(b.last_message_at ?? 0).getTime()
         );
-    else if (filter === 'Active')
+    else if (filter === 'active')
       list = list
         .filter((c) => activityById.has(c.id))
         .sort(
           (a, b) =>
             (activityById.get(b.id) ?? 0) - (activityById.get(a.id) ?? 0)
         );
-    else if (filter === 'Closed')
-      list = list.filter((c) => c.status === 'closed');
-    const q = search.trim().toLowerCase();
-    if (q) {
-      list = list.filter((c) => {
-        const closeReason = conversationCloseReasonLabel(c.close_reason);
-        return (
-          c.contact?.name?.toLowerCase().includes(q) ||
-          c.contact?.phone?.includes(q) ||
-          c.last_message_text?.toLowerCase().includes(q) ||
-          closeReason?.toLowerCase().includes(q) ||
-          c.close_note?.toLowerCase().includes(q) ||
-          messageHits?.has(c.id)
-        );
-      });
-    }
+    else if (filter === 'open' || filter === 'pending' || filter === 'closed')
+      list = list.filter((c) => c.status === filter);
     return list;
-  }, [data, filter, search, activityById, messageHits]);
+  }, [data, filter, activityById, searchFailed, shortSearch]);
+
+  const loadMore = () => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  };
+  useEffect(() => {
+    if (
+      data &&
+      filtered.length < INBOX_PAGE_SIZE / 2 &&
+      hasNextPage &&
+      !isFetchingNextPage &&
+      !isFetchNextPageError
+    ) {
+      void fetchNextPage();
+    }
+  }, [
+    data,
+    filtered.length,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
 
   const visibleFilters = useMemo(() => {
-    if (wide || showAllFilters) return FILTERS;
-    return FILTERS.filter(
-      (item) => PRIMARY_FILTERS.includes(item) || item === filter
+    if (wide || showAllFilters) return INBOX_FILTERS;
+    return INBOX_FILTERS.filter(
+      (item) =>
+        PRIMARY_INBOX_FILTERS.includes(item.value) || item.value === filter
     );
   }, [filter, showAllFilters, wide]);
 
@@ -273,9 +445,14 @@ export default function InboxScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <InboxHeader search={search} onSearch={setSearch} />
 
+      <SetupChecklist />
+
       <HotLeadsStrip />
 
-      <View style={[styles.filtersRow, styles.contentFrame]}>
+      <TourTarget
+        id="inbox-filters"
+        style={[styles.filtersRow, styles.contentFrame]}
+      >
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -283,11 +460,11 @@ export default function InboxScreen() {
         >
           {visibleFilters.map((f) => (
             <FilterChip
-              key={f}
-              testID={`inbox-filter-${f.toLowerCase().replace(/ /g, '-')}`}
-              label={f}
-              active={filter === f}
-              onPress={() => setFilter(f)}
+              key={f.value}
+              testID={inboxFilterTestId(f.value)}
+              label={f.label}
+              active={filter === f.value}
+              onPress={() => setFilter(f.value)}
             />
           ))}
           {!wide ? (
@@ -321,7 +498,7 @@ export default function InboxScreen() {
             </Pressable>
           ) : null}
         </ScrollView>
-      </View>
+      </TourTarget>
 
       {isLoading ? (
         <View style={styles.contentFrame}>
@@ -345,8 +522,28 @@ export default function InboxScreen() {
               tintColor={colors.primary}
             />
           }
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <ActivityIndicator
+                color={colors.primary}
+                style={{ marginVertical: spacing.lg }}
+              />
+            ) : isFetchNextPageError ? (
+              <InlineLoadError
+                label="Couldn’t load more conversations"
+                onRetry={() => void fetchNextPage()}
+              />
+            ) : undefined
+          }
           ListEmptyComponent={
-            search || filter !== 'All' ? (
+            loadFailed ? (
+              <LoadErrorState
+                title="Could not load your inbox"
+                onRetry={() => void pull.onRefresh()}
+              />
+            ) : search || filter !== 'all' ? (
               <EmptyState
                 icon="search-outline"
                 title="No matches"
@@ -366,9 +563,10 @@ export default function InboxScreen() {
                 conversation={item}
                 archived={archived}
                 activityCount={
-                  filter === 'Active' ? activityById.get(item.id) : undefined
+                  filter === 'active' ? activityById.get(item.id) : undefined
                 }
                 showDialog={show}
+                showUndo={undo.show}
                 searchMatch={searchMatches.get(item.id)}
               />
             </EnterRow>
@@ -377,6 +575,7 @@ export default function InboxScreen() {
       )}
 
       <AppDialog {...dialogProps} />
+      {undo.element}
     </View>
   );
 }
@@ -389,7 +588,7 @@ function HotLeadsStrip() {
     queryFn: async () => {
       const { data: rows, error } = await supabase
         .from('contacts')
-        .select('id, name, phone')
+        .select('id, name, phone, avatar_url')
         .eq('is_merged', false)
         .eq('lead_temp', 'HOT')
         .order('updated_at', { ascending: false })
@@ -412,7 +611,7 @@ function HotLeadsStrip() {
         return (
           <Link key={c.id} href={`/(app)/contact/${c.id}`} asChild>
             <Pressable style={{ alignItems: 'center', gap: 4, width: 62 }}>
-              <Avatar name={name} size={50} ring />
+              <Avatar name={name} size={50} ring contact={c} />
               <Text
                 style={{
                   fontSize: 11,
@@ -517,12 +716,14 @@ function InboxHeader({
           </Text>
         </View>
       </View>
-      <SearchBar
-        testID="inbox-search"
-        value={search}
-        onChangeText={onSearch}
-        placeholder="Search name, phone or message"
-      />
+      <TourTarget id="inbox-search">
+        <SearchBar
+          testID="inbox-search"
+          value={search}
+          onChangeText={onSearch}
+          placeholder="Search name, phone or message"
+        />
+      </TourTarget>
     </View>
   );
 }
@@ -567,15 +768,40 @@ function MessageTicks({
   );
 }
 
+const loadLastMessageStatus = createBatchLoader<{
+  sender_type: SenderType;
+  status: MessageStatus;
+}>(async (conversationIds) => {
+  const { data, error } = await supabase.rpc(
+    'conversation_last_message_statuses',
+    { p_conversation_ids: conversationIds }
+  );
+  if (error) throw error;
+  return new Map(
+    (
+      (data ?? []) as {
+        conversation_id: string;
+        sender_type: SenderType;
+        status: MessageStatus;
+      }[]
+    ).map((row) => [
+      row.conversation_id,
+      { sender_type: row.sender_type, status: row.status },
+    ])
+  );
+});
+
 function ConversationRow({
   conversation,
   archived,
   activityCount,
   showDialog,
+  showUndo,
   searchMatch,
 }: {
   conversation: Conversation;
   archived: boolean;
+  showUndo: UndoBarHandle['show'];
   searchMatch?: string;
   /** Messages in the last 24h — set only while the Active filter is on. */
   activityCount?: number;
@@ -592,29 +818,17 @@ function ConversationRow({
   const closeReasonLabel = conversationCloseReasonLabel(
     conversation.close_reason
   );
-  const swipeRef = useRef<Swipeable>(null);
+  const swipeRef = useRef<SwipeRowHandle>(null);
 
   // Delivery ticks for the last message, WhatsApp-style — only when we
   // sent it. Keyed on last_message_at so a new message refreshes it; the
-  // conversations row carries no status, so the latest message's meta is
-  // fetched per visible row (FlatList only mounts what's on screen).
+  // conversations row carries no status, so each visible row asks for the
+  // latest message's meta and the loader answers a screenful in one call.
   const { data: lastMsg } = useQuery({
     queryKey: lastMsgStatusKey(conversation.id, conversation.last_message_at),
     enabled: Boolean(conversation.last_message_at),
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('messages')
-        .select('sender_type, status')
-        .eq('conversation_id', conversation.id)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      return (data ?? null) as {
-        sender_type: SenderType;
-        status: MessageStatus;
-      } | null;
-    },
+    queryFn: () => loadLastMessageStatus(conversation.id),
   });
   const outgoingTicks = outgoingTickStatus(lastMsg);
 
@@ -623,6 +837,10 @@ function ConversationRow({
     swipeRef.current?.close();
     try {
       await setConversationArchived(conversation.id, !archived);
+      showUndo(
+        archived ? 'Conversation unarchived' : 'Conversation archived',
+        () => setConversationArchived(conversation.id, archived)
+      );
     } catch (e) {
       haptic.warn();
       showDialog({
@@ -633,10 +851,10 @@ function ConversationRow({
   }
 
   return (
-    <Swipeable
+    <SwipeRow
       ref={swipeRef}
-      overshootRight={false}
-      renderRightActions={() => (
+      actionWidth={SWIPE_ACTION_WIDTH + spacing.lg}
+      action={
         <Pressable
           onPress={toggleArchive}
           accessibilityRole="button"
@@ -662,7 +880,7 @@ function ConversationRow({
             {archived ? 'Unarchive' : 'Archive'}
           </Text>
         </Pressable>
-      )}
+      }
     >
       {/* PressScale + router.push instead of Link asChild: gives iOS
           press feedback (scale) and avoids the Slot flat-style rule. */}
@@ -676,7 +894,7 @@ function ConversationRow({
           { backgroundColor: colors.glass, borderColor: colors.glassBorder },
         ])}
       >
-        <Avatar name={name} size={50} />
+        <Avatar name={name} size={50} contact={conversation.contact} />
         <View style={styles.rowBody}>
           <View style={styles.rowTop}>
             <View style={styles.nameWrap}>
@@ -801,9 +1019,11 @@ function ConversationRow({
           ) : null}
         </View>
       </PressScale>
-    </Swipeable>
+    </SwipeRow>
   );
 }
+
+const SWIPE_ACTION_WIDTH = 96;
 
 const styles = StyleSheet.create({
   contentFrame: {
@@ -885,7 +1105,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 4,
-    width: 96,
+    width: SWIPE_ACTION_WIDTH,
     marginRight: spacing.lg,
     marginBottom: spacing.md - 2,
     borderRadius: radius.lg,

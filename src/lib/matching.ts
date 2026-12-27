@@ -3,7 +3,13 @@ import type { ContactParty } from '@/lib/contacts/parties';
 import { normalizePropertyType } from '@/lib/property-types';
 import { textContainsProject } from '@/lib/project-match';
 import { toSquareFeet } from '@/lib/area-units';
+import { normalizeFacing, normalizeTower } from '@/lib/ai/unit-preferences';
 import { resolveBudgetBound } from '@/lib/contacts/budget-amount';
+import {
+  MATCH_CRITERION_WEIGHTS,
+  narrowedMatchCriteria,
+  type MatchCriterion,
+} from '@/lib/match-criteria';
 import {
   activeRequirementProfiles,
   contactForRequirementProfile,
@@ -213,6 +219,79 @@ export interface MatchDetails {
    *  the area keeps a listing in past the type gate and leads the
    *  buyer-facing order — see compareForBuyer. */
   named_area?: MatchVerdict;
+  /** The listing sits outside every area the contact named, but they
+   *  said any area will do (a placeholder area, a location-free phrase
+   *  or a yield-led commercial brief), so location reads 'unknown' by
+   *  their choice rather than for want of a brief. */
+  location_waived?: boolean;
+  /** The listing's facing, tower and floor against what the contact
+   *  stated. 'unknown' when either side has no value; a 'mismatch' is
+   *  penalised in the score, never excluded — listings often omit them. */
+  facing?: MatchVerdict;
+  tower?: MatchVerdict;
+  floor?: MatchVerdict;
+}
+
+/** The score every match feed (Radar, buyer alerts, the buyer portal,
+ *  the Deal Mode sweep) cuts at. A facing, tower or floor fit or
+ *  difference reorders matches on their own side of it and never moves
+ *  one across it. */
+export const MATCH_FEED_FLOOR = 60;
+
+export interface UnitFit {
+  facing: MatchVerdict;
+  tower: MatchVerdict;
+  floor: MatchVerdict;
+}
+
+export function unitFit(
+  property: Partial<Property>,
+  source: Pick<
+    Contact,
+    'pref_facing' | 'pref_towers' | 'pref_floor_min' | 'pref_floor_max'
+  >
+): UnitFit {
+  const wantedFacing = (source.pref_facing ?? [])
+    .map((value) => normalizeFacing(value))
+    .filter(Boolean);
+  const listingFacing = normalizeFacing(property.facing_direction);
+  const facing: MatchVerdict =
+    wantedFacing.length === 0 || !listingFacing
+      ? 'unknown'
+      : wantedFacing.includes(listingFacing)
+        ? 'match'
+        : 'mismatch';
+
+  const wantedTowers = (source.pref_towers ?? [])
+    .map((value) => normalizeTower(value))
+    .filter(Boolean);
+  const listingTower = normalizeTower(property.tower);
+  const tower: MatchVerdict =
+    wantedTowers.length === 0 || !listingTower
+      ? 'unknown'
+      : wantedTowers.includes(listingTower)
+        ? 'match'
+        : 'mismatch';
+
+  const floorMin =
+    source.pref_floor_min != null ? Number(source.pref_floor_min) : null;
+  const floorMax =
+    source.pref_floor_max != null ? Number(source.pref_floor_max) : null;
+  const listingFloor =
+    property.floor_number != null && property.floor_number !== undefined
+      ? Number(property.floor_number)
+      : null;
+  const floor: MatchVerdict =
+    (floorMin == null && floorMax == null) ||
+    listingFloor == null ||
+    !Number.isFinite(listingFloor)
+      ? 'unknown'
+      : (floorMin == null || listingFloor >= floorMin) &&
+          (floorMax == null || listingFloor <= floorMax)
+        ? 'match'
+        : 'mismatch';
+
+  return { facing, tower, floor };
 }
 
 export interface MatchingResult {
@@ -239,7 +318,7 @@ export interface MatchingResult {
 
 // ── Property type taxonomy ──────────────────────────────────────────
 
-type SubtypeGroup =
+export type SubtypeGroup =
   | 'apartment'
   | 'house'
   | 'residential-plot'
@@ -309,7 +388,7 @@ const PLOT_GROUPS: SubtypeGroup[] = [
 ];
 
 /** Resolve a property's subtype group from its (possibly free-form) type string. */
-function resolvePropertyGroup(
+export function resolvePropertyGroup(
   property: Partial<Property>
 ): SubtypeGroup | null {
   const canonical = normalizePropertyType(property.type);
@@ -543,6 +622,264 @@ function inferTypePrefsFromText(text: string): {
   return { groups, categories };
 }
 
+/** The property types a contact (or one brief) states: typed preferences,
+ *  categories and legacy interests, before any text inference. */
+function statedTypePrefs(source: Contact): {
+  groups: Set<SubtypeGroup>;
+  categories: Set<Category>;
+} {
+  const groups = new Set<SubtypeGroup>();
+  const categories = new Set<Category>();
+  for (const t of source.pref_property_types || []) {
+    const g =
+      TYPE_TO_GROUP[t] ||
+      (normalizePropertyType(t)
+        ? TYPE_TO_GROUP[normalizePropertyType(t)!]
+        : undefined);
+    if (g) groups.add(g);
+  }
+  for (const c of source.pref_property_categories || []) {
+    if (
+      [
+        'residential',
+        'commercial',
+        'industrial',
+        'agricultural',
+        'plot',
+      ].includes(c)
+    ) {
+      categories.add(c as Category);
+    }
+  }
+  for (const interest of source.property_interests || []) {
+    const mapped = mapLegacyInterest(interest);
+    mapped.groups.forEach((g) => groups.add(g));
+    mapped.categories.forEach((c) => categories.add(c));
+  }
+  return { groups, categories };
+}
+
+export interface TypeSignature {
+  groups: string[];
+  categories: string[];
+}
+
+/**
+ * Every property type a contact is matched on, read the way the matcher
+ * reads them, across all the briefs it ranks them on. Null when any of
+ * those briefs names no subtype: a brief with no type is open to every
+ * type, and one with only a category to the whole category.
+ */
+export function statedTypeSignature(contact: Contact): TypeSignature | null {
+  const groups = new Set<string>();
+  const categories = new Set<string>();
+  for (const candidate of requirementCandidates(contact)) {
+    const stated = statedTypePrefs(resolveRequirementSource(candidate));
+    if (stated.groups.size === 0) return null;
+    stated.groups.forEach((g) => groups.add(g));
+    stated.categories.forEach((c) => categories.add(c));
+  }
+  return { groups: [...groups], categories: [...categories] };
+}
+
+/** The categories a set of subtype groups covers: their sectors, and
+ *  'plot' when any of them is land. */
+export function typeGroupCategories(groups: string[]): string[] {
+  const covered = new Set<string>();
+  for (const group of groups) {
+    const category = GROUP_TO_CATEGORY[group as SubtypeGroup];
+    if (category) covered.add(category);
+    if (PLOT_GROUPS.includes(group as SubtypeGroup)) covered.add('plot');
+  }
+  return [...covered];
+}
+
+/** A brief's requirement text and the contact's notes, lower-cased: what
+ *  the matcher's text heuristics read. */
+function requirementText(contact: Contact, source: Contact): string {
+  const notesText = (contact.contact_notes || [])
+    .map((n) => n.note_text)
+    .join(' ');
+  return `${source.requirements || ''} ${notesText}`.toLowerCase();
+}
+
+const LOCATION_FREE_PHRASES = [
+  'any location',
+  'no location preference',
+  'location agnostic',
+  'yield focused',
+  'roi focused',
+];
+
+/** A stated area like "Anywhere" opens the location constraint. */
+function acceptsAnyArea(source: Contact): boolean {
+  return [
+    ...(source.areas_of_interest || []),
+    ...(source.pref_areas || []),
+  ].some((a) => isPlaceholderArea(cleanArea(a)));
+}
+
+/** The areas a brief states: agent-entered and AI-extracted, cleaned
+ *  the way the matcher compares them. */
+function statedAreas(source: Contact): {
+  explicitAreas: string[];
+  aiAreas: string[];
+} {
+  const read = (areas: string[] | null | undefined) =>
+    (areas || []).map(cleanArea).filter((a) => a && !isPlaceholderArea(a));
+  return {
+    explicitAreas: read(source.areas_of_interest),
+    aiAreas: read(source.pref_areas),
+  };
+}
+
+/**
+ * The budget a brief states, read the way the matcher reads it. The
+ * anchor belongs to the primary brief: a saved requirement profile
+ * states its own budget, so contactForRequirementProfile clears it, and
+ * a profile max that happens to equal the enquired price keeps the
+ * stated-budget tolerance.
+ */
+function statedBudgetBand(source: Contact): {
+  min: number | null;
+  max: number | null;
+  anchoredMax: boolean;
+} {
+  const positive = (value: unknown) =>
+    value != null && Number(value) > 0 ? Number(value) : null;
+  const explicitMax = positive(source.max_budget);
+  const min = resolveBudgetBound(
+    positive(source.min_budget),
+    source.pref_budget_min != null ? Number(source.pref_budget_min) : null
+  );
+  const max = resolveBudgetBound(
+    explicitMax,
+    source.pref_budget_max != null ? Number(source.pref_budget_max) : null
+  );
+  return {
+    min,
+    max,
+    anchoredMax:
+      explicitMax === null &&
+      min === null &&
+      isEnquiryBudgetAnchor(max, source.pref_budget_anchor),
+  };
+}
+
+export interface AreaSignature {
+  areas: string[];
+  projects: string[];
+}
+
+/**
+ * Every area and named project a contact is matched on, across all the
+ * briefs the matcher ranks them on. Null when any of those briefs names
+ * no area, accepts any area, or is one the matcher lets past a location
+ * miss (a yield or any-location brief): that brief is open to every
+ * location.
+ */
+export function statedAreaSignature(contact: Contact): AreaSignature | null {
+  const areas = new Set<string>();
+  const projects = new Set<string>();
+  for (const candidate of requirementCandidates(contact)) {
+    const source = resolveRequirementSource(candidate);
+    const { explicitAreas, aiAreas } = statedAreas(source);
+    if (explicitAreas.length === 0 && aiAreas.length === 0) return null;
+    const text = requirementText(contact, source);
+    const wantsYield =
+      Number(source.min_roi) > 0 || Number(source.pref_min_roi) > 0;
+    if (
+      acceptsAnyArea(source) ||
+      wantsYield ||
+      LOCATION_FREE_PHRASES.some((phrase) => text.includes(phrase))
+    )
+      return null;
+    [...explicitAreas, ...aiAreas].forEach((a) => areas.add(a));
+    [...(source.projects_of_interest || []), ...(source.pref_projects || [])]
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean)
+      .forEach((p) => projects.add(p));
+  }
+  return { areas: [...areas], projects: [...projects] };
+}
+
+export interface BandSignature {
+  /** The lowest floor across the briefs, null when any brief has none. */
+  min: number | null;
+  /** The highest ceiling across the briefs, null when any brief has none. */
+  max: number | null;
+}
+
+/**
+ * The widest band a contact allows on one measure, across all the briefs
+ * the matcher ranks them on. `read` gives a brief's band, or null when
+ * that brief is open on the measure on purpose, which makes the whole
+ * contact null.
+ */
+function widestBand(
+  contact: Contact,
+  read: (source: Contact) => { min: number | null; max: number | null } | null
+): BandSignature | null {
+  let min: number | null = Infinity;
+  let max: number | null = -Infinity;
+  for (const candidate of requirementCandidates(contact)) {
+    const band = read(resolveRequirementSource(candidate));
+    if (!band) return null;
+    min = min === null || band.min === null ? null : Math.min(min, band.min);
+    max = max === null || band.max === null ? null : Math.max(max, band.max);
+  }
+  return {
+    min: min === null || !Number.isFinite(min) ? null : min,
+    max: max === null || !Number.isFinite(max) ? null : max,
+  };
+}
+
+/**
+ * The budget a contact is matched on: the widest band any brief allows.
+ * Null when the contact is flexible on budget on purpose, or any brief
+ * prices by the square foot, which no total budget compares with. A max
+ * that is only the price of the listing they enquired about is not a
+ * limit they set, so it counts as no max.
+ */
+export function statedBudgetSignature(contact: Contact): BandSignature | null {
+  return widestBand(contact, (source) => {
+    if (source.no_budget) return null;
+    if (parsePricePerSqftBudget(requirementText(contact, source))) return null;
+    const band = statedBudgetBand(source);
+    return { min: band.min, max: band.anchoredMax ? null : band.max };
+  });
+}
+
+const positiveOrNull = (value: unknown): number | null =>
+  value != null && Number(value) > 0 ? Number(value) : null;
+
+/** The plot or built-up area, in sq.ft, a contact is matched on. */
+export function statedAreaSizeSignature(
+  contact: Contact
+): BandSignature | null {
+  return widestBand(contact, (source) => ({
+    min: positiveOrNull(source.pref_land_area_min_sqft),
+    max: positiveOrNull(source.pref_land_area_max_sqft),
+  }));
+}
+
+/** The BHK a contact is matched on. A single figure is both ends, as the
+ *  matcher reads it. */
+export function statedBhkSignature(contact: Contact): BandSignature | null {
+  return widestBand(contact, (source) => {
+    const min = positiveOrNull(source.pref_bhk_min);
+    const max = positiveOrNull(source.pref_bhk_max);
+    return { min: min ?? max, max: max ?? min };
+  });
+}
+
+/** A listing's plot area, or its built-up area when it has none, in sq.ft. */
+export function listingAreaSqft(property: Partial<Property>): number | null {
+  const land = toSquareFeet(property.land_area, property.land_area_unit);
+  if (land && land > 0) return land;
+  return positiveOrNull(property.area_sqft);
+}
+
 /** Maps a legacy property_interests entry to groups/categories. ROI-style interests return nothing (not a type constraint). */
 function mapLegacyInterest(interest: string): {
   groups: SubtypeGroup[];
@@ -602,6 +939,14 @@ function isPlaceholderArea(area: string): boolean {
 
 function cleanArea(area: string): string {
   return area.toLowerCase().replace(/\./g, '').trim();
+}
+
+const CITY_AREA_PATTERN =
+  /^(?:bangalore|bengaluru)(?:\s+(?:city|urban|rural|district))?$/;
+const CITY_NAME_PATTERN = /\b(?:bangalore|bengaluru)\b/;
+
+function isCityArea(area: string): boolean {
+  return CITY_AREA_PATTERN.test(cleanArea(area));
 }
 
 function coordinatesForArea(area: string): { lat: number; lng: number } | null {
@@ -704,11 +1049,29 @@ export function isCurrentlyTenanted(property: Partial<Property>): boolean {
  */
 function matchContactsSingleProfile(
   property: Partial<Property>,
-  contacts: Contact[]
+  contacts: Contact[],
+  criteria?: readonly MatchCriterion[] | null
 ): MatchingResult[] {
   if (!property.price && !property.location && !property.type) {
     return [];
   }
+
+  const narrowed = narrowedMatchCriteria(criteria);
+  const uses = (criterion: MatchCriterion) =>
+    !narrowed || narrowed.includes(criterion);
+  const useType = uses('type');
+  const useArea = uses('area');
+  const useBudget = uses('budget');
+  const useSize = uses('size');
+  const useBhk = uses('bhk');
+  const narrowedWeight = narrowed
+    ? Math.min(
+        100,
+        narrowed.reduce((sum, c) => sum + MATCH_CRITERION_WEIGHTS[c], 0)
+      )
+    : 100;
+  const fits = (verdict: MatchVerdict) =>
+    verdict === 'match' || verdict === 'partial';
 
   const propertyGroup = resolvePropertyGroup(property);
   const propertyCategory = propertyGroup
@@ -738,16 +1101,7 @@ function matchContactsSingleProfile(
   const propProject = cleanArea(property.project || '');
   const propTags = (property.tags || []).map(cleanArea).filter(Boolean);
   const propBedrooms = property.bedrooms ? Number(property.bedrooms) : null;
-  const landAreaSqft = toSquareFeet(
-    property.land_area,
-    property.land_area_unit
-  );
-  const propertyAreaSqft =
-    landAreaSqft && landAreaSqft > 0
-      ? landAreaSqft
-      : property.area_sqft && Number(property.area_sqft) > 0
-        ? Number(property.area_sqft)
-        : null;
+  const propertyAreaSqft = listingAreaSqft(property);
   const propertyPricePerSqft =
     property.price_per_sqft && Number(property.price_per_sqft) > 0
       ? Number(property.price_per_sqft)
@@ -772,11 +1126,7 @@ function matchContactsSingleProfile(
     if (contact.is_dead || contact.is_archived) continue;
 
     const sourceContact = resolveRequirementSource(contact);
-    const notesText = (contact.contact_notes || [])
-      .map((n) => n.note_text)
-      .join(' ');
-    const combinedText =
-      `${sourceContact.requirements || ''} ${notesText}`.toLowerCase();
+    const combinedText = requirementText(contact, sourceContact);
     const hasExtraction = !!sourceContact.pref_extracted_at;
 
     const inferredTenanted = hasExtraction
@@ -826,12 +1176,7 @@ function matchContactsSingleProfile(
     )
       continue;
 
-    const explicitAreas = (sourceContact.areas_of_interest || [])
-      .map(cleanArea)
-      .filter((a) => a && !isPlaceholderArea(a));
-    const aiAreas = (sourceContact.pref_areas || [])
-      .map(cleanArea)
-      .filter((a) => a && !isPlaceholderArea(a));
+    const { explicitAreas, aiAreas } = statedAreas(sourceContact);
     // Zones and localities read from the requirement text stand in for
     // stated areas only when there are none: the extraction reads the
     // same text, so stated areas already carry every place the contact
@@ -866,7 +1211,8 @@ function matchContactsSingleProfile(
     // it keeps a listing in past the type gate below: a plot seeker
     // who asked for Vijaya Bank Layout reads the houses in that layout
     // after its plots, not a plot five kilometres away instead.
-    const namedAreaHit = wantedAreas.some(
+    const localAreas = wantedAreas.filter((area) => !isCityArea(area));
+    const namedAreaHit = localAreas.some(
       (area) => !canonicalBengaluruZone(area) && propertyNamesArea(area)
     );
 
@@ -907,32 +1253,9 @@ function matchContactsSingleProfile(
     const wantedGroups = new Set<SubtypeGroup>();
     const wantedCategories = new Set<Category>();
 
-    for (const t of sourceContact.pref_property_types || []) {
-      const g =
-        TYPE_TO_GROUP[t] ||
-        (normalizePropertyType(t)
-          ? TYPE_TO_GROUP[normalizePropertyType(t)!]
-          : undefined);
-      if (g) wantedGroups.add(g);
-    }
-    for (const c of sourceContact.pref_property_categories || []) {
-      if (
-        [
-          'residential',
-          'commercial',
-          'industrial',
-          'agricultural',
-          'plot',
-        ].includes(c)
-      ) {
-        wantedCategories.add(c as Category);
-      }
-    }
-    for (const interest of sourceContact.property_interests || []) {
-      const mapped = mapLegacyInterest(interest);
-      mapped.groups.forEach((g) => wantedGroups.add(g));
-      mapped.categories.forEach((c) => wantedCategories.add(c));
-    }
+    const stated = statedTypePrefs(sourceContact);
+    stated.groups.forEach((g) => wantedGroups.add(g));
+    stated.categories.forEach((c) => wantedCategories.add(c));
     // Text fallback only for contacts that haven't been AI-extracted yet
     if (
       !hasExtraction &&
@@ -1023,6 +1346,8 @@ function matchContactsSingleProfile(
       (statedSectors.size === 0 ||
         (!!propertyCategory && statedSectors.has(propertyCategory)));
 
+    if (!useType) typeVerdict = 'unknown';
+
     // A named-project match is decisive — don't drop it on a type
     // mismatch (e.g. the property's type field is blank or slightly off).
     if (typeVerdict === 'mismatch' && !projectMatch && !namedAreaKeepsType)
@@ -1058,10 +1383,7 @@ function matchContactsSingleProfile(
     // A placeholder among the stated areas ("any commercial location")
     // is the agent saying location is open. The real localities beside it
     // still rank a hit; they just stop excluding everything else.
-    const anyAreaAccepted = [
-      ...(sourceContact.areas_of_interest || []),
-      ...(sourceContact.pref_areas || []),
-    ].some((a) => isPlaceholderArea(cleanArea(a)));
+    const anyAreaAccepted = acceptsAnyArea(sourceContact);
 
     // Google-resolved coordinates saved with the contact take precedence over
     // the static locality table, so areas outside it still radius-match.
@@ -1122,7 +1444,7 @@ function matchContactsSingleProfile(
       if (pLat !== null && pLng !== null) {
         const maxAllowedDistance = sourceContact.strict_area_match ? 5 : 20;
 
-        for (const area of wantedAreas) {
+        for (const area of localAreas) {
           // The same lookup the property side uses: a contact filed under
           // "JP Nagar 4th Phase" sits where JP Nagar is, and an exact-key
           // miss here used to drop the radius check altogether.
@@ -1154,9 +1476,13 @@ function matchContactsSingleProfile(
         }
       } else {
         // 3.2 Fallback to traditional substring matching
-        if (wantedAreas.some(areaHitsProperty)) {
+        if (localAreas.some(areaHitsProperty)) {
           locationVerdict = 'match';
-        } else if (propCity && wantedAreas.some((a) => propCity.includes(a))) {
+        } else if (
+          (propCity && wantedAreas.some((a) => propCity.includes(a))) ||
+          (localAreas.length < wantedAreas.length &&
+            (!propCity || CITY_NAME_PATTERN.test(propCity)))
+        ) {
           locationVerdict = 'partial';
         } else {
           locationVerdict = 'mismatch';
@@ -1187,54 +1513,29 @@ function matchContactsSingleProfile(
     // say; a named-project match satisfies location outright.
     if (namedAreaHit || projectMatch) locationVerdict = 'match';
 
+    // Yield-focused commercial purchases are location-agnostic
+    const yieldBypass =
+      minExpectedRoi !== null &&
+      propertyCategory === 'commercial' &&
+      roiVerdict === 'match';
+    const textBypass = LOCATION_FREE_PHRASES.some((phrase) =>
+      combinedText.includes(phrase)
+    );
+    if (!useArea) locationVerdict = 'unknown';
+    const locationWaived =
+      useArea &&
+      locationVerdict !== 'match' &&
+      (yieldBypass || textBypass || anyAreaAccepted);
     if (locationVerdict === 'mismatch') {
-      // Yield-focused commercial purchases are location-agnostic
-      const yieldBypass =
-        minExpectedRoi !== null &&
-        propertyCategory === 'commercial' &&
-        roiVerdict === 'match';
-      const textBypass =
-        combinedText.includes('any location') ||
-        combinedText.includes('no location preference') ||
-        combinedText.includes('location agnostic') ||
-        combinedText.includes('yield focused') ||
-        combinedText.includes('roi focused');
-      if (yieldBypass || textBypass || anyAreaAccepted) {
-        locationVerdict = 'unknown';
-      } else {
-        continue;
-      }
+      if (!locationWaived) continue;
+      locationVerdict = 'unknown';
     }
 
     // ── 4. Budget (applied last) ──────────────────────────────────
-    const explicitMin =
-      sourceContact.min_budget != null && Number(sourceContact.min_budget) > 0
-        ? Number(sourceContact.min_budget)
-        : null;
-    const explicitMax =
-      sourceContact.max_budget != null && Number(sourceContact.max_budget) > 0
-        ? Number(sourceContact.max_budget)
-        : null;
-    let budgetMin = resolveBudgetBound(
-      explicitMin,
-      sourceContact.pref_budget_min != null
-        ? Number(sourceContact.pref_budget_min)
-        : null
-    );
-    let budgetMax = resolveBudgetBound(
-      explicitMax,
-      sourceContact.pref_budget_max != null
-        ? Number(sourceContact.pref_budget_max)
-        : null
-    );
-    // The anchor belongs to the primary brief: a saved requirement
-    // profile states its own budget, so contactForRequirementProfile
-    // clears it, and a profile max that happens to equal the enquired
-    // price keeps the stated-budget tolerance.
-    const anchoredMax =
-      explicitMax === null &&
-      budgetMin === null &&
-      isEnquiryBudgetAnchor(budgetMax, sourceContact.pref_budget_anchor);
+    const statedBand = statedBudgetBand(sourceContact);
+    let budgetMin = statedBand.min;
+    let budgetMax = statedBand.max;
+    const anchoredMax = statedBand.anchoredMax;
     let maxIsCeiling = anchoredMax;
     if (budgetMin === null && budgetMax === null && !hasExtraction) {
       const parsed = parseBudgetFromText(combinedText);
@@ -1312,6 +1613,7 @@ function matchContactsSingleProfile(
         budgetVerdict = nearMin && nearMax ? 'partial' : 'mismatch';
       }
     }
+    if (!useBudget) budgetVerdict = 'unknown';
     if (budgetVerdict === 'mismatch') continue;
 
     // ── 5. Plot/built-up size ─────────────────────────────────────
@@ -1347,8 +1649,9 @@ function matchContactsSingleProfile(
           const nearMin = sizeMin === null || propAreaSqft >= sizeMin * 0.9;
           const nearMax = sizeMax === null || propAreaSqft <= sizeMax * 1.1;
           const sizeNear = nearMin && nearMax;
-          // A single figure ("60x40", "2400 sqft") is the size the buyer
-          // has in mind, not a band. The larger corner sites in the same
+          // A single figure ("60x40", "exactly 2400 sqft") is the size the
+          // buyer has in mind, not a band; a bare plot size is stored as
+          // a floor (floorBarePlotSize) and never reaches this rung. The larger corner sites in the same
           // layout are the alternatives an agent would mention; a smaller
           // plot is not. The anchors above never produce a single figure,
           // so the feedback guarantee stands.
@@ -1366,6 +1669,10 @@ function matchContactsSingleProfile(
         }
       }
     }
+    if (!useSize) {
+      sizeVerdict = 'unknown';
+      sizeFit = undefined;
+    }
     if (sizeVerdict === 'mismatch') continue;
 
     // ── 6. BHK fit ────────────────────────────────────────────────
@@ -1379,7 +1686,11 @@ function matchContactsSingleProfile(
         : null;
     let bhkVerdict: MatchVerdict = 'unknown';
     let bhkDistance = 0;
-    if (propBedrooms !== null && (bhkMin !== null || bhkMax !== null)) {
+    if (
+      useBhk &&
+      propBedrooms !== null &&
+      (bhkMin !== null || bhkMax !== null)
+    ) {
       const lo = bhkMin ?? bhkMax!;
       const hi = bhkMax ?? bhkMin!;
       if (propBedrooms >= lo && propBedrooms <= hi) {
@@ -1390,17 +1701,33 @@ function matchContactsSingleProfile(
       }
     }
 
+    // BHK is soft in the full ranking; once the agent has narrowed the
+    // criteria and kept it, it must fit like the others.
+    if (narrowed && bhkVerdict === 'mismatch') continue;
+
     // ── Inclusion rule ────────────────────────────────────────────
     // Budget alone never qualifies: require a type match, or — when the
     // contact has no type preference at all — a location or explicit-ROI match.
-    const qualifies =
-      projectMatch ||
-      namedAreaKeepsType ||
-      typeVerdict === 'match' ||
-      typeVerdict === 'partial' ||
-      requiresTenanted ||
-      (!hasTypePrefs &&
-        (locationVerdict === 'match' || roiVerdict === 'match'));
+    // With criteria narrowed, a contact qualifies on a real fit with one
+    // the agent kept: an ignored criterion neither excludes nor admits.
+    const qualifies = narrowed
+      ? (useType && fits(typeVerdict)) ||
+        (useArea &&
+          (namedAreaKeepsType ||
+            projectMatch ||
+            ((!useType || !hasTypePrefs) && locationVerdict === 'match'))) ||
+        (!useArea &&
+          (!useType || !hasTypePrefs) &&
+          ((fits(budgetVerdict) && !sourceContact.no_budget) ||
+            fits(sizeVerdict) ||
+            fits(bhkVerdict)))
+      : projectMatch ||
+        namedAreaKeepsType ||
+        typeVerdict === 'match' ||
+        typeVerdict === 'partial' ||
+        requiresTenanted ||
+        (!hasTypePrefs &&
+          (locationVerdict === 'match' || roiVerdict === 'match'));
     if (!qualifies) continue;
 
     // ── Scoring ───────────────────────────────────────────────────
@@ -1410,13 +1737,13 @@ function matchContactsSingleProfile(
 
     // A named-project hit is the highest-intent signal — score it above a
     // generic locality match so these land at the top of the list.
-    if (projectMatch) score += 40;
+    if (projectMatch && useArea) score += 40;
 
     if (locationVerdict === 'match') score += 30;
     else if (locationVerdict === 'partial') score += 12;
 
     // Naming the locality outranks being within radius of it.
-    if (namedAreaHit) score += 20;
+    if (namedAreaHit && useArea) score += 20;
 
     if (budgetVerdict === 'match') score += 20;
     else if (budgetVerdict === 'partial') score += 8;
@@ -1424,10 +1751,33 @@ function matchContactsSingleProfile(
     if (bhkVerdict === 'match') score += 10;
     else if (bhkVerdict === 'mismatch') score -= bhkDistance >= 2 ? 15 : 5;
 
-    if (sizeVerdict === 'match') score += 10;
+    if (sizeVerdict === 'match') score += 15;
     else if (sizeVerdict === 'partial') score += sizeFit === 'near' ? 4 : 2;
 
     if (roiVerdict === 'match') score += 5;
+
+    // The kept criteria carry the whole score, so a buyer who fits every
+    // one of them reads 100 however few were kept.
+    if (narrowed)
+      score = Math.round((Math.max(0, score) / narrowedWeight) * 100);
+
+    const unit = unitFit(property, sourceContact);
+    let unitBonus = 0;
+    let unitPenalty = 0;
+    if (unit.facing === 'match') unitBonus += 5;
+    else if (unit.facing === 'mismatch') unitPenalty += 10;
+    if (unit.tower === 'match') unitBonus += 5;
+    else if (unit.tower === 'mismatch') unitPenalty += 5;
+    if (unit.floor === 'match') unitBonus += 5;
+    else if (unit.floor === 'mismatch') unitPenalty += 5;
+    if (unitBonus > 0 || unitPenalty > 0) {
+      const base = Math.min(100, score);
+      const adjusted = base + unitBonus - unitPenalty;
+      score =
+        base >= MATCH_FEED_FLOOR
+          ? Math.max(MATCH_FEED_FLOOR, adjusted)
+          : Math.min(MATCH_FEED_FLOOR - 1, adjusted);
+    }
 
     // Current tenancy is a hard gate and makes an otherwise-empty brief feed
     // eligible. Scale the ordinary score into the remaining 40 points so its
@@ -1449,6 +1799,10 @@ function matchContactsSingleProfile(
         size_fit: sizeFit,
         project: projectMatch ? 'match' : 'unknown',
         named_area: namedAreaHit ? 'match' : 'unknown',
+        ...(locationWaived ? { location_waived: true } : {}),
+        ...(unit.facing !== 'unknown' ? { facing: unit.facing } : {}),
+        ...(unit.tower !== 'unknown' ? { tower: unit.tower } : {}),
+        ...(unit.floor !== 'unknown' ? { floor: unit.floor } : {}),
       },
       matchedFields: {
         budget: budgetVerdict === 'match',
@@ -1514,27 +1868,17 @@ export function compareForBuyer(
 export function getMatchingContacts(
   property: Partial<Property>,
   contacts: Contact[],
-  parties?: Map<string, ContactParty>
+  parties?: Map<string, ContactParty>,
+  criteria?: readonly MatchCriterion[] | null
 ): MatchingResult[] {
   const results: MatchingResult[] = [];
 
   for (const contact of contacts) {
-    const activeProfiles = activeRequirementProfiles(contact);
-    const hasLegacySource = hasLegacyRequirementSignals(contact);
-    const shouldUseLegacyFallback =
-      hasLegacySource &&
-      !(contact.requirements || '').trim() &&
-      activeProfiles.length > 0;
-
-    const candidates = [
-      ...(shouldUseLegacyFallback
-        ? [{ ...contact, requirement_profiles: [] }]
-        : [contact]),
-      ...activeProfiles.map((profile) =>
-        contactForRequirementProfile(contact, profile)
-      ),
-    ];
-    const best = matchContactsSingleProfile(property, candidates)[0];
+    const best = matchContactsSingleProfile(
+      property,
+      requirementCandidates(contact),
+      criteria
+    )[0];
     if (best) results.push({ ...best, contact });
   }
 
@@ -1542,6 +1886,24 @@ export function getMatchingContacts(
     results.sort((a, b) => b.score - a.score),
     parties
   );
+}
+
+/** Every brief a contact is ranked on: their own columns (or the
+ *  legacy fallback beside their briefs) and each active brief. */
+export function requirementCandidates(contact: Contact): Contact[] {
+  const activeProfiles = activeRequirementProfiles(contact);
+  const shouldUseLegacyFallback =
+    hasLegacyRequirementSignals(contact) &&
+    !(contact.requirements || '').trim() &&
+    activeProfiles.length > 0;
+  return [
+    ...(shouldUseLegacyFallback
+      ? [{ ...contact, requirement_profiles: [] }]
+      : [contact]),
+    ...activeProfiles.map((profile) =>
+      contactForRequirementProfile(contact, profile)
+    ),
+  ];
 }
 
 /**

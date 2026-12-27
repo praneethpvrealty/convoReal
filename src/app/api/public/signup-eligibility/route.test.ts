@@ -5,6 +5,7 @@ const state = {
   accountInvitation: null as Record<string, unknown> | null,
   seatsTaken: 5,
   accountCap: 100,
+  gateEnabled: true,
 };
 
 vi.mock('@/lib/supabase/admin', () => ({
@@ -25,7 +26,10 @@ vi.mock('@/lib/supabase/admin', () => ({
           }),
         }),
         maybeSingle: async () => ({
-          data: { account_cap: state.accountCap },
+          data: {
+            account_cap: state.accountCap,
+            gate_enabled: state.gateEnabled,
+          },
           error: null,
         }),
       }),
@@ -58,11 +62,18 @@ beforeEach(() => {
   state.accountInvitation = null;
   state.seatsTaken = 5;
   state.accountCap = 100;
+  state.gateEnabled = true;
 });
 
 describe('POST /api/public/signup-eligibility', () => {
   it('names a missing invite', async () => {
     expect(await ask({})).toBe('no_invite');
+  });
+
+  it('[ACC-014] blames no invite once sign-up is open', async () => {
+    state.gateEnabled = false;
+    expect(await ask({})).toBe('eligible');
+    expect(await ask({ betaToken: 'nope' })).toBe('eligible');
   });
 
   it('names a token that matches nothing', async () => {

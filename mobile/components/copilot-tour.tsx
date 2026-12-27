@@ -16,9 +16,12 @@ import {
   Text,
   useWindowDimensions,
   View,
+  type StyleProp,
   type ViewStyle,
+  type ViewInstance,
 } from 'react-native';
 
+import { useAuthStore } from '@/lib/auth-store';
 import { trackCopilotTour } from '@/lib/copilot';
 import {
   getMobileTour,
@@ -26,8 +29,10 @@ import {
   type MobileTour,
 } from '@/lib/copilot-tours';
 import { haptic } from '@/lib/haptics';
+import { normalizeUiLanguage } from '@/lib/i18n';
 import { useT } from '@/lib/use-t';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { localizeMobileTour } from '@shared/lib/copilot/tour-copy';
 
 // ------------------------------------------------------------------
 // Native port of the web copilot's guided-tour engine
@@ -51,10 +56,11 @@ interface TargetRect {
 interface TourContextValue {
   activeTour: MobileTour | null;
   startTour: (tourId: string) => void;
-  registerTarget: (id: string, ref: RefObject<View | null>) => void;
-  unregisterTarget: (id: string, ref: RefObject<View | null>) => void;
+  registerTarget: (id: string, ref: RefObject<ViewInstance | null>) => void;
+  unregisterTarget: (id: string, ref: RefObject<ViewInstance | null>) => void;
   /** The active step's target id when it advances on press. */
   pressTargetId: string | null;
+  activeTargetId: string | null;
   advance: () => void;
   endTour: (reason: EndReason) => void;
 }
@@ -73,12 +79,14 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<TargetRect | null>(null);
 
-  const targets = useRef(new Map<string, Set<RefObject<View | null>>>());
+  const targets = useRef(
+    new Map<string, Set<RefObject<ViewInstance | null>>>()
+  );
   const navigatedFor = useRef<string | null>(null);
   const activeTourIdRef = useRef<string | null>(null);
 
   const registerTarget = useCallback(
-    (id: string, ref: RefObject<View | null>) => {
+    (id: string, ref: RefObject<ViewInstance | null>) => {
       const set = targets.current.get(id) ?? new Set();
       set.add(ref);
       targets.current.set(id, set);
@@ -86,7 +94,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
     []
   );
   const unregisterTarget = useCallback(
-    (id: string, ref: RefObject<View | null>) => {
+    (id: string, ref: RefObject<ViewInstance | null>) => {
       targets.current.get(id)?.delete(ref);
     },
     []
@@ -130,7 +138,13 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
     setRect(null);
   }, []);
 
+  const language = useAuthStore((s) =>
+    normalizeUiLanguage(s.profile?.active_ui_language)
+  );
   const step = activeTour?.steps[stepIndex] ?? null;
+  const shownStep = activeTour
+    ? localizeMobileTour(activeTour, language).steps[stepIndex]
+    : null;
 
   // Per-step lifecycle: navigate to the step's screen once, then poll
   // for a measurable target. The poll keeps running while the step is
@@ -184,6 +198,8 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
   const pressTargetId =
     step && step.advanceOn === 'press-target' && rect ? step.target : null;
 
+  const activeTargetId = step?.target ?? null;
+
   const value = useMemo(
     () => ({
       activeTour,
@@ -191,6 +207,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
       registerTarget,
       unregisterTarget,
       pressTargetId,
+      activeTargetId,
       advance,
       endTour,
     }),
@@ -200,6 +217,7 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
       registerTarget,
       unregisterTarget,
       pressTargetId,
+      activeTargetId,
       advance,
       endTour,
     ]
@@ -211,8 +229,8 @@ export function CopilotTourProvider({ children }: { children: ReactNode }) {
       {activeTour && step && rect ? (
         <TourSpotlight
           rect={rect}
-          title={step.title}
-          body={step.body}
+          title={shownStep?.title ?? step.title}
+          body={shownStep?.body ?? step.body}
           stepNumber={stepIndex + 1}
           stepCount={activeTour.steps.length}
           showNext={step.advanceOn === 'next'}
@@ -246,11 +264,11 @@ export function TourTarget({
 }: {
   id: string;
   children: ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { registerTarget, unregisterTarget, pressTargetId, advance } =
     useCopilotTour();
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
 
   useEffect(() => {
     registerTarget(id, ref);

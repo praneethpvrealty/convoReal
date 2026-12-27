@@ -16,6 +16,7 @@ vi.mock('@/lib/ai/gemini-keys', async (importOriginal) => ({
       label: 'praneeku@gmail.com',
       key: 'AIza-test',
       scope: 'import',
+      priority: null,
       restingUntil: 0,
       lastError: null,
     },
@@ -32,6 +33,7 @@ import { DEFAULT_PRICING, estimateCostUsd } from '@/lib/ai/keys-admin';
 import {
   BATCH_FEATURE,
   assembleSourceRows,
+  findBatchKey,
   batchRequest,
   planChunks,
   cronQueueBudgetMs,
@@ -1365,5 +1367,59 @@ describe('queueGuidanceBatches downloads', () => {
         )
       ).toEqual([]);
     }
+  });
+});
+
+describe('findBatchKey', () => {
+  const key = (id: string | null, label: string) => ({
+    id,
+    label,
+    key: `secret-${label}`,
+    scope: 'general' as const,
+    priority: null,
+    restingUntil: 0,
+    lastError: null,
+  });
+
+  it('[GVL-010] [AIK-001] finds an environment key whether or not it carries the env: label now', () => {
+    expect(
+      findBatchKey([key(null, 'primary')], {
+        key_id: null,
+        key_label: 'env:primary',
+      })?.label
+    ).toBe('primary');
+    expect(
+      findBatchKey([key('k1', 'main'), key(null, 'env:primary')], {
+        key_id: null,
+        key_label: 'primary',
+      })?.label
+    ).toBe('env:primary');
+  });
+
+  it('[GVL-010] [AIK-001] never hands a managed key to a batch an environment key submitted', () => {
+    expect(
+      findBatchKey([key('k1', 'primary'), key(null, 'env:primary')], {
+        key_id: null,
+        key_label: 'env:primary',
+      })?.id
+    ).toBeNull();
+    expect(
+      findBatchKey([key('k1', 'primary'), key(null, 'env:primary')], {
+        key_id: null,
+        key_label: 'primary',
+      })?.id
+    ).toBeNull();
+    expect(
+      findBatchKey([key('k1', 'primary')], {
+        key_id: null,
+        key_label: 'env:primary',
+      })
+    ).toBeNull();
+    expect(
+      findBatchKey([key(null, 'env:primary')], {
+        key_id: 'gone',
+        key_label: 'primary',
+      })
+    ).toBeNull();
   });
 });

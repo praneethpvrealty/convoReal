@@ -1,9 +1,14 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
@@ -14,7 +19,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
@@ -22,14 +27,17 @@ import {
   ApproveCelebration,
   type ApproveCelebrationState,
 } from '@/components/approve-celebration';
+import { useApproveListingPrompt } from '@/components/approve-listing-prompt';
 import { EnterRow, PressScale, PulseRing } from '@/components/motion';
 import { ContextMenu } from '@/components/context-menu';
 import { ContactFiltersSheet } from '@/components/contact-filters-sheet';
+import { ContactPeekCard } from '@/components/contact-peek-card';
 import { InterestFilterSheet } from '@/components/interest-filter-sheet';
 import { OwnerDetailsRequestSheet } from '@/components/owner-details-request-sheet';
 import { ContactRequirementsSheet } from '@/components/contact-requirements-sheet';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { TourTarget } from '@/components/copilot-tour';
+import { InlineLoadError, LoadErrorState } from '@/components/load-error';
 import {
   Avatar,
   Banner,
@@ -62,25 +70,56 @@ import {
   activeFilterCount,
   EMPTY_FILTERS,
   filtersKey,
+  isNarrowed,
+  NARROWED_TALLY_CAP,
+  narrowedLiveTotal,
+  ZERO_SEGMENT_COUNTS,
+  segmentChipCount,
   sortColumn,
+  type SegmentCounts,
   type ContactFilters,
 } from '@/lib/contact-filters';
-import { interestChipLabel, type InterestFilter } from '@/lib/contact-interest';
+import {
+  interestSelectionLabel,
+  toInterestSelection,
+  type InterestFilter,
+} from '@/lib/contact-interest';
+import {
+  interestListArgs,
+  labelsMatchedListing,
+  type InterestSelection,
+} from '@shared/lib/contacts/interest-selection';
 import { quickAddContactPayload } from '@/lib/contact-form';
+import { importDeviceContactPhoto } from '@/lib/contact-photo';
+import { useAccountCountryCode } from '@/lib/use-account-currency';
 import { friendlyError } from '@/lib/errors';
+import {
+  DEVICE_CONTACTS_DENIED,
+  DEVICE_CONTACTS_UNAVAILABLE,
+  filterDeviceContacts,
+  loadDeviceContacts,
+} from '@/lib/device-contacts';
 import { splitImportedName } from '@/lib/name-tag-split';
-import { chatListTime, cleanPhoneInput, formatBudgetRange } from '@/lib/format';
+import {
+  existingContactIdFrom,
+  importSummary,
+  isDuplicatePhone,
+} from '@/lib/duplicate-phone';
+import { chatListTime, cleanPhoneInput } from '@/lib/format';
+import { uniqueById } from '@/lib/list-paging';
+import { phoneHints } from '@/lib/phone-hints';
 import { haptic } from '@/lib/haptics';
 import { openContactChat } from '@/lib/open-chat';
-import { resolveRequirementSource } from '@/lib/requirements-profile';
 import { queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import {
   classificationColors,
+  leadTempColors,
   radius,
   spacing,
   useTheme,
   fonts,
+  vipColors,
 } from '@/lib/theme';
 import { useCallLog } from '@/lib/use-call-log';
 import { useDebounced } from '@/lib/use-debounced';
@@ -88,10 +127,17 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { openWelcomeWhatsApp } from '@/lib/welcome-message';
 import {
   CLASSIFICATIONS,
+  DEFAULT_CONTACT_CLASSIFICATION,
   type Classification,
   type Contact,
 } from '@/lib/types';
 import { CONTACT_LIST_COLUMNS } from '@shared/lib/contacts/list-columns';
+import { contactTextSearchFilters } from '@shared/lib/contacts/search-filter';
+import {
+  isVipTag,
+  leadTempLabel,
+  VIP_BADGE_LABEL,
+} from '@shared/lib/contacts/lead-temp';
 
 /** Web parity quick filters (contacts-content.tsx). */
 const SEGMENTS = [
@@ -100,6 +146,7 @@ const SEGMENTS = [
   { key: 'favorites', label: 'Favourites' },
   { key: 'transacted', label: 'Transacted' },
   { key: 'market_active', label: 'Active Buyers' },
+  { key: 'archived', label: 'Archived' },
 ] as const;
 type SegmentKey = (typeof SEGMENTS)[number]['key'];
 
@@ -115,7 +162,21 @@ export interface ContactsPage {
    *  filter. Only interesting under a project filter, where each row
    *  matched a different unit of the tower. */
   interestMatches: Record<string, string>;
+  /** How many contacts the narrowed list holds in all, counted by the
+   *  first page's own request. Null on an unnarrowed list, whose
+   *  numbers are the account-wide segment counts, and on later pages. */
+  total: number | null;
+  /** The narrowed list's size in every segment, so each pill can carry
+   *  its own number. Null on an unnarrowed list, on later pages, and
+   *  when the narrowed set is too large to tally (NARROWED_TALLY_CAP). */
+  segmentTotals: SegmentCounts | null;
 }
+
+type ContactListRow = Contact & {
+  contact_tags: { tag: { name: string } | { name: string }[] | null }[] | null;
+};
+
+const CONTACTS_PAGE_SIZE = 50;
 
 const EMPTY_PAGE: ContactsPage = {
   contacts: [],
@@ -123,109 +184,37 @@ const EMPTY_PAGE: ContactsPage = {
   propertyCodes: {},
   propertyTitles: {},
   interestMatches: {},
+  total: 0,
+  segmentTotals: ZERO_SEGMENT_COUNTS,
 };
 
-/** Ceiling on the contact ids an interest filter feeds into `.in()` —
- *  the same bound the tag/note search above uses, and the same order as
- *  the list's own limit, so the filter never builds an unbounded URL. */
-const INTEREST_CONTACT_CAP = 150;
-/** Units of one project scanned for enquiries. Comfortably past any
- *  real tower; a bound, not a product decision. */
-const PROJECT_UNIT_CAP = 200;
-
-/** Contacts who named this project in their stated preferences — the
- *  agent-entered list and the AI-extracted one. A tower's buyers mostly
- *  live here rather than on a per-unit enquiry, which is what makes the
- *  project axis worth having. */
-async function statedProjectContactIds(project: string): Promise<string[]> {
-  const [entered, extracted] = await Promise.all([
-    supabase
-      .from('contacts')
-      .select('id')
-      .contains('projects_of_interest', [project])
-      .limit(INTEREST_CONTACT_CAP),
-    supabase
-      .from('contacts')
-      .select('id')
-      .contains('pref_projects', [project])
-      .limit(INTEREST_CONTACT_CAP),
-  ]);
-  return [...(entered.data ?? []), ...(extracted.data ?? [])].map(
-    (r: { id: string }) => r.id
-  );
-}
-
 /**
- * Resolve the "Enquired for" chip to the contacts it admits.
- *
- * First-choice interest only, matching the web chip: the contact's
- * primary inquiry (`last_inquired_property_id`, set by the property
- * form's interested-contacts link and by the portal-email webhook's
- * top-scored match) or a Manual junction row. Non-Manual junction rows
- * stay out — the webhook historically logged every fuzzy match, so a
- * type-only near-miss would drag unrelated contacts in.
+ * The listing each contact of one page matched among the chosen
+ * listings and project units, read from contacts_interest_unit_matches:
+ * a Manual enquiry row first, else the contact's last enquired listing.
+ * A contact who only named a project matched no unit. The list itself
+ * comes from contacts_listable_interested_any; this only labels the
+ * rows on screen.
  */
-async function resolveInterest(interest: InterestFilter): Promise<{
-  contactIds: string[];
-  matches: Record<string, string>;
-}> {
-  let propertyIds: string[] = [interest.value];
-  if (interest.kind === 'project') {
-    // properties.project is the authoritative name even for units that
-    // were never linked to a project row (migration 227), so the string
-    // is what sees the whole tower.
-    const { data } = await supabase
-      .from('properties')
-      .select('id')
-      .eq('project', interest.value)
-      .limit(PROJECT_UNIT_CAP);
-    propertyIds = (data ?? []).map((p: { id: string }) => p.id);
-  }
-
-  const noRows = Promise.resolve({ data: [] as never[] });
-  const [inquiryRes, lastRes, stated] = await Promise.all([
-    propertyIds.length
-      ? supabase
-          .from('contact_property_inquiries')
-          .select('contact_id, property_id')
-          .in('property_id', propertyIds)
-          .eq('inquiry_source', 'Manual')
-          .limit(INTEREST_CONTACT_CAP)
-      : noRows,
-    propertyIds.length
-      ? supabase
-          .from('contacts')
-          .select('id, last_inquired_property_id')
-          .in('last_inquired_property_id', propertyIds)
-          .limit(INTEREST_CONTACT_CAP)
-      : noRows,
-    interest.kind === 'project'
-      ? statedProjectContactIds(interest.value)
-      : Promise.resolve([] as string[]),
-  ]);
-
+async function matchedInterestUnits(
+  accountId: string,
+  interest: InterestSelection,
+  contacts: Contact[]
+): Promise<Record<string, string>> {
+  if (contacts.length === 0) return {};
+  const { data } = await supabase.rpc('contacts_interest_unit_matches', {
+    p_account_id: accountId,
+    ...interestListArgs(interest),
+    p_contact_ids: contacts.map((c) => c.id),
+  });
   const matches: Record<string, string> = {};
-  const ids = new Set<string>();
-  for (const row of (inquiryRes.data ?? []) as {
+  for (const row of (data ?? []) as {
     contact_id: string;
     property_id: string;
   }[]) {
-    ids.add(row.contact_id);
-    matches[row.contact_id] ??= row.property_id;
+    matches[row.contact_id] = row.property_id;
   }
-  for (const row of (lastRes.data ?? []) as {
-    id: string;
-    last_inquired_property_id: string;
-  }[]) {
-    ids.add(row.id);
-    matches[row.id] ??= row.last_inquired_property_id;
-  }
-  for (const id of stated) ids.add(id);
-
-  return {
-    contactIds: Array.from(ids).slice(0, INTEREST_CONTACT_CAP),
-    matches,
-  };
+  return matches;
 }
 
 /**
@@ -235,39 +224,6 @@ async function resolveInterest(interest: InterestFilter): Promise<{
  * to ids first (same technique the web uses for notes). Segments follow
  * the web's quick-filter tabs exactly.
  */
-/**
- * Team members message the shared number too, which lands their own
- * phones in `contacts`. They're staff, not leads — keep them out of
- * the list and the segment counts. PostgREST filter string over the
- * common stored formats of each staff number's last 10 digits.
- */
-async function staffPhoneFilter(): Promise<string | null> {
-  return queryClient.fetchQuery({
-    queryKey: ['staff-phone-filter'],
-    staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from('profiles')
-        .select('phone')
-        .not('phone', 'is', null);
-      const digits = Array.from(
-        new Set(
-          (data ?? [])
-            .map((p: { phone: string | null }) =>
-              String(p.phone ?? '')
-                .replace(/\D/g, '')
-                .slice(-10)
-            )
-            .filter((d) => d.length === 10)
-        )
-      );
-      if (digits.length === 0) return null;
-      const variants = digits.flatMap((d) => [d, `91${d}`, `+91${d}`]);
-      return `(${variants.map((v) => `"${v}"`).join(',')})`;
-    },
-  });
-}
-
 /** The grouped area options the filters sheet shows; the list needs
  *  them too, to turn a selected group back into its stored spellings. */
 async function areaOptions(): Promise<AreaOption[]> {
@@ -292,84 +248,40 @@ function paramNumber(value: string | string[] | undefined): number | null {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
-async function fetchContacts(
-  search: string,
-  segment: SegmentKey,
-  interest: InterestFilter | null,
+/** The filters that narrow the list past its segment, resolved to
+ *  plain PostgREST terms so the list and the per-segment tally apply
+ *  exactly the same ones. */
+type Narrowing = {
+  classification: string | null;
+  maxBudget: number | null;
+  anyOf: string[];
+  interest: InterestSelection | null;
+};
+
+/** Null when the narrowing can match nobody. */
+async function resolveNarrowing(
+  q: string,
+  interests: InterestFilter[],
   filters: ContactFilters
-): Promise<ContactsPage> {
-  const q = search.trim();
-  const staffFilter = await staffPhoneFilter();
-  const order = sortColumn(filters.sort);
-  let query = supabase
-    .from('contacts')
-    .select(
-      CONTACT_LIST_COLUMNS +
-        // An inner join rather than a fetch-then-`.in()`: a popular tag
-        // holds more contacts than an id list can travel in a URL.
-        (filters.tagId ? ', contact_tags!inner(tag_id)' : '')
-    )
-    // Web parity: a chain-only contact is a re-share intermediary's
-    // attribution, not a lead of this account, and a merge loser is the
-    // soft-deleted half of a duplicate — its winner is the row to show.
-    .eq('chain_only', false)
-    .eq('is_merged', false)
-    .eq('is_archived', false)
-    .order(order.column, { ascending: order.ascending, nullsFirst: false })
-    .limit(150);
-
-  if (staffFilter) {
-    query = query.not('phone', 'in', staffFilter);
-  }
-
-  if (filters.tagId) query = query.eq('contact_tags.tag_id', filters.tagId);
-  if (filters.classification)
-    query = query.eq('classification', filters.classification);
+): Promise<Narrowing | null> {
+  const narrowing: Narrowing = {
+    classification: filters.classification,
+    maxBudget: filters.maxBudget,
+    anyOf: [],
+    interest: interests.length > 0 ? toInterestSelection(interests) : null,
+  };
   // A min budget admits the no-budget-set contacts; a max budget cannot,
   // since there is no ceiling to compare. Web does the same.
   if (filters.minBudget !== null)
-    query = query.or(`max_budget.gte.${filters.minBudget},no_budget.eq.true`);
-  if (filters.maxBudget !== null)
-    query = query.lte('max_budget', filters.maxBudget);
+    narrowing.anyOf.push(
+      `max_budget.gte.${filters.minBudget},no_budget.eq.true`
+    );
   if (filters.areas.length > 0) {
     // Every spelling of every selected area group, against both the
     // explicit and the profile-extracted area columns — web parity.
     const variants = areaFilterVariants(filters.areas, await areaOptions());
-    if (variants.length === 0) return EMPTY_PAGE;
-    query = query.or(areaOverlapFilter(AREA_FILTER_COLUMNS, variants));
-  }
-
-  if (segment === 'active' || segment === 'pending_review') {
-    query = query.eq('status', segment);
-  } else if (segment === 'favorites') {
-    // Unscoped by status, matching the web tab — a starred contact in
-    // pending_review is the main thing this segment exists to hold.
-    query = query.eq('is_favorite', true);
-  } else {
-    query = query.eq('status', 'active');
-    if (segment === 'transacted') {
-      const { data: wonDeals } = await supabase
-        .from('deals')
-        .select('contact_id')
-        .eq('status', 'won');
-      const ids = Array.from(
-        new Set((wonDeals ?? []).map((d) => d.contact_id).filter(Boolean))
-      );
-      if (ids.length === 0) return EMPTY_PAGE;
-      query = query.in('id', ids);
-    } else if (segment === 'market_active') {
-      query = query.or(
-        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
-      );
-    }
-  }
-
-  let interestMatches: Record<string, string> = {};
-  if (interest) {
-    const scope = await resolveInterest(interest);
-    if (scope.contactIds.length === 0) return EMPTY_PAGE;
-    interestMatches = scope.matches;
-    query = query.in('id', scope.contactIds);
+    if (variants.length === 0) return null;
+    narrowing.anyOf.push(areaOverlapFilter(AREA_FILTER_COLUMNS, variants));
   }
 
   if (q) {
@@ -407,35 +319,179 @@ async function fetchContacts(
       new Set([...tagContactIds, ...noteContactIds])
     ).slice(0, 150);
 
-    let orFilter =
-      `name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term},` +
-      `email.ilike.${term},company.ilike.${term},requirements.ilike.${term},` +
-      `classification.ilike.${term}`;
-    // Phone match ignoring formatting: "+91 97006 06010" → "919700606010"
-    // matches the stored "+919700606010".
-    const digits = q.replace(/\D/g, '');
-    if (digits.length >= 4) {
-      orFilter += `,phone.ilike.%${digits}%`;
-    }
+    const orParts = contactTextSearchFilters(q);
     const areaVariants = areaSearchVariants(q, options);
     if (areaVariants.length > 0) {
-      orFilter += `,${areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants)}`;
+      orParts.push(areaOverlapFilter(AREA_FILTER_COLUMNS, areaVariants));
     }
     if (matchedIds.length > 0) {
-      orFilter += `,id.in.(${matchedIds.join(',')})`;
+      orParts.push(`id.in.(${matchedIds.join(',')})`);
     }
-    query = query.or(orFilter);
+    if (orParts.length === 0) return null;
+    narrowing.anyOf.push(orParts.join(','));
+  }
+  return narrowing;
+}
+
+/** Web parity, in one request: contacts_listable returns the account's
+ *  contacts less chain-only attributions, merge losers and the team's
+ *  own numbers — the rule the segment counts use. The tag filter is a
+ *  join inside contacts_listable_tagged: a popular tag holds more
+ *  contacts than an id list can travel in a URL. */
+function narrowedContacts(
+  accountId: string,
+  tagId: string | null,
+  narrowing: Narrowing,
+  counted: boolean
+) {
+  const options = counted ? ({ count: 'exact' } as const) : undefined;
+  const { interest } = narrowing;
+  let query = interest
+    ? supabase.rpc(
+        'contacts_listable_interested_any',
+        {
+          p_account_id: accountId,
+          ...interestListArgs(interest),
+          p_tag_id: tagId,
+        },
+        options
+      )
+    : tagId
+      ? supabase.rpc(
+          'contacts_listable_tagged',
+          { p_account_id: accountId, p_tag_id: tagId },
+          options
+        )
+      : supabase.rpc('contacts_listable', { p_account_id: accountId }, options);
+  if (narrowing.classification)
+    query = query.eq('classification', narrowing.classification);
+  if (narrowing.maxBudget !== null)
+    query = query.lte('max_budget', narrowing.maxBudget);
+  for (const filter of narrowing.anyOf) query = query.or(filter);
+  return query;
+}
+
+async function wonContactIds(): Promise<string[]> {
+  const { data } = await supabase
+    .from('deals')
+    .select('contact_id')
+    .eq('status', 'won');
+  return Array.from(
+    new Set(
+      (data ?? [])
+        .map((d: { contact_id: string | null }) => d.contact_id)
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+}
+
+/** The narrowed list's size in every segment: one bounded read of the
+ *  narrowed contact ids, tallied by contacts_tab_counts_for under the
+ *  rules the account-wide counters use. The ids travel in the request
+ *  body, not the URL. Null past the cap or on a failed read, where only
+ *  the open segment's own count is shown. */
+async function fetchNarrowedSegmentTotals(
+  accountId: string,
+  tagId: string | null,
+  narrowing: Narrowing
+): Promise<SegmentCounts | null> {
+  const { data: rows, error: rowsError } = await narrowedContacts(
+    accountId,
+    tagId,
+    narrowing,
+    false
+  )
+    .select('id')
+    .range(0, NARROWED_TALLY_CAP);
+  if (rowsError) return null;
+  const ids = ((rows ?? []) as unknown as { id: string }[]).map((r) => r.id);
+  if (ids.length > NARROWED_TALLY_CAP) return null;
+  if (ids.length === 0) return ZERO_SEGMENT_COUNTS;
+  const { data, error } = await supabase
+    .rpc('contacts_tab_counts_for', {
+      p_account_id: accountId,
+      p_contact_ids: ids,
+    })
+    .maybeSingle<SegmentCounts>();
+  if (error || !data) return null;
+  return segmentCountsFrom(data);
+}
+
+async function fetchContacts(
+  accountId: string,
+  search: string,
+  segment: SegmentKey,
+  interests: InterestFilter[],
+  filters: ContactFilters,
+  offset: number
+): Promise<ContactsPage> {
+  const q = search.trim();
+  const order = sortColumn(filters.sort);
+  const counted =
+    offset === 0 &&
+    isNarrowed({
+      search: q,
+      interest: interests.length > 0,
+      filterCount: activeFilterCount(filters),
+    });
+  const narrowing = await resolveNarrowing(q, interests, filters);
+  if (!narrowing) return EMPTY_PAGE;
+  const segmentTotals = counted
+    ? fetchNarrowedSegmentTotals(accountId, filters.tagId, narrowing)
+    : Promise.resolve(null);
+
+  // Each row's tag names ride along as an embed. A set-returning
+  // function is projected to the selected columns before it is ordered,
+  // so every sort column has to be in CONTACT_LIST_COLUMNS.
+  let query = narrowedContacts(accountId, filters.tagId, narrowing, counted)
+    .select(CONTACT_LIST_COLUMNS + ', contact_tags(tag:tags(name))')
+    .eq('is_archived', segment === 'archived')
+    .order(order.column, { ascending: order.ascending, nullsFirst: false })
+    .order('id', { ascending: true })
+    .range(offset, offset + CONTACTS_PAGE_SIZE - 1);
+
+  if (segment === 'active' || segment === 'pending_review') {
+    query = query.eq('status', segment);
+  } else if (segment === 'favorites') {
+    // Unscoped by status, matching the web tab — a starred contact in
+    // pending_review is the main thing this segment exists to hold.
+    query = query.eq('is_favorite', true);
+  } else if (segment !== 'archived') {
+    query = query.eq('status', 'active');
+    if (segment === 'transacted') {
+      const ids = await wonContactIds();
+      if (ids.length === 0)
+        return { ...EMPTY_PAGE, segmentTotals: await segmentTotals };
+      query = query.in('id', ids);
+    } else if (segment === 'market_active') {
+      query = query.or(
+        'lead_temp.eq.HOT,last_inquired_property_id.not.is.null'
+      );
+    }
   }
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) throw error;
-  const contacts = (data ?? []) as unknown as Contact[];
+  const tags: Record<string, string[]> = {};
+  const contacts = ((data ?? []) as unknown as ContactListRow[]).map(
+    ({ contact_tags: contactTags, ...contact }) => {
+      for (const row of contactTags ?? []) {
+        const tag = Array.isArray(row.tag) ? row.tag[0] : row.tag;
+        if (tag?.name) (tags[contact.id] ??= []).push(tag.name);
+      }
+      return contact as Contact;
+    }
+  );
 
-  // Batch the row decorations: tag chips + interested-property codes.
-  // Only last_inquired_property_id is a property id — property_interests
-  // holds category strings ("Flat/ Apartment"), which Postgres rejects
-  // outright when they reach an id filter.
-  const ids = contacts.map((c) => c.id);
+  const interestMatches =
+    narrowing.interest && labelsMatchedListing(narrowing.interest)
+      ? await matchedInterestUnits(accountId, narrowing.interest, contacts)
+      : {};
+
+  // The interested-property codes are the one decoration left to
+  // fetch. Only last_inquired_property_id is a property id —
+  // property_interests holds category strings ("Flat/ Apartment"),
+  // which Postgres rejects outright when they reach an id filter.
   const interestIds = Array.from(
     new Set(
       contacts
@@ -444,31 +500,13 @@ async function fetchContacts(
     )
   ).slice(0, 100);
 
-  const [tagRows, propRows] = await Promise.all([
-    ids.length
-      ? supabase
-          .from('contact_tags')
-          .select('contact_id, tag:tags(name)')
-          .in('contact_id', ids)
-          .limit(600)
-      : Promise.resolve({ data: [] }),
-    interestIds.length
-      ? supabase
-          .from('properties')
-          .select('id, property_code, title')
-          .in('id', interestIds)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
+  const propRows = interestIds.length
+    ? await supabase
+        .from('properties')
+        .select('id, property_code, title')
+        .in('id', interestIds)
+    : { data: [], error: null };
 
-  const tags: Record<string, string[]> = {};
-  for (const row of (tagRows.data ?? []) as {
-    contact_id: string;
-    tag: { name: string } | { name: string }[] | null;
-  }[]) {
-    const tag = Array.isArray(row.tag) ? row.tag[0] : row.tag;
-    if (!tag?.name) continue;
-    (tags[row.contact_id] ??= []).push(tag.name);
-  }
   if (propRows.error) {
     console.error('[contacts] property decoration failed:', propRows.error);
   }
@@ -483,25 +521,36 @@ async function fetchContacts(
     if (row.title) propertyTitles[row.id] = row.title;
   }
 
-  return { contacts, tags, propertyCodes, propertyTitles, interestMatches };
+  return {
+    contacts,
+    tags,
+    propertyCodes,
+    propertyTitles,
+    interestMatches,
+    total: counted ? (count ?? null) : null,
+    segmentTotals: await segmentTotals,
+  };
 }
 
 /** Segment counts from the same SQL aggregate the web tabs read
  *  (contacts_tab_counts): one scan, one staff rule, one Transacted rule. */
-async function fetchSegmentCounts(
-  accountId: string
-): Promise<Record<SegmentKey, number>> {
-  const { data, error } = await supabase
-    .rpc('contacts_tab_counts', { p_account_id: accountId })
-    .maybeSingle<Record<SegmentKey, number>>();
-  if (error) throw error;
+function segmentCountsFrom(data: Partial<SegmentCounts> | null): SegmentCounts {
   return {
     active: data?.active ?? 0,
     pending_review: data?.pending_review ?? 0,
     favorites: data?.favorites ?? 0,
     transacted: data?.transacted ?? 0,
     market_active: data?.market_active ?? 0,
+    archived: data?.archived ?? 0,
   };
+}
+
+async function fetchSegmentCounts(accountId: string): Promise<SegmentCounts> {
+  const { data, error } = await supabase
+    .rpc('contacts_tab_counts', { p_account_id: accountId })
+    .maybeSingle<SegmentCounts>();
+  if (error) throw error;
+  return segmentCountsFrom(data);
 }
 
 export default function ContactsScreen() {
@@ -512,34 +561,51 @@ export default function ContactsScreen() {
   const accountId = useAuthStore((state) => state.profile?.account_id);
   const params = useLocalSearchParams<{
     search?: string | string[];
+    classification?: string | string[];
+    list?: string | string[];
     budgetMin?: string | string[];
     budgetMax?: string | string[];
   }>();
   const searchParam = firstParam(params.search);
+  const classificationParam = firstParam(params.classification) ?? null;
+  const wholeList = firstParam(params.list) === 'all';
   const budgetMinParam = paramNumber(params.budgetMin);
   const budgetMaxParam = paramNumber(params.budgetMax);
-  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}`;
+  const seedKey = `${searchParam ?? ''}|${budgetMinParam ?? ''}|${budgetMaxParam ?? ''}|${classificationParam ?? ''}|${wholeList}`;
   const [search, setSearch] = useState(searchParam ?? '');
   const [segment, setSegment] = useState<SegmentKey>('active');
-  const [interest, setInterest] = useState<InterestFilter | null>(null);
+  const [interests, setInterests] = useState<InterestFilter[]>([]);
   const [interestOpen, setInterestOpen] = useState(false);
   const [filters, setFilters] = useState<ContactFilters>(() => ({
     ...EMPTY_FILTERS,
+    classification: classificationParam,
     minBudget: budgetMinParam,
     maxBudget: budgetMaxParam,
   }));
   const [seeded, setSeeded] = useState(seedKey);
   if (seedKey !== seeded) {
     setSeeded(seedKey);
-    if (searchParam?.trim()) setSearch(searchParam);
-    if (budgetMinParam !== null || budgetMaxParam !== null) {
-      setFilters((prev) => ({
-        ...prev,
+    if (
+      wholeList ||
+      searchParam?.trim() ||
+      classificationParam ||
+      budgetMinParam !== null ||
+      budgetMaxParam !== null
+    ) {
+      setSearch(searchParam ?? '');
+      setSegment('active');
+      setInterests([]);
+      setFilters({
+        ...EMPTY_FILTERS,
+        classification: classificationParam,
         minBudget: budgetMinParam,
         maxBudget: budgetMaxParam,
-      }));
+      });
     }
   }
+  useEffect(() => {
+    if (wholeList) router.setParams({ list: undefined });
+  }, [wholeList]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [favoritingIds, setFavoritingIds] = useState<Set<string>>(new Set());
@@ -576,19 +642,47 @@ export default function ContactsScreen() {
   // Debounce so multi-step tag/note lookups don't fire per keystroke.
   const debounced = useDebounced(search);
 
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const {
+    data: pages,
+    isPending: isLoading,
+    isFetching,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    isPlaceholderData,
+  } = useInfiniteQuery({
     queryKey: [
       'contacts',
       debounced,
       segment,
-      interest?.kind,
-      interest?.value,
+      interests.map((i) => `${i.kind}:${i.value}`).join('|'),
       filtersKey(filters),
     ],
-    queryFn: () => fetchContacts(debounced, segment, interest, filters),
+    enabled: Boolean(accountId),
+    queryFn: ({ pageParam }) =>
+      fetchContacts(
+        accountId!,
+        debounced,
+        segment,
+        interests,
+        filters,
+        pageParam
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last, all) =>
+      last.contacts.length < CONTACTS_PAGE_SIZE
+        ? undefined
+        : all.reduce((sum, page) => sum + page.contacts.length, 0),
     // Don't wipe the list to skeletons on every keystroke.
     placeholderData: keepPreviousData,
   });
+  const data = useMemo(
+    () => (pages ? mergeContactPages(pages.pages) : undefined),
+    [pages]
+  );
   const counts = useQuery({
     queryKey: ['contact-counts', accountId],
     enabled: Boolean(accountId),
@@ -600,7 +694,7 @@ export default function ContactsScreen() {
    *  auto-send the inquired property's details via WhatsApp, then
    *  celebrate with the follow-up funnel (falling back to the thread's
    *  template picker outside the 24-hour window). */
-  async function handleApprove(contact: Contact) {
+  async function handleApprove(contact: Contact, propertyId?: string) {
     // Only the same lead twice is refused — approving the next one while
     // this is still sending is the point.
     if (inFlight.current.has(contact.id)) return;
@@ -610,7 +704,7 @@ export default function ContactsScreen() {
 
     let result;
     try {
-      result = await approveAndSendDetails(contact);
+      result = await approveAndSendDetails(contact, propertyId);
     } finally {
       inFlight.current.delete(contact.id);
       setApprovingIds(new Set(inFlight.current));
@@ -628,8 +722,16 @@ export default function ContactsScreen() {
     queryClient.invalidateQueries({ queryKey: ['contacts'] });
     queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
     queryClient.invalidateQueries({ queryKey: ['contact', contact.id] });
+    if (result.alreadyApproved) {
+      show({
+        title: 'Already approved',
+        message: `${contact.name || 'This lead'} is approved. Check the chat to see whether the property details went out before sending them again.`,
+      });
+      return;
+    }
     setCelebrations((queue) => [...queue, { contact, outcome: result }]);
   }
+  const approval = useApproveListingPrompt(handleApprove);
 
   async function handleToggleFavorite(contact: Contact) {
     if (favoritingIds.has(contact.id)) return;
@@ -663,13 +765,33 @@ export default function ContactsScreen() {
     }
   }
 
+  // Segment counts are account-wide. Under a search or any narrowing
+  // filter they would contradict the list right below them, so every
+  // pill shows how many contacts the narrowed list holds in its own
+  // segment. The search term is the debounced one, and the numbers are
+  // dropped while a changed query is still loading, so they always
+  // belong to the list on screen.
+  const narrowed = isNarrowed({
+    search: debounced,
+    interest: interests.length > 0,
+    filterCount: activeFilterCount(filters),
+  });
+  const narrowedTotals = isPlaceholderData ? null : data?.segmentTotals;
+  const interestCount = narrowedLiveTotal(
+    narrowedTotals && {
+      active: narrowedTotals.active,
+      pendingReview: narrowedTotals.pending_review,
+    }
+  );
   const segmentChips = SEGMENTS.map((seg) => {
-    // Counts are account-wide. Under any narrowing filter they would
-    // contradict the list right below them, so they go.
-    const n =
-      interest || activeFilterCount(filters) > 0
-        ? undefined
-        : counts.data?.[seg.key];
+    const n = segmentChipCount({
+      narrowed,
+      accountCount: counts.data?.[seg.key],
+      resultCount: isPlaceholderData
+        ? null
+        : (data?.segmentTotals?.[seg.key] ??
+          (segment === seg.key ? data?.total : null)),
+    });
     return (
       <FilterChip
         key={seg.key}
@@ -762,14 +884,15 @@ export default function ContactsScreen() {
               the two narrowing chips lead the row, ruled off from the
               segments. */}
             <InterestChip
-              filter={interest}
+              filters={interests}
+              count={interestCount}
               onPress={() => {
                 haptic.tap();
                 setInterestOpen(true);
               }}
               onClear={() => {
                 haptic.tap();
-                setInterest(null);
+                setInterests([]);
               }}
             />
             <AttributeChip
@@ -824,26 +947,57 @@ export default function ContactsScreen() {
               tintColor={colors.primary}
             />
           }
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+          }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <ActivityIndicator
+                color={colors.primary}
+                style={{ marginVertical: spacing.lg }}
+              />
+            ) : isFetchNextPageError ? (
+              <InlineLoadError
+                label="Couldn’t load more contacts"
+                onRetry={() => void fetchNextPage()}
+              />
+            ) : undefined
+          }
           // Renders nothing when every ad is mapped, so a clean account
           // pays no space for it — and it sits above the queue of leads
           // that the missing mappings are what filled.
           ListHeaderComponent={<UnmappedPortalAds />}
           ListEmptyComponent={
-            <EmptyState
-              icon="people-outline"
-              title={debounced ? 'No matches' : 'Nothing here yet'}
-              subtitle={
-                interest
-                  ? `Nobody has enquired about ${interest.label} yet — link interested contacts from the listing, or clear the filter.`
-                  : activeFilterCount(filters) > 0
-                    ? 'No contact matches every filter. Loosen one from the Filters chip.'
-                    : debounced
-                      ? 'Searched names, phones, tags, notes, company and requirements.'
-                      : segment === 'active'
-                        ? 'Contacts arrive automatically from WhatsApp conversations and portal leads — or add one with the + button.'
-                        : 'No contacts in this segment yet.'
-              }
-            />
+            isError ? (
+              <LoadErrorState
+                title="Could not load contacts"
+                onRetry={() => {
+                  void refetch();
+                  void counts.refetch();
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon="people-outline"
+                title={debounced ? 'No matches' : 'Nothing here yet'}
+                subtitle={
+                  interests.length === 1
+                    ? `Nobody has enquired about ${interests[0].label} yet — link interested contacts from the listing, or clear the filter.`
+                    : interests.length > 1
+                      ? 'Nobody has enquired about any of the chosen listings or projects yet — change the choices, or clear the filter.'
+                      : activeFilterCount(filters) > 0
+                        ? 'No contact matches every filter. Loosen one from the Filters chip.'
+                        : debounced
+                          ? 'Searched names, phones, tags, notes, company and requirements.'
+                          : segment === 'active'
+                            ? 'Contacts arrive automatically from WhatsApp conversations and portal leads — or add one with the + button.'
+                            : segment === 'archived'
+                              ? 'No archived contacts.'
+                              : 'No contacts in this segment yet.'
+                }
+              />
+            )
           }
           renderItem={({ item, index }) => (
             <EnterRow index={index}>
@@ -856,17 +1010,13 @@ export default function ContactsScreen() {
                     ? data?.propertyTitles?.[item.last_inquired_property_id]
                     : undefined
                 }
-                // Under a project filter every row matched a different
-                // unit, so the row says which one. Under a property
-                // filter they all matched the same one and the chip
+                // Under a project filter or several choices each row
+                // can match a different listing, so the row says which.
+                // Under one listing they all matched it and the chip
                 // above already says so.
-                enquiredProperty={
-                  interest?.kind === 'project'
-                    ? matchedPropertyLabel(data, item.id)
-                    : undefined
-                }
+                enquiredProperty={matchedPropertyLabel(data, item.id)}
                 tags={data?.tags[item.id] ?? []}
-                onApprove={() => handleApprove(item)}
+                onApprove={() => approval.requestApprove(item)}
                 approving={approvingIds.has(item.id)}
                 onToggleFavorite={() => handleToggleFavorite(item)}
                 favoriting={favoritingIds.has(item.id)}
@@ -892,8 +1042,8 @@ export default function ContactsScreen() {
       <InterestFilterSheet
         visible={interestOpen}
         onClose={() => setInterestOpen(false)}
-        active={interest}
-        onApply={setInterest}
+        active={interests}
+        onApply={setInterests}
       />
       <ContactFiltersSheet
         visible={filtersOpen}
@@ -971,13 +1121,38 @@ export default function ContactsScreen() {
           contact={requirementsContact}
           onChanged={() => {
             void queryClient.invalidateQueries({ queryKey: ['contacts'] });
+            void queryClient.invalidateQueries({
+              queryKey: ['contact-counts'],
+            });
           }}
         />
       ) : null}
       <AppDialog {...dialogProps} />
       <AppDialog {...callLogProps} />
+      {approval.element}
     </View>
   );
+}
+
+function mergeContactPages(pages: readonly ContactsPage[]): ContactsPage {
+  return {
+    contacts: uniqueById(pages.map((page) => page.contacts)),
+    tags: Object.assign({}, ...pages.map((page) => page.tags)),
+    propertyCodes: Object.assign(
+      {},
+      ...pages.map((page) => page.propertyCodes)
+    ),
+    propertyTitles: Object.assign(
+      {},
+      ...pages.map((page) => page.propertyTitles)
+    ),
+    interestMatches: Object.assign(
+      {},
+      ...pages.map((page) => page.interestMatches)
+    ),
+    total: pages[0]?.total ?? null,
+    segmentTotals: pages[0]?.segmentTotals ?? null,
+  };
 }
 
 /** The unit a row matched under a project filter, by code if it has one. */
@@ -997,16 +1172,19 @@ function matchedPropertyLabel(
  * sheet to find it.
  */
 function InterestChip({
-  filter,
+  filters,
+  count,
   onPress,
   onClear,
 }: {
-  filter: InterestFilter | null;
+  filters: InterestFilter[];
+  count: number | undefined;
   onPress: () => void;
   onClear: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
-  const active = Boolean(filter);
+  const active = filters.length > 0;
+  const label = interestSelectionLabel(filters);
   return (
     <View
       style={[
@@ -1022,15 +1200,19 @@ function InterestChip({
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={
-          filter
-            ? `Enquired for ${filter.label}. Change the filter.`
+          active
+            ? `Enquired for ${filters.map((choice) => choice.label).join(', ')}${count === undefined ? '' : `, ${count} ${count === 1 ? 'contact' : 'contacts'}`}. Change the filter.`
             : 'Filter by the property or project a contact enquired for'
         }
         accessibilityState={{ selected: active }}
         style={styles.interestChipBody}
       >
         <Ionicons
-          name={filter?.kind === 'project' ? 'business' : 'home'}
+          name={
+            filters.length === 1 && filters[0].kind === 'project'
+              ? 'business'
+              : 'home'
+          }
           size={13}
           color={active ? colors.onPrimary : colors.textMuted}
         />
@@ -1042,7 +1224,9 @@ function InterestChip({
           }}
           numberOfLines={1}
         >
-          {filter ? interestChipLabel(filter) : 'Enquired for'}
+          {active
+            ? `${label}${count === undefined ? '' : ` (${count})`}`
+            : 'Enquired for'}
         </Text>
         {active ? null : (
           <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
@@ -1127,7 +1311,10 @@ function QuickAddContact({
   const [nameTag, setNameTag] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [classification, setClassification] = useState<Classification>('Buyer');
+  const [classification, setClassification] = useState<Classification>(
+    DEFAULT_CONTACT_CLASSIFICATION
+  );
+  const countryCode = useAccountCountryCode();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -1136,19 +1323,23 @@ function QuickAddContact({
     setNameTag('');
     setPhone('');
     setEmail('');
-    setClassification('Buyer');
+    setClassification(DEFAULT_CONTACT_CLASSIFICATION);
     setError(null);
   }
 
   async function save() {
-    const result = quickAddContactPayload({
-      name,
-      nameTag,
-      phone,
-      email,
-      classification,
-    });
+    const result = quickAddContactPayload(
+      {
+        name,
+        nameTag,
+        phone,
+        email,
+        classification,
+      },
+      countryCode
+    );
     if ('error' in result) {
+      haptic.warn();
       setError(result.error);
       return;
     }
@@ -1161,11 +1352,18 @@ function QuickAddContact({
       });
       haptic.success();
       queryClient.invalidateQueries({ queryKey: ['contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
       reset();
       onClose();
       router.push(`/(app)/contact/${id}`);
     } catch (e) {
       haptic.warn();
+      const existingId = existingContactIdFrom(e);
+      if (existingId) {
+        onClose();
+        router.push(`/(app)/contact/${existingId}`);
+        return;
+      }
       setError(
         friendlyError(
           e instanceof ApiError ? e.message : 'Could not add the contact'
@@ -1180,96 +1378,115 @@ function QuickAddContact({
     <BottomSheet
       visible={visible}
       onClose={() => {
-        reset();
+        setError(null);
         onClose();
       }}
-      contentStyle={{ paddingHorizontal: spacing.lg, gap: spacing.md }}
     >
-      <Text
-        style={{ fontSize: 17, fontFamily: f.extrabold, color: colors.text }}
+      <ScrollView
+        style={sheetScrollArea}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingHorizontal: spacing.lg,
+          gap: spacing.md,
+        }}
       >
-        New contact
-      </Text>
-      {error ? <Banner kind="error" text={error} /> : null}
-      <TextField
-        placeholder="Name"
-        autoCapitalize="words"
-        value={name}
-        onChangeText={setName}
-      />
-      <TextField
-        placeholder='Name tag · e.g. "Bank DSA"'
-        autoCapitalize="words"
-        value={nameTag}
-        onChangeText={setNameTag}
-      />
-      <TextField
-        placeholder="Phone · e.g. 99002 77111"
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        value={phone}
-        onChangeText={setPhone}
-      />
-      <TextField
-        placeholder="Email · for a company with no number"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        autoComplete="email"
-        value={email}
-        onChangeText={setEmail}
-      />
-      <View style={{ gap: spacing.sm }}>
-        <SectionLabel
-          text="Classification"
-          style={{ color: colors.textMuted }}
-        />
-        <View
-          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
+        <Text
+          style={{ fontSize: 17, fontFamily: f.extrabold, color: colors.text }}
         >
-          {CLASSIFICATIONS.map((c) => {
-            const active = classification === c;
-            const hue = classificationColors[c]?.[dark ? 'dark' : 'light'];
-            return (
-              <Pressable
-                key={c}
-                onPress={() => setClassification(c)}
-                accessibilityRole="button"
-                accessibilityLabel={c}
-                accessibilityState={{ selected: active }}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  borderRadius: radius.full,
-                  backgroundColor: active ? colors.primarySoft : colors.surface,
-                  borderWidth: active ? 1.5 : StyleSheet.hairlineWidth,
-                  borderColor: active ? colors.primary : colors.border,
-                }}
-              >
-                <Text
+          New contact
+        </Text>
+        {error ? <Banner kind="error" text={error} /> : null}
+        <TextField
+          placeholder="Name"
+          autoCapitalize="words"
+          value={name}
+          onChangeText={setName}
+        />
+        <TextField
+          placeholder='Name tag · e.g. "Bank DSA"'
+          autoCapitalize="words"
+          value={nameTag}
+          onChangeText={setNameTag}
+        />
+        <TextField
+          placeholder={phoneHints(countryCode).quickAdd}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          value={phone}
+          onChangeText={setPhone}
+        />
+        <TextField
+          placeholder="Email · for a company with no number"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          value={email}
+          onChangeText={setEmail}
+        />
+        <View style={{ gap: spacing.sm }}>
+          <SectionLabel
+            text="Classification"
+            style={{ color: colors.textMuted }}
+          />
+          <View
+            style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}
+          >
+            {CLASSIFICATIONS.map((c) => {
+              const active = classification === c;
+              const hue = classificationColors[c]?.[dark ? 'dark' : 'light'];
+              return (
+                <Pressable
+                  key={c}
+                  onPress={() => setClassification(c)}
+                  hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+                  accessibilityRole="radio"
+                  accessibilityLabel={c}
+                  accessibilityState={{ selected: active, checked: active }}
                   style={{
-                    fontSize: 13,
-                    fontFamily: f.semibold,
-                    color: active ? colors.primary : (hue ?? colors.textMuted),
+                    minHeight: 36,
+                    justifyContent: 'center',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: radius.full,
+                    backgroundColor: active
+                      ? colors.primarySoft
+                      : colors.surface,
+                    borderWidth: active ? 1.5 : StyleSheet.hairlineWidth,
+                    borderColor: active ? colors.primary : colors.border,
                   }}
                 >
-                  {c}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontFamily: f.semibold,
+                      color: active
+                        ? colors.primary
+                        : (hue ?? colors.textMuted),
+                    }}
+                  >
+                    {c}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
-      <PrimaryButton
-        label="Add contact"
-        busy={saving}
-        disabled={!phone.trim() && !email.trim()}
-        onPress={save}
-      />
-      <Text
-        style={{ fontSize: 11.5, color: colors.textFaint, textAlign: 'center' }}
-      >
-        Budgets, notes, tags and more can be added from the contact card.
-      </Text>
+        <PrimaryButton
+          label="Add contact"
+          busy={saving}
+          disabled={!phone.trim() && !email.trim()}
+          onPress={save}
+        />
+        <Text
+          style={{
+            fontSize: 11.5,
+            color: colors.textFaint,
+            textAlign: 'center',
+          }}
+        >
+          Budgets, notes, tags and more can be added from the contact card.
+        </Text>
+      </ScrollView>
     </BottomSheet>
   );
 }
@@ -1308,6 +1525,9 @@ function ContactRow({
   const clsColor = contact.classification
     ? classificationColors[contact.classification]?.[dark ? 'dark' : 'light']
     : undefined;
+  const leadTemp = leadTempLabel(contact.lead_temp);
+  const vip = tags.some(isVipTag);
+  const otherTags = tags.filter((t) => !isVipTag(t));
 
   return (
     <PressScale
@@ -1327,7 +1547,7 @@ function ContactRow({
         { backgroundColor: colors.glass, borderColor: colors.glassBorder },
       ])}
     >
-      <Avatar name={name} size={42} />
+      <Avatar name={name} size={42} contact={contact} />
       <View style={styles.rowBody}>
         <View style={styles.nameRow}>
           <Text
@@ -1344,33 +1564,54 @@ function ContactRow({
               <Tag label={contact.name_tag} />
             </View>
           ) : null}
-          <Pressable
-            hitSlop={10}
-            onPress={onCall}
-            accessibilityRole="button"
-            accessibilityLabel={`Call ${name}`}
-            style={[styles.inlineCall, { backgroundColor: colors.primarySoft }]}
-          >
-            <Ionicons name="call" size={13} color={colors.primary} />
-          </Pressable>
-          {contact.last_contacted_at ? (
-            <Text
-              style={{
-                fontSize: 11,
-                color: colors.textFaint,
-                marginLeft: 'auto',
-                flexShrink: 0,
-              }}
+          {hasPhone(contact) ? (
+            <Pressable
+              hitSlop={10}
+              onPress={onCall}
+              accessibilityRole="button"
+              accessibilityLabel={`Call ${name}`}
+              style={[
+                styles.inlineCall,
+                { backgroundColor: colors.primarySoft },
+              ]}
             >
-              {chatListTime(contact.last_contacted_at)}
-            </Text>
+              <Ionicons name="call" size={13} color={colors.primary} />
+            </Pressable>
           ) : null}
+          <Text
+            style={{
+              fontSize: 11,
+              color: colors.textFaint,
+              marginLeft: 'auto',
+              flexShrink: 0,
+            }}
+          >
+            {contact.last_contacted_at
+              ? chatListTime(contact.last_contacted_at)
+              : 'Never'}
+          </Text>
         </View>
         <View style={styles.metaRow}>
           {contact.classification ? (
             <Tag label={contact.classification} color={clsColor} />
           ) : null}
-          {tags.slice(0, 2).map((t) => (
+          {vip ? (
+            <Tag
+              label={VIP_BADGE_LABEL}
+              color={vipColors[dark ? 'dark' : 'light']}
+            />
+          ) : null}
+          {leadTemp ? (
+            <Tag
+              label={leadTemp}
+              color={
+                leadTempColors[contact.lead_temp ?? '']?.[
+                  dark ? 'dark' : 'light'
+                ]
+              }
+            />
+          ) : null}
+          {otherTags.slice(0, 2).map((t) => (
             <Tag key={t} label={t} />
           ))}
           {contact.name ? (
@@ -1499,99 +1740,6 @@ function ContactRow({
 }
 
 /**
- * Hold-to-peek capsule: one row-sized pill under the pressed contact
- * with the two crispest lines (budget / areas / tags), a flashlight
- * accent and a real shadow. Near-opaque fill on purpose — a shadow
- * under translucent glass bleeds through as a grey band.
- */
-function ContactPeekCard({
-  contact,
-  tags,
-  propertyCodes,
-}: {
-  contact: Contact;
-  tags: string[];
-  propertyCodes: Record<string, string>;
-}) {
-  const { colors, fonts: f } = useTheme();
-  const source = resolveRequirementSource(contact);
-  // property_interests are category labels, not ids — they read as-is;
-  // only last_inquired_property_id resolves to a property code.
-  const inquiredCode = source.last_inquired_property_id
-    ? propertyCodes[source.last_inquired_property_id]
-    : undefined;
-  const interests = Array.from(
-    new Set(
-      [
-        ...(source.property_interests ?? []),
-        ...(source.pref_property_types ?? []),
-        ...(source.pref_property_categories ?? []),
-        inquiredCode,
-      ].filter((v): v is string => Boolean(v))
-    )
-  ).slice(0, 2);
-  const budget = formatBudgetRange(
-    source.min_budget ?? source.pref_budget_min,
-    source.max_budget ?? source.pref_budget_max,
-    source.no_budget
-  );
-  const areaHints = Array.from(
-    new Set([...(source.areas_of_interest ?? []), ...(source.pref_areas ?? [])])
-  );
-
-  const headline =
-    [budget ? `Budget ${budget}` : null, contact.company, contact.email]
-      .filter(Boolean)
-      .slice(0, 2)
-      .join(' · ') || 'No preferences captured yet';
-  const detail = [
-    areaHints.length ? areaHints.slice(0, 2).join(', ') : null,
-    ...tags.slice(0, 2),
-    ...interests.map((code) => `★ ${code}`),
-    contact.last_contacted_at
-      ? `Last ${chatListTime(contact.last_contacted_at)}`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-
-  return (
-    <Animated.View
-      entering={FadeIn.duration(150)}
-      exiting={FadeOut.duration(120)}
-      style={[
-        styles.peekCapsule,
-        {
-          backgroundColor: colors.surfaceWell,
-          borderColor: colors.primary,
-          shadowColor: colors.primary,
-        },
-      ]}
-    >
-      <View style={[styles.peekTorch, { backgroundColor: colors.primarySoft }]}>
-        <Ionicons name="flash" size={16} color={colors.primary} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text
-          style={{ fontSize: 13.5, fontFamily: f.bold, color: colors.text }}
-          numberOfLines={1}
-        >
-          {headline}
-        </Text>
-        {detail ? (
-          <Text
-            style={{ fontSize: 12, color: colors.textMuted }}
-            numberOfLines={1}
-          >
-            {detail}
-          </Text>
-        ) : null}
-      </View>
-    </Animated.View>
-  );
-}
-
-/**
  * "Import from Phone": pick device contacts (expo-contacts) and
  * create them through POST /api/contacts — the same gated route as
  * the web import, so plan limits and RLS apply per contact.
@@ -1621,48 +1769,20 @@ function DeviceImportSheet({
     if (!visible) return;
     setResult(null);
     (async () => {
-      // SDK 57 moved the function API behind /legacy (the default export
-      // is the new class-based API and throws on these methods). Loaded
-      // lazily so an older installed build that predates this native
-      // module degrades gracefully instead of crashing the tab at import.
-      let DeviceContacts: typeof import('expo-contacts/legacy');
-      try {
-        DeviceContacts = await import('expo-contacts/legacy');
-      } catch {
-        setResult(
-          'Importing from your phone needs the latest ConvoReal build. Install the newest version to use it.'
-        );
+      const loaded = await loadDeviceContacts();
+      if (loaded.status === 'unavailable') {
+        setResult(DEVICE_CONTACTS_UNAVAILABLE);
         return;
       }
-      const { status } = await DeviceContacts.requestPermissionsAsync();
-      if (status !== 'granted') {
+      if (loaded.status === 'denied') {
         setDenied(true);
         return;
       }
-      const { data } = await DeviceContacts.getContactsAsync({
-        fields: [DeviceContacts.Fields.PhoneNumbers],
-        pageSize: 0,
-      });
-      const seen = new Set<string>();
-      const list: { key: string; name: string; phone: string }[] = [];
-      for (const c of data) {
-        const phone = c.phoneNumbers?.[0]?.number?.replace(/[^\d+]/g, '');
-        if (!phone || phone.replace(/\D/g, '').length < 10) continue;
-        if (seen.has(phone)) continue;
-        seen.add(phone);
-        list.push({ key: c.id ?? phone, name: c.name ?? '', phone });
-      }
-      list.sort((a, b) => a.name.localeCompare(b.name));
-      setRows(list);
+      setRows(loaded.rows);
     })();
   }, [visible]);
 
-  const shown = (rows ?? []).filter(
-    (r) =>
-      !filter.trim() ||
-      r.name.toLowerCase().includes(filter.trim().toLowerCase()) ||
-      r.phone.includes(filter.trim())
-  );
+  const shown = filterDeviceContacts(rows ?? [], filter);
 
   // Leaving the sheet mid-import abandons the calls rather than letting
   // them run on against a screen nobody is watching.
@@ -1694,6 +1814,7 @@ function DeviceImportSheet({
     setDone(0);
     setBusy(true);
     let ok = 0;
+    let existing = 0;
     let failed = 0;
     let timedOut = false;
     // Only meaningful for a single-contact import, where we hand the user
@@ -1709,7 +1830,7 @@ function DeviceImportSheet({
           body: JSON.stringify({
             phone: cleanPhoneInput(r.phone) ?? r.phone,
             name: split.name || null,
-            second_name: split.secondName,
+            second_name: null,
             name_tag: split.nameTag,
             classification: 'Buyer',
             source: 'phone_import',
@@ -1717,8 +1838,20 @@ function DeviceImportSheet({
         });
         ok++;
         onlyCreatedId = created?.id ?? null;
+        if (onlyCreatedId) {
+          await importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal);
+        }
       } catch (err) {
         if (isCancelled(err)) break;
+        if (isDuplicatePhone(err)) {
+          existing++;
+          onlyCreatedId = existingContactIdFrom(err);
+          if (onlyCreatedId) {
+            await importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal);
+          }
+          setDone((n) => n + 1);
+          continue;
+        }
         if (isTimeout(err)) timedOut = true;
         failed++;
       }
@@ -1742,6 +1875,11 @@ function DeviceImportSheet({
       router.push(`/(app)/contact/${onlyCreatedId}?edit=1`);
       return;
     }
+    if (picked.length === 1 && existing === 1 && onlyCreatedId) {
+      onClose();
+      router.push(`/(app)/contact/${onlyCreatedId}`);
+      return;
+    }
 
     const failureReason = timedOut
       ? 'the server did not respond'
@@ -1749,12 +1887,12 @@ function DeviceImportSheet({
     setResult(
       cancelled
         ? `Stopped — imported ${ok} contact${ok === 1 ? '' : 's'} before you cancelled.`
-        : `Imported ${ok} contact${ok === 1 ? '' : 's'}${failed ? ` · ${failed} failed (${failureReason})` : ''}`
+        : importSummary({ ok, existing, failed, failureReason })
     );
     // Success: give the banner a beat to register, then collapse the
     // sheet — the imported contacts are already in the list behind it.
     // All-failed imports keep the sheet open so the message is read.
-    if (ok > 0) {
+    if (ok + existing > 0) {
       setTimeout(onClose, 1200);
     }
   }
@@ -1767,12 +1905,7 @@ function DeviceImportSheet({
       contentStyle={{ paddingHorizontal: 0 }}
     >
       <View style={{ paddingHorizontal: spacing.lg, gap: spacing.sm }}>
-        {denied ? (
-          <Banner
-            kind="error"
-            text="Contacts permission denied — allow it in system settings to import."
-          />
-        ) : null}
+        {denied ? <Banner kind="error" text={DEVICE_CONTACTS_DENIED} /> : null}
         {result ? <Banner kind="success" text={result} /> : null}
         <TextField
           placeholder="Filter your phone contacts…"
@@ -1981,29 +2114,6 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  peekCapsule: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg + 6,
-    marginTop: -4,
-    marginBottom: spacing.md,
-    borderWidth: 1.5,
-    borderRadius: 999,
-    paddingVertical: 10,
-    paddingHorizontal: spacing.md,
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
-  },
-  peekTorch: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

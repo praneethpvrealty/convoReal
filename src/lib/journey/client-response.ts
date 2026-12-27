@@ -33,20 +33,20 @@ import {
   looksLikeQuestion,
   requestsHumanContact,
 } from '@/lib/ai/lead-question';
-import {
-  appendRequirement,
-  qualifiesForLadder,
-} from '@/lib/ai/buyer-qualification';
+import { qualifiesForLadder } from '@/lib/ai/buyer-qualification';
 import {
   carriesRequirementSignal,
   PROPERTY_TYPE_WORDS,
 } from '@/lib/ai/requirement-signal';
-import { syncContactPreferences } from '@/lib/contacts/preference-sync';
+import { SCHEDULED_CALL_EVENT_TYPE } from '@/lib/contacts/call-follow-up';
+import { followUpCallStart } from '@/lib/journey/follow-up-call-start';
+import { captureStatedRequirement } from '@/lib/contacts/requirement-capture';
 import {
   CLIENT_QUESTION_PROMPT,
   parsePropertyOwnerName,
 } from '@/lib/journey/client-answer';
 import { parseCheckBackDate, quietUntilFrom } from '@/lib/journey/pitch-quiet';
+import { resolveQuietPeriod } from '@/lib/notifications/quiet-hours';
 import {
   distinctiveTerms,
   rankClientCandidates,
@@ -56,6 +56,17 @@ import {
 } from '@/lib/journey/client-candidates';
 import { scanMessagesForProperties } from '@/lib/journey/chat-scan';
 import { createNotification } from '@/lib/notifications/create';
+import { LEAD_INTEREST_DEDUPE_PREFIX } from '@/lib/journey/lead-interest';
+import {
+  asksToCloseEnquiry,
+  readCheckinEnding,
+  readsAsStillConsidering,
+} from '@/lib/journey/checkin-reply-intent';
+import { isPropertyDisinterest } from '@/lib/whatsapp/property-disinterest';
+import {
+  handleEnquiryClose,
+  handleSoldReport,
+} from '@/lib/whatsapp/enquiry-close';
 import { isWithinCustomerWindow } from '@/lib/whatsapp/customer-window';
 import {
   sendInteractiveButtons,
@@ -86,6 +97,7 @@ import {
   TIMELINE_CHOICES,
   type TimelineChoice,
 } from '@/lib/whatsapp/timeline-ask-template';
+import { isBotPaused } from '@/lib/conversations/bot-pause';
 import { pickApprovedTemplate } from '@/lib/whatsapp/pick-approved-template';
 import { narrowToLanguage } from '@/lib/whatsapp/template-language';
 import {
@@ -182,6 +194,15 @@ export function propertyLabel(p: {
   return title || code || 'the property';
 }
 
+export function clientPropertyLabel(p: {
+  title?: string | null;
+  property_code?: string | null;
+}): string {
+  return (
+    (p.title || '').trim() || (p.property_code || '').trim() || 'the property'
+  );
+}
+
 function firstName(name?: string | null): string | null {
   const first = (name || '').trim().split(/\s+/)[0];
   return first || null;
@@ -190,14 +211,10 @@ function firstName(name?: string | null): string | null {
 export function buildClientAskBody(args: {
   contactName?: string | null;
   propertyLabel: string;
-  responseSummary?: string | null;
 }): string {
   const first = firstName(args.contactName);
   const greeting = first ? `Hi ${first},` : 'Hi,';
-  const noted = args.responseSummary
-    ? ` noted your update on ${args.propertyLabel}: "${args.responseSummary}"`
-    : ` thanks for your update on ${args.propertyLabel}.`;
-  return `${greeting}${noted}\n\nWhen should we check back with you?`;
+  return `${greeting} thanks for the update on ${args.propertyLabel}.\n\nWhen should we check back with you?`;
 }
 
 /** The timeline question, found again in a stored bot message —
@@ -236,6 +253,19 @@ export function buildCheckBackConfirmBody(args: {
   return (
     `👍 Noted${first ? `, ${first}` : ''} — shall I check back with you ` +
     `${span ? `${span}, on` : 'on'} *${when}*?`
+  );
+}
+
+export function buildFollowUpCallBody(args: {
+  contactName?: string | null;
+  due: Date;
+  now?: Date;
+}): string {
+  const first = firstName(args.contactName);
+  const span = describeSpan(args.due, args.now ?? new Date());
+  return (
+    `📞 ${first ? `${first}, shall` : 'Shall'} I schedule a follow-up call ` +
+    `${span ? `${span}, on` : 'on'} *${format(args.due, 'EEEE, d MMMM')}*?`
   );
 }
 
@@ -350,6 +380,80 @@ async function planFollowup(args: {
     );
 }
 
+const FOLLOW_UP_CALL_MS = 30 * 60 * 1000;
+const PASSED_CALL_DELAY_MS = 60 * 60 * 1000;
+
+/**
+ * Puts the follow-up on the calendar as a Call, or moves the one this
+ * filed before when the client names another date. Returns false when
+ * there is no call on the calendar, so the caller files a to-do.
+ */
+async function fileFollowUpCall(args: {
+  db: SupabaseClient;
+  accountId: string;
+  agentUserId: string;
+  contact: { id: string; name?: string | null };
+  due: Date;
+  text: string;
+  create: boolean;
+  now?: Date;
+}): Promise<boolean> {
+  const { db, accountId, contact } = args;
+  const now = args.now ?? new Date();
+  const planned = followUpCallStart(args.due, args.text);
+  const start =
+    planned > now ? planned : new Date(now.getTime() + PASSED_CALL_DELAY_MS);
+  const times = {
+    start_time: start.toISOString(),
+    end_time: new Date(start.getTime() + FOLLOW_UP_CALL_MS).toISOString(),
+  };
+  const { data: filed, error: lookupError } = await db
+    .from('appointments')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('contact_id', contact.id)
+    .eq('event_type', SCHEDULED_CALL_EVENT_TYPE)
+    .eq('source', 'system')
+    .eq('status', 'scheduled')
+    .gte('start_time', now.toISOString())
+    .limit(1)
+    .maybeSingle();
+  if (lookupError) {
+    console.error(
+      '[client-response] follow-up call lookup failed:',
+      lookupError.message
+    );
+    return false;
+  }
+  if (!filed && !args.create) return false;
+  const { error } = filed
+    ? await db
+        .from('appointments')
+        .update({
+          ...times,
+          agent_reminder_sent: false,
+          overdue_nudge_sent: false,
+        })
+        .eq('id', filed.id)
+        .eq('account_id', accountId)
+    : await db.from('appointments').insert({
+        account_id: accountId,
+        user_id: args.agentUserId,
+        assigned_to: args.agentUserId,
+        contact_id: contact.id,
+        contact_ids: [contact.id],
+        title: `Call ${contact.name?.trim() || 'the client'}`,
+        description: `They wrote: "${args.text.trim().slice(0, RESPONSE_REASON_LIMIT)}"`,
+        ...times,
+        event_type: SCHEDULED_CALL_EVENT_TYPE,
+        status: 'scheduled',
+        source: 'system',
+      });
+  if (error)
+    console.error('[client-response] follow-up call failed:', error.message);
+  return !error;
+}
+
 /**
  * A date the client typed: the quiet window, the journey event, the
  * follow-up to-do and the agent's notification, all before the client
@@ -363,6 +467,9 @@ async function recordTypedCheckBack(args: {
   itemId: string | null;
   text: string;
   due: Date;
+  /** Files the follow-up as a Call on this member's calendar. */
+  callFor?: string;
+  now?: Date;
 }): Promise<void> {
   const { db, accountId, ownerUserId, contact, due } = args;
 
@@ -407,28 +514,42 @@ async function recordTypedCheckBack(args: {
   }
 
   const subjectName = contact.name || 'client';
-  await planFollowup({
+  const onCalendar = await fileFollowUpCall({
     db,
     accountId,
-    ownerUserId,
-    contactId: contact.id,
-    item,
-    subjectName,
-    label,
+    agentUserId: args.callFor ?? ownerUserId,
+    contact,
     due,
+    text: args.text,
+    create: Boolean(args.callFor),
+    now: args.now,
   });
+  if (!onCalendar) {
+    await planFollowup({
+      db,
+      accountId,
+      ownerUserId,
+      contactId: contact.id,
+      item,
+      subjectName,
+      label,
+      due,
+    });
+  }
 
   await createNotification({
     accountId,
-    userId: ownerUserId,
+    userId: args.callFor ?? ownerUserId,
     type: 'new_message',
     title: `📅 ${subjectName}: check back on ${format(due, 'd MMM')}`,
-    body: item
-      ? `Follow-up to-do added for ${label}.`
-      : 'Follow-up to-do added.',
+    body: onCalendar
+      ? 'Follow-up call is on your calendar.'
+      : item
+        ? `Follow-up to-do added for ${label}.`
+        : 'Follow-up to-do added.',
     entityType: 'contact',
     entityId: contact.id,
-    link: `/journey?contact=${contact.id}`,
+    link: onCalendar ? '/calendar' : `/journey?contact=${contact.id}`,
   });
 }
 
@@ -521,6 +642,7 @@ export async function captureTypedCheckBack(
     ),
     text: args.text,
     due,
+    now,
   });
 
   if (previous.trim() === CHECKBACK_ALT_PROMPT)
@@ -587,8 +709,61 @@ export async function sendCheckBackConfirm(args: {
   return res.success;
 }
 
+/**
+ * A date the client gave while the bot was paused, that the team only
+ * acknowledged. The call goes on the agent's calendar first, so it
+ * stands whether or not the client answers, and nothing is sent in
+ * quiet hours.
+ */
+export async function offerFollowUpCall(args: {
+  db: SupabaseClient;
+  accountId: string;
+  ownerUserId: string;
+  agentUserId: string;
+  contact: { id: string; name?: string | null };
+  conversationId: string;
+  text: string;
+  due: Date;
+  now?: Date;
+}): Promise<boolean> {
+  const now = args.now ?? new Date();
+  await recordTypedCheckBack({
+    db: args.db,
+    accountId: args.accountId,
+    ownerUserId: args.ownerUserId,
+    contact: args.contact,
+    itemId: null,
+    text: args.text,
+    due: args.due,
+    callFor: args.agentUserId,
+    now,
+  });
+  const quiet = await resolveQuietPeriod(args.accountId, 'client', now);
+  if (quiet.isQuiet) return false;
+  return sendCheckBackConfirm({
+    db: args.db,
+    accountId: args.accountId,
+    ownerUserId: args.ownerUserId,
+    contactId: args.contact.id,
+    conversationId: args.conversationId,
+    reply: {
+      text: buildFollowUpCallBody({
+        contactName: args.contact.name,
+        due: args.due,
+        now,
+      }),
+      buttons: buildCheckBackConfirmButtons(args.due),
+    },
+  });
+}
+
 export type ClientAskOutcome =
-  'sent' | 'sent_template' | 'window_closed' | 'no_phone' | 'failed';
+  | 'sent'
+  | 'sent_template'
+  | 'window_closed'
+  | 'no_phone'
+  | 'bot_paused'
+  | 'failed';
 
 /** The line that says a stated requirement was filed, or nothing. */
 export function buildRequirementLine(
@@ -647,6 +822,8 @@ export function buildAgentReply(args: {
     reply += `\n⏳ Couldn't ask ${first} directly — their 24-hour window is closed and the *Enquiry timeline* template isn't approved on this account yet.`;
   } else if (args.askOutcome === 'no_phone') {
     reply += `\n⏳ Couldn't message ${first} — no phone number on their contact.`;
+  } else if (args.askOutcome === 'bot_paused') {
+    reply += `\n⏸️ Didn't ask ${first} — the bot is switched off in their chat.`;
   } else {
     reply += `\n⚠️ Couldn't reach ${first} on WhatsApp just now.`;
   }
@@ -1081,6 +1258,7 @@ async function askClientForTimeline(args: {
     columns: 'id',
   });
   if (!conversation) return 'failed';
+  if (await isBotPaused(db, accountId, conversation.id)) return 'bot_paused';
 
   const { data: lastCustomer } = await db
     .from('messages')
@@ -1415,62 +1593,6 @@ export async function processClientReplyScreenshot(
     phoneNumberId,
     relatedOwnerName: parsed.related_owner_name,
   });
-}
-
-/**
- * A forwarded reply often is not a status update at all: the client
- * has dropped the listing that was shared and said what they now want
- * — "1 acre near the airport, 8 to 10cr, direct purchase only". That
- * sentence used to survive only as a note, which the matcher does not
- * read, so the requirement it stated reached nothing: no match rows,
- * no radar, no digest.
- *
- * The brief is appended (never replaced — the client's earlier
- * criteria still stand until they say otherwise) and the pref_ columns
- * are re-extracted from it, the same path every other requirement
- * intake uses. Best-effort: a failure here leaves the response logged.
- */
-async function captureStatedRequirement(
-  db: SupabaseClient,
-  accountId: string,
-  contactId: string,
-  requirement: string | null | undefined
-): Promise<string | null> {
-  const stated = (requirement || '').trim();
-  if (!stated || !carriesRequirementSignal(stated)) return null;
-
-  try {
-    const { data: row } = await db
-      .from('contacts')
-      .select('requirements')
-      .eq('id', contactId)
-      .eq('account_id', accountId)
-      .maybeSingle();
-
-    const merged = appendRequirement(
-      (row?.requirements as string | null) ?? null,
-      stated
-    );
-    if (merged === ((row?.requirements as string | null) ?? '').trim()) {
-      return null;
-    }
-
-    const { error } = await db
-      .from('contacts')
-      .update({ requirements: merged })
-      .eq('id', contactId)
-      .eq('account_id', accountId);
-    if (error) throw error;
-
-    await syncContactPreferences(db, accountId, contactId);
-    return stated;
-  } catch (err) {
-    console.error(
-      '[client-response] requirement capture failed:',
-      err instanceof Error ? err.message : err
-    );
-    return null;
-  }
 }
 
 interface LogArgs {
@@ -1810,11 +1932,10 @@ async function linkClientResponseToProperty(
       itemId: item.id,
       bodyText: buildClientAskBody({
         contactName,
-        propertyLabel: label,
-        responseSummary: summary,
+        propertyLabel: clientPropertyLabel(property),
       }),
       contactName,
-      propertyLabel: label,
+      propertyLabel: clientPropertyLabel(property),
       accessToken,
       phoneNumberId,
     });
@@ -2169,6 +2290,9 @@ async function latestRespondedItemId(
     .eq('account_id', accountId)
     .eq('event_type', 'client_response')
     .in('item_id', ids)
+    .or(
+      `dedupe_key.is.null,dedupe_key.not.like.${LEAD_INTEREST_DEDUPE_PREFIX}*`
+    )
     .order('created_at', { ascending: false })
     .limit(1);
   return (
@@ -2356,7 +2480,8 @@ export function statesNewRequirement(text: string): boolean {
   return !(CHECK_BACK_CUE.test(text) && parseCheckBackDate(text));
 }
 
-export type InboxCheckinOutcome = 'not_checkin' | 'logged' | 'logged_and_asked';
+export type InboxCheckinOutcome =
+  'not_checkin' | 'logged' | 'logged_and_asked' | 'handled';
 
 export interface InboxCheckinReplyArgs {
   db: SupabaseClient;
@@ -2383,8 +2508,13 @@ export interface InboxCheckinReplyArgs {
  * no check-back date (callers fall through to normal handling, which
  * files the requirement and matches it), 'logged'
  * when the reply was recorded but reads as a question the bot should
- * still answer, and 'logged_and_asked' when the timeline buttons went
- * out and the message is fully handled.
+ * still answer or a rejection of the listing the factor prompt takes,
+ * 'logged_and_asked' when the timeline buttons went out, and 'handled'
+ * when nothing more should answer it: the client said the listing is
+ * sold or asked to close the enquiry (both closed here), or wrote
+ * something only a person should answer (the agent is alerted, the bot
+ * stays silent). The timeline question follows only a reply that reads
+ * as still considering the listing.
  */
 export async function handleInboxCheckinReply(
   args: InboxCheckinReplyArgs
@@ -2424,7 +2554,11 @@ export async function handleInboxCheckinReply(
   );
   if (checkins.length === 0) return 'not_checkin';
 
-  if (!fromButton && statesNewRequirement(responseText)) {
+  if (
+    !fromButton &&
+    !readCheckinEnding(responseText) &&
+    statesNewRequirement(responseText)
+  ) {
     const [{ data: config }, { data: contactRow }] = await Promise.all([
       db
         .from('whatsapp_config')
@@ -2446,11 +2580,17 @@ export async function handleInboxCheckinReply(
 
   const { data: propData } = await db
     .from('properties')
-    .select('id, title, property_code')
+    .select('id, title, property_code, status, is_published, user_id')
     .eq('account_id', accountId);
-  const properties = ((propData ?? []) as PropertyRow[]).filter(
-    (p): p is PropertyRow & { title: string } => Boolean(p.title)
-  );
+  const properties = (
+    (propData ?? []) as Array<
+      PropertyRow & {
+        status?: string | null;
+        is_published?: boolean | null;
+        user_id?: string | null;
+      }
+    >
+  ).filter((p): p is typeof p & { title: string } => Boolean(p.title));
   const found = scanMessagesForProperties(checkins, properties);
   const propertyId = found.keys().next().value as string | undefined;
   const property = properties.find((p) => p.id === propertyId);
@@ -2501,25 +2641,100 @@ export async function handleInboxCheckinReply(
     `[${format(new Date(), 'd MMM yyyy')}] Client response: ${response}`
   );
 
+  const typed = !fromButton;
+  const asks =
+    typed &&
+    !asksToCloseEnquiry(responseText) &&
+    (looksLikeQuestion(response) || requestsHumanContact(responseText));
+  const endingRead = typed && !asks ? readCheckinEnding(responseText) : null;
+  const ambiguousEnding = Boolean(endingRead) && found.size > 1;
+  const ending = ambiguousEnding ? null : endingRead;
+  const rejects =
+    typed && !asks && !endingRead && isPropertyDisinterest(responseText);
+  const named =
+    typed && !asks && !endingRead && !rejects
+      ? parseCheckBackDate(response)
+      : null;
+  const unclear =
+    ambiguousEnding ||
+    (typed &&
+      !asks &&
+      !endingRead &&
+      !rejects &&
+      !named &&
+      !readsAsStillConsidering(response));
+
+  const { data: contactRow } = await db
+    .from('contacts')
+    .select(
+      'assigned_agent_id, buyer_alerts_consent, last_inquired_property_id'
+    )
+    .eq('id', contact.id)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  const contactState = (contactRow ?? {}) as {
+    assigned_agent_id?: string | null;
+    buyer_alerts_consent?: 'pending' | 'granted' | 'declined';
+    last_inquired_property_id?: string | null;
+  };
+
   await createNotification({
     accountId,
-    userId: ownerUserId,
+    userId: unclear
+      ? (contactState.assigned_agent_id ?? ownerUserId)
+      : ownerUserId,
     type: 'new_message',
-    title: `💬 ${contactName} responded on ${label}`,
-    body: response,
+    title: unclear
+      ? `🙋 ${contactName} needs a reply on ${label}`
+      : `💬 ${contactName} responded on ${label}`,
+    body: unclear
+      ? `"${response}" — the bot did not answer this one. Reply in the inbox.`
+      : response,
     entityType: 'contact',
     entityId: contact.id,
     link: `/journey?contact=${contact.id}`,
     channels: { inApp: true, push: true, whatsapp: false },
   });
 
-  if (
-    !fromButton &&
-    (looksLikeQuestion(response) || requestsHumanContact(responseText))
-  )
-    return 'logged';
+  if (asks) return 'logged';
 
-  const named = fromButton ? null : parseCheckBackDate(response);
+  if (ending === 'sold') {
+    await handleSoldReport({
+      db,
+      accountId,
+      userId: ownerUserId,
+      contact: {
+        id: contact.id,
+        name: contact.name,
+        assigned_agent_id: contactState.assigned_agent_id ?? null,
+      },
+      conversationId,
+      property,
+      reportText: response,
+    });
+    return 'handled';
+  }
+
+  if (ending === 'close') {
+    await handleEnquiryClose({
+      db,
+      accountId,
+      userId: ownerUserId,
+      contact: {
+        id: contact.id,
+        name: contact.name,
+        last_inquired_property_id: contactState.last_inquired_property_id,
+        buyer_alerts_consent: contactState.buyer_alerts_consent,
+      },
+      conversationId,
+      contextMessageId: null,
+      property,
+    });
+    return 'handled';
+  }
+
+  if (rejects) return 'logged';
+
   if (named) {
     const due = quietUntilFrom(named);
     await recordTypedCheckBack({
@@ -2545,6 +2760,8 @@ export async function handleInboxCheckinReply(
     return sent ? 'logged_and_asked' : 'logged';
   }
 
+  if (unclear) return 'handled';
+
   const askOutcome = await askClientForTimeline({
     db,
     accountId,
@@ -2557,11 +2774,10 @@ export async function handleInboxCheckinReply(
     itemId: item.id,
     bodyText: buildClientAskBody({
       contactName,
-      propertyLabel: label,
-      responseSummary: fromButton ? null : response,
+      propertyLabel: clientPropertyLabel(property),
     }),
     contactName,
-    propertyLabel: label,
+    propertyLabel: clientPropertyLabel(property),
     accessToken,
     phoneNumberId,
   });

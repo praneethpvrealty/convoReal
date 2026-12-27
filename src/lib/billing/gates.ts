@@ -15,7 +15,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AccountContext } from '@/lib/auth/account';
 import type { GatedFeature, GateResult, Plan, PlanLimits } from './types';
-import { PLAN_CONFIG, upgradeRequiredFor } from './plan-config';
+import {
+  PLAN_CONFIG,
+  PLAN_ORDER,
+  planRank,
+  upgradeRequiredFor,
+} from './plan-config';
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+export function startOfIstMonth(now = new Date()): Date {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  return new Date(
+    Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET_MS
+  );
+}
 
 /** Fetch the effective plan limits for an account from the view. */
 export async function getPlanLimits(ctx: AccountContext): Promise<PlanLimits> {
@@ -57,10 +71,14 @@ export async function getPlanLimits(ctx: AccountContext): Promise<PlanLimits> {
  *
  * For count-based limits (contacts, properties, users) the current count
  * is read inside this function so the caller doesn't need to pass it.
+ *
+ * `adding` is how many messages a broadcast is about to send; only the
+ * 'broadcasts' limit reads it.
  */
 export async function checkPlanLimit(
   ctx: AccountContext,
-  feature: GatedFeature
+  feature: GatedFeature,
+  adding = 1
 ): Promise<GateResult> {
   const limits = await getPlanLimits(ctx);
   const plan = limits.plan as Plan;
@@ -210,40 +228,52 @@ export async function checkPlanLimit(
     }
 
     case 'broadcasts': {
-      if (limits.max_broadcasts_per_month === 0) {
+      const limit = limits.max_broadcasts_per_month;
+      if (limit === 0) {
         return {
           allowed: false,
-          reason: 'Broadcasts require Solo Pro or higher',
-          upgradeRequired: upgradeRequiredFor('broadcasts', plan) ?? 'solo_pro',
+          limit,
+          reason:
+            'Broadcasts are part of the Solo Pro plan and higher. Upgrade in Settings → Billing to send them.',
+          upgradeRequired: 'solo_pro',
         };
       }
-      const limit = limits.max_broadcasts_per_month;
-      if (limit >= 999999) return { allowed: true };
 
-      // Count broadcast recipients sent this calendar month
-      const startOfMonth = new Date();
-      startOfMonth.setDate(1);
-      startOfMonth.setHours(0, 0, 0, 0);
-
+      const since = startOfIstMonth().toISOString();
       const { count, error } = await ctx.supabase
         .from('broadcast_recipients')
-        .select('*', { count: 'exact', head: true })
-        .eq('account_id', ctx.accountId)
-        .gte('created_at', startOfMonth.toISOString());
+        .select('id, broadcasts!inner(id)', { count: 'exact', head: true })
+        .eq('broadcasts.account_id', ctx.accountId)
+        .neq('status', 'failed')
+        .or(
+          `sent_at.gte."${since}",and(sent_at.is.null,created_at.gte."${since}")`
+        );
 
-      if (error) return { allowed: true };
+      if (error) {
+        console.error('[checkPlanLimit] broadcast count failed:', error);
+        return { allowed: true };
+      }
 
       const current = count ?? 0;
-      if (current >= limit) {
-        return {
-          allowed: false,
-          currentCount: current,
-          limit,
-          reason: `You've reached the ${limit} broadcast limit this month on the ${PLAN_CONFIG[plan].name} plan`,
-          upgradeRequired: upgradeRequiredFor('broadcasts', plan) ?? 'team',
-        };
+      if (current + adding <= limit) {
+        return { allowed: true, currentCount: current, limit };
       }
-      return { allowed: true, currentCount: current, limit };
+      const left = Math.max(0, limit - current);
+      const cap = `${limit.toLocaleString('en-IN')} broadcast messages a month`;
+      const next = PLAN_ORDER[planRank(plan) + 1];
+      const wayOut = next
+        ? 'upgrade in Settings → Billing'
+        : 'contact us for a higher limit';
+      return {
+        allowed: false,
+        currentCount: current,
+        limit,
+        reason:
+          left === 0
+            ? `You have used all ${cap} in your ${PLAN_CONFIG[plan].name} plan. Wait for the 1st, or ${wayOut}.`
+            : `This needs ${adding.toLocaleString('en-IN')} messages, but only ${left.toLocaleString('en-IN')} of the ${cap} in your ${PLAN_CONFIG[plan].name} plan are left. Choose fewer people, or ${wayOut}.`,
+        upgradeRequired: next,
+      };
     }
   }
 }
@@ -324,4 +354,22 @@ export async function accountHasApiAccess(
     return false;
   }
   return Boolean((data as { has_api_access?: boolean } | null)?.has_api_access);
+}
+
+/**
+ * The plan an account is on, read through a service-role client for
+ * the paths that have no request context — the WhatsApp intake bot
+ * sizes a walkthrough against it before uploading.
+ */
+export async function getAccountPlan(
+  supabase: SupabaseClient,
+  accountId: string
+): Promise<Plan> {
+  const { data, error } = await supabase
+    .from('account_plan_limits')
+    .select('plan')
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  return ((data as { plan: Plan } | null)?.plan ?? 'starter') as Plan;
 }

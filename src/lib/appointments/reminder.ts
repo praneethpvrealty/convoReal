@@ -217,6 +217,7 @@ interface ReminderContact {
   name: string | null;
   phone: string | null;
   preferred_update_channel?: string | null;
+  do_not_contact?: boolean | null;
 }
 
 interface ReminderAppointment {
@@ -229,6 +230,7 @@ interface ReminderAppointment {
   agenda: string | null;
   event_type: string;
   client_confirmed_at: string | null;
+  reschedule_requested_at: string | null;
   contact_id: string | null;
   contact_ids: string[] | null;
   reminder_morning_sent: boolean;
@@ -263,7 +265,7 @@ async function loadContacts(
   if (ids.length === 0) return map;
   const { data, error } = await admin
     .from('contacts')
-    .select('id, name, phone, preferred_update_channel')
+    .select('id, name, phone, preferred_update_channel, do_not_contact')
     .in('id', ids);
   if (error) {
     console.error('[Reminder Cron] contacts fetch failed:', error);
@@ -464,7 +466,8 @@ async function claimReminder(
  *  between took — would have the sweep send the old time under a
  *  claim newer than the re-arm, so the claim is released again and the
  *  recipient retried by the next sweep, which reads the appointment
- *  afresh. A check the database did not answer counts as changed. */
+ *  afresh. A reschedule the client requested since holds the send the
+ *  same way. A check the database did not answer counts as changed. */
 async function stillAsRead(
   admin: SupabaseClient,
   appt: ReminderAppointment,
@@ -472,7 +475,7 @@ async function stillAsRead(
 ): Promise<boolean> {
   const { data: current, error } = await admin
     .from('appointments')
-    .select('reminders_rearmed_at')
+    .select('reminders_rearmed_at, reschedule_requested_at')
     .eq('id', appt.id)
     .eq('account_id', appt.account_id)
     .maybeSingle();
@@ -482,6 +485,7 @@ async function stillAsRead(
   if (
     !error &&
     current &&
+    !current.reschedule_requested_at &&
     sameInstant(current.reminders_rearmed_at, appt.reminders_rearmed_at)
   ) {
     return true;
@@ -575,7 +579,10 @@ async function sendToAllRecipients(
     .map((id) => contacts.get(id))
     .filter(
       (c): c is ReminderContact =>
-        !!c && !!c.phone && isValidE164(sanitizePhoneForMeta(c.phone))
+        !!c &&
+        !c.do_not_contact &&
+        !!c.phone &&
+        isValidE164(sanitizePhoneForMeta(c.phone))
     );
 
   if (reachable.length === 0) {
@@ -1010,7 +1017,7 @@ export async function checkAndSendAppointmentReminders(
   const { data: appointments, error } = await admin
     .from('appointments')
     .select(
-      'id, account_id, user_id, title, start_time, location, agenda, event_type, client_confirmed_at, contact_id, contact_ids, reminder_morning_sent, reminder_1h_sent, reminders_rearmed_at, remind_liaison, liaison_id, liaison:liaisons(id, name, phone), property:properties(id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name, client_quiet_hours_enabled, client_quiet_hours_start, client_quiet_hours_end)'
+      'id, account_id, user_id, title, start_time, location, agenda, event_type, client_confirmed_at, reschedule_requested_at, contact_id, contact_ids, reminder_morning_sent, reminder_1h_sent, reminders_rearmed_at, remind_liaison, liaison_id, liaison:liaisons(id, name, phone), property:properties(id, title, type, location_privacy, location, sublocality, city, state), account:accounts(name, client_quiet_hours_enabled, client_quiet_hours_start, client_quiet_hours_end)'
     )
     .eq('status', 'scheduled')
     .neq('event_type', 'call')
@@ -1070,6 +1077,7 @@ export async function checkAndSendAppointmentReminders(
       end: appt.account?.client_quiet_hours_end ?? defaults.end,
     });
     if (quiet.isQuiet) continue;
+    if (appt.reschedule_requested_at) continue;
 
     const msUntilStart = new Date(appt.start_time).getTime() - now.getTime();
     const isDue1h = !appt.reminder_1h_sent && msUntilStart <= HOUR_MS;

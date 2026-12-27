@@ -5,6 +5,7 @@ export interface MergeableContactProfile {
   secondary_phones: string[] | null;
   email: string | null;
   company: string | null;
+  avatar_url?: string | null;
   lead_temp: string | null;
   source: string | null;
   classification: string | null;
@@ -19,6 +20,31 @@ export interface MergeableContactProfile {
   areas_of_interest: string[] | null;
   property_interests: string[] | null;
   requirements: string | null;
+  do_not_contact?: boolean | null;
+  do_not_contact_at?: string | null;
+  do_not_contact_by?: string | null;
+  do_not_contact_reason?: string | null;
+  stop_asked_at?: string | null;
+  is_dead?: boolean | null;
+  dead_at?: string | null;
+  dead_reason?: string | null;
+  buyer_alerts_consent?: string | null;
+}
+
+const hasStoppedAllMessages = (contact: MergeableContactProfile): boolean =>
+  !!contact.is_dead && contact.dead_reason === 'stop_alerts';
+
+/** The refusal the duplicate brings that the surviving contact lacks. */
+export function carriedOptOut(
+  source: MergeableContactProfile,
+  target: MergeableContactProfile
+): 'all' | 'alerts' | null {
+  if (hasStoppedAllMessages(target)) return null;
+  if (hasStoppedAllMessages(source)) return 'all';
+  return source.buyer_alerts_consent === 'declined' &&
+    target.buyer_alerts_consent !== 'declined'
+    ? 'alerts'
+    : null;
 }
 
 function unionStrings(
@@ -59,7 +85,8 @@ export function mergeSecondaryPhones(
 export function buildContactMergePatch(
   source: MergeableContactProfile,
   target: MergeableContactProfile,
-  updatedAt: string
+  updatedAt: string,
+  optOut: 'all' | 'alerts' | null = carriedOptOut(source, target)
 ): Record<string, unknown> {
   const patch: Record<string, unknown> = {
     updated_at: updatedAt,
@@ -73,6 +100,9 @@ export function buildContactMergePatch(
 
   if (!target.email && source.email) patch.email = source.email;
   if (!target.company && source.company) patch.company = source.company;
+  if (!target.avatar_url && source.avatar_url) {
+    patch.avatar_url = source.avatar_url;
+  }
   if (!target.lead_temp && source.lead_temp) patch.lead_temp = source.lead_temp;
   if (!target.source && source.source) patch.source = source.source;
   if (
@@ -121,6 +151,25 @@ export function buildContactMergePatch(
       : sourceRequirements;
   }
   if (requirements) patch.requirements = requirements;
+
+  if (source.do_not_contact && !target.do_not_contact) {
+    patch.do_not_contact = true;
+    patch.do_not_contact_at = source.do_not_contact_at ?? updatedAt;
+    patch.do_not_contact_by = source.do_not_contact_by ?? null;
+    patch.do_not_contact_reason = source.do_not_contact_reason ?? null;
+  }
+
+  if (source.stop_asked_at && !target.stop_asked_at) {
+    patch.stop_asked_at = source.stop_asked_at;
+  }
+
+  if (optOut) patch.buyer_alerts_consent = 'declined';
+  if (optOut === 'all') {
+    patch.is_dead = true;
+    patch.dead_at = source.dead_at ?? updatedAt;
+    patch.dead_reason = 'stop_alerts';
+    patch.requirement_active = false;
+  }
 
   return patch;
 }

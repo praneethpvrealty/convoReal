@@ -15,6 +15,36 @@ keys rather than grandfathering them.
 
 ---
 
+## Two transports, one set of tools
+
+| Transport | Entry point | Credential | Who runs it |
+| --------- | ----------- | ---------- | ----------- |
+| stdio     | `src/index.ts` | A `cvr_sk_…` API key in the environment | The user, locally |
+| Streamable HTTP | `src/http.ts`, served by the web app at `/api/mcp` | An OAuth access token (`cvr_at_…`), or an API key | ConvoReal |
+
+Both build the server with `createServer()` in `src/server.ts`, so a tool added
+there appears on both.
+
+The hosted transport is stateless: one request, one fresh server, a JSON
+response, no session id. The web app's route (`src/app/api/mcp/route.ts`)
+authenticates the caller, then hands `handleMcpRequest` a `fetch` that calls the
+`/api/v1` route handlers in-process (`src/lib/mcp/v1-dispatch.ts`) with the
+caller's own credential. It is still a client of `/api/v1` and nothing more;
+it just skips the network hop.
+
+OAuth for the hosted transport lives in the web app (`src/lib/auth/oauth/`):
+discovery at `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server`, dynamic client registration at
+`/api/oauth/register`, consent at `/oauth/authorize`, tokens at
+`/api/oauth/token`. `FEATURE_MANIFEST.json` (MCP-001 to MCP-003) states the
+rules.
+
+Because the web app bundles `mcp/src`, a change there is a web change: root
+`npm run typecheck && npm test` covers the route, and `vercel.json` no longer
+skips a deployment for it.
+
+---
+
 ## Setup
 
 ### 1. Create an API key
@@ -123,6 +153,8 @@ Every tool takes `response_format` (`markdown`, the default, or `json`) and ever
 `convoreal_match_contacts_for_property` and `convoreal_match_properties_for_contact` run ConvoReal's own engine (`src/lib/matching.ts`) — the same scoring behind the inventory screen, the share dialog, Match Radar and the buyer portal. They weigh property type, locality, budget, bedroom count, rental yield and named projects of interest, and return a score out of 100 with per-field verdicts and plain-language reasons.
 
 They are the transpose of each other and share one implementation, so an agent's answer and a buyer's portal can never disagree about what counts as a match.
+
+Both leave out a contact and listing pair that was ruled out: an agent's "Not a fit" mark in the app, or the buyer's own no on WhatsApp. That is the same pair the app hides. The response carries `excluded_not_a_fit` with the count, plus a note the tool shows when anything was left out.
 
 ---
 

@@ -10,12 +10,11 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
-import { SectionLabel } from '@/components/ui';
+import { ClearableTextInput, SectionLabel } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { buildEngineInvite, type EngineNumber } from '@/lib/engine-invite';
 import { friendlyError } from '@/lib/errors';
@@ -182,7 +181,7 @@ export function MoveToEngineSheet({
           </View>
 
           <SectionLabel text="Invite — tap to edit" />
-          <TextInput
+          <ClearableTextInput
             multiline
             scrollEnabled={false}
             value={message}

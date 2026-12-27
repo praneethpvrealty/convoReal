@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BROADCAST_SUGGESTION_COUNT,
   DEFAULT_SHARE_RECIPIENT_COUNT,
+  broadcastSuggestions,
   defaultShareRecipients,
   hasRealName,
+  mergeListingSuggestions,
+  scoreForListing,
 } from './share-recipients';
 
 function contact(
@@ -105,5 +109,139 @@ describe('[PRP-045] hasRealName', () => {
     expect(hasRealName({ name: 'Flat 51010', phone: '919986551010' })).toBe(
       true
     );
+  });
+});
+
+describe('[PRP-055] broadcastSuggestions', () => {
+  function ranked(
+    id: string,
+    fields: {
+      classification?: string | null;
+      phone?: string | null;
+      sharedAt?: string | null;
+      score?: number;
+    } = {}
+  ) {
+    return {
+      contact: {
+        id,
+        classification:
+          fields.classification === undefined ? 'Buyer' : fields.classification,
+        phone: fields.phone === undefined ? '919800000000' : fields.phone,
+      },
+      score: fields.score ?? 90,
+      sharedAt: fields.sharedAt ?? null,
+    };
+  }
+
+  it('keeps ranked buyers with a phone and drops agents, as the buyers audience does', () => {
+    const rows = [
+      ranked('buyer'),
+      ranked('agent', { classification: 'Agent' }),
+      ranked('no-phone', { phone: '  ' }),
+      ranked('unclassified', { classification: null }),
+    ];
+    expect(broadcastSuggestions(rows).map((r) => r.contact.id)).toEqual([
+      'buyer',
+      'unclassified',
+    ]);
+  });
+
+  it('puts buyers who have not had this listing ahead of those who have, rank kept', () => {
+    const rows = [
+      ranked('shared-best', { sharedAt: '2026-11-07T10:00:00Z' }),
+      ranked('fresh-second'),
+      ranked('shared-third', { sharedAt: '2026-11-01T10:00:00Z' }),
+      ranked('fresh-fourth'),
+    ];
+    expect(broadcastSuggestions(rows).map((r) => r.contact.id)).toEqual([
+      'fresh-second',
+      'fresh-fourth',
+      'shared-best',
+      'shared-third',
+    ]);
+  });
+
+  it('leaves out contacts the listing was never ranked for', () => {
+    const rows = [ranked('ranked'), ranked('audience-overlay', { score: 0 })];
+    expect(broadcastSuggestions(rows).map((r) => r.contact.id)).toEqual([
+      'ranked',
+    ]);
+  });
+
+  it('caps the list', () => {
+    const rows = Array.from(
+      { length: BROADCAST_SUGGESTION_COUNT + 5 },
+      (_, i) => ranked(`b${i}`)
+    );
+    expect(broadcastSuggestions(rows)).toHaveLength(BROADCAST_SUGGESTION_COUNT);
+    expect(broadcastSuggestions(rows, 3)).toHaveLength(3);
+  });
+});
+
+describe('[PRP-087] mergeListingSuggestions', () => {
+  function ranked(
+    id: string,
+    score: number,
+    fields: { classification?: string; sharedAt?: string | null } = {}
+  ) {
+    return {
+      contact: {
+        id,
+        classification: fields.classification ?? 'Buyer',
+        phone: '919800000000',
+      },
+      score,
+      sharedAt: fields.sharedAt ?? null,
+    };
+  }
+
+  it("unions the listings' suggested buyers once each, at their best score, best first", () => {
+    const merged = mergeListingSuggestions([
+      [ranked('a', 70), ranked('b', 95)],
+      [ranked('a', 90), ranked('c', 80)],
+    ]);
+    expect(merged.map((r) => [r.contact.id, r.score])).toEqual([
+      ['b', 95],
+      ['a', 90],
+      ['c', 80],
+    ]);
+  });
+
+  it('applies the suggestion rules per listing and leaves out the excluded ids', () => {
+    const merged = mergeListingSuggestions(
+      [
+        [
+          ranked('agent', 90, { classification: 'Agent' }),
+          ranked('zero', 0),
+          ranked('already-suggested', 90),
+          ranked('kept', 60),
+        ],
+      ],
+      ['already-suggested']
+    );
+    expect(merged.map((r) => r.contact.id)).toEqual(['kept']);
+  });
+
+  it("drops the other listing's shared date, which says nothing about this one", () => {
+    const [row] = mergeListingSuggestions([
+      [ranked('a', 90, { sharedAt: '2026-12-01T00:00:00Z' })],
+    ]);
+    expect(row.sharedAt).toBeNull();
+  });
+
+  it('scores the merged buyers against the listing being sent, a stranger to it at zero', () => {
+    const merged = mergeListingSuggestions([
+      [ranked('a', 100), ranked('b', 100), ranked('c', 60)],
+    ]);
+    const rescored = scoreForListing(merged, [
+      ranked('c', 45, { sharedAt: '2026-12-01T00:00:00Z' }),
+      ranked('b', 30),
+    ]);
+    expect(rescored.map((r) => [r.contact.id, r.score, r.sharedAt])).toEqual([
+      ['c', 45, '2026-12-01T00:00:00Z'],
+      ['b', 30, null],
+      ['a', 0, null],
+    ]);
   });
 });

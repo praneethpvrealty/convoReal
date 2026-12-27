@@ -120,7 +120,7 @@ it('sends a single request for the selection and clears only after success', asy
   fireEvent.click(
     screen.getByRole('button', { name: 'Enquire about selected' })
   );
-  fireEvent.change(screen.getByLabelText('Your name'), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Your name' }), {
     target: { value: 'Buyer' },
   });
   fireEvent.change(screen.getByLabelText('Mobile number'), {
@@ -155,7 +155,7 @@ it('retains the selection on failure and lets visitors remove properties before 
   fireEvent.click(
     screen.getByRole('button', { name: 'Remove Second home from shortlist' })
   );
-  fireEvent.change(screen.getByLabelText('Your name'), {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Your name' }), {
     target: { value: 'Buyer' },
   });
   fireEvent.change(screen.getByLabelText('Mobile number'), {
@@ -168,7 +168,9 @@ it('retains the selection on failure and lets visitors remove properties before 
     expect(screen.getByRole('alert').textContent).toBe('Please try again')
   );
   expect(localStorage.getItem('showcase_shortlist:account')).toBe('["one"]');
-  expect(screen.getByLabelText('Your name').getAttribute('value')).not.toBe('');
+  expect(
+    screen.getByRole('textbox', { name: 'Your name' }).getAttribute('value')
+  ).not.toBe('');
 });
 
 it('keeps shortlisting usable when browser storage is blocked', () => {
@@ -179,4 +181,78 @@ it('keeps shortlisting usable when browser storage is blocked', () => {
   fireEvent.click(screen.getByRole('button', { name: 'First home' }));
   fireEvent.click(screen.getByRole('button', { name: 'Second home' }));
   expect(screen.getByText('2 shortlisted')).toBeTruthy();
+});
+
+it('[PRP-059] offers to send the shortlist to the agency on WhatsApp with every listing code', () => {
+  const onWhatsApp = vi.fn();
+  render(
+    <ShowcaseShortlist
+      properties={
+        [
+          { id: 'one', title: 'First home', property_code: 'CR-1' },
+          { id: 'two', title: 'Second home', property_code: 'CR-2' },
+        ] as Property[]
+      }
+      accountId="account"
+      name=""
+      phone=""
+      email=""
+      onRemove={() => {}}
+      onClear={() => {}}
+      whatsappPhone="+91 98450 12345"
+      onWhatsApp={onWhatsApp}
+    />
+  );
+  const link = screen.getByRole('link', {
+    name: /send on whatsapp/i,
+  }) as HTMLAnchorElement;
+  expect(link.href).toMatch(/^https:\/\/wa\.me\/919845012345\?text=/);
+  const text = decodeURIComponent(link.href);
+  expect(text).toContain('CR-1');
+  expect(text).toContain('CR-2');
+  const stop = (event: Event) => event.preventDefault();
+  document.addEventListener('click', stop);
+  fireEvent.click(link);
+  document.removeEventListener('click', stop);
+  expect(onWhatsApp).toHaveBeenCalledWith(['one', 'two']);
+});
+
+it('[PRP-059] hides the WhatsApp option when the showcase has no number', () => {
+  render(
+    <ShowcaseShortlist
+      properties={[{ id: 'one', title: 'First home' }] as Property[]}
+      accountId="account"
+      name=""
+      phone=""
+      email=""
+      onRemove={() => {}}
+      onClear={() => {}}
+    />
+  );
+  expect(screen.queryByRole('link', { name: /send on whatsapp/i })).toBeNull();
+});
+
+it('[PRP-059] empties a sent shortlist through onSent, not the tracked clear', async () => {
+  const onClear = vi.fn();
+  const onSent = vi.fn();
+  render(
+    <ShowcaseShortlist
+      properties={[{ id: 'one', title: 'First home' }] as Property[]}
+      accountId="account"
+      name="Asha"
+      phone="9845012345"
+      email=""
+      onRemove={() => {}}
+      onClear={onClear}
+      onSent={onSent}
+    />
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: /enquire about selected/i })
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: /send enquiry for 1 property/i })
+  );
+  await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+  expect(onClear).not.toHaveBeenCalled();
 });

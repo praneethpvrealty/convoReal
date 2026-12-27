@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { withSentryConfig } from '@sentry/nextjs/config';
+import { listingPhotoImageConfig } from './src/lib/storage/photo-config';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -37,6 +38,42 @@ function currentAppHostMatch() {
     process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com',
     process.env.NEXT_PUBLIC_SUPABASE_URL
   );
+}
+
+/**
+ * `/` answers two different things: the marketing home, which is the same
+ * for everyone, and a tenant's live showcase, which needs the host and the
+ * query. Sharing one dynamic route made every marketing visitor wait on a
+ * function and download the showcase bundle. The marketing home therefore
+ * has its own prerendered route, and only a bare visit to the main site
+ * reaches it; any parameter src/app/(showcase)/page.tsx resolves a
+ * showcase or an auth redirect from keeps the request on that page.
+ */
+const SHOWCASE_QUERY_KEYS = [
+  'account_id',
+  'agent_id',
+  'code',
+  'property_id',
+  'ref',
+  '__seller',
+  '__tenant',
+];
+
+function marketingHomeRewrite(baseDomain: string) {
+  return {
+    source: '/',
+    has: [
+      {
+        type: 'host' as const,
+        value: `(?:www\\.)?${escapeRegExp(baseDomain)}`,
+      },
+    ],
+    missing: SHOWCASE_QUERY_KEYS.map((key) => ({
+      type: 'query' as const,
+      key,
+    })),
+    destination: '/marketing-home',
+  };
 }
 
 /**
@@ -95,7 +132,7 @@ const SECURITY_HEADERS = [
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.facebook.com https://*.ingest.sentry.io",
       // Unlisted YouTube embeds of listing videos on the Showcase,
       // plus the Supabase-storage MP4 fallback the <video> tag plays.
-      "frame-src 'self' https://www.youtube-nocookie.com",
+      "frame-src 'self' https://www.youtube-nocookie.com https://www.facebook.com",
       "media-src 'self' https://*.supabase.co",
       "frame-ancestors 'none'",
       "base-uri 'self'",
@@ -105,6 +142,8 @@ const SECURITY_HEADERS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  images: listingPhotoImageConfig(process.env.NEXT_PUBLIC_SUPABASE_URL),
+
   /**
    * Allow HMR and dev resources from the local network IP so you can
    * access the dev server from other devices on the same network
@@ -242,6 +281,18 @@ const nextConfig: NextConfig = {
         headers: [...SECURITY_HEADERS],
       },
     ];
+  },
+
+  async rewrites() {
+    return {
+      beforeFiles: [
+        marketingHomeRewrite(
+          process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com'
+        ),
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
 
   async redirects() {

@@ -28,6 +28,12 @@ export interface AttentionSummary {
 export const NEEDS_ATTENTION_FILTER =
   'images.is.null,images.eq.{},latitude.is.null,and(or(price.is.null,price.eq.0),or(rent_per_month.is.null,rent_per_month.eq.0))';
 
+export const NO_OWNER_CONTACT_PARAM = 'no_owner_contact';
+export const NO_OWNER_CONTACT_LABEL = 'No owner/agent contact';
+
+export const RENTAL_INCOME_PARAM = 'rental_income_only';
+export const RENTAL_INCOME_LABEL = 'Rental income';
+
 export interface PartyCounts {
   All: number;
   Owner: number;
@@ -126,6 +132,8 @@ export interface InventoryEmptyStateInput {
   tab: InventoryTab;
   tile: InventoryTile;
   party: ListingParty;
+  noOwnerContact?: boolean;
+  rentalIncome?: boolean;
   search: string;
   location: string | null;
 }
@@ -140,12 +148,16 @@ export function inventoryEmptyState({
   tab,
   tile,
   party,
+  noOwnerContact = false,
+  rentalIncome = false,
   search,
   location,
 }: InventoryEmptyStateInput): InventoryEmptyState {
   const filters: string[] = [];
   if (tab === 'all' && tile !== 'all') filters.push(TILE_LABELS[tile]);
   if (party !== 'All') filters.push(PARTY_LABELS[party]);
+  if (noOwnerContact) filters.push(NO_OWNER_CONTACT_LABEL);
+  if (rentalIncome) filters.push(RENTAL_INCOME_LABEL);
   if (search.trim()) filters.push(`“${search.trim()}”`);
   if (location) filters.push(location);
 

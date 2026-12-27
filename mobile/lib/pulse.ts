@@ -8,11 +8,18 @@ import {
 import { withAnalyticsTimeout } from '@/lib/analytics-request';
 import { supabase } from '@/lib/supabase';
 import {
+  pulseListingPeriodDays,
   toPulseViewedListing,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
   type PulseViewedListingRow,
 } from '@shared/lib/pulse/viewed-listings';
+import {
+  PULSE_SHARED_LINKS_PAGE_SIZE,
+  type PulseSharedLinkCursor,
+  type PulseSharedLinkRow,
+} from '@shared/lib/pulse/shared-links';
 
 /**
  * Web parity: the Showcase Pulse page (src/lib/pulse/queries.ts). The
@@ -69,53 +76,78 @@ async function fetchPulseStatsUnbounded(
 
 export async function fetchPulseViewedListings(
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
   return withAnalyticsTimeout(
-    fetchPulseViewedListingsUnbounded(accountId, sort),
+    fetchPulseViewedListingsUnbounded(accountId, sort, period),
     'Showcase Pulse viewed listings'
   );
 }
 
 async function fetchPulseViewedListingsUnbounded(
   accountId: string,
-  sort: PulseListingSort
+  sort: PulseListingSort,
+  period: PulseListingPeriod
 ): Promise<PulseViewedListing[]> {
-  const { data, error } = await supabase.rpc('pulse_viewed_properties', {
+  const { data, error } = await supabase.rpc('pulse_viewed_listings', {
     p_account_id: accountId,
     p_sort: sort,
+    p_days: pulseListingPeriodDays(period),
     p_limit: PULSE_VIEWED_LISTINGS_LIMIT,
   });
   if (error) throw error;
   return ((data ?? []) as PulseViewedListingRow[]).map(toPulseViewedListing);
 }
 
+/** Web parity: loadPulseSharedLinks in src/lib/pulse/shared-links-queries.ts. */
+export async function fetchPulseSharedLinks(
+  accountId: string,
+  cursor: PulseSharedLinkCursor | null = null
+): Promise<PulseSharedLinkRow[]> {
+  return withAnalyticsTimeout(
+    (async () => {
+      const { data, error } = await supabase.rpc('pulse_shared_links', {
+        p_account_id: accountId,
+        p_before: cursor?.before ?? null,
+        p_before_id: cursor?.beforeId ?? null,
+        p_limit: PULSE_SHARED_LINKS_PAGE_SIZE,
+      });
+      if (error) throw error;
+      return (data ?? []) as PulseSharedLinkRow[];
+    })(),
+    'Showcase Pulse shared links'
+  );
+}
+
 /** Newest events first, one page at a time — the same pages the web timeline loads. */
 export async function fetchPulseFeed(
-  cursor: PulseFeedCursor | null = null
+  cursor: PulseFeedCursor | null = null,
+  limit: number = PULSE_FEED_PAGE_SIZE
 ): Promise<PulseEvent[]> {
   return withAnalyticsTimeout(
-    fetchPulseFeedUnbounded(cursor),
+    fetchPulseFeedUnbounded(cursor, limit),
     'Showcase Pulse activity'
   );
 }
 
 async function fetchPulseFeedUnbounded(
-  cursor: PulseFeedCursor | null
+  cursor: PulseFeedCursor | null,
+  limit: number
 ): Promise<PulseEvent[]> {
   let query = supabase
     .from('showcase_events')
     .select(
       'id, contact_id, via_contact_id, property_id, session_key, share_id, event_type, metadata, created_at, ' +
-        'contact:contacts!showcase_events_contact_id_fkey(id, name, phone, name_tag), ' +
+        'contact:contacts!showcase_events_contact_id_fkey(id, name, phone, name_tag, avatar_url), ' +
         'via_contact:contacts!showcase_events_via_contact_id_fkey(id, name, phone), ' +
-        'property:properties(id, title), share:showcase_share_links(id, created_at)'
+        'property:properties(id, title), share:showcase_share_links(id, created_at, label)'
     );
   if (cursor) query = query.or(pulseFeedCursorFilter(cursor));
   const { data, error } = await query
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(PULSE_FEED_PAGE_SIZE);
+    .limit(limit);
   if (error) throw error;
 
   type Row = Omit<

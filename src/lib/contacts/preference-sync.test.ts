@@ -59,6 +59,28 @@ describe('syncContactPreferences', () => {
     expect(db.update).toHaveBeenCalled();
   });
 
+  it('[INB-063] persists the size band with the hash, so a later re-read never finds it stale', async () => {
+    extractContactPreferences.mockResolvedValue({
+      ...EMPTY_PREFERENCES,
+      land_area_min_sqft: 2400,
+      land_area_max_sqft: 2400,
+    });
+    const db = dbReturning({
+      id: 'c1',
+      requirements: 'Need a 40x60 plot',
+      pref_source_hash: null,
+      contact_notes: [],
+    });
+    await syncContactPreferences(db as never, 'acc', 'c1');
+    expect(db.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pref_land_area_min_sqft: 2400,
+        pref_land_area_max_sqft: 2400,
+        pref_source_hash: expect.any(String),
+      })
+    );
+  });
+
   it('keeps a stated buy-or-rent intent the extraction has nothing to say about', async () => {
     // The agent picked it on the contact form, or the lead tapped the
     // ladder's list. A later message that never mentions renting must

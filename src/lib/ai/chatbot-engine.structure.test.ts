@@ -357,3 +357,335 @@ describe('[INB-028] chatbot refunds', () => {
     expect(ekhata).not.toContain('.catch(() => undefined)');
   });
 });
+
+describe('[INB-057] the draft card waits for the conversation to go quiet', () => {
+  const debounced = source.slice(
+    source.indexOf('async function sendPropertyDraftPreviewDebounced('),
+    source.indexOf('async function computeContactDuplicateWarnings(')
+  );
+
+  it('sends through the settle wait, keyed on the conversation lease', () => {
+    const wait = debounced.indexOf('await waitForDraftToSettle({');
+    const send = debounced.indexOf('await deliverPropertyDraftPreview(');
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(send);
+    expect(debounced).toContain(
+      'isConversationLeaseLive(leaseAccountId, conversationId)'
+    );
+    expect(debounced).toContain('if (!currentSession) return;');
+    expect(debounced).not.toContain('setTimeout(');
+  });
+
+  it('acknowledges no photo, video or document on its own, so an album pings once', () => {
+    expect(source).not.toContain('sendReactionMessage');
+    expect(source).not.toContain('reactToInboundMessage');
+  });
+});
+
+describe('[INB-058] a draft card survives a worker restart', () => {
+  const debounced = source.slice(
+    source.indexOf('async function sendPropertyDraftPreviewDebounced('),
+    source.indexOf('async function computeContactDuplicateWarnings(')
+  );
+
+  it('records the card as due before waiting and keeps it alive while it waits', () => {
+    const record = debounced.indexOf('await recordDraftPreviewDue(');
+    const wait = debounced.indexOf('await waitForDraftToSettle({');
+    const beat = debounced.indexOf('await heartbeatDraftPreviewDue(');
+    expect(record).toBeGreaterThan(-1);
+    expect(record).toBeLessThan(wait);
+    expect(beat).toBeGreaterThan(wait);
+  });
+
+  it('clears the due card only once it has tried to send it', () => {
+    expect(debounced).toContain('if (sendAttempted) {');
+    expect(debounced).toContain('const clearAccountId = accountId;');
+    expect(debounced).toContain('attempt <= DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS');
+    const attempted = debounced.indexOf('sendAttempted = true;');
+    const send = debounced.indexOf('await deliverPropertyDraftPreview(');
+    expect(attempted).toBeGreaterThan(-1);
+    expect(attempted).toBeLessThan(send);
+  });
+});
+
+describe('[INB-059] album photos upload in parallel', () => {
+  const marker = '// Handle image upload inside active session';
+  const ownerBranch = source.slice(
+    source.indexOf(marker),
+    source.indexOf('// Handle walkthrough video inside active session')
+  );
+  const externalBranch = source.slice(
+    source.lastIndexOf(marker),
+    source.indexOf(
+      '// Handle conversational update/correction text.',
+      source.lastIndexOf(marker)
+    )
+  );
+
+  it.each([
+    ['owner', ownerBranch],
+    ['external', externalBranch],
+  ])(
+    'hands a photo sent into an open %s draft to the upload queue',
+    (_name, branch) => {
+      const touch = branch.indexOf('await touchDraftSession(propSession.id);');
+      const mark = branch.indexOf(
+        'const photoMarker = markDraftPhotoInFlight('
+      );
+      const queue = branch.indexOf('queueDraftPhoto(photoSessionId, {');
+      expect(touch).toBeGreaterThan(-1);
+      expect(touch).toBeLessThan(mark);
+      expect(mark).toBeLessThan(queue);
+      expect(branch).toContain('clearDraftPhotoInFlight(await photoMarker,');
+      expect(branch.indexOf('await photoMarker;\n')).toBeGreaterThan(queue);
+      const earlier = branch.indexOf('await waitForEarlierDraftPhotos(');
+      expect(earlier).toBeGreaterThan(queue);
+      expect(earlier).toBeLessThan(
+        branch.indexOf('await mutatePropertyDraft(')
+      );
+      expect(queue).toBeLessThan(branch.indexOf('await downloadMedia('));
+      expect(queue).toBeLessThan(branch.indexOf('return storeDraftPhoto('));
+      expect(branch).not.toContain('await storeDraftPhoto(');
+      expect(branch).not.toContain('uploadPropertyImage(');
+      expect(branch).toContain('await mutatePropertyDraft(');
+      const gone = branch.indexOf("mutation.status === 'gone'");
+      expect(
+        branch.indexOf('await reportDraftPhotoNotAttached(', gone)
+      ).toBeGreaterThan(gone);
+    }
+  );
+
+  it('makes every other message wait for photos still uploading, and the card too', () => {
+    const helper = source.slice(
+      source.indexOf('async function findSettledPropertyDraftSession('),
+      source.indexOf('const DRAFT_PREVIEW_DUE_CLEAR_ATTEMPTS')
+    );
+    expect(helper).toContain("messageType === 'image'");
+    expect(helper).toContain(
+      'await draftPhotosSettled(sessionId, DRAFT_PHOTO_MARKER_MAX_WAIT_MS);'
+    );
+    expect(helper).toContain('await waitForDraftPhotoMarkers({');
+    expect(helper).toContain('countDraftPhotosUploading(');
+    expect(helper).toContain("let elsewhere: DraftPhotoMarkerWait = 'waited';");
+    expect(helper).toContain("if (elsewhere === 'timedOut') return giveUp();");
+    expect(helper).toContain('deadline,');
+    expect(helper).toContain('draftPhotoWaitGaveUp.set(');
+    expect(helper).toContain(
+      'if (pendingDraftPhotos(sessionId) > 0) return giveUp();'
+    );
+    expect(helper).toContain('if (gaveUpUntil > Date.now()) return found;');
+    expect(
+      source.match(/await findSettledPropertyDraftSession\(/g)
+    ).toHaveLength(2);
+    expect(source).toContain('pendingDraftPhotos(sessionId) > 0 ||');
+    expect(source).toContain(
+      '(await draftPhotosInFlightElsewhere(sessionId, accountId)) ||'
+    );
+  });
+
+  it('leaves the order of photos in this process to its own queue and waits only for other instances', () => {
+    const wait = source.slice(
+      source.indexOf('async function waitForEarlierDraftPhotos('),
+      source.indexOf('async function draftPhotosInFlightElsewhere(')
+    );
+    expect(wait).toContain('await listEarlierDraftPhotosUploading(');
+    expect(wait).toContain('!ownDraftPhotoMarkers.has(id)');
+    expect(source).toContain('ownDraftPhotoMarkers.add(marker.id);');
+    const clear = source.slice(
+      source.indexOf('async function clearDraftPhotoInFlight('),
+      source.indexOf('async function waitForEarlierDraftPhotos(')
+    );
+    expect(clear.indexOf('await clearDraftPhotoUploading(')).toBeLessThan(
+      clear.indexOf('ownDraftPhotoMarkers.delete(marker.id);')
+    );
+    expect(clear).toContain('DRAFT_PHOTO_MARKER_CLEAR_ATTEMPTS');
+  });
+
+  it('keeps a stopping worker alive for photos its webhooks queued, and the fallback route waits for its own only', () => {
+    const worker = readFileSync(
+      join(process.cwd(), 'src/scripts/queue-worker.ts'),
+      'utf8'
+    );
+    const route = readFileSync(
+      join(process.cwd(), 'src/app/api/whatsapp/webhook/route.ts'),
+      'utf8'
+    );
+    expect(worker).toContain('await collectDraftPhotos(');
+    expect(worker).toContain(
+      'void photos.finally(() => shutdownGate.finishWork());'
+    );
+    expect(route).toContain('await collectDraftPhotos(');
+    expect(route).toMatch(/finally \{\s+await photos;/);
+  });
+});
+
+describe('[INB-066] photos of papers and posters are read on WhatsApp', () => {
+  it('sorts a photo first and files a private one as a document, never as a listing photo', () => {
+    const store = source.slice(
+      source.indexOf('async function storeDraftPhoto('),
+      source.indexOf('function draftPhotoOf(')
+    );
+    const sort = store.indexOf('await classifyDraftPhoto(');
+    const guard = store.indexOf('if (isPrivatePhotoKind(kind)) {');
+    const file = store.indexOf('storeBrochureDocument(');
+    const gallery = store.indexOf('uploadPropertyImage(');
+    expect(sort).toBeGreaterThan(-1);
+    expect(sort).toBeLessThan(guard);
+    expect(guard).toBeLessThan(file);
+    expect(file).toBeLessThan(gallery);
+    expect(gallery).toBeLessThan(store.indexOf('await readDraftPhotoDetails('));
+  });
+
+  it('keeps the photo when the read fails or credits are out, and refunds an empty read', () => {
+    const read = source.slice(
+      source.indexOf('async function readDraftPhotoDetails('),
+      source.indexOf('function legalPhotoFilename(')
+    );
+    expect(read).toContain('if (!readBurn.allowed) return null;');
+    expect(read).toContain("refundBurn(accountId, 'listing_parse'");
+    expect(read).toContain('} catch (err) {');
+  });
+
+  it('merges the read into owner and external drafts, and into a photo that opens one', () => {
+    expect(
+      source.match(/addPhotoToDraft\(currentDraft, photo\)/g)
+    ).toHaveLength(2);
+    const fresh = source.slice(
+      source.indexOf('if (freshPhoto && isPrivatePhotoKind(photoKind)) {'),
+      source.indexOf('} else if (freshPhoto) {')
+    );
+    expect(fresh).toContain('readLegalDocumentPhoto(');
+    expect(fresh).toContain('parsedDraft.images = [];');
+    expect(fresh).not.toContain('uploadPropertyImage(');
+    expect(source).toMatch(/const isDuplicate =\s+!freshPhoto &&/);
+  });
+
+  it('answers a photo it cannot place, and a file an outside lister sends', () => {
+    expect(source).toContain(
+      "if (classification === 'none' && isImageMsg && !cleanedText) {"
+    );
+    expect(source.match(/await askWhatPhotoIs\(/g)).toHaveLength(1);
+    const ask = source.slice(
+      source.indexOf('async function askWhatPhotoIs('),
+      source.indexOf('const CREDITS_LOCKED_REPLY =')
+    );
+    expect(ask).toContain("openFor('flow_runs', 'active')");
+    expect(ask).toContain("openFor('update_sessions', 'collecting')");
+    expect(source).toContain('text: UNSUPPORTED_LISTING_FILE_REPLY,');
+  });
+});
+
+describe('[INB-060] a long photo batch reports its progress', () => {
+  const marker = '// Handle image upload inside active session';
+  it.each([
+    ['owner', source.indexOf(marker)],
+    ['external', source.lastIndexOf(marker)],
+  ])(
+    'sends the %s progress note after a photo is attached and before the card is scheduled',
+    (_name, start) => {
+      const attach = source.indexOf('await mutatePropertyDraft(', start);
+      const note = source.indexOf('await reportDraftPhotoProgress(', start);
+      const card = source.indexOf('sendPropertyDraftPreviewDebounced(', start);
+      expect(attach).toBeGreaterThan(start);
+      expect(note).toBeGreaterThan(attach);
+      expect(note).toBeLessThan(card);
+    }
+  );
+
+  it('never lets a failed progress note count as a failed photo', () => {
+    const helper = source.slice(
+      source.indexOf('async function reportDraftPhotoProgress('),
+      source.indexOf('async function waitForEarlierDraftPhotos(')
+    );
+    expect(helper).toContain('draftPhotoProgress(sessionId)');
+    expect(helper).toContain('} catch (err) {');
+    expect(helper).not.toContain('throw');
+  });
+});
+
+describe('[MED-003] walkthrough videos sent on WhatsApp', () => {
+  const activeSession = source.slice(
+    source.indexOf('if (isVideoMsg) {'),
+    source.indexOf('// Handle document upload inside active session')
+  );
+  const freshIntake = source.slice(
+    source.indexOf('} else if (isVideoMsg) {'),
+    source.indexOf("mediaMimeType === 'application/pdf' &&")
+  );
+
+  it('size the video against the account plan before uploading it into an open draft', () => {
+    const limit = activeSession.indexOf(
+      'videoMaxBytes = await walkthroughMaxBytes(accountId);'
+    );
+    const download = activeSession.indexOf('await loadInboundMedia();');
+    const upload = activeSession.indexOf('await uploadPropertyVideo(');
+    expect(limit).toBeGreaterThan(-1);
+    expect(limit).toBeLessThan(download);
+    expect(download).toBeLessThan(upload);
+    expect(activeSession).toContain(
+      'walkthroughTooLargeReply(videoBytes, videoMaxBytes)'
+    );
+    expect(activeSession).toContain('walkthroughUploadFailedReply(');
+    expect(source).not.toContain('under 16MB');
+  });
+
+  it('keep a fresh listing when its video is too large, and say so in the draft card', () => {
+    expect(freshIntake).toContain(
+      'videoMaxBytes = await walkthroughMaxBytes(accountId);'
+    );
+    expect(freshIntake).toContain('mediaBuffer.length <= videoMaxBytes');
+    expect(freshIntake).toContain('droppedVideoBytes = mediaBuffer.length;');
+    expect(freshIntake).toContain('isStorageTooLargeError(err)');
+    expect(source).toMatch(
+      /async function walkthroughMaxBytes[\s\S]*?catch \(err\)[\s\S]*?return PROPERTY_VIDEO_PREMIUM_MAX_BYTES;/
+    );
+    expect(source).toMatch(
+      /walkthroughDroppedNote\(\s*droppedVideoBytes,\s*videoMaxBytes,\s*droppedVideoReason\s*\)/
+    );
+  });
+});
+
+describe('[INB-061] a late decision on a draft card is never met with silence', () => {
+  const expiry = source.indexOf('// 1.5. Session Expiry Timeout');
+  const activeFlow = source.indexOf("buttonId === 'cancel_property'");
+
+  it('sets an idle owner draft aside without deleting it', () => {
+    const block = source.slice(expiry, activeFlow);
+    const setAside = block.indexOf("disposition === 'set_aside'");
+    expect(setAside).toBeGreaterThan(-1);
+    expect(block.slice(setAside, block.indexOf('}', setAside))).not.toContain(
+      'deletePropertyDraftSession'
+    );
+  });
+
+  it('answers a Confirm or Cancel tap that finds no draft before the active flow', () => {
+    const notice = source.indexOf(
+      'if (!propSession && !propSessionErr && tappedDraftDecision && !waited)'
+    );
+    expect(notice).toBeGreaterThan(expiry);
+    expect(notice).toBeLessThan(activeFlow);
+    expect(source.slice(notice, activeFlow)).toContain(
+      'That listing draft is no longer open'
+    );
+  });
+
+  it('clears the idle draft before a new listing opens its session', () => {
+    const discard = source.indexOf('await discardIdlePropertyDraft(');
+    const insert = source.indexOf('await insertPropertyDraftSession(');
+    expect(discard).toBeGreaterThan(-1);
+    expect(discard).toBeLessThan(insert);
+    expect(source.slice(discard, insert)).not.toContain('return');
+  });
+
+  it('lets the external flow take a late card decision too', () => {
+    const external = source.indexOf(
+      'Expiring inactive external listing session'
+    );
+    expect(
+      source.slice(
+        source.lastIndexOf('propertyDraftDisposition(', external),
+        external
+      )
+    ).toContain('isPropertyDraftDecision(');
+  });
+});

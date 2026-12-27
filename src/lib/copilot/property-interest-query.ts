@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sanitizeEntitySearchQuery } from './entities';
 import {
+  PROPERTY_INTEREST_AUDIENCE_LIMIT,
+  PROPERTY_INTEREST_FULL_LIMIT,
   PROPERTY_INTEREST_LIMIT,
   type InterestContact,
   type InterestProperty,
+  type PropertyInterestAudience,
   type PropertyInterestMatch,
   type PropertyInterestQuery,
   type PropertyInterestResult,
@@ -28,9 +31,12 @@ interface InterestRow {
   shortlisted: boolean | null;
   visited: boolean | null;
   liked: boolean | null;
+  interested: boolean | null;
   journey_stage: string | null;
   journey_status: string | null;
+  shared_only: boolean | null;
   last_at: string | null;
+  conversation_id: string | null;
   total: number | string | null;
 }
 
@@ -50,6 +56,7 @@ interface ContactRow {
 }
 
 const SUBJECT_LIMIT = 5;
+const PROBE_LIMIT = 12;
 
 function toNumber(value: number | string | null): number {
   if (value == null) return 0;
@@ -154,14 +161,15 @@ async function propertiesOwnedBy(
 
 async function propertiesById(
   ctx: SearchContext,
-  ids: string[]
+  ids: string[],
+  limit = SUBJECT_LIMIT
 ): Promise<InterestProperty[]> {
   if (!ids.length) return [];
   const { data, error } = await ctx.supabase
     .from('properties')
     .select(PROPERTY_SELECT)
     .eq('account_id', ctx.accountId)
-    .in('id', ids.slice(0, SUBJECT_LIMIT));
+    .in('id', ids.slice(0, limit));
   if (error) throw new Error(error.message);
   return ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
 }
@@ -169,30 +177,80 @@ async function propertiesById(
 async function propertiesMatching(
   ctx: SearchContext,
   probe: string
-): Promise<InterestProperty[]> {
+): Promise<{ properties: InterestProperty[]; closest: boolean }> {
   const tokens = probeTokens(probe);
-  if (!tokens.length) return [];
+  if (!tokens.length) return { properties: [], closest: false };
   let request = ctx.supabase
     .from('properties')
     .select(PROPERTY_SELECT)
     .eq('account_id', ctx.accountId)
     .order('updated_at', { ascending: false })
-    .limit(SUBJECT_LIMIT);
+    .limit(PROBE_LIMIT);
   for (const token of tokens) {
     request = request.ilike('copilot_search_text', `%${token}%`);
   }
   const { data, error } = await request;
   if (error) throw new Error(error.message);
-  return ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
+  const exact = ((data ?? []) as unknown as PropertyRow[]).map(mapProperty);
+  if (exact.length) return { properties: exact, closest: false };
+  const closest = await closestProperties(ctx, tokens);
+  return { properties: closest, closest: closest.length > 0 };
+}
+
+async function closestProperties(
+  ctx: SearchContext,
+  tokens: string[]
+): Promise<InterestProperty[]> {
+  const words = tokens.filter((token) => token.length >= 3);
+  if (words.length < 2) return [];
+  const groups =
+    words.length === 2
+      ? [words]
+      : [words, ...words.map((_, skip) => words.filter((__, i) => i !== skip))];
+  const found = await Promise.all(
+    groups.map(async (group) => {
+      let request = ctx.supabase
+        .from('properties')
+        .select(`${PROPERTY_SELECT}, copilot_search_text`)
+        .eq('account_id', ctx.accountId)
+        .order('updated_at', { ascending: false })
+        .limit(PROBE_LIMIT);
+      for (const word of group) {
+        request = request.ilike('copilot_search_text', `%${word}%`);
+      }
+      const { data, error } = await request;
+      if (error) throw new Error(error.message);
+      return (data ?? []) as unknown as (PropertyRow & {
+        copilot_search_text: string | null;
+      })[];
+    })
+  );
+  const rows = [...new Map(found.flat().map((row) => [row.id, row])).values()];
+  const scored = rows.map((row) => {
+    const text = (row.copilot_search_text ?? '').toLowerCase();
+    return { row, score: words.filter((word) => text.includes(word)).length };
+  });
+  const best = Math.max(0, ...scored.map((entry) => entry.score));
+  if (best < words.length - 1 || best < 2) return [];
+  return scored
+    .filter((entry) => entry.score === best)
+    .slice(0, PROBE_LIMIT)
+    .map((entry) => mapProperty(entry.row));
 }
 
 async function resolveProperties(
   ctx: SearchContext,
   query: PropertyInterestQuery
-): Promise<InterestProperty[]> {
-  if (query.propertyIds.length) return propertiesById(ctx, query.propertyIds);
+): Promise<{ properties: InterestProperty[]; closest: boolean }> {
+  const found = (properties: InterestProperty[]) => ({
+    properties,
+    closest: false,
+  });
+  if (query.propertyIds.length) {
+    return found(await propertiesById(ctx, query.propertyIds));
+  }
   if (query.ownerContactIds.length) {
-    return propertiesOwnedBy(ctx, query.ownerContactIds);
+    return found(await propertiesOwnedBy(ctx, query.ownerContactIds));
   }
   if (query.ownerName) {
     const owners = await contactsNamed(ctx, query.ownerName);
@@ -200,11 +258,11 @@ async function resolveProperties(
       ctx,
       owners.map((owner) => owner.id)
     );
-    if (owned.length) return owned;
+    if (owned.length) return found(owned);
     return propertiesMatching(ctx, query.ownerName);
   }
   if (query.propertyProbe) return propertiesMatching(ctx, query.propertyProbe);
-  return [];
+  return found([]);
 }
 
 async function resolveContacts(
@@ -230,31 +288,48 @@ async function resolveContacts(
   }));
 }
 
-export async function findCopilotPropertyInterest(
+async function visibleConversationIds(
   ctx: SearchContext,
-  query: PropertyInterestQuery
-): Promise<PropertyInterestResult> {
-  const properties =
-    query.direction === 'contacts' ? await resolveProperties(ctx, query) : [];
-  const contacts =
-    query.direction === 'properties' ? await resolveContacts(ctx, query) : [];
-  const empty = { properties, contacts, matches: [], total: 0 };
-  if (query.direction === 'contacts' && !properties.length && !query.across) {
-    return empty;
-  }
-  if (query.direction === 'properties' && !contacts.length) return empty;
-
-  const { data, error } = await ctx.supabase.rpc('copilot_property_interest', {
-    p_account_id: ctx.accountId,
-    p_property_ids: properties.map((property) => property.id),
-    p_contact_ids: contacts.map((contact) => contact.id),
-    p_since: query.since,
-    p_signal: query.signal,
-    p_limit: PROPERTY_INTEREST_LIMIT,
-  });
+  ids: Array<string | null>,
+  limit: number
+): Promise<Set<string>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!wanted.length) return new Set();
+  const { data, error } = await ctx.supabase
+    .from('conversations')
+    .select('id')
+    .eq('account_id', ctx.accountId)
+    .in('id', wanted.slice(0, limit));
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as InterestRow[];
-  const matches: PropertyInterestMatch[] = rows.map((row) => ({
+  return new Set((data ?? []).map((row) => row.id as string));
+}
+
+async function interestRows(
+  ctx: SearchContext,
+  query: PropertyInterestQuery,
+  scope: { propertyIds: string[]; contactIds: string[]; limit: number }
+): Promise<InterestRow[]> {
+  const { data, error } = await ctx.supabase.rpc(
+    'copilot_property_interest_v5',
+    {
+      p_account_id: ctx.accountId,
+      p_property_ids: scope.propertyIds,
+      p_contact_ids: scope.contactIds,
+      p_since: query.since,
+      p_signal: query.signal,
+      p_limit: scope.limit,
+      p_roles: query.roles ?? [],
+    }
+  );
+  if (error) throw new Error(error.message);
+  return (data ?? []) as InterestRow[];
+}
+
+function toMatch(
+  row: InterestRow,
+  conversationId: string | null
+): PropertyInterestMatch {
+  return {
     propertyId: row.property_id,
     propertyTitle: row.property_title,
     propertyCode: row.property_code,
@@ -266,14 +341,89 @@ export async function findCopilotPropertyInterest(
     shortlisted: Boolean(row.shortlisted),
     visited: Boolean(row.visited),
     liked: Boolean(row.liked),
+    interested: Boolean(row.interested),
     journeyStage: row.journey_stage,
     journeyStatus: row.journey_status,
+    ...(row.shared_only ? { sharedOnly: true } : {}),
     lastAt: row.last_at,
-  }));
+    conversationId,
+  };
+}
+
+export async function findCopilotPropertyInterest(
+  ctx: SearchContext,
+  query: PropertyInterestQuery
+): Promise<PropertyInterestResult> {
+  const { properties, closest } =
+    query.direction === 'contacts'
+      ? await resolveProperties(ctx, query)
+      : { properties: [], closest: false };
+  const contacts =
+    query.direction === 'properties' ? await resolveContacts(ctx, query) : [];
+  const flag = closest ? { closest } : {};
+  const empty = { properties, contacts, matches: [], total: 0, ...flag };
+  if (query.direction === 'contacts' && !properties.length && !query.across) {
+    return empty;
+  }
+  if (query.direction === 'properties' && !contacts.length) return empty;
+
+  const limit = query.full
+    ? PROPERTY_INTEREST_FULL_LIMIT
+    : PROPERTY_INTEREST_LIMIT;
+  const rows = await interestRows(ctx, query, {
+    propertyIds: properties.map((property) => property.id),
+    contactIds: contacts.map((contact) => contact.id),
+    limit,
+  });
+  const visibleThreads = await visibleConversationIds(
+    ctx,
+    rows.map((row) => row.conversation_id),
+    limit
+  );
+  const matches = rows.map((row) =>
+    toMatch(
+      row,
+      row.conversation_id && visibleThreads.has(row.conversation_id)
+        ? row.conversation_id
+        : null
+    )
+  );
   return {
     properties,
     contacts,
     matches,
     total: toNumber(rows[0]?.total ?? 0),
+    ...flag,
+  };
+}
+
+export async function findCopilotInterestAudience(
+  ctx: SearchContext,
+  query: PropertyInterestQuery
+): Promise<PropertyInterestAudience> {
+  const { properties, closest } = query.propertyIds.length
+    ? {
+        properties: await propertiesById(ctx, query.propertyIds, PROBE_LIMIT),
+        closest: false,
+      }
+    : await resolveProperties(ctx, query);
+  const flag = closest ? { closest } : {};
+  if (!properties.length && !query.across) {
+    return { properties, matches: [], total: 0, ...flag };
+  }
+  const rows = await interestRows(
+    ctx,
+    { ...query, roles: [] },
+    {
+      propertyIds: properties.map((property) => property.id),
+      contactIds: [],
+      limit: PROPERTY_INTEREST_AUDIENCE_LIMIT,
+    }
+  );
+  return {
+    properties,
+    matches: rows.map((row) => toMatch(row, null)),
+    total: toNumber(rows[0]?.total ?? 0),
+    ...flag,
   };
 }

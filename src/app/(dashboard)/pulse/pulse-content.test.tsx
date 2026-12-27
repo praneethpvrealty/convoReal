@@ -7,15 +7,24 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { HydratedShowcaseEvent, PulseStats } from '@/lib/pulse/queries';
 import { PULSE_FEED_PAGE_SIZE } from '@/lib/pulse/feed-page';
+import { PULSE_LISTINGS_HIDDEN_STORAGE_KEY } from '@/lib/pulse/viewed-listings';
 import PulseContent from './pulse-content';
 
 const pulse = vi.hoisted(() => ({
   loadPulseStats: vi.fn(),
   loadPulseFeed: vi.fn(),
+  loadPulseViewedListings: vi.fn(),
+  viewersDialog: vi.fn(),
+  loadPulseSharedLinks: vi.fn(),
+}));
+
+vi.mock('@/lib/pulse/shared-links-queries', () => ({
+  loadPulseSharedLinks: pulse.loadPulseSharedLinks,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -33,12 +42,17 @@ vi.mock('@/lib/supabase/client', () => ({
 vi.mock('@/lib/pulse/queries', () => ({
   loadPulseStats: pulse.loadPulseStats,
   loadPulseFeed: pulse.loadPulseFeed,
-  loadPulseViewedListings: vi.fn().mockResolvedValue([]),
+  loadPulseViewedListings: pulse.loadPulseViewedListings,
 }));
 
 vi.mock('@/components/pulse/property-viewers-dialog', () => ({
-  PropertyViewersDialog: () => null,
+  PropertyViewersDialog: (props: { propertyId: string | null }) => {
+    pulse.viewersDialog(props.propertyId);
+    return null;
+  },
 }));
+
+pulse.loadPulseViewedListings.mockResolvedValue([]);
 
 const stats: PulseStats = {
   totalViews: 42,
@@ -88,8 +102,13 @@ function renderPulse(client: QueryClient) {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   pulse.loadPulseStats.mockReset();
   pulse.loadPulseFeed.mockReset();
+  pulse.loadPulseViewedListings.mockReset();
+  pulse.loadPulseViewedListings.mockResolvedValue([]);
+  pulse.viewersDialog.mockReset();
+  pulse.loadPulseSharedLinks.mockReset();
 });
 
 describe('Showcase Pulse tab loading', () => {
@@ -169,5 +188,230 @@ describe('Showcase Pulse tab loading', () => {
       ).toHaveProperty('disabled', false)
     );
     expect(screen.getByText(/older-1/)).toBeTruthy();
+  });
+});
+
+describe('[PLS-004] viewed listing actions', () => {
+  it('opens the property details from a listing and still opens its viewers', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseViewedListings.mockResolvedValue([
+      {
+        propertyId: 'prop-1',
+        title: 'Corner Plot',
+        propertyCode: 'PROP-2577',
+        price: 103900000,
+        viewsCount: 2,
+        uniqueViewsCount: 2,
+        lastViewedAt: new Date().toISOString(),
+      },
+    ]);
+    renderPulse(newClient());
+
+    const open = await screen.findByRole('link', { name: 'Open Corner Plot' });
+    expect(open.getAttribute('href')).toBe('/inventory?propertyId=prop-1');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'See viewers of Corner Plot' })
+    );
+    await waitFor(() =>
+      expect(pulse.viewersDialog).toHaveBeenLastCalledWith('prop-1')
+    );
+  });
+});
+
+describe('[PLS-019] viewed listings period', () => {
+  it('opens on the last 30 days ranked by unique visitors and reloads for another period', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    renderPulse(newClient());
+
+    const period = await screen.findByRole('group', {
+      name: 'Viewed listings period',
+    });
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'acct-1',
+        'visitors_desc',
+        '30d'
+      )
+    );
+    expect(
+      within(period)
+        .getByRole('button', { name: '30 days' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(
+      await screen.findByText('No properties viewed in the last 30 days.')
+    ).toBeTruthy();
+
+    fireEvent.click(within(period).getByRole('button', { name: 'All time' }));
+
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'acct-1',
+        'visitors_desc',
+        'all'
+      )
+    );
+  });
+
+  it('leads each row with the count the list is ranked by', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseViewedListings.mockResolvedValue([
+      {
+        propertyId: 'prop-1',
+        title: 'Corner Plot',
+        propertyCode: 'PROP-2577',
+        price: 103900000,
+        viewsCount: 9,
+        uniqueViewsCount: 4,
+        lastViewedAt: new Date().toISOString(),
+      },
+    ]);
+    renderPulse(newClient());
+
+    const visitors = await screen.findByText('4 unique visitors');
+    expect(
+      visitors.compareDocumentPosition(screen.getByText('9 views')) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Most views' }));
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByText('9 views')
+          .compareDocumentPosition(screen.getByText('4 unique visitors')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    );
+  });
+});
+
+describe('[PLS-020] hiding viewed listings', () => {
+  it('collapses the panel, remembers the choice and loads no listings while hidden', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    const first = renderPulse(newClient());
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Hide viewed listings' })
+    );
+
+    expect(
+      screen.queryByRole('group', { name: 'Sort viewed listings' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('group', { name: 'Viewed listings period' })
+    ).toBeNull();
+    expect(localStorage.getItem(PULSE_LISTINGS_HIDDEN_STORAGE_KEY)).toBe('1');
+
+    first.unmount();
+    pulse.loadPulseViewedListings.mockClear();
+    renderPulse(newClient());
+
+    const show = await screen.findByRole('button', {
+      name: 'Show viewed listings',
+    });
+    expect(pulse.loadPulseViewedListings).not.toHaveBeenCalled();
+
+    fireEvent.click(show);
+
+    expect(
+      await screen.findByRole('group', { name: 'Sort viewed listings' })
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(pulse.loadPulseViewedListings).toHaveBeenCalledTimes(1)
+    );
+    expect(localStorage.getItem(PULSE_LISTINGS_HIDDEN_STORAGE_KEY)).toBe('0');
+  });
+});
+
+describe('[PLS-017] shared links view', () => {
+  const share = {
+    id: 'share-1',
+    created_at: new Date().toISOString(),
+    label: '1 commercial property in North Bangalore',
+    contact_id: 'c1',
+    contact_name: 'Divya Herle',
+    contact_phone: null,
+    listings_shared: 1,
+    opened_by_recipient: true,
+    visitors: 1,
+    other_visitors: 0,
+    opens: 2,
+    dwell_ms: 200_000,
+    first_opened_at: new Date().toISOString(),
+    last_opened_at: new Date().toISOString(),
+    known_visitors: [],
+    listings: [
+      {
+        property_id: 'prop-1',
+        title: 'Corner Plot',
+        property_code: 'PROP-1236',
+        views: 2,
+        dwell_ms: 200_000,
+        photo_opens: 0,
+        map_taps: 0,
+        whatsapp_taps: 0,
+      },
+    ],
+  };
+
+  it('shows who a list was for, whether they opened it and the time per listing, and refreshes', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseSharedLinks.mockResolvedValue([
+      share,
+      {
+        ...share,
+        id: 'share-2',
+        label: 'Plots in BTM',
+        opened_by_recipient: false,
+        visitors: 0,
+        opens: 0,
+        dwell_ms: 0,
+        last_opened_at: null,
+        listings: [],
+      },
+    ]);
+    renderPulse(newClient());
+    const tab = await screen.findByRole('tab', { name: 'Shared links' });
+    expect(pulse.loadPulseSharedLinks).not.toHaveBeenCalled();
+    fireEvent.click(tab);
+
+    expect(await screen.findByText(/Opened 2 times/)).toBeTruthy();
+    expect(screen.getByText('Not opened yet')).toBeTruthy();
+    expect(screen.getByText('3m 20s looking at 1 listing')).toBeTruthy();
+    expect(screen.getByText('3m 20s · 2 views')).toBeTruthy();
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Open Divya Herle' })[0]
+        .getAttribute('href')
+    ).toBe('/contacts?contactId=c1');
+    expect(
+      screen.getByRole('link', { name: 'Corner Plot' }).getAttribute('href')
+    ).toBe('/inventory?propertyId=prop-1');
+
+    fireEvent.click(screen.getByRole('button', { name: /Refresh Stats/ }));
+    await waitFor(() =>
+      expect(pulse.loadPulseSharedLinks).toHaveBeenCalledTimes(2)
+    );
+  });
+
+  it('says when the shares could not be loaded', async () => {
+    pulse.loadPulseStats.mockResolvedValue(stats);
+    pulse.loadPulseFeed.mockResolvedValue([]);
+    pulse.loadPulseSharedLinks.mockRejectedValue(new Error('down'));
+    renderPulse(newClient());
+    fireEvent.click(await screen.findByRole('tab', { name: 'Shared links' }));
+    expect(
+      await screen.findByText(/Shared links could not be loaded/)
+    ).toBeTruthy();
   });
 });

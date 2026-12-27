@@ -8,6 +8,7 @@
 // the full form. "All correct" is itself an answer worth having: it
 // converts a stale extraction into a confirmed brief.
 
+import { unitPreferenceLabels } from '@/lib/ai/unit-preferences';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { sendPropertyTypePrompt } from '@/lib/whatsapp/property-type-prompt';
@@ -28,6 +29,8 @@ function budgetLabel(contact: Contact): string | null {
   if (contact.no_budget) return 'no fixed budget';
   const min = contact.pref_budget_min ?? contact.min_budget ?? null;
   const max = contact.pref_budget_max ?? contact.max_budget ?? null;
+  if (min != null && max != null && Number(min) === Number(max))
+    return formatInrCompact(min);
   if (min != null && max != null)
     return `${formatInrCompact(min)}–${formatInrCompact(max)}`;
   if (max != null) return `up to ${formatInrCompact(max)}`;
@@ -82,6 +85,15 @@ export function buildRequirementSummary(contact: Contact): string | null {
   const budget = budgetLabel(source);
   if (budget) parts.push(budget);
 
+  parts.push(
+    ...unitPreferenceLabels({
+      facing: source.pref_facing,
+      towers: source.pref_towers,
+      floor_min: source.pref_floor_min,
+      floor_max: source.pref_floor_max,
+    })
+  );
+
   if (
     source.pref_listing_types?.includes('Rent') &&
     !source.pref_listing_types.includes('Sale')
@@ -97,6 +109,23 @@ function firstName(name: string | null | undefined): string {
 }
 
 /**
+ * True when the thread's latest bot message is this card for this
+ * same brief. A lead's "Interested in that" after one playback earned
+ * the same card again; the caller acknowledges instead of repeating it.
+ */
+export function requirementReviewAlreadyShown(
+  contact: Contact,
+  previousBotTexts: (string | null | undefined)[]
+): boolean {
+  const summary = buildRequirementSummary(contact);
+  if (!summary) return false;
+  const shown = (previousBotTexts[0] ?? '')
+    .split('\n')
+    .find((line) => line.startsWith('📌 '));
+  return shown?.trim() === `📌 ${summary}`;
+}
+
+/**
  * The playback card: the saved brief in the body, each field a tap
  * away from correction. Returns false when there is nothing on file
  * to review — the caller falls back to its plain reply.
@@ -106,8 +135,10 @@ export async function sendRequirementReview(args: {
   accountId: string;
   userId: string;
   contactId: string;
-  conversationId: string;
+  conversationId: string | null | undefined;
   contact: Contact;
+  opening?: string;
+  closing?: string;
 }): Promise<boolean> {
   const summary = buildRequirementSummary(args.contact);
   if (!summary) return false;
@@ -140,11 +171,13 @@ export async function sendRequirementReview(args: {
       senderType: 'bot',
       interactiveType: 'list',
       interactiveBody: [
-        `Thanks ${firstName(args.contact.name)} — nothing live fits this yet, but our engine is watching. Here's what I'm matching against:`,
+        args.opening ??
+          `Thanks ${firstName(args.contact.name)} — nothing live fits this yet, but our engine is watching. Here's what I'm matching against:`,
         '',
         `📌 ${summary}`,
         '',
-        "You'll hear from us the moment a matching listing arrives. Spot something off? Tweak it below.",
+        args.closing ??
+          "You'll hear from us the moment a matching listing arrives. Spot something off? Tweak it below.",
         '',
         ...(nearMiss
           ? [nearMiss]
@@ -190,6 +223,7 @@ export async function handleRequirementTweakReply(args: {
   contactId: string;
   conversationId: string;
   replyId: string;
+  onConfirm?: () => Promise<unknown>;
 }): Promise<boolean> {
   const {
     db,
@@ -215,9 +249,11 @@ export async function handleRequirementTweakReply(args: {
   try {
     switch (replyId) {
       case 'tw_ok':
-        await send(
-          "Perfect — locked in 👍 Our engine is watching the market for you; the moment a matching listing arrives, you'll see it here first."
-        );
+        if (args.onConfirm) await args.onConfirm();
+        else
+          await send(
+            "Perfect — locked in 👍 Our engine is watching the market for you; the moment a matching listing arrives, you'll see it here first."
+          );
         return true;
       case 'tw_type':
         await sendPropertyTypePrompt({

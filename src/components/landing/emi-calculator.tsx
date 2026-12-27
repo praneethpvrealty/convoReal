@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Calculator, MessageCircle, Users } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { formatInr } from '@/lib/guidance-value/units';
 import { STAMP_DUTY_TOOL_PATH } from '@/lib/marketing/public-tools';
 import { MAX_TENURE_YEARS, calculateEmi, loanAmount } from '@/lib/tools/emi';
@@ -56,7 +57,7 @@ export function EmiCalculator() {
               <label className={LABEL_CLASS} htmlFor="emi-price">
                 Property price
               </label>
-              <input
+              <ClearableInput
                 id="emi-price"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -74,7 +75,7 @@ export function EmiCalculator() {
               <label className={LABEL_CLASS} htmlFor="emi-down">
                 Down payment (%)
               </label>
-              <input
+              <ClearableInput
                 id="emi-down"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -92,7 +93,7 @@ export function EmiCalculator() {
               <label className={LABEL_CLASS} htmlFor="emi-rate">
                 Interest rate (% per year)
               </label>
-              <input
+              <ClearableInput
                 id="emi-rate"
                 className={INPUT_CLASS}
                 inputMode="decimal"
@@ -108,7 +109,7 @@ export function EmiCalculator() {
               <label className={LABEL_CLASS} htmlFor="emi-tenure">
                 Tenure (years)
               </label>
-              <input
+              <ClearableInput
                 id="emi-tenure"
                 className={INPUT_CLASS}
                 inputMode="numeric"

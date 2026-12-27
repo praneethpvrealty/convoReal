@@ -21,6 +21,7 @@ import {
 import { TourTarget } from '@/components/copilot-tour';
 import { EnterRow, PressScale } from '@/components/motion';
 import { PropertyViewersSheet } from '@/components/property-viewers-sheet';
+import { PulseSharedLinkCard } from '@/components/pulse-shared-link';
 import {
   Avatar,
   EmptyState,
@@ -34,20 +35,62 @@ import { useAuthStore } from '@/lib/auth-store';
 import { formatInr } from '@/lib/format';
 import {
   fetchPulseFeed,
+  fetchPulseSharedLinks,
   fetchPulseStats,
   fetchPulseViewedListings,
 } from '@/lib/pulse';
 import {
+  GATE_FUNNEL_COLUMNS,
+  GATE_SURFACES,
+  GATE_SURFACE_LABELS,
+  gateConversion,
+} from '@shared/lib/pulse/enquiries';
+import {
+  ENQUIRY_KIND_ICONS,
+  fetchPulseEnquiries,
+  fetchGateFunnel,
+  fetchPulseEnquiryCounts,
+} from '@/lib/pulse-enquiries';
+import {
+  PULSE_ENQUIRY_COUNT_DAYS,
+  PULSE_ENQUIRY_FILTERS,
+  PULSE_ENQUIRY_KINDS,
+  PULSE_ENQUIRY_KIND_LABELS,
+  describePulseEnquiry,
+  filterPulseEnquiries,
+  nextPulseEnquiryCursor,
+  pulseEnquiryIsHot,
+  pulseEnquiryVisitor,
+  type PulseEnquiryCursor,
+  type PulseEnquiryFilter,
+  type PulseEnquiryRow,
+} from '@shared/lib/pulse/enquiries';
+import { usePulseListingsHidden } from '@/lib/pulse-listings-preference';
+import {
+  DEFAULT_PULSE_LISTING_PERIOD,
   DEFAULT_PULSE_LISTING_SORT,
+  PULSE_LISTING_PERIODS,
   PULSE_LISTING_SORTS,
+  pulseListingCounts,
+  pulseListingsEmptyText,
+  type PulseListingPeriod,
   type PulseListingSort,
   type PulseViewedListing,
 } from '@shared/lib/pulse/viewed-listings';
 import {
+  nextPulseSharedLinkCursor,
+  type PulseSharedLinkCursor,
+  type PulseSharedLinkRow,
+} from '@shared/lib/pulse/shared-links';
+import {
   dedupeConsecutiveEvents,
   formatDwellTime,
   formatTimeAgo,
+  activityPropertyRoute,
+  contactScreenRoute,
+  pulseActivityAction,
   pulseVisitorLabel,
+  pulseVisitorLabelParts,
   groupEventsByVisitor,
   nextPulseFeedCursor,
   nextRenderedListingCount,
@@ -69,6 +112,13 @@ import { usePullRefresh } from '@/lib/use-pull-refresh';
  */
 
 type FeedFilter = 'all' | 'property_views' | 'identified';
+type PulseView = 'activity' | 'shares' | 'enquiries';
+
+const PULSE_VIEWS: { key: PulseView; label: string }[] = [
+  { key: 'activity', label: 'Visitor activity' },
+  { key: 'shares', label: 'Shared links' },
+  { key: 'enquiries', label: 'Enquiries & requests' },
+];
 
 const FEED_FILTERS: { key: FeedFilter; label: string }[] = [
   { key: 'all', label: 'All activity' },
@@ -86,6 +136,8 @@ export default function PulseScreen() {
   const { width } = useWindowDimensions();
   const accountId = useAuthStore((s) => s.profile?.account_id);
   const [filter, setFilter] = useState<FeedFilter>('all');
+  const [view, setView] = useState<PulseView>('activity');
+  const [enquiryFilter, setEnquiryFilter] = useState<PulseEnquiryFilter>('all');
   const [expandedVisitors, setExpandedVisitors] = useState<Set<string>>(
     new Set()
   );
@@ -106,10 +158,16 @@ export default function PulseScreen() {
     queryFn: () => fetchPulseStats(accountId!),
     retry: retryAnalyticsRequest,
   });
+  const [listingPeriod, setListingPeriod] = useState<PulseListingPeriod>(
+    DEFAULT_PULSE_LISTING_PERIOD
+  );
+  const [listingsHidden, setListingsHidden] = usePulseListingsHidden();
+  const listingsShown = listingsHidden === false;
   const top = useQuery({
-    queryKey: ['pulse-viewed-listings', listingSort],
-    enabled: Boolean(accountId),
-    queryFn: () => fetchPulseViewedListings(accountId!, listingSort),
+    queryKey: ['pulse-viewed-listings', listingSort, listingPeriod],
+    enabled: Boolean(accountId) && listingsShown,
+    queryFn: () =>
+      fetchPulseViewedListings(accountId!, listingSort, listingPeriod),
     placeholderData: keepPreviousData,
     retry: retryAnalyticsRequest,
   });
@@ -122,6 +180,45 @@ export default function PulseScreen() {
     retry: retryAnalyticsRequest,
   });
   const feedRows = useMemo(() => feed.data?.pages.flat() ?? [], [feed.data]);
+  const gateFunnel = useQuery({
+    queryKey: ['pulse-gate-funnel', accountId],
+    enabled: Boolean(accountId) && view === 'enquiries',
+    queryFn: () => fetchGateFunnel(accountId!),
+  });
+  const enquiryCounts = useQuery({
+    queryKey: ['pulse-enquiry-counts'],
+    enabled: Boolean(accountId) && view === 'enquiries',
+    queryFn: () => fetchPulseEnquiryCounts(accountId!),
+    retry: retryAnalyticsRequest,
+  });
+  const enquiryKind = enquiryFilter === 'all' ? null : enquiryFilter;
+  const enquiries = useInfiniteQuery({
+    queryKey: ['pulse-enquiries-pages', enquiryKind],
+    enabled: Boolean(accountId) && view === 'enquiries',
+    queryFn: ({ pageParam }) =>
+      fetchPulseEnquiries(accountId!, pageParam, enquiryKind),
+    initialPageParam: null as PulseEnquiryCursor | null,
+    getNextPageParam: (last) => nextPulseEnquiryCursor(last) ?? undefined,
+    retry: retryAnalyticsRequest,
+  });
+  const enquiryRows = useMemo(
+    () =>
+      filterPulseEnquiries(enquiries.data?.pages.flat() ?? [], enquiryFilter),
+    [enquiries.data, enquiryFilter]
+  );
+
+  const shares = useInfiniteQuery({
+    queryKey: ['pulse-shared-links', accountId],
+    enabled: Boolean(accountId) && view === 'shares',
+    queryFn: ({ pageParam }) => fetchPulseSharedLinks(accountId!, pageParam),
+    initialPageParam: null as PulseSharedLinkCursor | null,
+    getNextPageParam: (last) => nextPulseSharedLinkCursor(last) ?? undefined,
+    retry: retryAnalyticsRequest,
+  });
+  const shareRows = useMemo(
+    () => shares.data?.pages.flat() ?? [],
+    [shares.data]
+  );
 
   const events = useMemo(() => {
     const rows = feedRows.filter((evt) => {
@@ -140,7 +237,19 @@ export default function PulseScreen() {
     anonymous / total >= ANONYMOUS_NUDGE_THRESHOLD;
 
   const pull = usePullRefresh(() =>
-    Promise.all([stats.refetch(), top.refetch(), feed.refetch()])
+    Promise.all([
+      stats.refetch(),
+      listingsShown ? top.refetch() : null,
+      view === 'enquiries'
+        ? Promise.all([
+            enquiryCounts.refetch(),
+            gateFunnel.refetch(),
+            enquiries.refetch(),
+          ])
+        : view === 'shares'
+          ? shares.refetch()
+          : feed.refetch(),
+    ])
   );
   const statWidth = width < 500 ? '47%' : '30%';
   const anyLoading =
@@ -151,9 +260,17 @@ export default function PulseScreen() {
     <View style={{ flex: 1 }}>
       <Stack.Screen options={{ headerShown: true, title: 'Showcase Pulse' }} />
 
-      <FlatList
-        data={events}
-        keyExtractor={(visitor) => visitor.id}
+      <FlatList<VisitorActivityGroup | PulseEnquiryRow | PulseSharedLinkRow>
+        data={
+          view === 'enquiries'
+            ? enquiryRows
+            : view === 'shares'
+              ? shareRows
+              : events
+        }
+        keyExtractor={(item) =>
+          'kind' in item ? `${item.kind}:${item.id}` : item.id
+        }
         contentContainerStyle={styles.container}
         refreshControl={
           <RefreshControl
@@ -195,137 +312,341 @@ export default function PulseScreen() {
               </View>
             </TourTarget>
 
-            {anyLoading ? (
-              <InlineStatus text="Loading engagement data…" loading />
-            ) : anyError ? (
-              <InlineStatus text="Some engagement data could not be loaded. Pull to retry." />
-            ) : null}
-
-            <SectionLabel
-              text={
-                top.data && top.data.length > 0
-                  ? `Viewed listings (${top.data.length})`
-                  : 'Viewed listings'
-              }
-            />
-            <View style={styles.filters}>
-              {PULSE_LISTING_SORTS.map((option) => (
-                <FilterChip
-                  key={option.key}
-                  label={option.label}
-                  active={listingSort === option.key}
-                  onPress={() => {
-                    setListingSort(option.key);
-                    setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
-                  }}
-                />
-              ))}
-            </View>
-            {top.isLoading ? (
-              <InlineStatus text="Loading viewed listings…" loading />
-            ) : top.isError ? (
-              <InlineStatus text="Viewed listings unavailable. Pull to retry." />
-            ) : !top.data || top.data.length === 0 ? (
-              <Text
-                style={[
-                  styles.quiet,
-                  { color: colors.textFaint, borderColor: colors.border },
-                ]}
-              >
-                No properties viewed yet.
-              </Text>
-            ) : (
-              <ScrollView
-                nestedScrollEnabled
-                key={listingSort}
-                style={[
-                  styles.listingScroller,
-                  top.isPlaceholderData && { opacity: 0.6 },
-                ]}
-                contentContainerStyle={{ gap: spacing.sm }}
-                accessibilityLabel="Viewed listings"
-                scrollEventThrottle={100}
-                onScroll={({ nativeEvent }) => {
-                  const total = top.data.length;
-                  setRenderedListings((rendered) =>
-                    nextRenderedListingCount(rendered, total, {
-                      offsetY: nativeEvent.contentOffset.y,
-                      viewportHeight: nativeEvent.layoutMeasurement.height,
-                      contentHeight: nativeEvent.contentSize.height,
-                    })
-                  );
-                }}
-              >
-                {top.data.slice(0, renderedListings).map((p) => (
-                  <TopListingCard
-                    key={p.propertyId}
-                    listing={p}
-                    onPress={() =>
-                      setViewersFor({ id: p.propertyId, title: p.title })
-                    }
-                  />
-                ))}
-              </ScrollView>
-            )}
-
-            <SectionLabel
-              text="Visitor activity"
-              style={{ marginTop: spacing.sm }}
-            />
-            <View style={styles.filters}>
-              {FEED_FILTERS.map((opt) => (
+            <View style={styles.filters} accessibilityRole="tablist">
+              {PULSE_VIEWS.map((opt) => (
                 <FilterChip
                   key={opt.key}
                   label={opt.label}
-                  active={filter === opt.key}
-                  onPress={() => setFilter(opt.key)}
+                  active={view === opt.key}
+                  onPress={() => setView(opt.key)}
                 />
               ))}
             </View>
 
-            {showNudge ? (
-              <Pressable
-                onPress={() => router.push('/(app)/(tabs)/properties')}
-                accessibilityRole="button"
-                accessibilityLabel="Share tracked links from Properties"
-                style={[
-                  styles.nudge,
-                  {
-                    backgroundColor: colors.primarySoft,
-                    borderColor: colors.primary,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="person-add-outline"
-                  size={17}
-                  color={colors.primary}
-                />
-                <Text
-                  style={{
-                    flex: 1,
-                    fontSize: 12.5,
-                    lineHeight: 18,
-                    color: colors.text,
-                  }}
-                >
-                  Most of this activity is anonymous. Share a property with{' '}
-                  <Text style={{ fontFamily: f.bold }}>
-                    Send personally (tracked)
-                  </Text>{' '}
-                  to see visitors by name here.
+            {view === 'enquiries' ? (
+              <>
+                <View style={styles.grid}>
+                  {PULSE_ENQUIRY_KINDS.map((kind) => (
+                    <Pressable
+                      key={kind}
+                      onPress={() =>
+                        setEnquiryFilter(enquiryFilter === kind ? 'all' : kind)
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={PULSE_ENQUIRY_KIND_LABELS[kind]}
+                      accessibilityState={{ selected: enquiryFilter === kind }}
+                      style={[
+                        styles.countTile,
+                        {
+                          width: statWidth,
+                          borderColor:
+                            enquiryFilter === kind
+                              ? colors.primary
+                              : colors.border,
+                          backgroundColor: colors.surface,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={ENQUIRY_KIND_ICONS[kind]}
+                        size={15}
+                        color={colors.primary}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 18,
+                          fontFamily: f.extrabold,
+                          color: colors.text,
+                        }}
+                      >
+                        {enquiryCounts.data
+                          ? String(enquiryCounts.data[kind])
+                          : '…'}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: colors.textMuted }}>
+                        {PULSE_ENQUIRY_KIND_LABELS[kind]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
+                  Last {PULSE_ENQUIRY_COUNT_DAYS} days. Form and portal
+                  enquiries reach the Inbox and Today as well; everything else
+                  is only here.
                 </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={colors.primary}
+                <SectionLabel
+                  text="Popup funnel"
+                  style={{ marginTop: spacing.sm }}
                 />
-              </Pressable>
-            ) : null}
+                {GATE_SURFACES.map((surface) => (
+                  <View key={surface} style={{ gap: 4 }}>
+                    <Text
+                      style={{
+                        fontSize: 12.5,
+                        fontWeight: '700',
+                        color: colors.text,
+                      }}
+                    >
+                      {GATE_SURFACE_LABELS[surface]}
+                      {gateFunnel.data
+                        ? ` · ${gateConversion(gateFunnel.data[surface])} submitted`
+                        : ''}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>
+                      {GATE_FUNNEL_COLUMNS.map(
+                        (column) =>
+                          `${column.label} ${gateFunnel.data ? gateFunnel.data[surface][column.key] : '…'}`
+                      ).join(' · ')}
+                    </Text>
+                  </View>
+                ))}
+                <SectionLabel
+                  text="Enquiries & requests"
+                  style={{ marginTop: spacing.sm }}
+                />
+                <View style={styles.filters}>
+                  {PULSE_ENQUIRY_FILTERS.map((opt) => (
+                    <FilterChip
+                      key={opt.key}
+                      label={opt.label}
+                      active={enquiryFilter === opt.key}
+                      onPress={() => setEnquiryFilter(opt.key)}
+                    />
+                  ))}
+                </View>
+              </>
+            ) : view === 'shares' ? (
+              <Text style={{ fontSize: 11.5, color: colors.textFaint }}>
+                Who you shared a list with, whether they opened it, and how long
+                they looked at each listing. A link made for a person counts as
+                opened when their own phone or computer opens it.
+              </Text>
+            ) : (
+              <>
+                {anyLoading ? (
+                  <InlineStatus text="Loading engagement data…" loading />
+                ) : anyError ? (
+                  <InlineStatus text="Some engagement data could not be loaded. Pull to retry." />
+                ) : null}
+
+                <View style={styles.sectionHead}>
+                  <SectionLabel
+                    text={
+                      listingsShown && top.data && top.data.length > 0
+                        ? `Viewed listings (${top.data.length})`
+                        : 'Viewed listings'
+                    }
+                  />
+                  {listingsHidden === null ? null : (
+                    <Pressable
+                      onPress={() => setListingsHidden(!listingsHidden)}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        listingsHidden
+                          ? 'Show viewed listings'
+                          : 'Hide viewed listings'
+                      }
+                      accessibilityState={{ expanded: !listingsHidden }}
+                      style={styles.sectionToggle}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontFamily: f.bold,
+                          color: colors.primary,
+                        }}
+                      >
+                        {listingsHidden ? 'Show' : 'Hide'}
+                      </Text>
+                      <Ionicons
+                        name={listingsHidden ? 'chevron-down' : 'chevron-up'}
+                        size={14}
+                        color={colors.primary}
+                      />
+                    </Pressable>
+                  )}
+                </View>
+                {listingsShown ? (
+                  <>
+                    <View style={styles.filters}>
+                      {PULSE_LISTING_PERIODS.map((option) => (
+                        <FilterChip
+                          key={option.key}
+                          label={option.label}
+                          active={listingPeriod === option.key}
+                          onPress={() => {
+                            setListingPeriod(option.key);
+                            setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
+                          }}
+                        />
+                      ))}
+                    </View>
+                    <View style={styles.filters}>
+                      {PULSE_LISTING_SORTS.map((option) => (
+                        <FilterChip
+                          key={option.key}
+                          label={option.label}
+                          active={listingSort === option.key}
+                          onPress={() => {
+                            setListingSort(option.key);
+                            setRenderedListings(PULSE_LISTINGS_RENDER_STEP);
+                          }}
+                        />
+                      ))}
+                    </View>
+                    {top.isLoading ? (
+                      <InlineStatus text="Loading viewed listings…" loading />
+                    ) : top.isError ? (
+                      <InlineStatus text="Viewed listings unavailable. Pull to retry." />
+                    ) : !top.data || top.data.length === 0 ? (
+                      <Text
+                        style={[
+                          styles.quiet,
+                          {
+                            color: colors.textFaint,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        {pulseListingsEmptyText(listingPeriod)}
+                      </Text>
+                    ) : (
+                      <ScrollView
+                        nestedScrollEnabled
+                        key={`${listingSort}:${listingPeriod}`}
+                        style={[
+                          styles.listingScroller,
+                          top.isPlaceholderData && { opacity: 0.6 },
+                        ]}
+                        contentContainerStyle={{ gap: spacing.sm }}
+                        accessibilityLabel="Viewed listings"
+                        scrollEventThrottle={100}
+                        onScroll={({ nativeEvent }) => {
+                          const total = top.data.length;
+                          setRenderedListings((rendered) =>
+                            nextRenderedListingCount(rendered, total, {
+                              offsetY: nativeEvent.contentOffset.y,
+                              viewportHeight:
+                                nativeEvent.layoutMeasurement.height,
+                              contentHeight: nativeEvent.contentSize.height,
+                            })
+                          );
+                        }}
+                      >
+                        {top.data.slice(0, renderedListings).map((p) => (
+                          <TopListingCard
+                            key={p.propertyId}
+                            listing={p}
+                            sort={listingSort}
+                            onPress={() =>
+                              setViewersFor({
+                                id: p.propertyId,
+                                title: p.title,
+                              })
+                            }
+                            onOpenProperty={() =>
+                              router.push(`/(app)/property/${p.propertyId}`)
+                            }
+                          />
+                        ))}
+                      </ScrollView>
+                    )}
+                  </>
+                ) : null}
+
+                <SectionLabel
+                  text="Visitor activity"
+                  style={{ marginTop: spacing.sm }}
+                />
+                <View style={styles.filters}>
+                  {FEED_FILTERS.map((opt) => (
+                    <FilterChip
+                      key={opt.key}
+                      label={opt.label}
+                      active={filter === opt.key}
+                      onPress={() => setFilter(opt.key)}
+                    />
+                  ))}
+                </View>
+
+                {showNudge ? (
+                  <Pressable
+                    onPress={() => router.push('/(app)/(tabs)/properties')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share tracked links from Properties"
+                    style={[
+                      styles.nudge,
+                      {
+                        backgroundColor: colors.primarySoft,
+                        borderColor: colors.primary,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="person-add-outline"
+                      size={17}
+                      color={colors.primary}
+                    />
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 12.5,
+                        lineHeight: 18,
+                        color: colors.text,
+                      }}
+                    >
+                      Most of this activity is anonymous. Share a property with{' '}
+                      <Text style={{ fontFamily: f.bold }}>
+                        Send personally (tracked)
+                      </Text>{' '}
+                      to see visitors by name here.
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.primary}
+                    />
+                  </Pressable>
+                ) : null}
+              </>
+            )}
           </View>
         }
         ListEmptyComponent={
-          feed.isLoading ? (
+          view === 'enquiries' ? (
+            enquiries.isLoading ? (
+              <InlineStatus text="Loading enquiries…" loading />
+            ) : enquiries.isError ? (
+              <InlineStatus text="Enquiries unavailable. Pull to retry." />
+            ) : (
+              <EmptyState
+                icon="mail-open-outline"
+                title={
+                  (enquiries.data?.pages.flat().length ?? 0) === 0
+                    ? 'No enquiries or requests yet'
+                    : 'Nothing of this kind yet'
+                }
+                subtitle={
+                  (enquiries.data?.pages.flat().length ?? 0) === 0
+                    ? 'Enquiries, exact-location and document requests, ratings, shortlists and WhatsApp taps from your showcase land here.'
+                    : undefined
+                }
+              />
+            )
+          ) : view === 'shares' ? (
+            shares.isLoading ? (
+              <InlineStatus text="Loading shared links…" loading />
+            ) : shares.isError ? (
+              <InlineStatus text="Shared links unavailable. Pull to retry." />
+            ) : (
+              <EmptyState
+                icon="share-social-outline"
+                title="Nothing shared yet"
+                subtitle="Ask Helper Live for a list and tap Share."
+              />
+            )
+          ) : feed.isLoading ? (
             <InlineStatus text="Loading visitor activity…" loading />
           ) : feed.isError ? (
             <InlineStatus text="Visitor activity unavailable. Pull to retry." />
@@ -346,7 +667,55 @@ export default function PulseScreen() {
           )
         }
         ListFooterComponent={
-          feed.hasNextPage ? (
+          view === 'enquiries' ? (
+            enquiries.hasNextPage ? (
+              <Pressable
+                onPress={() => enquiries.fetchNextPage()}
+                disabled={enquiries.isFetchingNextPage}
+                accessibilityRole="button"
+                accessibilityLabel="Load older enquiries"
+                style={[styles.loadOlder, { borderColor: colors.border }]}
+              >
+                {enquiries.isFetchingNextPage ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Load older enquiries
+                  </Text>
+                )}
+              </Pressable>
+            ) : undefined
+          ) : view === 'shares' ? (
+            shares.hasNextPage ? (
+              <Pressable
+                onPress={() => shares.fetchNextPage()}
+                disabled={shares.isFetchingNextPage}
+                accessibilityRole="button"
+                accessibilityLabel="Load older shares"
+                style={[styles.loadOlder, { borderColor: colors.border }]}
+              >
+                {shares.isFetchingNextPage ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.primary,
+                    }}
+                  >
+                    Load older shares
+                  </Text>
+                )}
+              </Pressable>
+            ) : undefined
+          ) : feed.hasNextPage ? (
             <Pressable
               onPress={() => feed.fetchNextPage()}
               disabled={feed.isFetchingNextPage}
@@ -368,22 +737,28 @@ export default function PulseScreen() {
                 </Text>
               )}
             </Pressable>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item, index }) => (
           <EnterRow index={index}>
-            <VisitorActivityCard
-              visitor={item}
-              expanded={expandedVisitors.has(item.id)}
-              onToggle={() =>
-                setExpandedVisitors((current) => {
-                  const next = new Set(current);
-                  if (next.has(item.id)) next.delete(item.id);
-                  else next.add(item.id);
-                  return next;
-                })
-              }
-            />
+            {'kind' in item ? (
+              <EnquiryRow row={item} />
+            ) : 'opened_by_recipient' in item ? (
+              <PulseSharedLinkCard row={item} />
+            ) : (
+              <VisitorActivityCard
+                visitor={item}
+                expanded={expandedVisitors.has(item.id)}
+                onToggle={() =>
+                  setExpandedVisitors((current) => {
+                    const next = new Set(current);
+                    if (next.has(item.id)) next.delete(item.id);
+                    else next.add(item.id);
+                    return next;
+                  })
+                }
+              />
+            )}
           </EnterRow>
         )}
       />
@@ -453,10 +828,14 @@ function InlineStatus({
 
 function TopListingCard({
   listing,
+  sort,
   onPress,
+  onOpenProperty,
 }: {
   listing: PulseViewedListing;
+  sort: PulseListingSort;
   onPress: () => void;
+  onOpenProperty: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
   return (
@@ -464,6 +843,10 @@ function TopListingCard({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`See viewers of ${listing.title}`}
+      accessibilityActions={[{ name: 'openProperty', label: 'Open property' }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === 'openProperty') onOpenProperty();
+      }}
       contentStyle={[
         styles.listing,
         { backgroundColor: colors.glass, borderColor: colors.glassBorder },
@@ -489,9 +872,9 @@ function TopListingCard({
       </View>
       <View style={[styles.listingFoot, { borderTopColor: colors.border }]}>
         <Text style={{ fontSize: 12, color: colors.textMuted }}>
-          {listing.uniqueViewsCount} unique visitor
-          {listing.uniqueViewsCount === 1 ? '' : 's'} · {listing.viewsCount}{' '}
-          view{listing.viewsCount === 1 ? '' : 's'}
+          {pulseListingCounts(listing, sort)
+            .map((count) => count.text)
+            .join(' · ')}
         </Text>
         <Text
           style={{ fontSize: 12, fontFamily: f.bold, color: colors.primary }}
@@ -499,9 +882,23 @@ function TopListingCard({
           See viewers
         </Text>
       </View>
-      <Text style={{ fontSize: 11, color: colors.textFaint }}>
-        Last viewed {formatTimeAgo(listing.lastViewedAt)}
-      </Text>
+      <View style={styles.listingLast}>
+        <Text style={{ fontSize: 11, color: colors.textFaint }}>
+          Last viewed {formatTimeAgo(listing.lastViewedAt)}
+        </Text>
+        <Pressable
+          onPress={onOpenProperty}
+          hitSlop={10}
+          accessibilityRole="link"
+          accessibilityLabel={`Open ${listing.title}`}
+        >
+          <Text
+            style={{ fontSize: 12, fontFamily: f.bold, color: colors.primary }}
+          >
+            Open property
+          </Text>
+        </Pressable>
+      </View>
     </PressScale>
   );
 }
@@ -518,6 +915,7 @@ function VisitorActivityCard({
   const { colors, fonts: f } = useTheme();
   const event = visitor.latestEvent;
   const who = pulseVisitorLabel(event, formatTimeAgo);
+  const whoParts = pulseVisitorLabelParts(event, formatTimeAgo);
   const hasEarlierActivity = visitor.events.length > 1;
   const contactRoute = visitorContactRoute(event);
 
@@ -534,26 +932,45 @@ function VisitorActivityCard({
           disabled={!contactRoute}
           accessible={false}
         >
-          <Avatar name={who} size={38} />
+          <Avatar name={who} size={38} contact={event.contact} />
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.eventHead}>
-            <Text
-              style={{
-                fontSize: 14,
-                fontFamily: f.semibold,
-                color: colors.text,
-                flex: 1,
-              }}
-              numberOfLines={1}
-              onPress={
-                contactRoute ? () => router.push(contactRoute) : undefined
-              }
-              accessibilityRole={contactRoute ? 'link' : undefined}
-              accessibilityLabel={contactRoute ? `Open ${who}` : undefined}
-            >
-              {who}
-            </Text>
+            <View style={styles.visitorName}>
+              {whoParts.before ? (
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: f.semibold,
+                    color: colors.text,
+                    flexShrink: 1,
+                    marginRight: 4,
+                  }}
+                  numberOfLines={1}
+                >
+                  {whoParts.before.trimEnd()}
+                </Text>
+              ) : null}
+              {whoParts.contact ? (
+                <ContactCapsule
+                  contactId={whoParts.contact.id}
+                  label={whoParts.contact.label}
+                />
+              ) : null}
+              {whoParts.after ? (
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: f.semibold,
+                    color: colors.text,
+                    flexShrink: 1,
+                  }}
+                  numberOfLines={1}
+                >
+                  {whoParts.after}
+                </Text>
+              ) : null}
+            </View>
             {event.contact?.name_tag ? (
               <View style={nameTagCap}>
                 <Tag label={event.contact.name_tag} />
@@ -632,9 +1049,117 @@ function VisitorActivityCard({
   );
 }
 
+function ContactCapsule({
+  contactId,
+  label,
+}: {
+  contactId: string;
+  label: string;
+}) {
+  const { colors, fonts: f } = useTheme();
+  return (
+    <Pressable
+      onPress={() => router.push(contactScreenRoute(contactId))}
+      accessibilityRole="link"
+      accessibilityLabel={`Open ${label}`}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.contactCapsule,
+        {
+          backgroundColor: colors.primarySoft,
+          borderColor: colors.primary,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Ionicons name="person" size={11} color={colors.primary} />
+      <Text
+        style={{ fontSize: 13, fontFamily: f.bold, color: colors.primary }}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <Ionicons name="chevron-forward" size={11} color={colors.primary} />
+    </Pressable>
+  );
+}
+
+function EnquiryRow({ row }: { row: PulseEnquiryRow }) {
+  const { colors, fonts: f } = useTheme();
+  const visitor = pulseEnquiryVisitor(row);
+  const hot = pulseEnquiryIsHot(row);
+  const body = (
+    <View
+      style={[
+        styles.enquiryRow,
+        { borderColor: colors.border, backgroundColor: colors.surface },
+      ]}
+    >
+      <Ionicons
+        name={ENQUIRY_KIND_ICONS[row.kind]}
+        size={16}
+        color={colors.primary}
+        style={{ marginTop: 2 }}
+      />
+      <View style={{ flex: 1, gap: 3 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text
+            numberOfLines={1}
+            style={{
+              flexShrink: 1,
+              fontSize: 13.5,
+              fontFamily: f.bold,
+              color: colors.text,
+            }}
+          >
+            {visitor.label}
+          </Text>
+          {hot ? <Tag label="Follow up" color={colors.warning} /> : null}
+        </View>
+        <Text
+          style={{ fontSize: 12.5, lineHeight: 17, color: colors.textMuted }}
+        >
+          {describePulseEnquiry(row)}
+          {row.property_code ? ` · ${row.property_code}` : ''}
+        </Text>
+        <Text style={{ fontSize: 11, color: colors.textFaint }}>
+          {formatTimeAgo(row.occurred_at)}
+        </Text>
+      </View>
+    </View>
+  );
+  if (!row.contact_id) return body;
+  return (
+    <PressScale
+      onPress={() => router.push(`/(app)/contact/${row.contact_id}`)}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${visitor.label}`}
+    >
+      {body}
+    </PressScale>
+  );
+}
+
 function ActivityLine({ event }: { event: DedupedPulseEvent }) {
-  const { colors } = useTheme();
-  const what = event.property?.title ?? 'a property';
+  const { colors, fonts: f } = useTheme();
+  const propertyRoute = activityPropertyRoute(event);
+  const what =
+    propertyRoute && event.property ? (
+      <Text
+        onPress={() => router.push(propertyRoute)}
+        accessibilityRole="link"
+        accessibilityLabel={`Open ${event.property.title}`}
+        style={{
+          fontFamily: f.bold,
+          color: colors.primary,
+          textDecorationLine: 'underline',
+        }}
+      >
+        {event.property.title}
+      </Text>
+    ) : (
+      (event.property?.title ?? 'a property')
+    );
   const searchQuery =
     event.event_type === 'search' && typeof event.metadata.query === 'string'
       ? event.metadata.query
@@ -643,7 +1168,10 @@ function ActivityLine({ event }: { event: DedupedPulseEvent }) {
     event.event_type === 'view_property'
       ? formatDwellTime(event.metadata.duration_ms)
       : '';
-  const { icon, tint, action } = describe(event.event_type, colors);
+  const { icon, tint } = describe(event.event_type, colors);
+  const action = pulseActivityAction(event.event_type);
+  const shortlistRemoval =
+    event.event_type === 'shortlist' && event.metadata.action === 'remove';
 
   return (
     <View style={styles.eventLine}>
@@ -656,14 +1184,18 @@ function ActivityLine({ event }: { event: DedupedPulseEvent }) {
           color: colors.textMuted,
         }}
       >
-        {action}
-        {event.event_type === 'open'
-          ? ''
-          : event.event_type === 'search'
-            ? searchQuery
-              ? ` “${searchQuery}”`
-              : ''
-            : ` ${what}`}
+        {shortlistRemoval ? <>Removed {what} from their shortlist</> : action}
+        {event.event_type === 'open' || shortlistRemoval ? (
+          ''
+        ) : event.event_type === 'search' ? (
+          searchQuery ? (
+            ` “${searchQuery}”`
+          ) : (
+            ''
+          )
+        ) : (
+          <> {what}</>
+        )}
         {dwell ? ` · ${dwell}` : ''}
       </Text>
     </View>
@@ -676,40 +1208,44 @@ function describe(
 ): {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   tint: string;
-  action: string;
 } {
   switch (type) {
     case 'open':
       return {
         icon: 'open-outline',
         tint: colors.primary,
-        action: 'Opened the showcase catalog',
       };
     case 'view_property':
-      return { icon: 'eye-outline', tint: colors.success, action: 'Viewed' };
+      return { icon: 'eye-outline', tint: colors.success };
     case 'gallery':
       return {
         icon: 'images-outline',
         tint: colors.mintText,
-        action: 'Opened the photo gallery for',
       };
     case 'map_click':
       return {
         icon: 'location-outline',
         tint: colors.warning,
-        action: 'Tapped the map pin for',
       };
     case 'search':
       return {
         icon: 'search-outline',
         tint: colors.primary,
-        action: 'Searched for',
+      };
+    case 'shortlist':
+      return {
+        icon: 'bookmark-outline',
+        tint: colors.success,
+      };
+    case 'whatsapp_click':
+      return {
+        icon: 'logo-whatsapp',
+        tint: colors.success,
       };
     default:
       return {
         icon: 'hand-left-outline',
         tint: colors.textMuted,
-        action: 'Interacted with',
       };
   }
 }
@@ -771,7 +1307,34 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.sm,
   },
+  listingLast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  sectionToggle: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  countTile: {
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: 4,
+  },
+  enquiryRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
   nudge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -786,6 +1349,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     marginBottom: spacing.sm,
     overflow: 'hidden',
+  },
+  visitorName: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    rowGap: 4,
+  },
+  contactCapsule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    maxWidth: '100%',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   visitorSummary: {
     flexDirection: 'row',

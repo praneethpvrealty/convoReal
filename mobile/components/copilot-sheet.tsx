@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQuery } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import {
   RecordingPresets,
@@ -15,26 +16,38 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 
+import { ClearableTextInput } from '@/components/ui';
 import { BottomSheet, sheetScrollArea } from '@/components/sheet';
 import { CopilotEntityPicker } from '@/components/copilot-entity-picker';
 import { TourBodyText } from '@/components/copilot-tour';
 import { useAuthStore } from '@/lib/auth-store';
 import { openCopilotDesktopWeb } from '@/lib/copilot-links';
+import { commandHints } from '@shared/lib/copilot/command-hints';
+import {
+  commandCardCopy,
+  isUpdateCommandType,
+} from '@shared/lib/copilot/commands';
 import { useT } from '@/lib/use-t';
 import {
   askCopilot,
   appHrefForWebRoute,
   createSupportTicket,
+  decideCopilotCommand,
   executeCopilotAction,
+  fetchCommandsEnabled,
+  fetchLiveEnabled,
+  undoCopilotCommand,
+  splitCopilotActions,
   sendCopilotFeedback,
   transcribeCopilotAudio,
   type CopilotAnswer,
   type CopilotActionExecutionResult,
   type CopilotCoverage,
+  type CopilotRecordChoice,
 } from '@/lib/copilot';
 import {
   activeCopilotEntityQuery,
@@ -44,10 +57,14 @@ import {
   type CopilotEntitySuggestion,
 } from '@/lib/copilot-entities';
 import { MOBILE_TOURS } from '@/lib/copilot-tours';
+import { openHelpCentre } from '@/lib/help-centre';
+import { normalizeUiLanguage } from '@/lib/i18n';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { localizeMobileTour } from '@shared/lib/copilot/tour-copy';
+import { heardCaption } from '@shared/lib/copilot/voice-quality';
 
 type ActionState = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed';
 type VoicePhase = 'idle' | 'recording' | 'transcribing';
@@ -67,6 +84,7 @@ type VoicePhase = 'idle' | 'recording' | 'transcribing';
 interface SheetTurn {
   role: 'user' | 'assistant';
   text: string;
+  heard?: string;
   answer?: CopilotAnswer;
   question?: string;
   supportRef?: string;
@@ -75,6 +93,11 @@ interface SheetTurn {
   actionState?: ActionState;
   actionOutcome?: CopilotActionExecutionResult['outcome'];
   actionError?: string;
+  actionLink?: string;
+  actionUndoable?: boolean;
+  undoState?: 'running' | 'done' | 'failed';
+  undoError?: string;
+  choiceMade?: string;
 }
 
 const SUGGESTIONS = [
@@ -87,16 +110,31 @@ export function CopilotSheet({
   visible,
   onClose,
   onStartTour,
+  onStartLive,
+  handoff,
+  onHandoffTaken,
 }: {
   visible: boolean;
   onClose: () => void;
   onStartTour: (tourId: string) => void;
+  onStartLive: () => void;
+  handoff: { message: string; answer: CopilotAnswer } | null;
+  onHandoffTaken: () => void;
 }) {
   const { colors, fonts: f, type } = useTheme();
   const t = useT();
   const pathname = usePathname();
   const session = useAuthStore((s) => s.session);
+  const language = useAuthStore((s) =>
+    normalizeUiLanguage(s.profile?.active_ui_language)
+  );
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const hint = commandHints(pathname, language);
+  const { data: commandsEnabled } = useQuery({
+    queryKey: ['copilot', 'commands-enabled'],
+    queryFn: fetchCommandsEnabled,
+    staleTime: 10 * 60_000,
+  });
 
   const [turns, setTurns] = useState<SheetTurn[]>([]);
   const [input, setInput] = useState('');
@@ -112,9 +150,15 @@ export function CopilotSheet({
   const [copiedTurn, setCopiedTurn] = useState<number | null>(null);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const latestSendRef = useRef<{
+    send: (raw: string, heard?: string | null) => Promise<void>;
+    busy: boolean;
+  } | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const executingActionIdsRef = useRef(new Set<string>());
   const voicePrefixRef = useRef('');
+  const voiceDraftRef = useRef(false);
   const activeEntity = activeCopilotEntityQuery(input, entities);
 
   useEffect(() => {
@@ -186,17 +230,65 @@ export function CopilotSheet({
     }
   };
 
-  const send = async (raw: string) => {
+  const appendAnswer = (message: string, answer: CopilotAnswer) => {
+    const [firstAction, ...moreActions] = splitCopilotActions(answer);
+    setTurns((t) => [
+      ...t,
+      {
+        role: 'assistant',
+        text: answer.reply,
+        answer: { ...answer, action: firstAction },
+        question: message,
+      },
+      ...moreActions.map((action, index): SheetTurn => {
+        const text = `Item ${index + 2} of ${moreActions.length + 1}`;
+        return {
+          role: 'assistant',
+          text,
+          answer: { reply: text, coverage: 'full', action },
+        };
+      }),
+    ]);
+  };
+
+  useEffect(() => {
+    if (!handoff) return;
+    onHandoffTaken();
+    setShowGuides(false);
+    setTurns((t) => [...t, { role: 'user', text: handoff.message }]);
+    appendAnswer(handoff.message, handoff.answer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoff]);
+
+  const { data: liveEnabled } = useQuery({
+    queryKey: ['copilot', 'live-enabled'],
+    queryFn: fetchLiveEnabled,
+    staleTime: 10 * 60_000,
+  });
+
+  const send = async (
+    raw: string,
+    heard?: string | null,
+    chosen?: CopilotEntityReference[]
+  ) => {
     const message = raw.trim();
     if (!message || busy) return;
-    setInput('');
+    if (!chosen) setInput('');
+    setVoiceNote(null);
     setShowGuides(false);
     const history = turns
       .slice(-6)
       .map((t) => ({ role: t.role, text: t.text }));
-    setTurns((t) => [...t, { role: 'user', text: message }]);
-    const messageEntities = entities;
-    setEntities([]);
+    setTurns((t) => [
+      ...t,
+      { role: 'user', text: message, ...(heard ? { heard } : {}) },
+    ]);
+    const messageEntities = chosen ?? entities;
+    const viaVoice = chosen ? false : voiceDraftRef.current;
+    if (!chosen) {
+      voiceDraftRef.current = false;
+      setEntities([]);
+    }
     setBusy(true);
     try {
       const answer = await askCopilot({
@@ -204,11 +296,9 @@ export function CopilotSheet({
         pathname,
         history,
         entities: messageEntities,
+        viaVoice,
       });
-      setTurns((t) => [
-        ...t,
-        { role: 'assistant', text: answer.reply, answer, question: message },
-      ]);
+      appendAnswer(message, answer);
     } catch (err) {
       setTurns((t) => [
         ...t,
@@ -221,6 +311,20 @@ export function CopilotSheet({
     } finally {
       setBusy(false);
     }
+  };
+
+  const chooseRecord = (turnIndex: number, choice: CopilotRecordChoice) => {
+    const turn = turns[turnIndex];
+    if (!turn?.question || turn.choiceMade || busy) return;
+    haptic.tap();
+    setTurns((current) =>
+      current.map((item, index) =>
+        index === turnIndex ? { ...item, choiceMade: choice.id } : item
+      )
+    );
+    void send(turn.question, null, [
+      { kind: choice.kind, id: choice.id, label: choice.label },
+    ]);
   };
 
   const updateInput = (value: string) => {
@@ -248,8 +352,13 @@ export function CopilotSheet({
     ]);
   };
 
+  useEffect(() => {
+    latestSendRef.current = { send, busy };
+  });
+
   const startVoice = async () => {
     setVoiceError(null);
+    setVoiceNote(null);
     try {
       const { granted } = await requestRecordingPermissionsAsync();
       if (!granted) {
@@ -290,13 +399,21 @@ export function CopilotSheet({
           'That recording was too short. Tap the mic and try again.'
         );
       }
-      const transcript = await transcribeCopilotAudio({
+      const voice = await transcribeCopilotAudio({
         base64,
         mimeType: 'audio/mp4',
       });
       const prefix = voicePrefixRef.current;
-      updateInput(prefix ? `${prefix} ${transcript}` : transcript);
+      const text = prefix ? `${prefix} ${voice.transcript}` : voice.transcript;
+      const latest = latestSendRef.current;
+      voiceDraftRef.current = true;
       haptic.success();
+      if (voice.autoSend === true && latest && !latest.busy) {
+        void latest.send(text, heardCaption(voice));
+      } else {
+        updateInput(text);
+        setVoiceNote(voice.reviewNote ?? 'Check the text below and tap send.');
+      }
     } catch (error) {
       haptic.warn();
       setVoiceError(
@@ -310,7 +427,16 @@ export function CopilotSheet({
   const updateActionTurn = (
     actionId: string,
     update: Partial<
-      Pick<SheetTurn, 'actionState' | 'actionOutcome' | 'actionError'>
+      Pick<
+        SheetTurn,
+        | 'actionState'
+        | 'actionOutcome'
+        | 'actionError'
+        | 'actionLink'
+        | 'actionUndoable'
+        | 'undoState'
+        | 'undoError'
+      >
     >
   ) => {
     setTurns((current) =>
@@ -323,10 +449,59 @@ export function CopilotSheet({
   const cancelAction = (actionId: string) => {
     if (executingActionIdsRef.current.has(actionId)) return;
     haptic.tap();
+    const action = turns.find((item) => item.answer?.action?.id === actionId)
+      ?.answer?.action;
     updateActionTurn(actionId, {
       actionState: 'cancelled',
       actionError: undefined,
     });
+    if (action && 'fields' in action) {
+      void decideCopilotCommand(action, 'cancel').catch(() => {});
+    }
+  };
+
+  const recordQueryInvalidations = (type: string) =>
+    type === 'update_property' || type === 'create_property'
+      ? [
+          queryClient.invalidateQueries({ queryKey: ['properties'] }),
+          queryClient.invalidateQueries({ queryKey: ['property'] }),
+          queryClient.invalidateQueries({ queryKey: ['property-edit'] }),
+        ]
+      : type === 'update_contact' || type === 'create_contact'
+        ? [
+            queryClient.invalidateQueries({ queryKey: ['contacts'] }),
+            queryClient.invalidateQueries({ queryKey: ['contact'] }),
+            queryClient.invalidateQueries({ queryKey: ['contact-counts'] }),
+          ]
+        : [];
+
+  const undoAction = async (actionId: string) => {
+    const turn = turns.find((item) => item.answer?.action?.id === actionId);
+    const action = turn?.answer?.action;
+    if (
+      !action ||
+      !isUpdateCommandType(action.type) ||
+      turn.undoState === 'running' ||
+      turn.undoState === 'done'
+    ) {
+      return;
+    }
+    haptic.tap();
+    updateActionTurn(actionId, { undoState: 'running', undoError: undefined });
+    try {
+      await undoCopilotCommand({ id: action.id, type: action.type });
+      updateActionTurn(actionId, { undoState: 'done' });
+      void Promise.all(recordQueryInvalidations(action.type));
+      haptic.success();
+    } catch (error) {
+      updateActionTurn(actionId, {
+        undoState: 'failed',
+        undoError: friendlyError(
+          error instanceof Error ? error.message : String(error)
+        ),
+      });
+      haptic.warn();
+    }
   };
 
   const confirmAction = async (actionId: string) => {
@@ -364,6 +539,37 @@ export function CopilotSheet({
       actionState: 'running',
       actionError: undefined,
     });
+    if (action.type !== 'complete_event') {
+      try {
+        const result = await decideCopilotCommand(action, 'confirm');
+        updateActionTurn(action.id, {
+          actionState: 'completed',
+          actionLink: result?.navigateTo,
+          actionUndoable: result?.undoable ?? false,
+        });
+        void Promise.all([
+          ...recordQueryInvalidations(action.type),
+          queryClient.invalidateQueries({ queryKey: ['appointments'] }),
+          queryClient.invalidateQueries({ queryKey: ['todos'] }),
+          queryClient.invalidateQueries({ queryKey: ['overview'] }),
+          queryClient.invalidateQueries({ queryKey: ['focus'] }),
+          queryClient.invalidateQueries({ queryKey: ['contact-appointments'] }),
+          queryClient.invalidateQueries({ queryKey: ['home-widget'] }),
+        ]);
+        haptic.success();
+      } catch (error) {
+        updateActionTurn(action.id, {
+          actionState: 'failed',
+          actionError: friendlyError(
+            error instanceof Error ? error.message : String(error)
+          ),
+        });
+        haptic.warn();
+      } finally {
+        executingActionIdsRef.current.delete(action.id);
+      }
+      return;
+    }
     try {
       const result = await executeCopilotAction(action);
       updateActionTurn(action.id, {
@@ -469,6 +675,35 @@ export function CopilotSheet({
           </Text>
         </View>
 
+        {liveEnabled === true ? (
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              onStartLive();
+            }}
+            accessibilityRole="button"
+            testID="copilot-live-start"
+            style={[styles.liveStart, { borderColor: colors.primary }]}
+          >
+            <Ionicons name="mic" size={16} color={colors.primary} />
+            <View style={styles.liveStartText}>
+              <Text
+                style={{
+                  color: colors.text,
+                  fontFamily: f.bold,
+                  fontSize: 13.5,
+                }}
+              >
+                Helper Live
+              </Text>
+              <Text style={[type.caption, { color: colors.textMuted }]}>
+                Say what you need and watch it happen
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </Pressable>
+        ) : null}
+
         {turns.length === 0 ? (
           <View style={styles.chips}>
             {SUGGESTIONS.map((s) => (
@@ -488,6 +723,49 @@ export function CopilotSheet({
                 </Text>
               </Pressable>
             ))}
+          </View>
+        ) : null}
+
+        {turns.length === 0 && commandsEnabled === true ? (
+          <View
+            style={[
+              styles.hintBox,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceSunken,
+              },
+            ]}
+          >
+            <View style={styles.hintHeading}>
+              <Ionicons name="mic-outline" size={14} color={colors.primary} />
+              <Text
+                style={[
+                  styles.chipLabel,
+                  { fontFamily: f.semibold, color: colors.text },
+                ]}
+              >
+                {hint.heading}
+              </Text>
+            </View>
+            {hint.hints.map((text) => (
+              <Text
+                key={text}
+                style={[
+                  styles.chipLabel,
+                  { fontFamily: f.regular, color: colors.textMuted },
+                ]}
+              >
+                “{text}”
+              </Text>
+            ))}
+            <Text
+              style={[
+                styles.hintNote,
+                { fontFamily: f.regular, color: colors.textMuted },
+              ]}
+            >
+              {hint.note}
+            </Text>
           </View>
         ) : null}
 
@@ -528,6 +806,17 @@ export function CopilotSheet({
                   }
                   selectable
                 />
+                {turn.heard ? (
+                  <Text
+                    selectable
+                    style={[
+                      styles.heardCaption,
+                      { color: colors.onPrimary, fontFamily: f.regular },
+                    ]}
+                  >
+                    {turn.heard}
+                  </Text>
+                ) : null}
               </View>
 
               <Pressable
@@ -576,9 +865,18 @@ export function CopilotSheet({
                     >
                       <Ionicons
                         name={
-                          a.action.type === 'complete_event'
+                          a.action.type === 'complete_event' ||
+                          a.action.type === 'create_event'
                             ? 'calendar-outline'
-                            : 'share-social-outline'
+                            : a.action.type === 'create_task'
+                              ? 'checkbox-outline'
+                              : a.action.type === 'create_property'
+                                ? 'business-outline'
+                                : a.action.type === 'create_contact'
+                                  ? 'person-add-outline'
+                                  : isUpdateCommandType(a.action.type)
+                                    ? 'create-outline'
+                                    : 'share-social-outline'
                         }
                         size={17}
                         color={colors.primary}
@@ -604,7 +902,125 @@ export function CopilotSheet({
                     </View>
                   </View>
 
-                  {turn.actionState === 'completed' ? (
+                  {'fields' in a.action ? (
+                    <View
+                      style={[
+                        styles.commandFields,
+                        { backgroundColor: colors.background },
+                      ]}
+                    >
+                      {a.action.fields.map((field) => (
+                        <View key={field.label} style={styles.commandField}>
+                          <Text
+                            style={[
+                              styles.commandFieldLabel,
+                              {
+                                color: colors.textFaint,
+                                fontFamily: f.semibold,
+                              },
+                            ]}
+                          >
+                            {field.label}
+                          </Text>
+                          <Text
+                            selectable
+                            style={[
+                              styles.commandFieldValue,
+                              { color: colors.text, fontFamily: f.medium },
+                            ]}
+                          >
+                            {field.previous !== undefined ? (
+                              <Text
+                                style={{
+                                  color: colors.textFaint,
+                                  textDecorationLine: 'line-through',
+                                }}
+                              >
+                                {field.previous}
+                              </Text>
+                            ) : null}
+                            {field.previous !== undefined ? ' → ' : null}
+                            {field.value}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {turn.actionState === 'completed' && 'fields' in a.action ? (
+                    <View style={styles.actionResult}>
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={16}
+                        color={colors.success}
+                      />
+                      <Text
+                        style={[
+                          styles.actionResultText,
+                          { color: colors.success, fontFamily: f.semibold },
+                        ]}
+                      >
+                        {turn.undoState === 'done'
+                          ? commandCardCopy(a.action.type).undone
+                          : commandCardCopy(a.action.type).saved}
+                      </Text>
+                      {appHrefForWebRoute(turn.actionLink) ? (
+                        <Pressable
+                          accessibilityRole="link"
+                          onPress={() => {
+                            const destination = appHrefForWebRoute(
+                              turn.actionLink
+                            );
+                            if (!destination) return;
+                            onClose();
+                            setTimeout(
+                              () => router.push(destination as Href),
+                              200
+                            );
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.actionResultText,
+                              { color: colors.primary, fontFamily: f.bold },
+                            ]}
+                          >
+                            {commandCardCopy(a.action.type).open}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                      {turn.actionUndoable && turn.undoState !== 'done' ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={turn.undoState === 'running'}
+                          onPress={() => void undoAction(a.action!.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.actionResultText,
+                              { color: colors.text, fontFamily: f.bold },
+                            ]}
+                          >
+                            {turn.undoState === 'running' ? 'Undoing…' : 'Undo'}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  {turn.actionState === 'completed' &&
+                  turn.undoState === 'failed' ? (
+                    <Text
+                      style={[
+                        styles.actionResultText,
+                        { color: colors.danger, fontFamily: f.semibold },
+                      ]}
+                    >
+                      {turn.undoError || 'Could not undo this.'}
+                    </Text>
+                  ) : null}
+                  {turn.actionState === 'completed' &&
+                  'fields' in a.action ? null : turn.actionState ===
+                    'completed' ? (
                     <View style={styles.actionResult}>
                       <Ionicons
                         name="checkmark-circle"
@@ -715,6 +1131,22 @@ export function CopilotSheet({
 
               {turn.role === 'assistant' && a ? (
                 <View style={styles.actions}>
+                  {(a.choices ?? [])
+                    .filter(
+                      (choice) =>
+                        !turn.choiceMade || turn.choiceMade === choice.id
+                    )
+                    .map((choice) =>
+                      actionChip(
+                        choice.label,
+                        choice.kind === 'contact'
+                          ? 'person-outline'
+                          : 'business-outline',
+                        () => chooseRecord(i, choice),
+                        `choice:${choice.kind}:${choice.id}`,
+                        choice.subtitle || undefined
+                      )
+                    )}
                   {(a.links ?? []).map((link) => {
                     const destination = appHrefForWebRoute(link.navigateTo);
                     return destination
@@ -880,7 +1312,7 @@ export function CopilotSheet({
                       </Pressable>
                     ))}
                   </View>
-                  <TextInput
+                  <ClearableTextInput
                     value={supportDest}
                     onChangeText={setSupportDest}
                     placeholder={
@@ -1029,44 +1461,88 @@ export function CopilotSheet({
             >
               {t('copilot.guides').toUpperCase()}
             </Text>
-            {MOBILE_TOURS.map((tour) => (
-              <Pressable
-                key={tour.id}
-                onPress={() => onStartTour(tour.id)}
-                accessibilityRole="button"
-                style={[
-                  styles.guideRow,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.glassBorder,
-                  },
-                ]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[
-                      styles.guideTitle,
-                      { fontFamily: f.semibold, color: colors.text },
-                    ]}
-                  >
-                    {tour.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.guideDesc,
-                      { fontFamily: f.regular, color: colors.textMuted },
-                    ]}
-                  >
-                    {tour.description}
-                  </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={colors.textFaint}
-                />
-              </Pressable>
-            ))}
+            {MOBILE_TOURS.map((raw) => {
+              const tour = localizeMobileTour(raw, language);
+              return (
+                <Pressable
+                  key={tour.id}
+                  onPress={() => onStartTour(tour.id)}
+                  accessibilityRole="button"
+                  style={[
+                    styles.guideRow,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.glassBorder,
+                    },
+                  ]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.guideTitle,
+                        { fontFamily: f.semibold, color: colors.text },
+                      ]}
+                    >
+                      {tour.title}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.guideDesc,
+                        { fontFamily: f.regular, color: colors.textMuted },
+                      ]}
+                    >
+                      {tour.description}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={16}
+                    color={colors.textFaint}
+                  />
+                </Pressable>
+              );
+            })}
+            <Pressable
+              testID="copilot-help-centre"
+              onPress={() => {
+                haptic.tap();
+                void openHelpCentre().catch(() => haptic.warn());
+              }}
+              accessibilityRole="link"
+              style={[
+                styles.guideRow,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.glassBorder,
+                  borderStyle: 'dashed',
+                },
+              ]}
+            >
+              <Ionicons name="book-outline" size={18} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[
+                    styles.guideTitle,
+                    { fontFamily: f.semibold, color: colors.text },
+                  ]}
+                >
+                  {t('copilot.helpCentre')}
+                </Text>
+                <Text
+                  style={[
+                    styles.guideDesc,
+                    { fontFamily: f.regular, color: colors.textMuted },
+                  ]}
+                >
+                  {t('copilot.helpCentreHint')}
+                </Text>
+              </View>
+              <Ionicons
+                name="open-outline"
+                size={16}
+                color={colors.textFaint}
+              />
+            </Pressable>
           </View>
         ) : null}
       </ScrollView>
@@ -1108,7 +1584,7 @@ export function CopilotSheet({
           </View>
         ) : null}
         <View style={styles.composerRow}>
-          <TextInput
+          <ClearableTextInput
             value={input}
             onChangeText={updateInput}
             placeholder="Ask… Use # properties, @ contacts, & events"
@@ -1207,6 +1683,15 @@ export function CopilotSheet({
           >
             {voiceError}
           </Text>
+        ) : voiceNote ? (
+          <Text
+            style={[
+              styles.voiceStatus,
+              { color: colors.warning, fontFamily: f.medium },
+            ]}
+          >
+            {voiceNote}
+          </Text>
         ) : null}
       </View>
     </BottomSheet>
@@ -1214,6 +1699,17 @@ export function CopilotSheet({
 }
 
 const styles = StyleSheet.create({
+  liveStart: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  liveStartText: { flex: 1 },
   body: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
@@ -1252,6 +1748,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   chipLabel: { fontSize: 12 },
+  hintBox: {
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: 6,
+  },
+  hintHeading: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hintNote: { fontSize: 11, marginTop: 2 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1330,6 +1835,10 @@ const styles = StyleSheet.create({
   actionTitle: { fontSize: 13.5 },
   actionDescription: { marginTop: 3, fontSize: 11.5, lineHeight: 16 },
   actionResult: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  commandFields: { borderRadius: radius.sm, padding: spacing.sm, gap: 6 },
+  commandField: { flexDirection: 'row', gap: spacing.sm },
+  commandFieldLabel: { width: 78, fontSize: 11.5, lineHeight: 16 },
+  commandFieldValue: { flex: 1, fontSize: 12, lineHeight: 16 },
   actionResultText: { flex: 1, fontSize: 11.5, lineHeight: 16 },
   actionButtons: { flexDirection: 'row', gap: spacing.sm },
   actionConfirm: {
@@ -1398,6 +1907,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   voiceStatus: { fontSize: 11.5 },
+  heardCaption: { fontSize: 11.5, marginTop: 4, opacity: 0.85 },
   sendBtn: {
     width: 40,
     height: 40,

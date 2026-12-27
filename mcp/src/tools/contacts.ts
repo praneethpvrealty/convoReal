@@ -6,8 +6,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import type { ConvoRealClient } from '../client.js';
-import { toToolError } from '../errors.js';
+import type { ConvoRealClient } from '../client.ts';
+import { toToolError } from '../errors.ts';
 import {
   bullets,
   formatDate,
@@ -15,15 +15,15 @@ import {
   renderPage,
   renderRecord,
   type PageEnvelope,
-} from '../format.js';
-import { idField, paginationFields, responseFormatField } from '../schemas.js';
-import { propertyLine } from './properties.js';
+} from '../format.ts';
+import { idField, paginationFields, responseFormatField } from '../schemas.ts';
+import { propertyLine } from './properties.ts';
 import type {
   PropertyMatch,
   V1Contact,
   V1ContactDetail,
   V1Note,
-} from '../types.js';
+} from '../types.ts';
 
 const CLASSIFICATIONS = [
   'Owner',

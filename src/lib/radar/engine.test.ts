@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memorySupabase } from '@/test/memory-supabase';
 import {
+  generateMatchEventForProperty,
   isRadarContactClassification,
   rankProperties,
   rankPropertiesForContact,
@@ -88,6 +89,62 @@ describe('rankProperties enquiry budget gating', () => {
   });
 });
 
+describe('[RDR-003] rankProperties type-and-size brief', () => {
+  const plot = (id: string, land_area: number): Property =>
+    ({
+      id,
+      account_id: 'acc-1',
+      title: `${land_area} sqft residential plot`,
+      price: 60_000_000,
+      type: 'Residential Plot',
+      land_area,
+      land_area_unit: 'sqft',
+      status: 'Available',
+      listing_type: 'Sale',
+      is_published: true,
+    }) as unknown as Property;
+  const inventory = [
+    plot('exact', 4000),
+    plot('bigger', 9545),
+    plot('near', 3750),
+    plot('small', 1200),
+  ];
+
+  it('reaches the Radar floor on every exact size fit with no area or budget stated', () => {
+    const contact = {
+      id: 'c-1',
+      account_id: 'acc-1',
+      name: 'Karthik',
+      classification: 'Buyer',
+      pref_property_types: ['Residential Plot'],
+      pref_property_categories: ['residential', 'plot'],
+      pref_land_area_min_sqft: 4000,
+      pref_extracted_at: new Date().toISOString(),
+    } as unknown as Contact;
+
+    const matches = rankProperties(contact, inventory);
+    expect(matches.map((m) => m.property.id).sort()).toEqual([
+      'bigger',
+      'exact',
+    ]);
+    expect(matches.every((m) => m.score >= 60)).toBe(true);
+  });
+
+  it('keeps a type-only brief below the floor', () => {
+    const contact = {
+      id: 'c-1',
+      account_id: 'acc-1',
+      name: 'Karthik',
+      classification: 'Buyer',
+      pref_property_types: ['Residential Plot'],
+      pref_property_categories: ['residential', 'plot'],
+      pref_extracted_at: new Date().toISOString(),
+    } as unknown as Contact;
+
+    expect(rankProperties(contact, inventory)).toHaveLength(0);
+  });
+});
+
 describe('[CNV-002] rankPropertiesForContact strictArea', () => {
   const jpNagarPlot = {
     id: 'p-2nd',
@@ -142,5 +199,147 @@ describe('[CNV-002] rankPropertiesForContact strictArea', () => {
       strictArea: false,
     });
     expect(matches.map((m) => m.property.id)).toEqual(['p-2nd']);
+  });
+
+  it('[CNV-013] ranks as if no area were named when asked for any location, leaving the areas on file', async () => {
+    const client = db();
+    const farAway = {
+      ...contact,
+      pref_areas: ['Mysore'],
+      pref_property_types: ['Commercial Plot'],
+      pref_budget_max: 100000000,
+    };
+    (client as unknown as { from: unknown }).from = memorySupabase({
+      contacts: [farAway],
+      properties: [{ ...jpNagarPlot }],
+      listing_feedback: [],
+      property_shares: [],
+    }).from;
+
+    expect(
+      await rankPropertiesForContact(client, 'acc-1', 'c-1', {
+        strictArea: false,
+      })
+    ).toHaveLength(0);
+    const matches = await rankPropertiesForContact(client, 'acc-1', 'c-1', {
+      anyLocation: true,
+    });
+    expect(matches.map((m) => m.property.id)).toEqual(['p-2nd']);
+    expect(farAway.pref_areas).toEqual(['Mysore']);
+  });
+
+  it('[CNV-013] widens a profile-backed brief too, since the matcher reads areas off the profile', async () => {
+    const profile = {
+      id: 'rp-1',
+      title: 'Mysore · Commercial Plot',
+      raw_text: 'Commercial plot in Mysore up to 10 Cr',
+      source: 'manual',
+      active: true,
+      property_types: ['Commercial Plot'],
+      property_categories: [],
+      bhk_min: null,
+      bhk_max: null,
+      budget_min: null,
+      budget_max: 100000000,
+      land_area_min_sqft: null,
+      land_area_max_sqft: null,
+      areas: ['Mysore'],
+      excluded_areas: [],
+      projects: [],
+      min_roi: null,
+      listing_types: ['Sale'],
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    const profiled = {
+      ...contact,
+      property_interests: [],
+      pref_areas: [],
+      strict_area_match: false,
+      requirement_profiles: [profile],
+    };
+    const client = db();
+    (client as unknown as { from: unknown }).from = memorySupabase({
+      contacts: [profiled],
+      properties: [{ ...jpNagarPlot }],
+      listing_feedback: [],
+      property_shares: [],
+    }).from;
+
+    expect(
+      await rankPropertiesForContact(client, 'acc-1', 'c-1', {
+        strictArea: false,
+      })
+    ).toHaveLength(0);
+    const matches = await rankPropertiesForContact(client, 'acc-1', 'c-1', {
+      anyLocation: true,
+    });
+    expect(matches.map((m) => m.property.id)).toEqual(['p-2nd']);
+    expect(profile.areas).toEqual(['Mysore']);
+  });
+});
+
+describe('[RDR-002] generateMatchEventForProperty', () => {
+  const plot = {
+    id: 'p-2nd',
+    account_id: 'acc-1',
+    title: 'Prime Commercial Site for Sale',
+    type: 'Commercial Plot',
+    listing_type: 'Sale',
+    status: 'Available',
+    is_published: true,
+    sublocality: 'JP Nagar 2nd Phase',
+    location: 'JP Nagar 2nd Phase, Bangalore',
+    city: 'Bangalore',
+    price: 96000000,
+    latitude: 12.9119,
+    longitude: 77.5951,
+  };
+  const buyer = {
+    id: 'c-1',
+    account_id: 'acc-1',
+    name: 'Shirish',
+    status: 'active',
+    classification: 'Buyer',
+    property_interests: ['Commercial'],
+    pref_areas: ['JP Nagar 2nd Phase'],
+    pref_listing_types: ['Sale'],
+    pref_budget_max: 100000000,
+    pref_extracted_at: new Date().toISOString(),
+  };
+  const db = (property: Record<string, unknown>) => {
+    const tables = {
+      contacts: [{ ...buyer }],
+      properties: [property],
+      listing_feedback: [],
+      property_shares: [],
+      match_events: [] as Record<string, unknown>[],
+      contact_parties: [],
+      contact_party_members: [],
+    };
+    return {
+      client: {
+        ...memorySupabase(tables),
+        rpc: async () => ({ data: [], error: null }),
+      } as never,
+      tables,
+    };
+  };
+
+  it('records an event for a live listing', async () => {
+    const { client, tables } = db({ ...plot });
+    await generateMatchEventForProperty(client, 'acc-1', 'p-2nd');
+    expect(tables.match_events).toHaveLength(1);
+  });
+
+  it.each([
+    ['under contract', { status: 'Under Contract' }],
+    ['sold', { status: 'Sold' }],
+    ['off the market', { status: 'Off Market' }],
+    ['unpublished', { is_published: false }],
+  ])('records no event for a listing that is %s', async (_label, patch) => {
+    const { client, tables } = db({ ...plot, ...patch });
+    await generateMatchEventForProperty(client, 'acc-1', 'p-2nd');
+    expect(tables.match_events).toEqual([]);
   });
 });

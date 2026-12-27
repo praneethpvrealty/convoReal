@@ -1,5 +1,6 @@
 'use client';
 
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,8 +37,16 @@ import {
   upcomingOccasions,
 } from '@/lib/greetings/occasions';
 import type { OccasionGreeting } from '@/lib/greetings/types';
+import {
+  GREETING_IN_FLIGHT_POLL_MS,
+  greetingInFlightWarning,
+  greetingStatusDisplay,
+  isGreetingDeliveryInFlight,
+  type GreetingStatusTone,
+} from '@/lib/greetings/delivery';
 import { buildPersonalGreetingMessage } from '@/lib/greetings/personal-share';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import { GatedButton } from '@/components/ui/gated-button';
 import { Input } from '@/components/ui/input';
@@ -53,7 +62,7 @@ import {
 } from '@/components/ui/dialog';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { InfoHint } from '@/components/ui/info-hint';
-import { LoadError } from '@/components/broadcasts/load-error';
+import { LoadError } from '@/components/ui/load-error';
 import {
   useAudienceCount,
   type AudienceConfig,
@@ -65,6 +74,7 @@ interface TemplateState {
   status: string | null;
   category: string | null;
   rejectionReason: string | null;
+  planBlockReason?: string | null;
 }
 
 interface TagRow {
@@ -91,9 +101,11 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return json.data as T;
 }
 
-const STATUS_STYLES: Record<OccasionGreeting['status'], string> = {
+const STATUS_STYLES: Record<GreetingStatusTone, string> = {
   draft: 'bg-slate-500/10 text-slate-300 border-slate-500/30',
+  sending: 'bg-amber-500/10 text-amber-300 border-amber-500/30 animate-pulse',
   sent: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+  failed: 'bg-red-500/10 text-red-400 border-red-500/30',
 };
 
 export default function GreetingsContent() {
@@ -111,6 +123,10 @@ export default function GreetingsContent() {
   const greetingsQuery = useQuery({
     queryKey: ['occasion-greetings'],
     queryFn: () => api<OccasionGreeting[]>('/api/greetings'),
+    refetchInterval: (query) =>
+      query.state.data?.some((g) => isGreetingDeliveryInFlight(g.delivery))
+        ? GREETING_IN_FLIGHT_POLL_MS
+        : false,
   });
 
   const deleteMutation = useMutation({
@@ -236,11 +252,13 @@ export default function GreetingsContent() {
                       </span>
                       <span
                         className={cn(
-                          'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize',
-                          STATUS_STYLES[g.status]
+                          'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold',
+                          STATUS_STYLES[
+                            greetingStatusDisplay(g.status, g.delivery).tone
+                          ]
                         )}
                       >
-                        {g.status}
+                        {greetingStatusDisplay(g.status, g.delivery).label}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-xs text-slate-400">
@@ -312,7 +330,11 @@ export default function GreetingsContent() {
         onClose={() => setEditTarget(null)}
       />
       <SendGreetingDialog
-        greeting={sendTarget}
+        greeting={
+          sendTarget
+            ? (greetings.find((g) => g.id === sendTarget.id) ?? sendTarget)
+            : null
+        }
         onClose={() => setSendTarget(null)}
       />
       <Dialog
@@ -370,6 +392,11 @@ export default function GreetingsContent() {
   );
 }
 
+const DISCARD_GREETING_DRAFT =
+  'Discard draft? The greeting you composed will be lost.';
+const DISCARD_GREETING_CHANGES =
+  'Discard changes? Your edits to this greeting will be lost.';
+
 function ComposeGreetingDialog({
   open,
   presetOccasionId,
@@ -415,6 +442,15 @@ function ComposeGreetingDialog({
     setNotes('');
     setCustomLabel('');
     setLastPreset(null);
+  };
+
+  const hasDraft =
+    message.trim() !== '' || notes.trim() !== '' || customLabel.trim() !== '';
+
+  const requestClose = () => {
+    if (hasDraft && !window.confirm(DISCARD_GREETING_DRAFT)) return;
+    onOpenChange(false);
+    reset();
   };
 
   const generateMutation = useMutation({
@@ -471,8 +507,8 @@ function ComposeGreetingDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
+        if (next) onOpenChange(true);
+        else requestClose();
       }}
     >
       <DialogContent className="max-w-lg">
@@ -663,13 +699,7 @@ function ComposeGreetingDialog({
           )}
         </div>
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              onOpenChange(false);
-              reset();
-            }}
-          >
+          <Button variant="outline" onClick={requestClose}>
             Cancel
           </Button>
           <Button
@@ -702,6 +732,17 @@ function EditGreetingDialog({
     setMessage(greeting.message_text);
   }
 
+  const requestClose = () => {
+    if (
+      greeting &&
+      message !== greeting.message_text &&
+      !window.confirm(DISCARD_GREETING_CHANGES)
+    )
+      return;
+    setLoadedId(null);
+    onClose();
+  };
+
   const saveMutation = useMutation({
     mutationFn: () =>
       api<OccasionGreeting>(`/api/greetings/${greeting!.id}`, {
@@ -720,10 +761,7 @@ function EditGreetingDialog({
     <Dialog
       open={Boolean(greeting)}
       onOpenChange={(open) => {
-        if (!open) {
-          setLoadedId(null);
-          onClose();
-        }
+        if (!open) requestClose();
       }}
     >
       <DialogContent className="max-w-lg">
@@ -745,7 +783,7 @@ function EditGreetingDialog({
           </p>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" onClick={requestClose}>
             Cancel
           </Button>
           <Button
@@ -988,11 +1026,15 @@ function SendGreetingDialog({
 
   const template = templateQuery.data;
   const approved = template?.status === 'APPROVED';
+  const planBlock = template?.planBlockReason ?? null;
 
   const canSend =
     sendChannel === 'personal'
       ? selectedContacts.length === 1 && Boolean(selectedContacts[0]?.phone)
-      : approved && recipientCount !== undefined && recipientCount > 0;
+      : approved &&
+        !planBlock &&
+        recipientCount !== undefined &&
+        recipientCount > 0;
 
   return (
     <Dialog open={Boolean(greeting)} onOpenChange={(open) => !open && close()}>
@@ -1012,7 +1054,11 @@ function SendGreetingDialog({
               <Button
                 type="button"
                 size="sm"
-                variant={sendChannel === 'engine' ? 'default' : 'outline'}
+                variant="outline"
+                className={cn(
+                  sendChannel === 'engine' &&
+                    'border-primary/60 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary'
+                )}
                 onClick={() => setSendChannel('engine')}
               >
                 ConvoReal WhatsApp
@@ -1020,7 +1066,11 @@ function SendGreetingDialog({
               <Button
                 type="button"
                 size="sm"
-                variant={sendChannel === 'personal' ? 'default' : 'outline'}
+                variant="outline"
+                className={cn(
+                  sendChannel === 'personal' &&
+                    'border-primary/60 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary'
+                )}
                 onClick={() => {
                   setSendChannel('personal');
                   setAudienceType('contacts');
@@ -1039,14 +1089,23 @@ function SendGreetingDialog({
           </div>
           {sendChannel === 'engine' && greeting?.status === 'sent' && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-              This greeting was already sent
-              {greeting.sent_at
-                ? ` on ${format(new Date(greeting.sent_at), 'd MMM yyyy')}`
-                : ''}
-              . Recipients who already received it will get it again.
+              {greetingInFlightWarning(greeting.delivery) ?? (
+                <>
+                  This greeting was already sent
+                  {greeting.sent_at
+                    ? ` on ${format(new Date(greeting.sent_at), 'd MMM yyyy')}`
+                    : ''}
+                  . Recipients who already received it will get it again.
+                </>
+              )}
             </div>
           )}
-          {sendChannel === 'engine' && template && !approved && (
+          {sendChannel === 'engine' && planBlock && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+              {planBlock}
+            </div>
+          )}
+          {sendChannel === 'engine' && template && !planBlock && !approved && (
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
               {template.status === null && (
                 <>
@@ -1096,7 +1155,11 @@ function SendGreetingDialog({
                   <Button
                     type="button"
                     size="sm"
-                    variant={audienceType === 'all' ? 'default' : 'outline'}
+                    variant="outline"
+                    className={cn(
+                      audienceType === 'all' &&
+                        'border-primary/60 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary'
+                    )}
                     onClick={() => setAudienceType('all')}
                   >
                     All contacts
@@ -1104,7 +1167,11 @@ function SendGreetingDialog({
                   <Button
                     type="button"
                     size="sm"
-                    variant={audienceType === 'tags' ? 'default' : 'outline'}
+                    variant="outline"
+                    className={cn(
+                      audienceType === 'tags' &&
+                        'border-primary/60 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary'
+                    )}
                     onClick={() => setAudienceType('tags')}
                   >
                     By tags
@@ -1114,7 +1181,11 @@ function SendGreetingDialog({
               <Button
                 type="button"
                 size="sm"
-                variant={audienceType === 'contacts' ? 'default' : 'outline'}
+                variant="outline"
+                className={cn(
+                  audienceType === 'contacts' &&
+                    'border-primary/60 bg-primary/15 text-primary hover:bg-primary/20 hover:text-primary'
+                )}
                 onClick={() => setAudienceType('contacts')}
               >
                 {sendChannel === 'personal'
@@ -1187,12 +1258,36 @@ function SendGreetingDialog({
                   ))}
                 </div>
               )}
-              <Input
-                id="gr-contact-search"
-                value={contactSearch}
-                onChange={(event) => setContactSearch(event.target.value)}
-                placeholder="Search by name or phone"
-                autoComplete="off"
+              <div className="relative">
+                <Input
+                  clearable={false}
+                  id="gr-contact-search"
+                  value={contactSearch}
+                  onChange={(event) => setContactSearch(event.target.value)}
+                  placeholder="Search by name or phone"
+                  autoComplete="off"
+                  className="pr-9"
+                />
+                <ClearInputButton
+                  value={contactSearch}
+                  onClear={() => setContactSearch('')}
+                />
+              </div>
+              <QuickAddContact
+                query={contactSearch}
+                onCreated={(contact) => {
+                  const phone = contact.phone;
+                  if (!phone) return;
+                  const row = { id: contact.id, name: contact.name, phone };
+                  setSelectedContacts((previous) =>
+                    previous.some((item) => item.id === row.id)
+                      ? previous
+                      : sendChannel === 'personal'
+                        ? [row]
+                        : [...previous, row]
+                  );
+                  setContactSearch('');
+                }}
               />
               {deferredContactSearch.length < 2 ? (
                 <p className="text-xs text-slate-500">

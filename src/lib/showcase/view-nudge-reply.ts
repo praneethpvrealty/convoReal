@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { unavailableListingReplyWithShowcase } from '@/lib/inventory/unavailable-reply';
+import { sendRequirementConfirmAfterRegret } from '@/lib/whatsapp/unavailable-brief-followup';
 import { createNotification } from '@/lib/notifications/create';
+import { recordJourneyLeadInterest } from '@/lib/journey/lead-interest';
 import { resolveAssignedAgent } from '@/lib/voice/assigned-agent';
 import { handleListingFeedbackReply } from '@/lib/whatsapp/listing-feedback';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
@@ -86,7 +88,7 @@ export async function handleViewNudgeReply(args: {
   const propertyRead = await readWithRetry(() =>
     db
       .from('properties')
-      .select('id, title, user_id, status')
+      .select('id, title, user_id, status, listing_type')
       .eq('id', propertyId)
       .eq('account_id', accountId)
       .maybeSingle()
@@ -146,6 +148,7 @@ export async function handleViewNudgeReply(args: {
       contactName: contact.name,
       propertyTitle: property.title as string | null,
       status: property.status as string | null,
+      listingType: property.listing_type as string | null,
     });
     const notice = await sendWhatsAppMessageAndPersist({
       accountId,
@@ -162,6 +165,15 @@ export async function handleViewNudgeReply(args: {
         ),
       customDbClient: db,
     }).catch(() => null);
+    if (unavailable && notice?.success) {
+      await sendRequirementConfirmAfterRegret({
+        db,
+        accountId,
+        userId: configOwnerUserId,
+        contactId: contact.id,
+        conversationId,
+      });
+    }
     if (!notice || notice.success === false) {
       const name = contact.name?.trim() || 'A lead';
       await createNotification({
@@ -237,6 +249,14 @@ export async function handleViewNudgeReply(args: {
   );
   if (feedbackError) {
     console.error('[view-nudge-reply] interest not recorded:', feedbackError);
+  } else {
+    await recordJourneyLeadInterest(db, {
+      accountId,
+      userId: configOwnerUserId,
+      contactId: contact.id,
+      propertyId,
+      source: 'showcase_checkin',
+    });
   }
 
   if (repeatTap) return true;

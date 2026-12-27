@@ -3,9 +3,11 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, ChevronDown, X, Check } from 'lucide-react';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { useAnchoredDropdown } from '@/hooks/useAnchoredDropdown';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 
 interface Contact {
   id: string;
@@ -21,22 +23,47 @@ interface SearchableContactSelectProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  onSearchChange?: (search: string) => void;
+  notice?: string | null;
+  quickAdd?: boolean;
+  onContactCreated?: (contact: QuickAddedContact) => void;
 }
 
 export function SearchableContactSelect({
-  contacts,
+  contacts: listedContacts,
   value,
   onChange,
   placeholder = 'Select contact...',
   className = '',
   disabled = false,
+  onSearchChange,
+  notice,
+  quickAdd = true,
+  onContactCreated,
 }: SearchableContactSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [created, setCreated] = useState<Contact[]>([]);
+  const contacts = useMemo(() => {
+    const known = new Set(listedContacts.map((c) => c.id));
+    const extra = created.filter((c) => !known.has(c.id));
+    return extra.length > 0 ? [...extra, ...listedContacts] : listedContacts;
+  }, [listedContacts, created]);
+
+  const handleCreated = (contact: QuickAddedContact) => {
+    setCreated((prev) => [contact, ...prev.filter((c) => c.id !== contact.id)]);
+    onContactCreated?.(contact);
+    onChange(contact.id);
+    setIsOpen(false);
+  };
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const dropdownPosition = useAnchoredDropdown(isOpen, containerRef);
+  const onSearchChangeRef = useRef(onSearchChange);
+  useEffect(() => {
+    onSearchChangeRef.current = onSearchChange;
+  }, [onSearchChange]);
 
   // Find the selected contact
   const selectedContact = useMemo(() => {
@@ -47,14 +74,14 @@ export function SearchableContactSelect({
   // Filter contacts based on search query
   const filteredContacts = useMemo(() => {
     const query = search.toLowerCase().trim();
-    if (!query) return contacts;
+    if (!query || onSearchChange) return contacts;
 
     return contacts.filter((c) => {
       const name = contactFullName(c).toLowerCase();
       const phone = (c.phone || '').toLowerCase();
       return name.includes(query) || phone.includes(query);
     });
-  }, [search, contacts]);
+  }, [search, contacts, onSearchChange]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -82,6 +109,7 @@ export function SearchableContactSelect({
     } else if (!isOpen) {
       setTimeout(() => {
         setSearch('');
+        onSearchChangeRef.current?.('');
       }, 0);
     }
   }, [isOpen]);
@@ -106,13 +134,19 @@ export function SearchableContactSelect({
             type="text"
             placeholder="Search contacts by name or phone..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              onSearchChange?.(e.target.value);
+            }}
             className="focus:ring-primary h-8.5 w-full rounded-lg border border-slate-800 bg-slate-950 pr-7 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
           {search && (
             <button
               type="button"
-              onClick={() => setSearch('')}
+              onClick={() => {
+                setSearch('');
+                onSearchChange?.('');
+              }}
               className="absolute top-1/2 right-2.5 -translate-y-1/2 text-slate-400 hover:text-white"
             >
               <X className="size-3" />
@@ -180,6 +214,21 @@ export function SearchableContactSelect({
             })
           )}
         </div>
+        {quickAdd && (
+          <QuickAddContact
+            query={search}
+            onCreated={handleCreated}
+            className="mt-1.5 shrink-0"
+          />
+        )}
+        {notice && (
+          <p
+            role="status"
+            className="mt-1.5 shrink-0 border-t border-slate-800/80 px-1 pt-1.5 text-[10px] text-amber-300/90"
+          >
+            {notice}
+          </p>
+        )}
       </div>
     ) : null;
 

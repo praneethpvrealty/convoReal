@@ -1,8 +1,9 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useSyncExternalStore } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import { createClient } from '@/lib/supabase/client';
 import { toAuthPhone } from '@/lib/whatsapp/phone-utils';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,14 @@ import {
 } from '@/components/ui/card';
 import { MessageSquare, UsersRound, Phone, ArrowLeft } from 'lucide-react';
 import { reloadTo } from '@/lib/navigation';
+import { safeNextPath } from '@/lib/auth/next-path';
+import {
+  SIGN_OUT_REASON_NOTICES,
+  SIGN_OUT_REASON_PARAM,
+  SIGN_OUT_REASON_STORAGE_KEY,
+  parseSignOutReason,
+  type SignOutReason,
+} from '@/lib/auth/sign-out-reason';
 
 export default function LoginPage() {
   return (
@@ -32,6 +41,19 @@ function LoginPageInner() {
   // account. After a successful sign-in we send them to the join
   // page to accept rather than to /dashboard.
   const inviteToken = searchParams.get('invite');
+  const nextPath = safeNextPath(
+    searchParams.get('next'),
+    '/dashboard',
+    '/oauth'
+  );
+  const storedSignOutReason = useSyncExternalStore(
+    subscribeNever,
+    storedSignOutReasonSnapshot,
+    () => null
+  );
+  const signOutReason =
+    parseSignOutReason(searchParams.get(SIGN_OUT_REASON_PARAM)) ??
+    storedSignOutReason;
 
   const [activeTab, setActiveTab] = useState<'email' | 'phone'>('email');
   const [email, setEmail] = useState('');
@@ -164,7 +186,7 @@ function LoginPageInner() {
     if (inviteToken) {
       reloadTo(`/join/${encodeURIComponent(inviteToken)}`);
     } else {
-      reloadTo('/dashboard');
+      reloadTo(nextPath);
     }
   };
 
@@ -240,16 +262,19 @@ function LoginPageInner() {
     if (inviteToken) {
       reloadTo(`/join/${encodeURIComponent(inviteToken)}`);
     } else {
-      reloadTo('/dashboard');
+      reloadTo(nextPath);
     }
   };
 
   const handleGoogleLogin = async () => {
     setError(null);
     setLoading(true);
-    const redirectTo = `${window.location.origin}/auth/callback${
-      inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ''
-    }`;
+    const callbackQuery = inviteToken
+      ? `?invite=${encodeURIComponent(inviteToken)}`
+      : nextPath !== '/dashboard'
+        ? `?next=${encodeURIComponent(nextPath)}`
+        : '';
+    const redirectTo = `${window.location.origin}/auth/callback${callbackQuery}`;
     console.log(
       '[LOGIN] Attempting signInWithOAuth for Google, redirecting to:',
       redirectTo
@@ -331,6 +356,11 @@ function LoginPageInner() {
           </div>
 
           {/* Status alerts */}
+          {signOutReason && !error && (
+            <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-300">
+              {SIGN_OUT_REASON_NOTICES[signOutReason]}
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-400">
               {error}
@@ -571,6 +601,8 @@ function LoginPageInner() {
             </Link>
           </p>
 
+          <HelpCentreLink className="mt-3" />
+
           {/* Property owners get their own portal — the Owners Den. */}
           <Link
             href="/den/login"
@@ -587,4 +619,27 @@ function LoginPageInner() {
       </Card>
     </div>
   );
+}
+
+let storedSignOutReasonCache: SignOutReason | null | undefined;
+
+function subscribeNever() {
+  return () => {};
+}
+
+function storedSignOutReasonSnapshot(): SignOutReason | null {
+  if (storedSignOutReasonCache === undefined) {
+    storedSignOutReasonCache = readStoredSignOutReason();
+  }
+  return storedSignOutReasonCache;
+}
+
+function readStoredSignOutReason(): SignOutReason | null {
+  try {
+    const stored = sessionStorage.getItem(SIGN_OUT_REASON_STORAGE_KEY);
+    sessionStorage.removeItem(SIGN_OUT_REASON_STORAGE_KEY);
+    return parseSignOutReason(stored);
+  } catch {
+    return null;
+  }
 }

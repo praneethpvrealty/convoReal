@@ -6,13 +6,19 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 
 import { ConvoRealLoader } from '@/components/loader';
-import { Banner, PrimaryButton, SectionLabel } from '@/components/ui';
+import {
+  ClearableTextInput,
+  Banner,
+  PrimaryButton,
+  SectionLabel,
+} from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { haptic } from '@/lib/haptics';
@@ -24,6 +30,7 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 
 type PublicProfileSettings = {
   showcase_style: ShowcaseStyle;
+  visitor_gate_enabled: boolean;
   public_business_description: string | null;
   public_areas_served: string[] | null;
   public_property_expertise: string[] | null;
@@ -31,6 +38,7 @@ type PublicProfileSettings = {
 
 const EMPTY: PublicProfileSettings = {
   showcase_style: 'gallery',
+  visitor_gate_enabled: false,
   public_business_description: null,
   public_areas_served: null,
   public_property_expertise: null,
@@ -51,7 +59,7 @@ async function fetchPublicProfile(
   const { data, error } = await supabase
     .from('showcase_settings')
     .select(
-      'public_business_description, public_areas_served, public_property_expertise, showcase_style'
+      'public_business_description, public_areas_served, public_property_expertise, showcase_style, visitor_gate_enabled'
     )
     .eq('account_id', accountId)
     .maybeSingle();
@@ -112,6 +120,7 @@ function PublicProfileForm({
   const [showcaseStyle, setShowcaseStyle] = useState<ShowcaseStyle>(
     initial.showcase_style
   );
+  const [visitorGate, setVisitorGate] = useState(initial.visitor_gate_enabled);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{
     kind: 'error' | 'success';
@@ -127,6 +136,7 @@ function PublicProfileForm({
         method: 'PATCH',
         body: JSON.stringify({
           showcaseStyle,
+          visitorGateEnabled: visitorGate,
           description: description.trim() || null,
           areasServed: parseList(areas),
           propertyExpertise: parseList(expertise),
@@ -257,6 +267,27 @@ function PublicProfileForm({
           }
         }}
       />
+      <SectionLabel text="Visitor details" />
+      <View style={styles.toggle}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.text, fontWeight: '700' }}>
+            Ask for name and WhatsApp number to keep viewing
+          </Text>
+          <Text style={[styles.hint, { color: colors.textMuted }]}>
+            A visitor who found the showcase on their own shares their details
+            before any listing opens, the first included, and Share asks agents
+            to sign up. Visitors who came through a shared link are not asked on
+            that visit, only if they return later without one.
+          </Text>
+        </View>
+        <Switch
+          value={visitorGate}
+          onValueChange={setVisitorGate}
+          disabled={!canEdit || saving}
+          trackColor={{ true: colors.primary }}
+          accessibilityLabel="Ask search visitors for their details to keep viewing"
+        />
+      </View>
       <SectionLabel text="Showcase About section" />
       <Text style={[styles.intro, { color: colors.textMuted }]}>
         Edit the About copy, service areas, and property expertise shown on your
@@ -326,7 +357,7 @@ function Field({
       <Text style={[styles.label, { color: colors.text, fontFamily: f.bold }]}>
         {label}
       </Text>
-      <TextInput
+      <ClearableTextInput
         {...inputProps}
         multiline={multiline}
         placeholderTextColor={colors.textFaint}
@@ -371,6 +402,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl,
     gap: spacing.md,
   },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   intro: { fontSize: 14, lineHeight: 20 },
   field: { gap: spacing.xs },
   label: { fontSize: 14.5 },

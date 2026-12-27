@@ -17,6 +17,1678 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 27 December 2026
+
+- **The website now describes the plans we actually sell.** Paid plans no
+  longer offer a free trial that didn't exist, their prices say "+ 18% GST",
+  and the custom domain answer no longer names plans we don't have or promises
+  a customer's own domain. The website's chat assistant gives the same answers.
+- **Quarterly and annual plans now get their credits every month.** They
+  received one month of credits when they paid and nothing more until the next
+  payment, so a yearly Solo Pro plan got 500 credits for the year besides its
+  bonus. The monthly amount now refills each month of the paid term, on web
+  and mobile, for plans already paid for as well. Monthly plans still refill
+  when the renewal is paid.
+- **Team invitations can now be accepted.** Every new workspace starts with a
+  few ready-made reminder templates, and the invitation check mistook them for
+  the person's own data, so everyone who signed up by email was told their
+  account already contained data. Someone whose workspace holds only what
+  ConvoReal set up can now join the team that invited them. A workspace with
+  anything of their own in it, such as a contact, a listing, a to-do, an edited
+  template, a paid plan or a teammate, is still refused and left as it was.
+  **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A removed viewer can use their own workspace.** Removing a viewer from a
+  team gives them a workspace of their own, but they stayed read-only and could
+  not change anything in it, and they were still read-only after joining another
+  team as an agent or admin. They can now write in their own workspace, and
+  accepting an invitation gives them exactly the access of the role they were
+  invited as. **Migration required:**
+  `20261227063020_read_only_status_on_account_move.sql`, after
+  `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **Broadcast limits now apply.** Each plan is sold with a monthly number of
+  broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
+  Starter), but nothing checked it. The composer, occasion greetings and Retry
+  failed now refuse a send that would pass the limit and say how many messages
+  are left. On web and mobile the composer and the greeting screen say so before
+  you send anything. Each recipient counts as one message in the month it is
+  sent, failed ones don't count, and the count starts again on the 1st. Sharing
+  a listing from its share sheet is not counted. **Migration required:**
+  `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
+  5,000.
+- **You can delete your account before verifying your phone.** The mobile app
+  keeps you on the phone verification screen until your WhatsApp number is
+  confirmed, and that screen only let you sign out. It now also has Delete my
+  account, with the same two confirmations as the More tab. If your role hasn't
+  loaded yet, the prompt explains what happens to the workspace for an owner
+  and for a member. A login whose sign-up never finished can now be deleted
+  too.
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
+- **A paid plan now starts when the payment goes through.** Opening the
+  Razorpay checkout used to switch the workspace to the paid plan straight
+  away, and it stayed there even if nobody paid. The workspace now keeps its
+  current plan until Razorpay reports a charge. If Razorpay's notification is
+  late or missing, opening Settings → Billing checks with Razorpay and starts
+  the plan. The bonus credits for quarterly and annual plans are also granted
+  once per payment instead of once per notification. **Migration required:**
+  `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
+  from changing their own plan directly in the database. The Razorpay webhook
+  needs the `subscription.activated` and `subscription.charged` events.
+- **The mobile login now links to sign-up.** Under the sign-in card, "New team
+  member? Sign up on the web" opens the web sign-up page in the in-app
+  browser. Anyone with an invite link from their team is told to open that
+  link instead. Signing in works as before.
+
+#### 26 December 2026
+
+- **No personal WhatsApp follow-up when the failure has no known reason.**
+  Some older broadcasts hold people WhatsApp blocked under its marketing limit
+  without the reason saved next to their name, so Helper Live still offered
+  their chat from your own number. Anyone whose message failed with no known
+  reason is now left out and the server refuses their chat. Use Retry failed
+  on the broadcast instead. On web and mobile.
+
+#### 25 December 2026
+
+- **The showcase popup now asks visitors who come back on their own.** A
+  browser that had once opened a shared link was never asked again. It is now
+  left alone only for that visit: returning later without a shared link brings
+  up the popup, and opening a shared link still goes straight to the listing.
+- **A personal WhatsApp follow-up no longer goes around a WhatsApp limit.**
+  When WhatsApp held a broadcast message back, because the person had reached
+  their marketing limit or the business number was rate limited, Helper Live
+  used to offer their chat from your own number all the same. Those people are
+  now listed as left out with the limit as the reason, cannot be ticked, and
+  the server refuses to open their chat. Use Retry failed on the broadcast once
+  the limit lifts or they reply. Opening a chat also no longer takes anyone out
+  of an automatic retry, and only pressing Sent records a message as sent. On
+  web and mobile.
+- **Viewed listings in Showcase Pulse show what is getting attention now.**
+  The list used to rank every listing by its all-time views, so a listing
+  nobody had opened in months stayed on top and one visitor reopening a
+  listing pushed it up. It now counts the last 30 days by default (switch to
+  7 days or All time), ranks by unique visitors unless you pick another sort,
+  and each row leads with the number the list is ranked by. A Hide / Show
+  control on the heading collapses the list, and the app remembers the choice
+  on that device. On web and mobile. **Migration required:**
+  `20261225090445_pulse_viewed_listings_period.sql`.
+- **"Send it to the buyers" now means buyers only.** When you ask Helper Live
+  to message buyers, agents or owners, it picks only people with that role and
+  tells you how many of the others it left out. People known only from a bulk
+  portal import, where one person was logged against many unrelated listings
+  within a minute, no longer count as interested.
+- **See everyone before a broadcast goes out.** The card now lists every
+  person with their role and the reason they were picked. Untick anyone you
+  don't want. Weaker matches start unticked, and people who said Stop or Not
+  interested, are marked Do not contact, or have no phone number are left out.
+  The draft also no longer places the listing you are offering inside the
+  project you used to pick the people.
+- **Reach the people a broadcast missed, from your own WhatsApp.** Tell Helper
+  Live "send this from my personal WhatsApp to the people it didn't reach". It
+  finds the broadcast, shows who missed it and why, then opens their chats one
+  at a time with the message and their own link to the listing ready. You press
+  send in WhatsApp and come back for the next person. Each one is noted on the
+  contact and shows in Pulse under Shared links, and the business number does
+  not message them again when you retry the broadcast. On web and mobile.
+  **Migration required:** `20261225083000_copilot_live_audience.sql`.
+- **The mobile inbox scrolls smoothly again.** On the new Android build a
+  scroll would stop after a short way and a chat row could slide sideways,
+  showing Archive through it. Rows now move only on a sideways swipe, and
+  Archive slides in beside the row instead of sitting behind it. Installed
+  apps on the new build get this over the air.
+- **The property map opens on your busiest city.** It used to zoom out until
+  every listing fitted, so one listing pinned in the wrong country left you
+  looking at the whole world. It now opens on the city with the most listings
+  in your results. Other listings are still on the map when you move or zoom
+  out, and searching a place still shows everything around it. Listings whose
+  address or map link only names a place are now matched inside India, so
+  "Meridian Park" no longer lands in Florida. On web and mobile.
+- **A tighter Helper Live panel while it listens.** The panel that opens above
+  the Live bar left an empty band over the voice wave. It is now only as tall
+  as the wave needs, so less of the screen is covered. On web and mobile.
+- **Helper Live no longer sits on top of the tabs.** In the mobile app the
+  Live bar used to lie over the tab bar, with the tab names showing underneath
+  it. It now sits just above the tab bar, so the tabs stay readable and
+  tappable while Live is open, and a result card ends above the bar.
+- **Say who a shared list is for, and see if they opened it.** Share on a
+  Helper Live result now asks "Who is this for?". Pick or add a contact and
+  their own WhatsApp chat opens with a greeting and links made for them, and
+  the listings are added to their share history. Skip the step to share as
+  before. Pulse has a new Shared links view: who each list was for, whether
+  they opened it, how many times, and how long they spent on each listing. If
+  the link is opened on a device we don't know as theirs, Pulse says so
+  instead of counting it as them. On web and mobile. **Migration required:**
+  `20261225040000_showcase_share_link_recipient.sql`.
+- **One tap to talk to the Helper.** The Helper button now starts Helper Live
+  straight away, listening, instead of opening a sheet where you tapped Helper
+  Live again. Guides and chat, above the Live bar, opens the full Helper with
+  its chat, examples and step-by-step guides, and Type instead is still on the
+  bar for when you cannot speak. On web and mobile.
+- **See who is viewing your listings from your phone's home screen.** A new
+  Pulse widget shows how many times your showcase links were opened today and
+  how many properties were viewed. Make it taller to see your latest visitors
+  and what each one last did. Tap it to open Showcase Pulse. You can also add
+  it to My widgets on the app's Overview screen. The home-screen widget needs
+  the next app build; it cannot arrive as an over-the-air update.
+
+#### 24 December 2026
+
+- **Edit who gets a broadcast before you send it.** Edit send list opens the
+  people behind the audience by name: untick anyone to leave them out, or
+  search to add someone. It works on the people the Helper picked, on all
+  contacts and on a tag, up to 1,000 people. Anyone your opt-in switch or
+  skipped tags will leave out is marked on the list. Your edited list sits
+  beside the Helper's original picks, so you can switch back. On web and
+  mobile.
+- **The bot fixes the faults your marked conversations showed.** A client sent
+  several properties now gets one follow-up about all of them. After "Not
+  interested" the reply names the property it removed. "Who's this" is
+  answered with your name and agency. "Any commercials available" gets
+  matching listings or your team, not facts about one property. A floor
+  preference is saved, and "above 1 crore also fine" raises the budget instead
+  of fixing it at 1 crore. A client already told a property is sold is not
+  told again, and the "just circling back" reminder is skipped while the
+  client is waiting for your answer.
+- **The nightly bot review judges conversations more like you do.** It no
+  longer blames the bot for an agent's messages or the normal welcome
+  message, and reads owner updates as owner updates. A check-in counts as a
+  fault when the client closed or rejected the property, is still waiting for
+  an answer, or left two earlier check-ins unanswered.
+- **Helper Live shows that it is listening, and opens up when you touch it.**
+  While the mic is on, a ring pulses around it and a wave scrolls with your
+  voice, so you can see it is picking you up. Touch the bar to make it bigger
+  or smaller. The words it wrote down now wrap onto several lines and scroll,
+  and the box grows when you touch it, instead of one cut-off line you had to
+  drag through. While a task runs, touch it to read the whole task. You can
+  also tap the words beside the mic to start speaking. On web and mobile.
+- **Sharing a Helper Live result sends a clean list with a link for every
+  listing, and you can see who opened it.** Share used to send the card as
+  plain text, including notes meant for you ("Only the 100 most recent matches
+  were checked…"). When the result lists listings, Share now sends each one as
+  a numbered block with its details and the link to its own page on your
+  showcase, then one link that opens all of them with photos. Listings that
+  are sold or unpublished are left out, and if none of them is on your
+  showcase nothing is shared and you are told why. The message opens with the
+  number of listings, not the result's title, and never carries a client's
+  name or what they viewed; a confidential listing goes out with only its
+  neutral headline and price band. Each share is recorded under the result's title, and Pulse
+  shows visits against it, for example: Guest via “Commercial properties in
+  ₹5 Cr – ₹10 Cr range” shared 2h ago. The web card now has the Share button
+  too. Copy is unchanged.
+- **Clear any web form field in one tap.** Text fields and notes across the
+  web app, the public pages and the owner and buyer portals now show a clear
+  button while they hold text, as the mobile app already does.
+- **The showcase popup now asks on the first listing.** With the viewing gate
+  on, a visitor from search or a direct visit gives their name and WhatsApp
+  number before any listing opens; one listing used to open freely first.
+- **Clear any text field in one tap.** Every editable text field in the
+  mobile app now shows a clear button while it holds text, including the
+  search in Import from phone. Web search and lookup fields that lacked one
+  have it too.
+- **The showcase reacts faster to taps.** Filtering, searching, shortlisting
+  and opening or closing a listing now respond in well under a fifth of a
+  second on a mid-range phone; filtering was the slowest at about 0.3 seconds.
+  A style rule that made the browser recheck the whole page on every change is
+  gone from every screen.
+- **Opening a listing on the showcase works again.** Since the evening of
+  23 December, tapping a listing replaced the page with an error screen.
+- **Showcase photos load at phone size.** A phone now downloads a listing
+  photo at about the width it shows, typically around half the data, and
+  falls back to the original if the smaller copy is unavailable. Hiding a
+  photo or making a listing confidential also removes its smaller copies.
+  Self-hosters outside Vercel: Next.js resizes the photos on your own server.
+  Floor plan previews in the listing editor, which were blank, show again.
+- **Security updates for the packages the site runs on.** Next.js moves from
+  16.3.7 to 16.4.6, which closes two flaws rated critical, and thirteen smaller
+  packages take their fixed versions. No screen changes.
+- **The email and input-checking packages are up to date.** Resend moves from 3
+  to 6 and Zod from 3 to 4, in the app and the MCP server, and shadcn takes its
+  fixed version. This clears every known high-severity flaw in the packages the
+  web app and MCP server ship. Emails keep the same content and reply address.
+- **Security updates for the phone app's packages.** Seven packages take their
+  fixed versions, which closes both flaws rated critical. No screen changes, and
+  installed apps get it over the air.
+- **The mobile app moves to Expo SDK 58** (React Native 0.88, React 19.3),
+  which clears the last known flaw in the installed app. Installed apps need
+  a new build before they get another over-the-air update. Android release
+  builds stay unminified, as before.
+
+#### 23 December 2026
+
+- **Showcase links open faster on phones.** A showcase with many listings
+  used to send every listing before showing anything. The page now appears
+  first and the rest of the catalogue loads behind it, with the same totals,
+  search and filters. The map, Quick Picks, property questions and similar
+  listings load only when they are needed.
+- **The WhatsApp assistant reads photos of deeds, khatas and adverts sent
+  into a listing you have already started.** They used to be attached unread
+  as listing photos. The assistant now fills the details still missing from
+  the draft, never changes what you typed, and never takes a deed's old sale
+  value as the asking price. Property papers and ID photos are kept in the
+  listing's private documents instead of its public photos. This also works
+  for pictures sent as files and in "List My Property". Reading a paper or
+  advert uses the usual listing-read credits; ordinary photos do not. If the
+  assistant can't tell what a photo is, it now asks.
+- **New-lead alerts reach your WhatsApp even when you have not messaged the
+  business number that day.** Outside the 24-hour window the showcase lead
+  alert now goes as an approved template, `agent_new_lead_alert`, submitted
+  to Meta the first time it is needed. Until Meta approves it as Utility,
+  the alert arrives in the app and as a push only.
+  **Migration required:** `20261223093000_deferred_notification_template.sql`
+  (additive: one new column), before the deploy.
+- **Notifications open the right chat on web.** Clicking a notification about a
+  client, or the inbox link in a WhatsApp alert, opened the inbox without
+  selecting that client's chat. It now opens the chat, including from
+  notifications you already have.
+- **The bot follows up when it comes back on.** If a client said "next week I
+  will contact you" and you only acknowledged it, switching the bot back on (or
+  its pause running out) adds a call to your calendar for that date and asks the
+  client whether to schedule it. A visit, call, photo or property request you
+  answered with just "Ok" is picked up too.
+- **The bot asks what STOP means.** A buyer who sends only STOP is asked
+  whether to stop updates on that property or all messages. Automated messages
+  to them are held until they reply. Before, a buyer's STOP changed nothing.
+  **Migration required:** `20261223070835_contact_stop_asked_at.sql` (additive:
+  one new column), before the deploy, because every WhatsApp send reads it.
+- **STOP to all messages survives a new portal enquiry.** A buyer who had
+  stopped all messages was messaged again as soon as they enquired on a
+  portal. The enquiry is now recorded with a note for the agent and nothing is
+  sent until the buyer replies START ALERTS or an agent revives them. A buyer
+  whose contact had been merged is also matched to that contact, where the
+  enquiry used to create a second one and greet it.
+- **Merging contacts keeps a STOP to all messages.** Merging a contact who had
+  stopped all messages into an active one used to turn automated messages back
+  on. The contact you keep now stays stopped, with a note saying why.
+- **Merging contacts keeps an alerts opt-out too.** If the contact merged away
+  had declined alerts, the one you keep has them off as well. A buyer who sent
+  START ALERTS on the contact you keep after that opt-out stays opted in.
+- **See how the showcase popup performs.** Pulse → Enquiries now has a popup
+  funnel for the last 30 days: how many visitors saw the popup, started
+  typing, submitted, typed and left, or left it blank, for the viewing popup
+  and the Share dialog, on web and mobile. Counting starts from this release.
+- **Say what the bot should have written.** Each message in Admin → Bot
+  replies now takes a suggestion: change it, remove it, or add a reply after
+  it. Suggestions are saved beside the good or bad mark and feed the lessons
+  sheet; they do not change the bot by themselves.
+  **Migration required:** `20261223065205_bot_thread_review_feedback.sql`
+  (additive: one new column), before the deploy.
+- **Offline trial of other models for the nightly bot review.** Developer
+  tooling only: `npm run judge:trial` compares Gemini Flash-Lite, GPT-6.2 Sol
+  and GPT-6.3 Astra on human-labelled threads and records quality and cost
+  under a hard budget. Live replies and the nightly review are unchanged. See
+  `docs/bot-review-judge-trial.md`.
+- **Approve a lead from the Contacts list on web.** Each lead waiting for
+  review now has an Approve button on its row, as on mobile. It sends the
+  details of the listing they enquired about, or asks which listing it was
+  when none is linked.
+- **Adding a number no longer looks like the main step once one is live.** In
+  Settings → WhatsApp, a workspace whose number is already connected sees a
+  secondary "Add another number" action in place of "Connect with Meta", with a
+  note that the new number becomes the live one and the current number is kept
+  under Saved numbers. A workspace with no connected number keeps "Connect
+  with Meta". Shown only where one-click connection is switched on.
+- **The home page no longer logs a page error on every load.** Cloudflare was
+  rewriting the email address in its sample enquiry before the page finished
+  loading, so the sample no longer includes one. The support addresses on the
+  privacy and refund pages are now left alone too, and still open your mail
+  app.
+- **Send the owner a report on their listing.** A property page now has
+  "Send report to owner" under the owner on mobile, and on the Enquired
+  Contacts tab on web. It shows how many people enquired, how many
+  shortlisted and what buyers quoted, in a message you can edit before it
+  goes from your own WhatsApp or the office number. Buyers are never named.
+- **Record what a buyer quoted.** Each enquired contact has a Quote action for
+  the amount they offered on that listing. It feeds the owner's report.
+  **Migration required:** `20261223013000_owner_listing_report.sql` and
+  `20261223020000_property_shortlist_count_active_and_portal.sql`.
+- **A new showcase lead reaches you on WhatsApp.** When a visitor gives their
+  details in the showcase popup or its Share dialog, the listing's agent gets
+  an alert in the app and on WhatsApp with the visitor's name and number and
+  the listing they opened. Switch it under Settings → Notifications → Showcase.
+- **Flyers are about 85% lighter, and phone photos stay upright.** A flyer saved
+  to a listing is now a high-quality JPEG of roughly 0.3 MB instead of a 2 MB
+  PNG, at the same size and sharpness. A portrait photo uploaded from a phone
+  browser no longer turns sideways when it is resized.
+
+#### 22 December 2026
+
+- **Helper Live shares a listing through the Share screen you already use.**
+  Asked to "send the Nyanappanahalli property details to Chetan Kumar", Live
+  wrote a text message of its own and left it as a draft in a chat, after
+  asking two rounds of questions. It now finds the listing and the person and
+  opens the Share screen with both already picked, on web and mobile, so the
+  listing goes out with its photos, price and link the usual way. Nothing is
+  sent until you press Send there. With no person named it opens Share for the
+  listing; "everyone who enquired" opens it on the listing audience. Live also
+  asks fewer questions: a full name that matches one contact is not asked
+  about again, saying "agent" or "buyer" after a name narrows the search, and a
+  tap on a choice keeps the whole request instead of only the last words
+  spoken. People's names are now among the spelling hints for voice, so
+  "Chetan Kumar" is not written down as "Kumar C Kumar". And on a listing's own
+  screen, "send this to Chetan" now means that listing: Live no longer
+  searches for it or asks which one.
+- **The Helper no longer says it sent something when it did not.** One reply
+  read "I have shared … with Chetan Kumar via WhatsApp" although nothing had
+  been sent. The Helper's written answers can only guide; a reply that claims
+  a finished action is now replaced with a plain statement that nothing was
+  sent or changed.
+- **Sidebar favourites only link inside the app.** A favourite read back
+  from the browser is now dropped unless it is a ConvoReal page, closing two
+  code-scanning alerts.
+- **One-click WhatsApp connection is built, switched off.** An owner will be
+  able to connect a new WhatsApp number from Meta's own pop-up instead of
+  creating a Meta app and copying a token. It stays hidden until ConvoReal is
+  approved as a Meta Tech Provider and `WHATSAPP_ESU_ENABLED`,
+  `NEXT_PUBLIC_WHATSAPP_ESU_APP_ID` and `NEXT_PUBLIC_WHATSAPP_ESU_CONFIG_ID`
+  are set. **Migrations required:**
+  `20261222123500_whatsapp_embedded_signup.sql` and
+  `20261222143500_whatsapp_number_profile_embedded_signup.sql`.
+- **A showcase's Meta Pixel stops when the showcase closes.** A visitor who
+  went from a showcase to another ConvoReal page without a reload kept sending
+  that workspace's pixel a page view for each later page and, where the pixel
+  has Meta's automatic events on, the text of each button they clicked there.
+  The pixel now receives nothing once its showcase has closed. Inside the
+  showcase it gets what it always did: a page view when the showcase opens and
+  when a listing opens or closes, and every event. ConvoReal's sign-up pixel
+  now also starts in a tab that opened on a showcase first. One limit: a
+  showcase reopened in the same tab without a reload gets its page views and
+  its own events, but not Meta's automatic ones until the page is reloaded.
+- **The sign-up pixel and a showcase's pixel no longer overlap.** Opening a
+  showcase in a tab that had been on the sign-up page sent the showcase's
+  page view, enquiries and visitor registrations to ConvoReal's sign-up pixel
+  as well. Every showcase event now goes only to that showcase's own Meta
+  Pixel, and a showcase without a pixel sends nothing.
+- **Gate leads have their own place in Pulse.** Leads captured by the showcase
+  popup or its Share dialog now show under a Gate leads tile and filter in
+  Pulse → Enquiries & requests, on web and mobile, apart from enquiries a
+  visitor chose to send. Each says whether they gave their details to keep
+  viewing or to share. **Migration required:**
+  `20261222122200_pulse_gate_leads.sql`.
+- **Showcase and home page open much faster on phones.** A showcase now adds
+  its listings to the grid as you scroll instead of building every card before
+  the page can be used; search, filters, counts and shared links still cover the
+  whole catalogue. The page no longer downloads an unused icon library, a shared
+  listing's main photo loads ahead of its thumbnails, and the ConvoReal home
+  page is served ready-made without the showcase code.
+- **Ads can now optimise for sign-ups.** The sign-up page can carry
+  ConvoReal's own Meta Pixel, which tells Meta when the page is opened and
+  when a sign-up completes. It is off until `NEXT_PUBLIC_META_PIXEL_ID` is
+  set, never runs on an invitation link, and is not given your name, email or
+  password.
+- **Share asks agents to sign up.** With the visitor details switch on, the
+  Share button on your showcase asks a search or direct visitor who they are.
+  An agent is sent to sign up and share from their own inventory. A buyer adds
+  a name and WhatsApp number once, becomes a contact, and forwards the listing
+  as before. Visitors who came through a shared link share as before.
+- **Turn search visitors into leads before they browse further.** A new
+  switch in Settings → Showcase (and in the mobile app's Public business
+  profile) asks a visitor who found your showcase on their own for a name and
+  WhatsApp number once they open a second listing. They become a contact and
+  Showcase Pulse names their whole visit. Anyone who came through a shared
+  link, a seller page or an agent's personal link is never asked, and an agent
+  is pointed to sign up and share from their own inventory. Off by default.
+  **Migration required:** `20261222093000_showcase_visitor_gate.sql`.
+- **Helper Live prepares a broadcast for you.** Say "send a message to
+  everyone who showed interest in" a listing or project. The Helper finds the
+  listing, finds the people, writes the message and shows it on a card. "Review
+  and send" opens New Broadcast with the message and those people already
+  filled in, on web and mobile. Nothing is sent until you press Send.
+  **Migration required:** `20261222111500_copilot_property_interest_audience.sql`.
+- **Helper Live no longer asks you to type "#".** When it is not sure which
+  listing or contact you meant, it shows the closest ones to tap and carries on
+  with your task. Written answers now appear in the Live card instead of
+  closing Live. Voice input is given your project and listing names, so they
+  are spelled the way you saved them, and it starts working on what you said
+  sooner.
+- **Helper Live no longer listens on its own.** The microphone opens when you
+  open Live or tap the mic, for one thing at a time. It used to start again
+  after every result and pick up other people talking, or turn noise into
+  tasks. It now closes after eight silent seconds, and also when you open a
+  result, type, change screen or leave the app. Speech that may not have been
+  meant for the Helper waits for you to check it.
+- **Do more with a Helper Live result.** "See all" opens the matching screen
+  when a list is cut short. With a result open, ask a follow-up such as "only
+  the ones from this week" or "message the first three", which opens each chat
+  with your draft ready to send. Copy a result, send it to the Helper chat, or
+  share it from mobile. Mobile now reads results aloud, with a mute button.
+
+- **Helper Live keeps your results.** The last five results stay available
+  while the app is open: tap the history button on the Live bar to reopen one,
+  and step to earlier ones. Each card shows the full task you asked, a long
+  task wraps on the bar instead of being cut off, and on mobile the card and
+  bar are now solid, so the screen behind no longer shows through, and long
+  results scroll.
+
+#### 21 December 2026
+
+- **The Helper asks "when?" instead of telling you to retype.** "Add a calendar
+  event for following up with Varun Somani" has no day or time, and the Helper
+  used to answer with a guide. It now asks when, and your next reply ("tomorrow
+  at 5 pm") becomes the usual confirm card. Asking costs no command. Web,
+  mobile and Helper Live.
+- **Helper Live: say what you need and watch the Helper do it.** Tap **Live**
+  in the Helper, then speak or type a task, such as "list the buyers of
+  Meridian Park", "show deals above 2 crore" or "which hot buyers want a villa
+  in Whitefield". The Helper names the task, opens the screens it reads
+  (Contacts with the search filled in, Pipelines, Calendar and so on) and
+  finishes with a card of the matching records to tap, the full count, and a
+  plain note when a match is weak. It works across contacts, listings, deals,
+  calendar, to-dos, chats, broadcasts, liaisons and automations, on web and in
+  the mobile app. A request to change something still opens the usual confirm
+  card. **Migration required:** `20261221151017_copilot_live_text_search.sql`
+  (a new function; nothing existing changes).
+- **The Helper lists a project's buyers.** "List me out all the buyers of the
+  project Meridian Park. Thank you." now answers with the contacts who
+  enquired about, viewed, shortlisted or visited the project's listings,
+  instead of a general tip. The closing "thank you" and the word "project" are
+  no longer read as part of the name, a project's listings are read together
+  (up to twelve), and asking for all of them returns the ten latest contacts.
+  (CPL-004)
+- **Clearer AI key alerts.** The alert now says in plain words why a key
+  stopped (for example, its prepaid credits are used up) instead of Google's
+  cut-off error text, and says the next key is being tried only when there is
+  one; on the last key it says AI features are failing. (AIK-005)
+- **Environment AI keys now back up the managed keys.** When every key saved
+  in Admin → AI keys is out of credits or rate-limited, AI calls move on to
+  `GEMINI_API_KEY` and `GEMINI_FALLBACK_API_KEYS` instead of failing. Before,
+  those were ignored as soon as one key was managed. (AIK-001)
+
+#### 19 December 2026
+
+- **"Try saying" hints in Kannada, Telugu and Tamil.** The Helper's example
+  instructions and note now show in the member's language for Kannada, Telugu
+  and Tamil as well as Hindi, on web and in the app. (CPL-017)
+
+#### 18 December 2026
+
+- **Rental income filter in the buyer portal.** My Matches has a "Rental
+  income" toggle that narrows a buyer's matches to pre-leased and tenanted
+  listings and those with a rental income or ROI, by the same rule as
+  Inventory and the showcase. Direct-from-owner matches are hidden while it is
+  on, because their masked details carry no rental income.
+- **A guided tour for telling the Helper what to do.** Ask "how do I use
+  voice commands" or "how can I talk to the helper", or pick "Tell the Helper
+  what to do" from the Helper's Guides. On web the tour opens the Helper and
+  points at the mic and the text box, with examples and the confirm card; in
+  the app it points at the Helper button and opens it on the last tap. Hindi
+  copy included. (CPL-019)
+- **Ask the Helper who is interested in a listing by its name.** "Show
+  contacts interested in Duo City South", "audience for Duo South County" or
+  "buyers for the Duo City South property" now list who enquired about, viewed,
+  shortlisted or visited that listing, with no # or PROP code needed. A misheard
+  word still finds the closest listing, and "try again DO City South" re-asks
+  your last question with the corrected name. "Contacts active on my portal for
+  the last 24 hours" lists the contacts who viewed your showcase listings, with
+  a link to Pulse for every visit.
+- **Rental income filter on the public showcase.** Visitors can now tap
+  "Rental income" in the showcase filter bar, or on the Deal Floor design, to
+  see only pre-leased and tenanted listings and those with a rental income or
+  ROI. It uses the same rule as Inventory, rent roll included, but only a
+  yes/no reaches the browser: tenant names and floor rents stay private. The
+  toggle appears only when at least one published listing earns rent. The
+  public catalog API takes `rental_income_only=true`.
+- **See what you can say to the Helper.** The Helper on web and mobile now
+  opens with a "Try saying" box of three example commands for the screen you
+  are on, in Hindi if that is your language. The Help Centre has a new guide,
+  "Tell the Helper what to do", and asking the Helper "what can you do?"
+  explains its commands.
+- **See how the Helper's commands are used.** Admin → Demand now shows Helper
+  commands for the last 30 days: instructions, cards, confirmed, cancelled and
+  undone, how many were spoken or came from mobile, a breakdown by command,
+  and spoken commands per language with the unclear ones. **Migration
+  required:** `20261218110428_copilot_command_summary.sql`.
+- **Add a listing or contact by telling the Helper.** Say or type "Add a 3 BHK
+  flat in HSR Layout for 1.2 crore" or "Add contact Ramesh Kumar 98450 12345,
+  buyer" on web or mobile. The Helper shows what it understood on an "Add this
+  listing?" or "Add this contact?" card and saves only when you confirm, with
+  the same checks as the Add forms; listings are saved unpublished. If
+  something required is missing, or the number is already saved, it tells you
+  and the command is not counted.
+- **Change a buyer's budget and areas by voice or on WhatsApp.** "Set
+  @Suresh budget to 2 crore" or "add BTM to @Suresh areas" now works in the
+  Helper and in a WhatsApp correction, with the before and after shown and
+  Undo available as for other fields.
+- **Name a listing the way you say it.** The Helper no longer needs a
+  PROP code: "BTM property is now sold", "Change the Bilekahalli property price
+  to 85 lakh" or "Mark Ramesh as buyer" finds the listing by its locality,
+  project or title, and the contact by name, even when a place name is slightly
+  misheard. Words like residential, commercial, villa or 3 BHK pick between
+  listings in one area, and a tag on a listing works as its nickname. When
+  several match, the Helper shows them to tap, on web and in the mobile app,
+  without using a command.
+- **Rental income filter reads the rent roll.** A pre-leased building whose
+  rent is entered only floor by floor in its rent roll now shows under
+  Rental income on web and mobile, and for searches such as "pre-leased". A
+  floor counts when it has a monthly rent or a tenant. **Migration required:**
+  `20261218102042_property_earns_rent.sql`.
+- **Show only listings with rental income.** Inventory has a "Rental income"
+  filter on web and "Rental income only" in the mobile Filters sheet. It
+  lists every listing with a monthly rental income or an ROI recorded, and
+  works together with search and the other filters.
+- **Land document types on the property page.** In the mobile app and the web
+  listing view, a land listing's Land Documents section now starts with chips
+  for the papers on file (E-Khata, Sale Deed, ...), the same list buyers see on
+  the showcase.
+- **Tell the Helper to change a listing or contact.** Say or type "Change
+  PROP-1018 price to 1.75 crore and mark it east facing", or pick a contact
+  with @ and say "set as a Buyer". The Helper shows each field before and after;
+  nothing changes until you confirm, and Undo puts the earlier values back for
+  24 hours if nobody has edited the record since. It changes the same fields a
+  WhatsApp correction can, uses one command from the monthly allowance, and
+  works the same on web and in the mobile app. **Migration required:**
+  `20261218045455_copilot_commands_undo.sql`.
+- **Buyers see which land papers a plot has.** On the public showcase and
+  listing page, a land listing now shows Land Documents Available (for example
+  E-Khata ✓ Sale Deed ✓) above Request Property Documents. Only the type names
+  are public: the files, custom names and notes stay private until you approve
+  a request. Web only, since these pages are public web pages.
+- **Land Documents instead of Land Sketches.** On a land listing, the section
+  in Edit property is now Land Documents: upload a PDF or photo and tag it as
+  E-Khata, Sale Deed, Sketch, Tippan, Layout Plan, RTC / Pahani, Encumbrance
+  Certificate, Mutation, Conversion Order, or Other with your own name. Area is
+  asked only for sketches and plans. Existing sketches keep their names. Same
+  on web and in the mobile app; no migration.
+- **Tell the Helper to schedule something.** Type or speak an instruction such
+  as "Site visit with Ramesh tomorrow at 5 pm" or "Remind me to call the owner
+  on Friday" and the Helper shows a card with what it understood: what, when,
+  who, which property. Nothing is saved until you tap confirm, and the card
+  says when a name was not found in Contacts. Works the same on web and in the
+  mobile app. It is free, with a monthly allowance per plan (Starter 20, Solo
+  Pro 100, Team 300, Agency 1000); the Helper tells you how many are left and
+  when the count resets. **Migrations required:**
+  `20261218021536_copilot_commands.sql` and
+  `20261218024329_reserve_copilot_command.sql`.
+- **Speak to the Helper in English, Hindi, Kannada, Telugu or Tamil.** A clear
+  spoken instruction is now sent straight away, with the words the Helper heard
+  shown under your message. If it was not sure of a word, or you spoke another
+  language, the text waits in the box for you to check and send. **Migration
+  required:** `20261218040139_copilot_voice_transcripts.sql`.
+
+#### 17 December 2026
+
+- **A requirement is saved while the bot is paused.** When a buyer states
+  what they want while an agent has the chat, such as "only property with
+  rental income, commercial and semi commercial", it is added to their
+  requirement and matching straight away, without a bot reply. A plot or
+  built-up size in it is saved too.
+- **A rental income question about a vacant plot is answered.** Asked for
+  the rental income of a plot for sale that records none, the bot now says
+  it is vacant and earns no rent, instead of handing the question to a
+  person. Land parcels, farmland and buildings are not answered this way.
+- **Find listings with nobody linked.** Inventory has a "No owner/agent
+  contact" filter on web and in the mobile Filters sheet. It lists every
+  listing whose owner or agent contact is empty, including one marked Direct
+  by default, and works together with search and the other filters.
+- **The bot answers what it missed while paused.** When the bot comes back
+  on in a WhatsApp chat, because an agent switched it on or the four-hour
+  pause after an agent's reply ran out, it answers the customer's messages
+  that came in meanwhile and that nobody answered (the latest three, within
+  WhatsApp's 24-hour window).
+- **Owners can see how their listing is being worked.** An owner who listed
+  directly with an agency now sees a Buyer activity card on each property in
+  Portfolio, on web and in the mobile app: buyers reached, who viewed and for
+  how long, who is interested, visits done and booked, and why buyers passed,
+  in broad categories such as Price or Location. Each buyer appears only as a
+  masked name and the last 3 digits of their number; no message, note or
+  budget is ever shown, and agent-referred listings are left out. Agencies
+  can turn it off under Settings. **Migration required:**
+  `20261217054651_owner_buyer_activity.sql` and
+  `20261217061208_owner_buyer_activity_full_totals.sql`.
+
+#### 16 December 2026
+
+- **A draft card can be confirmed for a day.** A WhatsApp property draft
+  still treats the next message as its own for one hour only, but Confirm or
+  Cancel on its card now works for 24 hours. A tap after that is told the
+  draft is no longer open instead of getting no reply, and a new listing sent
+  after the hour replaces the idle draft.
+- **Logos stay out of a deck's photos.** A `.pptx` or `.docx` brochure's logo
+  no longer joins the listing gallery: a picture that is mostly one flat
+  colour, is not a line drawing, and sits on the cover or repeats through the
+  file is left out.
+- **PowerPoint brochures open a listing.** A `.pptx` (or `.docx`) brochure
+  forwarded to the ConvoReal WhatsApp number was read correctly and then
+  refused by document storage, so the reply was "Failed to parse listing".
+  Storage now takes PowerPoint files, and the pictures on the slides join the
+  draft the way a PDF brochure's do: photographs in the gallery, line drawings
+  as floor plans. **Migration required:**
+  `20261216072330_property_documents_allow_powerpoint.sql`.
+
+#### 12 December 2026
+
+- **A contact's journey, on the contact.** A contact's record on mobile now
+  has a Journey section under Interested properties: each property the contact
+  is on the journey for, its stage, and buttons to move it to another stage,
+  drop it with a reason (or reactivate it) and add notes. An interested
+  property that is not on the journey yet has an Add button. Web carries the same
+  journey as a Journey tab on the contact. Changes made here are the same ones
+  the Journey screen makes.
+- **Connected apps on mobile.** More → Connected apps shows the connector URL
+  to paste into Claude or another AI app, lists the apps connected to the
+  workspace with when each was connected and last used, and disconnects one.
+  It uses the same routes as Settings → API keys on web, so it is for owners
+  and admins: the row is hidden from the More menu and the favourites bar for
+  everyone else.
+- **Progress notes for big photo batches on WhatsApp.** When you forward a
+  large set of photos into a listing draft, the bot now says how far it has got
+  after every tenth photo, for example "20 of 47 photos uploaded". The draft
+  card still comes once at the end with the final count.
+
+#### 11 December 2026
+
+- **Choose what a broadcast matches on.** The recipient picker for a property
+  broadcast, on web and mobile, now shows the match criteria as pills: Type,
+  Area, Budget, Size and BHK. Unselect one to ignore it, so a listing where
+  only the area matters can go to every buyer looking in that area whatever
+  their budget. **Add buyers from other listings** selects every buyer
+  suggested for up to 10 other listings in one step, and mobile gains
+  **Select all** on the suggested buyers.
+- **Connect ConvoReal to Claude without a key.** An owner or admin can add
+  ConvoReal as a custom connector in Claude by pasting
+  `https://www.convoreal.com/api/mcp`, signing in, and choosing what the app
+  may do. It gets the same sixteen tools as the local MCP server (inventory,
+  contacts, both directions of matching, Match Radar, deals, agenda, Portfolio)
+  and can add contacts, notes and to-dos only if that was left switched on. It
+  cannot send WhatsApp messages, touch billing or members, or delete anything.
+  Connected apps are listed under **Settings → API keys**, where any of them
+  can be disconnected; a connection also stops working when the member who
+  approved it is no longer an owner or admin. Agency plan, as for API keys.
+  **Migration required:** `20261211064744_oauth_connector.sql`.
+
+#### 10 December 2026
+
+- **Invite any consultant contact to ConvoReal.** A contact's record now has a
+  **ConvoReal Invite** action on web and mobile that sends them a link to their
+  own ConvoReal login from your personal WhatsApp, using one of your invite
+  seats. It used to be offered only to contacts classified as Agent, inside
+  Portfolio Invite; a consultant saved as Others, Developer, Buyer or Owner can
+  now be invited too. It is disabled when their number already has a login, and
+  it never adds them to your own workspace.
+- **Faster photo batches on WhatsApp.** Photos forwarded into a listing draft
+  used to be saved one after another, so a batch of 47 took about six minutes.
+  They now upload six at a time and keep the order you sent them in. A
+  correction, video or Confirm sent after the photos still waits for them, so
+  nothing is left out of the listing. That wait holds across server instances, and
+  a worker restarting mid-batch finishes the photos it has already picked up.
+
+- **Share a project from a contact's record.** The share sheet on a contact
+  (mobile) and the share dialog on a contact (web) now offer "A project" next to
+  Whole showcase and Hand-picked. Pick one of your projects, read the message,
+  and send it from the business number or your own WhatsApp; the share shows
+  under the project's Shared with list with the contact's opens. It is offered
+  for Clients only, since the public project page has no co-broker view.
+
+- **A project share has its own WhatsApp template.** Sharing a project from the
+  business number with a contact who has not messaged in the last 24 hours used
+  to borrow the listings update template, whose wording is about a selection of
+  properties. There is now a `property_project_share` template (Marketing, in
+  every supported language): it names the project with its location, available
+  listings, price range and configurations, and its button opens the contact's
+  own tracked project page. Submit it once from Settings → Templates; until
+  Meta approves it the share keeps using the listings update template.
+
+#### 9 December 2026
+
+- **A forwarded listing always ends with its draft card.** If the WhatsApp
+  worker restarted in the seconds between the last photo being saved and the
+  draft card going out, the card was lost and the chat stayed on "Analyzing
+  listing details… Please wait." The card is now recorded as due before the
+  bot waits, and the worker sends any card left behind within about a minute
+  and a half. **Migration required:**
+  `20261209140000_property_draft_preview_dues.sql`.
+
+- **Share a project with saved contacts, and see who opened it.** Share on a
+  project now lets you pick saved contacts and send from the business number
+  or from your own WhatsApp, on the phone and on web. Each contact gets their
+  own link, and the share screen lists who it went to, who opened the project
+  page and how many listings they viewed. From the business number, a contact
+  who has not messaged in the last 24 hours gets the approved listings update
+  template. **Migration required:** `20261209100000_project_shares.sql`.
+
+#### 8 December 2026
+
+- **Several RERA numbers on one project.** A project's form, on web and on the
+  phone, now takes a list of RERA numbers, each with what it covers (Phase 1,
+  Towers A–D). Find details online offers every number it finds as its own
+  unverified suggestion. A project saved with one number keeps it as the first
+  entry. Requires migration `20261208043000_project_rera_registrations.sql`.
+- **Share a whole project with its listings.** The project screen on the phone
+  has a Share button, and each project card on web has Share. It sends the
+  project's details, RERA numbers, highlights, its published available
+  listings with prices, and a link to the project's public page.
+- **Headings on the mobile project screen.** Project details sit under About
+  this project with Overview and RERA headings, and the listings are headed
+  Listings in this project with their count.
+
+#### 7 December 2026
+
+- **Projects on the mobile app.** The Properties screen has a new Projects
+  button (also under More → Projects & units). It lists every project with its
+  location, builder, starting price and rate, BHK range and how many units are
+  sold, and a project opens its units in tower and floor order; tap a unit to
+  open the listing. Creating a project is still done in the web app under
+  Inventory → Projects.
+- **Add a listing to a project from the phone.** A listing's More menu now has
+  Add to project (Change project once it has one). Pick the project and the
+  listing joins it; Remove from project takes it back out.
+- **Edit a project from the phone.** A project's screen has an Edit button:
+  change its name, builder, RERA number, units, towers, land area, possession
+  date, clubhouse, amenities and highlights, or run Find details online again
+  to fill what is still empty. Photos and the brochure are still added on web.
+- **Create a project from a listing, with details found online.** Add to
+  project now offers New project from this listing: the form starts with the
+  listing's project name and location, and Find details online searches the web
+  for the builder, total units, towers, floors, land area, possession date,
+  clubhouse, amenities and highlights and fills the empty fields for you to
+  check. A RERA number found online is shown as unverified and only used when
+  you tap Use. The web project form has the same button and fields. Project
+  photos are still uploaded, not fetched. **Migration required:**
+  `20261207100500_project_detail_fields.sql`.
+
+#### 4 December 2026
+
+- **One draft card, after everything you sent is in.** Sending the Engine a
+  batch of photos followed by the price or a video used to produce a "Photos
+  added" card that still showed the price as missing, then a second card a few
+  seconds later. The draft card now waits until every message already sent for
+  the listing has been processed, so one card arrives at the end with the final
+  photo count and all the details.
+
+#### 3 December 2026
+
+- **Rescue Stuck Conversations (optional).** A new switch under Settings →
+  WhatsApp bot, off by default. When a lead repeats a message the bot already
+  replied to, gets the same bot reply twice, says nobody is answering, or is
+  still writing ten minutes after being promised a person, AI reads the recent
+  thread with the listing facts and the lead's booked visits, judges how urgent
+  it is, and either answers from those facts or tells the lead the agent has
+  been alerted. An urgent thread (lead on the way or waiting, a visit today, an
+  upset lead, money or paperwork) alerts the assigned agent in the app and on
+  their WhatsApp and marks the conversation pending. It stays out of threads a
+  person is already answering, runs at most once per conversation every 30
+  minutes, and costs 5 credits per rescue, refunded when it produces nothing.
+  Web setting only for now; the mobile app has no bot settings screen yet.
+  **Migration required:** `20261203120000_stuck_thread_rescue.sql`.
+- **The bot no longer answers "I'm coming for a visit" with an empty
+  schedule.** Any lead message containing "visit", "schedule" or "booking"
+  used to be read as a question about their appointments, so a lead who wrote
+  "I am coming to site visit in another 1hr" was told they had no upcoming
+  visits. A lead announcing a visit is now handled as one: an arrival stated
+  as "in 1 hr" or "in 30 mins" books the site visit for the property they
+  quoted or were last sent and tells the assigned agent they are coming; a
+  lead who is on the way or already at the site with nothing booked is
+  acknowledged and the agent is alerted in the app and on WhatsApp; and a
+  repeat announcement confirms the visit already on the calendar instead of
+  booking a second one. The schedule read-back now answers only a real
+  question about the lead's own visits ("when is my visit", "my
+  appointments").
+
+#### 28 November 2026
+
+- **Inventory opens faster.** The listing list no longer waits for the
+  shared-inventory sync: web and mobile run it beside the list and reload
+  only when it brought a new listing in. The list and map fetch the columns
+  a card shows instead of every column, and anything opened from a row
+  (view, edit, flyer, share, portals, promote) loads the whole listing
+  first. Match counts on the web cards are worked out on the server, so the
+  browser no longer downloads every buyer to count them, and the summary
+  tiles, Needs attention and tab counts arrive in one call instead of three.
+  The form, the map and the dialogs load after the list rather than with
+  it. **Migration required:** `20261128043149_inventory_overview.sql`.
+
+- **Calendar opens faster.** The calendar no longer reads every appointment
+  and to-do an account ever created each time it opens. The Month, Week and
+  Team views read the months around the one shown, the Agenda reads everything
+  from today on and past events a page at a time (Load earlier events), and
+  the Done to-dos group loads a page at a time with its full count. Coming
+  back to the calendar shows the last result at once and refreshes behind it
+  instead of a blank grid, and a calendar that remembers your view no longer
+  waits on deal dates to draw. Every list is read to its end in pages, so the
+  API's row cap can no longer cut a long calendar short. Web and mobile read
+  the same named columns (CAL-025).
+
+- **Contacts, Inventory and Calendar open from the last copy on web.** The
+  lists you have already loaded are kept in the browser and shown at once on
+  the next visit or reload, then refreshed in the background, as the mobile
+  app already does. The copy is kept per signed-in user, is deleted when you
+  sign out or your session ends, and is dropped after a day or a new release.
+  Sidebar pages also start loading as soon as you point at, focus or touch
+  their link.
+
+- **Contacts list loads in one request.** The web Contacts list and the
+  mobile Contacts tab used to make up to five requests one after another
+  before showing a page (the team's phone numbers, the contacts on those
+  numbers, the page itself, the tab counts, then the page's tags). The page,
+  its count and its tags now arrive together, and the tab counts load beside
+  the list instead of after it and are not recounted on every page turn or
+  filter change. The tag filter is applied in the database, so a tag held by
+  hundreds of contacts no longer travels as a list of ids. The mobile list
+  now hides the team's own numbers by the same rule as its tab counts. On
+  web, the contact form, contact view and import dialogs load separately
+  from the list. **Migration required:**
+  `20261128040725_contacts_listable.sql` (adds the functions
+  `contacts_listable` and `contacts_listable_tagged`; nothing existing
+  changes).
+
+- **Overdue tasks say so in the morning schedule.** A task that was due
+  before today shows its due date and how many days overdue it is, and an
+  overdue "New Buyer Requirements" or "New Website Inquiry" task is no longer
+  called new, in the WhatsApp message and the PDF.
+
+- **Morning schedule on WhatsApp: links and a cleaner layout.** Each item in
+  the morning digest and the "today" reply now carries a link that opens the
+  record in the mobile app (or on the web): the buyer's contact, labelled
+  Requirements, on a buyer-requirements task, and the listing on any task or
+  appointment linked to a property. A linked property sits on its own line
+  with its code instead of running on inside the task title, and the line
+  under the date says how many tasks are high priority.
+
+- **Faster API responses: the session is verified without a round trip.**
+  Every dashboard request used to ask Supabase Auth who was calling twice,
+  once in the proxy and once in the route. Both now verify the access token
+  against the project's signing keys, which are cached in memory, so neither
+  makes a network call for a live session. Membership, role, read-only and
+  archived-account checks still read the database on every request. A session
+  revoked in Supabase Auth (sign-out on another device, a password change)
+  now stays usable until its access token expires, up to an hour by default;
+  platform-admin, Portfolio owner and Portfolio buyer routes still ask
+  Supabase Auth on every request. Requires asymmetric JWT signing keys on the
+  Supabase project; a project still on the legacy shared secret keeps the old
+  behaviour automatically (ACC-012).
+
+- **Contacts counts no longer slow down as the contact list grows.** The
+  database rule that decides which contacts a member may read checked their
+  membership once for every contact; it now checks once per query. Counting
+  one account's 864 contacts went from about 35 ms to under 2 ms, and every
+  member sees exactly the contacts they saw before (ACC-013).
+  **Migration required:** `20261128043424_contacts_select_member_initplan.sql`.
+
+#### 27 November 2026
+
+- **Do not contact.** Mark a contact Do not contact from the contact form on
+  web or the contact screen on mobile, with an optional reason. Nothing is
+  then sent to them: no WhatsApp message (the inbox composer is replaced by a
+  notice, so not even a manual reply), no bot or flow reply to what they
+  write, no digest, reminder, alert, broadcast, greeting, invoice or voice
+  call. Their messages still arrive in the inbox, they still match
+  properties, and they can still be assigned as a listing's owner; the
+  owner/agent picker labels them. Every change leaves a note on the contact.
+  **Migration required:** `20261127012430_contact_do_not_contact.sql`, then
+  `20261127021215_broadcast_audience_do_not_contact.sql`.
+
+#### 24 November 2026
+
+- **Connect a calendar event to a deal, and put several people on a deal.**
+  An event's panel, on web and mobile, now has Connect to a deal: pick a deal
+  that already shares the event's property or contacts, search for any other,
+  or create a new deal from the event, which opens the deal form with the
+  event's contacts and property filled in. The deal form takes more than one
+  contact, each marked Buyer, Seller or Agent; the first is the primary
+  contact and all of them appear under the deal's Stakeholders.
+  **Migration required:** `20261124101500_appointments_deal_link.sql`.
+
+- **The WhatsApp bot no longer books a visit the lead did not ask for.** A lead
+  who says what they are looking for, or who makes the visit depend on
+  availability ("if you have a unit in that tower…"), is no longer answered with
+  a booked site visit; the message goes on to requirement capture and the
+  agent. "Tomorrow morning" is no longer turned into 10:00 am: the bot asks what
+  time suits and books from the answer. And a reply to the bot's "I've noted
+  your request" message that names a time or asks to move the visit now updates
+  that appointment, tells the agent and answers the lead, instead of going
+  unanswered.
+- **Message a deal's contact for its stage.** Every deal card on the Deals
+  board, on web and mobile, has a Message action that drafts the next step for
+  the stage the deal is in: at Enquiry → Shortlist it asks whether to arrange a
+  site visit, at Shortlisted → Visit it asks for a day and time, and later
+  stages cover the owner's meeting, the offer, due diligence, the agreement
+  date, the brokerage, a thank-you once closed and a re-engagement note when
+  lost. Edit the draft, then open it in the contact's inbox thread or in
+  WhatsApp.
+
+#### 21 November 2026
+
+- **Open a property from Showcase Pulse.** Each listing in the viewed listings
+  panel, on web and mobile, has an Open property action that takes you to that
+  property's details. Tapping the card still shows who viewed it.
+
+- **Sort viewed listings by most visitors.** The viewed listings panel in
+  Showcase Pulse, on web and mobile, gains a Most visitors sort next to most
+  views, fewest views, latest viewed and earliest viewed, so a listing many
+  different people opened ranks above one a few people reopened. **Migration
+  required:** `20261121091841_pulse_viewed_properties_visitor_sort.sql`.
+
+#### 18 November 2026
+
+- **Show stated requirements only.** A new filter on the Requirements screen,
+  on web and mobile, keeps only the cards that carry a requirement in words
+  (what the client told you or what you wrote) and hides the ones built from
+  extracted preferences alone. Share all follows it, so you can send just the
+  stated ones.
+
+- **Share every requirement at once, and a tighter message.** The
+  Requirements screen on web and mobile has a Share all button that puts every
+  requirement currently shown into one message; untick any you want to leave
+  out before you send, copy or pass the buyer briefs to an agent in ConvoReal.
+  The message no longer repeats itself: each location and project appears
+  once, nothing the requirement text already says is listed again, and a
+  second budget line is dropped when the text states one. The agent picker for
+  an in-app share now lists only your saved agents who have a ConvoReal
+  account, and tapping a client's name on a requirement opens their contact
+  details. With two or more requirements in a masked share, **Merge
+  duplicates with AI** folds requirements that ask for the same thing into
+  one entry ("3 clients · 3 BHK in Meridian Park"); the AI is never shown a
+  client's name, number, tags or notes, and the message stays editable
+  before you send it. **Migration required:**
+  `20261118052349_find_agent_profile_accounts_batch.sql`.
+
+#### 17 November 2026
+
+- **An agent's guest is held until the agent approves.** When someone opens
+  a showcase link you shared with a contact classified as Agent and enquires,
+  on the showcase form or through its WhatsApp button, you are notified at
+  once that the agent's guest asked about the listing, with the name and
+  number masked, and the guest stays out of your contacts. The agent gets
+  Approve and Decline on WhatsApp. Approve files the guest as your lead with
+  the agent as referrer; Decline, or two hours without an answer, points the
+  guest back to the agent. A link forwarded by a buyer or owner has no
+  approval step: the enquiry is filed with that contact as referrer and you
+  are told whose guest it was. Settings → Notifications gains "Guest of a
+  shared link enquires" on web and mobile. **Migration required:**
+  `20261117043000_referred_enquiries.sql` (one new table).
+
+#### 16 November 2026
+
+- **Facing, tower and floor range are structured requirement fields.** A
+  buyer who writes "East facing in tower 10, 8th to 28th floor" now has those
+  saved as fields of their own, read from the requirement text at no AI cost.
+  Matching compares them with the listing's facing, tower and floor: a fit
+  ranks the listing higher, a difference ranks it lower, and a listing that
+  does not record them is unaffected. The requirement summary and the match
+  chips show them on web and mobile. **Migration required:**
+  `20261116044500_contact_unit_preferences.sql` (four nullable columns on
+  `contacts`).
+- **A no-match "Update my preferences" reply no longer offers the lead their
+  own enquiry back.** A lead on a live 3 BHK was told nothing fits "3 BHK at
+  3 BHK Flat in …", shown that same flat as the one listing in its locality,
+  and asked what to try next twice. The reply now says nothing else live fits
+  beyond the listing they hold, the locality line skips that listing and
+  everything already sent, the BHK is stated once, only the menu asks the
+  question, the full form leads that menu, and the form's message mentions
+  expected ROI only for an investment or commercial brief.
+- **A typed requirement whose floor range says "above" is filed as a
+  requirement.** "I need 1851 sft in Prestige meridian, East facing in tower
+  10 above 8th to 28 floor" was read as pointing at the flat already shared,
+  answered "It faces East." and never saved. "Above" before a figure is now a
+  bound, not a pointer, so the brief reaches the qualification ladder.
+
+#### 15 November 2026
+
+- **Approving a lead with no linked listing asks which listing first.** A
+  portal lead whose enquiry matched nothing in inventory used to be approved
+  silently with nothing sent. Approve now asks which listing they enquired
+  about, on web and mobile, quoting what the enquiry named; picking one links
+  it and sends its details in the same step, and approving without one is
+  still a tap away.
+
+#### 16 November 2026
+
+- **Saving a listing no longer silently overwrites someone else's edit.** The
+  web property form and the mobile Edit property screen tell the server which
+  version of the listing they opened; if its price, status, photos or other
+  edited fields changed in the meantime, the save is held back with an
+  explanation and a **Save anyway** choice. Background updates such as catalog
+  sync and video status do not count as a change (PRP-062).
+
+#### 14 November 2026
+
+- **The mobile app waits on the database less.** Edit property opens from
+  the listing already on screen instead of a full-screen loader, the contact
+  picker keeps the previous results visible while the next search runs, and
+  the inbox reads delivery ticks for a screenful of conversations in one call
+  (`conversation_last_message_statuses`) instead of one request per row.
+  **Migration required:** `20261114153000_conversation_last_message_statuses.sql`.
+
+#### 13 November 2026
+
+- **Property messages now say who is writing.** The share follow-up ("Did it
+  match what you are looking for?"), the buyer match digest and real-time
+  alerts, and every listing-share template sent from a share or Match Radar
+  introduce the sender as "<agent> from <firm>" — the agent who shared, else
+  the contact's assigned agent, else the account owner — instead of an
+  unsigned message from an unknown number. The share follow-up template
+  gains a `{{2}}` for this: Settings → WhatsApp templates offers the new
+  wording as an update, and until an account adopts it and Meta re-approves
+  it, sends keep matching the one-parameter body that is approved.
+
+#### 12 November 2026
+
+- **Listing videos play on the Showcase again.** A walkthrough attached to a
+  listing, whether sent on WhatsApp, uploaded on web or mobile, or generated,
+  was saved but never shown: the Showcase gallery plays a video only once it
+  is marked ready, and the public listing payload left that flag out. The
+  flag now travels with the video, so the gallery's last slide plays the
+  stored file, or the unlisted YouTube copy when there is one.
+- **The WhatsApp intake bot says why a video was refused.** A walkthrough is
+  checked against the plan's limit (16 MB on Starter, 100 MB on paid plans)
+  before upload, and a refusal names the file's size and that limit instead
+  of a fixed "under 16MB". A video too large for a fresh listing no longer
+  fails the whole listing; the draft is created and the card says the video
+  was dropped.
+
+#### 11 November 2026
+
+- **Portfolio now shows owners what their properties are worth.** The
+  Portfolio home on web and mobile carries a portfolio value, and each
+  property shows where its figure comes from: the owner's own value, which
+  only they can see and can set or clear, the guidance value on file, and a
+  market range. The market range appears only when at least five comparable
+  listings in the locality have a price and an area, and is labelled as
+  asking prices; until then the screen says there is no range rather than
+  showing a guess. A sold property leaves the total and a let one stays.
+  **Migration required:** `20261111124700_portfolio_value.sql`.
+- **Bangalore and Bengaluru are one city in market stats.** Listings typed
+  with the older name were counted as a different city from the rest, which
+  split the comparables in every locality. The stats job, the market range
+  and the account's own medians now fold renamed cities into one.
+  **Migration required:**
+  `20261111124701_account_locality_medians_city_alias.sql`.
+- **A Portfolio sign-in link can name the partner it came from.**
+  `/den/login?ref=<partner>` records the partner on the owner's Portfolio
+  identity when it is first created, so sign-ups from a partner can be
+  counted.
+
+- **A rental that closes now reads Rented, not Sold.** The edit form on web
+  and mobile offered only Sold for a For Rent listing, and its card, its
+  showcase badge and the WhatsApp update to interested contacts all said the
+  flat had been sold. A For Rent listing now shows Rented and a Built to Suit
+  listing Leased, the closing-price field asks for the final rent per month,
+  and buyers are told the property has been rented out. The stored status is
+  unchanged, so filters, deal sync and market stats behave as before.
+
+#### 10 November 2026
+
+- **A property owner who asks who they are talking to is now told.** An
+  owner replied to an update with "Can I know your details please" and was
+  answered as a buyer whose property could not be identified; asked again
+  whether "the team" was a developer, a channel partner or a representative,
+  the bot answered without naming anyone. The buyer property-interest step
+  no longer runs for an owner writing about their own listings, and the
+  owner reply now states the brokerage's name, the assigned agent's name and
+  WhatsApp number, and the owner's listings.
+- **An owner's "call me after 10" is now a to-do, not just a promise.** The
+  bot confirmed the call and told nobody. A call request from an owner now
+  files a high-priority to-do for the assigned agent, due at the time the
+  owner named, and alerts that agent on WhatsApp before the reply goes out;
+  the reply only confirms a call when one was logged.
+
+#### 9 November 2026
+
+- **The Find my property bubble no longer sits on the Enquire button.**
+  On a phone the new listing footer and the floating assistant launcher
+  shared the bottom edge, and the launcher covered Enquire. The launcher
+  now steps aside while a listing is open (an open chat stays put) and
+  returns when the panel closes.
+
+- **The keyboard no longer hides, or fights, the field you tapped on mobile.**
+  On a Samsung Fold, tapping Description on Edit property opened the keyboard
+  over the field, then the keyboard closed and reopened on its own two or
+  three times before settling, still covering what was being typed. The
+  screen asked React Native to shrink itself by the keyboard's height, a mode
+  that under SDK 57 edge-to-edge never allowed for the navigation header and
+  re-laid the form out on every change. Edit property and the contact screen
+  now pad for the keyboard under the header, as the chat screen already did,
+  and scroll the focused field to sit just above it whenever the keyboard
+  opens or grows.
+- **Share Portal outside the 24-hour window now sends a portal invite, not
+  an inventory digest.** The closed-window path borrowed the
+  `property_selection_update` template, so a contact got "I've selected
+  these properties based on what you're looking for" followed by 116
+  residential, 111 commercial and 19 land options cut off mid-title, with no
+  mention of the portal and the link hidden in a button neither chat bubble
+  showed. Two Marketing templates, `property_portal_invite` and
+  `property_portal_agent_invite`, now carry the same wording as the free-text
+  invite — who is writing, what the portal opens on, and filter, shortlist
+  and enquire from the portal (or agent view and your own share link for a
+  co-broker) — with the attributed link in an "Open the portal" button, in
+  every product language behind the usual translation review. Submit them
+  from Settings → Templates. Until they are approved the old template still
+  goes out, but its body names what the portal holds and points at the
+  button instead of listing properties. A subdomain tenant's link now keeps
+  its account ref through the button. Sent template bubbles on web and mobile
+  show the template's buttons under the body, so the agent can see the link
+  went out.
+
+- **One place to see what showcase visitors asked for.** Showcase Pulse
+  gains an Enquiries & requests view on web and mobile: every enquiry,
+  exact-location and document request, fit rating with its miss reasons,
+  shortlist, WhatsApp tap and check-in sent, newest first, with 30-day
+  counts per kind that filter the list and a follow-up flag on what
+  deserves a call today. Until now a form enquiry went to the Inbox, Today
+  and a to-do, a location or document request to the approval panels, a
+  rating nowhere, and a shortlist or WhatsApp tap nowhere at all. The
+  activity feed also shows shortlists and WhatsApp taps, and the view
+  check-in cron now reports how many qualifying views it held back and
+  why (quiet hours, visitor still browsing, conversation busy, template
+  awaiting approval), which its log never said. **Migration required:**
+  `20261109101500_pulse_enquiries.sql`.
+
+- **Shortlists and WhatsApp taps on the showcase reach the agent.** A
+  visitor's shortlist lived only in their browser and a WhatsApp tap went
+  only to the Meta Pixel, so neither ever showed in Pulse. Both are now
+  recorded as showcase events, and for a visitor the showcase already
+  knows each one is filed as an enquiry on the listing, where Today, the
+  contact's enquiries and the journey already look. The shortlist bar can
+  send the whole shortlist to the agency on WhatsApp as one message with
+  every property code, and an approved exact-location request, the most
+  common thing visitors actually asked for, is recorded as an enquiry on
+  its listing. **Migrations required:**
+  `20261109093000_showcase_event_types.sql` (drops and recreates the
+  event type constraint, so apply it by hand) and
+  `20261109093001_location_request_enquiry.sql`.
+
+- **A showcase visitor can enquire without scrolling to the bottom of the
+  listing.** The listing panel now keeps WhatsApp, Exact location and
+  Enquire in a footer that stays on screen, and the "You may also like"
+  strip sits below the enquiry form instead of above it, where it pulled
+  visitors into the next listing before they reached the form. A visitor
+  the showcase already knows enquires, or requests the exact location,
+  with one tap and no form. An anonymous visitor is asked for a WhatsApp
+  number at the two moments it is worth asking: when they open a second
+  listing in one visit, and when they rate a listing 7 or higher; either
+  answer reaches the Inbox, Today and the agent's to-dos as a Website
+  Inquiry that says which moment produced it. On one brokerage's showcase
+  121 sessions in the last 30 days produced two form enquiries.
+- **Greetings and broadcasts go out in seconds, and the card says how far
+  they got.** A Diwali greeting to 18 contacts took 28 minutes: the send
+  route started the dispatch without anything keeping it alive, so it froze
+  with the function and held the lease the sweep needed. It now runs through
+  `after()` in chunks of 20 for up to four minutes, with the five-minute sweep
+  still picking up anything left. A sent greeting reads Sending 3 of 18 until
+  its broadcast finishes, then Sent or the failure count, on web and mobile,
+  and Send again warns while the first send is still going out.
+
+#### 8 November 2026
+
+- **A closed lead who enquires again is a lead again.** A buyer who had
+  closed their search from WhatsApp and later enquired on 99acres got the
+  welcome template with its "Show Properties" button, and then silence: the
+  lead webhook never read the closed state, while the reply to the button
+  was refused for it. The webhook now revives the contact before any
+  greeting goes out, notes which portal they came back on, and points the
+  enquiry at the listing they asked about (or clears it when it matched
+  nothing) instead of the one they had dropped. Only a close in the lead's
+  own words is undone this way; a contact an agent took off automated
+  sending stays that way, with the enquiry recorded and no greeting sent. A send the dispatcher
+  refuses on policy inside the inbound chain now ends that chain with a
+  warning instead of failing the webhook into retries. **Migration
+  required:** `20261108073500_contact_notes_system_author.sql` lets a note
+  the Engine writes on the lead's own action (the close, START ALERTS, the
+  drop-off reason, this revival) land without an author; every such note
+  had been failing a NOT NULL check since the column was created.
+- **Broadcasting a listing starts with the buyers it suits.** The mobile
+  broadcast picker opened on "Recently contacted", while the listing's 20
+  ranked buyers sat one scroll below on the same screen. It now opens on
+  "Suggested for this listing": up to 20 ranked buyers, those who have not
+  had the listing first, each with its match score and when it was last
+  shared, then the recent contacts. A contact marked "Not a fit" is no
+  longer suggested on mobile or in the web share dialog. While the keyboard
+  is up the picker hides its explanation, so a short screen shows more than
+  two rows.
+- **No more black map on Android builds without a Maps key.** The listing
+  location and the full map showed a black box with only the Google logo
+  when the build carried no `GOOGLE_MAPS_ANDROID_API_KEY`. They now show the
+  "Open in Google Maps" fallback. Builds that have the key are unchanged and
+  keep receiving updates.
+- The mobile property screen no longer says sharing lives on the web; it
+  names the two things that still do.
+
+#### 5 November 2026
+
+- **"Update my preferences" now answers with the listing the notice named,
+  and ends on a menu instead of a dead end.** A lead whose record held no
+  requirement tapped the button under a status notice for a sold 3,933
+  sq.ft plot and was told nothing fits, asked "land/plot, apartment, villa
+  or commercial?", then offered the same button again as a form. The tap
+  is now anchored on the notice's listing (found the way "Close my enquiry"
+  finds it), opens by naming it rather than "You're back on our radar", and
+  seeds an empty record from it — type, intent, locality, price anchor and
+  size band — before ranking. When nothing fits, one tappable menu follows:
+  stretch the budget, the nearest fits from elsewhere in the city, a
+  different area, a different type, a call back (a to-do and an alert for
+  the agent), or the full form. The "Prefer to update everything at once?"
+  bubble is gone (CNV-013).
+
+#### 31 October 2026
+
+- **A type-and-size brief now reaches Match Radar and the buyer.**
+  "Residential plot 4000 sqft" with no area and no budget scored 55 against
+  an exactly fitting plot, under the floor of 60 that Match Radar, buyer
+  alerts, the buyer portal, digests and bot shortlists all share, so such a
+  buyer never got a card or an alert even though the inventory had two dozen
+  fits. An exact size fit now scores 15 instead of 10, which puts a
+  type-plus-size brief at the floor on every surface; a near-miss size or a
+  type-only brief still stays below it (RDR-003).
+
+#### 30 October 2026
+
+- **A bare plot size is the smallest the buyer will take.** "Residential
+  plot 4000 sqft" used to be read as exactly 4,000 sq.ft., so Match Radar
+  admitted sites up to about 5,400 sq.ft. and dropped every larger plot.
+  The extractor now stores such a size as the floor with no cap, on web, in
+  the app and in the WhatsApp qualification thread, and "around 4k sqft"
+  is a floor too; site dimensions ("30x40"), a size qualified with
+  "exactly", "only" or "up to", and built-up sizes keep the stated figure. A floor-only size reads
+  "4,000 sq.ft.+" in the brief title and the structured summary. Existing
+  contacts re-extract on their next requirement sync (CTM-016).
+
+#### 27 October 2026
+
+- **The Helper answers "interested buyers for #…" inline, with a Message
+  link per contact.** Asking who showed interest in a listing typed as a `#`
+  reference ("Get me all interested buyers for the #KHB Plot for sale in
+  Suryanagar phase 2 property") used to fall through to the model and come
+  back as directions to Match Radar when the picker's selected chip did not
+  reach the server. The Helper now reads the typed `#` title (and a typed
+  `@` name) itself, lists the contacts in the thread, and puts a Message link
+  into each contact's WhatsApp thread beside their name on web and in the
+  app, so the agent can act on them from the answer. **Migration required**
+  (additive): `20261027110000_copilot_property_interest_thread.sql`
+  (CPL-004).
+
+- **Add to my inventory from the map side panel.** On a map-discovery
+  showcase, a signed-in agent from another brokerage now sees the listings in
+  the current map view listed under the map: the selected area's listings, or
+  the pinned ones. Each row has its title, which opens the listing, and the
+  "Add to my inventory" icon. Buyers, signed-out visitors and the brokerage's
+  own team see the panel unchanged (PRP-053).
+
+- **Add to my inventory in the Deal Floor Quick Picks deck.** A signed-in
+  agent swiping through Quick Picks on another brokerage's Deal Floor showcase
+  now sees "Add to my inventory" on the current card, under its locality. It
+  works like the grid card and the open listing, and adding from any of them
+  updates the others (PRP-053).
+
+#### 26 October 2026
+
+- **"Where in Whitefield?" is answered, not saved as a requirement.** A short
+  question about where a shared listing is ("Where in Whitefield..?",
+  "Where?", "Which part of HSR?") now gets that listing's location. Before
+  this, the bot read the place name as the area the buyer wanted to buy in,
+  re-saved their requirement and could reply with a "nothing live fits" card.
+  A bare area name in reply to the bot's location question still counts as
+  the buyer's preferred area (INB-048).
+- **Add listings to your inventory straight from the showcase grid.** The
+  "Add to my inventory" control now also sits among each listing card's
+  actions on another brokerage's showcase, so a signed-in agent can collect
+  several listings without opening each one. A card turns into an "In your
+  inventory" link once the listing is copied, and so does the open listing's
+  control. The showcase checks every listing on the page in one request, so a
+  buyer or signed-out visitor still costs a single request (PRP-053).
+- **A bot reply already in progress waits once you reply too.** When you
+  reply in a chat while the bot is still working out its answer to the
+  buyer's last message, the bot now checks the four-hour hold again just
+  before sending. Its requirement card, shortlist, next question or "more
+  listings" reply is held back. What the buyer said is still saved
+  (INB-047).
+- **Add a listing from another brokerage's showcase to your own inventory.**
+  A signed-in agent who opens a listing on another brokerage's public showcase
+  now sees "Add to my inventory" beside Share. One tap copies the listing into
+  their inventory the way the Import shared dialog does: unpublished,
+  agent-referred, credited to the sharing brokerage and linked to the source
+  listing; the control then links to the copy. The showcase checks who is
+  signed in through the app's own origin, so the control works on a
+  brokerage's subdomain as well as on the shared site, and only ever for the
+  app's own showcase origins. Buyers, signed-out visitors, the listing's own
+  team and read-only members see nothing. A confidential (teaser) listing
+  cannot be imported this way, and a location-guarded listing is copied with
+  its locality only, never its exact address or map pin (PRP-053).
+- **A buyer's written brief is filed as a requirement, not answered as a
+  rejection.** A message laid out as a brief, under a "requirement" heading or
+  as a list naming a type, budget or size, now always goes to the
+  qualification ladder. Before this, a brief containing "Not interested in
+  investment" and "this all property purchase" got the "what didn't fit?"
+  menu, and the shared listing was recorded as rejected. "Not interested in"
+  a purpose (investment, renting) is no longer read as a rejection. A brief
+  with "COMMERCIAL:" and "RESIDENTIAL:" sections is saved as two
+  requirements, each with its own budget. While an agent is handling a
+  thread, a listing the bot links in passing no longer replaces the listing
+  the agent is discussing, so the buyer's questions are answered about the
+  right property (INB-045).
+
+#### 25 October 2026
+
+- **An owner is no longer asked why they rejected their own listing, and a
+  merged duplicate stops collecting messages.** A send addressed to a contact
+  that was merged away on the same number now goes to the surviving contact's
+  thread, so a share and its "Did it match?" follow-up land in the one
+  conversation the person replies from. A "Not interested" tap on that follow-up names the shared
+  listing, and a "Not interested" never names, records or asks about a listing
+  the contact owns (INB-022, INB-040). Merging two records with different
+  WhatsApp numbers now asks the agent to confirm both numbers belong to the
+  same person, on web and mobile (CTM-001). **Migration required:**
+  `20261025165201_consolidate_legacy_merged_conversations.sql` folds the
+  threads of contacts merged before 19 September into the surviving contact.
+- **Sync your ConvoReal calendar straight into Google Calendar.** The
+  calendar's Sync button on web, and the share icon on mobile, now offer
+  Connect Google Calendar. ConvoReal adds its own "ConvoReal" calendar to your
+  Google account and keeps your appointments and dated open to-dos up to date
+  every 15 minutes, including changes, cancellations and completed to-dos. It
+  can only see and change that one calendar (CAL-015). **Migration required:**
+  `20261025131500_google_calendar_sync.sql`. Operators enable the Google
+  Calendar API and add the callback URL in Google Cloud; see
+  `docs/google-calendar-sync-setup.md`.
+
+- **Subscribe to your ConvoReal calendar from Google, Apple or Outlook.** The
+  calendar has a Subscribe button on web and a share icon on mobile that
+  creates a private iCalendar link. Your own appointments and dated open
+  to-dos appear in your calendar app and refresh about hourly; resetting the
+  link stops the old one at once (CAL-014). **Migration required:**
+  `20261025090000_calendar_feed_tokens.sql`.
+
+#### 24 October 2026
+
+- **The Journey tab now lists the leads who said yes.** A lead who tapped
+  👍 Interested on a bot listing card, ⭐ Shortlist, or Book a visit / Call
+  me back on a showcase check-in was filed on `listing_feedback` and
+  `property_likes`, pinged the agent once, and appeared nowhere as a list:
+  the Journey's Captured tray showed the bot's share with no sign the lead
+  answered, and the Helper's "who showed interest in …" never read the
+  Interested taps at all. Every such yes, a typed or portal enquiry about a
+  listing included, now stamps the contact×property journey item (Interested
+  outranks Shortlisted; a yes never creates a pair, a pair captured later
+  carries the yes from the start, and a later "None of these fit", "Not for
+  me" or "Close my enquiry" clears it), the Captured tray lists
+  those items first with a "Said interested" or "Shortlisted" badge on web
+  and mobile, the item carries the badge, each journey's overview row shows
+  an "N interested" chip, and the Helper counts the Interested answers as
+  "Said interested" and answers "who tapped interested on Adithi's plot".
+  JRN-026, CPL-004. **Migration required:** `20261024163000_journey_lead_interest.sql`,
+  `20261024163200_copilot_property_interest_said_interested.sql` (the Helper's
+  new `copilot_property_interest_v2`) and
+  `20261024163300_journey_lead_interest_only_hidden.sql` (all additive), and
+  `20261024163100_journey_lead_interest_signals.sql` (gives `journey_items` an
+  updated_at trigger that ignores stamp-only updates and an insert trigger that
+  seeds the stamp, backfills existing rows from the answers already on file,
+  replaces `journey_overview_groups`).
+- **A lead discussing their shortlisted plot is no longer pitched a different
+  one.** A buyer tapped Interested on a 1,500 sq.ft Suryanagar plot, asked its
+  dimensions, and replied "based on the location you've sent, it doesn't seem
+  to be a 30-50 plot". The word "plot" made that a requirement, so the
+  qualification ladder asked buy-or-rent, read "Ik" as Chikkaballapur (two
+  letters inside the name) and, finding nothing there, offered a ₹1.8 Cr
+  Chikkaballapur house, twice. A statement disputing the shared listing now
+  stands the ladder down and is handed to a person with the agent notified;
+  "plot number and block" is a question about the listing; an Interested tap
+  pins the thread to that listing; a bare locality reply must name a stem of
+  the place, never a substring, and a two-letter acknowledgement is never one;
+  and the no-match playback card is not repeated for an unchanged brief
+  (CNV-011).
+- **A shortlist outside the locality a lead named now says so.** "I'm
+  looking near horamavu" was answered with two Koramangala houses as
+  "matching residential house options", and the lead replied "Stop alerts".
+  The matcher already keeps a reply's listings within a tight radius of the
+  named area, but their neighbours were still called matches. The
+  qualification shortlist and the post-call matches pack now open with
+  "nothing new in Horamavu itself right now, but here are 2 … close by" when no
+  listing shown is in the named locality, and the preference-tap reply says
+  it searched elsewhere when its tight radius found nothing. A market zone or
+  an "any location" placeholder is never named this way. INB-039.
+- **The bot no longer answers a rent question about a sale listing with
+  the asking price.** A buyer sent a ₹20 Cr commercial building's card
+  asked "Rent per month ?" and "Rentals received on bank account?" and was
+  told "The asking price is ₹20 Cr." both times, because "rent" sat in the
+  price matcher. On a sale or JV listing a rent or lease question is now
+  answered from the recorded rental income and yield, or handed to the
+  model when none is recorded; deposit, advance and maintenance questions
+  are answered from the listing's maintenance or handed over the same way;
+  only price, cost and rate questions quote the asking price. "How old is
+  the building?" is answered from the year built, "What is the plot
+  measurement?" from the dimensions rather than with the listing type, and
+  a question about how the rent is paid (bank account, cheque, cash,
+  payment terms) is never given a canned reply. And every bot reply about
+  one live listing now ends with the listing's showcase link until the
+  thread holds one — the photo template that opened this thread carries
+  its link only as a button, so the buyer had nowhere to read on.
+- **Six more ways a lead's message was misread, found by reading every
+  lead thread of the last thirty days.** "Hi ji / Which old building" and
+  "if I get a buyer, will I get commission" were not read as questions and
+  went unanswered for days; a bare "Call ?" and "Can you arrange a meeting
+  with the owner" were not read as asking for a person, so one was answered
+  by the model asking for the lead's own number and the other with "take
+  your time"; "Location road width" fell to the qualification ladder, which
+  replied with a fresh shortlist; "what all are available", asked about a
+  sold listing, got that listing's regret; "the plot at Jayanagar 7th block
+  50x70" could not be told apart from the other plot in the block; and a
+  model reply asking for the lead's contact number went out as an answer.
+  Each now reaches the handler it asked for.
+
+#### 23 October 2026
+
+- **Marking a listing Sold now reaches its buyers, and a regret never asks
+  for a requirement already on file.** The sold notice went out only on a
+  template Meta had filed as Marketing, so five Vijaya Bank Layout plots
+  marked Sold notified nobody; outside the 24-hour window it now falls
+  back to the approved Utility listing status notice, with its Update my
+  preferences and Close my enquiry buttons. And when the bot tells a buyer
+  a listing is gone — on a direct enquiry, a shared-listing tap, a photo
+  request, a showcase check-in or the "is it sold?" answer — a buyer whose
+  type, size, areas and budget are already saved is no longer asked to
+  "share your requirements and budget" again: the regret says the
+  requirement is on file, plays it back with one-tap corrections, and
+  _All correct_ sends the closest live options straight away.
+
+#### 22 October 2026
+
+- **The bot no longer asks when to check back on a listing the buyer
+  says is sold.** A typed answer to an enquiry check-in is now read before
+  anything is sent. "You said its already sold" closes the buyer's
+  enquiry on that listing with an apology and hands over to their other
+  enquiries or matches; if inventory still shows it Available, the agent
+  gets a high-priority to-do and an alert to confirm it. A typed "close my
+  enquiry" does what the button does, "not interested" gets the
+  what-didn't-fit question, and a reply the bot cannot read is left for
+  the agent with a "needs a reply" alert instead of an automatic answer.
+  The radar's Check in button now refuses to send when the listing is no
+  longer Available or the team messaged the lead in the last 48 hours.
+  Replies no longer quote the buyer's words back or show the internal
+  property code, and the English check-in template asks whether the
+  listing is still on the buyer's list instead of saying they sent no
+  update (accounts that already have the template are offered the new
+  wording; other languages keep their current text).
+
+- **New users get the same help on the phone as on the web, and can find
+  it.** The owner's setup checklist (connect WhatsApp, add a property,
+  add buyers, portal leads) now sits at the top of the mobile inbox until
+  every step is done, each open step opening where it is finished; the
+  helper's proactive tips (setup gaps, chats about to close, quiet hot
+  leads, stalled journeys, new matches, weekly views) appear above the
+  mobile helper button under the same one-a-day rule the web uses. The
+  public Help Centre, which only the landing page footer linked to, is
+  now reachable from the dashboard sidebar, the helper's guides list, the
+  mobile More menu and helper sheet, and the sign-in, sign-up, phone
+  verification and profile setup pages. Four new guided tours cover the
+  questions real users asked the helper: replying in the Inbox, tracking
+  a deal on the board, scheduling a site visit (all three run natively in
+  the app too) and inviting a teammate. Tour steps, guide titles and
+  proactive tips render in Hindi for an agent whose UI language is Hindi,
+  on web and mobile; English remains the source and other languages fall
+  back to it for now. No migration.
+
+#### 19 October 2026
+
+- **A search-results share link no longer spells out every listing.**
+  Sharing "Search results" or a hand-picked set from the Properties tab,
+  on web or mobile, used to put each matching property code into the
+  link, so a search like "Commer" went out as a sixty-code URL that
+  filled the message. The listings are now recorded on the share token
+  the link already carried for Showcase Pulse, and the link goes out as
+  `?s=<token>`; the showcase opens exactly the same listings as before.
+  A token that could not be minted falls back to the spelled-out link
+  rather than blocking the share. The mobile sheet also scrolls now: its
+  body grew past the sheet's height cap and was clipped, so the message
+  and share buttons below a long link could not be reached.
+  **Migration required:**
+  `supabase/migrations/20261019140000_showcase_share_link_pinned_ids.sql`
+  (additive).
+
+#### 18 October 2026
+
+- **A lead who asks for a number to call is given one, once.** "Could you
+  share me an appropriate number to discuss over a call" was not read as
+  a request for a person, so the bot answered it as a question about each
+  of the three listings last sent: one listing got a model reply that
+  only promised to "confirm our direct contact number and get back to
+  you", the other two got "let me check that with the team", all in one
+  message under three titles. Asking for our number, whom to call, or
+  whether they can call us now counts as asking for a person, whatever
+  listings were sent. The thread gets one reply, which gives the
+  account's showcase contact phone when one is set ("Of course — you can
+  reach the team on +91 …. I'll also have someone call you shortly.") and
+  otherwise the usual callback promise, and the agent is notified either
+  way. A model reply that only defers ("I will confirm … and get back to
+  you") is now treated as a handover rather than sent as an answer.
+
+#### 16 October 2026
+
+- **A broadcast no longer asks which WhatsApp template to use.** The
+  New broadcast screen on web and mobile opened on a list of every
+  approved template, including the ones the Engine sends on its own
+  (digests, appointment reminders, number-change notices), and asked the
+  agent to pick one and map its `{{1}}`, `{{2}}` placeholders by hand.
+  Now the agent writes the message and chooses who gets it. ConvoReal
+  carries it on one shared `agency_update_notice` template, greets each
+  recipient by name, signs it with the agency, and previews exactly what
+  the recipient will read. The template is submitted to Meta once per
+  account the first time the composer opens; until it is approved, both
+  surfaces say why sends are held (WhatsApp still reviewing, Meta's
+  rejection reason, or WhatsApp not connected) and unlock the moment it
+  is approved. The web wizard is three steps (Message, Audience, Send)
+  instead of four.
+
+- **A numbered pick from the inventory list survives a trailing comma.**
+  The inventory update asks the buyer to reply with the category and
+  numbers, and phone keyboards often leave a comma or semicolon after the
+  last number. "Commercial 1,2," was refused by the pick parser and fell
+  through to the qualification bot, which read it as a ₹1–2 Cr budget
+  and asked about areas instead of sending the two listings. The parser
+  now ignores trailing punctuation after the numbers.
+
+#### 15 October 2026
+
+- **The broadcast composer asks again before an off-market listing goes
+  out from the business number.** The share dialog's Engine steps
+  (template, greeting, catalog card) and the mobile sheet's ConvoReal
+  WhatsApp send, to one buyer or many, open on the same question as the
+  dialog itself. With the note, a template or product broadcast is
+  followed by the availability note as free text for every recipient who
+  has written in the last 24 hours, and the results say for whom the
+  window was closed and the template went alone; a greeting's details
+  message always carries it. The mobile send puts the note in the
+  message, which the template fallback outside the window cannot carry.
+
+- **The share dialog asks before an off-market listing goes out by hand.**
+  Every bot path already refuses to detail a listing that has left the
+  market, but an agent could still share one from the web share dialog or
+  the mobile share sheet without a word about its status. Both now open on
+  a question for a listing that is Under Contract, Sold, Off Market,
+  Archived, Rejected or Pending Review: share it with the availability
+  note the buyer would otherwise get from the bot, share it without the
+  note, or don't share. The note is shown in full before choosing, the
+  choice can be switched while composing, and the composer says that an
+  approved template or catalog card cannot carry it. The wording moved to
+  `src/lib/inventory/listing-availability.ts`, an import-free module the
+  mobile app bundles through `@shared/`.
+
+#### 14 October 2026
+
+- **Nobody is asked why they dropped a listing that had already left the
+  market.** A lead told "this transaction will not be proceeding" who then
+  tapped "Close my enquiry" was asked, in a second bubble, what made them
+  drop the listing, after being told how many other enquiries they had
+  open and sold the listing engine ("it sometimes catches a real steal
+  deal, reply START ALERTS"). The drop-off question now goes out only for a
+  listing that is still live; one the agency ended gets the acknowledgement
+  alone. The acknowledgement no longer counts the other enquiries or
+  praises the engine: one plain line names START ALERTS for a lead who has
+  not granted alerts, and the search-level goodbye does the same. The
+  nightly transcript review flags the old pitch as self-praise. INB-009,
+  INB-010.
+
+- **Approving a lead whose enquired listing has left the market sends the
+  regret, not the listing's details.** The Approve action on a pending-review
+  contact sent the listing's photos and price whatever its status, so a lead
+  the bot had told "no longer available" at import got the full details of a
+  plot under contract a few hours later. Approving now tells them it is not
+  available and points them to the showcase — free-form with their showcase
+  link inside the 24-hour window, the approved status notice template outside
+  it — and says it once: a lead who already holds the reply, or the notice for
+  that listing while their window is still closed, is approved with nothing
+  sent again. The web contact sheet approves through the same route as the
+  mobile app, so both surfaces behave alike and the agent is told which
+  happened. CNV-008.
+- **No bot path details a listing that has left the market.** A lead who
+  tapped "Send more details" on the photos template, picked the listing from
+  a shortlist, or asked for its photos was sent the full details, the
+  showcase image and a "does this one work for you?" check of a plot under
+  contract. Every one of those paths now sends the same regret — status,
+  a request for requirements and budget, the showcase link — once per
+  thread, a photo request covering a live and a sold listing photographs
+  only the live one, and the Browse and Show more lists offer only
+  available listings. CNV-009.
+- **A listing that has left the market is never volunteered.** The Match
+  Radar raised a card for a listing whatever its status and sent its alert
+  even once the listing had gone under contract, and the WhatsApp catalog
+  sync kept such a listing on the storefront as in stock. A radar event is
+  now generated only for a published, available listing, the send refuses
+  one that has since left the market (web and mobile show the refusal from
+  the shared mapping), and the catalog sync removes the product instead.
+  RDR-002, PRP-044.
+- **Closing a deal now closes its follow-up tasks, and the counterpart
+  hears about it.** The morning task digest kept listing follow-ups for
+  transactions that had already fallen through, because a to-do knew its
+  contact and property but nothing watched the deal. Database triggers now
+  complete every open to-do for a buyer and property when their journey
+  branch is dropped, their deal is marked won or lost, or the property is
+  marked Sold, Off Market or Archived (every buyer's to-dos, for a
+  property), leave an audit note on each, record a `tasks_auto_closed`
+  note on the deal timeline, and, for a dropped branch or a closed deal,
+  queue one neutral notice per counterpart in `deal_status_notifications`.
+  A Sold listing keeps its existing buyer update from the listing status
+  sender. The property owner and a contact who closed their enquiry are
+  never messaged, and the internal reason stays on the row. A new cron,
+  `/api/cron/deal-status-notices`, runs every 15 minutes: it first sweeps
+  open to-dos the triggers predate, then sends each notice as free-form
+  text inside an open session or, for a buyer whose listing is gone,
+  through the approved enquiry status template; a won-deal buyer or a
+  buyer-side stakeholder waits up to 48 hours for a session instead. A
+  drop and the lost deal it becomes now produce one notice rather than
+  two. **Migration required**: `20261014023548_…` (already on production),
+  `20261014081351_deal_status_notice_sweep.sql` (additive),
+  `20261014093259_deal_status_notifications_updated_at.sql` (additive),
+  `20261014123016_deal_status_notice_dedupe_null_property.sql` (additive:
+  a counterpart on a deal with no listing is deduplicated too),
+  `20261014102450_deal_closed_insert_trigger.sql` (additive: a deal
+  created straight into a won or lost stage is handled like one marked
+  so later),
+  `20261014095244_deal_status_notice_retire_on_change.sql` (additive:
+  a deal reopened or corrected, or a journey branch revived, before its
+  notice went out retires that notice),
+  `20261014082622_deal_closed_trigger_event_type.sql` (hotfix, already
+  applied: the trigger's timeline entry used an event type the
+  `deal_events` check rejects, which made every won or lost status change
+  fail) and, after the merge,
+  `20261014120000_deal_status_notice_policies_and_brand.sql`,
+  which repoints the queue's policies at the account helpers and signs
+  the won notice with the account's own name.
+
 #### 13 October 2026
 
 - **A personal-WhatsApp share from the mobile app is recorded even when

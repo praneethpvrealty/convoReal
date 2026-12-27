@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Share2,
+  Building2,
   Copy,
   Check,
   ExternalLink,
@@ -40,6 +41,7 @@ import {
   buildInventorySummary,
   categoryForType,
 } from '@/lib/inventory-summary-builder';
+import { greetingName } from '@/lib/contacts/greeting-name';
 import { filterPropertiesBySearch } from '@/lib/inventory/search-filter';
 import { buildShowcaseShareLink } from '@/lib/inventory/showcase-share-link';
 import { formatShareAmount } from '@/lib/share-message-builder';
@@ -48,6 +50,9 @@ import {
   withheldShareNotice,
 } from '@/lib/inventory/showcase-audience';
 import { previewSegments } from '@/lib/showcase/message-preview';
+import { projectShareOfferedToContact } from '@/lib/projects/project-share';
+import { ProjectShareForContact } from '@/components/inventory/project-share-for-contact';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
   buildInventoryUpdateTemplatePayload,
@@ -165,6 +170,12 @@ export function ShowcaseShareDialog({
     initialPickedKey ? initialPickedKey.split(',') : []
   );
   const [pickerSearch, setPickerSearch] = useState('');
+  const [projectPicked, setProjectPicked] = useState(false);
+  const projectOffered = projectShareOfferedToContact({
+    hasContact: Boolean(portfolioContact),
+    audience,
+  });
+  const projectMode = projectPicked && projectOffered;
 
   // Step 3 — HOW.
   const [messageMode, setMessageMode] = useState<'pitch' | 'list'>('pitch');
@@ -177,18 +188,6 @@ export function ShowcaseShareDialog({
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>(
     portfolioContact ? [portfolioContact.id] : []
   );
-
-  const shareInstance = useQuery({
-    queryKey: ['showcase-share-instance'],
-    enabled: open,
-    staleTime: Infinity,
-    gcTime: 0,
-    queryFn: async () => {
-      const response = await fetch('/api/showcase-shares', { method: 'POST' });
-      if (!response.ok) return null;
-      return ((await response.json()) as { data: { id: string } }).data.id;
-    },
-  });
 
   const defaultClientMessage = `Hi {name}! 👋
 
@@ -260,7 +259,7 @@ Best regards`;
       void db
         .from('properties')
         .select(
-          'id, title, type, listing_type, price, rent_per_month, rental_income, roi, area_sqft, area_unit, land_area, land_area_unit, bedrooms, location, sublocality, city, project, property_code, listing_source'
+          'id, title, type, listing_type, price, rent_per_month, rental_income, roi, floor_tenancies, area_sqft, area_unit, land_area, land_area_unit, bedrooms, location, sublocality, city, project, property_code, listing_source'
         )
         .eq('account_id', accountId)
         .eq('is_published', true)
@@ -270,6 +269,7 @@ Best regards`;
           if (cancelled) return;
           if (error) {
             console.error('[showcase-share] listings load failed:', error);
+            toast.error('Failed to load listings to share');
             setProperties([]);
           } else {
             setProperties((data ?? []) as unknown as Property[]);
@@ -342,41 +342,91 @@ Best regards`;
     picked,
   ]);
 
+  // A search-results or hand-picked share pins its listings on the share
+  // instance, so the link carries one token instead of every property
+  // code. Minted per distinct set, once the picks settle, so a link that
+  // was copied keeps opening what it opened.
+  const pinnedIds = useMemo(
+    () =>
+      scope === 'all'
+        ? []
+        : (scopeProperties ?? []).map((p) => p.property_code || p.id),
+    [scope, scopeProperties]
+  );
+  const scopeIds = pinnedIds.join(',');
+  const [settledScopeIds, setSettledScopeIds] = useState(scopeIds);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledScopeIds(scopeIds), 250);
+    return () => clearTimeout(timer);
+  }, [scopeIds]);
+  const scopeUnresolved =
+    scope === 'search' &&
+    Boolean(activeSearchParams) &&
+    (!scopeProperties || scopeProperties.length === 0);
+  const shareInstance = useQuery({
+    queryKey: ['showcase-share-instance', settledScopeIds],
+    enabled:
+      open &&
+      !scopeUnresolved &&
+      settledScopeIds === scopeIds &&
+      (scope === 'all' || scopeProperties !== null),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const response = await fetch('/api/showcase-shares', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: pinnedIds }),
+      });
+      if (!response.ok) throw new Error('Could not save this share');
+      return ((await response.json()) as { data: { id: string } }).data.id;
+    },
+  });
+  useEffect(() => {
+    if (shareInstance.isError) {
+      toast.error(
+        'Could not save this share on the server — the link still opens the showcase.'
+      );
+    }
+  }, [shareInstance.isError]);
+  useEffect(() => {
+    if (searchResults.isError) {
+      toast.error('Could not load the search results to share');
+    }
+  }, [searchResults.isError]);
+  const shareInstancePending =
+    settledScopeIds !== scopeIds ||
+    (shareInstance.data === undefined && !shareInstance.isError);
+
   const generatedLink = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    if (
-      scope === 'search' &&
-      activeSearchParams &&
-      (!scopeProperties || scopeProperties.length === 0)
-    )
-      return '';
+    if (scopeUnresolved || shareInstancePending) return '';
 
     const subdomain = showcaseSettings?.subdomain;
     const targetDomain = subdomain
       ? `${subdomain}.${getBaseHost()}`
       : window.location.host;
 
-    const link = buildShowcaseShareLink({
+    return buildShowcaseShareLink({
       baseUrl: `${window.location.protocol}//${targetDomain}`,
       accountId,
       includeRef: !subdomain,
       scope,
       category: shareCategory,
       search: trimmedSearch,
-      ids: (scopeProperties ?? []).map((p) => p.property_code || p.id),
+      ids: pinnedIds,
       audience,
+      shareId: shareInstance.data,
     });
-    if (!shareInstance.data) return link;
-    const tracked = new URL(link);
-    tracked.searchParams.set('s', shareInstance.data);
-    return tracked.toString();
   }, [
     accountId,
     showcaseSettings,
     scope,
-    activeSearchParams,
+    scopeUnresolved,
+    shareInstancePending,
     trimmedSearch,
-    scopeProperties,
+    pinnedIds,
     shareCategory,
     audience,
     shareInstance.data,
@@ -558,9 +608,7 @@ Best regards`;
       scope,
       category: shareCategory,
       search: trimmedSearch,
-      ids: (scopeProperties ?? [])
-        .map((property) => property.property_code || property.id)
-        .join(','),
+      ids: scopeIds,
       portal_url: generatedLink,
       audience,
     });
@@ -607,7 +655,7 @@ Best regards`;
     name?: string | null,
     summaryOverride?: string
   ) => {
-    const firstName = name?.trim().split(/\s+/)[0] || 'there';
+    const firstName = greetingName(name) || 'there';
     const rendered =
       messageMode === 'list'
         ? (summaryOverride ?? summaryMessage)
@@ -790,7 +838,7 @@ Best regards`;
         sendableContacts.map((contact) => contact.id)
       );
       for (const contact of sendableContacts) {
-        const firstName = contact.name?.trim().split(/\s+/)[0] || 'there';
+        const firstName = greetingName(contact.name) || 'there';
         const [selection] =
           summaries.personalized[contact.id]?.selection_template_params ??
           summaries.selection_template_params;
@@ -944,7 +992,9 @@ Best regards`;
           {/* ── Step 2 — WHAT ────────────────────────────────────── */}
           <div className="space-y-2">
             {stepLabel(2, 'What they see')}
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className={`grid gap-2 ${projectOffered ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'}`}
+            >
               {scopeOptions.map((option) => {
                 const disabled = option.key === 'search' && !hasActiveSearch;
                 return (
@@ -952,9 +1002,12 @@ Best regards`;
                     key={option.key}
                     type="button"
                     disabled={disabled}
-                    onClick={() => setScope(option.key)}
+                    onClick={() => {
+                      setProjectPicked(false);
+                      setScope(option.key);
+                    }}
                     className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
-                      scope === option.key
+                      scope === option.key && !projectMode
                         ? 'border-primary bg-primary/15 text-primary'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
                     }`}
@@ -969,9 +1022,34 @@ Best regards`;
                   </button>
                 );
               })}
+              {projectOffered && (
+                <button
+                  type="button"
+                  aria-pressed={projectMode}
+                  onClick={() => setProjectPicked(true)}
+                  className={`flex cursor-pointer flex-col items-center gap-1 rounded-lg border px-2 py-2.5 text-center transition-all ${
+                    projectMode
+                      ? 'border-primary bg-primary/15 text-primary'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
+                  }`}
+                >
+                  <Building2 className="size-4" />
+                  <span className="text-[11px] font-bold">A project</span>
+                  <span className="line-clamp-1 text-[9px] text-slate-500">
+                    Its page and listings
+                  </span>
+                </button>
+              )}
             </div>
 
-            {scope === 'all' && (
+            {projectMode && portfolioContact && (
+              <ProjectShareForContact
+                accountId={accountId}
+                contact={portfolioContact}
+              />
+            )}
+
+            {!projectMode && scope === 'all' && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(
                   ['All', 'Residential', 'Commercial', 'Agricultural'] as const
@@ -982,7 +1060,7 @@ Best regards`;
                     onClick={() => setShareCategory(cat)}
                     className={`cursor-pointer rounded-lg border px-2.5 py-2 text-center text-xs font-semibold transition-all select-none ${
                       shareCategory === cat
-                        ? 'border-primary bg-primary text-primary-foreground shadow-primary/20 font-bold shadow-md'
+                        ? 'border-primary/60 bg-primary/15 text-primary font-bold'
                         : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-white'
                     }`}
                   >
@@ -992,7 +1070,7 @@ Best regards`;
               </div>
             )}
 
-            {scope === 'pick' && (
+            {!projectMode && scope === 'pick' && (
               <div className="border-slate-850 space-y-2 rounded-xl border bg-slate-950/40 p-3">
                 <div className="relative">
                   <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-500" />
@@ -1066,19 +1144,21 @@ Best regards`;
               </div>
             )}
 
-            <p className="text-[11px] font-medium text-slate-500">
-              This link will open{' '}
-              <span className="text-primary font-bold">
-                {scopeSummaryLabel}
-              </span>
-              {scope === 'pick' && picked.length === 0
-                ? ' — pick at least one listing.'
-                : '.'}
-            </p>
+            {!projectMode && (
+              <p className="text-[11px] font-medium text-slate-500">
+                This link will open{' '}
+                <span className="text-primary font-bold">
+                  {scopeSummaryLabel}
+                </span>
+                {scope === 'pick' && picked.length === 0
+                  ? ' — pick at least one listing.'
+                  : '.'}
+              </p>
+            )}
           </div>
 
           {/* ── Step 3 — HOW ─────────────────────────────────────── */}
-          <div className="space-y-3">
+          <div className={projectMode ? 'hidden' : 'space-y-3'}>
             {stepLabel(3, 'How it goes out')}
 
             {shareBlocked && (
@@ -1302,6 +1382,22 @@ Best regards`;
                   </button>
                 )}
               </div>
+
+              <QuickAddContact
+                query={contactSearch}
+                onCreated={(contact) => {
+                  setContacts((prev) => [
+                    contact,
+                    ...prev.filter((c) => c.id !== contact.id),
+                  ]);
+                  setSelectedContactIds((current) =>
+                    current.includes(contact.id)
+                      ? current
+                      : [...current, contact.id]
+                  );
+                  setContactSearch('');
+                }}
+              />
 
               {loadingContacts ? (
                 <div className="space-y-2">

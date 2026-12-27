@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Landmark, Loader2, Search, Upload } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import { computeValuation } from '@/lib/guidance-value/match';
 import {
@@ -121,7 +122,7 @@ export function PublicGuidanceValueTool() {
               <label className={LABEL_CLASS} htmlFor={`gv-${key}`}>
                 {label}
               </label>
-              <input
+              <ClearableInput
                 id={`gv-${key}`}
                 className={INPUT_CLASS}
                 value={form[key]}
@@ -177,7 +178,7 @@ export function PublicGuidanceValueTool() {
                 {label}
               </label>
               <div className="flex gap-2">
-                <input
+                <ClearableInput
                   id={`gv-${valueKey}`}
                   className={INPUT_CLASS}
                   inputMode="decimal"
@@ -314,7 +315,7 @@ export function PublicGuidanceValueTool() {
                     <label className={LABEL_CLASS} htmlFor="gv-building-rate">
                       Building rate, ₹ per sq.ft (optional)
                     </label>
-                    <input
+                    <ClearableInput
                       id="gv-building-rate"
                       className={INPUT_CLASS}
                       inputMode="decimal"

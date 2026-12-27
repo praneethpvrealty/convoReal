@@ -35,6 +35,7 @@ function Harness() {
     <Step2SelectAudience
       audience={audience}
       onUpdate={setAudience}
+      onEditList={() => {}}
       onNext={() => {}}
       onBack={() => {}}
     />

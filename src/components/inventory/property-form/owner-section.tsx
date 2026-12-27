@@ -3,9 +3,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MessageSquare, Plus, Search, X } from 'lucide-react';
 import type { Contact } from '@/types';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
+import type { QuickAddedContact } from '@/lib/contacts/quick-add';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
+import {
+  DO_NOT_CONTACT_LABEL,
+  isDoNotContact,
+} from '@/lib/contacts/do-not-contact';
 import { hasPhone } from '@/lib/contacts/reachability';
 import type { SetPropertyFormField } from '@/hooks/usePropertyForm';
 import type { PropertyFormValues } from '@/lib/inventory/property-form-state';
@@ -18,6 +25,7 @@ interface OwnerSectionProps {
   ownerSearchInput: string;
   setOwnerSearchInput: (value: string) => void;
   handleGoToChat: (contactId: string) => Promise<void>;
+  onContactCreated: (contact: QuickAddedContact) => void;
 }
 
 export function OwnerSection({
@@ -28,12 +36,16 @@ export function OwnerSection({
   ownerSearchInput,
   setOwnerSearchInput,
   handleGoToChat,
+  onContactCreated,
 }: OwnerSectionProps) {
   const { ownerContactId, listingSource, interestedContactIds } = values;
   const [contactSearchInput, setContactSearchInput] = useState('');
   const [isContactDropdownOpen, setIsContactDropdownOpen] = useState(false);
 
   const [isOwnerDropdownOpen, setIsOwnerDropdownOpen] = useState(false);
+  const ownerIsDoNotContact = isDoNotContact(
+    contacts.find((c) => c.id === ownerContactId)
+  );
 
   // Close owner dropdown on click outside
   useEffect(() => {
@@ -150,6 +162,7 @@ export function OwnerSection({
           </Label>
           <div className="relative">
             <Input
+              clearable={false}
               type="text"
               placeholder="Search by name, phone or email..."
               value={ownerSearchInput}
@@ -159,9 +172,13 @@ export function OwnerSection({
               }}
               onFocus={() => setIsOwnerDropdownOpen(true)}
               readOnly={!!ownerContactId}
-              className={`h-9 border-slate-700 bg-slate-800 text-sm text-white placeholder:text-slate-500 ${
+              className={`h-9 border-slate-700 bg-slate-800 pr-9 text-sm text-white placeholder:text-slate-500 ${
                 ownerContactId ? 'cursor-default' : ''
               }`}
+            />
+            <ClearInputButton
+              value={ownerContactId ? '' : ownerSearchInput}
+              onClear={() => setOwnerSearchInput('')}
             />
             {ownerContactId && (
               <button
@@ -203,6 +220,11 @@ export function OwnerSection({
                         {contact.name || 'Unnamed'} ({contact.phone})
                       </span>
                       <NameTagBadge tag={contact.name_tag} />
+                      {isDoNotContact(contact) && (
+                        <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] text-rose-300">
+                          {DO_NOT_CONTACT_LABEL}
+                        </span>
+                      )}
                     </span>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] ${
@@ -220,6 +242,30 @@ export function OwnerSection({
               </div>
             )}
           </div>
+          {!ownerContactId && (
+            <QuickAddContact
+              classification="Owner"
+              query={ownerSearchInput}
+              onCreated={(contact) => {
+                onContactCreated(contact);
+                set('ownerContactId', contact.id);
+                set(
+                  'listingSource',
+                  contact.classification.toLowerCase() === 'agent'
+                    ? 'agent'
+                    : 'owner'
+                );
+                setOwnerSearchInput(contact.name || contact.phone || '');
+                setIsOwnerDropdownOpen(false);
+              }}
+            />
+          )}
+          {ownerIsDoNotContact && (
+            <p className="text-xs text-rose-300">
+              {DO_NOT_CONTACT_LABEL} — this person gets no owner digests or
+              messages.
+            </p>
+          )}
         </div>
 
         <div className="col-span-2 space-y-1.5 md:col-span-1">
@@ -265,6 +311,7 @@ export function OwnerSection({
             <div className="relative">
               <Search className="absolute top-2.5 left-3 h-4 w-4 text-slate-500" />
               <Input
+                clearable={false}
                 type="text"
                 placeholder="Search Buyer or Agent by name, phone or email..."
                 value={contactSearchInput}

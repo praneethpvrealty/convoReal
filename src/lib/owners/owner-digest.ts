@@ -16,6 +16,11 @@ import {
   CONSENT_NO_TEXT,
   buildOwnerDigestParams,
   buildOwnerDigestConsentParams,
+  buildOwnerDigestIntroConsentParams,
+  buildOwnerDigestConsentGreeting,
+  canCarryConsentIntro,
+  OWNER_INTRO_CONSENT_TEMPLATE_NAMES,
+  type OwnerConsentSender,
 } from '@/lib/whatsapp/owner-digest-template';
 import type { MessageTemplate } from '@/types';
 import { CLOSED_LISTING_STATUS_FILTER } from '@/lib/inventory/listing-status';
@@ -131,6 +136,87 @@ export function digestPeriod(
     label: frequency === 'daily' ? 'today' : 'this week',
     digestDate: istDateParts(now).ymd,
   };
+}
+
+export function periodAfterCoverage(
+  period: DigestPeriod,
+  coveredUntil: string | null | undefined
+): DigestPeriod {
+  if (!coveredUntil) return period;
+  const covered = new Date(coveredUntil).getTime();
+  const start = new Date(period.startIso).getTime();
+  const end = new Date(period.endIso).getTime();
+  if (!Number.isFinite(covered) || covered <= start) return period;
+  return {
+    ...period,
+    startIso: new Date(Math.min(covered, end)).toISOString(),
+  };
+}
+
+export async function digestCoverageByRecipient(
+  db: SupabaseClient,
+  log:
+    | { table: 'owner_digest_log'; recipient: 'owner_contact_id' }
+    | { table: 'agent_inventory_digest_log'; recipient: 'agent_contact_id' },
+  accountId: string,
+  period: DigestPeriod
+): Promise<Map<string, string>> {
+  const { data, error } = await db
+    .from(log.table)
+    .select(`${log.recipient}, period_end`)
+    .eq('account_id', accountId)
+    .in('channel', ['freeform', 'template'])
+    .gt('period_end', period.startIso)
+    .lt('digest_date', period.digestDate);
+  if (error) throw new Error(error.message);
+  const coverage = new Map<string, string>();
+  for (const row of (data ?? []) as unknown as Record<string, string>[]) {
+    const recipient = row[log.recipient];
+    const end = row.period_end;
+    if (!recipient || !end) continue;
+    const current = coverage.get(recipient);
+    if (!current || new Date(end).getTime() > new Date(current).getTime()) {
+      coverage.set(recipient, end);
+    }
+  }
+  return coverage;
+}
+
+export async function narrowToCoverage<T extends { contactId: string }>(
+  digests: T[],
+  coverage: Map<string, string>,
+  period: DigestPeriod,
+  regather: (period: DigestPeriod, contactIds: string[]) => Promise<T[]>
+): Promise<T[]> {
+  const uncovered: T[] = [];
+  const byBoundary = new Map<string, string[]>();
+  for (const digest of digests) {
+    const covered = coverage.get(digest.contactId);
+    if (!covered) {
+      uncovered.push(digest);
+      continue;
+    }
+    const startIso = periodAfterCoverage(period, covered).startIso;
+    byBoundary.set(startIso, [
+      ...(byBoundary.get(startIso) ?? []),
+      digest.contactId,
+    ]);
+  }
+  const regathered = await Promise.all(
+    [...byBoundary].map(([startIso, contactIds]) =>
+      regather({ ...period, startIso }, contactIds)
+    )
+  );
+  const narrowed = new Map(
+    regathered.flat().map((digest) => [digest.contactId, digest])
+  );
+  return digests.flatMap((digest) =>
+    coverage.has(digest.contactId)
+      ? narrowed.has(digest.contactId)
+        ? [narrowed.get(digest.contactId)!]
+        : []
+      : [digest]
+  );
 }
 
 export function hasUpdates(digest: OwnerDigest): boolean {
@@ -347,6 +433,32 @@ export function parseOwnerDigestCommand(
   return null;
 }
 
+export function isBareOptOut(text: string | null | undefined): boolean {
+  if (!text) return false;
+  const cleaned = text
+    .trim()
+    .toLowerCase()
+    .replace(/[.!\s]+$/, '');
+  return /^(stop|unsubscribe|stop all|stop messages|stop sending|stop it)$/.test(
+    cleaned
+  );
+}
+
+export async function receivesUpdateDigest(
+  db: SupabaseClient,
+  accountId: string,
+  contactId: string
+): Promise<boolean> {
+  const { data, error } = await db
+    .from('properties')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('owner_contact_id', contactId)
+    .not('status', 'in', CLOSED_LISTING_STATUS_FILTER)
+    .limit(1);
+  return !!error || (data ?? []).length > 0;
+}
+
 // ── Engine ────────────────────────────────────────────────────────
 
 const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -401,10 +513,13 @@ interface AccountRunSummary {
 /** Freeform consent request (open 24h window). Pure — unit tested.
  *  Takes only the fields it reads, so the inbound ask can pass an
  *  owner's listings without gathering a full activity digest. */
-export function buildConsentRequestMessage(digest: {
-  name: string | null;
-  properties: { title: string; listing_type?: string | null }[];
-}): string {
+export function buildConsentRequestMessage(
+  digest: {
+    name: string | null;
+    properties: { title: string; listing_type?: string | null }[];
+  },
+  sender: OwnerConsentSender = {}
+): string {
   const firstName = digest.name?.trim().split(/\s+/)[0] || 'there';
   const words = ownerActivityWords(
     resolveOwnerActivityAudience(digest.properties.map((p) => p.listing_type))
@@ -416,13 +531,109 @@ export function buildConsentRequestMessage(digest: {
       : titles.length === 2
         ? `your listings *${titles[0]}* and *${titles[1]}*`
         : `your ${digest.properties.length} listings`;
+  const intro = buildConsentIntroLine(sender);
+  const opening = intro
+    ? [
+        `Hi ${firstName}, ${intro}`,
+        '',
+        `I'm getting in touch about ${listingPhrase}. ${capitalize(words.interestSubject)} have been showing interest in ${digest.properties.length === 1 ? 'it' : 'them'}, and I'd like to keep you informed.`,
+      ]
+    : [
+        `Hi ${firstName}, ${words.interestSubject} have been showing interest in ${listingPhrase}. 👀`,
+      ];
   return [
-    `Hi ${firstName}, ${words.interestSubject} have been showing interest in ${listingPhrase}. 👀`,
+    ...opening,
     '',
     `Would you like to receive a short WhatsApp status update (new enquiries, shortlists and scheduled site visits) whenever there is fresh ${words.activity} activity on your property?`,
     '',
     '_You can change your mind anytime by replying STOP UPDATES or START UPDATES._',
   ].join('\n');
+}
+
+export function chooseOwnerConsentTemplate(args: {
+  introConsentTemplates: (MessageTemplate | null)[];
+  consentTemplate: MessageTemplate | null;
+  ownerName: string | null;
+  propertyTitles: string[];
+  sender: OwnerConsentSender;
+}): { template: MessageTemplate; params: string[] } | null {
+  const plain = args.consentTemplate;
+  const intro = args.introConsentTemplates.find(
+    (template): template is MessageTemplate =>
+      !!template &&
+      isUtilityTemplate(template) &&
+      (!plain || (template.language ?? '') === (plain.language ?? ''))
+  );
+  if (intro) {
+    const params = buildOwnerDigestIntroConsentParams(
+      args.ownerName,
+      args.propertyTitles,
+      args.sender
+    );
+    if (params) return { template: intro, params: [...params] };
+  }
+  if (!plain) return null;
+  const [greeting, listings] = buildOwnerDigestConsentParams(
+    args.ownerName,
+    args.propertyTitles
+  );
+  return {
+    template: plain,
+    params: [
+      canCarryConsentIntro(plain)
+        ? buildOwnerDigestConsentGreeting(args.ownerName, args.sender)
+        : greeting,
+      listings,
+    ],
+  };
+}
+
+export function isUtilityTemplate(template: { category?: string | null }) {
+  return (template.category ?? '').toUpperCase() === 'UTILITY';
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+function buildConsentIntroLine(sender: OwnerConsentSender): string | null {
+  const agent = sender.agentName?.trim();
+  const agency = sender.agencyName?.trim();
+  if (!agent && !agency) return null;
+  const who = agent && agency ? `${agent} from ${agency}` : agent || agency;
+  return `this is ${who}, and this is my business number. Please save it so you can easily reach me.`;
+}
+
+export async function resolveOwnerConsentSender(
+  db: SupabaseClient,
+  accountId: string,
+  agentUserId: string | null
+): Promise<OwnerConsentSender> {
+  const [agencyName, agentName] = await Promise.all([
+    db
+      .from('accounts')
+      .select('name')
+      .eq('id', accountId)
+      .maybeSingle()
+      .then(
+        ({ data }) => (data?.name as string | undefined)?.trim() || null,
+        () => null
+      ),
+    agentUserId
+      ? db
+          .from('profiles')
+          .select('full_name')
+          .eq('user_id', agentUserId)
+          .eq('account_id', accountId)
+          .maybeSingle()
+          .then(
+            ({ data }) =>
+              (data?.full_name as string | undefined)?.trim() || null,
+            () => null
+          )
+      : Promise.resolve(null),
+  ]);
+  return { agencyName, agentName };
 }
 
 /** Interactive button ids for the freeform consent request. The reply
@@ -442,9 +653,19 @@ async function sendConsentRequest(
     digest: OwnerDigest;
     period: DigestPeriod;
     consentTemplate: MessageTemplate | null;
+    introConsentTemplates?: (MessageTemplate | null)[];
+    sender?: OwnerConsentSender;
   }
 ): Promise<ConsentOutcome> {
   const { accountId, digest, period, consentTemplate } = args;
+  const sender = args.sender ?? {};
+  const pick = chooseOwnerConsentTemplate({
+    introConsentTemplates: args.introConsentTemplates ?? [],
+    consentTemplate,
+    ownerName: digest.name,
+    propertyTitles: digest.properties.map((p) => p.title),
+    sender,
+  });
 
   // The consent request claims the owner's day slot too — one message
   // per owner per day, whichever kind it is.
@@ -483,7 +704,7 @@ async function sendConsentRequest(
       kind: 'interactive',
       interactiveType: 'buttons',
       senderType: 'bot',
-      interactiveBody: buildConsentRequestMessage(digest),
+      interactiveBody: buildConsentRequestMessage(digest, sender),
       interactiveButtons: CONSENT_BUTTONS,
     });
     if (!res.success) {
@@ -497,7 +718,7 @@ async function sendConsentRequest(
     return 'sent';
   }
 
-  if (!consentTemplate) {
+  if (!pick) {
     await db
       .from('owner_digest_log')
       .update({ channel: 'skipped_no_template' })
@@ -505,24 +726,22 @@ async function sendConsentRequest(
     return 'no_template';
   }
 
-  const params = buildOwnerDigestConsentParams(
-    digest.name,
-    digest.properties.map((p) => p.title)
+  const consentTemplateRow = pick.template;
+  const bodyParams = truncateParametersToBudget(
+    consentTemplateRow.body_text,
+    pick.params
   );
-  const bodyParams = truncateParametersToBudget(consentTemplate.body_text, [
-    ...params,
-  ]);
   const res = await sendWhatsAppMessageAndPersist({
     accountId,
     contactId: digest.contactId,
     kind: 'template',
     senderType: 'bot',
-    templateName: consentTemplate.name,
-    templateLanguage: consentTemplate.language || 'en_US',
+    templateName: consentTemplateRow.name,
+    templateLanguage: consentTemplateRow.language || 'en_US',
     templateParams: bodyParams,
     messageParams: { body: bodyParams },
-    templateRow: consentTemplate,
-    text: resolveTemplateBodyText(consentTemplate.body_text, bodyParams),
+    templateRow: consentTemplateRow,
+    text: resolveTemplateBodyText(consentTemplateRow.body_text, bodyParams),
   });
   if (!res.success) {
     await db
@@ -755,7 +974,17 @@ export async function sendOwnerStatusDigests(options?: {
 
     try {
       const period = digestPeriod(frequency, now);
-      const digests = await gatherOwnerDigests(db, accountId, period);
+      const digests = await narrowToCoverage(
+        await gatherOwnerDigests(db, accountId, period),
+        await digestCoverageByRecipient(
+          db,
+          { table: 'owner_digest_log', recipient: 'owner_contact_id' },
+          accountId,
+          period
+        ),
+        period,
+        (own, contactIds) => gatherOwnerDigests(db, accountId, own, contactIds)
+      );
       summary.owners = digests.length;
       if (digests.length === 0) continue;
 
@@ -765,9 +994,10 @@ export async function sendOwnerStatusDigests(options?: {
       const { data: ownerRows } = await db
         .from('contacts')
         .select(
-          'id, name, phone, preferred_language, owner_digest_consent, owner_digest_consent_requested_at'
+          'id, name, phone, preferred_language, owner_digest_consent, owner_digest_consent_requested_at, assigned_agent_id'
         )
         .eq('account_id', accountId)
+        .eq('do_not_contact', false)
         .in('id', ownerIds);
       const ownerById = new Map(
         (ownerRows || []).map((c) => [
@@ -792,10 +1022,28 @@ export async function sendOwnerStatusDigests(options?: {
           .order('last_submitted_at', { ascending: false, nullsFirst: false });
         return (rows || []) as MessageTemplate[];
       };
-      const [digestVariants, consentVariants] = await Promise.all([
-        templateVariants(OWNER_DIGEST_TEMPLATE_NAME),
-        templateVariants(OWNER_DIGEST_CONSENT_TEMPLATE_NAME),
-      ]);
+      const [digestVariants, consentVariants, introConsentVariants] =
+        await Promise.all([
+          templateVariants(OWNER_DIGEST_TEMPLATE_NAME),
+          templateVariants(OWNER_DIGEST_CONSENT_TEMPLATE_NAME),
+          Promise.all(OWNER_INTRO_CONSENT_TEMPLATE_NAMES.map(templateVariants)),
+        ]);
+      const { data: waConfig } = await db
+        .from('whatsapp_config')
+        .select('user_id')
+        .eq('account_id', accountId)
+        .maybeSingle();
+      const fallbackAgentUserId = (waConfig?.user_id as string | null) ?? null;
+      const senders = new Map<string, Promise<OwnerConsentSender>>();
+      const senderFor = (agentUserId: string | null) => {
+        const key = agentUserId ?? '';
+        let sender = senders.get(key);
+        if (!sender) {
+          sender = resolveOwnerConsentSender(db, accountId, agentUserId);
+          senders.set(key, sender);
+        }
+        return sender;
+      };
       const accountLanguage = await accountDefaultLanguage(db, accountId);
       const forOwner = (
         variants: MessageTemplate[],
@@ -861,6 +1109,12 @@ export async function sendOwnerStatusDigests(options?: {
             digest,
             period,
             consentTemplate: consentPick.template,
+            introConsentTemplates: introConsentVariants.map(
+              (variants) => forOwner(variants, owner).template
+            ),
+            sender: await senderFor(
+              (owner.assigned_agent_id as string | null) ?? fallbackAgentUserId
+            ),
           });
           if (outcome === 'sent') {
             summary.consentRequested++;

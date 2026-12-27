@@ -2,7 +2,9 @@
 // @vitest-environment-options { "settings": { "disableIframePageLoading": true, "disableJavaScriptFileLoading": true, "disableCSSFileLoading": true } }
 
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
-import { render, cleanup, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { render, cleanup, screen, waitFor } from '@testing-library/react';
 import type { Property, ShowcaseSettings } from '@/types';
 
 beforeAll(() => {
@@ -27,6 +29,10 @@ vi.mock('@/components/showcase/showcase-lead-bot', () => ({
 }));
 vi.mock('@/components/showcase/similar-properties', () => ({
   SimilarProperties: () => null,
+}));
+vi.mock('@/components/showcase/add-to-inventory', () => ({
+  AddToInventory: () => null,
+  useShowcaseImportViewers: () => ({ offersImport: false }),
 }));
 
 import { ShowcaseView } from './showcase-view';
@@ -106,11 +112,67 @@ describe('showcase detail — listing availability', () => {
     expect(inquiryText()).toContain('marked "Sold"');
   });
 
-  it('[PRP-014] shows no notice for an available listing', () => {
+  it('[PRP-014] stamps the status in bold across the listing photo', () => {
+    renderListing('Under Contract');
+    const stamps = screen.getAllByTestId('listing-status-stamp');
+    expect(stamps.length).toBeGreaterThan(0);
+    for (const stamp of stamps) {
+      expect(stamp.textContent).toBe('Under contract');
+    }
+    expect(screen.getByRole('status').textContent).toMatch(
+      /check with the listing owner/i
+    );
+  });
+
+  it('[PRP-014] keeps the stamp visible on a designed showcase', () => {
+    const css = readFileSync(
+      resolve(__dirname, 'showcase-designs.css'),
+      'utf8'
+    ).replace(/\s+/g, ' ');
+    const hidden = [...css.matchAll(/([^{}]+)\{[^}]*display: none/g)].map((m) =>
+      m[1].trim()
+    );
+    for (const selector of hidden) {
+      if (/\.showcase-listing-image > \.pointer-events-none/.test(selector)) {
+        expect(selector).toContain(':not(.showcase-status-stamp)');
+      }
+    }
+    renderListing('Sold');
+    for (const stamp of screen.getAllByTestId('listing-status-stamp')) {
+      expect(stamp.classList.contains('showcase-status-stamp')).toBe(true);
+      for (const el of [stamp, ...stamp.querySelectorAll('*')]) {
+        expect(el.className).not.toMatch(/(bg|border|from)-slate-/);
+      }
+    }
+  });
+
+  it('[PRP-014] stamps a sold listing as Sold and a let one as Rented', () => {
+    renderListing('Sold');
+    expect(screen.getAllByTestId('listing-status-stamp')[0].textContent).toBe(
+      'Sold'
+    );
+    cleanup();
+    const rented = { ...listing('Sold'), listing_type: 'Rent' } as Property;
+    render(
+      <ShowcaseView
+        properties={[rented]}
+        settings={settings}
+        accountId="acct-1"
+        initialPropertyId={rented.id}
+        disableSavedState
+      />
+    );
+    expect(screen.getAllByTestId('listing-status-stamp')[0].textContent).toBe(
+      'Rented'
+    );
+  });
+
+  it('[PRP-014] shows no notice for an available listing', async () => {
     renderListing('Available');
+    expect(screen.queryByTestId('listing-status-stamp')).toBeNull();
     expect(screen.queryByText(/check with the listing owner/i)).toBeNull();
     expect(inquiryText()).not.toMatch(/latest status/);
-    expect(askChat).toHaveBeenCalled();
+    await waitFor(() => expect(askChat).toHaveBeenCalled());
   });
 });
 

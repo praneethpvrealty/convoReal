@@ -58,7 +58,7 @@ export const PORTFOLIO_INVITE_WINDOW_CLOSED_ERROR =
   'The 24-hour window is closed and the Portfolio access template is not approved yet. Submit it from Settings → Templates, or use personal WhatsApp.';
 
 export const AGENT_INVITE_PERSONAL_ONLY_ERROR =
-  'A ConvoReal invite for an agent goes from your own WhatsApp. Use personal WhatsApp.';
+  'A ConvoReal invite goes from your own WhatsApp. Use personal WhatsApp.';
 
 export const PORTFOLIO_INVITE_PERSONAL_NOTES: Record<
   PortfolioInviteSide,
@@ -78,7 +78,6 @@ export function portfolioInviteSides(
   facts: PortfolioEligibilityFacts
 ): PortfolioInviteSide[] {
   const sides: PortfolioInviteSide[] = [];
-  if (classification === 'Agent') sides.push('agent');
   if (
     PORTFOLIO_OWNER_CLASSIFICATIONS.includes(classification ?? '') ||
     facts.ownsListing
@@ -91,7 +90,7 @@ export function portfolioInviteSides(
   ) {
     sides.push('buyer');
   }
-  return sides;
+  return classification === 'Agent' ? ['agent', ...sides] : [...sides, 'agent'];
 }
 
 export function portfolioInviteUrl(side: PortfolioSide): string {

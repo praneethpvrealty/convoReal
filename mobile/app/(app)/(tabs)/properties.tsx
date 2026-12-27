@@ -6,9 +6,15 @@ import {
 } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
-import { Link, router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Link,
+  router,
+  useFocusEffect,
+  useLocalSearchParams,
+} from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
   FlatList,
   Image,
   Keyboard,
@@ -24,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { LoadErrorState } from '@/components/load-error';
 import { GateRequestsSheet } from '@/components/gate-requests-sheet';
 import { EnterRow, PressScale } from '@/components/motion';
 import { PortalDriftPanel } from '@/components/portal-drift-panel';
@@ -51,7 +58,8 @@ import {
   sessionToken,
   type PlaceSuggestion,
 } from '@/lib/api';
-import { formatInr } from '@/lib/format';
+import { listingPrice } from '@/lib/listing-price';
+import { isLandType } from '@/lib/property-options';
 import { useDebounced } from '@/lib/use-debounced';
 import { BulkTagBar } from '@/components/bulk-tag-bar';
 import { haptic } from '@/lib/haptics';
@@ -83,6 +91,11 @@ import {
 import type { PropertiesResponse, Property } from '@/lib/types';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
 import { appendLocationFilters } from '@/lib/property-location-query';
+import {
+  cardListRequest,
+  syncImportedListings,
+} from '@/lib/property-card-request';
+import { queryClient } from '@/lib/query';
 
 const LISTING_FILTERS: ListingFilter[] = [
   'All',
@@ -149,6 +162,29 @@ export async function fetchPropertyPage(
   );
 }
 
+export async function fetchPropertyCardPage(
+  page: number,
+  search: string,
+  listing: ListingFilter,
+  near: NearAnchor | null,
+  includeUnavailable: boolean,
+  filters: PropertyFilters = EMPTY_PROPERTY_FILTERS,
+  locations: readonly string[] = []
+): Promise<PropertiesResponse> {
+  const { path, init } = cardListRequest(
+    buildPropertyParams(
+      page,
+      search,
+      listing,
+      near,
+      includeUnavailable,
+      filters,
+      locations
+    )
+  );
+  return apiFetch<PropertiesResponse>(path, init);
+}
+
 export default function PropertiesScreen() {
   const { colors, fonts: f } = useTheme();
   const { width } = useWindowDimensions();
@@ -174,6 +210,28 @@ export default function PropertiesScreen() {
     staleTime: 60_000,
   });
   const accountId = useAuthStore((state) => state.profile?.account_id);
+  const accountRole = useAuthStore((state) => state.profile?.account_role);
+  // Listings another brokerage shared with this agent are copied in
+  // beside the list, not ahead of it; the list reloads only when the
+  // sync brought something new. It runs each time the tab comes into
+  // focus and on pull-to-refresh, since the list request no longer
+  // does it.
+  const syncSharedListings = useCallback(async () => {
+    if (!accountId || !accountRole || accountRole === 'viewer') return;
+    try {
+      const body = await apiFetch<unknown>('/api/agents/inventory-sync', {
+        method: 'POST',
+      });
+      if (!syncImportedListings(body)) return;
+      await queryClient.cancelQueries({ queryKey: ['properties'] });
+      await queryClient.invalidateQueries({ queryKey: ['properties'] });
+    } catch {}
+  }, [accountId, accountRole]);
+  useFocusEffect(
+    useCallback(() => {
+      void syncSharedListings();
+    }, [syncSharedListings])
+  );
   const { data: attentionCount } = useQuery({
     queryKey: ['properties', 'attention-count', accountId],
     enabled: Boolean(accountId),
@@ -195,12 +253,22 @@ export default function PropertiesScreen() {
     includeUnavailable,
     filters,
     setSearch,
+    openSearch,
     setListing,
     setNear,
     setRadius,
     setIncludeUnavailable,
     setFilters,
   } = usePropertySearch();
+  const { search: searchParam, list: listParam } = useLocalSearchParams<{
+    search?: string;
+    list?: string;
+  }>();
+  useEffect(() => {
+    if (!searchParam?.trim() && listParam !== 'all') return;
+    openSearch(searchParam ?? '');
+    router.setParams({ search: undefined, list: undefined });
+  }, [searchParam, listParam, openSearch]);
   const [locating, setLocating] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   // Bulk tagging. Long-press a card to start; a tag applies to the whole
@@ -229,6 +297,7 @@ export default function PropertiesScreen() {
     refetch,
     fetchNextPage,
     hasNextPage,
+    isFetchingNextPage,
   } = useInfiniteQuery({
     queryKey: [
       'properties',
@@ -240,7 +309,7 @@ export default function PropertiesScreen() {
       propertyFiltersKey(filters),
     ],
     queryFn: ({ pageParam }) =>
-      fetchPropertyPage(
+      fetchPropertyCardPage(
         pageParam,
         debounced,
         listing,
@@ -260,7 +329,10 @@ export default function PropertiesScreen() {
     // otherwise every keystroke wipes the list to skeletons.
     placeholderData: keepPreviousData,
   });
-  const pull = usePullRefresh(refetch);
+  const pull = usePullRefresh(() => {
+    void syncSharedListings();
+    return refetch();
+  });
 
   const properties = useMemo(
     () => data?.pages.flatMap((page) => page.data) ?? EMPTY_PROPERTIES,
@@ -387,6 +459,24 @@ export default function PropertiesScreen() {
                 color={colors.primary}
               />
             </Pressable>
+            <Link href="/(app)/projects" asChild>
+              <Pressable
+                testID="properties-projects"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="Projects"
+                style={StyleSheet.flatten([
+                  styles.mapButton,
+                  { backgroundColor: colors.primarySoft },
+                ])}
+              >
+                <Ionicons
+                  name="business-outline"
+                  size={17}
+                  color={colors.primary}
+                />
+              </Pressable>
+            </Link>
             <Link href="/(app)/properties-map" asChild>
               <Pressable
                 hitSlop={8}
@@ -508,7 +598,7 @@ export default function PropertiesScreen() {
           {geoError}
         </Text>
       ) : null}
-      {error ? (
+      {error && properties.length > 0 ? (
         <Text
           style={{
             fontSize: 12,
@@ -521,7 +611,13 @@ export default function PropertiesScreen() {
         </Text>
       ) : null}
 
-      {isLoading ? (
+      {error && properties.length === 0 && !isLoading ? (
+        <LoadErrorState
+          title="Couldn’t load properties"
+          subtitle={error instanceof Error ? error.message : undefined}
+          onRetry={() => void refetch()}
+        />
+      ) : isLoading ? (
         <View style={columnCount > 1 ? styles.loadingGrid : undefined}>
           {Array.from({ length: 4 }, (_, i) => (
             <View
@@ -562,7 +658,18 @@ export default function PropertiesScreen() {
               />
             </>
           }
-          onEndReached={() => hasNextPage && fetchNextPage()}
+          onEndReached={() =>
+            hasNextPage && !isFetchingNextPage && fetchNextPage()
+          }
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <ActivityIndicator
+                color={colors.primary}
+                style={{ paddingVertical: spacing.lg }}
+                accessibilityLabel="Loading more properties"
+              />
+            ) : undefined
+          }
           onEndReachedThreshold={0.4}
           refreshControl={
             <RefreshControl
@@ -1055,14 +1162,16 @@ function PropertyCard({
   // is all that survives, and is what tells the empty tile apart from a
   // listing nobody photographed.
   const withheldPhotos = property.private_images_count ?? 0;
-  const price =
-    property.listing_type === 'Rent'
-      ? property.rent_per_month
-        ? `${formatInr(property.rent_per_month)}/mo`
-        : null
-      : property.price
-        ? formatInr(property.price)
-        : null;
+  const cardPrice = listingPrice(property, '/mo').value;
+  const price = cardPrice === '—' ? null : cardPrice;
+  const isLand = isLandType(property.type ?? '');
+  const area = isLand
+    ? property.land_area
+      ? `${property.land_area.toLocaleString('en-IN')} ${property.land_area_unit || 'Sq.Ft.'}`
+      : null
+    : property.area_sqft
+      ? `${property.area_sqft.toLocaleString('en-IN')} ${property.area_unit || 'Sq.Ft.'}`
+      : null;
   const place = [property.sublocality, property.city]
     .filter(Boolean)
     .join(', ');
@@ -1163,7 +1272,7 @@ function PropertyCard({
                 },
               ]}
             >
-              {listingCardStatus(property.status)}
+              {listingCardStatus(property.status, property.listing_type)}
             </Text>
           </View>
         ) : null}
@@ -1317,12 +1426,7 @@ function PropertyCard({
           {property.bedrooms ? (
             <SpecPill icon="bed-outline" label={`${property.bedrooms} Beds`} />
           ) : null}
-          {property.area_sqft ? (
-            <SpecPill
-              icon="resize-outline"
-              label={`${property.area_sqft} ${property.area_unit || 'Sqft'}`}
-            />
-          ) : null}
+          {area ? <SpecPill icon="resize-outline" label={area} /> : null}
           {property.type ? (
             <SpecPill icon="business-outline" label={property.type} />
           ) : null}

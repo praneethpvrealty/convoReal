@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { createClient } from '@/lib/supabase/client';
+import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +26,7 @@ import {
 } from '@/components/ui/card';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { reloadTo } from '@/lib/navigation';
+import { markDeliberateSignOut } from '@/lib/auth/deliberate-sign-out';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -231,6 +233,7 @@ function ProfileSetupPageInner() {
                 type="button"
                 onClick={async () => {
                   const supabase = createClient();
+                  markDeliberateSignOut();
                   await supabase.auth.signOut();
                   reloadTo('/login');
                 }}
@@ -241,6 +244,7 @@ function ProfileSetupPageInner() {
               </button>
             </div>
           </form>
+          <HelpCentreLink className="mt-4" />
         </CardContent>
       </Card>
     </div>

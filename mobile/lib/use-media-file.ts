@@ -26,7 +26,7 @@ async function downloadMedia(path: string): Promise<string> {
     mediaCacheDir(),
     mediaCacheFileName(path, res.headers.get('content-type'))
   );
-  file.write(bytes);
+  file.writeSync(bytes);
   return file.uri;
 }
 

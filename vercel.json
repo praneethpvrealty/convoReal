@@ -5,13 +5,17 @@
       "main": true
     }
   },
-  "ignoreCommand": "if [ \"$VERCEL_ENV\" != \"production\" ] || [ \"$VERCEL_PROJECT_ID\" = \"prj_9OIeVsISS3jWRa4FBwUT7RDQ3pKU\" ]; then exit 0; fi; git diff --quiet HEAD^ HEAD -- . ':!go-ingress' ':!docs' ':!Dockerfile.worker' ':!mobile' ':!mcp'",
+  "ignoreCommand": "if [ \"$VERCEL_ENV\" != \"production\" ] || [ \"$VERCEL_PROJECT_ID\" = \"prj_9OIeVsISS3jWRa4FBwUT7RDQ3pKU\" ]; then exit 0; fi; git diff --quiet HEAD^ HEAD -- . ':!go-ingress' ':!docs' ':!Dockerfile.worker' ':!mobile'",
   "buildCommand": "NEXT_PUBLIC_BUILD_ID=$(git rev-parse --short HEAD) next build",
   "regions": ["bom1"],
   "crons": [
     {
       "path": "/api/cron/credit-refunds",
       "schedule": "17 * * * *"
+    },
+    {
+      "path": "/api/cron/google-calendar-sync",
+      "schedule": "2,17,32,47 * * * *"
     },
     {
       "path": "/api/cron/realtime-publication-check",
@@ -102,6 +106,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/cron/bot-pause-resumes",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/guidance-batches",
       "schedule": "*/15 * * * *"
     },
@@ -112,6 +120,10 @@
     {
       "path": "/api/cron/bot-thread-review",
       "schedule": "30 23 * * *"
+    },
+    {
+      "path": "/api/cron/deal-status-notices",
+      "schedule": "9,24,39,54 * * * *"
     }
   ]
 }

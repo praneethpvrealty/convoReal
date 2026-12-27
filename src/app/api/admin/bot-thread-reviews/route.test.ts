@@ -170,6 +170,82 @@ describe('[CNV-006] /api/admin/bot-thread-reviews', () => {
     expect(tables.bot_thread_reviews[0].admin_reviewed_at).toBeNull();
   });
 
+  it('saves feedback on single messages without touching the verdict or note, and back', async () => {
+    Object.assign(tables.bot_thread_reviews[0], {
+      admin_verdict: 'bad',
+      admin_note: 'keep',
+      transcript: [{ sender: 'customer' }, { sender: 'bot' }],
+      updated_at: '2026-10-08T00:00:00Z',
+    });
+    const patch = (body: object) =>
+      PATCH(
+        new Request(url, {
+          method: 'PATCH',
+          body: JSON.stringify({ id: 'r-fail', ...body }),
+        })
+      );
+    const change = { action: 'change', message_index: 1, text: ' I am Asha ' };
+    expect((await patch({ feedback: change })).status).toBe(200);
+    const saved = [{ ...change, text: 'I am Asha' }];
+    expect(tables.bot_thread_reviews[0]).toMatchObject({
+      admin_verdict: 'bad',
+      admin_note: 'keep',
+      admin_feedback: saved,
+    });
+    expect((await patch({ adminVerdict: 'good' })).status).toBe(200);
+    expect(tables.bot_thread_reviews[0]).toMatchObject({
+      admin_verdict: 'good',
+      admin_note: 'keep',
+      admin_feedback: saved,
+    });
+    for (const feedback of [
+      'text',
+      [change],
+      { ...change, message_index: 0 },
+      { ...change, message_index: 2 },
+      { ...change, text: ' ' },
+      { ...change, action: 'shout' },
+    ]) {
+      expect((await patch({ feedback })).status).toBe(400);
+    }
+    expect((await patch({})).status).toBe(400);
+    expect((await patch({ id: 'nope', feedback: change })).status).toBe(404);
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual(saved);
+
+    const add = { action: 'add', message_index: 0, text: 'Hello' };
+    await patch({ feedback: add });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([
+      add,
+      ...saved,
+    ]);
+    const remove = { action: 'remove', message_index: 1, text: '' };
+    await patch({ feedback: remove });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add, remove]);
+    await patch({ feedback: { ...remove, text: null } });
+    expect(tables.bot_thread_reviews[0].admin_feedback).toEqual([add]);
+  });
+
+  it('refuses feedback when the thread changed between reading and saving', async () => {
+    const row = tables.bot_thread_reviews[0];
+    Object.assign(row, { transcript: [{ sender: 'bot' }], admin_feedback: [] });
+    let reads = 0;
+    Object.defineProperty(row, 'updated_at', {
+      enumerable: true,
+      get: () => `version-${(reads += 1)}`,
+    });
+    const res = await PATCH(
+      new Request(url, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          id: 'r-fail',
+          feedback: { action: 'remove', message_index: 0, text: '' },
+        }),
+      })
+    );
+    expect(res.status).toBe(409);
+    expect(row.admin_feedback).toEqual([]);
+  });
+
   it('rejects an unknown verdict and an unknown thread', async () => {
     expect(
       (

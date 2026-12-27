@@ -57,8 +57,8 @@ function decodeBase64(b64: string): Uint8Array {
 export async function pickAndUploadFloorPlan(
   kind: PlanImageKind = 'floor-plan'
 ): Promise<FloorPlanPickOutcome> {
-  const label = kind === 'land-sketch' ? 'land sketch' : 'floor plan';
-  const plural = kind === 'land-sketch' ? 'land sketches' : 'floor plans';
+  const label = kind === 'land-sketch' ? 'land document' : 'floor plan';
+  const plural = kind === 'land-sketch' ? 'land documents' : 'floor plans';
   let bytes: Uint8Array;
   let bucket = IMAGE_BUCKET;
   let extension = 'jpg';
@@ -101,7 +101,7 @@ export async function pickAndUploadFloorPlan(
       return {
         status: 'error',
         title: 'Could not read that file',
-        message: 'Choose the sketch again and retry.',
+        message: 'Choose the document again and retry.',
       };
     }
     const sizeLimit = isPdf ? DOCUMENT_SIZE_LIMIT : IMAGE_SIZE_LIMIT;
@@ -109,7 +109,7 @@ export async function pickAndUploadFloorPlan(
       return {
         status: 'error',
         title: 'File too large',
-        message: `${isPdf ? 'PDF sketches' : 'Sketch images'} can be up to ${Math.round(sizeLimit / (1024 * 1024))} MB.`,
+        message: `${isPdf ? 'PDF documents' : 'Document images'} can be up to ${Math.round(sizeLimit / (1024 * 1024))} MB.`,
       };
     }
     if (isPdf) {
@@ -137,7 +137,7 @@ export async function pickAndUploadFloorPlan(
         return {
           status: 'error',
           title: 'Unsupported file',
-          message: 'Choose a PDF, JPG, PNG or WebP sketch.',
+          message: 'Choose a PDF, JPG, PNG or WebP document.',
         };
       }
       extension = imageType.extension;

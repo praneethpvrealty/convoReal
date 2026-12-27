@@ -4,6 +4,8 @@ import {
   buildInventorySummary,
   buildSummaryLine,
   categoryForType,
+  summaryPropertyUrl,
+  WHATSAPP_TEXT_BUDGET,
 } from './inventory-summary-builder';
 
 function prop(overrides: Partial<Property>): Property {
@@ -163,6 +165,63 @@ describe('buildInventorySummary', () => {
     expect(msg).toContain('_+2 more Residential listings on the portal_');
   });
 
+  it('[PRP-063] links every listed property to its own showcase page', () => {
+    const msg = buildInventorySummary(
+      [
+        prop({
+          id: 'p-1',
+          property_code: 'CR-101',
+          title: 'Villa One',
+          type: 'Villa',
+        }),
+        prop({ id: 'p-2', title: 'Shop Two', type: 'Commercial Shop' }),
+      ],
+      {
+        portalUrl:
+          'https://acme.convoreal.com/?category=Residential&mode=view&s=tok&v=c-9',
+      }
+    );
+    expect(msg).toContain(
+      '1. *Villa One* | Villa\n🔗 https://acme.convoreal.com/?property_id=CR-101&mode=view&s=tok&v=c-9'
+    );
+    expect(msg).toContain(
+      '🔗 https://acme.convoreal.com/?property_id=p-2&mode=view&s=tok&v=c-9'
+    );
+    expect(msg).not.toContain('property_id=CR-101&category');
+  });
+
+  it('keeps the account ref on a subdomain-less showcase link', () => {
+    expect(summaryPropertyUrl(PORTAL, { id: 'p-1' })).toBe(
+      'https://www.convoreal.com/?property_id=p-1&ref=acc-1'
+    );
+    expect(summaryPropertyUrl('', { id: 'p-1' })).toBe('');
+    expect(summaryPropertyUrl('not a url', { id: 'p-1' })).toBe('');
+  });
+
+  it('[PRP-063] lists fewer properties per section to stay within a WhatsApp text', () => {
+    const many = ['Villa', 'Commercial Shop', 'Agricultural Land'].flatMap(
+      (type) =>
+        Array.from({ length: 10 }, (_, i) =>
+          prop({
+            id: `00000000-0000-4000-8000-0000000000${type.length}${i}`,
+            title: `A long descriptive listing title for ${type} number ${i} in Bangalore`,
+            type,
+            price: 95000000,
+            rental_income: 500000,
+            roi: 6.3,
+            sublocality: 'HSR Layout Sector 5',
+          })
+        )
+    );
+    const msg = buildInventorySummary(many, {
+      portalUrl:
+        'https://www.convoreal.com/?ref=8d3f2c1a-0000-4000-8000-000000000001&v=8d3f2c1a-0000-4000-8000-000000000002',
+    });
+    expect(msg.length).toBeLessThanOrEqual(WHATSAPP_TEXT_BUDGET);
+    expect(msg).toMatch(/_\+\d+ more Residential listings on the portal_/);
+    expect(msg).toContain('🔗 https://www.convoreal.com/?property_id=');
+  });
+
   it('returns empty string when nothing matches', () => {
     expect(buildInventorySummary([], { portalUrl: PORTAL })).toBe('');
     expect(
@@ -225,6 +284,111 @@ describe('buildInventorySummary', () => {
     });
     expect(msg.indexOf('Older Pick')).toBeLessThan(
       msg.indexOf('Newer Starred Pick')
+    );
+  });
+});
+
+describe('[PRP-064] summary line facts', () => {
+  it('labels plot and built-up area separately on a building', () => {
+    const line = buildSummaryLine(
+      prop({
+        title: 'Commercial Building',
+        type: 'Commercial Building',
+        land_area: 5000,
+        land_area_unit: 'Sq.Ft.',
+        area_sqft: 16000,
+        area_unit: 'Sq.Ft.',
+        price: 200000000,
+      })
+    );
+    expect(line).toContain('Plot 5,000 Sq.Ft. | Built-up 16,000 Sq.Ft.');
+  });
+
+  it('keeps a plain area on land and labels a building with only its plot', () => {
+    expect(
+      buildSummaryLine(
+        prop({ title: 'Site', land_area: 1200, land_area_unit: 'Sq.Ft.' })
+      )
+    ).toContain('| Plot | 1,200 Sq.Ft.');
+    expect(
+      buildSummaryLine(
+        prop({
+          title: 'House',
+          type: 'Residential House',
+          land_area: 1200,
+          land_area_unit: 'Sq.Ft.',
+        })
+      )
+    ).toContain('| House | Plot 1,200 Sq.Ft.');
+  });
+
+  it('counts a multi-unit building in bedrooms, not BHK, and never on commercial stock', () => {
+    expect(
+      buildSummaryLine(
+        prop({ title: 'G+4', type: 'Residential House', bedrooms: 13 })
+      )
+    ).toContain('| 13 bedrooms');
+    expect(
+      buildSummaryLine(
+        prop({ title: 'Flat', type: 'Flat/ Apartment', bedrooms: 3 })
+      )
+    ).toContain('| 3 BHK');
+    expect(
+      buildSummaryLine(
+        prop({ title: 'Office', type: 'Commercial Building', bedrooms: 4 })
+      )
+    ).not.toContain('BHK');
+  });
+
+  it('files a legacy Commercial/ Industrial type under Commercial', () => {
+    expect(categoryForType('Commercial/ Industrial')).toBe('Commercial');
+    expect(categoryForType('Commercial/Industrial')).toBe('Commercial');
+  });
+});
+
+describe('[PRP-065] buildInventorySummary for a brief nothing matches', () => {
+  it('greets a titled contact by name and leads with the category they asked for', () => {
+    const contact = {
+      id: 'c1',
+      user_id: 'u1',
+      phone: '+919999999999',
+      name: 'Dr Subbaiha',
+      requirement_active: true,
+      pref_property_categories: ['commercial'],
+      pref_budget_min: 100_000_000,
+      pref_budget_max: 150_000_000,
+      pref_areas: ['Indiranagar'],
+      strict_area_match: true,
+    } as unknown as Contact;
+    const summary = buildInventorySummary(
+      [
+        prop({
+          title: 'Flat in Whitefield',
+          type: 'Flat/ Apartment',
+          price: 21_500_000,
+          location: 'Whitefield',
+        }),
+        prop({
+          title: 'IT Park in Domlur',
+          type: 'Commercial Building',
+          price: 3_800_000_000,
+          location: 'Domlur',
+        }),
+        prop({
+          title: 'Rented Building in Kundalahalli',
+          type: 'Commercial Building',
+          price: 200_000_000,
+          location: 'Kundalahalli',
+        }),
+      ],
+      { portalUrl: PORTAL, contact, recipientName: contact.name }
+    );
+    expect(summary).toContain('Hi Dr Subbaiha! I could not find a close match');
+    expect(summary.indexOf('*COMMERCIAL*')).toBeLessThan(
+      summary.indexOf('*RESIDENTIAL*')
+    );
+    expect(summary.indexOf('Rented Building')).toBeLessThan(
+      summary.indexOf('IT Park')
     );
   });
 });

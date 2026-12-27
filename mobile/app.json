@@ -2,7 +2,7 @@
   "expo": {
     "name": "ConvoReal",
     "slug": "convoreal",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "convoreal",
@@ -89,6 +89,10 @@
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.READ_CONTACTS",
         "android.permission.RECORD_AUDIO"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_CONTACTS"
       ]
     },
     "web": {
@@ -144,9 +148,11 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "ConvoReal uses the microphone so you can schedule appointments by voice."
+          "microphonePermission": "ConvoReal uses the microphone so you can schedule appointments by voice.",
+          "enableBackgroundPlayback": false
         }
       ],
+      "./plugins/without-release-minify",
       [
         "react-native-android-widget",
         {
@@ -210,6 +216,17 @@
               "name": "Broadcasts",
               "label": "Broadcasts",
               "description": "Delivery of your latest campaign",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "Pulse",
+              "label": "Pulse",
+              "description": "Today's visits to your showcase links",
               "minWidth": "180dp",
               "minHeight": "110dp",
               "targetCellWidth": 3,

@@ -22,6 +22,11 @@ import { toast } from 'sonner';
 import { ChevronDown, Lightbulb } from 'lucide-react';
 
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
+import {
+  summarizeCommandMetrics,
+  type CommandSummaryRow,
+  type VoiceSummaryRow,
+} from '@/lib/copilot/command-metrics';
 import { cn } from '@/lib/utils';
 
 interface UsageRow {
@@ -69,6 +74,8 @@ const AUDIENCE_STYLE: Record<DemandAudience, string> = {
 export default function DemandTab() {
   const [capabilities, setCapabilities] = useState<DemandCapability[]>([]);
   const [usage, setUsage] = useState<UsageRow[]>([]);
+  const [commandRows, setCommandRows] = useState<CommandSummaryRow[]>([]);
+  const [voiceRows, setVoiceRows] = useState<VoiceSummaryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -89,8 +96,14 @@ export default function DemandTab() {
         };
         setCapabilities(data.capabilities);
         if (usageRes.ok) {
-          const usageData = (await usageRes.json()) as { usage: UsageRow[] };
+          const usageData = (await usageRes.json()) as {
+            usage: UsageRow[];
+            commands?: CommandSummaryRow[];
+            voice?: VoiceSummaryRow[];
+          };
           setUsage(usageData.usage);
+          setCommandRows(usageData.commands ?? []);
+          setVoiceRows(usageData.voice ?? []);
         }
       } finally {
         setLoading(false);
@@ -111,6 +124,11 @@ export default function DemandTab() {
       tickets: sum((r) => r.event === 'support_ticket'),
     };
   }, [usage]);
+
+  const commands = useMemo(
+    () => summarizeCommandMetrics(commandRows, voiceRows),
+    [commandRows, voiceRows]
+  );
 
   const totals = useMemo(
     () => ({
@@ -149,6 +167,87 @@ export default function DemandTab() {
             No usage recorded yet — numbers appear once migration 245 is applied
             and users open the helper.
           </p>
+        )}
+      </div>
+
+      <div>
+        <p className="mb-2 text-[10px] font-black tracking-widest text-slate-500 uppercase">
+          Helper commands · last 30 days
+        </p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Stat label="Instructions" value={commands.requests} />
+          <Stat label="Cards shown" value={commands.cards} />
+          <Stat label="Confirmed" value={commands.confirmed} />
+          <Stat label="Cancelled" value={commands.cancelled} />
+          <Stat label="Undone" value={commands.undone} />
+        </div>
+        <p className="mt-2 text-xs text-slate-500">
+          {[
+            commands.confirmRate === null
+              ? null
+              : `${commands.confirmRate}% of decided cards confirmed`,
+            commands.voiceShare === null
+              ? null
+              : `${commands.voiceShare}% spoken`,
+            commands.mobileShare === null
+              ? null
+              : `${commands.mobileShare}% from mobile`,
+          ]
+            .filter(Boolean)
+            .join(' · ') || 'No Helper commands in this window yet.'}
+        </p>
+        {commands.byType.length > 0 && (
+          <div className="mt-3 overflow-hidden rounded-xl border border-slate-800">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-900/70 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2 text-left font-semibold">Command</th>
+                  <th className="px-3 py-2 text-right font-semibold">Cards</th>
+                  <th className="px-3 py-2 text-right font-semibold">
+                    Confirmed
+                  </th>
+                  <th className="px-3 py-2 text-right font-semibold">
+                    Cancelled
+                  </th>
+                  <th className="px-3 py-2 text-right font-semibold">Undone</th>
+                </tr>
+              </thead>
+              <tbody>
+                {commands.byType.map((row) => (
+                  <tr key={row.type} className="border-t border-slate-800">
+                    <td className="px-3 py-2 font-mono text-slate-300">
+                      {row.type}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-300 tabular-nums">
+                      {row.cards}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-300 tabular-nums">
+                      {row.confirmed}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-300 tabular-nums">
+                      {row.cancelled}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-300 tabular-nums">
+                      {row.undone}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {commands.byLanguage.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {commands.byLanguage.map((row) => (
+              <span
+                key={row.language}
+                className="rounded-full border border-slate-700 bg-slate-900/60 px-2.5 py-1 text-xs text-slate-300"
+              >
+                {row.language.toUpperCase()} · {row.transcripts} spoken
+                {row.unclear ? ` · ${row.unclear} unclear` : ''}
+              </span>
+            ))}
+          </div>
         )}
       </div>
 

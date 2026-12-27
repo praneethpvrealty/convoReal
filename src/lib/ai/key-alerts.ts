@@ -97,15 +97,42 @@ async function notifyPlatformAdmins(
   return sent;
 }
 
+const REASON_LIMIT = 160;
+
+export function alertReason(message: string): string {
+  if (/credits are depleted|prepayment/i.test(message))
+    return 'Its prepaid credits are used up.';
+  if (/api key not valid|api key expired|api_key_invalid/i.test(message))
+    return 'Google says the key is not valid or has expired.';
+  if (/billing/i.test(message))
+    return 'Google refused it for a billing problem.';
+  const text = message.replace(/\s+/g, ' ').trim();
+  if (!text) return 'Google refused the key.';
+  const sentence = text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
+  if (sentence.length <= REASON_LIMIT) return sentence;
+  const cut = sentence.slice(0, REASON_LIMIT);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : cut).trimEnd()}…`;
+}
+
+function nextStep(hasNextKey: boolean | undefined): string {
+  if (hasNextKey === true)
+    return 'The next key is being tried, so AI keeps working if that key has credit. Top up or replace this one in Admin → AI keys.';
+  if (hasNextKey === false)
+    return 'No other key is ready, so AI features are failing. Top up this key or add another in Admin → AI keys.';
+  return 'Top up or replace it in Admin → AI keys.';
+}
+
 export async function alertKeyExhausted(
   entry: Pick<GeminiKey, 'id' | 'label' | 'scope'>,
-  message: string
+  message: string,
+  hasNextKey?: boolean
 ): Promise<boolean> {
   try {
     if (!(await claim(`key:${entry.label}`, entry.id))) return false;
     await notifyPlatformAdmins(
       `Gemini key "${entry.label}" has run out`,
-      `${message.slice(0, 200)}\n\nThe next key takes over automatically. Top up or replace it in Admin → AI keys.`
+      `${alertReason(message)}\n\n${nextStep(hasNextKey)}`
     );
     return true;
   } catch (err) {
@@ -122,7 +149,7 @@ export async function alertAllKeysResting(
     if (!(await claim('all', null))) return false;
     await notifyPlatformAdmins(
       'Every Gemini key is resting',
-      `AI features are failing until a key recovers or a new one is added in Admin → AI keys. Keys: ${labels.join(', ')}.${reason ? `\n\nLast error: ${reason.slice(0, 200)}` : ''}`
+      `AI features are failing until a key recovers or a new one is added in Admin → AI keys. Keys: ${labels.join(', ')}.${reason ? `\n\nLast error: ${alertReason(reason)}` : ''}`
     );
     return true;
   } catch (err) {

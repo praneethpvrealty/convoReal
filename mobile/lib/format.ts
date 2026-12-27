@@ -1,4 +1,6 @@
 import { formatInrCompact } from '@shared/lib/format/currency';
+import { clockTime, listTime } from '@shared/lib/format/list-time';
+import { authPhone } from '@shared/lib/format/phone';
 
 /** Formatting helpers shared across screens. */
 
@@ -10,30 +12,13 @@ function startOfDay(d: Date): number {
   return c.getTime();
 }
 
-/** WhatsApp-style list timestamp: time today, "Yesterday", weekday within 6 days, else date. */
+/** WhatsApp-style list timestamp, shared with the web inbox and contacts list. */
 export function chatListTime(iso: string | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const today = startOfDay(new Date());
-  const day = startOfDay(d);
-  if (day === today) {
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  }
-  if (today - day === DAY_MS) return 'Yesterday';
-  if (today - day < 7 * DAY_MS) {
-    return d.toLocaleDateString([], { weekday: 'short' });
-  }
-  return d.toLocaleDateString([], {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-  });
+  return listTime(iso);
 }
 
 export function bubbleTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return clockTime(iso);
 }
 
 const AUDIT_DATE_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -68,6 +53,7 @@ export function dayLabel(iso: string): string {
   const today = startOfDay(new Date());
   const day = startOfDay(d);
   if (day === today) return 'Today';
+  if (day - today === DAY_MS) return 'Tomorrow';
   if (today - day === DAY_MS) return 'Yesterday';
   return d.toLocaleDateString([], {
     day: 'numeric',
@@ -106,26 +92,18 @@ export function formatBudgetRange(
   max: number | null | undefined,
   noBudget?: boolean | null
 ): string | null {
-  if (noBudget) return 'No budget constraint';
+  if (noBudget) return 'No budget limit';
   if (min && max) return `${formatInr(min)} – ${formatInr(max)}`;
   if (max) return `Up to ${formatInr(max)}`;
   if (min) return `${formatInr(min)}+`;
   return null;
 }
 
-/**
- * Same normalization as the web's WhatsappPhoneVerify: bare 10-digit
- * numbers get +91 (the product's home market); anything else must
- * already be E.164.
- */
+export const AUTH_DEFAULT_COUNTRY_CODE =
+  process.env.EXPO_PUBLIC_DEFAULT_COUNTRY_CODE?.replace(/\D/g, '') || '91';
+
 export function cleanPhoneInput(raw: string): string | null {
-  let phone = raw.trim().replace(/\s+/g, '');
-  if (!phone.startsWith('+')) {
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length === 10) phone = `+91${digits}`;
-    else return null;
-  }
-  return phone;
+  return authPhone(raw, AUTH_DEFAULT_COUNTRY_CODE);
 }
 
 /** Parse a `YYYY-MM-DD` column value as a LOCAL calendar day.
@@ -138,4 +116,10 @@ export function parseDateOnly(value: string | null | undefined): Date | null {
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return null;
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+/** A `YYYY-MM-DD` column in the same day-month-year form as `auditDate`. */
+export function dateOnlyLabel(value: string | null | undefined): string {
+  const date = parseDateOnly(value);
+  return date ? date.toLocaleDateString('en-IN', AUDIT_DATE_OPTIONS) : '—';
 }

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { encrypt } from '@/lib/whatsapp/encryption';
 
-import type { GeminiKeyScope } from './gemini-keys';
+import { countEnvSpareKeys, type GeminiKeyScope } from './gemini-keys';
 
 export const KEY_COLUMNS =
   'id, label, key_hint, scope, priority, enabled, resting_until, last_error, last_error_at, last_used_at, created_at';
@@ -362,7 +362,12 @@ export interface KeyDashboard {
     features: string[];
   };
   pricing: Pricing;
-  envFallback: { primary: boolean; fallbacks: number; import: number };
+  envFallback: {
+    primary: boolean;
+    fallbacks: number;
+    import: number;
+    spares: number;
+  };
   days: number;
   usageDays: number;
   loggingEnabled: boolean;
@@ -437,6 +442,7 @@ export function buildKeyDashboard(input: {
   days: number;
   usageDays?: number;
   loggingEnabled?: boolean;
+  envSpares?: number;
   now?: Date;
 }): KeyDashboard {
   const now = input.now ?? new Date();
@@ -598,6 +604,7 @@ export function buildKeyDashboard(input: {
       primary: Boolean(process.env.GEMINI_API_KEY),
       fallbacks: envCount(process.env.GEMINI_FALLBACK_API_KEYS),
       import: envCount(process.env.GEMINI_IMPORT_API_KEY),
+      spares: input.envSpares ?? 0,
     },
     days: input.days,
     usageDays,
@@ -653,6 +660,7 @@ export async function loadKeyDashboard(
     usageDays,
     loggingEnabled:
       (loggingValue as { enabled?: boolean } | null)?.enabled === true,
+    envSpares: await countEnvSpareKeys(),
   });
 }
 

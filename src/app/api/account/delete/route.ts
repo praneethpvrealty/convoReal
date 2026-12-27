@@ -6,7 +6,7 @@
 // Den signup), so it must also be able to delete one without leaving
 // the app. The Den counterpart is DELETE /api/den/account.
 //
-// Two shapes, both terminal — neither ever tells the user to email
+// Three shapes, all terminal — none ever tells the user to email
 // support:
 //
 //   Owner    — the workspace is theirs, so it goes with them. Any
@@ -17,6 +17,13 @@
 //              deleted and every child table CASCADEs.
 //   Member   — only their profile and login go. The workspace and
 //              its data belong to the account, not to them.
+//   No profile — a signup whose bootstrap failed. There is no
+//              workspace to resolve, so only the login goes, and only
+//              once it is confirmed to own nothing and to belong to
+//              no Den or buyer portal.
+//
+// None of them needs a verified phone: the mobile app offers deletion
+// on its phone-verification screen, before the number is confirmed.
 //
 // Ordering matters: accounts.owner_user_id is ON DELETE RESTRICT, so
 // the accounts row must die before the auth user.
@@ -24,20 +31,68 @@
 
 import { NextResponse } from 'next/server';
 
-import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import {
+  getCurrentAccount,
+  ProfileNotLinkedError,
+  toErrorResponse,
+} from '@/lib/auth/account';
 import {
   checkRateLimit,
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+
+const LOGIN_REFERENCES = [
+  ['profiles', 'user_id'],
+  ['accounts', 'owner_user_id'],
+  ['den_users', 'auth_user_id'],
+  ['buyer_users', 'auth_user_id'],
+] as const;
+
+async function deleteLoginWithoutProfile(caller: ProfileNotLinkedError) {
+  const admin = supabaseAdmin();
+  for (const [table, column] of LOGIN_REFERENCES) {
+    const { data, error } = await admin
+      .from(table)
+      .select('id')
+      .eq(column, caller.userId)
+      .limit(1);
+    if (error) {
+      console.error(`[account/delete] ${table} lookup failed:`, error);
+      return NextResponse.json(
+        { error: 'Could not delete your account' },
+        { status: 500 }
+      );
+    }
+    if (data.length > 0) throw caller;
+  }
+
+  const { error: authError } = await admin.auth.admin.deleteUser(caller.userId);
+  if (authError) {
+    console.error('[account/delete] auth user delete failed:', authError);
+    return NextResponse.json(
+      { error: 'Could not delete your login' },
+      { status: 500 }
+    );
+  }
+
+  console.log(
+    `[account/delete] user ${caller.userId} (no profile) deleted; no account`
+  );
+  return NextResponse.json({ ok: true, workspaceDeleted: false });
+}
 
 export async function DELETE(request: Request) {
   try {
-    const ctx = await getCurrentAccount();
+    const caller = await getCurrentAccount().catch((err: unknown) => {
+      if (err instanceof ProfileNotLinkedError) return err;
+      throw err;
+    });
 
     const limit = await checkRateLimit(
-      `account:delete:${ctx.userId}`,
+      `account:delete:${caller.userId}`,
       RATE_LIMITS.adminAction
     );
     if (!limit.success) return rateLimitResponse(limit);
@@ -54,6 +109,11 @@ export async function DELETE(request: Request) {
       );
     }
 
+    if (caller instanceof ProfileNotLinkedError) {
+      return await deleteLoginWithoutProfile(caller);
+    }
+
+    const ctx = caller;
     const admin = supabaseAdmin();
 
     if (ctx.role === 'owner') {
@@ -105,6 +165,8 @@ export async function DELETE(request: Request) {
           { status: 500 }
         );
       }
+
+      await removeAccountContactPhotos(ctx.accountId);
     } else {
       const { error: profileError } = await admin
         .from('profiles')

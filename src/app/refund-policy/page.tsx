@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReceiptText, ArrowLeft } from 'lucide-react';
+import { PublicEmailLink } from '@/components/landing/public-email-link';
 import { BRANDING } from '@/config/branding';
 import { REFUND_POLICY } from '@/config/refund-policy';
 
@@ -181,13 +182,7 @@ export default function RefundPolicyPage() {
                 8. How to request a refund
               </h3>
               <p>
-                Email{' '}
-                <a
-                  href={`mailto:${REFUND_POLICY.supportEmail}`}
-                  className="text-primary font-medium hover:underline"
-                >
-                  {REFUND_POLICY.supportEmail}
-                </a>{' '}
+                Email <PublicEmailLink email={REFUND_POLICY.supportEmail} />{' '}
                 from your registered email with your account name and the charge
                 in question. Approved refunds are issued to your original
                 payment method within{' '}
@@ -203,14 +198,8 @@ export default function RefundPolicyPage() {
               <h3 className="text-base font-bold text-white">9. Questions</h3>
               <p>
                 For anything about billing, cancellations, or this policy, reach
-                us at{' '}
-                <a
-                  href={`mailto:${REFUND_POLICY.supportEmail}`}
-                  className="text-primary font-medium hover:underline"
-                >
-                  {REFUND_POLICY.supportEmail}
-                </a>
-                . This policy works alongside our{' '}
+                us at <PublicEmailLink email={REFUND_POLICY.supportEmail} />.
+                This policy works alongside our{' '}
                 <Link
                   href="/terms"
                   className="text-primary font-medium hover:underline"

@@ -40,16 +40,11 @@ export type ConversationCloseReason =
   | 'duplicate_or_invalid'
   | 'other';
 
-export const CLASSIFICATIONS = [
-  'Owner',
-  'Seller',
-  'Buyer',
-  'Agent',
-  'Developer',
-  'Owner & Buyer',
-  'Others',
-] as const;
-export type Classification = (typeof CLASSIFICATIONS)[number];
+export {
+  CONTACT_CLASSIFICATIONS as CLASSIFICATIONS,
+  DEFAULT_CONTACT_CLASSIFICATION,
+  type ContactClassification as Classification,
+} from '@shared/lib/contacts/classifications';
 
 /** Coordinates for one area of interest, resolved via Google Places.
  *  `name` matches the entry in areas_of_interest (web parity). */
@@ -74,6 +69,7 @@ export interface ContactNote {
 
 export interface Conversation {
   id: string;
+  account_id?: string;
   contact_id: string;
   status: ConversationStatus;
   close_reason?: ConversationCloseReason | null;
@@ -84,6 +80,8 @@ export interface Conversation {
   last_message_at?: string;
   unread_count: number;
   is_archived: boolean;
+  bot_paused_at?: string | null;
+  bot_paused_until?: string | null;
   awaiting_reply?: boolean;
   last_customer_message_at?: string | null;
   contact?: Contact;
@@ -129,6 +127,8 @@ export interface Message {
     | 'interactive';
   content_text?: string;
   media_url?: string;
+  /** Name of the WhatsApp template a template bubble was sent as. */
+  template_name?: string | null;
   status: MessageStatus;
   created_at: string;
   error_info?: string;
@@ -267,6 +267,8 @@ export interface Appointment {
   contact_id?: string | null;
   contact_ids?: string[] | null;
   property_id?: string | null;
+  user_id?: string | null;
+  remind_creator?: boolean | null;
   /** Type-specific notes (migration 128). `agenda` is filled while
    *  planning and rides along on the pre-event brief; `minutes` and
    *  `outcome` are logged after the event. Which of the three apply
@@ -275,8 +277,12 @@ export interface Appointment {
   minutes?: string | null;
   outcome?: string | null;
   archived_at?: string | null;
+  reschedule_requested_at?: string | null;
+  client_confirmed_at?: string | null;
   contact?: Contact | null;
   property?: { id: string; title: string; location?: string | null } | null;
+  deal_id?: string | null;
+  deal?: { id: string; title: string } | null;
 }
 
 // ------------------------------------------------------------------
@@ -303,6 +309,7 @@ export interface Broadcast {
 
 export interface BroadcastRecipient {
   id: string;
+  created_at: string;
   status:
     | 'pending'
     | 'sent'
@@ -312,6 +319,7 @@ export interface BroadcastRecipient {
     | 'failed'
     | 'rate_limited';
   error_message?: string | null;
+  personal_sent_at?: string | null;
   contact?: Contact | null;
 }
 
@@ -363,6 +371,8 @@ export interface JourneyItem {
   source?: JourneyItemSource;
   drop_reason?: string | null;
   hidden: boolean;
+  lead_interest?: 'interested' | 'shortlisted' | null;
+  lead_interest_at?: string | null;
   created_at?: string;
   updated_at?: string;
   contact?: Contact | null;
@@ -408,6 +418,7 @@ export interface MessageTemplate {
   header_content?: string | null;
   body_text: string;
   footer_text?: string | null;
+  buttons?: { type: string; text: string }[] | null;
   status: string;
 }
 
@@ -416,7 +427,13 @@ export interface MessageTemplate {
 // ------------------------------------------------------------------
 
 export type ShowcaseEventType =
-  'open' | 'view_property' | 'map_click' | 'gallery' | 'search';
+  | 'open'
+  | 'view_property'
+  | 'map_click'
+  | 'gallery'
+  | 'search'
+  | 'shortlist'
+  | 'whatsapp_click';
 
 export interface ShowcaseEvent {
   id: string;

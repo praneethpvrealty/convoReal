@@ -10,11 +10,13 @@ import { BRIDGE_REPLY_HINT } from '@/lib/whatsapp/reply-bridge';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { unavailableListingReplyWithShowcase } from '@/lib/inventory/unavailable-reply';
+import { sendRequirementConfirmAfterRegret } from '@/lib/whatsapp/unavailable-brief-followup';
 import {
   buildPropertyInterestAck,
   buildUnresolvedPropertyInterestAck,
 } from '@/lib/whatsapp/property-interest';
 import { handlePropertyShareYesReply } from '@/lib/whatsapp/inbound/property-share-replies';
+import { recordJourneyLeadInterest } from '@/lib/journey/lead-interest';
 import type { InboundChainContext, StepResult } from '../context';
 
 export async function specificPropertyInterest(
@@ -30,13 +32,20 @@ export async function specificPropertyInterest(
     enquiryIsDeliberate,
     enquiryPropertyTitle,
     enquiryPropertyStatus,
+    enquiryPropertyListingType,
     specificPropertyInterest,
     propertyReferenceNeedsAgent,
     ownerCheck,
     contactRecord,
     conversation,
     assignedAgentUserId,
+    ownedListings,
+    isPropertyOwnerSender,
   } = ctx;
+  const ownerAboutOwnListing =
+    isPropertyOwnerSender &&
+    (!enquiryPropertyId ||
+      ownedListings.some((listing) => listing.id === enquiryPropertyId));
   // A buyer referring to one listing they already saw is not giving us
   // a new requirement. Resolve the locality + size (or Meta catalog
   // retailer id), acknowledge that exact property, send its complete
@@ -44,6 +53,7 @@ export async function specificPropertyInterest(
   // property-code showcase CTA keeps its approval-card flow below.
   if (
     !ownerCheck.isOwner &&
+    !ownerAboutOwnListing &&
     specificPropertyInterest &&
     (message.type === 'order' || !enquiryIsDeliberate)
   ) {
@@ -53,7 +63,10 @@ export async function specificPropertyInterest(
       const visitRequested = isInboundVisitRequest(contentText || '');
       const ownerContactRequested = requestsHumanContact(contentText);
       const actionRequested = visitRequested || ownerContactRequested;
-      const statusAgentLine = listingStatusAgentLine(enquiryPropertyStatus);
+      const statusAgentLine = listingStatusAgentLine(
+        enquiryPropertyStatus,
+        enquiryPropertyListingType
+      );
       const unavailableReply = await unavailableListingReplyWithShowcase({
         db: admin,
         accountId,
@@ -61,8 +74,9 @@ export async function specificPropertyInterest(
         contactName: contactRecord.name,
         propertyTitle: enquiryPropertyTitle,
         status: enquiryPropertyStatus,
+        listingType: enquiryPropertyListingType,
       });
-      await sendWhatsAppMessageAndPersist({
+      const ack = await sendWhatsAppMessageAndPersist({
         accountId,
         userId: configOwnerUserId,
         contactId: contactRecord.id,
@@ -78,11 +92,21 @@ export async function specificPropertyInterest(
               enquiryPropertyTitle,
               statusAgentLine ? {} : { visitRequested, ownerContactRequested }
             ),
-            enquiryPropertyStatus
+            enquiryPropertyStatus,
+            enquiryPropertyListingType
           ),
       });
+      if (unavailableReply && ack.success) {
+        await sendRequirementConfirmAfterRegret({
+          db: admin,
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contactRecord.id,
+          conversationId: conversation.id,
+        });
+      }
 
-      const [shareSent] = await Promise.all([
+      const [shareSent, , feedbackWrite] = await Promise.all([
         unavailableReply
           ? Promise.resolve(false)
           : handlePropertyShareYesReply(
@@ -117,6 +141,20 @@ export async function specificPropertyInterest(
           { onConflict: 'contact_id,property_id' }
         ),
       ]);
+      if (feedbackWrite.error) {
+        console.error(
+          '[specific-property-interest] interest not recorded:',
+          feedbackWrite.error.message
+        );
+      } else {
+        await recordJourneyLeadInterest(admin, {
+          accountId,
+          userId: configOwnerUserId,
+          contactId: contactRecord.id,
+          propertyId: enquiryPropertyId,
+          source: 'whatsapp_enquiry',
+        });
+      }
 
       await admin
         .from('conversations')

@@ -27,6 +27,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
+import { ClearableInput } from '@/components/ui/clearable-field';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PriceHint } from '@/components/ui/price-hint';
@@ -474,6 +475,11 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
       if (!isEditing && body?.automation?.id) {
         router.replace(`/automations/${body.automation.id}/edit`);
       }
+    } catch (err) {
+      console.error('[automations] save failed:', err);
+      toast.error(
+        "Couldn't save the automation. Check your connection and try again."
+      );
     } finally {
       setSaving(false);
     }
@@ -496,7 +502,7 @@ export function AutomationBuilder({ initial }: { initial: BuilderInitial }) {
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <input
+          <ClearableInput
             value={state.name}
             onChange={(e) => patchTop('name', e.target.value)}
             placeholder="Untitled automation"
@@ -1125,6 +1131,14 @@ function StepEditor({
             aria-invalid={invalid('text')}
             className="min-h-24 bg-slate-800 text-white"
           />
+          <label className="mt-3 flex items-center justify-between gap-3 text-xs text-slate-300">
+            <span>Skip if the contact is still waiting for an answer</span>
+            <Switch
+              checked={cfg.skip_if_waiting === true}
+              onCheckedChange={(checked) => set({ skip_if_waiting: checked })}
+              aria-label="Skip if the contact is still waiting for an answer"
+            />
+          </label>
         </FieldBlock>
       );
     case 'send_template':
@@ -1225,6 +1239,7 @@ function StepEditor({
           </FieldBlock>
           <FieldBlock label="Value">
             <Input
+              clearable={false}
               type="number"
               value={(cfg.value as number) ?? 0}
               onChange={(e) => set({ value: Number(e.target.value) })}

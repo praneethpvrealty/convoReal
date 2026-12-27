@@ -19,8 +19,15 @@ import {
   priceBand,
   teaserTitle,
 } from '@/lib/inventory/showcase-visibility';
-import { formatCurrency } from '@/lib/format/currency';
+import {
+  formatShareAmount,
+  locationLine,
+  priceLine,
+} from '@/lib/inventory/listing-lines';
+import { floorLabel } from '@/lib/inventory/floor-label';
 import { appendListingStatusNote } from '@/lib/inventory/listing-status';
+
+export { formatShareAmount } from '@/lib/inventory/listing-lines';
 
 export type ShareAudience = 'client' | 'agent';
 export type ShareDetailLevel = 'quick' | 'standard' | 'complete';
@@ -39,6 +46,8 @@ export interface ShareMessageInput {
    *  back to a co-broker in the confidentiality note. */
   grantTtlLabel?: string;
 }
+
+const EARNED_TITLES = new Set(['dr', 'prof']);
 
 const GREETING_HONORIFICS = new Set([
   'mr',
@@ -61,57 +70,23 @@ const GREETING_HONORIFICS = new Set([
 /**
  * Name to greet a contact by: the full name with any leading honorific
  * dropped, so "Mr Jitender Kothari" greets as "Jitender Kothari" and
- * "KP Anand" as "KP Anand". Falls back to the raw name when it is only an
+ * "KP Anand" as "KP Anand". An earned title stays: "Dr Subbaiha" greets
+ * as "Dr Subbaiha". Falls back to the raw name when it is only an
  * honorific.
  */
 export function greetingName(name?: string | null): string | null {
   const tokens = (name || '').trim().split(/\s+/).filter(Boolean);
   let i = 0;
-  while (
-    i < tokens.length &&
-    GREETING_HONORIFICS.has(tokens[i].replace(/\./g, '').toLowerCase())
-  ) {
+  let title = '';
+  while (i < tokens.length) {
+    const bare = tokens[i].replace(/\./g, '').toLowerCase();
+    if (!GREETING_HONORIFICS.has(bare)) break;
+    if (EARNED_TITLES.has(bare)) title = tokens[i];
     i++;
   }
   const rest = tokens.slice(i);
-  if (rest.length > 0) return rest.join(' ');
+  if (rest.length > 0) return [title, ...rest].filter(Boolean).join(' ');
   return tokens.length > 0 ? tokens.join(' ') : null;
-}
-
-export function formatShareAmount(
-  amount: number | null | undefined,
-  currency: string = 'INR'
-): string {
-  const n = Number(amount);
-  if (!n || isNaN(n) || n <= 0) return '';
-  return formatCurrency(n, currency);
-}
-
-function priceLine(property: Property, currency: string): string {
-  if (
-    property.listing_type === 'Rent' ||
-    property.listing_type === 'Built to Suit'
-  ) {
-    const rent = formatShareAmount(property.rent_per_month, currency);
-    if (!rent) return 'Price on request';
-    const maint = formatShareAmount(property.maintenance, currency);
-    return maint ? `${rent}/mo + ${maint} maintenance` : `${rent}/mo`;
-  }
-  if (property.listing_type === 'JV/JD') {
-    if (property.owner_share_percent && property.builder_share_percent) {
-      return `JV — Owner ${property.owner_share_percent}% : Builder ${property.builder_share_percent}%`;
-    }
-    return 'JV/JD — terms on request';
-  }
-  return formatShareAmount(property.price, currency) || 'Price on request';
-}
-
-function locationLine(property: Property): string {
-  const locality = [property.sublocality, property.city, property.state]
-    .filter(Boolean)
-    .join(', ');
-  if (locality) return locality;
-  return isLocationGuarded(property) ? '' : property.location || '';
 }
 
 function areaParts(property: Property): string[] {
@@ -201,6 +176,7 @@ function completeBody(
       ? `${property.super_built_area} super built-up`
       : '',
     property.dimensions || '',
+    floorLabel(property) || '',
     property.facing_direction ? `${property.facing_direction} facing` : '',
     property.road_width
       ? `${property.road_width} ${property.road_width_unit || 'ft'} road`
@@ -434,7 +410,8 @@ export function buildInquiryDetailsMessage(input: {
     ]
       .filter(Boolean)
       .join('\n\n'),
-    property.status
+    property.status,
+    property.listing_type
   );
 }
 
@@ -492,6 +469,7 @@ export function buildRevealTemplateFacts(input: {
     property.bedrooms ? `${property.bedrooms} BHK` : '',
     ...areaParts(property),
     property.dimensions || '',
+    floorLabel(property) || '',
     property.facing_direction ? `${property.facing_direction} facing` : '',
     priceLine(property, currency),
   ]

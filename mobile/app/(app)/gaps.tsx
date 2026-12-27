@@ -143,7 +143,7 @@ export default function GapsScreen() {
           </View>
         }
         ListEmptyComponent={
-          gapsQuery.isLoading ? null : (
+          gapsQuery.isLoading ? undefined : (
             <EmptyState
               icon="checkmark-circle-outline"
               title="Nothing dropped"

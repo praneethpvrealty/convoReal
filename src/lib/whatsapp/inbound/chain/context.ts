@@ -27,10 +27,12 @@ export interface InboundChainPayload {
   enquiryIsDeliberate: boolean;
   enquiryPropertyTitle: string | null;
   enquiryPropertyStatus?: string | null;
+  enquiryPropertyListingType?: string | null;
   specificPropertyInterest: boolean;
   propertyReferenceNeedsAgent: boolean;
   isFirstInboundMessage: boolean;
   ownerCheck: Awaited<ReturnType<typeof checkIsAccountOwner>>;
+  replay?: boolean;
 }
 
 export interface InboundChainContext {
@@ -49,6 +51,7 @@ export interface InboundChainContext {
   enquiryIsDeliberate: boolean;
   enquiryPropertyTitle: string | null;
   enquiryPropertyStatus: string | null;
+  enquiryPropertyListingType: string | null;
   specificPropertyInterest: boolean;
   propertyReferenceNeedsAgent: boolean;
   ownerCheck: InboundChainPayload['ownerCheck'];
@@ -63,6 +66,7 @@ export interface InboundChainContext {
   ownedListings: OwnedListing[];
   isPropertyOwnerSender: boolean;
   agentHandling: boolean;
+  botPaused?: boolean;
   inboundText: string;
   tappedHumanRequest: string | null;
   flowConsumed: boolean;

@@ -1,13 +1,16 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import type { Property } from '@/types';
 import {
   Archive,
   ArchiveRestore,
   Copy,
   Edit,
+  ExternalLink,
   Globe,
+  Link2,
   Scale,
   Loader2,
   Mail,
@@ -24,6 +27,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { createClient } from '@/lib/supabase/client';
+import { accountShowcaseBase } from '@/lib/showcase/account-showcase-url';
+import { isListedOnShowcase } from '@/lib/showcase/listed-statuses';
+import { propertyShowcaseUrl } from '@/lib/share-message-builder';
+import { markInternalView } from '@/lib/pulse/internal-view';
 
 export interface PropertyActionHandlers {
   onEdit: (property: Property) => void;
@@ -58,6 +66,45 @@ export function PropertyActionsMenu({
   onPortals,
 }: PropertyActionsMenuProps) {
   const router = useRouter();
+  const listedOnShowcase = isListedOnShowcase(property);
+
+  async function copyShowcaseLink() {
+    const link = accountShowcaseBase(createClient(), property.account_id).then(
+      (base) => propertyShowcaseUrl(base, property)
+    );
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': link.then(
+              (url) => new Blob([url], { type: 'text/plain' })
+            ),
+          }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(await link);
+      }
+      toast.success('Showcase link copied');
+    } catch {
+      toast.error('Could not copy the showcase link');
+    }
+  }
+
+  async function openShowcase() {
+    const tab = window.open('', '_blank');
+    if (!tab) return;
+    tab.opener = null;
+    try {
+      const base = await accountShowcaseBase(
+        createClient(),
+        property.account_id
+      );
+      tab.location.href = markInternalView(propertyShowcaseUrl(base, property));
+    } catch {
+      tab.close();
+    }
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -101,6 +148,18 @@ export function PropertyActionsMenu({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem
+          disabled={!listedOnShowcase}
+          onClick={() => void openShowcase()}
+        >
+          <ExternalLink className="text-primary size-3.5" />
+          {listedOnShowcase ? 'View on showcase' : 'Not on showcase'}
+        </DropdownMenuItem>
+        {listedOnShowcase && (
+          <DropdownMenuItem onClick={() => void copyShowcaseLink()}>
+            <Link2 className="text-primary size-3.5" /> Copy showcase link
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
           onClick={() => router.push(`/journey?property=${property.id}`)}
         >
           <Waypoints className="size-3.5 text-sky-400" /> Journey map
@@ -131,7 +190,7 @@ export function PropertyActionsMenu({
                 {property.status === 'Archived' ? (
                   <>
                     <ArchiveRestore className="size-3.5 text-amber-400" />{' '}
-                    Restore
+                    Unarchive
                   </>
                 ) : (
                   <>

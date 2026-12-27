@@ -91,11 +91,27 @@ export const NOTIFICATION_EVENTS: NotificationEventDef[] = [
     defaults: { app: true, whatsapp: true },
   },
   {
+    key: 'referred_enquiry',
+    group: 'Showcase',
+    label: 'Guest of a shared link enquires',
+    description:
+      "Someone who opened a link you shared with another contact asks for details. An agent's guest stays masked until that agent approves.",
+    defaults: { app: true, whatsapp: true },
+  },
+  {
     key: 'document_request',
     group: 'Showcase',
     label: 'Document access requested',
     description:
       'A visitor asks for property documents. WhatsApp includes Approve/Reject buttons.',
+    defaults: { app: true, whatsapp: true },
+  },
+  {
+    key: 'showcase_gate_lead',
+    group: 'Showcase',
+    label: 'New lead from the showcase popup',
+    description:
+      'A visitor who found your showcase through search or a direct visit gives their name and number to keep viewing or to share a listing. The alert carries both. WhatsApp and push wait out your quiet hours.',
     defaults: { app: true, whatsapp: true },
   },
   {

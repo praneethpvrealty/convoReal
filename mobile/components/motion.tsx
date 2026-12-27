@@ -40,7 +40,7 @@ export function PressScale({
   /** Flat style for the outer Pressable (hit area). */
   style?: ViewStyle;
   /** Visual style (card chrome) — animated. */
-  contentStyle?: ViewStyle | ViewStyle[];
+  contentStyle?: ViewStyle | ViewStyle[] | null;
   onPress?: () => void;
   hapticOn?: boolean;
 } & Omit<

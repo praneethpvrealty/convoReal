@@ -197,6 +197,61 @@ describe('broadcast recipient claim', () => {
     expect(renewals[0][1]).toEqual({ p_ids: ['r1', 'r2'] });
   });
 
+  it('[CPL-044] never sends to someone a member already messaged from their own WhatsApp', async () => {
+    rpc.mockImplementation((fn: string) =>
+      Promise.resolve({
+        data:
+          fn === 'claim_broadcast_dispatch'
+            ? true
+            : fn === 'claim_broadcast_recipients'
+              ? [
+                  { id: 'r1', contact_id: 'c1', personal_sent_at: null },
+                  {
+                    id: 'r2',
+                    contact_id: 'c2',
+                    personal_sent_at: '2026-12-25T06:00:00Z',
+                  },
+                ]
+              : null,
+        error: null,
+      })
+    );
+    const closed: unknown[] = [];
+    const loaded: unknown[] = [];
+    from.mockImplementation((table: string) => {
+      if (table === 'broadcasts')
+        return broadcastRow('sending', 'plain_notice');
+      let change: unknown = null;
+      const chain: Record<string, unknown> = {};
+      for (const m of ['select', 'eq', 'limit', 'order']) {
+        chain[m] = () => chain;
+      }
+      chain.update = (value: unknown) => {
+        change = value;
+        return chain;
+      };
+      chain.in = (_column: string, ids: unknown) => {
+        if (table === 'contacts') loaded.push(ids);
+        if (table === 'broadcast_recipients') closed.push([change, ids]);
+        return chain;
+      };
+      chain.maybeSingle = async () => ({ data: null, error: null });
+      chain.then = (r: (v: unknown) => unknown) =>
+        Promise.resolve(r({ data: [], error: null }));
+      return chain;
+    });
+
+    await sendBroadcastRecipients('b1', 'a1', 'u1');
+
+    expect(loaded[0]).toEqual(['c1']);
+    expect(closed).toEqual([[{ status: 'failed', retry_after: null }, ['r2']]]);
+    expect(
+      rpc.mock.calls.find(
+        (c) => c[0] === 'renew_broadcast_recipient_claims'
+      )?.[1]
+    ).toEqual({ p_ids: ['r1'] });
+  });
+
   it('never reads pending recipients directly, which is what let a second sender in', async () => {
     // Work still outstanding, so the close-out path stays out of the way
     // and this asserts only where recipients come from.

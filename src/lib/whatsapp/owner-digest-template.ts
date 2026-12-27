@@ -77,6 +77,93 @@ export function buildOwnerDigestConsentTemplatePayload(): TemplatePayload {
   };
 }
 
+export const OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME =
+  'owner_digest_intro_consent';
+
+export function buildOwnerDigestIntroConsentTemplatePayload(): TemplatePayload {
+  return {
+    name: OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+    category: 'Utility',
+    language: 'en_US',
+    body_text: [
+      'Hi {{1}}, this is {{2}} from {{3}}, and this is my business number. Please save it so you can easily reach me.',
+      '',
+      "I'm getting in touch about {{4}}, where there has been fresh interest, and I'd like to keep you informed.",
+      '',
+      "Would you like a short WhatsApp status update whenever there's new activity on your property? It would cover new enquiries, shortlists and scheduled site visits.",
+      '',
+      'You can change your mind anytime by replying STOP UPDATES or START UPDATES.',
+    ].join('\n'),
+    buttons: [
+      { type: 'QUICK_REPLY', text: CONSENT_YES_TEXT },
+      { type: 'QUICK_REPLY', text: CONSENT_NO_TEXT },
+    ],
+    sample_values: {
+      body: [
+        'Tarun',
+        'Praneeth',
+        'Arivartha Realty',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    },
+  };
+}
+
+export const OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME =
+  'owner_listing_update_consent';
+
+export const OWNER_INTRO_CONSENT_TEMPLATE_NAMES = [
+  OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+  OWNER_DIGEST_INTRO_CONSENT_TEMPLATE_NAME,
+];
+
+export function buildOwnerListingUpdateConsentTemplatePayload(): TemplatePayload {
+  return {
+    name: OWNER_LISTING_UPDATE_CONSENT_TEMPLATE_NAME,
+    category: 'Utility',
+    language: 'en_US',
+    body_text: [
+      'Hi {{1}}, this is {{2}} from {{3}} about {{4}}.',
+      '',
+      'Would you like a WhatsApp status update whenever there is a new enquiry, shortlist or scheduled site visit on it?',
+      '',
+      'You can change your mind anytime by replying STOP UPDATES or START UPDATES.',
+    ].join('\n'),
+    buttons: [
+      { type: 'QUICK_REPLY', text: CONSENT_YES_TEXT },
+      { type: 'QUICK_REPLY', text: CONSENT_NO_TEXT },
+    ],
+    sample_values: {
+      body: [
+        'Tarun',
+        'Praneeth',
+        'Aryavarta Ventures',
+        'your listing "3 BHK Flat for Sale in Prestige Meridian Park"',
+      ],
+    },
+  };
+}
+
+export interface OwnerConsentSender {
+  agentName?: string | null;
+  agencyName?: string | null;
+}
+
+export function buildOwnerDigestIntroConsentParams(
+  contactName: string | null | undefined,
+  propertyTitles: string[],
+  sender: OwnerConsentSender
+): [name: string, agent: string, agency: string, listings: string] | null {
+  const agent = sanitizeTemplateParam(sender.agentName?.trim() || '');
+  const agency = sanitizeTemplateParam(sender.agencyName?.trim() || '');
+  if (!agent || !agency) return null;
+  const [firstName, listings] = buildOwnerDigestConsentParams(
+    contactName,
+    propertyTitles
+  );
+  return [firstName, agent, agency, listings];
+}
+
 /**
  * "your listing" reads as spam when the owner has no idea which
  * property triggered the message ("Which land are you talking about?").
@@ -102,6 +189,29 @@ export function buildOwnerDigestConsentParams(
     sanitizeTemplateParam(firstName),
     sanitizeTemplateParam(buildListingsPhrase(propertyTitles)),
   ];
+}
+
+export function canCarryConsentIntro(template: {
+  language?: string | null;
+  body_text?: string | null;
+}): boolean {
+  return (
+    /^en(_|$)/i.test(template.language ?? '') &&
+    /^Hi \{\{1\}\},/.test((template.body_text ?? '').trim())
+  );
+}
+
+export function buildOwnerDigestConsentGreeting(
+  contactName: string | null | undefined,
+  sender: OwnerConsentSender
+): string {
+  const firstName = contactName?.trim().split(/\s+/)[0] || 'there';
+  const agent = sender.agentName?.trim();
+  const agency = sender.agencyName?.trim();
+  const who = agent && agency ? `${agent} from ${agency}` : agent || agency;
+  return sanitizeTemplateParam(
+    who ? `${firstName}, this is ${who}` : firstName
+  );
 }
 
 /**

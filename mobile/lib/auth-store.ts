@@ -4,6 +4,14 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
+import {
+  SESSION_PROFILE_PATH,
+  parseSessionProfileResponse,
+} from '@shared/lib/auth/session-profile';
+
+import { clearComposerDrafts } from './composer-drafts';
+import type { SignOutReason } from './session-expiry';
+import { toMobileProfile } from './session-profile';
 import { asyncStoragePersister, queryClient } from './query';
 import { supabase } from './supabase';
 import type { Profile } from './types';
@@ -13,6 +21,7 @@ interface AuthState {
   session: Session | null | undefined;
   /** Loaded right after sign-in; carries account_id for realtime channel names. */
   profile: Profile | null;
+  signOutReason: SignOutReason | null;
   setSession: (session: Session | null) => void;
   setProfile: (profile: Profile | null) => void;
 }
@@ -20,7 +29,9 @@ interface AuthState {
 export const useAuthStore = create<AuthState>((set) => ({
   session: undefined,
   profile: null,
-  setSession: (session) => set({ session }),
+  signOutReason: null,
+  setSession: (session) =>
+    set(session ? { session, signOutReason: null } : { session }),
   setProfile: (profile) => set({ profile }),
 }));
 
@@ -55,7 +66,10 @@ export function useAuthListener() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' && useAuthStore.getState().session) {
+        useAuthStore.setState({ signOutReason: 'expired' });
+      }
       setSession(session);
       if (!session) {
         setProfile(null);
@@ -136,12 +150,29 @@ async function loadProfile(userId: string): Promise<Profile | null> {
       }
       return profile;
     }
-    if (!error || attempt === PROFILE_LOAD_ATTEMPTS) return null;
+    if (!error) return null;
+    if (attempt === PROFILE_LOAD_ATTEMPTS) return loadProfileViaApi(userId);
     await new Promise((resolve) =>
       setTimeout(resolve, PROFILE_RETRY_DELAY_MS * attempt)
     );
   }
   return null;
+}
+
+async function loadProfileViaApi(userId: string): Promise<Profile | null> {
+  try {
+    const { apiFetch } = await import('./api');
+    const result = parseSessionProfileResponse(
+      await apiFetch<unknown>(SESSION_PROFILE_PATH)
+    );
+    const profile = result ? toMobileProfile(result.profile) : null;
+    if (profile && useAuthStore.getState().session?.user.id === userId) {
+      useAuthStore.setState({ profile });
+    }
+    return profile;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -162,12 +193,17 @@ export function isPhoneVerified(session: Session): boolean {
  * phone numbers, message bodies, deals) never outlives the signed-in user
  * on the device.
  */
-export async function signOut(): Promise<void> {
-  useAuthStore.setState({ session: null, profile: null });
+export async function signOut(reason?: SignOutReason): Promise<void> {
+  useAuthStore.setState({
+    session: null,
+    profile: null,
+    signOutReason: reason ?? null,
+  });
   try {
     await supabase.auth.signOut();
   } finally {
     queryClient.clear();
+    clearComposerDrafts();
     await asyncStoragePersister.removeClient();
     await AsyncStorage.removeItem('convoreal-query-cache');
     await import('./media-cache')

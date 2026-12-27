@@ -11,13 +11,15 @@
  * opening the property elsewhere.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
+import { useEffect, useState } from 'react';
 import { Check, ChevronDown, Home, Search, UserRound } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { createClient } from '@/lib/supabase/client';
 import { formatCurrencyShort } from '@/lib/currency-utils';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,6 +31,10 @@ import {
 import type { Contact, Property } from '@/types';
 import type { JourneyMode } from './shared';
 import { contactHandle } from '@/lib/contacts/reachability';
+import { ilikeAcross, ilikeTerm } from '@/lib/postgrest-search';
+import { PICKER_LIMIT, pickerTruncatedNotice } from '@/lib/journey/picker';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { LoadError } from '@/components/ui/load-error';
 
 export interface AddItemsDialogProps {
   open: boolean;
@@ -163,26 +169,51 @@ export function AddItemsDialog({
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const term = ilikeTerm(useDebouncedValue(search, 300)) ?? '';
+
   useEffect(() => {
-    if (!open || !accountId) return;
+    if (!open) return;
     setSelected(new Set());
     setSearch('');
     setExpandedId(null);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || !accountId) return;
     let cancelled = false;
     (async () => {
       setLoading(true);
+      setLoadFailed(false);
       if (mode === 'buyer') {
-        const { data } = await supabase
+        let query = supabase
           .from('properties')
           .select(
             'id, title, property_code, location, sublocality, city, price, rent_per_month, listing_type, status, type, bedrooms, bathrooms, area_sqft, area_unit, land_area, land_area_unit, dimensions, facing_direction, images'
           )
-          .eq('account_id', accountId)
+          .eq('account_id', accountId);
+        if (term) {
+          query = query.or(
+            ilikeAcross(
+              ['title', 'property_code', 'location', 'sublocality', 'city'],
+              term
+            )
+          );
+        }
+        const { data, error } = await query
           .order('created_at', { ascending: false })
-          .limit(500);
-        if (!cancelled) {
+          .limit(PICKER_LIMIT + 1);
+        if (cancelled) return;
+        if (error) {
+          setLoadFailed(true);
+          setRows([]);
+        } else {
+          const found = (data ?? []) as Property[];
+          setTruncated(found.length > PICKER_LIMIT);
           setRows(
-            ((data ?? []) as Property[]).map((p) => ({
+            found.slice(0, PICKER_LIMIT).map((p) => ({
               id: p.id,
               title: p.title,
               subtitle: [
@@ -198,15 +229,25 @@ export function AddItemsDialog({
           );
         }
       } else {
-        const { data } = await supabase
+        let query = supabase
           .from('contacts')
           .select('id, name, name_tag, phone, classification, lead_temp')
-          .eq('account_id', accountId)
+          .eq('account_id', accountId);
+        if (term) {
+          query = query.or(ilikeAcross(['name', 'phone', 'name_tag'], term));
+        }
+        const { data, error } = await query
           .order('created_at', { ascending: false })
-          .limit(500);
-        if (!cancelled) {
+          .limit(PICKER_LIMIT + 1);
+        if (cancelled) return;
+        if (error) {
+          setLoadFailed(true);
+          setRows([]);
+        } else {
+          const found = (data ?? []) as Contact[];
+          setTruncated(found.length > PICKER_LIMIT);
           setRows(
-            ((data ?? []) as Contact[]).map((c) => ({
+            found.slice(0, PICKER_LIMIT).map((c) => ({
               id: c.id,
               title: c.name || contactHandle(c),
               subtitle: [contactHandle(c), c.classification, c.lead_temp]
@@ -217,23 +258,12 @@ export function AddItemsDialog({
           );
         }
       }
-      if (!cancelled) setLoading(false);
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [open, accountId, mode, supabase, currency]);
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    if (!q) return rows;
-    return rows.filter(
-      (r) =>
-        r.title.toLowerCase().includes(q) ||
-        r.subtitle.toLowerCase().includes(q) ||
-        (r.badge ?? '').toLowerCase().includes(q)
-    );
-  }, [rows, search]);
+  }, [open, accountId, mode, supabase, currency, term, reloadKey]);
 
   const toggle = (id: string) => {
     if (existingIds.has(id)) return;
@@ -280,19 +310,46 @@ export function AddItemsDialog({
                 ? 'Search by title, code or locality…'
                 : 'Search by name or phone…'
             }
-            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pr-3 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
+            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-900 pr-9 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
+
+        {mode !== 'buyer' && (
+          <QuickAddContact
+            query={search}
+            onCreated={(contact) => {
+              setRows((prev) => [
+                {
+                  id: contact.id,
+                  title: contact.name,
+                  subtitle: [contact.phone, contact.classification]
+                    .filter(Boolean)
+                    .join(' · '),
+                },
+                ...prev.filter((r) => r.id !== contact.id),
+              ]);
+              if (!existingIds.has(contact.id)) {
+                setSelected((prev) => new Set(prev).add(contact.id));
+              }
+            }}
+          />
+        )}
 
         <div className="max-h-[320px] space-y-0.5 overflow-y-auto pr-1">
           {loading ? (
             <p className="py-8 text-center text-xs text-slate-500">Loading…</p>
-          ) : filtered.length === 0 ? (
+          ) : loadFailed ? (
+            <LoadError
+              what={mode === 'buyer' ? 'properties' : 'contacts'}
+              onRetry={() => setReloadKey((k) => k + 1)}
+            />
+          ) : rows.length === 0 ? (
             <p className="py-8 text-center text-xs text-slate-500">
               Nothing matches.
             </p>
           ) : (
-            filtered.map((r) => {
+            rows.map((r) => {
               const already = existingIds.has(r.id);
               const isSel = selected.has(r.id);
               const expanded = expandedId === r.id;
@@ -382,6 +439,16 @@ export function AddItemsDialog({
             })
           )}
         </div>
+
+        {truncated && !loading && !loadFailed && (
+          <p role="status" className="text-[11px] text-amber-300/90">
+            {pickerTruncatedNotice(
+              PICKER_LIMIT,
+              mode === 'buyer' ? 'properties' : 'contacts',
+              Boolean(term)
+            )}
+          </p>
+        )}
 
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>

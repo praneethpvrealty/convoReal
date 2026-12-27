@@ -12,6 +12,15 @@ To build the definitive, WhatsApp-first Engine for independent real estate agenc
 
 ## 🗺️ Product Roadmap
 
+### Known gap: inbound shortlist messages resolve one listing
+
+The showcase shortlist bar sends every shortlisted listing in one WhatsApp
+message with its property code. The inbound chain resolves one property
+reference per message, so the first code becomes the enquiry and the rest
+reach the agent only as text (every listing is still recorded as a Pulse
+WhatsApp tap, and a known visitor's shortlist files an enquiry per listing
+from the beacon). Multi-listing resolution in the inbound chain is open.
+
 ### Milestone 1: Expected Yield Matching & Location-Agnostic Profiling (DONE)
 
 _Provide flexibility for investors who prioritize yields over location coordinates._
@@ -102,8 +111,17 @@ _Let a workspace be reached from outside the app — by an AI client, an automat
 - [x] **MCP Server**: Standalone stdio server exposing 16 tools to MCP clients such as Claude Desktop, including both directions of the matching engine. (`mcp/`)
 - [x] **Portfolio Rollups**: Agency-side view of the owner and buyer portals — how much owner stock is still sellable and what it is worth, buyer budget distribution (average, median, range), bid and shortlist activity. SQL aggregates scoped through the account's own `den_contact_links` / `buyer_contact_links`, so a portal identity the account has not linked is unreachable. (migration 257, `src/lib/v1/portfolio.ts`, `src/app/api/v1/portfolio/`)
 - [x] **API Keys Settings UI (web)**: Create, list and revoke keys from Settings → API Keys. Admin+ and Agency-plan gated, matching the server. The secret is shown once, read-only is the default, and revoked keys stay listed so the record survives. (`src/components/settings/api-keys-tab.tsx`)
+- [x] **Portfolio Value (owner side)**: Each owner property shows its value by source — the owner's own figure, guidance value, and a market range from the anonymized market cells — with a portfolio total on web and mobile. (`src/lib/den/value.ts`, `src/lib/market/valuation.ts`, `/api/den/value`)
+- [ ] **Market range coverage**: The range needs five priced comparables per locality from agencies that share data; production has none yet (2 of 17 accounts share, no cell clears the 5-account floor). Closing it means more agencies opting in or a licensed per-sq.ft dataset — not a code change.
+- [ ] **Partner referral reporting**: `den_users.referral_source` is recorded from `/den/login?ref=<partner>` but has no admin view yet, and the mobile app's own Portfolio sign-in carries no partner link (the link is a web link).
+- [ ] **Partner API for Portfolio**: No owner-consented, partner-keyed read of a portfolio value exists; to be shaped around a named partner's integration.
 - [ ] **API Keys Settings UI (mobile)**: Not built — a §2.8 gap, stated rather than silent. The mobile app has no account-administration surface at all today (no Members, Teams, Billing or Routing), so API keys would be the first of its kind and needs a Settings shell to live in rather than a one-off screen. Deferred with the rest of that surface.
-- [ ] **Hosted Remote MCP**: OAuth 2.1 with dynamic client registration at `/api/mcp`, so a workspace can be connected without running a local process. Deliberately deferred until the stdio server shows real usage.
+- [ ] **Quick add in the requirements client picker (web and mobile)**: Not built on either surface (CTM-023). The requirement editor must load a contact's saved brief before it is edited, and a quick-added or duplicate-matched contact is not in the loaded list, so saving would overwrite it. Add the contact from Contacts first.
+- [ ] **WhatsApp bot settings (mobile)**: Not built — a §2.8 gap, stated rather than silent. Auto-Qualify Lead Replies, Quote the Seller's Final Price and Rescue Stuck Conversations (`whatsapp_config.rescue_stuck_threads`, INB-056) are toggled only on web (`src/components/settings/other-settings.tsx`); the bot behaviour itself is server-side and applies to every surface. Belongs with the mobile account-administration shell above.
+- [ ] **Embedded Signup, the rest**: One-click connection of a new WhatsApp number is built behind `WHATSAPP_ESU_ENABLED` (WAN-008). Not built: Coexistence (keeping the WhatsApp Business app on the same number), pre-filled business details in Meta's pop-up, seeding the standard templates after connection, and the `account_update` webhook a Tech Provider subscribes to. Web only by design: the mobile setup checklist opens the web WhatsApp settings. See `docs/embedded-signup-plan.md` §0.
+- [x] **Hosted Remote MCP**: OAuth 2.1 with dynamic client registration at `/api/mcp`, so a workspace can be connected from Claude as a custom connector without running a local process. Consent at `/oauth/authorize`, owner or admin only; connected apps are listed and disconnected under Settings → API Keys. (`src/app/api/mcp/`, `src/lib/auth/oauth/`, `mcp/src/http.ts`, MCP-001 to MCP-003)
+- [ ] **Connector directory listing**: Submitting the hosted connector to Anthropic's directory needs a public privacy policy and support page, a reviewer test workspace on the Agency plan, and the submission itself. Not a code change.
+- [x] **Connected apps (mobile)**: More → Connected apps shows the connector URL, lists the connected apps and disconnects one, through the same `/api/account/connected-apps` routes as web. The consent screen is a browser page and works on a phone. (`mobile/app/(app)/connected-apps.tsx`)
 - [x] **Rate Limiting Across Instances**: `src/lib/rate-limit.ts` now counts in Redis when `REDIS_URL` is set, so one budget is shared by every serverless instance instead of one per instance. INCR and the expiry are a single Lua script; a Redis failure degrades to the in-process counter rather than removing the limit or 429-ing everything. `checkRateLimit()` became async and all 155 call sites were migrated. Without `REDIS_URL` the old in-memory behaviour is unchanged, so a self-hoster needs no Redis.
 - [x] **Multi-Request Voice Notes & Teammate Updates**: A dictated note is no longer capped at one outcome. `parseEventsFromInput` returns every request the model found, and the WhatsApp owner path files each one, so "send Sharan the update on the Kusumaraju meeting, and remind me to follow up after a week" produces both a sent update and a to-do instead of only the to-do. The new `notify` intent delivers to a resolved teammate through `createNotification` (bell + push + their own WhatsApp) rather than writing a calendar row. (`src/lib/calendar/event-parse.ts`, `src/lib/calendar/whatsapp-scheduler.ts`, `teammate_update` in `src/lib/notifications/events.ts`)
 
@@ -153,6 +171,7 @@ _A §2.8 gap, stated rather than silent._
 _A §2.8 gap, stated rather than silent._
 
 - [ ] **Broadcast composer audiences (mobile)**: The web wizard can target a custom-field match; `mobile/app/(app)/broadcast-new.tsx` offers All contacts, By tag and a pasted list of numbers (parsed by the shared `src/lib/broadcasts/csv-audience.ts`). Both surfaces already count through `POST /api/broadcasts/audience-count`, which accepts every audience type, so closing the gap is a composer UI on mobile with no new rule.
+- [ ] **Broadcast composer discard confirm (mobile)**: The web wizard warns before leaving with a message, audience or name in it (UIX-056); `mobile/app/(app)/broadcast-new.tsx` has no `usePreventRemove` guard yet. Closing it is the `Discard changes?` pattern `appointment-new.tsx` already uses.
 
 ### Deferred: account administration on mobile
 
@@ -163,6 +182,7 @@ _§2.8 gaps, stated rather than silent. They share one root cause: the mobile ap
 - [ ] **WhatsApp connection + saved numbers (mobile)**: the Settings → WhatsApp connection screen, and with it the "Saved numbers" card that switches the live number without a PIN (`src/components/settings/whatsapp-number-profiles.tsx`) and the "Number changed" card that notifies recent contacts (`whatsapp-number-change-card.tsx`, `GET /api/whatsapp/number-change`, `POST /api/whatsapp/number-change/notify`), ships on web only, as does the per-number auto-reply switch on the same card (`auto_reply_enabled` / `auto_reply_message` via `PATCH /api/whatsapp/config/profiles`). The precursor notice and the retired-number auto-reply themselves run in the dispatcher and the webhook handler, and so reach every surface. The logic is fully mobile-reachable — `GET`/`PATCH`/`DELETE /api/whatsapp/config/profiles` and `POST /api/whatsapp/config/profiles/[id]/activate` are bearer-auth routes over `src/lib/whatsapp/number-profiles.ts` — so closing the gap is one settings screen consuming them. Same root cause, same deferral.
 - [ ] **Call Analytics UI (mobile)**: the Call Analytics tab (Milestone 7) ships on web only. The logic is fully mobile-reachable — `GET /api/calls/analytics` is a bearer-auth API route returning the whole camelCase bundle — so closing the gap is one screen consuming it; there is no mobile analytics/chart surface yet to add it to.
 - [ ] **WhatsApp template setup (mobile)**: creating and submitting the Engine's own templates — every entry in `ENGINE_TEMPLATES` (`src/lib/whatsapp/engine-templates.ts`), most recently `listing_availability_notice` — ships on web only (Settings → Templates, `src/components/settings/template-manager.tsx`); the mobile broadcast screen sends users to the web app to submit one. The templates themselves are at full parity once approved: every sender that uses them runs on the server, so an account that submits from web gets the behaviour on both surfaces. Same root cause, same deferral: closing it means a mobile template list that offers the missing Engine templates and submits them through the same API the web manager uses.
+- [ ] **Owner Property Digest settings and templates (mobile)**: the digest frequency and the one-click submit of its templates — `owner_digest_consent`, `owner_property_digest` and, most recently, `owner_digest_intro_consent`, the consent ask that introduces the owner's agent and agency by name (INB-064) — ship on web only (Settings → Owner Property Digest, `src/components/settings/owner-digest-card.tsx`). The messages themselves are composed and sent on the server, so an account that submits from web gets the introduction on both surfaces. Same root cause, same deferral.
 - [ ] **Invoice Settings UI (mobile)**: the issuer block an invoice prints — legal name, RERA, PAN, GSTIN, default GST rate and posture, bank details, signature — is editable on web only (Settings → Invoicing). Same root cause, same deferral. The per-invoice **Charge GST** toggle itself is at full parity, so a mobile agent can raise an invoice with or without tax; what they cannot do is set up the issuer GSTIN or default rate that a taxed invoice prints, which an admin does once on web. `GET`/`PUT /api/invoice-settings` is already bearer-auth, so closing the gap is one screen consuming it. (`src/components/settings/invoice-settings-card.tsx`)
 
 ---
@@ -171,7 +191,10 @@ _§2.8 gaps, stated rather than silent. They share one root cause: the mobile ap
 
 _A §2.8 gap, stated rather than silent._
 
-- [ ] **The Projects tab** (`src/app/(dashboard)/inventory/projects-content.tsx`, `src/components/inventory/project-form-dialog.tsx`, `project-units-dialog.tsx`): grouping flats under one development, with the shared pin, brochure and amenities stored once and the "from" price recomputed from `project_unit_stats`, exists on web only. Mobile shows each unit as its own listing and has no project screen. Closing it means a read-only project card on the mobile property screen (name, where, "N of M units sold") before any editing.
+- [ ] **Project photos, brochure and map pin on mobile** (`src/components/inventory/project-form-dialog.tsx`): mobile lists projects with their details and units (PRP-075), adds a listing to a project (PRP-076), creates a project from a listing with an online lookup of its details (PRP-077) and edits a saved project's details (`mobile/app/(app)/project-new.tsx`, PRP-078). A project's photos, brochure and shared map pin are still web only, as is ticking many units at once from the project side.
+- [ ] **New project from a listing on web**: web creates a project from Inventory → Projects and then ticks its units; it has the same online lookup and fields but no "New project from this listing" entry on a listing itself. Closing it means a listing menu item that opens the project form prefilled and posts to `POST /api/inventory/projects` with the listing's id.
+- [ ] **The right RERA number on each unit**: a project lists every registration with what it covers (PRP-079), but a listing does not yet show the one that applies to it. Closing it means recording which towers or phase each registration covers in a form a unit's `tower` can be matched against, on web and mobile alike.
+- [ ] **Project photos from the web**: the online lookup returns text only. Fetching a builder's photos means copying images the brokerage has no licence for, so photos stay an upload.
 
 ---
 
@@ -228,6 +251,20 @@ _A §2.8 gap, stated rather than silent._
 _On web, a contact's Reference field suggests existing contacts as you type and links the one you pick (`referrer_contact_id`), through a bounded server-side search (`searchReferrerCandidates` in `src/lib/contacts/detail-queries.ts`). Mobile edits Reference as free text only, so a referrer typed there never links to a contact._
 
 - [ ] **Referrer suggestions on mobile (§2.8)**: the mobile contact edit (`mobile/app/(app)/contact/[id].tsx`) needs the same search (account-scoped, name, second name or phone, current contact excluded, five results in name order) and to write `referrer_contact_id` on pick, the way `referrerFields` already clears it when the text changes.
+
+### Deferred: web inbox and contacts error states on mobile
+
+_The web template picker, requirements list and inbox gained retryable error states and truncation notices (UIX-012, UIX-013). Mobile already pages its inbox and searches it on the server (UIX-009); two pieces still trail web._
+
+- [ ] **Template picker load failure on mobile (§2.8)**: `mobile/components/template-picker.tsx` shows No approved text templates when the query fails; it should show a Retry instead, and list a template's button titles in its preview the way the web picker does.
+- [ ] **Requirements truncation on mobile (§2.8)**: `GET /api/requirements` now returns the newest 1000 with an `X-Total-Count` header; `mobile/lib/requirements.ts` should read it and show `requirementsTruncationNotice` from `src/lib/requirements/list-limit.ts` (dependency-free, importable through `@shared/`).
+
+### Deferred: AI descriptions and listing document requests on mobile
+
+_The mobile property screen said "the full sharing flows live on the web for now" long after sharing, broadcasting and the product card reached mobile. Its footnote now names only what is still web-only._
+
+- [ ] **AI listing descriptions on mobile (§2.8)**: the web property form writes a description through `POST /api/ai/generate-description`; the mobile editor has no counterpart.
+- [ ] **A listing's buyer document requests on mobile (§2.8)**: web lists and answers them per listing (`src/components/inventory/property-requests-panels.tsx`, `GET /api/properties/[id]/document-requests`); mobile shows document approvals only on the dashboard.
 
 ---
 

@@ -275,6 +275,9 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** Online project lookup, per user. Each call is a web-search model
+   *  request the operator pays for; a form needs one, perhaps two. */
+  projectResearch: { limit: 6, windowMs: 60_000 },
   /** Copilot helper chat, per user. Free feature — the operator pays
    *  for Gemini, so cap bursts hard while leaving a human typing
    *  questions comfortable. */
@@ -285,6 +288,10 @@ export const RATE_LIMITS = {
   copilotChatDaily: { limit: 150, windowMs: 86_400_000 },
   copilotVoice: { limit: 10, windowMs: 60_000 },
   copilotVoiceDaily: { limit: 60, windowMs: 86_400_000 },
+  /** Helper Live turns. One turn makes up to four model calls, so the
+   *  burst and the daily backstop sit below the chat's. */
+  copilotLive: { limit: 8, windowMs: 60_000 },
+  copilotLiveDaily: { limit: 120, windowMs: 86_400_000 },
   /** Entity autocomplete in the Copilot composer. Debounced clients
    *  normally use a handful of reads per search; this ceiling bounds
    *  scripted contact/inventory enumeration without slowing typing. */
@@ -357,6 +364,18 @@ export const RATE_LIMITS = {
    *  Six digits and five attempts per challenge already bound guessing;
    *  this bounds how many challenges one client can raise. */
   publicDealShareOtp: { limit: 6, windowMs: 600_000 },
+  /** iCalendar subscription fetches, per feed link. Calendar apps poll
+   *  hourly at most; 30 an hour leaves room for manual refreshes and
+   *  several devices on one link. */
+  publicCalendarFeed: { limit: 30, windowMs: 3_600_000 },
+  /** The same feed, per IP. Google and Apple fetch every subscriber's
+   *  feed from shared egress addresses, so this only bounds scanning. */
+  publicCalendarFeedIp: { limit: 600, windowMs: 60_000 },
+  /** Daily agenda PDF downloads, per signed link. A member opens it a
+   *  few times a day; this bounds a link that was forwarded on. */
+  publicAgendaPdf: { limit: 30, windowMs: 3_600_000 },
+  /** The same PDF, per IP — bounds scanning across links. */
+  publicAgendaPdfIp: { limit: 60, windowMs: 60_000 },
   /** `/api/v1/*` read+write, per API key. The consumer is an agent or
    *  an automation run, not a human clicking — a burst here is a tool
    *  loop fanning out over an inventory, which is legitimate. 120/min
@@ -374,6 +393,11 @@ export const RATE_LIMITS = {
   guidanceValuePortalDaily: { limit: 10, windowMs: 86_400_000 },
   /** Re-matching an edited schedule: database reads only. */
   guidanceValueMatch: { limit: 60, windowMs: 60_000 },
+  /** OAuth dynamic client registration, per IP. An app registers once
+   *  per connection, so this only bounds table growth from abuse. */
+  oauthRegister: { limit: 20, windowMs: 3_600_000 },
+  /** OAuth token, revoke and consent calls, per IP or per user. */
+  oauthToken: { limit: 60, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

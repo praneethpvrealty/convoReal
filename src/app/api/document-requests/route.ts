@@ -6,12 +6,13 @@ import {
   DOCUMENT_DECIDED_WINDOW_DAYS,
   type DocumentApprovalRow,
 } from '@/lib/dashboard/document-approvals';
+import { deliverableDocumentEntries } from '@/lib/inventory/documents';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 50;
 const DECIDED_LIMIT = 20;
 const SELECT =
-  'id, property_id, requester_name, requester_phone, requester_email, status, share_sent_at, share_token_expires_at, created_at, decided_at, property:properties(id, title, property_code, documents)';
+  'id, property_id, requester_name, requester_phone, requester_email, status, share_sent_at, share_token_expires_at, created_at, decided_at, property:properties(id, title, property_code, documents, type, floor_plans)';
 
 interface RequestRow {
   id: string;
@@ -30,12 +31,16 @@ interface RequestRow {
         title: string | null;
         property_code: string | null;
         documents: unknown;
+        type: string | null;
+        floor_plans: unknown;
       }
     | {
         id: string;
         title: string | null;
         property_code: string | null;
         documents: unknown;
+        type: string | null;
+        floor_plans: unknown;
       }[]
     | null;
 }
@@ -49,7 +54,9 @@ function toApprovalRow(
     property_id: row.property_id,
     property_title: property?.title || 'Property',
     property_code: property?.property_code || null,
-    document_count: countPropertyDocuments(property?.documents),
+    document_count: countPropertyDocuments(
+      deliverableDocumentEntries(property)
+    ),
     requester_name: row.requester_name,
     requester_phone: row.requester_phone,
     requester_email: row.requester_email,

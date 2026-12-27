@@ -143,6 +143,10 @@ export interface ContactRequirementProfile {
   projects: string[];
   min_roi: number | null;
   requires_tenanted?: boolean;
+  facing?: string[];
+  towers?: string[];
+  floor_min?: number | null;
+  floor_max?: number | null;
   listing_types: string[];
   created_at: string;
   updated_at: string;
@@ -240,6 +244,12 @@ export interface Contact {
    *  `is_dead`, and hidden from the contact list. Reversible. */
   is_archived?: boolean;
   archived_at?: string | null;
+  /** An agent's instruction that nothing is sent to this person — no
+   *  WhatsApp (inbox replies included), no bot reply, no call. Unlike
+   *  `is_dead` the contact stays live for matching and listings. */
+  do_not_contact?: boolean;
+  do_not_contact_at?: string | null;
+  do_not_contact_reason?: string | null;
   min_roi?: number | null;
   /** Hard buyer constraint: only currently tenanted / pre-leased assets. */
   requires_tenanted?: boolean | null;
@@ -263,6 +273,10 @@ export interface Contact {
   pref_min_roi?: number | null;
   /** AI-extracted form of a stated pre-leased / already-rented requirement. */
   pref_requires_tenanted?: boolean | null;
+  pref_facing?: string[] | null;
+  pref_towers?: string[] | null;
+  pref_floor_min?: number | null;
+  pref_floor_max?: number | null;
   /** AI-suggested Engine tag labels (migration 150) — display-only until
    *  an agent confirms one, which creates/attaches a real tag. */
   pref_suggested_tags?: string[] | null;
@@ -377,7 +391,14 @@ export interface ShowcaseEvent {
   /** Contact whose personalized link this visitor arrived on without
    *  being that contact — a forwarded link (migration 20260926130000). */
   via_contact_id?: string | null;
-  event_type: 'open' | 'view_property' | 'map_click' | 'gallery' | 'search';
+  event_type:
+    | 'open'
+    | 'view_property'
+    | 'map_click'
+    | 'gallery'
+    | 'search'
+    | 'shortlist'
+    | 'whatsapp_click';
   metadata: Record<string, unknown>;
   created_at: string;
 }
@@ -415,7 +436,7 @@ export interface ContactCustomValue {
 export interface ContactNote {
   id: string;
   contact_id: string;
-  user_id: string;
+  user_id: string | null;
   note_text: string;
   is_completed: boolean;
   created_at: string;
@@ -466,6 +487,7 @@ export type ConversationCloseReason =
 
 export interface Conversation {
   id: string;
+  account_id?: string;
   user_id: string;
   contact_id: string;
   status: ConversationStatus;
@@ -482,6 +504,8 @@ export interface Conversation {
   last_message_at?: string;
   unread_count: number;
   is_archived: boolean;
+  bot_paused_at?: string | null;
+  bot_paused_until?: string | null;
   awaiting_reply?: boolean;
   last_customer_message_at?: string | null;
   created_at: string;
@@ -627,6 +651,10 @@ export interface WhatsAppConfig {
   display_phone_number?: string | null;
   previous_display_phone_number?: string | null;
   number_changed_at?: string | null;
+  onboarded_via?: 'manual' | 'embedded_signup' | 'coexistence' | null;
+  business_id?: string | null;
+  additional_waba_ids?: string[] | null;
+  token_expires_at?: string | null;
   updated_at?: string;
 }
 
@@ -874,6 +902,10 @@ export interface JourneyItem {
    *  reached or cleared; any stage move clears it. */
   planned_stage_id?: string | null;
   planned_at?: string | null;
+  /** The lead's own yes on this listing (Interested / Shortlist tap,
+   *  showcase check-in visit or call); interested outranks shortlisted. */
+  lead_interest?: 'interested' | 'shortlisted' | null;
+  lead_interest_at?: string | null;
   notes?: string | null;
   created_by?: string | null;
   created_at: string;
@@ -929,6 +961,8 @@ export interface JourneyOverviewGroup {
   active_count: number;
   dropped_count: number;
   captured_count: number;
+  interested_count?: number;
+  interested_hidden_count?: number;
   furthest_stage_id: string;
   lost_stage_id?: string | null;
   last_updated: string;
@@ -997,6 +1031,8 @@ export interface BroadcastRecipient {
   error_message?: string;
   retry_count?: number;
   retry_after?: string | null;
+  /** Set once a member sent the message from their own WhatsApp instead. */
+  personal_sent_at?: string | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.
@@ -1060,6 +1096,8 @@ export type AutomationTriggerConfig =
 
 export interface SendMessageStepConfig {
   text: string;
+  /** Skip the send when the contact's own message is the latest one. */
+  skip_if_waiting?: boolean;
 }
 
 export interface SendTemplateStepConfig {
@@ -1306,6 +1344,10 @@ export interface Property {
    *  paths still never travel — they fetch each one through
    *  /api/public/share-grant/[token]/image/[index]. */
   private_images_revealed?: boolean;
+  earns_rent?: boolean;
+  /** Set by the public serializer, never stored: which land paper types
+   *  a land listing holds, without the files or custom names. */
+  land_document_types?: string[];
   /** Transient fields attached by the tiered location search
    *  (GET /api/properties?near_lat=...), not stored columns. */
   distance_km?: number | null;
@@ -1440,6 +1482,7 @@ export interface ShowcaseSettings {
   theme?: string;
   showcase_style?: ShowcaseStyle;
   showcase_3d_enabled?: boolean;
+  visitor_gate_enabled?: boolean;
   public_business_description?: string | null;
   public_areas_served?: string[] | null;
   public_property_expertise?: string[] | null;
@@ -1574,6 +1617,12 @@ export interface LiaisonWorkflow {
  * held by one seller and a landowner share split across eight need no
  * different shape.
  */
+export interface ProjectReraRegistration {
+  number: string;
+  /** What this registration covers, e.g. "Phase 1" or "Towers A-D". */
+  covers: string;
+}
+
 export interface Project {
   id: string;
   account_id: string;
@@ -1597,6 +1646,18 @@ export interface Project {
    *  brokerage holds, which is derived. */
   total_units?: number | null;
   total_floors?: number | null;
+  towers?: number | null;
+  total_land_acres?: number | null;
+  /** As typed by the agent or found online; never checked against the
+   *  RERA portal, so it is shown as unverified. */
+  rera_number?: string | null;
+  /** Every registration the project holds, one per phase or block; as
+   *  unverified as `rera_number`, which mirrors the first of them. */
+  rera_registrations?: ProjectReraRegistration[] | null;
+  highlights?: string[];
+  clubhouse?: string | null;
+  /** Names of the sites an online lookup drew its details from. */
+  detail_sources?: string[];
   is_published: boolean;
   created_by?: string | null;
   created_at: string;

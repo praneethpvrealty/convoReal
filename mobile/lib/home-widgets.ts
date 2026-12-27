@@ -15,6 +15,7 @@ export const WIDGET_IDS = [
   'properties',
   'deals',
   'broadcasts',
+  'pulse',
 ] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
@@ -55,6 +56,11 @@ export const WIDGET_DEFS: Record<WidgetId, HomeWidgetDef> = {
     id: 'broadcasts',
     label: 'Broadcasts',
     description: 'Delivery of your latest campaign',
+  },
+  pulse: {
+    id: 'pulse',
+    label: 'Pulse',
+    description: "Today's visits to your showcase links",
   },
 };
 
@@ -116,6 +122,7 @@ export const OS_WIDGET_NAMES: Record<WidgetId, string> = {
   properties: 'Properties',
   deals: 'Deals',
   broadcasts: 'Broadcasts',
+  pulse: 'Pulse',
 };
 
 export function widgetIdForOsName(name: string): WidgetId | null {
@@ -131,4 +138,5 @@ export const WIDGET_DEEP_LINKS: Record<WidgetId, string> = {
   properties: '/properties',
   deals: '/deals',
   broadcasts: '/broadcasts',
+  pulse: '/pulse',
 };

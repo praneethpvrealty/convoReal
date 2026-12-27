@@ -147,3 +147,67 @@ describe('TourOverlay pointer-events contract', () => {
     expect(screen.getByText(/Tap the highlighted button/)).toBeTruthy();
   });
 });
+
+describe('TourOverlay card placement on a narrow screen', () => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+
+  function placeTarget(top: number) {
+    const target = document.createElement('button');
+    target.setAttribute('data-tour', 'nav-dashboard');
+    target.getBoundingClientRect = () =>
+      ({
+        top,
+        left: 20,
+        width: 40,
+        height: 40,
+        right: 60,
+        bottom: top + 40,
+      }) as DOMRect;
+    document.body.appendChild(target);
+    targetEl = target;
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', {
+      value: 390,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      value: 800,
+      configurable: true,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    targetEl?.remove();
+    targetEl = null;
+    Object.defineProperty(window, 'innerWidth', {
+      value: width,
+      configurable: true,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      value: height,
+      configurable: true,
+    });
+  });
+
+  it('[CPL-019] docks the card at the top when the target sits low, like the Helper mic', async () => {
+    placeTarget(740);
+    render(<TourOverlay />);
+    const card = await screen.findByRole('dialog');
+
+    expect(card.style.top).toBe('16px');
+    expect(card.style.bottom).toBe('');
+  });
+
+  it('[CPL-019] keeps the card at the bottom when the target sits high', async () => {
+    placeTarget(80);
+    render(<TourOverlay />);
+    const card = await screen.findByRole('dialog');
+
+    expect(card.style.bottom).toBe('16px');
+    expect(card.style.top).toBe('');
+  });
+});

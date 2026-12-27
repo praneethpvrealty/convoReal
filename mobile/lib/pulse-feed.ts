@@ -1,4 +1,5 @@
 import type { Contact, ShowcaseEvent } from '@/lib/types';
+import type { WidgetSummaryLine } from '@/lib/widget-summaries';
 
 /**
  * Pure timeline logic for Showcase Pulse — web parity with
@@ -9,7 +10,7 @@ import type { Contact, ShowcaseEvent } from '@/lib/types';
 export interface PulseEvent extends ShowcaseEvent {
   contact: Pick<Contact, 'id' | 'name' | 'phone' | 'name_tag'> | null;
   property: { id: string; title: string } | null;
-  share?: { id: string; created_at: string } | null;
+  share?: { id: string; created_at: string; label?: string | null } | null;
   via_contact?: Pick<Contact, 'id' | 'name' | 'phone'> | null;
 }
 
@@ -49,6 +50,9 @@ export function dedupeConsecutiveEvents(
     const sameSearchQuery =
       evt.event_type !== 'search' ||
       prev?.metadata.query === evt.metadata.query;
+    const sameShortlistAction =
+      evt.event_type !== 'shortlist' ||
+      prev?.metadata.action === evt.metadata.action;
     const withinWindow =
       !!prev &&
       Math.abs(
@@ -61,6 +65,7 @@ export function dedupeConsecutiveEvents(
       prev.event_type === evt.event_type &&
       samePropertyId &&
       sameSearchQuery &&
+      sameShortlistAction &&
       withinWindow
     ) {
       prev.repeatCount += 1;
@@ -99,6 +104,42 @@ export function groupEventsByVisitor(
   }
 
   return Array.from(groups.values());
+}
+
+const ACTIVITY_ACTIONS: Record<PulseEvent['event_type'], string> = {
+  open: 'Opened the showcase catalog',
+  view_property: 'Viewed',
+  gallery: 'Opened the photo gallery for',
+  map_click: 'Tapped the map pin for',
+  search: 'Searched for',
+  shortlist: 'Shortlisted',
+  whatsapp_click: 'Tapped WhatsApp on',
+};
+
+export function pulseActivityAction(type: PulseEvent['event_type']): string {
+  return ACTIVITY_ACTIONS[type] ?? 'Interacted with';
+}
+
+/** An activity row as one plain line, for surfaces that cannot link. */
+export function pulseActivityText(
+  event: Pick<PulseEvent, 'event_type' | 'metadata' | 'property'>
+): string {
+  const action = pulseActivityAction(event.event_type);
+  const what = event.property?.title ?? 'a property';
+  switch (event.event_type) {
+    case 'open':
+      return action;
+    case 'search':
+      return typeof event.metadata.query === 'string' && event.metadata.query
+        ? `${action} “${event.metadata.query}”`
+        : 'Searched the showcase';
+    case 'shortlist':
+      return event.metadata.action === 'remove'
+        ? `Removed ${what} from their shortlist`
+        : `${action} ${what}`;
+    default:
+      return `${action} ${what}`;
+  }
 }
 
 /** "45s dwell" / "2m 10s dwell"; empty when the beacon carried no duration. */
@@ -166,34 +207,120 @@ export function nextPulseFeedCursor(
 }
 
 /** Web parity: src/lib/pulse/visitor-link.ts. */
+export function contactScreenRoute(
+  contactId: string
+): `/(app)/contact/${string}` {
+  return `/(app)/contact/${contactId}`;
+}
+
 export function visitorContactRoute(
   event: Pick<PulseEvent, 'contact'>
 ): `/(app)/contact/${string}` | null {
-  return event.contact ? `/(app)/contact/${event.contact.id}` : null;
+  return event.contact ? contactScreenRoute(event.contact.id) : null;
 }
+
+/** Web parity: activityPropertyHref in src/lib/pulse/visitor-link.ts. */
+export function propertyScreenRoute(
+  propertyId: string
+): `/(app)/property/${string}` {
+  return `/(app)/property/${propertyId}`;
+}
+
+export function activityPropertyRoute(
+  event: Pick<PulseEvent, 'event_type' | 'property'>
+): `/(app)/property/${string}` | null {
+  if (event.event_type === 'open' || event.event_type === 'search') return null;
+  return event.property ? propertyScreenRoute(event.property.id) : null;
+}
+
+export interface PulseVisitorLabelParts {
+  before: string;
+  contact: { id: string; label: string } | null;
+  after: string;
+}
+
+type LabelEvent = Pick<
+  PulseEvent,
+  'contact' | 'via_contact' | 'share' | 'session_key'
+>;
 
 /**
  * Who a feed row belongs to — web parity with
  * src/lib/pulse/visitor-label.ts. An identified visitor is named; a
  * guest who arrived on a contact's forwarded link is labelled as coming
  * via that contact, never as the contact; a guest from a generic share
- * is dated to the share; everyone else is an anonymous guest.
+ * is dated to the share; everyone else is an anonymous guest. The named
+ * contact is returned apart so the feed can render it as a tappable
+ * capsule that opens that contact.
  */
-export function pulseVisitorLabel(
-  event: Pick<PulseEvent, 'contact' | 'via_contact' | 'share' | 'session_key'>,
+export function pulseVisitorLabelParts(
+  event: LabelEvent,
   timeAgo: (iso: string) => string
-): string {
+): PulseVisitorLabelParts {
   if (event.contact) {
-    return event.contact.name || event.contact.phone || 'Contact';
+    return {
+      before: '',
+      contact: {
+        id: event.contact.id,
+        label: event.contact.name || event.contact.phone || 'Contact',
+      },
+      after: '',
+    };
   }
   const tail = event.session_key.slice(0, 8);
   if (event.via_contact) {
-    const sender =
-      event.via_contact.name || event.via_contact.phone || 'a contact';
-    return `Guest via ${sender}'s link · ${tail}`;
+    return {
+      before: 'Guest via ',
+      contact: {
+        id: event.via_contact.id,
+        label: event.via_contact.name || event.via_contact.phone || 'a contact',
+      },
+      after: `'s link · ${tail}`,
+    };
   }
   if (event.share) {
-    return `Guest · link shared ${timeAgo(event.share.created_at)} · ${tail}`;
+    return {
+      before: event.share.label
+        ? `Guest · “${event.share.label}” shared ${timeAgo(event.share.created_at)} · ${tail}`
+        : `Guest · link shared ${timeAgo(event.share.created_at)} · ${tail}`,
+      contact: null,
+      after: '',
+    };
   }
-  return `Anonymous guest · ${tail}`;
+  return { before: `Anonymous guest · ${tail}`, contact: null, after: '' };
+}
+
+export function pulseVisitorLabel(
+  event: LabelEvent,
+  timeAgo: (iso: string) => string
+): string {
+  const parts = pulseVisitorLabelParts(event, timeAgo);
+  return `${parts.before}${parts.contact?.label ?? ''}${parts.after}`;
+}
+
+/** Rows read for the Pulse widget: enough that one busy visitor does not
+ *  crowd out the others, far short of a full timeline page. */
+export const PULSE_WIDGET_FEED_SIZE = 40;
+
+const PULSE_WIDGET_LINES = 4;
+
+/** The latest visitors, newest first, one line each. A forwarded-link
+ *  guest is named by the sender, never as the sender (PLS-003). */
+export function pulseWidgetLines(
+  feed: PulseEvent[],
+  timeLabel: (iso: string) => string
+): WidgetSummaryLine[] {
+  return groupEventsByVisitor(dedupeConsecutiveEvents(feed))
+    .slice(0, PULSE_WIDGET_LINES)
+    .map(({ latestEvent }) => {
+      const { before, contact } = pulseVisitorLabelParts(
+        latestEvent,
+        timeLabel
+      );
+      return {
+        title: contact ? `${before}${contact.label}` : 'Guest',
+        detail: pulseActivityText(latestEvent),
+        time: timeLabel(latestEvent.created_at),
+      };
+    });
 }

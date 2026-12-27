@@ -5,6 +5,11 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: vi.fn(),
 }));
 
+vi.mock('@/lib/whatsapp/unavailable-brief-followup', () => ({
+  hasRequirementOnFile: async () => false,
+  sendRequirementConfirmAfterRegret: async () => false,
+}));
+
 vi.mock('@/lib/whatsapp/template-language', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@/lib/whatsapp/template-language')
@@ -380,6 +385,27 @@ describe('sendUnavailableListingReply', () => {
       'available'
     );
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('[CNV-008] ends on a closed window without the notice when the caller withholds the template', async () => {
+    send.mockResolvedValueOnce({
+      success: false,
+      error: CUSTOMER_WINDOW_EXPIRED_MESSAGE,
+    });
+    const supabase = fakeDb({
+      properties: property,
+      message_templates: [notice],
+      accounts: { name: 'Aryavarta Ventures' },
+    });
+    expect(
+      await sendUnavailableListingReply({
+        supabase,
+        ...args,
+        templateFallback: false,
+      })
+    ).toBe('window_closed');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].kind).toBe('text');
   });
 
   it('reports a closed window with no approved notice instead of failing silently', async () => {

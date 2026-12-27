@@ -16,6 +16,7 @@ import type {
 } from '@/types';
 import type { ShowcaseStyle } from '@/lib/showcase/style';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
+import { SHOWCASE_LISTED_STATUSES } from '@/lib/showcase/listed-statuses';
 
 export interface ShowcaseData {
   settings: ShowcaseSettings | null;
@@ -50,8 +51,6 @@ export interface ShowcaseData {
   articles: AgencyArticle[];
 }
 
-const SHOWCASE_LISTED_STATUSES = ['Available', 'Under Contract'];
-
 export function splitShowcaseListings(rows: Property[]): {
   properties: Property[];
   underContract: Property[];
@@ -63,17 +62,43 @@ export function splitShowcaseListings(rows: Property[]): {
 }
 
 function requireShowcaseProperties(
-  result: { data: Property[] | null; error: unknown },
+  result: { data: Property[] | null; error: unknown; status?: number },
   accountId: string
 ): Property[] {
   if (result.error) {
+    const cause = result.error as {
+      message?: string;
+      code?: string;
+      details?: string;
+    };
     console.error('Failed to load public showcase properties:', {
       accountId,
-      error: result.error,
+      status: result.status,
+      code: cause.code,
+      message: cause.message,
+      details: cause.details,
     });
-    throw new Error('Failed to load public showcase properties');
+    throw new Error(
+      `Failed to load public showcase properties: ${cause.message ?? 'unknown error'}`
+    );
   }
   return result.data ?? [];
+}
+
+// A catalogue read that fails in transit comes back with status 0: the
+// 200 and its headers arrived, then the body stream died. The common
+// case is a HEAD probe of a showcase link (a link unfurler, a monitor):
+// Next ends a HEAD response as soon as the shell renders and the
+// catalogue query, still streaming, loses its socket. The read is
+// idempotent, so one more attempt is the whole remedy; a database error
+// has a real status and is not retried.
+async function readShowcaseCatalogue<T extends { status: number }>(
+  query: PromiseLike<T> & { abortSignal(signal: AbortSignal): PromiseLike<T> }
+): Promise<T> {
+  const first = await query;
+  return first.status === 0
+    ? query.abortSignal(new AbortController().signal)
+    : first;
 }
 
 export function resolveSubdomainFromHost(host: string): string | null {
@@ -227,6 +252,28 @@ export const cachedResolveVisitorIsAgent = unstable_cache(
   { revalidate: 300 }
 );
 
+// The listings a share instance (?s=) pins, recorded when the share was
+// minted with search results or a hand-picked set. The row is written
+// once and never updated, so a long window is safe; the account check
+// keeps a token from another tenant from narrowing this catalogue. A
+// failed lookup throws rather than reading as a plain token: an empty
+// answer would open the whole catalogue and be cached for the hour.
+export const cachedResolveSharePinnedIds = unstable_cache(
+  async (accountId: string, shareId: string): Promise<string[]> => {
+    if (!UUID_RE.test(shareId)) return [];
+    const { data, error } = await supabaseAdmin()
+      .from('showcase_share_links')
+      .select('pinned_ids')
+      .eq('id', shareId)
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (error) throw error;
+    return data?.pinned_ids ?? [];
+  },
+  ['showcase-share-pins'],
+  { revalidate: 3600 }
+);
+
 export const cachedResolveSellerPage = cache((slug: string) =>
   resolveSellerPage(supabaseAdmin(), slug)
 );
@@ -359,14 +406,16 @@ const fetchShowcaseData = async (
         .eq('account_id', accountId)
         .maybeSingle(),
       admin.from('accounts').select('name').eq('id', accountId).maybeSingle(),
-      admin
-        .from('properties')
-        .select('*')
-        .eq('account_id', accountId)
-        .eq('is_published', true)
-        .in('status', SHOWCASE_LISTED_STATUSES)
-        .or(AGENT_VIEW_AUDIENCE_FILTER)
-        .order('created_at', { ascending: false }),
+      readShowcaseCatalogue(
+        admin
+          .from('properties')
+          .select('*')
+          .eq('account_id', accountId)
+          .eq('is_published', true)
+          .in('status', SHOWCASE_LISTED_STATUSES)
+          .or(AGENT_VIEW_AUDIENCE_FILTER)
+          .order('created_at', { ascending: false })
+      ),
       admin
         .from('agency_services')
         .select('*')
@@ -411,13 +460,15 @@ const fetchShowcaseData = async (
       .eq('account_id', accountId)
       .maybeSingle(),
     admin.from('accounts').select('name').eq('id', accountId).maybeSingle(),
-    admin
-      .from('properties')
-      .select('*')
-      .eq('account_id', accountId)
-      .eq('is_published', true)
-      .in('status', SHOWCASE_LISTED_STATUSES)
-      .order('created_at', { ascending: false }),
+    readShowcaseCatalogue(
+      admin
+        .from('properties')
+        .select('*')
+        .eq('account_id', accountId)
+        .eq('is_published', true)
+        .in('status', SHOWCASE_LISTED_STATUSES)
+        .order('created_at', { ascending: false })
+    ),
     admin
       .from('contacts')
       .select('id, name, phone, email')

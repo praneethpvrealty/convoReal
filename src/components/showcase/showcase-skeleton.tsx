@@ -17,7 +17,9 @@ export default function ShowcaseLoading() {
 
       {/* Hero / featured skeleton */}
       <div className="mx-auto max-w-7xl px-4 py-6">
-        <Skeleton className="mb-4 h-6 w-64" />
+        <p role="status" className="mb-4 text-lg text-slate-300">
+          Loading properties…
+        </p>
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
             <div

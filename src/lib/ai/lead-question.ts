@@ -19,6 +19,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   answerFromPropertyData,
   asksToIdentifyInPhoto,
+  availabilityAnswer,
   buildPropertyContext,
   PROPERTY_QA_SYSTEM_PROMPT,
   type QaProperty,
@@ -28,6 +29,12 @@ import {
   localityLabel,
 } from '@/lib/inventory/location-guard';
 import { PORTALS } from '@/lib/portals/post-kit';
+import {
+  asksDetailsOfDescribedListing,
+  asksListingAttribute,
+  disputesSharedListing,
+} from '@/lib/ai/requirement-signal';
+import { unavailableListingReply } from '@/lib/inventory/listing-status';
 import {
   findPortalDiscrepancies,
   portalFromQuestion,
@@ -40,6 +47,7 @@ import {
   quotesListing,
   shareEvents,
   type InboundSubjectContext,
+  type SubjectThread,
 } from '@/lib/learning/subject';
 import {
   parseOrdinalReferences,
@@ -74,13 +82,99 @@ export const HANDOVER_TEXT =
 export const PHOTO_IDENTIFICATION_HANDOVER_TEXT =
   "Good question — I'll confirm exactly which one it is in the photo with the team and come right back to you.";
 
+/** What the lead hears when they dispute a fact about the listing —
+ *  "it doesn't seem to be a 30x50 plot". The listing's own record is
+ *  the thing in question, so only a person can settle it; same
+ *  obligations as HANDOVER_TEXT. */
+export const LISTING_DISPUTE_HANDOVER_TEXT =
+  "Thanks for flagging that — I'll have the team verify this listing's details and come right back to you.";
+
 export function isHandoverText(text: string | null | undefined): boolean {
   const t = text ?? '';
   return [
     HANDOVER_TEXT,
     PHOTO_IDENTIFICATION_HANDOVER_TEXT,
+    LISTING_DISPUTE_HANDOVER_TEXT,
     CALLBACK_HANDOVER_TEXT,
+    CONTACT_NUMBER_HANDOVER_PREFIX,
   ].some((line) => t.includes(line));
+}
+
+export type ExactLocationRequestOutcome = 'filed' | 'pending' | 'sent';
+
+const EXACT_LOCATION_PATTERNS = [
+  /\b(exact|precise|actual|full|correct)\s+(location|address|loc|spot)\b/i,
+  /\b(google\s*)?maps?\s*(pin|link|location)\b/i,
+  /\blocation\s*(pin|link)\b/i,
+  /\b(pin|live)\s+location\b/i,
+  /\b(share|send|give|forward|drop)\b(?:(?!\b(?:my|our|mine)\b)[^.?!\n]){0,20}\b(location|address|loc)\b/i,
+  /\b(location|address)\s+(pls|plz|please|kindly)\b/i,
+];
+
+const OFFERS_OWN_LOCATION =
+  /\b(i'?ll|i will|i can|can i|let me|i'?m|i am|shall i)\s+(share|send|give|forward|drop)\b|\b(my|our)\s+(live\s+)?(location|address)\b/i;
+
+/** "Pls share location", "exact address?", "send the maps pin": a lead
+ *  asking for where the listing actually is, not which area it is in.
+ *  "I'll share my location" offers the lead's own. */
+export function asksExactLocation(text: string): boolean {
+  return text
+    .split(/[,.;!?\n]+|\b(?:and|also|then|but)\b/i)
+    .some(
+      (clause) =>
+        !OFFERS_OWN_LOCATION.test(clause) &&
+        EXACT_LOCATION_PATTERNS.some((re) => re.test(clause))
+    );
+}
+
+const LOCATION_ASK_FILLER = new Set(
+  'a an and also any are at can could do does for get had has have i if in is it its kindly me need of on or pls plz please property plot site share send give forward drop tell the this to u us want what where whereabouts which you exact exactly precise actual full correct location loc address spot pin google map maps link live located situated area locality city town part side near asked asking again already sir madam hi hello ok okay thanks thank'.split(
+    ' '
+  )
+);
+
+/** Whether a location ask carries another question the location
+ *  answer does not cover ("…and is there a school nearby?"). */
+export function asksBeyondLocation(text: string, place = ''): boolean {
+  const words = (value: string) =>
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+  const placeWords = new Set(words(place));
+  const rest = words(text).filter(
+    (w) => !LOCATION_ASK_FILLER.has(w) && !placeWords.has(w)
+  );
+  return rest.length >= 2;
+}
+
+export const LOCATION_REST_HANDOVER_TEXT =
+  "I'll check the rest of your question with the team and come right back to you.";
+
+export const EXACT_LOCATION_FILED_TEXT =
+  "I've asked the team for the exact location — you'll get it here on WhatsApp as soon as it's approved.";
+export const EXACT_LOCATION_PENDING_TEXT =
+  "Your request for the exact location is already with the team — you'll get it here on WhatsApp as soon as it's approved.";
+export const EXACT_LOCATION_SENT_TEXT =
+  'The exact location was approved and sent to you here — open the link in that message.';
+export const EXACT_LOCATION_OFFER_TEXT =
+  'Reply "exact location" and I\'ll request the exact address for you.';
+export const EXACT_LOCATION_HANDOVER_TEXT =
+  "I'll get the exact location from the team and come right back to you.";
+export const EXACT_LOCATION_ON_REQUEST_TEXT =
+  'The exact address is shared on request.';
+
+function guardedLocationFollowUp(
+  outcome: ExactLocationRequestOutcome | null,
+  canRequest: boolean
+): string {
+  if (outcome === 'filed') return EXACT_LOCATION_FILED_TEXT;
+  if (outcome === 'pending') return EXACT_LOCATION_PENDING_TEXT;
+  if (outcome === 'sent') return EXACT_LOCATION_SENT_TEXT;
+  return canRequest
+    ? EXACT_LOCATION_OFFER_TEXT
+    : EXACT_LOCATION_ON_REQUEST_TEXT;
 }
 
 export type LeadAnswerSource = 'listing' | 'ai' | 'handover';
@@ -218,14 +312,38 @@ export function answerFromSellerFinalPrice(
  * conservative — an outright "book"/"schedule"/"remind me" is an
  * instruction even when phrased as a question ("can you schedule...").
  */
+// "Hi ji\nWhich old building" opens with a greeting and asks on the
+// next line; "if I get a buyer, will I get commission" asks after a
+// comma. Both were read as statements and left unanswered for days.
+// An honorific is stripped only when punctuation sets it apart: "Sir,
+// is it available" asks; "Sir will call you in the evening" reports.
+const GREETING_PREFIX =
+  /^(?:(?:hi+|hello|hey|helo|namaste|namaskara|namaskar|vanakkam|good (?:morning|afternoon|evening|day)|dear)[\s,.!]*|(?:sir|madam|ma'am|mam|ji|bro|boss|team)[,.!]+\s*)+/;
+const QUESTION_OPENER =
+  /^(can|could|will|would|is|are|do|does|did|what|when|where|which|who|whom|why|how|any|shall|may)\b/;
+// After a greeting a modal needs a subject: "Hi, will call you in the
+// evening" reports, "Hi, will you be there" asks.
+const QUESTION_AFTER_GREETING =
+  /^(?:what|when|where|which|who|whom|why|how)\b|^(?:is|are|was|were|can|could|will|would|shall|should|do|does|did|may|any)\s+(?:i|we|you|u|it|this|that|there|the|these|those|they|he|she)\b/;
+const MID_CLAUSE_QUESTION =
+  /[,;]\s*(?:will|would|can|could|shall|should|do|does|did|is|are|am|may)\s+(?:i|we|you|u)\b/;
+
 export function looksLikeQuestion(text: string | null | undefined): boolean {
   const t = (text || '').trim().toLowerCase();
   if (!t) return false;
   if (/\b(book|schedule|remind me|set up|arrange)\b/.test(t)) return false;
   if (t.includes('?')) return true;
-  return /^(can|could|will|would|is|are|do|does|did|what|when|where|which|who|whom|why|how|any|shall|may)\b/.test(
-    t
-  );
+  if (MID_CLAUSE_QUESTION.test(t)) return true;
+  // Only the opening line may ask with a bare modal; "Noted sir / Will
+  // call you in the evening" reports on its second line.
+  const body = t.replace(GREETING_PREFIX, '').trim();
+  const firstOpener = body === t ? QUESTION_OPENER : QUESTION_AFTER_GREETING;
+  return body.split('\n').some((line, index) => {
+    const stripped = line.replace(GREETING_PREFIX, '').trim();
+    return index === 0
+      ? firstOpener.test(stripped)
+      : QUESTION_AFTER_GREETING.test(stripped);
+  });
 }
 
 /** What a lead hears when they ask for a person. Same promise as
@@ -233,6 +351,17 @@ export function looksLikeQuestion(text: string | null | undefined): boolean {
  *  send it, because that is what tells an agent to make the call. */
 export const CALLBACK_HANDOVER_TEXT =
   "Of course — I'll have someone from the team call you shortly.";
+
+/** A lead who asked for OUR number gets it when the account has one
+ *  (showcase_settings.contact_phone), and the same callback promise
+ *  after it, so a person still hears about them. The fixed opening is
+ *  what isHandoverText keys on, since the number varies by account. */
+export const CONTACT_NUMBER_HANDOVER_PREFIX =
+  'Of course — you can reach the team on ';
+
+export function contactNumberHandoverText(phone: string): string {
+  return `${CONTACT_NUMBER_HANDOVER_PREFIX}${phone.trim()}. I'll also have someone call you shortly.`;
+}
 
 /**
  * "Call me" — a lead asking for a person rather than answering us.
@@ -268,6 +397,73 @@ const OWN_CALL_OFFER =
 const HUMAN_REQUEST =
   /\b(call me|call back|call-back|callback|give me a (call|ring)|ring me|phone me|(please|pls|plz) call|(talk(?:ing)?|speak(?:ing)?) (to|with) (a |an |the )?(human|person|someone|somebody|agent|executive|team|owner|seller)|connect me)\b/g;
 
+const ADVISOR_REQUEST =
+  /\b(?:need|want|require|looking for)(?: to (?:talk|speak) to)? (?:a |an |some |your |one )?(?:(?:expert|human|real person|executive|representative|advisor|adviser|consultant|official)s?(?=[\s?.!,]*$|[\s,]+(?:to|who|that|for (?:me|us)|from|please|pls|plz|sir|madam|here|now)\b)|(?:someone|somebody|some ?one|a person) (?:to|who can|who could) (?:guide|help|assist|advise|explain)\b)/g;
+
+const BARE_HUMAN_QUESTION =
+  /^(?:(?:hi|hello|sir|madam)[\s,]+)*(?:(?:is there|are there|any)(?: an?)? (?:official|human|real person|person|agent|executive|representative|expert|staff|(?:anyone|someone|somebody) from (?:the|your) team)|(?:are (?:you|u)|is this) (?:a |an )?(?:bot|robot|machine|human|real person|automated))\b[\s?.!]*(?:here|there|available|to talk|to help)?[\s?.!]*$/;
+
+/** "Can you arrange a meeting with the owner", "I want to meet the
+ *  owner": a meeting is a request only after a request cue, or as a
+ *  bare imperative opening the clause. "I had a discussion with the
+ *  owner, he is ready at 1.8 cr" reports one and asks for nothing. */
+const MEETING_VERB_REQUEST =
+  /\bmeet (the |your )?(owner|seller|agent|builder|manager)\b/g;
+const MEETING_NOUN_REQUEST =
+  /\b(meeting|discussion|call) with (the |a |an |your )?(owner|seller|agent|team|builder|manager)\b/g;
+const REQUEST_CUE_BEFORE_MEETING =
+  /\b(?:want|need|wish|like|love|arrange|fix|set ?up|schedule|organi[sz]e|request|please|pls|plz|(?:can|could|may|shall|would|should) (?:i|we|you|u))(?: (?!(?:after|before|following|once|post)\b)\w+){0,3} $/;
+// The bare imperative opens its clause only as a verb: "Meet the owner"
+// asks, "Meeting with the owner done, he agreed" reports.
+const MEETING_VERB_CUE = new RegExp(
+  `^\\s*$|${REQUEST_CUE_BEFORE_MEETING.source}`
+);
+
+/** "I want to visit the site and meet the owner on Saturday at 11am"
+ *  is a visit to book, not a call to promise: a meeting named with a
+ *  visit, a day or a time stays with the scheduler. */
+// The same day and time forms the scheduler reads (TIME_CUE and
+// DATE_CUE in src/lib/calendar/whatsapp-scheduler.ts), kept here so
+// this classifier stays free of that module's database and credit
+// imports.
+const VISIT_OR_TIME =
+  /\b(?:visit|viewing|see the (?:site|property|house|plot|flat)|today|tomorrow|tonight|weekend|day after|(?:this|next|coming) (?:week|month|weekend|mon|tue|wed|thu|fri|sat|sun)[a-z]*|(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d{1,2}(?:[:.]\d{2}|\s?(?:am|pm))|\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2}|\d{1,2}(?:st|nd|rd|th)? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?|\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}|(?:on|by|before|after|from|till|until) \d{1,2}[\/-]\d{1,2})\b/;
+
+/** "Call ?", "call pls", "phone": the whole message is the one word.
+ *  Nothing names a subject, so the clause reader above sees neither a
+ *  request nor an offer; the model then asked the lead for a number
+ *  they were already writing from. */
+const BARE_CALL_MESSAGE =
+  /^(?:(?:pls|please|plz|kindly|sir|madam|hi|hello)[\s,]+)*(?:call|phone|ring|call ?back)(?:[\s,]+(?:pls|please|plz|sir|madam|me|back|now|today|tomorrow|asap|kindly))*\s*[?.!]*$/;
+
+/** "Could you share me an appropriate number to discuss over a call",
+ *  "what's your contact number", "whom should I call": a lead asking
+ *  for OUR number is asking for a person as surely as "call me". Left
+ *  unmatched on 17 October it was answered as a question about each of
+ *  three listings, one of them by the model.
+ *
+ *  A bare "your number" is not a request — "thanks, I saved your
+ *  contact number" acknowledges one — so a number phrase counts only
+ *  when request language comes before it in the clause, and never when
+ *  the number is the lead's own ("my alternate contact number is …"). */
+const NUMBER_PHRASE =
+  /\b(?:(?:your|ur) (?:(?:contact|phone|mobile|cell|whatsapp|office|direct|landline) )?(?:number|no|num)|(?<!\b(?:my|our|his|her|their)(?: \w+){0,2} )(?:contact|phone|mobile|cell|telephone|landline|office|direct) (?:number|no|num))\b/g;
+
+const REQUEST_CUE =
+  /\b(?:share|send|give|provide|pass|drop|forward|tell|need|want|looking for|what(?:'s| is|s)?|which|is there|any|please|pls|plz|(?:can|could|may|would|shall|should) (?:i|we|you|u))\b/;
+
+/** "A number to call", "whom should I call": a request by its shape. */
+const NUMBER_REQUEST =
+  /\b(?:(?:number|no|num) (?:to|for) (?:call|calling|discuss|talk|speak|contact|reach|connect|coordinate)|whom (?:should|can|do|could|shall) (?:i|we) (?:call|contact|speak|talk|reach))\b/g;
+
+/** "Can I call you", "can we discuss over a call", "I'd like to talk
+ *  on a call": the lead asking to ring us now. OWN_CALL_OFFER would
+ *  strike "I call" out as an offer, so this reads the raw clause, and
+ *  it needs a modal or a wish so that "as discussed over a call, my
+ *  budget is 2 cr" stays a requirement. */
+const CALL_US_REQUEST =
+  /\b(?:(?:can|could|may|shall) (?:i|we) (?:call|ring|phone)(?: you| u)?|(?:(?:can|could|may|shall|would|should) (?:i|we|you|u)|(?:i|we)(?:'d| would)(?: like| prefer| love)?|(?:i|we) (?:want|need|prefer|wish)|(?:let's|lets|let us)|(?:please|pls|plz))(?: \w+){0,2}? (?:to )?(?:discuss|talk|speak|connect|chat|explain)\w*(?: \w+){0,3}? (?:over|on) (?:a|an|the) (?:call|phone))\b/g;
+
 const REFUSAL_GLUE = new Set([
   'a',
   'an',
@@ -293,6 +489,14 @@ const REFUSAL_GLUE = new Set([
   'receive',
   'anyone',
   'anybody',
+  'share',
+  'send',
+  'give',
+  'provide',
+  'your',
+  'ur',
+  'me',
+  'us',
 ]);
 
 const REFUSAL_WORDS = new Set([
@@ -389,14 +593,55 @@ export function offersOwnCall(text?: string | null): boolean {
   );
 }
 
+function unrefusedMatch(
+  text: string,
+  pattern: RegExp,
+  prefixMustMatch?: RegExp
+): boolean {
+  for (const match of text.matchAll(pattern)) {
+    const prefix = text.slice(0, match.index);
+    if (prefixMustMatch && !prefixMustMatch.test(prefix)) continue;
+    if (!refusedBefore(prefix)) return true;
+  }
+  return false;
+}
+
+/** The lead asking to reach us: for our number, or to call us now.
+ *  Either one is answered with the number when the account has one. */
+export function asksForContactNumber(text?: string | null): boolean {
+  return callClauses(text).some(
+    (clause) =>
+      unrefusedMatch(
+        clause.replace(OWN_CALL_OFFER, ' '),
+        NUMBER_PHRASE,
+        REQUEST_CUE
+      ) ||
+      unrefusedMatch(clause, NUMBER_REQUEST) ||
+      unrefusedMatch(clause, CALL_US_REQUEST)
+  );
+}
+
 export function requestsHumanContact(text?: string | null): boolean {
-  return callClauses(text).some((clause) => {
-    const rest = clause.replace(OWN_CALL_OFFER, ' ');
-    for (const match of rest.matchAll(HUMAN_REQUEST)) {
-      if (!refusedBefore(rest.slice(0, match.index))) return true;
-    }
-    return false;
-  });
+  return (
+    BARE_CALL_MESSAGE.test(normaliseCallText(text).trim()) ||
+    BARE_HUMAN_QUESTION.test(normaliseCallText(text).trim()) ||
+    callClauses(text).some(
+      (clause) =>
+        unrefusedMatch(clause.replace(OWN_CALL_OFFER, ' '), HUMAN_REQUEST) ||
+        unrefusedMatch(clause, ADVISOR_REQUEST)
+    ) ||
+    (!VISIT_OR_TIME.test(normaliseCallText(text)) &&
+      callClauses(text).some(
+        (clause) =>
+          unrefusedMatch(clause, MEETING_VERB_REQUEST, MEETING_VERB_CUE) ||
+          unrefusedMatch(
+            clause,
+            MEETING_NOUN_REQUEST,
+            REQUEST_CUE_BEFORE_MEETING
+          )
+      )) ||
+    asksForContactNumber(text)
+  );
 }
 
 /**
@@ -409,7 +654,13 @@ export function repliesRatherThanOpens(
   options: { listingAlreadySent: boolean }
 ): boolean {
   if (requestsHumanContact(text)) return true;
-  return options.listingAlreadySent && looksLikeQuestion(text);
+  return (
+    options.listingAlreadySent &&
+    (looksLikeQuestion(text) ||
+      asksListingAttribute(text) ||
+      asksDetailsOfDescribedListing(text) ||
+      disputesSharedListing(text))
+  );
 }
 
 export function quickReplyHumanRequest(message: {
@@ -421,7 +672,8 @@ export function quickReplyHumanRequest(message: {
   return label && requestsHumanContact(label) ? label : null;
 }
 
-export type SubjectProperty = QaProperty & SellerPriceFields & { id: string };
+export type SubjectProperty = QaProperty &
+  SellerPriceFields & { id: string; is_published?: boolean | null };
 
 /**
  * One message out of one answer per listing the buyer numbered.
@@ -490,6 +742,15 @@ async function loadSubjects(
 /** Shares read back when a buyer describes one of them. A buyer points
  *  at something sent recently; six covers two shortlists. */
 const DESCRIBED_LOOKBACK_SHARES = 6;
+
+export function recentShareCandidates(
+  thread: SubjectThread
+): DescribedCandidate[] {
+  const recent = shareEvents(thread)
+    .slice(0, DESCRIBED_LOOKBACK_SHARES)
+    .map((event) => event.propertyId);
+  return thread.candidates.filter((candidate) => recent.includes(candidate.id));
+}
 
 /**
  * The listing among the buyer's recent shares that their words describe
@@ -569,13 +830,11 @@ export async function questionSubjectProperties(
 
   const propertyIds = decideSubjects(thread);
   if (questionText && !quotesListing(thread)) {
-    const recent = shareEvents(thread)
-      .slice(0, DESCRIBED_LOOKBACK_SHARES)
-      .map((event) => event.propertyId);
-    const candidates: DescribedCandidate[] = thread.candidates.filter(
-      (candidate) => recent.includes(candidate.id)
+    const described = describedSubject(
+      questionText,
+      recentShareCandidates(thread),
+      propertyIds
     );
-    const described = describedSubject(questionText, candidates, propertyIds);
     if (described) return loadSubjects(db, accountId, [described]);
   }
 
@@ -693,16 +952,33 @@ export async function answerLeadQuestion(args: {
    *  against MagicBricks / 99acres / Housing. */
   portalListings?: PortalListingFigures[];
   botInstructions?: BotInstructionMatch[];
+  /** showcase_settings.contact_phone: the number a lead who asks for
+   *  one is given. Unset or blank, they are promised a call instead. */
+  contactPhone?: string | null;
   /** False for a dry run — the dev simulator — so the account is not
    *  charged for a preview. Live sends leave it unset. */
   chargeCredits?: boolean;
+  /** The buyer has a saved requirement: an unavailable listing's
+   *  availability answer offers to confirm it rather than ask again. */
+  briefOnFile?: boolean;
+  /** Files the lead's request for a guarded listing's exact location
+   *  with the listing side. Only WhatsApp passes it; without it a
+   *  guarded location answer says the address is shared on request. */
+  requestExactLocation?: () => Promise<ExactLocationRequestOutcome | null>;
 }): Promise<LeadAnswer> {
   const { accountId, question, property } = args;
   // Before the listing check: a lead asking to be called is asking for
   // a person, not for a fact about a listing, so this must answer even
   // when no listing can be pinned to the thread.
   if (requestsHumanContact(question)) {
-    return { text: CALLBACK_HANDOVER_TEXT, source: 'handover' };
+    const phone = args.contactPhone?.trim();
+    return {
+      text:
+        phone && asksForContactNumber(question)
+          ? contactNumberHandoverText(phone)
+          : CALLBACK_HANDOVER_TEXT,
+      source: 'handover',
+    };
   }
   if (!property) return { text: HANDOVER_TEXT, source: 'handover' };
   // Before every rung and before any credit is spent: no field and no
@@ -740,6 +1016,17 @@ export async function answerLeadQuestion(args: {
     }
   }
 
+  // After the portal rung: "is the 99acres listing different from this
+  // one?" is a comparison the portal data answers. Any other buyer
+  // disputing what the record says is not asking the record.
+  if (disputesSharedListing(question)) {
+    return {
+      text: LISTING_DISPUTE_HANDOVER_TEXT,
+      source: 'handover',
+      intent: 'listing_dispute',
+    };
+  }
+
   // Ahead of the structured matchers: property-qa deliberately refuses
   // price-negotiability questions, and it is right to — it answers the
   // public showcase too, where this figure must never appear.
@@ -754,13 +1041,75 @@ export async function answerLeadQuestion(args: {
     }
   }
 
-  const structured = answerFromPropertyData(question, qaProperty);
+  const structured = answerFromPropertyData(question, qaProperty, {
+    briefOnFile: args.briefOnFile,
+  });
+  // "What all are available" asks for other listings: the ladder sends
+  // them when it runs; when it does not, a person does, never a model
+  // grounded in the one listing the lead is asking past.
+  // Asked about a listing that has left the market, the regret and
+  // the brief playback (PRP-050) still answer it, as for "is it sold?".
+  if (structured.intent === 'more_listings') {
+    if (unavailableListingReply(null, qaProperty.title, qaProperty.status)) {
+      return {
+        text: availabilityAnswer(qaProperty, { briefOnFile: args.briefOnFile }),
+        source: 'listing',
+        intent: 'availability',
+      };
+    }
+    return { text: HANDOVER_TEXT, source: 'handover', intent: 'more_listings' };
+  }
+  if (
+    guarded &&
+    (structured.intent === 'location' || asksExactLocation(question))
+  ) {
+    const locality =
+      structured.intent === 'location' && structured.answer
+        ? structured.answer
+        : `It's located in ${localityLabel(property)}.`;
+    const explicit = asksExactLocation(question);
+    const outcome =
+      explicit && args.requestExactLocation
+        ? await args.requestExactLocation()
+        : null;
+    const otherAnswer =
+      structured.answer && structured.intent !== 'location'
+        ? `${structured.answer}\n\n`
+        : '';
+    if (explicit && args.requestExactLocation && !outcome) {
+      return {
+        text: `${otherAnswer}${locality} ${EXACT_LOCATION_HANDOVER_TEXT}`,
+        source: 'handover',
+        intent: 'exact_location_request',
+      };
+    }
+    const text = `${otherAnswer}${locality} ${guardedLocationFollowUp(
+      outcome,
+      Boolean(args.requestExactLocation)
+    )}`;
+    if (
+      explicit &&
+      !otherAnswer &&
+      asksBeyondLocation(question, localityLabel(property))
+    ) {
+      return {
+        text: `${text} ${LOCATION_REST_HANDOVER_TEXT}`,
+        source: 'handover',
+        intent: outcome ? 'exact_location_request' : 'location',
+      };
+    }
+    return {
+      text,
+      source: 'listing',
+      intent: outcome ? 'exact_location_request' : 'location',
+    };
+  }
   if (structured.answer) {
-    const text =
-      guarded && structured.intent === 'location'
-        ? `${structured.answer} The exact address is shared on request.`
-        : structured.answer;
-    return { text, source: 'listing', intent: structured.intent };
+    return {
+      text: structured.answer,
+      source: 'listing',
+      intent: structured.intent,
+    };
   }
 
   // Soft burn before the call: an account out of credits hands over to
@@ -843,7 +1192,17 @@ function isNonAnswer(answer: string): boolean {
   ) {
     return true;
   }
-  return /\b(let me (confirm|check|find out|verify)|i'?ll (confirm|check|find out|verify|get back)|come (right )?back to you|check (on )?(that|this) and revert|revert (on|to) you)\b/i.test(
+  // "Please share your contact number and a convenient time" asks a
+  // lead writing from WhatsApp for the number they are writing from,
+  // and promises a call nobody was told to make.
+  if (
+    /\b(share|send|provide|give)( me| us)? your (contact|phone|mobile|whatsapp)( number| no\.?| details)?\b/i.test(
+      text
+    )
+  ) {
+    return true;
+  }
+  return /\b(let me (confirm|check|find out|verify)|i(?:'?ll| will) (confirm|check|find out|verify|get back)|(come|get) (right )?back to you|check (on )?(that|this) and revert|revert (on|to) you)\b/i.test(
     text
   );
 }

@@ -18,15 +18,18 @@ import { AppDialogHost } from '@/components/app-dialog';
 import { AuroraBackground } from '@/components/aurora-background';
 import { AppErrorBoundary } from '@/components/error-boundary';
 import { ConvoRealLoader } from '@/components/loader';
+import { OfflineBar } from '@/components/offline-bar';
 import { useAuthListener, useAuthStore } from '@/lib/auth-store';
 import { usePushRegistration } from '@/lib/push';
 import {
   asyncStoragePersister,
+  keepsOffline,
   queryCacheBuster,
   queryClient,
 } from '@/lib/query';
 import { useTheme } from '@/lib/theme';
 import { Sentry } from '@/lib/monitoring';
+import { useOnlineTracking } from '@/lib/online';
 
 // Expo Router renders this instead of blanking the whole navigator when
 // a screen throws while rendering (see components/error-boundary).
@@ -38,6 +41,7 @@ export function ErrorBoundary(
 
 function RootLayout() {
   useAuthListener();
+  useOnlineTracking();
   const { colors, dark } = useTheme();
   const session = useAuthStore((s) => s.session);
   usePushRegistration(!!session);
@@ -52,6 +56,10 @@ function RootLayout() {
   // Session still being restored from secure storage — hold rendering so
   // the (app) guard doesn't flash the login screen for signed-in users.
   // Fonts load from the bundle (no network) — a frame or two at most.
+  // The wordmark waits for them: Fabric caches a text measurement by the
+  // string and its style, font family name included, so a wordmark
+  // measured with the fallback typeface keeps that narrower width once
+  // the ExtraBold font arrives and reads "ConvoRea".
   if (session === undefined || !fontsLoaded) {
     return (
       <View
@@ -62,7 +70,7 @@ function RootLayout() {
           backgroundColor: colors.background,
         }}
       >
-        <ConvoRealLoader size={26} shimmer={false} />
+        {fontsLoaded ? <ConvoRealLoader size={26} shimmer={false} /> : null}
       </View>
     );
   }
@@ -74,6 +82,7 @@ function RootLayout() {
         persistOptions={{
           persister: asyncStoragePersister,
           buster: queryCacheBuster,
+          dehydrateOptions: { shouldDehydrateQuery: keepsOffline },
         }}
       >
         <View style={{ flex: 1 }}>
@@ -93,6 +102,7 @@ function RootLayout() {
             <Stack.Screen name="(auth)" />
             <Stack.Screen name="(app)" />
           </Stack>
+          <OfflineBar />
         </View>
         <StatusBar style={dark ? 'light' : 'dark'} />
         <AppDialogHost />

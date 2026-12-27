@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Forward, Loader2, Search, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { createClient } from '@/lib/supabase/client';
+import { QuickAddContact } from '@/components/contacts/quick-add-contact';
 import { contactFullName } from '@/lib/contacts/full-name';
 import { stripDeliveryFailure } from '@/lib/whatsapp/delivery-failure';
 import { cn } from '@/lib/utils';
@@ -206,8 +208,9 @@ export function ForwardMessageDialog({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search contacts by name or phone..."
             aria-label="Search contacts"
-            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-950 pr-3 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
+            className="focus:ring-primary h-9 w-full rounded-lg border border-slate-800 bg-slate-950 pr-9 pl-8 text-xs text-white placeholder:text-slate-500 focus:ring-1 focus:outline-none"
           />
+          <ClearInputButton value={search} onClear={() => setSearch('')} />
         </div>
 
         {picked.length > 0 && (
@@ -225,6 +228,24 @@ export function ForwardMessageDialog({
               </button>
             ))}
           </div>
+        )}
+
+        {picked.length < MAX_RECIPIENTS && (
+          <QuickAddContact
+            query={search}
+            onCreated={(contact) => {
+              const phone = contact.phone;
+              if (phone) {
+                setPicked((prev) =>
+                  prev.some((p) => p.id === contact.id) ||
+                  prev.length >= MAX_RECIPIENTS
+                    ? prev
+                    : [...prev, { ...contact, phone }]
+                );
+              }
+              setSearch('');
+            }}
+          />
         )}
 
         <div className="min-h-24 space-y-0.5">

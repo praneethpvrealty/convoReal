@@ -1,9 +1,17 @@
+import {
+  isCommandType,
+  isUpdateCommandType,
+  type CopilotCommandField,
+  type CopilotCommandType,
+  type CopilotUpdateCommandType,
+} from './commands';
 import type { EntityReference } from './entities';
 
 export type CopilotActionType = 'complete_event' | 'share_property';
 export type CopilotActionPlatform = 'web' | 'mobile';
 export const COPILOT_APPOINTMENT_COMPLETED_EVENT =
   'copilot:appointment-completed';
+export const COPILOT_COMMAND_SAVED_EVENT = 'copilot:command-saved';
 
 interface CopilotActionBase {
   id: string;
@@ -21,6 +29,10 @@ export type CopilotActionProposal =
       type: 'share_property';
       entity: EntityReference & { kind: 'property' };
       navigateTo: string;
+    })
+  | (CopilotActionBase & {
+      type: CopilotCommandType;
+      fields: CopilotCommandField[];
     });
 
 export type CopilotActionResolution =
@@ -46,6 +58,47 @@ export interface CopilotActionExecutionResult {
   outcome: 'applied' | 'already_completed';
   replayed: boolean;
   executedAt: string;
+}
+
+export interface CopilotCommandDecisionRequest {
+  actionId: string;
+  type: CopilotCommandType;
+  platform: CopilotActionPlatform;
+  decision: 'confirm' | 'cancel';
+}
+
+export interface CopilotCommandExecutionResult {
+  actionId: string;
+  type: CopilotCommandType;
+  entityId: string;
+  status: 'created' | 'updated';
+  outcome: 'applied';
+  replayed: boolean;
+  executedAt: string;
+  navigateTo: string;
+  undoable: boolean;
+}
+
+export interface CopilotCommandUndoRequest {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  platform: CopilotActionPlatform;
+}
+
+export interface CopilotCommandUndoResult {
+  actionId: string;
+  type: CopilotUpdateCommandType;
+  entityId: string;
+  status: 'undone';
+  replayed: boolean;
+  undoneAt: string;
+  navigateTo: string;
+}
+
+export interface CopilotCommandCancelResult {
+  actionId: string;
+  type: CopilotCommandType;
+  status: 'cancelled';
 }
 
 const UUID_PATTERN =
@@ -111,7 +164,7 @@ function referencesSelectedEventTarget(message: string): boolean {
   );
 }
 
-function requestsShare(message: string): boolean {
+export function requestsShare(message: string): boolean {
   const directShare =
     /^\s*(?:\d+\s*[.)-]\s*)?(?:please\s+)?(?:open\s*(?:\/|and)\s*)?(?:share|send|forward)\b/i.test(
       message
@@ -240,4 +293,51 @@ export function readCopilotActionExecutionRequest(
     entityId: body.entityId,
     platform: body.platform,
   };
+}
+
+export function readCopilotCommandDecisionRequest(
+  raw: unknown
+): CopilotCommandDecisionRequest | { error: string } | null {
+  const body = (raw ?? {}) as {
+    actionId?: unknown;
+    type?: unknown;
+    platform?: unknown;
+    decision?: unknown;
+  };
+  if (!isCommandType(body.type)) return null;
+  if (!isUuid(body.actionId)) {
+    return { error: 'actionId must be a valid UUID' };
+  }
+  if (body.platform !== 'web' && body.platform !== 'mobile') {
+    return { error: 'platform must be web or mobile' };
+  }
+  if (body.decision !== 'confirm' && body.decision !== 'cancel') {
+    return { error: 'decision must be confirm or cancel' };
+  }
+  return {
+    actionId: body.actionId,
+    type: body.type,
+    platform: body.platform,
+    decision: body.decision,
+  };
+}
+
+export function readCopilotCommandUndoRequest(
+  raw: unknown
+): CopilotCommandUndoRequest | { error: string } {
+  const body = (raw ?? {}) as {
+    actionId?: unknown;
+    type?: unknown;
+    platform?: unknown;
+  };
+  if (!isUpdateCommandType(body.type)) {
+    return { error: 'Only a record update can be undone' };
+  }
+  if (!isUuid(body.actionId)) {
+    return { error: 'actionId must be a valid UUID' };
+  }
+  if (body.platform !== 'web' && body.platform !== 'mobile') {
+    return { error: 'platform must be web or mobile' };
+  }
+  return { actionId: body.actionId, type: body.type, platform: body.platform };
 }

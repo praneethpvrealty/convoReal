@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildCopilotActionProposal,
   readCopilotActionExecutionRequest,
+  readCopilotCommandDecisionRequest,
   resolveCopilotAction,
 } from './actions';
 
@@ -169,5 +170,54 @@ describe('Copilot actions', () => {
         platform: 'web',
       })
     ).toHaveProperty('error');
+  });
+});
+
+describe('readCopilotCommandDecisionRequest', () => {
+  it('[CPL-009] keeps only the card id, type, surface and decision', () => {
+    expect(
+      readCopilotCommandDecisionRequest({
+        actionId,
+        type: 'create_task',
+        platform: 'mobile',
+        decision: 'confirm',
+        payload: { title: 'Injected' },
+        entityId: event.id,
+      })
+    ).toEqual({
+      actionId,
+      type: 'create_task',
+      platform: 'mobile',
+      decision: 'confirm',
+    });
+  });
+
+  it('[CPL-009] leaves other action types to the existing reader', () => {
+    expect(
+      readCopilotCommandDecisionRequest({
+        actionId,
+        type: 'complete_event',
+        platform: 'web',
+      })
+    ).toBeNull();
+    expect(readCopilotCommandDecisionRequest(null)).toBeNull();
+  });
+
+  it('[CPL-009] rejects a missing decision, surface or id', () => {
+    const base = {
+      actionId,
+      type: 'create_event',
+      platform: 'web',
+      decision: 'confirm',
+    };
+    for (const patch of [
+      { decision: 'apply' },
+      { platform: 'desktop' },
+      { actionId: 'nope' },
+    ]) {
+      expect(
+        readCopilotCommandDecisionRequest({ ...base, ...patch })
+      ).toHaveProperty('error');
+    }
   });
 });

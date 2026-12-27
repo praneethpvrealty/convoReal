@@ -2,6 +2,8 @@
 
 import type { RefObject } from 'react';
 import { AlertTriangle, Loader2, Plus, Tag, X } from 'lucide-react';
+import { ClearableInput } from '@/components/ui/clearable-field';
+import { ClearInputButton } from '@/components/ui/clear-input-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PriceHint } from '@/components/ui/price-hint';
@@ -104,21 +106,29 @@ export function LocationSection({
           Project Name or Area / Sublocality{' '}
           <span className="text-red-400">*</span>
         </Label>
-        <Input
-          id="prop-search-query"
-          value={searchQuery}
-          onChange={(e) => {
-            ensureLocalitiesLoaded();
-            handleSearchQueryChange(e.target.value);
-          }}
-          onFocus={() => {
-            ensureLocalitiesLoaded();
-            setShowSuggestions(true);
-          }}
-          placeholder="Search project (e.g. Prestige) or area (e.g. Indiranagar)..."
-          className="h-9 border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
-          required
-        />
+        <div className="relative">
+          <Input
+            clearable={false}
+            id="prop-search-query"
+            value={searchQuery}
+            onChange={(e) => {
+              ensureLocalitiesLoaded();
+              handleSearchQueryChange(e.target.value);
+            }}
+            onFocus={() => {
+              ensureLocalitiesLoaded();
+              setShowSuggestions(true);
+            }}
+            placeholder="Search project (e.g. Prestige) or area (e.g. Indiranagar)..."
+            className="h-9 border-slate-700 bg-slate-800 pr-9 text-white placeholder:text-slate-500"
+            required
+          />
+          <ClearInputButton
+            value={searchQuery}
+            onClear={() => handleSearchQueryChange('')}
+            label="Clear location"
+          />
+        </div>
 
         {showSuggestions && (
           <div className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-slate-700 bg-slate-800 text-slate-200 shadow-xl">
@@ -452,7 +462,7 @@ export function LocationSection({
                 </button>
               </span>
             ))}
-            <input
+            <ClearableInput
               id="prop-tags"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}

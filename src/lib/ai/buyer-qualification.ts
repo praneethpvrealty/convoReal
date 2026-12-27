@@ -32,7 +32,12 @@ import {
 } from '@/lib/radar/engine';
 import { buildPropertyAlertParams } from '@/lib/whatsapp/property-alert-template';
 import { isEnquiryBudgetAnchor } from '@/lib/matching';
-import { carriesRequirementSignal } from '@/lib/ai/requirement-signal';
+import {
+  asksForInventory,
+  carriesRequirementSignal,
+  splitRequirementSections,
+  statesBudget,
+} from '@/lib/ai/requirement-signal';
 import {
   applySizeAnchor,
   parseRelativeSizeSignal,
@@ -43,22 +48,34 @@ import {
   routeLeadMessage,
   standsDownFromQualification,
 } from '@/lib/ai/lead-routing';
+import { detailsRequestForSharedListing } from '@/lib/ai/named-share';
 import { propertyShowcaseUrl } from '@/lib/share-message-builder';
 import { accountShowcaseOrigin } from '@/lib/showcase/account-showcase-url';
 import { burnCredits } from '@/lib/credits/burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { recordLearnedFacts } from '@/lib/learning/record';
 import { valuesDiffer } from '@/lib/learning/fields';
-import { sendRequirementReview } from '@/lib/whatsapp/requirement-review';
+import {
+  requirementReviewAlreadyShown,
+  sendRequirementReview,
+} from '@/lib/whatsapp/requirement-review';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import { visibleTagSuggestions } from '@/lib/contact-preferences';
-import { resolveRequirementSource } from '@/lib/requirements/profiles';
+import {
+  createRequirementProfile,
+  hasStructuredRequirement,
+  resolveRequirementSource,
+} from '@/lib/requirements/profiles';
 import { claimBuyerConsentAsk } from '@/lib/buyer/consent-ask';
-import { localityLabelsMatch, textNamesLocality } from '@/lib/locality-match';
+import { localityStemsMatch, textNamesLocality } from '@/lib/locality-match';
 import { normalizePropertyType } from '@/lib/property-types';
+import { CATEGORY_SUBTYPES } from '@/lib/search-parser';
 import { canonicalBengaluruZone } from '@/lib/bengaluru-zones';
-import type { Contact, Property } from '@/types';
+import { isBotPaused } from '@/lib/conversations/bot-pause';
+import type { Contact, ContactRequirementProfile, Property } from '@/types';
 import { formatInrCompact } from '@/lib/format/currency';
+import { greetingName } from '@/lib/contacts/greeting-name';
+import { ENQUIRY_ACK_PROMISE } from '@/lib/whatsapp/enquiry-card';
 
 export type QualifierField = 'type' | 'intent' | 'budget' | 'location';
 
@@ -171,9 +188,20 @@ function localityReplyCore(text: string): string | null {
     .replace(/\s+(?:any\s+)?options?$/i, '')
     .trim();
   if (!withoutOptions || withoutOptions.split(/\s+/).length > 4) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}\s.'&/-]*$/u.test(withoutOptions)) return null;
+  // "Where in Whitefield" asks where a listing is; it never answers
+  // which area the buyer wants.
   if (
-    /^(?:hi|hello|hey|ok(?:ay)?|thanks?|thank you|yes|no|sure|fine|done|good (?:morning|afternoon|evening)|more options?|other blocks?)$/i.test(
+    /^(?:where|whr|which|what|how|why|when|is|are|can|do|does)\b/i.test(
+      withoutOptions
+    )
+  )
+    return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}\s.'&/-]*$/u.test(withoutOptions)) return null;
+  // "Ik", "k": no Indian locality is spelt in two letters, and a reply
+  // that short is an acknowledgement.
+  if (withoutOptions.replace(/[^\p{L}\p{N}]/gu, '').length < 3) return null;
+  if (
+    /^(?:hi|hello|hey|ok(?:ay)?|okk+|ik|i know|kk+|hmm+|noted|understood|got it|alright|right|correct|thanks?|thank you|yes|no|sure|fine|done|good (?:morning|afternoon|evening)|more options?|other blocks?)(?:\s+(?:sir|madam|ma'am|bro|ji))?$/i.test(
       withoutOptions
     )
   )
@@ -196,7 +224,7 @@ export function resolveInventoryLocalityReply(
       .map((row) => row[field]?.trim())
       .filter(
         (candidate): candidate is string =>
-          !!candidate && localityLabelsMatch(candidate, requested)
+          !!candidate && localityStemsMatch(candidate, requested)
       )
   );
   return (
@@ -334,7 +362,8 @@ const QUALIFIER_FINGERPRINTS: Record<QualifierField, RegExp> = {
   type: /what kind of property are you looking for|land\/plot, apartment, villa/i,
   intent: /looking to buy or to rent/i,
   budget: /what budget(?: range)? are you working with/i,
-  location: /which area (?:are you looking at|suits you best)/i,
+  location:
+    /which area (?:are you looking at|suits you best)|which areas should i focus on/i,
 };
 
 /**
@@ -388,7 +417,7 @@ export function shouldSendMatchesNow(
 }
 
 function firstName(name?: string | null): string {
-  return name?.trim().split(/\s+/)[0] || 'there';
+  return greetingName(name) || 'there';
 }
 
 function formatBudget(prefs: ExtractedPreferences): string {
@@ -455,19 +484,38 @@ export interface EnquiryBudgetDisparityOpts {
   hasPriorListingDetails?: boolean;
 }
 
+function leadPortalLabel(leadPortal: string | null | undefined): string | null {
+  const portal = (leadPortal || '').toLowerCase();
+  if (portal.includes('housing')) return 'Housing.com';
+  if (portal.includes('magicbricks')) return 'MagicBricks';
+  if (portal.includes('99acres')) return '99acres';
+  return null;
+}
+
+function wantsResidential(prefs: ExtractedPreferences): boolean {
+  if (prefs.property_categories.some((category) => category !== 'residential'))
+    return false;
+  return !prefs.property_types.some(
+    (type) =>
+      !CATEGORY_SUBTYPES.Residential.includes(type) &&
+      (CATEGORY_SUBTYPES.Commercial.includes(type) ||
+        CATEGORY_SUBTYPES.Agricultural.includes(type))
+  );
+}
+
+function joinAreas(areas: string[]): string {
+  if (areas.length <= 1) return areas[0] || '';
+  if (areas.length === 2) return `${areas[0]} and ${areas[1]}`;
+  return `${areas.slice(0, -1).join(', ')}, and ${areas[areas.length - 1]}`;
+}
+
 export function buildEnquiryBudgetDisparityReply(
   opts: EnquiryBudgetDisparityOpts
 ): string {
   const name = firstName(opts.contactName);
   const prop = opts.enquiredProperty;
-  let portal = 'Housing.com';
-  if (opts.leadPortal) {
-    const lp = opts.leadPortal.toLowerCase();
-    if (lp.includes('housing')) portal = 'Housing.com';
-    else if (lp.includes('magicbricks')) portal = 'MagicBricks';
-    else if (lp.includes('99acres')) portal = '99acres';
-    else portal = opts.leadPortal;
-  }
+  const portal = leadPortalLabel(opts.leadPortal);
+  const onPortal = portal ? ` on ${portal}` : '';
 
   const propLoc =
     (prop.location || prop.sublocality || '').trim() || 'the area';
@@ -492,16 +540,32 @@ export function buildEnquiryBudgetDisparityReply(
 
   const budgetFormatted = formatDirectBudget(opts.prefs);
 
+  const intro = opts.hasPriorListingDetails
+    ? `Hi ${name}, the details above are for the specific ${propLoc} property you inquired about${onPortal}.`
+    : `Hi ${name}, your initial inquiry was for the specific ${propLoc} property${onPortal}.`;
+
+  if (!wantsResidential(opts.prefs)) {
+    const brief = [
+      typeAndSize(opts.prefs),
+      opts.prefs.areas.length ? `in ${joinAreas(opts.prefs.areas)}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return [
+      intro,
+      '',
+      `${priceBracket ? `It is in the ${priceBracket} bracket` : 'It is priced'}, above your ${budgetFormatted} budget, so I have noted what you want instead: ${brief} within ${budgetFormatted}.`,
+      '',
+      'Nothing in our live inventory fits that right now. The moment a matching listing arrives you will hear from us right here, and our team will reach out with anything close.',
+    ].join('\n');
+  }
+
   const propLocLower = propLoc.toLowerCase();
   const otherAreas = (opts.prefs.areas || []).filter(
     (a) =>
       !propLocLower.includes(a.toLowerCase()) &&
       !a.toLowerCase().includes(propLocLower)
   );
-
-  const intro = opts.hasPriorListingDetails
-    ? `Hi ${name}, the details above are for the specific ${propLoc} property you inquired about on ${portal}.`
-    : `Hi ${name}, your initial inquiry was for the specific ${propLoc} property on ${portal}.`;
 
   const specSummary = [
     propArea ? `${propArea} plot` : 'property',
@@ -515,13 +579,7 @@ export function buildEnquiryBudgetDisparityReply(
   let closing = '';
 
   if (otherAreas.length > 0) {
-    const areaList =
-      otherAreas.length === 1
-        ? otherAreas[0]
-        : otherAreas.length === 2
-          ? `${otherAreas[0]} and ${otherAreas[1]}`
-          : `${otherAreas.slice(0, -1).join(', ')}, and ${otherAreas[otherAreas.length - 1]}`;
-    middle = `As a ${specSummary}, for your ${budgetFormatted} budget, we MAY have great residential options (2/3 BHK apartments and independent floors) in ${areaList}.`;
+    middle = `As a ${specSummary}, for your ${budgetFormatted} budget, we MAY have great residential options (2/3 BHK apartments and independent floors) in ${joinAreas(otherAreas)}.`;
     closing = `Are you looking for an independent house/plot or an apartment in those areas? Let me know and I'll share the options within ${budgetFormatted}.`;
   } else {
     middle = `As a ${specSummary}, for your ${budgetFormatted} budget in ${propLoc}, options are typically 2/3 BHK apartments rather than large independent plots.`;
@@ -529,6 +587,45 @@ export function buildEnquiryBudgetDisparityReply(
   }
 
   return [intro, '', middle, '', closing].join('\n');
+}
+
+/**
+ * The bridge reply for a lead whose stated budget sits well under the
+ * listing they enquired about, or null when there is no such gap or the
+ * thread already carries this exact reply.
+ */
+export function enquiryBudgetDisparityReply(
+  prefs: ExtractedPreferences,
+  contactName: string | null | undefined,
+  enquiredContext:
+    { property: Property; leadPortal?: string | null } | null | undefined,
+  recentBotTexts: (string | null)[]
+): string | null {
+  const property = enquiredContext?.property;
+  if (
+    !property?.price ||
+    !prefs.budget_max ||
+    Number(property.price) < Number(prefs.budget_max) * 1.25
+  )
+    return null;
+
+  const propCode = (property.property_code || '').trim();
+  const propTitle = (property.title || '').trim();
+  const hasPriorListingDetails = recentBotTexts.some(
+    (t) =>
+      !!t &&
+      !t.includes(ENQUIRY_ACK_PROMISE) &&
+      ((!!propCode && t.includes(propCode)) ||
+        (!!propTitle && t.includes(propTitle.slice(0, 25))))
+  );
+  const reply = buildEnquiryBudgetDisparityReply({
+    contactName,
+    prefs,
+    enquiredProperty: property,
+    leadPortal: enquiredContext?.leadPortal,
+    hasPriorListingDetails,
+  });
+  return recentBotTexts.includes(reply) ? null : reply;
 }
 
 /** Human label for what the contact said they want. */
@@ -552,10 +649,51 @@ function typeLabel(prefs: ExtractedPreferences): string {
   return category ? `${category} property` : 'property';
 }
 
+const AREA_PLACEHOLDER_PATTERN =
+  /^(any|anywhere|all|not specific|no preference|flexible)\b/i;
+
+export function namedLocality(
+  areas: (string | null | undefined)[]
+): string | null {
+  const stated = areas.filter((area): area is string => !!area?.trim());
+  if (stated.some((area) => AREA_PLACEHOLDER_PATTERN.test(area.trim())))
+    return null;
+  return stated.find((area) => !canonicalBengaluruZone(area)) ?? null;
+}
+
+export function shortlistOutsideLocality(
+  areas: (string | null | undefined)[],
+  matches: RankedPropertyMatch[]
+): string | null {
+  const locality = namedLocality(areas);
+  if (!locality) return null;
+  const shown = matches.slice(0, MAX_MATCHES_SENT);
+  if (shown.length === 0) return null;
+  if (shown.some((m) => m.details.named_area === 'match')) return null;
+  const nearby = shown.every(
+    (m) => m.details.location === 'match' && m.details.project !== 'match'
+  );
+  return nearby ? locality : null;
+}
+
+export function nearbyMatchesOpening(
+  contactName: string | null | undefined,
+  areas: (string | null | undefined)[],
+  matches: RankedPropertyMatch[]
+): string | null {
+  const outside = shortlistOutsideLocality(areas, matches);
+  if (!outside) return null;
+  const count = Math.min(matches.length, MAX_MATCHES_SENT);
+  return count === 1
+    ? `Thanks ${firstName(contactName)} — nothing new in ${outside} itself right now, but here's one close by 👇`
+    : `Thanks ${firstName(contactName)} — nothing new in ${outside} itself right now, but here are ${count} close by 👇`;
+}
+
 function qualifiedMatchesOpening(
   contactName: string | null | undefined,
   prefs: ExtractedPreferences,
-  count: number
+  count: number,
+  outsideLocality: string | null = null
 ): string {
   const deal =
     prefs.listing_types.length === 1
@@ -565,9 +703,20 @@ function qualifiedMatchesOpening(
           ? ' for rent'
           : ''
       : '';
+  if (outsideLocality) {
+    return count === 1
+      ? `Thanks ${firstName(contactName)} — nothing new in ${outsideLocality} itself right now, but here's one ${typeLabel(prefs)}${deal} close by 👇`
+      : `Thanks ${firstName(contactName)} — nothing new in ${outsideLocality} itself right now, but here are ${count} ${typeLabel(prefs)} options${deal} close by 👇`;
+  }
   return count === 1
     ? `Thanks ${firstName(contactName)} — here's one matching ${typeLabel(prefs)}${deal} 👇`
     : `Thanks ${firstName(contactName)} — here are ${count} matching ${typeLabel(prefs)} options${deal} 👇`;
+}
+
+export function buildBriefUnchangedReply(
+  contactName: string | null | undefined
+): string {
+  return `Noted ${firstName(contactName)} 👍 — your brief stands as above, and you'll hear from us the moment a matching listing arrives.`;
 }
 
 export function buildQualifierQuestion(
@@ -848,7 +997,8 @@ export function buildQualificationReply(
         qualifiedMatchesOpening(
           contactName,
           prefs,
-          Math.min(matches.length, MAX_MATCHES_SENT)
+          Math.min(matches.length, MAX_MATCHES_SENT),
+          shortlistOutsideLocality(prefs.areas, matches)
         )
       ),
       sentPropertyIds: matches
@@ -857,37 +1007,14 @@ export function buildQualificationReply(
     };
   }
 
-  const isBudgetDisparity = Boolean(
-    enquiredContext?.property &&
-    enquiredContext.property.price &&
-    prefs.budget_max &&
-    Number(enquiredContext.property.price) >= Number(prefs.budget_max) * 1.25
+  const disparityReply = enquiryBudgetDisparityReply(
+    prefs,
+    contactName,
+    enquiredContext,
+    recentBotTexts
   );
-
-  if (isBudgetDisparity && enquiredContext?.property) {
-    const propTitle = (enquiredContext.property.title || '').trim();
-    const propCode = (enquiredContext.property.property_code || '').trim();
-    const hasPriorListingDetails = recentBotTexts.some(
-      (t) =>
-        !!t &&
-        ((propTitle && t.includes(propTitle.slice(0, 25))) ||
-          (propCode && t.includes(propCode)) ||
-          t.includes('👇') ||
-          t.toLowerCase().includes('housing') ||
-          t.toLowerCase().includes('listed'))
-    );
-
-    return {
-      missing: null,
-      reply: buildEnquiryBudgetDisparityReply({
-        contactName,
-        prefs,
-        enquiredProperty: enquiredContext.property,
-        leadPortal: enquiredContext.leadPortal,
-        hasPriorListingDetails,
-      }),
-      sentPropertyIds: [],
-    };
+  if (disparityReply) {
+    return { missing: null, reply: disparityReply, sentPropertyIds: [] };
   }
 
   return {
@@ -938,6 +1065,10 @@ export function preferenceSignature(prefs: ExtractedPreferences): string {
     comparableList(prefs.projects),
     prefs.min_roi,
     prefs.requires_tenanted,
+    comparableList(prefs.facing),
+    comparableList(prefs.towers),
+    prefs.floor_min,
+    prefs.floor_max,
     comparableList(prefs.listing_types),
   ]);
 }
@@ -984,6 +1115,10 @@ export function preferenceFacts(
     { field: 'pref_listing_types', value: prefs.listing_types },
     { field: 'pref_min_roi', value: prefs.min_roi },
     { field: 'pref_requires_tenanted', value: prefs.requires_tenanted },
+    { field: 'pref_facing', value: prefs.facing },
+    { field: 'pref_towers', value: prefs.towers },
+    { field: 'pref_floor_min', value: prefs.floor_min },
+    { field: 'pref_floor_max', value: prefs.floor_max },
     { field: 'pref_suggested_tags', value: prefs.suggested_tags },
   ];
 
@@ -1150,18 +1285,93 @@ export function prefsFromContact(contact: Contact): ExtractedPreferences {
     min_roi: source.min_roi ?? source.pref_min_roi ?? null,
     requires_tenanted:
       source.requires_tenanted ?? source.pref_requires_tenanted ?? false,
+    facing: source.pref_facing || [],
+    towers: source.pref_towers || [],
+    floor_min: source.pref_floor_min ?? null,
+    floor_max: source.pref_floor_max ?? null,
     listing_types: (source.pref_listing_types ||
       []) as ExtractedPreferences['listing_types'],
     suggested_tags: source.pref_suggested_tags || [],
   };
 }
 
+const ALSO_FINE = /\b(?:also|as well)\b|\btoo\s*[.!]*\s*$/i;
+const REJECTS_FIGURE =
+  /\btoo\s+(?:much|high|costly|expensive|low|less)\b|\bnot\b|n['’]t\b|\b(?:costly|expensive)\b/i;
+
+function mergeBudgetBand(
+  extracted: ExtractedPreferences,
+  known: ExtractedPreferences,
+  currentText = ''
+): Pick<ExtractedPreferences, 'budget_min' | 'budget_max'> {
+  const min = extracted.budget_min ?? known.budget_min;
+  const max = extracted.budget_max ?? known.budget_max;
+  if (min == null || max == null) return { budget_min: min, budget_max: max };
+  const widens =
+    ALSO_FINE.test(currentText) &&
+    !REJECTS_FIGURE.test(currentText) &&
+    statesBudget(currentText);
+  if (
+    extracted.budget_min != null &&
+    extracted.budget_max == null &&
+    max <= min
+  )
+    return {
+      budget_min: widens ? known.budget_min : min,
+      budget_max: null,
+    };
+  if (extracted.budget_max != null && extracted.budget_min == null && max < min)
+    return {
+      budget_min: null,
+      budget_max: widens ? known.budget_max : max,
+    };
+  return { budget_min: min, budget_max: max };
+}
+
+const BAND_COLUMNS = [
+  ['pref_budget_min', 'budget_min'],
+  ['pref_budget_max', 'budget_max'],
+  ['pref_land_area_min_sqft', 'land_area_min_sqft'],
+  ['pref_land_area_max_sqft', 'land_area_max_sqft'],
+] as const;
+
+/** A learned fact can only set a value, so a bound the lead's newer
+ *  words crossed is cleared here or it is read back on the next turn. */
+export function clearedBandColumns(
+  stored: ExtractedPreferences,
+  prefs: ExtractedPreferences
+): Record<string, null> {
+  const cleared: Record<string, null> = {};
+  for (const [column, key] of BAND_COLUMNS) {
+    if (stored[key] != null && prefs[key] == null) cleared[column] = null;
+  }
+  if ('pref_budget_max' in cleared) cleared.pref_budget_anchor = null;
+  return cleared;
+}
+
 export function mergeKnownPreferences(
   extracted: ExtractedPreferences,
-  known: ExtractedPreferences
+  known: ExtractedPreferences,
+  currentText = ''
 ): ExtractedPreferences {
   const arrayOrKnown = <T>(values: T[], fallback: T[]): T[] =>
     values.length ? values : fallback;
+  let sizeMin = extracted.land_area_min_sqft ?? known.land_area_min_sqft;
+  let sizeMax = extracted.land_area_max_sqft ?? known.land_area_max_sqft;
+  if (sizeMin != null && sizeMax != null) {
+    if (
+      extracted.land_area_min_sqft != null &&
+      extracted.land_area_max_sqft == null &&
+      sizeMax <= sizeMin
+    )
+      sizeMax = null;
+    else if (
+      extracted.land_area_max_sqft != null &&
+      extracted.land_area_min_sqft == null &&
+      sizeMax < sizeMin
+    )
+      sizeMin = null;
+  }
 
   return {
     ...extracted,
@@ -1175,12 +1385,9 @@ export function mergeKnownPreferences(
     ),
     bhk_min: extracted.bhk_min ?? known.bhk_min,
     bhk_max: extracted.bhk_max ?? known.bhk_max,
-    budget_min: extracted.budget_min ?? known.budget_min,
-    budget_max: extracted.budget_max ?? known.budget_max,
-    land_area_min_sqft:
-      extracted.land_area_min_sqft ?? known.land_area_min_sqft,
-    land_area_max_sqft:
-      extracted.land_area_max_sqft ?? known.land_area_max_sqft,
+    ...mergeBudgetBand(extracted, known, currentText),
+    land_area_min_sqft: sizeMin,
+    land_area_max_sqft: sizeMax,
     areas: arrayOrKnown(extracted.areas, known.areas),
     excluded_areas: arrayOrKnown(
       extracted.excluded_areas,
@@ -1189,6 +1396,16 @@ export function mergeKnownPreferences(
     projects: arrayOrKnown(extracted.projects, known.projects),
     min_roi: extracted.min_roi ?? known.min_roi,
     requires_tenanted: extracted.requires_tenanted || known.requires_tenanted,
+    facing: arrayOrKnown(extracted.facing, known.facing),
+    towers: arrayOrKnown(extracted.towers, known.towers),
+    floor_min:
+      extracted.floor_min != null || extracted.floor_max != null
+        ? extracted.floor_min
+        : known.floor_min,
+    floor_max:
+      extracted.floor_min != null || extracted.floor_max != null
+        ? extracted.floor_max
+        : known.floor_max,
     listing_types: arrayOrKnown(extracted.listing_types, known.listing_types),
     suggested_tags: arrayOrKnown(
       extracted.suggested_tags,
@@ -1202,7 +1419,7 @@ export function mergeCurrentTurnPreferences(
   known: ExtractedPreferences,
   currentText: string
 ): ExtractedPreferences {
-  const merged = mergeKnownPreferences(extracted, known);
+  const merged = mergeKnownPreferences(extracted, known, currentText);
   const currentIntent = listingTypesFromCurrentTurn(currentText);
   return {
     ...merged,
@@ -1267,7 +1484,7 @@ export function burstRequirements(
     if (!text) return null;
     return isBuyerRequirementMessage(text) ||
       (ladderPrompted && statesIntentOnly(text))
-      ? text
+      ? splitRequirementSections(text)[0]
       : null;
   };
   const older: string[] = [];
@@ -1362,6 +1579,56 @@ async function softBurn(accountId: string): Promise<void> {
   } catch (err) {
     console.error('[buyer-qualification] credit burn failed (non-fatal):', err);
   }
+}
+
+const MAX_REQUIREMENT_PROFILES = 20;
+
+/**
+ * Files each further section of a sectioned brief as a requirement
+ * profile of its own, so "COMMERCIAL: … 20cr-100 cr+" and "RESIDENTIAL:
+ * … 10cr-100 cr+" are matched as the two searches they are rather than
+ * one brief with one budget. A section already on file is not filed
+ * twice.
+ */
+async function fileRequirementSections(
+  db: ReturnType<typeof supabaseAdmin>,
+  accountId: string,
+  contact: Contact,
+  primary: string,
+  sections: string[]
+): Promise<void> {
+  const existing = contact.requirement_profiles ?? [];
+  const known = new Set([
+    primary.toLowerCase(),
+    ...existing.map((profile) => profile.raw_text.trim().toLowerCase()),
+  ]);
+  const added: ContactRequirementProfile[] = [];
+  for (const section of sections) {
+    if (known.has(section.toLowerCase())) continue;
+    if (existing.length + added.length >= MAX_REQUIREMENT_PROFILES) break;
+    known.add(section.toLowerCase());
+    await softBurn(accountId);
+    const preferences = await extractContactPreferences(section);
+    if (!hasStructuredRequirement(preferences)) continue;
+    added.push(
+      createRequirementProfile({
+        id: crypto.randomUUID(),
+        rawText: section,
+        source: 'personal_whatsapp',
+        preferences,
+      })
+    );
+  }
+  if (added.length === 0) return;
+  const { error } = await db
+    .from('contacts')
+    .update({
+      requirement_profiles: [...existing, ...added],
+      requirement_active: true,
+    })
+    .eq('id', contact.id)
+    .eq('account_id', accountId);
+  if (error) throw error;
 }
 
 async function reply(
@@ -1507,6 +1774,18 @@ export async function processBuyerQualificationMessage(
   try {
     const db = supabaseAdmin();
 
+    if (
+      await detailsRequestForSharedListing(
+        db,
+        accountId,
+        contactRecord.id,
+        conversation.id,
+        text,
+        { messageId: metaMessageId }
+      )
+    )
+      return false;
+
     const { data: config } = await db
       .from('whatsapp_config')
       .select('auto_qualify_leads')
@@ -1558,9 +1837,23 @@ export async function processBuyerQualificationMessage(
         .map((m) => m.content_text as string | null)
     );
 
+    // Extraction and ranking take seconds, and a person who replied in
+    // the meantime has put the bot on hold (INB-046). reply() sends
+    // straight to Meta, past the dispatcher's own hold check, so the
+    // hold is read again at each send.
+    const agentTookOver = async (): Promise<boolean> => {
+      if (!(await isBotPaused(db, accountId, conversation.id))) return false;
+      void generateMatchEventForContact(db, accountId, contact.id).catch(
+        (err) => {
+          console.error('[buyer-qualification] radar event failed:', err);
+        }
+      );
+      return true;
+    };
+
     // "More site": nothing to file and nothing to ask — the next
     // listings this lead has not been sent, or an honest "that's all".
-    if (routeLeadMessage(text) === 'more_listings') {
+    const sendMoreListings = async (): Promise<boolean> => {
       if (humanActive) return false;
       if (await supersededByLaterMessage(db, conversation.id, metaMessageId))
         return true;
@@ -1579,6 +1872,7 @@ export async function processBuyerQualificationMessage(
             buildMoreListingsOpening(contact.name, shown.length)
           )
         : buildNoMoreListingsReply(contact.name);
+      if (await agentTookOver()) return false;
       await reply(
         moreReply,
         contactRecord,
@@ -1596,7 +1890,8 @@ export async function processBuyerQualificationMessage(
         );
       }
       return true;
-    }
+    };
+    if (routeLeadMessage(text) === 'more_listings') return sendMoreListings();
 
     // A bare answer ("Devanahalli") carries no signal of its own — it
     // only means something because THE LADDER asked its question
@@ -1627,9 +1922,21 @@ export async function processBuyerQualificationMessage(
       return false;
 
     const resolvedLocation = zoneRefinement || localityRefinement;
+    const sections = resolvedLocation ? [] : splitRequirementSections(text);
     const requirementTurn = resolvedLocation
       ? `Preferred location: ${resolvedLocation}`
-      : text;
+      : sections[0];
+    if (sections.length > 1) {
+      await fileRequirementSections(
+        db,
+        accountId,
+        contact,
+        sections[0],
+        sections.slice(1)
+      ).catch((err) => {
+        console.error('[buyer-qualification] section filing failed:', err);
+      });
+    }
     const burst = burstRequirements(
       thread || [],
       requirementTurn,
@@ -1663,7 +1970,7 @@ export async function processBuyerQualificationMessage(
       // clears the bound it crosses, and a merge that ran afterwards
       // refilled that bound from the contact — storing 2,824–2,400
       // sq.ft., a band nothing can satisfy.
-      const read = await extractContactPreferences(sourceText);
+      const read = await extractContactPreferences(sourceText, requirements);
       let extracted = withImpliedIntent(
         applySizeAnchor(
           mergeCurrentTurnPreferences(
@@ -1700,7 +2007,7 @@ export async function processBuyerQualificationMessage(
         !storedAreasDiffer(contact, restated) &&
         preferenceSignature(extracted) === preferenceSignature(prefs)
       )
-        return false;
+        return asksForInventory(text) ? sendMoreListings() : false;
 
       prefs = extracted;
 
@@ -1750,6 +2057,7 @@ export async function processBuyerQualificationMessage(
           requirements,
           pref_source_hash: hash,
           pref_extracted_at: new Date().toISOString(),
+          ...clearedBandColumns(storedPreferences, prefs),
         })
         .eq('id', contact.id)
         .eq('account_id', accountId);
@@ -1847,12 +2155,19 @@ export async function processBuyerQualificationMessage(
       enquiredProperty = data as Property | null;
     }
 
-    const isBudgetDisparity = Boolean(
-      enquiredProperty &&
-      enquiredProperty.price &&
-      prefs.budget_max &&
-      Number(enquiredProperty.price) >= Number(prefs.budget_max) * 1.25
-    );
+    const enquiredContext = enquiredProperty
+      ? {
+          property: enquiredProperty,
+          leadPortal: contact.lead_portal || contact.source,
+        }
+      : null;
+    const isBudgetDisparity =
+      enquiryBudgetDisparityReply(
+        prefs,
+        contact.name,
+        enquiredContext,
+        recentBotTexts
+      ) !== null;
 
     // Fully qualified, nothing fits: play the updated brief back with
     // one-tap corrections instead of "our team will call you", UNLESS
@@ -1864,25 +2179,39 @@ export async function processBuyerQualificationMessage(
       configOwnerUserId &&
       !isBudgetDisparity
     ) {
+      const reviewContact = {
+        ...contact,
+        pref_property_types: prefs.property_types,
+        pref_property_categories: prefs.property_categories,
+        pref_bhk_min: prefs.bhk_min,
+        pref_bhk_max: prefs.bhk_max,
+        pref_budget_min: prefs.budget_min,
+        pref_budget_max: prefs.budget_max,
+        pref_land_area_min_sqft: prefs.land_area_min_sqft,
+        pref_land_area_max_sqft: prefs.land_area_max_sqft,
+        pref_areas: prefs.areas,
+        pref_listing_types: prefs.listing_types,
+      } as Contact;
+      if (await agentTookOver()) return false;
+      // The card is already the latest thing the lead sees, and the
+      // brief it shows has not moved: acknowledge rather than repeat it.
+      if (requirementReviewAlreadyShown(reviewContact, recentBotTexts)) {
+        await reply(
+          buildBriefUnchangedReply(contact.name),
+          contactRecord,
+          conversation,
+          accessToken,
+          phoneNumberId
+        );
+        return true;
+      }
       const reviewed = await sendRequirementReview({
         db,
         accountId,
         userId: configOwnerUserId,
         contactId: contact.id,
         conversationId: conversation.id,
-        contact: {
-          ...contact,
-          pref_property_types: prefs.property_types,
-          pref_property_categories: prefs.property_categories,
-          pref_bhk_min: prefs.bhk_min,
-          pref_bhk_max: prefs.bhk_max,
-          pref_budget_min: prefs.budget_min,
-          pref_budget_max: prefs.budget_max,
-          pref_land_area_min_sqft: prefs.land_area_min_sqft,
-          pref_land_area_max_sqft: prefs.land_area_max_sqft,
-          pref_areas: prefs.areas,
-          pref_listing_types: prefs.listing_types,
-        } as Contact,
+        contact: reviewContact,
       });
       if (reviewed) return true;
     }
@@ -1898,14 +2227,10 @@ export async function processBuyerQualificationMessage(
       contact.id,
       asked,
       recentBotTexts,
-      enquiredProperty
-        ? {
-            property: enquiredProperty,
-            leadPortal: contact.lead_portal || contact.source,
-          }
-        : null
+      enquiredContext
     );
 
+    if (await agentTookOver()) return false;
     await reply(
       outcome.reply,
       contactRecord,
@@ -1914,7 +2239,11 @@ export async function processBuyerQualificationMessage(
       phoneNumberId
     );
 
-    if (outcome.sentPropertyIds.length > 0 && configOwnerUserId) {
+    if (
+      outcome.sentPropertyIds.length > 0 &&
+      configOwnerUserId &&
+      !(await isBotPaused(db, accountId, conversation.id))
+    ) {
       try {
         const consentAsk = await claimBuyerConsentAsk(
           db,

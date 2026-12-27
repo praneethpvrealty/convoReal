@@ -1,0 +1,60 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+const COLUMNS =
+  'id, name, pref_areas, is_dead, dead_reason, do_not_contact, stop_asked_at, is_merged, merged_into_id';
+
+export interface EnquiryContact {
+  id: string;
+  name: string | null;
+  pref_areas: string[] | null;
+  is_dead: boolean | null;
+  dead_reason: string | null;
+  do_not_contact: boolean | null;
+  stop_asked_at: string | null;
+  is_merged: boolean | null;
+  merged_into_id: string | null;
+}
+
+/**
+ * The contact a portal enquiry belongs to. A merge leaves the losing row
+ * on the same number, so several rows can match: the surviving one is
+ * used, and among several survivors one that must not be messaged wins.
+ * Throws when the lookup fails, because reading that as "no such
+ * contact" would create and greet a second copy of someone who opted out.
+ */
+export async function findEnquiryContact(
+  db: SupabaseClient,
+  accountId: string,
+  phones: string[]
+): Promise<EnquiryContact | null> {
+  const { data, error } = await db
+    .from('contacts')
+    .select(COLUMNS)
+    .eq('account_id', accountId)
+    .or(phones.map((phone) => `phone.eq.${phone}`).join(','))
+    .order('created_at', { ascending: true });
+  if (error) throw new Error(`Contact lookup failed: ${error.message}`);
+
+  const rows = (data ?? []) as EnquiryContact[];
+  const surviving = rows.filter((row) => !row.is_merged);
+  if (surviving.length > 0) {
+    return (
+      surviving.find((row) => row.do_not_contact) ??
+      surviving.find((row) => row.is_dead) ??
+      surviving[0]
+    );
+  }
+
+  const winnerId = rows.find((row) => row.merged_into_id)?.merged_into_id;
+  if (!winnerId) return null;
+  const { data: winner, error: winnerError } = await db
+    .from('contacts')
+    .select(COLUMNS)
+    .eq('id', winnerId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (winnerError) {
+    throw new Error(`Contact lookup failed: ${winnerError.message}`);
+  }
+  return winner as EnquiryContact | null;
+}

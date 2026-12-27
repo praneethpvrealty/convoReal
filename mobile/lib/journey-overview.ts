@@ -196,49 +196,37 @@ export function focusBuckets<T extends { key: string }>(
   return focused.length ? focused : buckets;
 }
 
-export type JourneySort = 'enquiries' | 'enquired' | 'manual' | 'stage';
-
-export const DEFAULT_JOURNEY_SORT: JourneySort = 'enquiries';
-
-export const JOURNEY_SORT_LABELS: Record<JourneySort, string> = {
-  enquiries: 'Most enquired',
-  enquired: 'Recently enquired',
-  manual: 'Manual order',
-  stage: 'Furthest stage',
-};
-
-export interface RankableJourney {
-  furthestStageIdx: number;
-  lastUpdated: string;
-  enquiryCount: number;
-  lastEnquiredAt: string | null;
-  sortOrder: number;
-}
-
-export function sortJourneys<T extends RankableJourney>(
-  journeys: T[],
-  sort: JourneySort
-): T[] {
-  const byManual = (a: T, b: T) => a.sortOrder - b.sortOrder;
-  const byStage = (a: T, b: T) => b.furthestStageIdx - a.furthestStageIdx;
-  const byRecent = (a: T, b: T) => b.lastUpdated.localeCompare(a.lastUpdated);
-  const byEnquiries = (a: T, b: T) => b.enquiryCount - a.enquiryCount;
-  const byEnquired = (a: T, b: T) =>
-    (b.lastEnquiredAt ?? '').localeCompare(a.lastEnquiredAt ?? '');
-  const chain: Record<JourneySort, ((a: T, b: T) => number)[]> = {
-    enquiries: [byEnquiries, byEnquired, byRecent, byStage],
-    enquired: [byEnquired, byEnquiries, byRecent, byStage],
-    manual: [byManual, byStage, byRecent],
-    stage: [byStage, byRecent],
-  };
-  return [...journeys].sort((a, b) => {
-    for (const compare of chain[sort]) {
-      const result = compare(a, b);
-      if (result !== 0) return result;
+export function orderContactJourneyItems<
+  T extends { stage_id: string; status: string; updated_at?: string },
+>(items: T[], stageIds: string[]): T[] {
+  const stageRank = new Map(stageIds.map((id, index) => [id, index]));
+  const touched = (item: T) => Date.parse(item.updated_at ?? '') || 0;
+  return [...items].sort((a, b) => {
+    const droppedA = a.status === 'dropped';
+    const droppedB = b.status === 'dropped';
+    if (droppedA !== droppedB) return droppedA ? 1 : -1;
+    if (!droppedA) {
+      const byStage =
+        (stageRank.get(b.stage_id) ?? -1) - (stageRank.get(a.stage_id) ?? -1);
+      if (byStage !== 0) return byStage;
     }
-    return 0;
+    return touched(b) - touched(a);
   });
 }
+
+export {
+  DEFAULT_JOURNEY_SORT,
+  JOURNEY_PRIORITY_LABELS,
+  JOURNEY_PRIORITY_ORDER,
+  JOURNEY_REASON_MAX_LENGTH,
+  JOURNEY_SORT_LABELS,
+  QUICK_DROP_REASONS,
+  isJourneyPriority,
+  sortJourneys,
+  type JourneyPriority,
+  type JourneySort,
+  type RankableJourney,
+} from '@shared/lib/journey/sort';
 
 export function journeyStageBucketKey(
   furthestStageIdx: number,

@@ -29,6 +29,7 @@ import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { createClient } from '@/lib/supabase/server';
+import { resolveVerifiedUser } from '@/lib/auth/verified-user';
 import { toLanguageCode, type LanguageCode } from '@/lib/languages';
 import {
   hasMinRole,
@@ -59,6 +60,18 @@ export class ForbiddenError extends Error {
   constructor(message = 'Forbidden') {
     super(message);
     this.name = 'ForbiddenError';
+  }
+}
+
+/**
+ * The caller is signed in but has no usable profile row, so there is no
+ * account to scope to. Carries the verified user id for the one route that
+ * must still serve them: deleting the login itself.
+ */
+export class ProfileNotLinkedError extends ForbiddenError {
+  constructor(readonly userId: string) {
+    super('Profile is not linked to an account');
+    this.name = 'ProfileNotLinkedError';
   }
 }
 
@@ -132,6 +145,9 @@ export interface AccountContext {
   supabase: SupabaseClient;
   /** `auth.uid()` for the caller. Always defined when this resolves. */
   userId: string;
+  /** The caller's `profiles.id`, which is not always `auth.uid()`. Use it
+   *  for every column that references `profiles(id)`. */
+  profileId: string;
   /** Caller's account_id from their profile row. */
   accountId: string;
   /** Caller's role within their account. Kept in sync with `orgRole` by a
@@ -168,11 +184,8 @@ export interface AccountContext {
 export async function getCurrentAccount(): Promise<AccountContext> {
   const supabase = await createClient();
 
-  const {
-    data: { user },
-    error: userErr,
-  } = await supabase.auth.getUser();
-  if (userErr || !user) {
+  const { userId } = await resolveVerifiedUser(supabase.auth);
+  if (!userId) {
     throw new UnauthorizedError();
   }
 
@@ -184,9 +197,9 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   const { data, error } = await supabase
     .from('profiles')
     .select(
-      'account_id, account_role, org_role, team_id, is_read_only, active_ui_language, account:accounts!inner(id, name, status, default_language)'
+      'id, account_id, account_role, org_role, team_id, is_read_only, active_ui_language, account:accounts!inner(id, name, status, default_language)'
     )
-    .eq('user_id', user.id)
+    .eq('user_id', userId)
     .maybeSingle();
 
   if (error) {
@@ -197,7 +210,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     // Pre-migration profile, or a manual insert that skipped the
     // signup trigger. The user is authenticated but the app has
     // no way to scope their queries — treat as forbidden.
-    throw new ForbiddenError('Profile is not linked to an account');
+    throw new ProfileNotLinkedError(userId);
   }
   if (!isAccountRole(data.account_role)) {
     // The DB enum should make this impossible, but a future
@@ -230,7 +243,8 @@ export async function getCurrentAccount(): Promise<AccountContext> {
 
   return {
     supabase,
-    userId: user.id,
+    userId,
+    profileId: data.id,
     accountId: data.account_id,
     role: data.account_role,
     orgRole: data.org_role,

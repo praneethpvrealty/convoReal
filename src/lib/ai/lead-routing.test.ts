@@ -284,3 +284,141 @@ describe('[INB-034] a correction that names a shared listing by a figure', () =>
     );
   });
 });
+
+describe('[INB-038] routes read from the October lead threads', () => {
+  it.each([
+    'what all are available',
+    'What else is available?',
+    'what all do you have',
+    'any other properties available',
+  ])('%s → more_listings', (text) => {
+    expect(routeLeadMessage(text)).toBe('more_listings');
+  });
+
+  it.each(['What plots are available?', 'What sites are available'])(
+    '%s names a property type and stays with the ladder',
+    (text) => {
+      expect(routeLeadMessage(text)).not.toBe('more_listings');
+      expect(routeLeadMessage(text)).toBe('qualification');
+    }
+  );
+
+  it.each(['Location road width', 'Size in sft?', 'rent per month'])(
+    '%s → listing_question',
+    (text) => {
+      expect(routeLeadMessage(text)).toBe('listing_question');
+    }
+  );
+
+  it.each(['Call ?', 'Can you arrange a meeting with the owner'])(
+    '%s → callback_handover',
+    (text) => {
+      expect(routeLeadMessage(text)).toBe('callback_handover');
+    }
+  );
+});
+
+describe('[CNV-011] the 24 October Suryanagar thread, line by line', () => {
+  // A lead tapped Interested on a 1,500 sq.ft plot, asked its
+  // dimensions, then disputed the answer. The dispute was read as a
+  // requirement, and five replies later the ladder pitched a ₹1.8 Cr
+  // house in a locality the lead never named. Every line the lead
+  // typed, with the handler that owns it now.
+  it.each([
+    ['Please share the plot number and block', 'listing_question'],
+    ['May ik the dimensions of the plot?', 'listing_question'],
+    [
+      "Based on the location you've sent, it doesn't seem to be a 30-50 plot",
+      'listing_question',
+    ],
+  ])('%s → %s', (text, route) => {
+    expect(routeLeadMessage(text)).toBe(route);
+    expect(standsDownFromQualification(text)).toBe(true);
+  });
+
+  it.each(['It works', 'Okay sir', 'Ik'])(
+    '%s states no requirement, so the ladder has nothing to file',
+    (text) => {
+      expect(isBuyerRequirementMessage(text)).toBe(false);
+    }
+  );
+});
+
+// The brief a buyer sent on 26 October 2026 at 15:48 IST, verbatim. It
+// was answered with "I've noted that … isn't what you're looking for".
+const SECTIONED_BRIEF = `My requirement:
+==============
+
+COMMERCIAL:
+Do u have any property, building or floor INSIDE Tech park in :
+1. Outer ring road Tech parks, In between Marathalli and  Sarjapur road
+2. Whitefield Tech parks.
+3. Budget: Payment Flexibility (20cr-100 cr+).
+4. This all property purchase will be registered on my name. Not interested in Investment.
+
+RESIDENTIAL:
+1. I need a land piece or plot, where concerned location, per sqft rate is high like 50k per sqft or higher. Example Indiranagar, Koramangala types location..
+
+2. Any property (Flat or villa) , which is bigger in carpet area, not super built up area:
+A. Flat: 6k dimension or above.
+B. Villa: plot size 6k-8k minimum.
+
+3. Budget: Payment Flexibility (10cr-100 cr+).
+
+4. This all property purchase will be registered on my name. Not interested in Investment, Just Ready to move in.
+
+5. Resale / New property:
+- Individual stand alone residential Building/House. G+1 or Higher.
+- Plot size : Flexible ; 1800 sqft to 10k+ sqft or Higher.`;
+
+describe('[INB-045] a brief laid out as a requirement is filed, never read as a rejection', () => {
+  it('routes a typed brief whose floor range says "above" to the ladder, not to the shared listing', () => {
+    const brief =
+      'I need 1851 sft in Prestige meridian\nEast facing in tower 10 above 8th to 28 floor';
+    expect(carriesRequirementBrief(brief)).toBe(true);
+    expect(routeLeadMessage(brief)).toBe('qualification');
+    expect(isBuyerRequirementMessage(brief)).toBe(true);
+  });
+
+  it('routes the 26 October brief to the ladder', () => {
+    expect(carriesRequirementBrief(SECTIONED_BRIEF)).toBe(true);
+    expect(routeLeadMessage(SECTIONED_BRIEF)).toBe('qualification');
+    expect(isBuyerRequirementMessage(SECTIONED_BRIEF)).toBe(true);
+    expect(standsDownFromQualification(SECTIONED_BRIEF)).toBe(false);
+  });
+
+  it('files a listed brief without a heading', () => {
+    const text =
+      'Need:\n1. 3 bhk flat in Whitefield\n2. Budget 2 cr\n3. Not interested in under construction';
+    expect(routeLeadMessage(text)).toBe('qualification');
+  });
+
+  it('still records a rejection that points at a listing by a figure', () => {
+    expect(routeLeadMessage("don't like this 3 bhk one")).toBe(
+      'property_disinterest'
+    );
+    expect(
+      routeLeadMessage('Not interested.\nthis 3 bhk one is too costly')
+    ).toBe('property_disinterest');
+    expect(routeLeadMessage('Not interested')).toBe('property_disinterest');
+  });
+});
+
+describe('[INB-048] a where-question about the listing goes to the listing Q&A', () => {
+  it('routes the 26 October "Where in Whitefield..?" away from the ladder', () => {
+    expect(routeLeadMessage('Where in Whitefield..?')).toBe('listing_question');
+    expect(standsDownFromQualification('Where in Whitefield..?')).toBe(true);
+    expect(isBuyerRequirementMessage('Where in Whitefield..?')).toBe(false);
+  });
+
+  it('keeps a where-question that states a search with the ladder', () => {
+    expect(routeLeadMessage('Where do you have plots?')).toBe('qualification');
+    expect(routeLeadMessage('Where can I find a 2 bhk under 80 lakh?')).toBe(
+      'qualification'
+    );
+    expect(routeLeadMessage('Where can I buy a villa?')).toBe('qualification');
+    expect(routeLeadMessage('Where to buy plots in Whitefield')).toBe(
+      'qualification'
+    );
+  });
+});
