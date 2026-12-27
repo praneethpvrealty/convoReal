@@ -9170,6 +9170,24 @@
           ]
         },
         {
+          "id": "ACC-019",
+          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
+          "tests": [
+            {
+              "file": "mobile/lib/web-signup.test.ts",
+              "case": "[ACC-019]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-019]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/web-signup.ts",
+            "mobile/components/web-signup-link.tsx"
+          ]
+        },
+        {
           "id": "ACC-020",
           "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. Mobile only: the web gate has no delete button.",
           "tests": [
