@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Deleting a workspace now cancels its Razorpay subscription.** The
+  subscription used to stay live with Razorpay, which could keep charging for
+  a workspace that no longer existed. It is now cancelled at once, before
+  anything is deleted, whether the owner deletes their account or a platform
+  admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
+  is deleted and the message says so. Cancelling a plan also no longer shows it
+  as cancelled when Razorpay did not take the cancellation.
+- **The website now describes the plans we actually sell.** Paid plans no
+  longer offer a free trial that didn't exist, their prices say "+ 18% GST",
+  and the custom domain answer no longer names plans we don't have or promises
+  a customer's own domain. The website's chat assistant gives the same answers.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its
@@ -33,6 +44,14 @@ than a written entry. Newest first.
   anything of their own in it, such as a contact, a listing, a to-do, an edited
   template, a paid plan or a teammate, is still refused and left as it was.
   **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A removed viewer can use their own workspace.** Removing a viewer from a
+  team gives them a workspace of their own, but they stayed read-only and could
+  not change anything in it, and they were still read-only after joining another
+  team as an agent or admin. They can now write in their own workspace, and
+  accepting an invitation gives them exactly the access of the role they were
+  invited as. **Migration required:**
+  `20261227063020_read_only_status_on_account_move.sql`, after
+  `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
@@ -60,6 +79,11 @@ than a written entry. Newest first.
   Merging keeps the surviving contact's photo, or takes the duplicate's when
   it has none. **Migration required:**
   `20261227054338_contact_photos_bucket.sql`.
+- **Reading a sale deed schedule now works on mobile.** Uploading a PDF or
+  photo on the Guidance value screen failed on the phone before anything was
+  sent, and had since the screen shipped in September. No credits were taken
+  for those attempts. A missing or empty file, or one over 4 MB, is now refused
+  with a clear message before it is read.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its
@@ -70,10 +94,33 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **A workspace that signed up through a referral can now be deleted.**
+  Deleting it from the app would fail with "Could not delete your workspace",
+  after its teammates had already been moved out, because the referrer's credit
+  history still pointed at it. The deletion now goes through. Deleting the
+  referrer's workspace works too, also when the referred workspace's credit
+  history points at it. The workspace that stays keeps its credit history and
+  the credits it can spend. If the referred workspace goes before its 7-day
+  activation, the referrer's pending reward is cancelled with a line in the
+  credit history, instead of showing as pending for ever.
+  **Migration required:**
+  `20261227063000_credit_tx_related_account_set_null.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **A listing shared from your own WhatsApp is recorded only once you say it
+  was sent.** The listing share screen used to mark the listing as shared the
+  moment WhatsApp opened, even if you closed the chat without sending. It now
+  stays open and asks "Did you send it to …?". Sent records the share; I did
+  not send it records nothing. The chat also stays closed while WhatsApp is
+  limiting marketing messages to that person, because Meta warns against
+  using another number to get around its limits. On web and mobile.
+- **A promoted viewer can use their new role.** Changing a viewer to agent or
+  admin in Settings → Members showed the new role, but they stayed read-only and
+  every change they made was refused. The same happened to a viewer who was
+  given ownership of the workspace. Both now get the access their role allows.
+  **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
 - **Referral credits now arrive.** The welcome bonus for signing up through a
   referral link, the bonus when that workspace moves to a paid plan and the
   monthly earnings after it were all refused by a balance check in the

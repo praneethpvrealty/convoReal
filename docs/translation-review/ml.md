@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | മലയാളം (current)        | Length | Your correction |
-| --- | --------------------- | ----------------------- | ------ | --------------- |
-| 1   | Send more details     | കൂടുതൽ വിവരം            | 12/25  |                 |
-| 2   | Send full list        | പൂർണ്ണ പട്ടിക           | 13/25  |                 |
-| 3   | Book a site visit     | സൈറ്റ് സന്ദർശനം         | 15/25  |                 |
-| 4   | Update my preferences | മുൻഗണന പുതുക്കുക        | 16/25  |                 |
+| #   | English               | മലയാളം (current)    | Length | Your correction |
+| --- | --------------------- | ------------------- | ------ | --------------- |
+| 1   | Send more details     | കൂടുതൽ വിവരം          | 12/25  |                 |
+| 2   | Send full list        | പൂർണ്ണ പട്ടിക          | 13/25  |                 |
+| 3   | Book a site visit     | സൈറ്റ് സന്ദർശനം        | 15/25  |                 |
+| 4   | Update my preferences | മുൻഗണന പുതുക്കുക         | 16/25  |                 |
 | 5   | Close my enquiry      | അന്വേഷണം അവസാനിപ്പിക്കൂ | 23/25  |                 |
-| 6   | Still considering it  | ഇപ്പോഴും പരിഗണനയിൽ      | 18/25  |                 |
-| 7   | Today itself          | ഇന്നുതന്നെ              | 10/25  |                 |
-| 8   | In 2 days             | 2 ദിവസത്തിനുള്ളിൽ       | 17/25  |                 |
-| 9   | Yes, send them        | അതെ, അയയ്ക്കൂ           | 13/25  |                 |
-| 10  | Paperwork on track    | രേഖകൾ ശരിയാണ്           | 13/25  |                 |
-| 11  | Something is pending  | എന്തോ ബാക്കിയുണ്ട്      | 18/25  |                 |
-| 12  | Approve request       | അപേക്ഷ അംഗീകരിക്കുക     | 19/25  |                 |
-| 13  | Decline request       | അപേക്ഷ നിരസിക്കുക       | 17/25  |                 |
-| 14  | Approve access        | പ്രവേശനം അംഗീകരിക്കുക   | 21/25  |                 |
-| 15  | It's perfect          | ഇത് തികഞ്ഞതാണ്          | 14/25  |                 |
-| 16  | Not interested        | താല്പര്യമില്ല           | 13/25  |                 |
-| 17  | Reject access         | പ്രവേശനം നിരസിക്കുക     | 19/25  |                 |
-| 18  | Can't say yet         | ഇപ്പോൾ പറയാനാകില്ല      | 18/25  |                 |
-| 19  | View full details     | പൂർണ്ണ വിവരം കാണുക      | 18/25  |                 |
-| 20  | View location         | സ്ഥലം കാണുക             | 11/25  |                 |
-| 21  | Browse showcase       | കാറ്റലോഗ് കാണുക         | 15/25  |                 |
-| 22  | Sign in to Portfolio  | Portfolio സൈൻ ഇൻ        | 16/25  |                 |
-| 23  | Noted, thanks         | ശരി, നന്ദി              | 10/25  |                 |
+| 6   | Still considering it  | ഇപ്പോഴും പരിഗണനയിൽ    | 18/25  |                 |
+| 7   | Today itself          | ഇന്നുതന്നെ             | 10/25  |                 |
+| 8   | In 2 days             | 2 ദിവസത്തിനുള്ളിൽ      | 17/25  |                 |
+| 9   | Yes, send them        | അതെ, അയയ്ക്കൂ          | 13/25  |                 |
+| 10  | Paperwork on track    | രേഖകൾ ശരിയാണ്        | 13/25  |                 |
+| 11  | Something is pending  | എന്തോ ബാക്കിയുണ്ട്       | 18/25  |                 |
+| 12  | Approve request       | അപേക്ഷ അംഗീകരിക്കുക    | 19/25  |                 |
+| 13  | Decline request       | അപേക്ഷ നിരസിക്കുക      | 17/25  |                 |
+| 14  | Approve access        | പ്രവേശനം അംഗീകരിക്കുക  | 21/25  |                 |
+| 15  | It's perfect          | ഇത് തികഞ്ഞതാണ്         | 14/25  |                 |
+| 16  | Not interested        | താല്പര്യമില്ല          | 13/25  |                 |
+| 17  | Reject access         | പ്രവേശനം നിരസിക്കുക    | 19/25  |                 |
+| 18  | Can't say yet         | ഇപ്പോൾ പറയാനാകില്ല    | 18/25  |                 |
+| 19  | View full details     | പൂർണ്ണ വിവരം കാണുക     | 18/25  |                 |
+| 20  | View location         | സ്ഥലം കാണുക           | 11/25  |                 |
+| 21  | Browse showcase       | കാറ്റലോഗ് കാണുക        | 15/25  |                 |
+| 22  | Sign in to Portfolio  | Portfolio സൈൻ ഇൻ    | 16/25  |                 |
+| 23  | Noted, thanks         | ശരി, നന്ദി           | 10/25  |                 |
 
 ---
 

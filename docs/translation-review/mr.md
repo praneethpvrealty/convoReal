@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | मराठी (current)      | Length | Your correction |
-| --- | --------------------- | -------------------- | ------ | --------------- |
-| 1   | Send more details     | अधिक माहिती पाठवा    | 17/25  |                 |
+| #   | English               | मराठी (current)   | Length | Your correction |
+| --- | --------------------- | ----------------- | ------ | --------------- |
+| 1   | Send more details     | अधिक माहिती पाठवा | 17/25  |                 |
 | 2   | Send full list        | संपूर्ण यादी पाठवा   | 18/25  |                 |
-| 3   | Book a site visit     | साइट भेट बुक करा     | 16/25  |                 |
-| 4   | Update my preferences | पसंती अपडेट करा      | 15/25  |                 |
-| 5   | Close my enquiry      | चौकशी बंद करा        | 13/25  |                 |
-| 6   | Still considering it  | अजून विचार करत आहे   | 18/25  |                 |
-| 7   | Today itself          | आजच                  | 3/25   |                 |
-| 8   | In 2 days             | 2 दिवसांत            | 9/25   |                 |
-| 9   | Yes, send them        | हो, पाठवा            | 9/25   |                 |
+| 3   | Book a site visit     | साइट भेट बुक करा    | 16/25  |                 |
+| 4   | Update my preferences | पसंती अपडेट करा     | 15/25  |                 |
+| 5   | Close my enquiry      | चौकशी बंद करा      | 13/25  |                 |
+| 6   | Still considering it  | अजून विचार करत आहे  | 18/25  |                 |
+| 7   | Today itself          | आजच               | 3/25   |                 |
+| 8   | In 2 days             | 2 दिवसांत          | 9/25   |                 |
+| 9   | Yes, send them        | हो, पाठवा         | 9/25   |                 |
 | 10  | Paperwork on track    | कागदपत्रे ठीक आहेत   | 18/25  |                 |
-| 11  | Something is pending  | काहीतरी बाकी आहे     | 16/25  |                 |
+| 11  | Something is pending  | काहीतरी बाकी आहे   | 16/25  |                 |
 | 12  | Approve request       | विनंती मंजूर करा     | 16/25  |                 |
-| 13  | Decline request       | विनंती नाकारा        | 13/25  |                 |
-| 14  | Approve access        | प्रवेश मंजूर करा     | 16/25  |                 |
+| 13  | Decline request       | विनंती नाकारा      | 13/25  |                 |
+| 14  | Approve access        | प्रवेश मंजूर करा      | 16/25  |                 |
 | 15  | It's perfect          | हे योग्य आहे         | 12/25  |                 |
-| 16  | Not interested        | स्वारस्य नाही        | 13/25  |                 |
-| 17  | Reject access         | प्रवेश नाकारा        | 13/25  |                 |
+| 16  | Not interested        | स्वारस्य नाही       | 13/25  |                 |
+| 17  | Reject access         | प्रवेश नाकारा       | 13/25  |                 |
 | 18  | Can't say yet         | आत्ता सांगू शकत नाही | 20/25  |                 |
 | 19  | View full details     | संपूर्ण तपशील पहा    | 17/25  |                 |
-| 20  | View location         | ठिकाण पहा            | 9/25   |                 |
-| 21  | Browse showcase       | कॅटलॉग पहा           | 10/25  |                 |
-| 22  | Sign in to Portfolio  | पोर्टफोलिओ साइन इन   | 18/25  |                 |
-| 23  | Noted, thanks         | ठीक आहे, धन्यवाद     | 16/25  |                 |
+| 20  | View location         | ठिकाण पहा         | 9/25   |                 |
+| 21  | Browse showcase       | कॅटलॉग पहा         | 10/25  |                 |
+| 22  | Sign in to Portfolio  | पोर्टफोलिओ साइन इन | 18/25  |                 |
+| 23  | Noted, thanks         | ठीक आहे, धन्यवाद    | 16/25  |                 |
 
 ---
 

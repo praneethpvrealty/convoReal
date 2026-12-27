@@ -206,7 +206,7 @@ export const REAL_ESTATE_CONFIG: MarketingConfig = {
     },
     {
       q: 'Can I connect my own custom domain?',
-      a: 'Yes! The Grow and Enterprise plans allow you to host your public property listings showcase on your own custom subdomain (e.g., listings.yourdomain.com) or root domain. We handle SSL certificates and CDN caching automatically.',
+      a: 'The Agency plan gives your showcase its own address on ConvoReal, such as yourname.convoreal.com. Connecting a domain you already own is not available yet.',
     },
     {
       q: 'What is ROI Yield Matching?',
@@ -379,7 +379,7 @@ export const ECOMMERCE_CONFIG: MarketingConfig = {
     },
     {
       q: 'Can I use my own custom domain for the catalog?',
-      a: 'Absolutely. Under our Grow and Enterprise plans, you can host your mobile showcase catalog on your own custom domain or subdomain (e.g. shop.yourbrand.com) with automated SSL security.',
+      a: 'The Agency plan gives your catalog its own address on ConvoReal, such as yourbrand.convoreal.com. Connecting a domain you already own is not available yet.',
     },
     {
       q: 'Is there a setup fee or contract?',

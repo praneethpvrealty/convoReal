@@ -216,7 +216,7 @@ export function MarketingLanding() {
               onClick={() => router.push('/signup')}
               className="cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-indigo-600/20 transition-all hover:scale-[1.02] hover:bg-indigo-500 hover:shadow-indigo-600/30"
             >
-              Start Free Trial
+              Start free
             </Button>
           </div>
         </div>
@@ -1230,8 +1230,7 @@ Upgrade your timepiece with Italian craftsmanship. Made from genuine calfskin le
                 Plans Built for Every Scale
               </h2>
               <p className="mt-4 text-sm font-medium text-slate-400 sm:text-base">
-                Choose the pricing plan that fits your business size. Start
-                free, upgrade as you grow.
+                Start on the free Starter plan and upgrade when you need more.
               </p>
             </div>
 
@@ -1266,6 +1265,9 @@ Upgrade your timepiece with Italian craftsmanship. Made from genuine calfskin le
                       / {plan.period}
                     </span>
                   </div>
+                  <p className="-mt-5 h-4 text-xs text-slate-400">
+                    {plan.price !== '₹0' && '+ 18% GST'}
+                  </p>
                   <Button
                     onClick={() => router.push('/signup')}
                     className={`w-full cursor-pointer rounded-xl py-3.5 font-bold transition-all ${
@@ -1274,7 +1276,7 @@ Upgrade your timepiece with Italian craftsmanship. Made from genuine calfskin le
                         : 'border border-slate-800 bg-slate-900 text-slate-200 hover:bg-slate-800'
                     }`}
                   >
-                    {plan.price === '₹0' ? 'Get Started' : 'Start Free Trial'}
+                    Get Started
                   </Button>
                   <ul className="text-slate-350 space-y-3.5 border-t border-slate-900 pt-6 text-xs">
                     {plan.features.map((feat, fidx) => (
