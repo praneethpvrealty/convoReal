@@ -129,6 +129,7 @@ describe('[BIL-005] billing tab with a change scheduled', () => {
       expect(toast.error).toHaveBeenCalledWith('Already in effect.')
     );
     expect(toast.success).not.toHaveBeenCalled();
+    expect(state.refresh).toHaveBeenCalled();
   });
 
   it('offers no undo for a cancellation Razorpay will carry out', () => {

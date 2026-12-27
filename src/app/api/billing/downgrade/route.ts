@@ -25,6 +25,8 @@ import {
 } from '@/lib/billing/razorpay-subscription';
 import type { Plan } from '@/lib/billing/types';
 
+export const maxDuration = 60;
+
 async function readSubscription(
   ctx: AccountContext
 ): Promise<ChangeableSubscription | null> {

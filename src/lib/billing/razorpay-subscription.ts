@@ -8,6 +8,8 @@ import {
 } from './paid-subscription';
 import type { BillingCycle, Plan, Subscription } from './types';
 
+const REQUEST_TIMEOUT_MS = 8_000;
+const MOCK_ID_PREFIX = 'sub_mock_';
 const NOT_CHARGING_STATUSES = ['created', 'cancelled', 'completed', 'expired'];
 const PLAN_CHANGE_STATUSES = ['authenticated', 'active'];
 
@@ -27,23 +29,60 @@ export type ChangeableSubscription = Pick<
 >;
 
 export interface LiveSubscription extends RazorpaySubscription {
-  hasScheduledChanges: boolean;
+  /** Null when Razorpay's answer does not say. */
+  hasScheduledChanges: boolean | null;
 }
 
 export function razorpayPlanEnvKey(plan: Plan, cycle: BillingCycle): string {
   return `RAZORPAY_PLAN_${plan.toUpperCase()}_${cycle.toUpperCase()}`;
 }
 
-function refusal(description: string): UserFacingError {
-  return /\bupi\b|mandate|payment mode/i.test(description)
-    ? new UserFacingError(
+/** False for the placeholder a plan activated without Razorpay keys carries. */
+export function isRazorpaySubscriptionId(
+  id: string | null | undefined
+): id is string {
+  return !!id && !id.startsWith(MOCK_ID_PREFIX);
+}
+
+/** Razorpay gave no usable answer, so the same request can be sent again. */
+export class RazorpayUnreachableError extends UserFacingError {
+  constructor(
+    message = 'Razorpay could not be reached, so nothing was changed. Please try again in a few minutes.'
+  ) {
+    super(message, 502);
+    this.name = 'RazorpayUnreachableError';
+  }
+}
+
+/** The answer was lost and asking again did not settle it, so the change may
+ *  or may not have been made. */
+export class RazorpayUnconfirmedError extends RazorpayUnreachableError {
+  constructor(
+    message = 'Razorpay did not confirm this change, so it may or may not have gone through. Please try again in a few minutes, or contact us if it keeps happening.'
+  ) {
+    super(message);
+    this.name = 'RazorpayUnconfirmedError';
+  }
+}
+
+/** Razorpay answered, and the answer was no. */
+export class RazorpayRefusedError extends UserFacingError {
+  constructor(
+    message = 'Razorpay did not accept this change, so your plan stays as it is. Please try again, or contact us if it keeps happening.',
+    status = 502
+  ) {
+    super(message, status);
+    this.name = 'RazorpayRefusedError';
+  }
+}
+
+function refusal(method: string, description: string): RazorpayRefusedError {
+  return method === 'PATCH' && /\bupi\b|mandate|payment mode/i.test(description)
+    ? new RazorpayRefusedError(
         "Your autopay is on UPI or a bank mandate, and Razorpay can't move those to another plan. Switch to Starter at the end of this cycle, then choose the plan you want.",
         409
       )
-    : new UserFacingError(
-        'Razorpay did not accept this change, so your plan stays as it is. Please try again, or contact us if it keeps happening.',
-        502
-      );
+    : new RazorpayRefusedError();
 }
 
 async function callRazorpay(
@@ -65,14 +104,12 @@ async function callRazorpay(
         'Content-Type': 'application/json',
         Authorization: `Basic ${auth}`,
       },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ...(body ? { body: JSON.stringify(body) } : {}),
     }
   ).catch((err: unknown) => {
     console.error('[billing] Razorpay could not be reached:', err);
-    throw new UserFacingError(
-      'Razorpay could not be reached. Please try again in a minute.',
-      502
-    );
+    throw new RazorpayUnreachableError();
   });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (res.ok) return json;
@@ -81,17 +118,45 @@ async function callRazorpay(
     (json.error as { description?: unknown } | undefined)?.description ?? ''
   );
   console.error(
-    `[billing] Razorpay refused ${method} ${logText(subscriptionId)}${action} (${res.status}): ${logText(description)}`
+    `[billing] Razorpay answered ${res.status} to ${method} ${logText(subscriptionId)}${action}: ${logText(description)}`
   );
-  throw refusal(description);
+  throw res.status >= 500 || res.status === 429
+    ? new RazorpayUnreachableError()
+    : refusal(method, description);
 }
 
-function isBilledByRazorpay(sub: ChangeableSubscription): boolean {
-  return (
-    !!sub.razorpay_subscription_id &&
-    !sub.razorpay_subscription_id.startsWith('sub_mock_') &&
-    getRazorpayCredentials() !== null
-  );
+export async function readRazorpaySubscription(
+  subscriptionId: string
+): Promise<LiveSubscription> {
+  const entity = await callRazorpay(subscriptionId, 'GET');
+  if (typeof entity.status !== 'string') throw new RazorpayUnreachableError();
+  const scheduled = entity.has_scheduled_changes;
+  return {
+    ...toRazorpaySubscription(entity),
+    id: subscriptionId,
+    hasScheduledChanges: typeof scheduled === 'boolean' ? scheduled : null,
+  };
+}
+
+/** A reply can be lost after Razorpay made the change, so when none comes the
+ *  subscription is read again. `isMade` answers null when that cannot tell. */
+async function confirmIfUnanswered(
+  subscriptionId: string,
+  sending: Promise<unknown>,
+  isMade: (now: LiveSubscription) => boolean | null,
+  unconfirmed: RazorpayUnconfirmedError = new RazorpayUnconfirmedError()
+): Promise<void> {
+  try {
+    await sending;
+  } catch (err) {
+    if (!(err instanceof RazorpayUnreachableError)) throw err;
+    const made = await readRazorpaySubscription(subscriptionId).then(
+      isMade,
+      () => null
+    );
+    if (made === false) throw err;
+    if (made === null) throw unconfirmed;
+  }
 }
 
 function isCancellationFinal(sub: ChangeableSubscription): boolean {
@@ -117,14 +182,9 @@ export function assertPlanCanChange(live: LiveSubscription): void {
 export async function getLiveSubscription(
   sub: ChangeableSubscription
 ): Promise<LiveSubscription | null> {
-  if (!sub.razorpay_subscription_id || !isBilledByRazorpay(sub)) return null;
-  const entity = await callRazorpay(sub.razorpay_subscription_id, 'GET');
-  const subscription = toRazorpaySubscription(entity);
-  if (NOT_CHARGING_STATUSES.includes(subscription.status)) return null;
-  return {
-    ...subscription,
-    hasScheduledChanges: entity.has_scheduled_changes === true,
-  };
+  if (!isRazorpaySubscriptionId(sub.razorpay_subscription_id)) return null;
+  const live = await readRazorpaySubscription(sub.razorpay_subscription_id);
+  return NOT_CHARGING_STATUSES.includes(live.status) ? null : live;
 }
 
 export async function changeRazorpayPlan(
@@ -132,17 +192,57 @@ export async function changeRazorpayPlan(
   razorpayPlanId: string,
   when: 'now' | 'cycle_end'
 ): Promise<void> {
-  await callRazorpay(subscriptionId, 'PATCH', '', {
-    plan_id: razorpayPlanId,
-    quantity: 1,
-    schedule_change_at: when,
+  await confirmIfUnanswered(
+    subscriptionId,
+    callRazorpay(subscriptionId, 'PATCH', '', {
+      plan_id: razorpayPlanId,
+      quantity: 1,
+      schedule_change_at: when,
+    }),
+    (now) =>
+      when === 'now' ? now.planId === razorpayPlanId : now.hasScheduledChanges
+  );
+}
+
+/** Razorpay keeps the subscription active until the cycle ends, so a lost
+ *  reply to this one cannot be settled by reading it again. */
+export async function cancelAtCycleEnd(subscriptionId: string): Promise<void> {
+  await confirmIfUnanswered(
+    subscriptionId,
+    callRazorpay(subscriptionId, 'POST', '/cancel', { cancel_at_cycle_end: 1 }),
+    (now) => (now.status === 'cancelled' ? true : null),
+    new RazorpayUnconfirmedError(
+      'Razorpay did not confirm the cancellation, so your plan may or may not end with this billing cycle. Please try again in a few minutes, or contact us to check.'
+    )
+  );
+}
+
+export async function cancelNow(subscriptionId: string): Promise<void> {
+  await callRazorpay(subscriptionId, 'POST', '/cancel', {
+    cancel_at_cycle_end: 0,
   });
 }
 
-export async function cancelAtCycleEnd(subscriptionId: string): Promise<void> {
-  await callRazorpay(subscriptionId, 'POST', '/cancel', {
-    cancel_at_cycle_end: 1,
-  });
+/** Settled by what Razorpay says is scheduled afterwards, not by its reply. */
+async function cancelScheduledChange(live: LiveSubscription): Promise<void> {
+  if (live.hasScheduledChanges === false) return;
+  const failure = await callRazorpay(
+    live.id,
+    'POST',
+    '/cancel_scheduled_changes'
+  ).then(
+    () => null,
+    (err: unknown) => err
+  );
+  const now = await readRazorpaySubscription(live.id).catch(() => null);
+  if (now?.hasScheduledChanges === false) return;
+  throw failure instanceof RazorpayRefusedError
+    ? new RazorpayRefusedError(
+        'Razorpay did not withdraw your scheduled change, so it still goes ahead. Please try again, or contact us if it keeps happening.'
+      )
+    : new RazorpayUnconfirmedError(
+        'Razorpay did not confirm that your scheduled change was withdrawn, so it may still take effect. Please try again in a few minutes, or contact us if it keeps happening.'
+      );
 }
 
 async function clearPendingChange(
@@ -161,10 +261,29 @@ export async function withdrawScheduledChange(
   accountId: string,
   live: LiveSubscription | null
 ): Promise<void> {
-  if (live?.hasScheduledChanges) {
-    await callRazorpay(live.id, 'POST', '/cancel_scheduled_changes');
-  }
+  if (live) await cancelScheduledChange(live);
   await clearPendingChange(admin, accountId);
+}
+
+/** Null when Razorpay did not confirm it either way. */
+async function restoreScheduledChange(
+  sub: ChangeableSubscription,
+  live: LiveSubscription
+): Promise<boolean | null> {
+  const planId =
+    process.env[
+      razorpayPlanEnvKey(
+        sub.pending_plan ?? sub.plan,
+        sub.billing_cycle ?? 'monthly'
+      )
+    ];
+  if (!planId) return false;
+  try {
+    await changeRazorpayPlan(live.id, planId, 'cycle_end');
+    return true;
+  } catch (err) {
+    return err instanceof RazorpayUnconfirmedError ? null : false;
+  }
 }
 
 /** Sends a change in place of the one already scheduled, if any. The earlier
@@ -178,28 +297,20 @@ export async function replaceScheduledChange(
   send: () => Promise<void>
 ): Promise<void> {
   if (!live.hasScheduledChanges) return send();
-  await callRazorpay(live.id, 'POST', '/cancel_scheduled_changes');
+  await cancelScheduledChange(live);
   try {
     await send();
   } catch (err) {
-    const earlierPlanId =
-      process.env[
-        razorpayPlanEnvKey(
-          sub.pending_plan ?? sub.plan,
-          sub.billing_cycle ?? 'monthly'
-        )
-      ];
-    const restored = earlierPlanId
-      ? await changeRazorpayPlan(live.id, earlierPlanId, 'cycle_end').then(
-          () => true,
-          () => false
-        )
-      : false;
+    const restored = await restoreScheduledChange(sub, live);
     if (restored) throw err;
     await clearPendingChange(admin, accountId);
-    throw new UserFacingError(
-      'This change did not go through, and the one you had scheduled before it was withdrawn. You stay on your current plan, so please choose the plan you want again.',
-      502
-    );
+    throw restored === null || err instanceof RazorpayUnconfirmedError
+      ? new RazorpayUnconfirmedError(
+          'Razorpay did not confirm this change, and the one you had scheduled before it no longer shows here. Please check back in a few minutes and choose the plan you want again, or contact us to check what will be charged.'
+        )
+      : new UserFacingError(
+          'This change did not go through, and the one you had scheduled before it was withdrawn. You stay on your current plan, so please choose the plan you want again.',
+          502
+        );
   }
 }

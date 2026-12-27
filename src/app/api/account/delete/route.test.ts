@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  fakeRazorpaySubscriptions,
+  stubRazorpayKeys,
+} from '@/test/fake-razorpay-subscriptions';
 import { memorySupabase } from '@/test/memory-supabase';
 
 type Row = Record<string, unknown>;
@@ -191,5 +195,82 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     state.claims = null;
     expect((await remove()).status).toBe(401);
     expect(state.deletedLogins).toEqual([]);
+  });
+});
+
+describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
+  beforeEach(() => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [
+      profile('user-1', 'owner'),
+      profile('user-2', 'agent'),
+    ];
+    state.tables.subscriptions = [
+      { account_id: 'acct-a', razorpay_subscription_id: 'sub_1' },
+    ];
+    stubRazorpayKeys();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('[BIL-006] cancels the subscription before a teammate is moved or a row deleted', async () => {
+    let atCancel: unknown;
+    const { fetchMock, cancelled } = fakeRazorpaySubscriptions({
+      statuses: { sub_1: 'active' },
+      onCancel: () =>
+        (atCancel = {
+          accounts: state.tables.accounts.length,
+          relocated: state.relocated.length,
+        }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
+    expect(atCancel).toEqual({ accounts: 1, relocated: 0 });
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it.each(['unreachable', 'refused'] as const)(
+    '[BIL-006] changes nothing and says why when the cancel is %s',
+    async (fault) => {
+      const { fetchMock } = fakeRazorpaySubscriptions({
+        statuses: { sub_1: 'active' },
+        faults: { POST: fault },
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const res = await remove();
+
+      expect(res.status).toBe(502);
+      expect((await res.json()).error).toContain('Nothing was deleted');
+      expect(state.tables.accounts).toHaveLength(1);
+      expect(state.tables.profiles).toHaveLength(2);
+      expect(state.relocated).toEqual([]);
+      expect(state.deletedLogins).toEqual([]);
+    }
+  );
+
+  it('[BIL-006] leaves the subscription alone when a member deletes only their login', async () => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-2' }];
+    state.tables.profiles = [
+      profile('user-1', 'agent'),
+      profile('user-2', 'owner'),
+    ];
+    const { fetchMock } = fakeRazorpaySubscriptions({
+      statuses: { sub_1: 'active' },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect((await remove()).status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

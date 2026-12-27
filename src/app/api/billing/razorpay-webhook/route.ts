@@ -8,6 +8,7 @@ import {
   findCheckout,
   grantPaidPeriodCredits,
   isPaidPlan,
+  missedScheduledChange,
   recordPaidPeriod,
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
@@ -246,7 +247,9 @@ export async function POST(request: NextRequest) {
   // Look up our account by the Razorpay subscription ID
   const { data: ourSub, error: subError } = await admin
     .from('subscriptions')
-    .select('account_id, plan, razorpay_plan_id')
+    .select(
+      'account_id, plan, razorpay_plan_id, pending_plan, pending_plan_effective_at'
+    )
     .eq('razorpay_subscription_id', rzSubId)
     .maybeSingle();
   if (subError) {
@@ -260,10 +263,18 @@ export async function POST(request: NextRequest) {
     try {
       const checkout = await findCheckout(admin, rzSubId);
       if (!checkout) {
-        console.warn(
-          '[razorpay-webhook] Unknown subscription:',
-          logText(rzSubId)
-        );
+        // Usually a workspace deleted since: there is nothing to update, and
+        // an error would only have Razorpay send the event again.
+        if (eventType === 'subscription.charged') {
+          console.error(
+            `[razorpay-webhook] payment ${logText(paymentId)} on ${logText(rzSubId)} belongs to no workspace; refund it in Razorpay and check the subscription is cancelled`
+          );
+        } else {
+          console.warn(
+            '[razorpay-webhook] Unknown subscription:',
+            logText(rzSubId)
+          );
+        }
         return NextResponse.json({ received: true });
       }
       const charged =
@@ -337,11 +348,23 @@ export async function POST(request: NextRequest) {
     case 'subscription.charged': {
       // A plan change scheduled for the cycle end arrives as the first charge
       // on another Razorpay plan. Only a later period may move the plan: a
-      // charge delivered late still names the plan it was made on.
+      // charge delivered late still names the plan it was made on. One still
+      // on the old plan means the change was never made there, so the account
+      // keeps the plan it paid for.
+      const paidPlan = planFromRazorpayPlanId(subscription.planId);
+      const missed =
+        paidPlan !== null &&
+        subscription.planId === ourSub.razorpay_plan_id &&
+        (await missedScheduledChange(
+          admin,
+          account_id,
+          ourSub,
+          subscription.currentEnd
+        ));
       const chargedPlan =
-        subscription.planId === ourSub.razorpay_plan_id
-          ? null
-          : planFromRazorpayPlanId(subscription.planId);
+        missed || subscription.planId !== ourSub.razorpay_plan_id
+          ? paidPlan
+          : null;
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
         admin,
         account_id,
@@ -353,6 +376,7 @@ export async function POST(request: NextRequest) {
               razorpay_plan_id: subscription.planId,
               pending_plan: null,
               pending_plan_effective_at: null,
+              ...(missed ? { canceled_at: null } : {}),
             }
           : {}
       );

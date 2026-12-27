@@ -20,6 +20,8 @@ import type {
   BillingCycleForCredits,
 } from '@/lib/credits/types';
 
+export const maxDuration = 60;
+
 function isPaidPlan(plan: string): plan is SubscriptionPlanForCredits {
   return plan === 'solo_pro' || plan === 'team' || plan === 'agency';
 }
@@ -151,9 +153,10 @@ export async function POST(request: NextRequest) {
 
     assertPlanCanChange(live);
     const admin = supabaseAdmin();
-    await replaceScheduledChange(admin, ctx.accountId, sub, live, () =>
-      changeRazorpayPlan(live.id, newRazorpayPlanId, 'now')
-    );
+    await replaceScheduledChange(admin, ctx.accountId, sub, live, async () => {
+      if (live.planId === newRazorpayPlanId) return;
+      await changeRazorpayPlan(live.id, newRazorpayPlanId, 'now');
+    });
 
     await admin
       .from('subscriptions')

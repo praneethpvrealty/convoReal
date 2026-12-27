@@ -10,7 +10,8 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
     method: 'card',
     scheduledPlanId: null,
     endsWithCycle: false,
-    unreachableOnce: [],
+    faults: [],
+    reportsScheduledChanges: true,
     ...overrides,
   };
   const refuse = (description: string) =>
@@ -23,21 +24,13 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
       paid_count: 1,
       current_start: CYCLE_END - 2_592_000,
       current_end: CYCLE_END,
-      has_scheduled_changes: subscription.scheduledPlanId !== null,
+      ...(subscription.reportsScheduledChanges
+        ? { has_scheduled_changes: subscription.scheduledPlanId !== null }
+        : {}),
     });
 
-  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
-    const action = url.split(subscription.id)[1];
-    const body = init.body ? JSON.parse(String(init.body)) : {};
-    if (action === undefined) return refuse('The id provided does not exist');
-    if (init.method === 'GET') return entity();
-    const fault = subscription.unreachableOnce.indexOf(
-      `${init.method} ${action}`.trim()
-    );
-    if (fault >= 0) {
-      subscription.unreachableOnce.splice(fault, 1);
-      throw new TypeError('fetch failed');
-    }
+  const answer = (method: string, action: string, body: ChangeBody) => {
+    if (method === 'GET') return entity();
     if (subscription.status === 'cancelled') {
       return refuse('Subscription is not cancellable in cancelled status.');
     }
@@ -52,7 +45,7 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
     ) {
       return refuse('A change is already scheduled.');
     }
-    if (init.method === 'PATCH') {
+    if (method === 'PATCH') {
       if (!['authenticated', 'active'].includes(subscription.status)) {
         return refuse(
           `Subscription cannot be updated in ${subscription.status} status.`
@@ -64,9 +57,9 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
         );
       }
       if (body.schedule_change_at === 'cycle_end') {
-        subscription.scheduledPlanId = body.plan_id;
+        subscription.scheduledPlanId = body.plan_id ?? null;
       } else {
-        subscription.planId = body.plan_id;
+        subscription.planId = body.plan_id ?? '';
       }
       return entity();
     }
@@ -75,12 +68,29 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
       subscription.scheduledPlanId = null;
       return entity();
     }
-    if (action === '/cancel' && body.cancel_at_cycle_end === 1) {
+    if (action === '/cancel') {
       if (subscription.endsWithCycle) return refuse('Already cancelled.');
-      subscription.endsWithCycle = true;
+      if (body.cancel_at_cycle_end === 1) subscription.endsWithCycle = true;
+      else subscription.status = 'cancelled';
       return entity();
     }
-    return refuse(`Unexpected ${init.method} ${action}`);
+    return refuse(`Unexpected ${method} ${action}`);
+  };
+
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    const action = url.split(subscription.id)[1];
+    if (action === undefined) return refuse('The id provided does not exist');
+    const body = init.body ? JSON.parse(String(init.body)) : {};
+    if (subscription.faults[0]?.on !== `${method} ${action}`.trim()) {
+      return answer(method, action, body);
+    }
+    const { kind = 'unreachable', applied } = subscription.faults.shift()!;
+    if (kind === 'refused') return refuse('Request refused');
+    if (applied) answer(method, action, body);
+    if (kind === 'down') return new Response('Bad gateway', { status: 502 });
+    if (kind === 'timeout') await aborted(init.signal);
+    throw new TypeError('fetch failed');
   });
 
   return {
@@ -94,6 +104,27 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
   };
 }
 
+interface ChangeBody {
+  plan_id?: string;
+  schedule_change_at?: string;
+  cancel_at_cycle_end?: number;
+}
+
+export interface Fault {
+  on: string;
+  kind?: 'refused' | 'unreachable' | 'timeout' | 'down';
+  /** Razorpay made the change and only its reply was lost. */
+  applied?: boolean;
+}
+
+/** Never settles without a time limit on the request. */
+function aborted(signal: AbortSignal | null | undefined): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    if (signal?.aborted) reject(signal.reason);
+    signal?.addEventListener('abort', () => reject(signal.reason));
+  });
+}
+
 interface FakeSubscription {
   id: string;
   planId: string;
@@ -101,5 +132,7 @@ interface FakeSubscription {
   method: 'card' | 'upi';
   scheduledPlanId: string | null;
   endsWithCycle: boolean;
-  unreachableOnce: string[];
+  /** Taken in order: a fault waits until every one before it has happened. */
+  faults: Fault[];
+  reportsScheduledChanges: boolean;
 }

@@ -5,6 +5,7 @@ import { memorySupabase } from '@/test/memory-supabase';
 // Stateful on purpose: a redelivery finds the rows the first delivery wrote.
 type Row = Record<string, unknown>;
 let failTable: string | null = null;
+let accountGone = false;
 let store: { subscriptions: Row[]; subscription_events: Row[] };
 
 function resetStore() {
@@ -23,6 +24,14 @@ vi.mock('@/lib/supabase/admin', () => ({
       ...db,
       from(table: string) {
         const builder = db.from(table);
+        if (accountGone && table === 'subscriptions') {
+          return {
+            ...builder,
+            insert: async () => ({
+              error: { code: '23503', message: 'account does not exist' },
+            }),
+          };
+        }
         if (table !== failTable) return builder;
         return {
           ...builder,
@@ -124,6 +133,7 @@ function post(event: unknown, secret = SECRET) {
 beforeEach(() => {
   resetStore();
   failTable = null;
+  accountGone = false;
   grantMock.mockClear();
   referralMock.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -343,5 +353,144 @@ describe('[BIL-005] the first charge after a scheduled plan change', () => {
     });
     await post(renewal('plan_team', NEXT_END));
     expect(store.subscriptions[0].plan).toBe('agency');
+  });
+
+  describe('when Razorpay did not make the change', () => {
+    const at = (end: number) => new Date(end * 1000).toISOString();
+    const chosen = (event_type: string, to_plan: string, day: number): Row => ({
+      account_id: 'acc-1',
+      event_type,
+      to_plan,
+      metadata: { effective_at: at(PERIOD_END) },
+      created_at: `2023-12-0${day}T00:00:00.000Z`,
+    });
+
+    it.each([
+      ['before', 'team', 'solo_pro'],
+      ['after', 'solo_pro', null],
+      ['after', 'starter', null],
+    ])(
+      'keeps the plan that was charged %s our own switch (%s)',
+      async (_when, plan, pending) => {
+        Object.assign(store.subscriptions[0], {
+          plan,
+          pending_plan: pending,
+          canceled_at: at(PERIOD_END),
+        });
+        store.subscription_events = [
+          chosen('downgrade_scheduled', pending ?? plan, 1),
+          { ...chosen('payment_succeeded', 'team', 2) },
+        ];
+        await post(renewal('plan_team', NEXT_END));
+        expect(store.subscriptions[0]).toMatchObject({
+          plan: 'team',
+          status: 'active',
+          razorpay_plan_id: 'plan_team',
+          pending_plan: null,
+          pending_plan_effective_at: null,
+          canceled_at: null,
+        });
+        expect(grantMock).toHaveBeenCalledTimes(1);
+        expect(grantMock).toHaveBeenCalledWith(
+          'acc-1',
+          'team',
+          'monthly',
+          expect.anything()
+        );
+      }
+    );
+
+    it('leaves a plan an admin set after the switch', async () => {
+      Object.assign(store.subscriptions[0], {
+        plan: 'solo_pro',
+        pending_plan: null,
+      });
+      store.subscription_events = [
+        chosen('downgrade_scheduled', 'solo_pro', 1),
+        chosen('admin_override', 'solo_pro', 2),
+      ];
+      await post(renewal('plan_team', NEXT_END));
+      expect(store.subscriptions[0].plan).toBe('solo_pro');
+    });
+
+    it.each([
+      ['still waiting', 'team', 'solo_pro'],
+      ['already made', 'solo_pro', null],
+    ])(
+      'does not undo a change %s for a late charge of the cycle before it',
+      async (_name, plan, pending) => {
+        Object.assign(store.subscriptions[0], {
+          plan,
+          pending_plan: pending,
+          pending_plan_effective_at: pending ? at(NEXT_END) : null,
+        });
+        store.subscription_events = [
+          {
+            ...chosen('downgrade_scheduled', 'solo_pro', 1),
+            metadata: { effective_at: at(NEXT_END) },
+          },
+        ];
+        await post(renewal('plan_team', NEXT_END));
+        expect(store.subscriptions[0]).toMatchObject({
+          plan,
+          pending_plan: pending,
+        });
+      }
+    );
+  });
+});
+describe('[BIL-006] events for a workspace that was deleted', () => {
+  const empty = { subscriptions: [], subscription_events: [] };
+
+  it.each([
+    'subscription.activated',
+    'subscription.charged',
+    'subscription.cancelled',
+    'subscription.payment_failed',
+  ])('[BIL-006] acknowledges %s and creates nothing', async (type) => {
+    store = structuredClone(empty);
+    const res = await post(subscriptionEvent(type, 'sub_gone', 1));
+
+    expect(res.status).toBe(200);
+    expect(store).toEqual(empty);
+    expect(grantMock).not.toHaveBeenCalled();
+    expect(referralMock).not.toHaveBeenCalled();
+  });
+
+  it('[BIL-006] logs a charge as an error naming the payment to refund', async () => {
+    store = structuredClone(empty);
+    await post(subscriptionEvent('subscription.charged', 'sub_gone', 1));
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringMatching(/pay_sub_gone.*sub_gone.*refund/)
+    );
+
+    vi.mocked(console.error).mockClear();
+    await post(subscriptionEvent('subscription.cancelled', 'sub_gone', 1));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('[BIL-006] retries, then settles, when the workspace goes while its first charge is recorded', async () => {
+    store = {
+      subscriptions: [],
+      subscription_events: [
+        {
+          account_id: 'acc-gone',
+          event_type: 'subscription_created',
+          to_plan: 'team',
+          razorpay_event_id: 'sub_racing',
+          metadata: { cycle: 'monthly' },
+        },
+      ],
+    };
+    accountGone = true;
+    const charged = subscriptionEvent('subscription.charged', 'sub_racing', 1);
+
+    expect((await post(charged)).status).toBe(500);
+    expect(store.subscriptions).toEqual([]);
+    expect(grantMock).not.toHaveBeenCalled();
+
+    store.subscription_events = [];
+    expect((await post(charged)).status).toBe(200);
+    expect(store).toEqual(empty);
   });
 });

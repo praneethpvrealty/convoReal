@@ -11,6 +11,8 @@ import {
   type ChangeableSubscription,
 } from '@/lib/billing/razorpay-subscription';
 
+export const maxDuration = 60;
+
 // POST /api/billing/cancel
 // Cancels the subscription at end of current billing cycle.
 // Account reverts to Starter when the period ends.

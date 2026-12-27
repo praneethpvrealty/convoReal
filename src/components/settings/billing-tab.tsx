@@ -346,6 +346,7 @@ export function BillingTab() {
       setSelectedPlan(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
+      void refresh();
     } finally {
       setIsProcessing(false);
     }
@@ -363,6 +364,7 @@ export function BillingTab() {
       await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong');
+      void refresh();
     } finally {
       setIsProcessing(false);
     }
