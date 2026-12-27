@@ -17,8 +17,8 @@ import {
   cancelAtCycleEnd,
   changeRazorpayPlan,
   getLiveSubscription,
-  isCancellationFinal,
   razorpayPlanEnvKey,
+  replaceScheduledChange,
   withdrawScheduledChange,
   type ChangeableSubscription,
 } from '@/lib/billing/razorpay-subscription';
@@ -88,14 +88,11 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      if (live.hasScheduledChanges) {
-        await withdrawScheduledChange(admin, ctx.accountId, live);
-      }
-      if (razorpayPlanId && newPlan !== 'starter') {
-        await changeRazorpayPlan(live.id, razorpayPlanId, 'cycle_end');
-      } else {
-        await cancelAtCycleEnd(live.id);
-      }
+      await replaceScheduledChange(admin, ctx.accountId, sub, live, () =>
+        razorpayPlanId && newPlan !== 'starter'
+          ? changeRazorpayPlan(live.id, razorpayPlanId, 'cycle_end')
+          : cancelAtCycleEnd(live.id)
+      );
     }
 
     const effectiveAt = live?.currentEnd
@@ -165,7 +162,7 @@ export async function DELETE() {
         { status: 409 }
       );
     }
-    if (isCancellationFinal(sub)) assertNotEnding(sub);
+    assertNotEnding(sub);
 
     const admin = supabaseAdmin();
     await withdrawScheduledChange(

@@ -130,6 +130,17 @@ export async function cancelAtCycleEnd(subscriptionId: string): Promise<void> {
   });
 }
 
+async function clearPendingChange(
+  admin: SupabaseClient,
+  accountId: string
+): Promise<void> {
+  const { error } = await admin
+    .from('subscriptions')
+    .update({ pending_plan: null, pending_plan_effective_at: null })
+    .eq('account_id', accountId);
+  if (error) throw new Error(`[clearPendingChange] ${error.message}`);
+}
+
 export async function withdrawScheduledChange(
   admin: SupabaseClient,
   accountId: string,
@@ -138,9 +149,39 @@ export async function withdrawScheduledChange(
   if (live?.hasScheduledChanges) {
     await callRazorpay(live.id, 'POST', '/cancel_scheduled_changes');
   }
-  const { error } = await admin
-    .from('subscriptions')
-    .update({ pending_plan: null, pending_plan_effective_at: null })
-    .eq('account_id', accountId);
-  if (error) throw new Error(`[withdrawScheduledChange] ${error.message}`);
+  await clearPendingChange(admin, accountId);
+}
+
+/** Sends a change in place of the one already scheduled, if any. The earlier
+ *  one is withdrawn first and scheduled again when the new one fails. */
+export async function replaceScheduledChange(
+  admin: SupabaseClient,
+  accountId: string,
+  sub: ChangeableSubscription,
+  live: LiveSubscription,
+  send: () => Promise<void>
+): Promise<void> {
+  if (!live.hasScheduledChanges) return send();
+  await callRazorpay(live.id, 'POST', '/cancel_scheduled_changes');
+  try {
+    await send();
+  } catch (err) {
+    const earlierPlanId = sub.pending_plan
+      ? process.env[
+          razorpayPlanEnvKey(sub.pending_plan, sub.billing_cycle ?? 'monthly')
+        ]
+      : undefined;
+    const restored = earlierPlanId
+      ? await changeRazorpayPlan(live.id, earlierPlanId, 'cycle_end').then(
+          () => true,
+          () => false
+        )
+      : false;
+    if (restored) throw err;
+    await clearPendingChange(admin, accountId);
+    throw new UserFacingError(
+      'This change did not go through, and the one you had scheduled before it was withdrawn. You stay on your current plan, so please choose the plan you want again.',
+      502
+    );
+  }
 }

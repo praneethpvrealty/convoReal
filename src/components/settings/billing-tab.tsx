@@ -385,7 +385,7 @@ export function BillingTab() {
   return (
     <div className="max-w-4xl space-y-6">
       {/* Pending downgrade warning */}
-      {pendingPlan && pendingDate && (
+      {pendingPlan && pendingDate && subscription?.status !== 'canceled' && (
         <Alert>
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between">

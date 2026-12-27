@@ -8,7 +8,7 @@ import {
   assertNotEnding,
   changeRazorpayPlan,
   getLiveSubscription,
-  withdrawScheduledChange,
+  replaceScheduledChange,
   type ChangeableSubscription,
 } from '@/lib/billing/razorpay-subscription';
 import type { Plan } from '@/lib/billing/types';
@@ -149,10 +149,9 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = supabaseAdmin();
-    if (live.hasScheduledChanges) {
-      await withdrawScheduledChange(admin, ctx.accountId, live);
-    }
-    await changeRazorpayPlan(live.id, newRazorpayPlanId, 'now');
+    await replaceScheduledChange(admin, ctx.accountId, sub, live, () =>
+      changeRazorpayPlan(live.id, newRazorpayPlanId, 'now')
+    );
 
     await admin
       .from('subscriptions')

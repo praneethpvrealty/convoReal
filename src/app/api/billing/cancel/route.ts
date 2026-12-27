@@ -7,6 +7,7 @@ import {
   assertNotEnding,
   cancelAtCycleEnd,
   getLiveSubscription,
+  replaceScheduledChange,
   type ChangeableSubscription,
 } from '@/lib/billing/razorpay-subscription';
 
@@ -38,14 +39,24 @@ export async function POST() {
       );
     }
 
-    assertNotEnding(sub as ChangeableSubscription);
-    const live = await getLiveSubscription(sub as ChangeableSubscription);
-    if (live) await cancelAtCycleEnd(live.id);
-
+    const current = sub as ChangeableSubscription;
+    assertNotEnding(current);
     const admin = supabaseAdmin();
+    const live = await getLiveSubscription(current);
+    if (live) {
+      await replaceScheduledChange(admin, ctx.accountId, current, live, () =>
+        cancelAtCycleEnd(live.id)
+      );
+    }
+
     await admin
       .from('subscriptions')
-      .update({ status: 'canceled', canceled_at: new Date().toISOString() })
+      .update({
+        status: 'canceled',
+        canceled_at: new Date().toISOString(),
+        pending_plan: null,
+        pending_plan_effective_at: null,
+      })
       .eq('account_id', ctx.accountId);
 
     await admin.from('subscription_events').insert({

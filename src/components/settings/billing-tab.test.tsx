@@ -137,4 +137,11 @@ describe('[BIL-005] billing tab with a change scheduled', () => {
     expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
     expect(screen.getByText(/choose a plan again after that/)).toBeTruthy();
   });
+
+  it('announces no plan change once the subscription is cancelled', () => {
+    state.subscription = { ...scheduled('solo_pro'), status: 'canceled' };
+    renderTab();
+    expect(screen.queryByText(/Your plan will switch to/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
+  });
 });

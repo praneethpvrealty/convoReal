@@ -158,6 +158,53 @@ describe('[BIL-005] a downgrade changes what Razorpay charges next', () => {
     expect(row().pending_plan).toBe('starter');
   });
 
+  describe('when the change replacing a scheduled one fails', () => {
+    const attempts = {
+      'a move to Starter': () => downgrade.POST(request('starter')),
+      'another paid plan': () => downgrade.POST(request('team')),
+      'an upgrade': () => upgrade.POST(request('agency')),
+      'a cancellation': () => cancel.POST(),
+    };
+    const schedule = async (name: string) => {
+      const plan = name === 'an upgrade' ? 'team' : 'agency';
+      subscribe({ plan, razorpay_plan_id: `plan_${plan}` });
+      connect({ planId: `plan_${plan}` });
+      await downgrade.POST(request('solo_pro'));
+      return `plan_${plan}`;
+    };
+    const failing = (name: string) =>
+      name === 'a move to Starter' || name === 'a cancellation'
+        ? 'POST /cancel'
+        : 'PATCH';
+
+    it.each(Object.entries(attempts))(
+      'keeps the earlier one (%s)',
+      async (name, attempt) => {
+        await schedule(name);
+        const before = structuredClone(row());
+        razorpay.subscription.unreachableOnce = [failing(name)];
+        const res = await attempt();
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toMatch(/could not be reached/);
+        expect(razorpay.nextCharge()).toBe('plan_solo');
+        expect(row()).toEqual(before);
+      }
+    );
+
+    it.each(Object.entries(attempts))(
+      'says so when the earlier one is lost too (%s)',
+      async (name, attempt) => {
+        const current = await schedule(name);
+        razorpay.subscription.unreachableOnce = [failing(name), 'PATCH'];
+        const res = await attempt();
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toMatch(/was withdrawn.*choose/);
+        expect(razorpay.nextCharge()).toBe(current);
+        expect(row()).toMatchObject({ status: 'active', pending_plan: null });
+      }
+    );
+  });
+
   it('refuses a plan that has no Razorpay price before touching anything', async () => {
     vi.stubEnv('RAZORPAY_PLAN_SOLO_PRO_MONTHLY', '');
     expect((await downgrade.POST(request('solo_pro'))).status).toBe(503);
@@ -217,6 +264,16 @@ describe('[BIL-005] withdrawing a scheduled change', () => {
     expect(row()).toMatchObject({ plan: 'team', pending_plan: 'starter' });
   });
 
+  it('refuses once the subscription is cancelled', async () => {
+    subscribe({
+      status: 'canceled',
+      pending_plan: 'solo_pro',
+      pending_plan_effective_at: cycleEnd,
+    });
+    expect((await downgrade.DELETE()).status).toBe(409);
+    expect(row().pending_plan).toBe('solo_pro');
+  });
+
   it('undoes a move to Starter that Razorpay never knew about', async () => {
     subscribe({ razorpay_subscription_id: null });
     await downgrade.POST(request('starter'));
@@ -258,8 +315,9 @@ describe('[BIL-005] other changes to a live subscription', () => {
     expect(row().status).toBe('active');
 
     connect();
+    await downgrade.POST(request('solo_pro'));
     expect((await cancel.POST()).status).toBe(200);
     expect(razorpay.nextCharge()).toBeNull();
-    expect(row().status).toBe('canceled');
+    expect(row()).toMatchObject({ status: 'canceled', pending_plan: null });
   });
 });
