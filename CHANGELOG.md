@@ -23,7 +23,8 @@ than a written entry. Newest first.
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its
   bonus. The monthly amount now refills each month of the paid term, on web
-  and mobile. Monthly plans still refill when the renewal is paid.
+  and mobile, for plans already paid for as well. Monthly plans still refill
+  when the renewal is paid.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry

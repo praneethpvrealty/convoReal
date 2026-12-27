@@ -7,7 +7,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addMonths } from 'date-fns';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { refillWithinPaidTerm, type PaidTerm } from './monthly-reset';
+import {
+  isDatedToTermEnd,
+  refillWithinPaidTerm,
+  type PaidTerm,
+} from './monthly-reset';
 import type { CreditWallet } from './types';
 
 function generateReferralCode(seed: string): string {
@@ -83,7 +87,9 @@ export async function getOrCreateWallet(
   // Lazy monthly refill, for the plans no monthly charge refills: Starter,
   // and a quarterly or annual plan inside the term it has paid for.
   const now = new Date();
-  if (!wallet.monthly_reset_at || new Date(wallet.monthly_reset_at) <= now) {
+  const resetAt = wallet.monthly_reset_at;
+  const overdue = !resetAt || new Date(resetAt) <= now;
+  if (overdue || isDatedToTermEnd(resetAt, now)) {
     const { data: subscription, error: subscriptionErr } = await supabase
       .from('subscriptions')
       .select('plan, billing_cycle, current_period_start, current_period_end')
@@ -97,10 +103,13 @@ export async function getOrCreateWallet(
       return wallet;
     }
 
+    const starterRefill = overdue
+      ? { amount: 100, resetAt: addMonths(now, 1).toISOString() }
+      : null;
     const refill =
       !subscription || subscription.plan === 'starter'
-        ? { amount: 100, resetAt: addMonths(now, 1).toISOString() }
-        : refillWithinPaidTerm(subscription as PaidTerm, now);
+        ? starterRefill
+        : refillWithinPaidTerm(subscription as PaidTerm, now, overdue);
 
     if (refill) {
       const { error: rpcErr } = await supabase.rpc(

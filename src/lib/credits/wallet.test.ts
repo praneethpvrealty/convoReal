@@ -94,4 +94,51 @@ describe('[CRD-007] getOrCreateWallet', () => {
     expect((await getOrCreateWallet('acc-1')).monthly_credits).toBe(1400);
     expect(h.rpc).not.toHaveBeenCalled();
   });
+
+  describe('when the last grant was dated to the end of the paid term', () => {
+    beforeEach(() => {
+      h.wallet.monthly_credits = 40;
+      h.wallet.monthly_reset_at = h.subscription!.current_period_end;
+    });
+
+    it('puts the wallet back on the monthly schedule, once', async () => {
+      const wallet = await getOrCreateWallet('acc-1');
+      expect(wallet).toMatchObject({
+        monthly_credits: 2000,
+        monthly_reset_at: '2026-04-10T00:00:00.000Z',
+      });
+      await getOrCreateWallet('acc-1');
+      expect(h.rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not repeat the first month, which that grant covered', async () => {
+      vi.setSystemTime(new Date('2026-03-09T00:00:00.000Z'));
+      expect((await getOrCreateWallet('acc-1')).monthly_credits).toBe(40);
+      vi.setSystemTime(new Date('2026-03-10T00:00:00.000Z'));
+      expect((await getOrCreateWallet('acc-1')).monthly_credits).toBe(2000);
+    });
+
+    it.each([
+      ['Starter', { plan: 'starter' }],
+      ['a monthly plan', { billing_cycle: 'monthly' }],
+    ])('leaves %s alone', async (_name, change) => {
+      Object.assign(h.subscription!, change);
+      expect((await getOrCreateWallet('acc-1')).monthly_credits).toBe(40);
+      expect(h.rpc).not.toHaveBeenCalled();
+    });
+  });
+
+  it('never refills early over the longest month a grant can span', async () => {
+    Object.assign(h.subscription!, {
+      current_period_start: '2026-01-31T00:00:00.000Z',
+      current_period_end: '2027-01-31T00:00:00.000Z',
+    });
+    h.wallet.monthly_reset_at = '2026-02-28T00:00:00.000Z';
+    for (let day = 0; day < 365; day++) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 1, 28 + day)));
+      if (Date.now() >= Date.UTC(2027, 0, 31)) break;
+      await getOrCreateWallet('acc-1');
+    }
+    expect(h.rpc).toHaveBeenCalledTimes(11);
+  });
 });
