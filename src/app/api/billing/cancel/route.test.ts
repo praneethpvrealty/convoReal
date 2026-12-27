@@ -101,7 +101,11 @@ describe('POST /api/billing/cancel', () => {
       expect((await res.json()).error).toContain('Razorpay');
       expect(row().status).toBe('active');
       expect(row().canceled_at).toBeUndefined();
-      expect(state.tables.subscription_events).toEqual([]);
+      expect(
+        state.tables.subscription_events.filter(
+          (event) => event.event_type === 'canceled'
+        )
+      ).toEqual([]);
     }
   );
 });

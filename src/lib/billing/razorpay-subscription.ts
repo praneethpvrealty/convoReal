@@ -6,10 +6,10 @@ import {
   toRazorpaySubscription,
   type RazorpaySubscription,
 } from './paid-subscription';
+import { isRazorpaySubscriptionId } from './subscription-id';
 import type { BillingCycle, Plan, Subscription } from './types';
 
 const REQUEST_TIMEOUT_MS = 8_000;
-const MOCK_ID_PREFIX = 'sub_mock_';
 const NOT_CHARGING_STATUSES = ['created', 'cancelled', 'completed', 'expired'];
 const PLAN_CHANGE_STATUSES = ['authenticated', 'active'];
 
@@ -37,13 +37,6 @@ export function razorpayPlanEnvKey(plan: Plan, cycle: BillingCycle): string {
   return `RAZORPAY_PLAN_${plan.toUpperCase()}_${cycle.toUpperCase()}`;
 }
 
-/** False for the placeholder a plan activated without Razorpay keys carries. */
-export function isRazorpaySubscriptionId(
-  id: string | null | undefined
-): id is string {
-  return !!id && !id.startsWith(MOCK_ID_PREFIX);
-}
-
 /** Razorpay gave no usable answer, so the same request can be sent again. */
 export class RazorpayUnreachableError extends UserFacingError {
   constructor(
@@ -54,11 +47,11 @@ export class RazorpayUnreachableError extends UserFacingError {
   }
 }
 
-/** The answer was lost and asking again did not settle it, so the change may
- *  or may not have been made. */
+/** A change was sent and no answer came. Even one that does not show at
+ *  Razorpay yet may still be made a little later. */
 export class RazorpayUnconfirmedError extends RazorpayUnreachableError {
   constructor(
-    message = 'Razorpay did not confirm this change, so it may or may not have gone through. Please try again in a few minutes, or contact us if it keeps happening.'
+    message = 'Razorpay did not confirm this change, so it may or may not go through. Please wait about five minutes, then check your plan before trying again.'
   ) {
     super(message);
     this.name = 'RazorpayUnconfirmedError';
@@ -68,7 +61,7 @@ export class RazorpayUnconfirmedError extends RazorpayUnreachableError {
 /** Razorpay answered, and the answer was no. */
 export class RazorpayRefusedError extends UserFacingError {
   constructor(
-    message = 'Razorpay did not accept this change, so your plan stays as it is. Please try again, or contact us if it keeps happening.',
+    message = 'Razorpay did not accept this change. If you asked for one earlier that was not confirmed, that one may still go through. Please check your plan and try again, or contact us if it keeps happening.',
     status = 502
   ) {
     super(message, status);
@@ -76,7 +69,16 @@ export class RazorpayRefusedError extends UserFacingError {
   }
 }
 
-function refusal(method: string, description: string): RazorpayRefusedError {
+function refusal(
+  method: string,
+  action: string,
+  description: string
+): RazorpayRefusedError {
+  if (action === '/cancel') {
+    return new RazorpayRefusedError(
+      'Razorpay did not accept this. If you asked to end your plan before, it may already be set to end with this billing cycle. Please contact us to check before it renews.'
+    );
+  }
   return method === 'PATCH' && /\bupi\b|mandate|payment mode/i.test(description)
     ? new RazorpayRefusedError(
         "Your autopay is on UPI or a bank mandate, and Razorpay can't move those to another plan. Switch to Starter at the end of this cycle, then choose the plan you want.",
@@ -122,7 +124,7 @@ async function callRazorpay(
   );
   throw res.status >= 500 || res.status === 429
     ? new RazorpayUnreachableError()
-    : refusal(method, description);
+    : refusal(method, action, description);
 }
 
 export async function readRazorpaySubscription(
@@ -139,7 +141,7 @@ export async function readRazorpaySubscription(
 }
 
 /** A reply can be lost after Razorpay made the change, so when none comes the
- *  subscription is read again. `isMade` answers null when that cannot tell. */
+ *  subscription is read again. Not showing there proves nothing. */
 async function confirmIfUnanswered(
   subscriptionId: string,
   sending: Promise<unknown>,
@@ -152,10 +154,9 @@ async function confirmIfUnanswered(
     if (!(err instanceof RazorpayUnreachableError)) throw err;
     const made = await readRazorpaySubscription(subscriptionId).then(
       isMade,
-      () => null
+      () => false
     );
-    if (made === false) throw err;
-    if (made === null) throw unconfirmed;
+    if (!made) throw unconfirmed;
   }
 }
 
@@ -210,9 +211,9 @@ export async function cancelAtCycleEnd(subscriptionId: string): Promise<void> {
   await confirmIfUnanswered(
     subscriptionId,
     callRazorpay(subscriptionId, 'POST', '/cancel', { cancel_at_cycle_end: 1 }),
-    (now) => (now.status === 'cancelled' ? true : null),
+    (now) => now.status === 'cancelled',
     new RazorpayUnconfirmedError(
-      'Razorpay did not confirm the cancellation, so your plan may or may not end with this billing cycle. Please try again in a few minutes, or contact us to check.'
+      'Razorpay did not confirm the cancellation, so your plan may or may not end with this billing cycle. Please contact us to check before it renews.'
     )
   );
 }
@@ -236,12 +237,12 @@ async function cancelScheduledChange(live: LiveSubscription): Promise<void> {
   );
   const now = await readRazorpaySubscription(live.id).catch(() => null);
   if (now?.hasScheduledChanges === false) return;
-  throw failure instanceof RazorpayRefusedError
+  throw failure instanceof RazorpayRefusedError && now?.hasScheduledChanges
     ? new RazorpayRefusedError(
         'Razorpay did not withdraw your scheduled change, so it still goes ahead. Please try again, or contact us if it keeps happening.'
       )
     : new RazorpayUnconfirmedError(
-        'Razorpay did not confirm that your scheduled change was withdrawn, so it may still take effect. Please try again in a few minutes, or contact us if it keeps happening.'
+        'Razorpay did not confirm that your scheduled change was withdrawn, so it may still take effect. Please wait about five minutes, then try again.'
       );
 }
 
@@ -306,7 +307,7 @@ export async function replaceScheduledChange(
     await clearPendingChange(admin, accountId);
     throw restored === null || err instanceof RazorpayUnconfirmedError
       ? new RazorpayUnconfirmedError(
-          'Razorpay did not confirm this change, and the one you had scheduled before it no longer shows here. Please check back in a few minutes and choose the plan you want again, or contact us to check what will be charged.'
+          'Razorpay did not confirm this change, and the one you had scheduled before it no longer shows here. Please wait about five minutes, then choose the plan you want again, or contact us to check what will be charged.'
         )
       : new UserFacingError(
           'This change did not go through, and the one you had scheduled before it was withdrawn. You stay on your current plan, so please choose the plan you want again.',

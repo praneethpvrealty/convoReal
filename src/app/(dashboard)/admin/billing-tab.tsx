@@ -28,6 +28,7 @@ const EVENT_LABELS: Record<string, string> = {
   canceled: 'Canceled',
   payment_succeeded: 'Payment',
   payment_failed: 'Payment failed',
+  plan_change_unconfirmed: 'Plan change not confirmed',
   trial_started: 'Trial started',
 };
 

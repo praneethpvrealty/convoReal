@@ -5,10 +5,26 @@ import { memorySupabase } from '@/test/memory-supabase';
 type Row = Record<string, unknown>;
 const h = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
+  savesFail: false,
+  grant: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => memorySupabase(h.tables),
+  supabaseAdmin: () => {
+    const db = memorySupabase(h.tables);
+    return {
+      ...db,
+      from: (table: string) =>
+        h.savesFail && table === 'subscriptions'
+          ? {
+              ...db.from(table),
+              update: () => ({
+                eq: async () => ({ error: { message: 'write failed' } }),
+              }),
+            }
+          : db.from(table),
+    };
+  },
 }));
 vi.mock('@/lib/auth/account', async (original) => ({
   ...(await original<object>()),
@@ -25,7 +41,7 @@ vi.mock('@/lib/billing/gates', () => ({
   }),
 }));
 vi.mock('@/lib/credits/grant', () => ({
-  grantSubscriptionCredits: async () => undefined,
+  grantSubscriptionCredits: h.grant,
 }));
 vi.mock('@/lib/credits/referral', () => ({
   processReferralConversion: async () => undefined,
@@ -39,7 +55,15 @@ const cycleEnd = new Date(CYCLE_END * 1000).toISOString();
 let razorpay: ReturnType<typeof fakeRazorpay>;
 
 const row = () => h.tables.subscriptions[0];
-const events = () => h.tables.subscription_events.map((e) => e.event_type);
+const events = () =>
+  h.tables.subscription_events
+    .map((e) => e.event_type)
+    .filter((type) => type !== 'plan_change_unconfirmed');
+const waitFiveMinutes = () => {
+  for (const event of h.tables.subscription_events) {
+    event.created_at = new Date(Date.now() - 301_000).toISOString();
+  }
+};
 const request = (plan?: string) =>
   new Request('http://localhost', {
     method: 'POST',
@@ -83,6 +107,8 @@ beforeEach(() => {
   vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team');
   vi.stubEnv('RAZORPAY_PLAN_AGENCY_MONTHLY', 'plan_agency');
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  h.savesFail = false;
+  h.grant.mockClear();
   subscribe();
   connect();
 });
@@ -190,11 +216,7 @@ describe('[BIL-005] a downgrade changes what Razorpay charges next', () => {
         razorpay.subscription.faults = [{ on: failing(name) }];
         const res = await attempt();
         expect(res.status).toBe(502);
-        expect((await res.json()).error).toMatch(
-          failing(name) === 'PATCH'
-            ? /could not be reached/
-            : /may or may not end/
-        );
+        expect((await res.json()).error).toMatch(/may or may not (go|end)/);
         expect(razorpay.nextCharge()).toBe('plan_solo');
         expect(row()).toEqual(before);
       }
@@ -208,10 +230,24 @@ describe('[BIL-005] a downgrade changes what Razorpay charges next', () => {
         const res = await attempt();
         expect(res.status).toBe(502);
         expect((await res.json()).error).toMatch(
-          failing(name) === 'PATCH'
-            ? /was withdrawn.*choose/
-            : /did not confirm.*no longer shows.*choose/
+          /did not confirm.*no longer shows.*choose/
         );
+        expect(razorpay.nextCharge()).toBe(current);
+        expect(row()).toMatchObject({ status: 'active', pending_plan: null });
+      }
+    );
+
+    it.each(Object.entries(attempts))(
+      'says it was withdrawn when Razorpay refuses both (%s)',
+      async (name, attempt) => {
+        const current = await schedule(name);
+        razorpay.subscription.faults = [
+          { on: failing(name), kind: 'refused' },
+          { on: 'PATCH', kind: 'refused' },
+        ];
+        const res = await attempt();
+        expect(res.status).toBe(502);
+        expect((await res.json()).error).toMatch(/was withdrawn.*choose/);
         expect(razorpay.nextCharge()).toBe(current);
         expect(row()).toMatchObject({ status: 'active', pending_plan: null });
       }
@@ -487,6 +523,7 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
         expect(razorpay.nextCharge()).toBe('plan_solo');
         expectStillScheduled();
 
+        waitFiveMinutes();
         expect((await downgrade.DELETE()).status).toBe(200);
         expectWithdrawn();
       }
@@ -508,8 +545,16 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
       expect((await res.json()).error).toMatch(/may still take effect/);
       expectStillScheduled();
 
+      waitFiveMinutes();
       expect((await downgrade.DELETE()).status).toBe(200);
       expectWithdrawn();
+    });
+
+    it('does not say it still goes ahead when a refusal cannot be checked', async () => {
+      failWith({ on: WITHDRAW, kind: 'refused' }, { on: 'GET' });
+      const res = await downgrade.DELETE();
+      expect((await res.json()).error).toMatch(/may still take effect/);
+      expectStillScheduled();
     });
 
     it('claims nothing when Razorpay does not say what is scheduled', async () => {
@@ -548,12 +593,12 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
     );
 
     it.each(cases)(
-      'saves nothing when Razorpay did not make the %s (%s)',
+      'saves nothing while the %s does not show at Razorpay (%s)',
       async (change, kind) => {
         connect({ faults: [{ on: 'PATCH', kind }] });
         const res = await changes[change]();
         expect(res.status).toBe(502);
-        expect((await res.json()).error).toMatch(/nothing was changed/);
+        expect((await res.json()).error).toMatch(/may or may not/);
         expect(razorpay.nextCharge()).toBe('plan_team');
         expect(row()).toMatchObject({ plan: 'team', pending_plan: null });
         expect(events()).toEqual([]);
@@ -579,6 +624,7 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
         expect((await res.json()).error).toMatch(/may or may not/);
         expect(events()).toEqual([]);
 
+        waitFiveMinutes();
         expect((await changes[change]()).status).toBe(200);
         expect(razorpay.nextCharge()).toBe(charged[change]);
         expect(row()).toMatchObject(accepted[change]);
@@ -588,8 +634,20 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
     it('does not ask for an upgrade twice', async () => {
       connect({ faults: [{ on: 'PATCH', applied: true }, { on: 'GET' }] });
       await changes.upgrade();
+      waitFiveMinutes();
       await changes.upgrade();
       expect(sent('PATCH')).toBe(1);
+    });
+
+    it('picks up an upgrade Razorpay made after we stopped waiting', async () => {
+      connect({ faults: [{ on: 'PATCH' }] });
+      expect((await changes.upgrade()).status).toBe(502);
+      razorpay.subscription.planId = 'plan_agency';
+
+      waitFiveMinutes();
+      expect((await changes.upgrade()).status).toBe(200);
+      expect(sent('PATCH')).toBe(1);
+      expect(row().plan).toBe('agency');
     });
   });
 
@@ -612,7 +670,142 @@ describe('[BIL-005] when Razorpay gives no clear answer', () => {
         expect(row()).toMatchObject({ status: 'active', pending_plan: null });
         expect(row().canceled_at).toBeNull();
         expect(events()).toEqual([]);
+
+        waitFiveMinutes();
+        const again = await attempt();
+        expect(again.status).toBe(applied ? 502 : 200);
+        if (applied) {
+          expect((await again.json()).error).toMatch(
+            /may already be set to end/
+          );
+        }
       }
     );
   });
+});
+
+describe('[BIL-005] one plan change at a time', () => {
+  const changes = {
+    upgrade: () => upgrade.POST(request('agency')),
+    downgrade: () => downgrade.POST(request('solo_pro')),
+    'move to Starter': () => downgrade.POST(request('starter')),
+    cancellation: () => cancel.POST(),
+    withdrawal: () => downgrade.DELETE(),
+  };
+  const names = Object.keys(changes) as (keyof typeof changes)[];
+
+  it.each(names.filter((name) => name !== 'withdrawal'))(
+    'lets one through when the %s is pressed in two tabs',
+    async (name) => {
+      const answers = await Promise.all([changes[name](), changes[name]()]);
+      expect(answers.map((res) => res.status)).toEqual([200, 409]);
+      expect(sent('PATCH') + sent('POST')).toBe(1);
+      expect(events()).toHaveLength(1);
+      expect(h.grant).toHaveBeenCalledTimes(name === 'upgrade' ? 1 : 0);
+    }
+  );
+
+  it.each(names)(
+    'sends no %s while an upgrade is unconfirmed',
+    async (name) => {
+      connect({ faults: [{ on: 'PATCH' }] });
+      await changes.upgrade();
+      const before = structuredClone(row());
+      const calls = razorpay.fetchMock.mock.calls.length;
+
+      const res = await changes[name]();
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/still being confirmed/);
+      expect(razorpay.fetchMock).toHaveBeenCalledTimes(calls);
+      expect(row()).toEqual(before);
+    }
+  );
+
+  it('keeps a trace of a change that was never confirmed', async () => {
+    connect({ faults: [{ on: 'PATCH' }] });
+    await changes.upgrade();
+    waitFiveMinutes();
+    await changes.upgrade();
+    expect(h.tables.subscription_events).toMatchObject([
+      {
+        event_type: 'plan_change_unconfirmed',
+        to_plan: 'agency',
+        razorpay_event_id: null,
+      },
+      { event_type: 'upgraded' },
+    ]);
+  });
+
+  it.each([
+    ['Razorpay refused it', { on: 'PATCH', kind: 'refused' as const }],
+    ['nothing was sent', { on: 'GET' }],
+  ])('lets the owner try again at once when %s', async (_name, fault) => {
+    connect({ faults: [fault] });
+    expect((await changes.upgrade()).status).toBe(502);
+    expect((await changes.upgrade()).status).toBe(200);
+    expect(h.tables.subscription_events).toHaveLength(1);
+  });
+});
+
+describe('[BIL-005] says only what is known', () => {
+  it.each([
+    ['an upgrade', () => upgrade.POST(request('agency')), 'PATCH'],
+    ['a downgrade', () => downgrade.POST(request('solo_pro')), 'PATCH'],
+    [
+      'a move to Starter',
+      () => downgrade.POST(request('starter')),
+      'POST /cancel',
+    ],
+    ['a cancellation', () => cancel.POST(), 'POST /cancel'],
+  ])(
+    'does not promise the plan stays when Razorpay refuses %s',
+    async (_name, attempt, on) => {
+      connect({ faults: [{ on, kind: 'refused' }] });
+      const res = await attempt();
+      expect(res.status).toBe(502);
+      const { error } = await res.json();
+      expect(error).toMatch(/did not accept/);
+      expect(error).toMatch(/earlier|before/);
+      expect(error).not.toMatch(/stays as it is|nothing was changed/);
+    }
+  );
+
+  it('does not report an upgrade it could not save, and finishes it next time', async () => {
+    h.savesFail = true;
+    const res = await upgrade.POST(request('agency'));
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/could not save it here/);
+    expect(events()).toEqual([]);
+    expect(h.grant).not.toHaveBeenCalled();
+
+    h.savesFail = false;
+    expect((await upgrade.POST(request('agency'))).status).toBe(200);
+    expect(sent('PATCH')).toBe(1);
+    expect(row().plan).toBe('agency');
+    expect(h.grant).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a sandbox upgrade it could not save', async () => {
+    vi.stubEnv('RAZORPAY_KEY_ID', '');
+    h.savesFail = true;
+    const res = await upgrade.POST(request('agency'));
+    expect(res.status).toBe(500);
+    expect(events()).toEqual([]);
+    expect(h.grant).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Razorpay took', 'sub_live', /plan ends.*could not show it/],
+    ['only we knew about', null, /could not be saved/],
+  ])(
+    'does not report a cancellation %s but could not save',
+    async (_name, id, message) => {
+      subscribe({ razorpay_subscription_id: id });
+      h.savesFail = true;
+      const res = await cancel.POST();
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toMatch(message);
+      expect(events()).toEqual([]);
+    }
+  );
 });

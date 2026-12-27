@@ -39,6 +39,7 @@ import {
   isUpgrade,
   isDowngrade,
 } from '@/lib/billing/plan-config';
+import { isRazorpaySubscriptionId } from '@/lib/billing/subscription-id';
 import type { Plan, BillingCycle } from '@/lib/billing/types';
 import { REFUND_GUARANTEE_BLURB } from '@/config/refund-policy';
 import { formatInrPlain } from '@/lib/format/currency';
@@ -287,7 +288,9 @@ export function BillingTab() {
   }
 
   const pendingPlan = subscription?.pending_plan;
-  const billedByRazorpay = !!subscription?.razorpay_subscription_id;
+  const billedByRazorpay = isRazorpaySubscriptionId(
+    subscription?.razorpay_subscription_id
+  );
   const canWithdrawChange =
     pendingPlan !== 'starter' || !subscription?.canceled_at;
   const pendingDate = subscription?.pending_plan_effective_at

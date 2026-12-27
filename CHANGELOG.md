@@ -36,7 +36,12 @@ than a written entry. Newest first.
   plan; the screen now explains that and what to do instead. It also says so
   when a payment is due, since the plan can't change until that is cleared. If
   Razorpay doesn't answer, we check whether the change was made before saying
-  so, and a renewal charged on the old plan keeps that plan.
+  so, and a renewal charged on the old plan keeps that plan. Only one plan
+  change runs at a time: a second one, from another tab for example, waits until
+  the first is settled, or five minutes when Razorpay didn't answer. An upgrade
+  or cancellation we couldn't save no longer says it worked, a refusal no longer
+  promises that your plan stays the same, and a plan that was started without
+  Razorpay no longer warns that a move to Starter can't be undone.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

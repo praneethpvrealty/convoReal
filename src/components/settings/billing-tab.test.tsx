@@ -148,6 +148,23 @@ describe('[BIL-005] billing tab with a change scheduled', () => {
     expect(screen.getByRole('button', { name: 'Cancel change' })).toBeTruthy();
   });
 
+  it.each([
+    ['sub_live', true],
+    ['sub_mock_ab12', false],
+    [null, false],
+  ])(
+    'warns that Starter cannot be undone only when Razorpay bills it (%s)',
+    (id, warned) => {
+      state.subscription = { status: 'active', razorpay_subscription_id: id };
+      renderTab();
+      fireEvent.click(
+        screen.getAllByRole('button', { name: /Downgrade|Switch/ })[0]
+      );
+      expect(screen.getByText(/Switch to the free plan/)).toBeTruthy();
+      expect(!!screen.queryByText(/can't be undone/)).toBe(warned);
+    }
+  );
+
   it('announces no plan change once the subscription is cancelled', () => {
     state.subscription = { ...scheduled('solo_pro'), status: 'canceled' };
     renderTab();

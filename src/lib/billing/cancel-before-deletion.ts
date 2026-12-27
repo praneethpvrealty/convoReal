@@ -5,13 +5,13 @@ import { logText } from '@/lib/whatsapp/inbound/log-text';
 import {
   SUBSCRIPTION_CHANGE_COLUMNS,
   cancelNow,
-  isRazorpaySubscriptionId,
   readRazorpaySubscription,
   RazorpayRefusedError,
   RazorpayUnreachableError,
   replaceScheduledChange,
   type ChangeableSubscription,
 } from './razorpay-subscription';
+import { isRazorpaySubscriptionId } from './subscription-id';
 
 const ENDED_STATUSES = ['cancelled', 'completed', 'expired'];
 
