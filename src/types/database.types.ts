@@ -11936,6 +11936,7 @@ export type Database = {
           created_at: string;
           files_copied: number;
           files_deleted: number;
+          files_kept: number;
           id: string;
           kind: string;
           last_error: string | null;
@@ -11949,6 +11950,7 @@ export type Database = {
           created_at?: string;
           files_copied?: number;
           files_deleted?: number;
+          files_kept?: number;
           id?: string;
           kind: string;
           last_error?: string | null;
@@ -11962,6 +11964,7 @@ export type Database = {
           created_at?: string;
           files_copied?: number;
           files_deleted?: number;
+          files_kept?: number;
           id?: string;
           kind?: string;
           last_error?: string | null;
@@ -14279,6 +14282,12 @@ export type Database = {
           runs: number;
           status: string;
           timed_out: number;
+        }[];
+      };
+      flow_media_in_use: {
+        Args: { p_paths: string[] };
+        Returns: {
+          object_path: string;
         }[];
       };
       flow_node_funnel: {

@@ -792,7 +792,7 @@ Defined in `vercel.json`:
 - `/api/cron/lead-sync-reconcile` — hourly at :10
 - `/api/cron/outreach-followups` — hourly at :25
 - `/api/cron/credit-refunds` — hourly at :17; retries the AI-credit refunds queued in `credit_refund_retries`
-- `/api/cron/storage-deletions` — every 15 minutes (:11, :26, :41, :56); deletes the stored files of deleted workspaces, logins and listings queued in `storage_deletion_jobs`, giving any other workspace that still shows a public listing photo or video, in a listing or in a chat or advert made from one, its own copy first (ACC-024, MED-007)
+- `/api/cron/storage-deletions` — every 15 minutes (:11, :26, :41, :56); deletes the stored files of deleted workspaces, logins and listings queued in `storage_deletion_jobs`, giving any other workspace that still shows a public listing photo or video, in a listing or in a chat or advert made from one, its own copy first, and leaving in place flow media that a marketplace item, a flow or a chat still uses (ACC-024, MED-007)
 - `/api/cron/google-calendar-sync` — every 15 minutes (:02, :17, :32, :47); pushes each connected member's appointments and dated open to-dos into the ConvoReal calendar in their Google account (CAL-015)
 - `/api/appointments/cron` — every 15 minutes
 - `/api/cron/voice-campaigns` — every 10 minutes

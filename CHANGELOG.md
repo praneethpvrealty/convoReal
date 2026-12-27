@@ -31,8 +31,12 @@ than a written entry. Newest first.
   first, so its listing, and the chats and adverts made from it, do not change.
   Private photos are never copied. A photo you still use in a chat or another
   listing is kept. Replacing a listing's video no longer breaks it for
-  an agency that had imported the listing. Files left behind by earlier
-  deletions are not removed by this change. **Migration required:**
+  an agency that had imported the listing. A photo, video or document in a
+  flow published to the marketplace also stays while the marketplace, another
+  workspace's flow or a chat uses it, so flows people already have, and ones
+  they buy later, keep working after the author's workspace is deleted. Files
+  left behind by earlier deletions are not removed by this change.
+  **Migration required:**
   `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
   the files stay, as before.
 - **Quarterly and annual plans now get their credits every month.** They

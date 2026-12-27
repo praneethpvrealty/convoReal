@@ -14,6 +14,7 @@ interface Job {
   attempts: number;
   files_deleted: number;
   files_copied: number;
+  files_kept: number;
   last_error: string | null;
   completed_at: string | null;
 }
@@ -33,6 +34,8 @@ const { state, purge } = vi.hoisted(() => ({
     accounts: new Set<string>(),
     profiles: new Set<string>(),
     chats: [] as { account_id: string; media_url: string }[],
+    flows: [] as string[],
+    asked: [] as string[][],
     missingBuckets: new Set<string>(),
     fail: {} as Record<string, string | undefined>,
     beforeRepoint: undefined as (() => void) | undefined,
@@ -66,6 +69,17 @@ function rpc(name: string, args: Record<string, unknown>) {
         : [];
     });
     return { data, error: null };
+  }
+  if (name === 'flow_media_in_use') {
+    const paths = args.p_paths as string[];
+    state.asked.push(paths);
+    const refs = [...state.flows, ...state.chats.map((row) => row.media_url)];
+    return {
+      data: paths
+        .filter((path) => refs.some((ref) => ref.includes(path)))
+        .map((path) => ({ object_path: path })),
+      error: null,
+    };
   }
   if (name === 'workspace_files_in_use') {
     const used = [
@@ -237,6 +251,7 @@ function queue(kind: string, ownerId: string, paths: string[] = []) {
     attempts: 0,
     files_deleted: 0,
     files_copied: 0,
+    files_kept: 0,
     last_error: null,
     completed_at: null,
   } satisfies Job);
@@ -250,6 +265,8 @@ beforeEach(() => {
   state.jobs.length = 0;
   state.listings.length = 0;
   state.chats.length = 0;
+  state.flows.length = 0;
+  state.asked.length = 0;
   state.accounts.clear();
   state.profiles.clear();
   state.missingBuckets.clear();
@@ -280,6 +297,7 @@ describe('[ACC-024] deleting a workspace’s stored files', () => {
       open: 0,
       deleted: ACCOUNT_BUCKETS.length * 2,
       copied: 0,
+      kept: 0,
     });
     expect(stored()).toHaveLength(ACCOUNT_BUCKETS.length * 2);
     expect(stored().every((path) => path.endsWith('keep.bin'))).toBe(true);
@@ -317,7 +335,13 @@ describe('[ACC-024] deleting a workspace’s stored files', () => {
 
     const result = await runStorageDeletionJobs();
 
-    expect(result).toEqual({ completed: 1, open: 0, deleted: 3, copied: 3 });
+    expect(result).toEqual({
+      completed: 1,
+      open: 0,
+      deleted: 3,
+      copied: 3,
+      kept: 0,
+    });
     expect(stored().some((path) => path.includes(`/${OWNER}/`))).toBe(false);
     const [other, third] = listings();
     expect(other.images[0]).toBe(`property-images/${OTHER}/own.jpg`);
@@ -450,6 +474,83 @@ describe('[ACC-024] deleting a workspace’s stored files', () => {
       copied: 0,
     });
     expect(stored()).toEqual([]);
+  });
+
+  it('leaves flow media where it is while a marketplace flow or a chat uses it, and finishes without it', async () => {
+    const folder = `flow-media/account-${OWNER}`;
+    const url = 'https://x.supabase.co/storage/v1/object/public';
+    store(
+      `${folder}/1-item.jpg`,
+      `${folder}/2-chat.pdf`,
+      `${folder}/3-unused.mp4`,
+      `chat-media/${OWNER}/a.jpg`
+    );
+    state.flows.push(
+      JSON.stringify({
+        media_type: 'image',
+        media_url: `${url}/${folder}/1-item.jpg`,
+      })
+    );
+    state.chats.push({
+      account_id: OTHER,
+      media_url: `${url}/${folder}/2-chat.pdf`,
+    });
+    queue('account', OWNER);
+
+    expect(await runStorageDeletionJobs()).toEqual({
+      completed: 1,
+      open: 0,
+      deleted: 2,
+      copied: 0,
+      kept: 2,
+    });
+    expect(stored()).toEqual([`${folder}/1-item.jpg`, `${folder}/2-chat.pdf`]);
+    expect(state.flows[0]).toContain(`${folder}/1-item.jpg`);
+    expect(jobs()[0]).toMatchObject({ files_kept: 2, last_error: null });
+  });
+
+  it('finds flow media whose name is percent-encoded in the flow', async () => {
+    const name = `flow-media/account-${OWNER}/1-price_list.price list`;
+    store(name);
+    state.flows.push(
+      `{"media_url":"https://x.supabase.co/storage/v1/object/public/${encodeURI(name)}"}`
+    );
+    queue('account', OWNER);
+    expect(await runStorageDeletionJobs()).toMatchObject({
+      completed: 1,
+      kept: 1,
+    });
+    expect(stored()).toEqual([name]);
+  });
+
+  it('keeps every flow file, and the job open, when it cannot check who uses them', async () => {
+    store(`flow-media/account-${OWNER}/1.jpg`, `signatures/${OWNER}/s.png`);
+    state.fail.flow_media_in_use = 'statement timeout';
+    queue('account', OWNER);
+    expect(await runStorageDeletionJobs()).toMatchObject({
+      open: 1,
+      deleted: 1,
+    });
+    expect(stored()).toEqual([`flow-media/account-${OWNER}/1.jpg`]);
+    expect(jobs()[0].last_error).toContain('flow_media_in_use');
+  });
+
+  it('reads past the flow files it keeps, a page at a time', async () => {
+    const folder = `flow-media/account-${OWNER}`;
+    for (let i = 100; i < 350; i++) {
+      store(`${folder}/${i}.jpg`);
+      if (i % 5 === 0) state.flows.push(`${folder}/${i}.jpg`);
+    }
+    store(`${folder}/older/9.jpg`);
+    state.flows.push(`${folder}/older/9.jpg`);
+    queue('account', OWNER);
+    expect(await runStorageDeletionJobs()).toMatchObject({
+      completed: 1,
+      deleted: 200,
+      kept: 51,
+    });
+    expect(stored()).toHaveLength(51);
+    expect(Math.max(...state.asked.map((paths) => paths.length))).toBe(100);
   });
 
   it('deletes nothing while the workspace still exists, or when that cannot be checked', async () => {

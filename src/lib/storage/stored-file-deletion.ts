@@ -21,9 +21,15 @@ import { storageObjectPath } from './url';
  * Only the two public listing buckets are ever copied. Sharing a listing
  * never shares its private photos, so a workspace that names the path of
  * one has no claim to a copy.
+ *
+ * Flow media is never copied either. A flow published to the marketplace
+ * puts the author's file address into every workspace's copy, so one file
+ * serves them all: it stays where it is for as long as a marketplace item,
+ * a flow or a chat uses it, and the job completes without it.
  */
 
 const SHARED_BUCKETS = ['property-images', 'property-videos'];
+const FLOW_BUCKET = 'flow-media';
 
 export const ACCOUNT_BUCKETS = [
   ...SHARED_BUCKETS,
@@ -31,7 +37,7 @@ export const ACCOUNT_BUCKETS = [
   'property-documents',
   'chat-media',
   'contact-photos',
-  'flow-media',
+  FLOW_BUCKET,
   'greetings',
   'announcements',
   'call-recordings',
@@ -68,6 +74,7 @@ interface Run {
   deadline: number;
   deleted: number;
   copied: number;
+  kept: number;
   problems: string[];
 }
 
@@ -85,7 +92,7 @@ const failedWith = (error: StorageFailure, code: number, text: RegExp) =>
   text.test(error.message);
 
 function accountFolder(bucket: string, accountId: string): string {
-  return bucket === 'flow-media' ? `account-${accountId}` : accountId;
+  return bucket === FLOW_BUCKET ? `account-${accountId}` : accountId;
 }
 
 const inOwnFolder = (path: string, bucket: string, accountId: string) =>
@@ -236,6 +243,39 @@ async function releaseShared(
   return names.filter((name) => !stillShowing.has(`${bucket}/${name}`));
 }
 
+/**
+ * The flow files nothing uses. A saved flow holds the public URL, where a
+ * name with a space in it is percent-encoded, so both spellings are asked.
+ */
+async function releaseFlowMedia(run: Run, names: string[]): Promise<string[]> {
+  const spellings = (name: string) =>
+    [name, encodeURI(name)].map((n) => `${FLOW_BUCKET}/${n}`);
+  const { data, error } = await run.db.rpc('flow_media_in_use', {
+    p_paths: [...new Set(names.flatMap(spellings))],
+  });
+  if (error) throw new Error(`flow_media_in_use: ${error.message}`);
+  const inUse = new Set(
+    (data as { object_path: string }[]).map((row) => row.object_path)
+  );
+  const free = names.filter(
+    (name) => !spellings(name).some((path) => inUse.has(path))
+  );
+  run.kept += names.length - free.length;
+  return free;
+}
+
+function release(
+  run: Run,
+  ownerId: string,
+  bucket: string,
+  names: string[]
+): string[] | Promise<string[]> {
+  if (SHARED_BUCKETS.includes(bucket)) {
+    return releaseShared(run, ownerId, bucket, names);
+  }
+  return bucket === FLOW_BUCKET ? releaseFlowMedia(run, names) : names;
+}
+
 async function removeFiles(
   run: Run,
   bucket: string,
@@ -279,10 +319,12 @@ async function emptyFolder(
     const folders = data.filter((entry) => entry.id === null).map(inFolder);
 
     if (files.length > 0) {
-      const free = SHARED_BUCKETS.includes(bucket)
-        ? await releaseShared(run, ownerId, bucket, files)
-        : files;
-      left += files.length - (await removeFiles(run, bucket, free));
+      const free = await release(run, ownerId, bucket, files);
+      const removed = await removeFiles(run, bucket, free);
+      if (removed < free.length) {
+        run.problems.push('Some files are still stored');
+      }
+      left += files.length - removed;
     }
     for (const inner of folders) {
       if ((await emptyFolder(run, ownerId, bucket, inner)) > 0) left++;
@@ -312,15 +354,13 @@ async function deleteOwnerFiles(
   ownerId: string,
   folders: { bucket: string; folder: string }[]
 ): Promise<void> {
-  let left = 0;
   for (const { bucket, folder } of folders) {
     try {
-      left += await emptyFolder(run, ownerId, bucket, folder);
+      await emptyFolder(run, ownerId, bucket, folder);
     } catch (err) {
       run.problems.push(err instanceof Error ? err.message : String(err));
     }
   }
-  if (left > 0) run.problems.push('Some files are still stored');
 }
 
 async function deleteListedFiles(
@@ -380,6 +420,7 @@ export async function runStorageDeletionJobs(
   open: number;
   deleted: number;
   copied: number;
+  kept: number;
 }> {
   const db = supabaseAdmin();
   const deadline = Date.now() + budgetMs;
@@ -392,10 +433,17 @@ export async function runStorageDeletionJobs(
     .limit(MAX_JOBS);
   if (error) throw new Error(`[storage-deletions] ${error.message}`);
 
-  const total = { completed: 0, open: 0, deleted: 0, copied: 0 };
+  const total = { completed: 0, open: 0, deleted: 0, copied: 0, kept: 0 };
   for (const job of data as StorageDeletionJob[]) {
     if (Date.now() >= deadline) break;
-    const run: Run = { db, deadline, deleted: 0, copied: 0, problems: [] };
+    const run: Run = {
+      db,
+      deadline,
+      deleted: 0,
+      copied: 0,
+      kept: 0,
+      problems: [],
+    };
     try {
       await runJob(run, job);
     } catch (err) {
@@ -411,6 +459,7 @@ export async function runStorageDeletionJobs(
         attempts,
         files_deleted: job.files_deleted + run.deleted,
         files_copied: job.files_copied + run.copied,
+        files_kept: run.kept,
         last_error: done ? null : lastError,
         ...(done ? { completed_at: new Date().toISOString(), paths: [] } : {}),
       })
@@ -428,6 +477,7 @@ export async function runStorageDeletionJobs(
     }
     total.deleted += run.deleted;
     total.copied += run.copied;
+    total.kept += run.kept;
     if (done) total.completed++;
     else total.open++;
   }

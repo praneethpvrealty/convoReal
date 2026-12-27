@@ -44,7 +44,7 @@ describe('[ACC-024] storage_deletion_jobs migration', () => {
     const functions = [
       ...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(/g),
     ].map((match) => match[1]);
-    expect(functions).toHaveLength(6);
+    expect(functions).toHaveLength(7);
     for (const name of functions) {
       expect(sql).toMatch(
         new RegExp(
@@ -73,6 +73,15 @@ describe('[ACC-024] storage_deletion_jobs migration', () => {
     expect(lookup.slice(filter)).toContain(
       `'%' || regexp_replace(w, '[^/]*$', '') || '%'`
     );
+  });
+
+  it('keeps flow media that a marketplace item, a flow or a chat uses', () => {
+    const inUse = body('flow_media_in_use');
+    expect([...inUse.matchAll(/FROM public\.(\w+)/g)].map((m) => m[1])).toEqual(
+      ['marketplace_item_nodes', 'flow_nodes', 'messages']
+    );
+    expect(inUse).not.toContain('account_id');
+    expect(inUse).toContain('strpos(r.value, t.path) > 0');
   });
 
   it('repoints every other record it counts as showing a shared file', () => {

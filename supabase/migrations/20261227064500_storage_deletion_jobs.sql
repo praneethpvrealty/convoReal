@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS public.storage_deletion_jobs (
   attempts INT NOT NULL DEFAULT 0,
   files_deleted INT NOT NULL DEFAULT 0,
   files_copied INT NOT NULL DEFAULT 0,
+  -- Flow media left in place because a marketplace flow or a chat uses it.
+  files_kept INT NOT NULL DEFAULT 0,
   last_error TEXT,
   completed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -207,6 +209,40 @@ $$;
 
 REVOKE ALL ON FUNCTION public.listing_file_accounts(TEXT[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.listing_file_accounts(TEXT[]) TO service_role;
+
+-- Which flow photos, videos and documents something still sends or shows.
+-- A flow published to the marketplace is copied into every workspace with
+-- the author's file address in it, and each photo sent is recorded in the
+-- chat under that address. Asked once the author's workspace, and so its
+-- own flows and chats, are gone. Matches on "contains the path", so the
+-- only possible mistake is keeping a file.
+CREATE OR REPLACE FUNCTION public.flow_media_in_use(p_paths TEXT[])
+RETURNS TABLE (object_path TEXT)
+LANGUAGE sql
+STABLE
+SET search_path = public
+AS $$
+  WITH refs AS MATERIALIZED (
+    SELECT DISTINCT o.value
+    FROM (
+      SELECT config::text AS value FROM public.marketplace_item_nodes
+      UNION ALL
+      SELECT config::text FROM public.flow_nodes
+      UNION ALL
+      SELECT media_url FROM public.messages
+    ) o
+    WHERE o.value LIKE ANY (ARRAY(
+      SELECT DISTINCT '%' || regexp_replace(w, '[^/]*$', '') || '%'
+      FROM unnest(p_paths) AS w
+    ))
+  )
+  SELECT DISTINCT t.path
+  FROM unnest(p_paths) AS t(path)
+  WHERE EXISTS (SELECT 1 FROM refs r WHERE strpos(r.value, t.path) > 0);
+$$;
+
+REVOKE ALL ON FUNCTION public.flow_media_in_use(TEXT[]) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.flow_media_in_use(TEXT[]) TO service_role;
 
 -- The files a workspace still uses anywhere: another listing, a photo it
 -- sent in a chat, a broadcast, an advert, a draft. Matches on "contains
