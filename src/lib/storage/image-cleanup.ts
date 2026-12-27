@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ImageCleanupConfig } from './image-cleanup-config';
 import { notifyOwnerImageCleanup } from './image-cleanup-notify';
 import { storageObjectPath } from './url';
-import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
+import { queueFileDeletion } from './stored-file-deletion';
 
 /**
  * Property image cleanup engine — the reversible state machine behind the
@@ -13,7 +13,7 @@ import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
  * plus an escape hatch: a `warned` property whose owner re-activated it
  * (status no longer terminal) is reset to `active`. `dereference` keeps the
  * blobs and snapshots the URLs to image_cleanup_log; `purge` (opt-in) is the
- * only step that deletes blobs. Every phase honours `dry_run` (compute +
+ * only step that queues blobs for deletion. Every phase honours `dry_run` (compute +
  * report, mutate nothing) and `max_per_run` (blast-radius cap), and is
  * idempotent (guarded state transitions make re-runs safe).
  */
@@ -280,24 +280,21 @@ export async function runImageCleanup(
         summary.purged++;
         continue;
       }
-      if (paths.length > 0) {
-        const { error } = await admin.storage.from(BUCKET).remove(paths);
-        if (error) {
-          console.error(
-            `[image-cleanup] blob delete failed for ${r.id}:`,
-            error.message
-          );
-          summary.errors++;
-          continue;
-        }
-        await purgeResizedPhotos(paths.map((path) => `${BUCKET}/${path}`));
-      }
       const { error } = await admin
         .from('properties')
         .update({ images_cleanup_state: 'purged' })
         .eq('id', r.id)
         .eq('images_cleanup_state', 'dereferenced');
       if (error) {
+        summary.errors++;
+        continue;
+      }
+      if (!(await queueFileDeletion(admin, r.account_id, urls))) {
+        await admin
+          .from('properties')
+          .update({ images_cleanup_state: 'dereferenced' })
+          .eq('id', r.id)
+          .eq('images_cleanup_state', 'purged');
         summary.errors++;
         continue;
       }

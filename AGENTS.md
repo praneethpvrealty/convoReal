@@ -150,6 +150,7 @@ Two canonical rules the subsections below do not otherwise restate:
 - Service-role clients must still enforce `account_id` scoping in code; do not rely on RLS alone when bypassing it.
 - Aggregate in SQL, not in the browser. `count: 'exact'` is a real `COUNT(*)`, not a metadata read — several of them on one screen means several scans of the account's rows. Selecting rows to `reduce()` them client-side ships a payload that grows with account activity. Add a `SECURITY DEFINER` function that names its account and guards with `is_account_member()` (see migrations 168–170).
 - Never interpolate a query result into a `.in()` / `.not('id','in', …)` filter without a bound — that list travels in the URL. Use a correlated `NOT EXISTS` inside a function instead.
+- **Never call `storage.remove()` on a listing's photo or video that has been saved to a listing.** An imported listing in another workspace shows the same file. Queue it with `queueFileDeletion()` from `src/lib/storage/stored-file-deletion.ts` once the record has let go of it; workspace and login deletions queue themselves through triggers. A new bucket that holds workspace files goes into `ACCOUNT_BUCKETS` there (ACC-019, MED-007). `storage_deletion_jobs` has no foreign key to `accounts` on purpose: it must outlive the workspace.
 - **A property share is recorded only through the ledger writer, never by writing `property_shares` yourself.** Server code calls `logPropertyShare` / `logListingsSent` in `src/lib/whatsapp/share-property-send.ts`; the browser and the mobile app post to `POST /api/properties/share-log`. Recording a share and capturing the contact×property pair on the journey are one step there, and the ledger's `AFTER INSERT` trigger (`journey_capture_from_share`) makes the same capture for any row that reaches the table another way, reading `journey_visible` off the row — so a share cannot skip the journey whichever path wrote it. Pass `journeyVisible: true` only for a share the agent composed for one contact; every broadcast or bot batch waits hidden in the Captured tray (JRN-005, JRN-009). From mid-August to late September 2026 every share surface but one wrote the ledger and skipped the journey; this rule and the trigger exist so that cannot recur.
 
 ### 2.7 WhatsApp rules
@@ -564,7 +565,7 @@ Plus:
 | Marketing    | `broadcasts`, `broadcast_recipients`, `contact_property_inquiries`, `showcase_events`, `showcase_share_links`, `public_listing_submissions`                                                                                                                                                |
 | Lead sources | `email_sync_configs`, `email_sync_logs`, `portal_accounts`, `portal_import_items`, `ad_campaigns`, `meta_ads_config`, `ctwa_referrals`                                                                                                                                                     |
 | Billing      | `subscriptions`, `subscription_events`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                                                    |
-| Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `youtube_config`, `update_sessions`                                                                      |
+| Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `storage_deletion_jobs`, `youtube_config`, `update_sessions`                                             |
 
 ### 7.4 RLS and multi-tenancy
 
@@ -791,6 +792,7 @@ Defined in `vercel.json`:
 - `/api/cron/lead-sync-reconcile` — hourly at :10
 - `/api/cron/outreach-followups` — hourly at :25
 - `/api/cron/credit-refunds` — hourly at :17; retries the AI-credit refunds queued in `credit_refund_retries`
+- `/api/cron/storage-deletions` — every 15 minutes (:11, :26, :41, :56); deletes the stored files of deleted workspaces, logins and listings queued in `storage_deletion_jobs`, giving any other workspace that still shows a listing photo or video its own copy first (ACC-019, MED-007)
 - `/api/cron/google-calendar-sync` — every 15 minutes (:02, :17, :32, :47); pushes each connected member's appointments and dated open to-dos into the ConvoReal calendar in their Google account (CAL-015)
 - `/api/appointments/cron` — every 15 minutes
 - `/api/cron/voice-campaigns` — every 10 minutes

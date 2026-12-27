@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Deleting a workspace, a login or a listing now deletes its files too.**
+  Until now only the records went; photos, videos, documents, chat media,
+  recordings and invoices stayed in storage. They are now deleted in the
+  background, usually within 15 minutes. If another agency added a shared
+  listing to its own inventory, it gets its own copy of the photos and video
+  first, so its listing does not change. A photo you still use in a chat or
+  another listing is kept. Replacing a listing's video no longer breaks it for
+  an agency that had imported the listing. Files left behind by earlier
+  deletions are not removed by this change. **Migration required:**
+  `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
+  the files stay, as before.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its

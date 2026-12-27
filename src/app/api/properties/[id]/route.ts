@@ -33,6 +33,10 @@ import { applyGatingCustody } from '@/lib/inventory/gated-photos';
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  listingFiles,
+  queueFileDeletion,
+} from '@/lib/storage/stored-file-deletion';
 import type { Property } from '@/types';
 import { toRoomCount } from '@/lib/inventory/room-count';
 
@@ -1067,7 +1071,9 @@ export async function DELETE(
     // Verify it exists in this account before deleting (defensive check)
     const { data: existing, error: findError } = await ctx.supabase
       .from('properties')
-      .select('id')
+      .select(
+        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies'
+      )
       .eq('id', id)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -1108,6 +1114,12 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await queueFileDeletion(
+      supabaseAdmin(),
+      ctx.accountId,
+      listingFiles(existing)
+    );
 
     return new NextResponse(null, { status: 204 });
   } catch (err) {

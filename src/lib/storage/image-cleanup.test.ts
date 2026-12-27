@@ -15,7 +15,9 @@ const mockNotify = vi.mocked(notifyOwnerImageCleanup);
 interface Store {
   properties: Record<string, unknown>[];
   logs: Record<string, unknown>[];
+  jobs: Record<string, unknown>[];
   removed: string[];
+  jobsDown?: boolean;
 }
 
 function makeAdmin(store: Store): SupabaseClient {
@@ -89,6 +91,13 @@ function makeAdmin(store: Store): SupabaseClient {
 
     const exec = (): Promise<unknown> => {
       const rows = table === 'properties' ? store.properties : store.logs;
+      if (table === 'storage_deletion_jobs') {
+        if (store.jobsDown) {
+          return Promise.resolve({ error: { message: 'down' } });
+        }
+        store.jobs.push({ ...(b._row as object) });
+        return Promise.resolve({ error: null });
+      }
       if (b._op === 'insert') {
         store.logs.push({ ...(b._row as object) });
         return Promise.resolve({ data: null, error: null });
@@ -151,7 +160,7 @@ const cfg = (over: Partial<typeof DEFAULT_IMAGE_CLEANUP_CONFIG> = {}) => ({
 
 let store: Store;
 beforeEach(() => {
-  store = { properties: [], logs: [], removed: [] };
+  store = { properties: [], logs: [], jobs: [], removed: [] };
   mockNotify.mockClear();
 });
 
@@ -298,8 +307,43 @@ describe('runImageCleanup — purge phase (opt-in)', () => {
       cfg({ hard_delete_enabled: true, final_retention_days: 180 })
     );
     expect(summary.purged).toBe(1);
-    expect(store.removed).toEqual(['acc1/img-1.jpg']);
+    expect(store.removed).toEqual([]);
+    expect(store.jobs).toEqual([
+      {
+        kind: 'files',
+        owner_id: 'acc1',
+        paths: ['property-images/acc1/img-1.jpg'],
+      },
+    ]);
     expect(store.properties[0].images_cleanup_state).toBe('purged');
+  });
+
+  it('[MED-007] never queues photos in another workspace’s folder', async () => {
+    store.properties = dereferenced();
+    store.logs = [
+      {
+        ...snapshotLog(),
+        snapshot: { images: ['property-images/acc2/a.jpg'] },
+      },
+    ];
+    await runImageCleanup(
+      makeAdmin(store),
+      cfg({ hard_delete_enabled: true, final_retention_days: 180 })
+    );
+    expect(store.jobs).toEqual([]);
+    expect(store.removed).toEqual([]);
+  });
+
+  it('[MED-007] leaves the listing restorable when the deletion cannot be queued', async () => {
+    store.properties = dereferenced();
+    store.logs = [snapshotLog()];
+    store.jobsDown = true;
+    const summary = await runImageCleanup(
+      makeAdmin(store),
+      cfg({ hard_delete_enabled: true, final_retention_days: 180 })
+    );
+    expect(summary).toMatchObject({ purged: 0, errors: 1 });
+    expect(store.properties[0].images_cleanup_state).toBe('dereferenced');
   });
 });
 

@@ -13,6 +13,7 @@ const updates: Record<string, unknown>[] = [];
 const uploaded: Array<{ accountId: string; mimeType: string; bytes: number }> =
   [];
 const removed: string[][] = [];
+const deletionJobs: Record<string, unknown>[] = [];
 const queued: Array<{ propertyId: string; accountId: string }> = [];
 
 const videoState = {
@@ -81,6 +82,12 @@ vi.mock('@/lib/storage/upload', () => ({
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
+    from: (table: string) => ({
+      insert: async (row: Record<string, unknown>) => {
+        deletionJobs.push({ table, ...row });
+        return { error: null };
+      },
+    }),
     storage: {
       from: () => ({
         createSignedUploadUrl: async () => ({
@@ -149,6 +156,7 @@ beforeEach(() => {
   updates.length = 0;
   uploaded.length = 0;
   removed.length = 0;
+  deletionJobs.length = 0;
   queued.length = 0;
 });
 
@@ -169,8 +177,23 @@ describe('[MED-001] /api/properties/[id]/video-upload', () => {
       youtube_video_id: null,
       youtube_status: null,
     });
-    expect(removed).toContainEqual(['acc-1/wa-old.mp4']);
+    expect(deletionJobs).toEqual([
+      {
+        table: 'storage_deletion_jobs',
+        kind: 'files',
+        owner_id: 'acc-1',
+        paths: ['property-videos/acc-1/wa-old.mp4'],
+      },
+    ]);
     expect(queued).toEqual([{ propertyId: 'p-1', accountId: 'acc-1' }]);
+  });
+
+  it('[MED-007] never removes the replaced file itself, and leaves another workspace’s video alone', async () => {
+    property!.video_url = 'property-videos/acc-2/theirs.mp4';
+    const response = await upload(fileOf('video/mp4', 2048));
+    expect(response.status).toBe(200);
+    expect(removed).toEqual([]);
+    expect(deletionJobs).toEqual([]);
   });
 
   it('rejects non-MP4 videos before storing them', async () => {

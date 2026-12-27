@@ -11929,6 +11929,48 @@ export type Database = {
         };
         Relationships: [];
       };
+      storage_deletion_jobs: {
+        Row: {
+          attempts: number;
+          completed_at: string | null;
+          created_at: string;
+          files_copied: number;
+          files_deleted: number;
+          id: string;
+          kind: string;
+          last_error: string | null;
+          owner_id: string;
+          paths: string[];
+          updated_at: string;
+        };
+        Insert: {
+          attempts?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          files_copied?: number;
+          files_deleted?: number;
+          id?: string;
+          kind: string;
+          last_error?: string | null;
+          owner_id: string;
+          paths?: string[];
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          files_copied?: number;
+          files_deleted?: number;
+          id?: string;
+          kind?: string;
+          last_error?: string | null;
+          owner_id?: string;
+          paths?: string[];
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       subscription_events: {
         Row: {
           account_id: string;
@@ -14534,6 +14576,13 @@ export type Database = {
           won_value: number;
         }[];
       };
+      listing_file_accounts: {
+        Args: { p_paths: string[] };
+        Returns: {
+          account_ids: string[];
+          object_path: string;
+        }[];
+      };
       log_copilot_unmet_request: {
         Args: {
           p_account_id: string;
@@ -14984,6 +15033,10 @@ export type Database = {
         };
         Returns: boolean;
       };
+      repoint_listing_file: {
+        Args: { p_account_id: string; p_from: string; p_to: string };
+        Returns: number;
+      };
       resolve_showcase_visitor: {
         Args: {
           p_account_id: string;
@@ -15096,6 +15149,7 @@ export type Database = {
         Args: { p_team_id: string; p_user_id: string };
         Returns: undefined;
       };
+      storage_object_path: { Args: { p_value: string }; Returns: string };
       sync_contact_budget_band: {
         Args: { p_contact_id: string };
         Returns: string;
@@ -15292,6 +15346,12 @@ export type Database = {
           last_message_at: string;
           name: string;
           preferred_language: string;
+        }[];
+      };
+      workspace_files_in_use: {
+        Args: { p_account_id: string; p_paths: string[] };
+        Returns: {
+          object_path: string;
         }[];
       };
     };
