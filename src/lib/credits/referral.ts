@@ -32,6 +32,7 @@ import {
 
 const ACTIVATION_WINDOW_DAYS = 7;
 const PASSIVE_EARN_MONTHS_MAX = 12;
+const CONVERSION_ATTEMPTS = 3;
 
 /**
  * Called right after a new account signs up with a referral code
@@ -82,39 +83,28 @@ export async function processReferralSignup(
     .maybeSingle();
   const phoneVerified = Boolean(refereeProfile?.phone);
 
-  const { error: insertErr } = await supabase.from('referrals').insert({
-    referrer_account_id: referrerAccountId,
-    referee_account_id: refereeAccountId,
-    status: 'pending',
-    referee_phone_verified: phoneVerified,
-  });
-
-  if (insertErr) {
-    throw new Error(
-      `[processReferralSignup] insert failed: ${insertErr.message}`
-    );
-  }
-
   await getOrCreateWallet(refereeAccountId, supabase);
 
-  // Referee gets their welcome bonus instantly and spendably.
-  await supabase.rpc('grant_referral_credits_tx', {
-    p_account_id: refereeAccountId,
-    p_amount: REFERRAL_SIGNUP_BONUS,
-    p_type: 'referral_signup',
-    p_related_account_id: referrerAccountId,
-    p_description: 'Welcome bonus for signing up via a referral link',
-    p_expires_at: null,
-  });
-
-  // Referrer's reward lands as pending — visible immediately, spendable
-  // only after the 7-day activation window.
-  await supabase.rpc('grant_pending_referral_tx', {
-    p_account_id: referrerAccountId,
-    p_amount: REFERRAL_SIGNUP_BONUS,
-    p_related_account_id: refereeAccountId,
-    p_description: 'Referral signup reward (pending 7-day activation)',
-  });
+  // The referral, the referee's spendable welcome bonus and the
+  // referrer's pending reward land together or not at all, so a failure
+  // here leaves nothing behind and the activation cron tries again.
+  const { data: recorded, error: recordErr } = await supabase.rpc(
+    'record_referral_signup_tx',
+    {
+      p_referrer_account_id: referrerAccountId,
+      p_referee_account_id: refereeAccountId,
+      p_amount: REFERRAL_SIGNUP_BONUS,
+      p_phone_verified: phoneVerified,
+    }
+  );
+  if (recordErr) {
+    throw new Error(
+      `[processReferralSignup] record failed: ${recordErr.message}`
+    );
+  }
+  if (!recorded) {
+    return { created: false, reason: 'Account already has a referral source' };
+  }
 
   return { created: true };
 }
@@ -129,6 +119,7 @@ export async function processReferralSignup(
  */
 export async function processUnclaimedReferralSignups(): Promise<{
   processed: number;
+  failed: number;
   checked: number;
 }> {
   const supabase = supabaseAdmin();
@@ -143,9 +134,10 @@ export async function processUnclaimedReferralSignups(): Promise<{
       `[processUnclaimedReferralSignups] fetch failed: ${error.message}`
     );
   if (!candidates || candidates.length === 0)
-    return { processed: 0, checked: 0 };
+    return { processed: 0, failed: 0, checked: 0 };
 
   let processed = 0;
+  let failed = 0;
   for (const account of candidates) {
     const { data: existing } = await supabase
       .from('referrals')
@@ -154,14 +146,22 @@ export async function processUnclaimedReferralSignups(): Promise<{
       .maybeSingle();
     if (existing) continue;
 
-    const result = await processReferralSignup(
-      account.id,
-      account.referred_by_code as string
-    );
-    if (result.created) processed += 1;
+    try {
+      const result = await processReferralSignup(
+        account.id,
+        account.referred_by_code as string
+      );
+      if (result.created) processed += 1;
+    } catch (err) {
+      failed += 1;
+      console.error(
+        `[processUnclaimedReferralSignups] account ${account.id} failed:`,
+        err
+      );
+    }
   }
 
-  return { processed, checked: candidates.length };
+  return { processed, failed, checked: candidates.length };
 }
 
 /** Promotes one referral's pending reward to spendable after its
@@ -306,40 +306,47 @@ export async function processReferralConversion(
     passiveEarnExpiresAt.getMonth() + PASSIVE_EARN_MONTHS_MAX
   );
 
-  const { data: wallet } = await supabase
-    .from('credit_wallets')
-    .select('paid_referral_count')
-    .eq('account_id', referral.referrer_account_id)
-    .single();
+  let grantedAmount = 0;
+  for (let attempt = 1; ; attempt++) {
+    const { data: wallet, error: walletErr } = await supabase
+      .from('credit_wallets')
+      .select('paid_referral_count')
+      .eq('account_id', referral.referrer_account_id)
+      .single();
+    if (walletErr || !wallet) {
+      throw new Error(
+        `[processReferralConversion] wallet read failed: ${walletErr?.message ?? 'no row'}`
+      );
+    }
 
-  const newPaidCount = (wallet?.paid_referral_count ?? 0) + 1;
-  const newTier = recomputeReferralTier(newPaidCount);
-  const multiplier = referralTierMultiplier(newTier);
-  const grantedAmount = Math.round(bonus * multiplier);
+    const newPaidCount = wallet.paid_referral_count + 1;
+    const newTier = recomputeReferralTier(newPaidCount);
+    grantedAmount = Math.round(bonus * referralTierMultiplier(newTier));
 
-  await supabase.rpc('grant_referral_credits_tx', {
-    p_account_id: referral.referrer_account_id,
-    p_amount: grantedAmount,
-    p_type: 'referral_upgrade',
-    p_related_account_id: refereeAccountId,
-    p_description: `Referral conversion bonus — referee upgraded to ${newPlan}`,
-    p_expires_at: null,
-  });
-
-  await supabase
-    .from('credit_wallets')
-    .update({ paid_referral_count: newPaidCount, referral_tier: newTier })
-    .eq('account_id', referral.referrer_account_id);
-
-  await supabase
-    .from('referrals')
-    .update({
-      status: 'converted',
-      converted_at: new Date().toISOString(),
-      referee_plan: newPlan,
-      passive_earn_expires_at: passiveEarnExpiresAt.toISOString(),
-    })
-    .eq('id', referral.id);
+    const { data: outcome, error: convertErr } = await supabase.rpc(
+      'convert_referral_tx',
+      {
+        p_referral_id: referral.id,
+        p_plan: newPlan,
+        p_amount: grantedAmount,
+        p_paid_count: newPaidCount,
+        p_tier: newTier,
+        p_passive_until: passiveEarnExpiresAt.toISOString(),
+      }
+    );
+    if (convertErr) {
+      throw new Error(
+        `[processReferralConversion] convert failed: ${convertErr.message}`
+      );
+    }
+    if (outcome === 'converted') break;
+    if (outcome === 'skipped') return;
+    if (attempt === CONVERSION_ATTEMPTS) {
+      throw new Error(
+        '[processReferralConversion] the referrer kept changing, not converted'
+      );
+    }
+  }
 
   const { data: refereeProfile } = await supabase
     .from('profiles')
@@ -373,37 +380,41 @@ export async function payoutPassiveEarn(
     return { paid: false };
 
   const supabase = supabaseAdmin();
-  const { data: wallet } = await supabase
+  const { data: wallet, error: walletErr } = await supabase
     .from('credit_wallets')
     .select('referral_tier')
     .eq('account_id', referral.referrer_account_id)
     .single();
-
-  const tier = wallet?.referral_tier ?? 'bronze';
+  if (walletErr || !wallet) {
+    throw new Error(
+      `[payoutPassiveEarn] wallet read failed: ${walletErr?.message ?? 'no row'}`
+    );
+  }
   const monthlyGrant =
     MONTHLY_GRANT[referral.referee_plan as SubscriptionPlanForCredits];
-  const amount = Math.round(monthlyGrant * 0.1 * referralTierMultiplier(tier));
+  const amount = Math.round(
+    monthlyGrant * 0.1 * referralTierMultiplier(wallet.referral_tier)
+  );
 
-  await supabase.rpc('grant_referral_credits_tx', {
-    p_account_id: referral.referrer_account_id,
-    p_amount: amount,
-    p_type: 'referral_passive',
-    p_related_account_id: referral.referee_account_id,
-    p_description: `Passive referral earnings — month ${referral.passive_earn_months + 1}`,
-    p_expires_at: null,
-  });
+  const { data: paid, error: payErr } = await supabase.rpc(
+    'pay_referral_passive_tx',
+    {
+      p_referral_id: referral.id,
+      p_month: referral.passive_earn_months + 1,
+      p_amount: amount,
+    }
+  );
+  if (payErr) {
+    throw new Error(`[payoutPassiveEarn] payout failed: ${payErr.message}`);
+  }
 
-  await supabase
-    .from('referrals')
-    .update({ passive_earn_months: referral.passive_earn_months + 1 })
-    .eq('id', referral.id);
-
-  return { paid: true };
+  return { paid: Boolean(paid) };
 }
 
 /** Batch job for the monthly passive-earn cron. */
 export async function payoutPassiveEarnAll(): Promise<{
   paid: number;
+  failed: number;
   checked: number;
 }> {
   const supabase = supabaseAdmin();
@@ -418,13 +429,20 @@ export async function payoutPassiveEarnAll(): Promise<{
 
   if (error)
     throw new Error(`[payoutPassiveEarnAll] fetch failed: ${error.message}`);
-  if (!candidates || candidates.length === 0) return { paid: 0, checked: 0 };
+  if (!candidates || candidates.length === 0)
+    return { paid: 0, failed: 0, checked: 0 };
 
   let paid = 0;
+  let failed = 0;
   for (const referral of candidates as Referral[]) {
-    const result = await payoutPassiveEarn(referral);
-    if (result.paid) paid += 1;
+    try {
+      const result = await payoutPassiveEarn(referral);
+      if (result.paid) paid += 1;
+    } catch (err) {
+      failed += 1;
+      console.error(`[payoutPassiveEarnAll] ${referral.id} failed:`, err);
+    }
   }
 
-  return { paid, checked: candidates.length };
+  return { paid, failed, checked: candidates.length };
 }

@@ -9,12 +9,15 @@ const h = vi.hoisted(() => ({
       { phone: string | null; full_name?: string | null; user_id?: string }
     >,
     walletsByAccount: {} as Record<string, Record<string, unknown>>,
-    insertedReferrals: [] as Record<string, unknown>[],
+    openReferral: null as Record<string, unknown> | null,
+    convertedReferrals: [] as Record<string, unknown>[],
     rpcCalls: [] as { fn: string; args: Record<string, unknown> }[],
+    rpcResults: [] as { data: unknown; error: { message: string } | null }[],
     accountsWithReferredByCode: [] as {
       id: string;
       referred_by_code: string;
     }[],
+    notified: vi.fn(() => Promise.resolve()),
   },
 }));
 
@@ -32,13 +35,13 @@ vi.mock('@/lib/supabase/admin', () => {
         ops.filters.push([col, val]);
         return b;
       },
-      in: () => b,
-      not: () => b,
-      insert: (payload: Record<string, unknown>) => {
-        if (table === 'referrals') state.insertedReferrals.push(payload);
-        return { error: null };
+      in: () => {
+        ops.type = 'open';
+        return b;
       },
-      update: () => ({ eq: () => Promise.resolve({ error: null }) }),
+      not: () => b,
+      lt: () => b,
+      or: () => b,
       maybeSingle: () => {
         if (table === 'credit_wallets') {
           const code = ops.filters.find(([c]) => c === 'referral_code')?.[1] as
@@ -47,6 +50,9 @@ vi.mock('@/lib/supabase/admin', () => {
             data: code ? (state.walletsByCode[code] ?? null) : null,
             error: null,
           });
+        }
+        if (table === 'referrals' && ops.type === 'open') {
+          return Promise.resolve({ data: state.openReferral, error: null });
         }
         if (table === 'referrals') {
           const referee = ops.filters.find(
@@ -85,7 +91,10 @@ vi.mock('@/lib/supabase/admin', () => {
             error: null,
           }).then(resolve);
         }
-        return Promise.resolve({ data: null, error: null }).then(resolve);
+        return Promise.resolve({
+          data: table === 'referrals' ? state.convertedReferrals : null,
+          error: null,
+        }).then(resolve);
       },
     };
     return b;
@@ -96,7 +105,9 @@ vi.mock('@/lib/supabase/admin', () => {
       from: (table: string) => builder(table),
       rpc: (fn: string, args: Record<string, unknown>) => {
         state.rpcCalls.push({ fn, args });
-        return Promise.resolve({ data: null, error: null });
+        return Promise.resolve(
+          state.rpcResults.shift() ?? { data: true, error: null }
+        );
       },
     }),
   };
@@ -107,13 +118,15 @@ vi.mock('./wallet', () => ({
 }));
 
 vi.mock('./notify', () => ({
-  notifyManagerReferralConverted: vi.fn(() => Promise.resolve()),
+  notifyManagerReferralConverted: h.state.notified,
   notifyReferrerPendingVoided: vi.fn(() => Promise.resolve()),
 }));
 
 const {
   processReferralSignup,
+  processReferralConversion,
   payoutPassiveEarn,
+  payoutPassiveEarnAll,
   processUnclaimedReferralSignups,
 } = await import('./referral');
 
@@ -122,15 +135,15 @@ describe('processReferralSignup', () => {
     h.state.walletsByCode = { REF123: { account_id: 'referrer-acct' } };
     h.state.existingReferralByReferee = {};
     h.state.profilesByAccount = { 'referee-acct': { phone: '+919876543210' } };
-    h.state.insertedReferrals = [];
     h.state.rpcCalls = [];
+    h.state.rpcResults = [];
   });
 
   it('rejects a code that does not resolve to any wallet', async () => {
     const result = await processReferralSignup('referee-acct', 'DOESNOTEXIST');
     expect(result.created).toBe(false);
     expect(result.reason).toMatch(/not found/i);
-    expect(h.state.insertedReferrals).toHaveLength(0);
+    expect(h.state.rpcCalls).toHaveLength(0);
   });
 
   it('rejects self-referral (referrer and referee are the same account)', async () => {
@@ -147,33 +160,36 @@ describe('processReferralSignup', () => {
     expect(result.reason).toMatch(/already has a referral/i);
   });
 
-  it('creates the referral, grants the referee spendably, and the referrer as pending', async () => {
+  it('[CRD-008] records the referral and both rewards in one call', async () => {
     const result = await processReferralSignup('referee-acct', 'REF123');
 
     expect(result.created).toBe(true);
-    expect(h.state.insertedReferrals).toHaveLength(1);
-    expect(h.state.insertedReferrals[0]).toMatchObject({
-      referrer_account_id: 'referrer-acct',
-      referee_account_id: 'referee-acct',
-      status: 'pending',
-      referee_phone_verified: true,
-    });
+    expect(h.state.rpcCalls).toEqual([
+      {
+        fn: 'record_referral_signup_tx',
+        args: {
+          p_referrer_account_id: 'referrer-acct',
+          p_referee_account_id: 'referee-acct',
+          p_amount: 200,
+          p_phone_verified: true,
+        },
+      },
+    ]);
+  });
 
-    const refereeGrant = h.state.rpcCalls.find(
-      (c) => c.fn === 'grant_referral_credits_tx'
-    );
-    expect(refereeGrant?.args).toMatchObject({
-      p_account_id: 'referee-acct',
-      p_amount: 200,
-    });
+  it('[CRD-008] reports a refused grant instead of a created referral', async () => {
+    h.state.rpcResults = [
+      { data: null, error: { message: 'credit_wallets_check' } },
+    ];
+    await expect(
+      processReferralSignup('referee-acct', 'REF123')
+    ).rejects.toThrow(/credit_wallets_check/);
+  });
 
-    const referrerPending = h.state.rpcCalls.find(
-      (c) => c.fn === 'grant_pending_referral_tx'
-    );
-    expect(referrerPending?.args).toMatchObject({
-      p_account_id: 'referrer-acct',
-      p_amount: 200,
-    });
+  it('[CRD-008] creates nothing when another run recorded the referral first', async () => {
+    h.state.rpcResults = [{ data: false, error: null }];
+    const result = await processReferralSignup('referee-acct', 'REF123');
+    expect(result.created).toBe(false);
   });
 });
 
@@ -182,8 +198,8 @@ describe('processUnclaimedReferralSignups', () => {
     h.state.walletsByCode = { REF123: { account_id: 'referrer-acct' } };
     h.state.existingReferralByReferee = {};
     h.state.profilesByAccount = { 'referee-acct': { phone: '+919876543210' } };
-    h.state.insertedReferrals = [];
     h.state.rpcCalls = [];
+    h.state.rpcResults = [];
     h.state.accountsWithReferredByCode = [];
   });
 
@@ -194,8 +210,20 @@ describe('processUnclaimedReferralSignups', () => {
 
     const result = await processUnclaimedReferralSignups();
 
-    expect(result).toEqual({ processed: 1, checked: 1 });
-    expect(h.state.insertedReferrals).toHaveLength(1);
+    expect(result).toEqual({ processed: 1, failed: 0, checked: 1 });
+    expect(h.state.rpcCalls).toHaveLength(1);
+  });
+
+  it('[CRD-008] carries on past an account that fails', async () => {
+    h.state.accountsWithReferredByCode = [
+      { id: 'referee-acct', referred_by_code: 'REF123' },
+      { id: 'second-acct', referred_by_code: 'REF123' },
+    ];
+    h.state.rpcResults = [{ data: null, error: { message: 'refused' } }];
+
+    const result = await processUnclaimedReferralSignups();
+
+    expect(result).toEqual({ processed: 1, failed: 1, checked: 2 });
   });
 
   it('skips accounts that already have a referrals row (idempotent)', async () => {
@@ -208,19 +236,83 @@ describe('processUnclaimedReferralSignups', () => {
 
     const result = await processUnclaimedReferralSignups();
 
-    expect(result).toEqual({ processed: 0, checked: 1 });
-    expect(h.state.insertedReferrals).toHaveLength(0);
+    expect(result).toEqual({ processed: 0, failed: 0, checked: 1 });
+    expect(h.state.rpcCalls).toHaveLength(0);
   });
 
   it('does nothing when no accounts have a captured referral code', async () => {
     const result = await processUnclaimedReferralSignups();
-    expect(result).toEqual({ processed: 0, checked: 0 });
+    expect(result).toEqual({ processed: 0, failed: 0, checked: 0 });
+  });
+});
+
+describe('[CRD-008] processReferralConversion', () => {
+  beforeEach(() => {
+    h.state.openReferral = {
+      id: 'ref-1',
+      referrer_account_id: 'referrer-acct',
+      referee_account_id: 'referee-acct',
+      status: 'active',
+    };
+    h.state.walletsByAccount = { 'referrer-acct': { paid_referral_count: 0 } };
+    h.state.rpcCalls = [];
+    h.state.rpcResults = [];
+    h.state.notified.mockClear();
+  });
+
+  it('records the conversion and pays the bonus in one call', async () => {
+    h.state.rpcResults = [{ data: 'converted', error: null }];
+    await processReferralConversion('referee-acct', 'team');
+
+    expect(h.state.rpcCalls).toHaveLength(1);
+    expect(h.state.rpcCalls[0]).toMatchObject({
+      fn: 'convert_referral_tx',
+      args: {
+        p_referral_id: 'ref-1',
+        p_plan: 'team',
+        p_paid_count: 1,
+        p_tier: 'bronze',
+      },
+    });
+    expect(h.state.rpcCalls[0].args.p_amount).toBeGreaterThan(0);
+    expect(h.state.notified).toHaveBeenCalledTimes(1);
+  });
+
+  it('works the bonus out again when the referrer moved meanwhile', async () => {
+    h.state.rpcResults = [
+      { data: 'stale', error: null },
+      { data: 'converted', error: null },
+    ];
+    await processReferralConversion('referee-acct', 'team');
+    expect(h.state.rpcCalls).toHaveLength(2);
+    expect(h.state.notified).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces nothing when it is refused, already done or never settles', async () => {
+    h.state.rpcResults = [{ data: null, error: { message: 'refused' } }];
+    await expect(
+      processReferralConversion('referee-acct', 'team')
+    ).rejects.toThrow(/refused/);
+
+    h.state.rpcResults = [{ data: 'skipped', error: null }];
+    await processReferralConversion('referee-acct', 'team');
+
+    h.state.rpcResults = Array.from({ length: 5 }, () => ({
+      data: 'stale',
+      error: null,
+    }));
+    await expect(
+      processReferralConversion('referee-acct', 'team')
+    ).rejects.toThrow(/not converted/);
+
+    expect(h.state.notified).not.toHaveBeenCalled();
   });
 });
 
 describe('payoutPassiveEarn', () => {
   beforeEach(() => {
     h.state.rpcCalls = [];
+    h.state.rpcResults = [];
     h.state.walletsByAccount = { 'referrer-acct': { referral_tier: 'bronze' } };
   });
 
@@ -271,13 +363,13 @@ describe('payoutPassiveEarn', () => {
     const result = await payoutPassiveEarn(baseReferral());
     expect(result.paid).toBe(true);
     const call = h.state.rpcCalls.find(
-      (c) => c.fn === 'grant_referral_credits_tx'
+      (c) => c.fn === 'pay_referral_passive_tx'
     );
     // Team monthly grant is 2000 -> 10% = 200, bronze multiplier = 1x
     expect(call?.args).toMatchObject({
-      p_account_id: 'referrer-acct',
+      p_referral_id: 'ref-1',
       p_amount: 200,
-      p_type: 'referral_passive',
+      p_month: 1,
     });
   });
 
@@ -286,9 +378,27 @@ describe('payoutPassiveEarn', () => {
     const result = await payoutPassiveEarn(baseReferral());
     expect(result.paid).toBe(true);
     const call = h.state.rpcCalls.find(
-      (c) => c.fn === 'grant_referral_credits_tx'
+      (c) => c.fn === 'pay_referral_passive_tx'
     );
     // 2000 * 10% * 1.25 (gold) = 250
     expect(call?.args.p_amount).toBe(250);
+  });
+
+  it('[CRD-008] does not count a month that was already paid', async () => {
+    h.state.rpcResults = [{ data: false, error: null }];
+    expect(await payoutPassiveEarn(baseReferral())).toEqual({ paid: false });
+  });
+
+  it('[CRD-008] reports a refused payout and pays the rest of the batch', async () => {
+    h.state.convertedReferrals = [
+      baseReferral(),
+      baseReferral({ id: 'ref-2' }),
+    ];
+    h.state.rpcResults = [{ data: null, error: { message: 'refused' } }];
+    expect(await payoutPassiveEarnAll()).toEqual({
+      paid: 1,
+      failed: 1,
+      checked: 2,
+    });
   });
 });

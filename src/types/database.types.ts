@@ -14036,6 +14036,17 @@ export type Database = {
           message_count: number;
         }[];
       };
+      convert_referral_tx: {
+        Args: {
+          p_amount: number;
+          p_paid_count: number;
+          p_passive_until: string;
+          p_plan: string;
+          p_referral_id: string;
+          p_tier: string;
+        };
+        Returns: string;
+      };
       copilot_usage_summary: {
         Args: { p_since: string };
         Returns: {
@@ -14622,6 +14633,10 @@ export type Database = {
         Args: { stage_name: string };
         Returns: string;
       };
+      pay_referral_passive_tx: {
+        Args: { p_amount: number; p_month: number; p_referral_id: string };
+        Returns: boolean;
+      };
       portal_listing_drift: {
         Args: { target_account_id: string };
         Returns: {
@@ -14940,6 +14955,15 @@ export type Database = {
           requirement_updated_count: number;
           sent_count: number;
         }[];
+      };
+      record_referral_signup_tx: {
+        Args: {
+          p_amount: number;
+          p_phone_verified: boolean;
+          p_referee_account_id: string;
+          p_referrer_account_id: string;
+        };
+        Returns: boolean;
       };
       refund_burn_tx: {
         Args: { p_account_id: string; p_burn_key: string; p_feature: string };

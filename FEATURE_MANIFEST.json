@@ -9390,6 +9390,24 @@
             "src/lib/ai/chatbot-engine.ts",
             "src/lib/calendar/whatsapp-scheduler.ts"
           ]
+        },
+        {
+          "id": "CRD-008",
+          "rule": "A referral bonus reaches the wallet, once. Every credit function that changes a wallet bucket sets total_credits in the same UPDATE, because credit_wallets_check compares the two after every statement. A sign-up records the referral, the referee's welcome bonus and the referrer's pending reward in one transaction (record_referral_signup_tx); a conversion marks the referral converted, moves the referrer's paid count and tier and pays the bonus in one (convert_referral_tx), working the amount out again when the referrer's count moved meanwhile; a passive payout moves the referral's month and pays it in one (pay_referral_passive_tx). A failed step leaves nothing behind and is reported, never recorded as paid; a repeated one pays nothing; and one failing account or referral does not stop the rest of the sign-up or passive batch. The amounts and tier rules stay in src/lib/credits/types.ts, and only the service role can call these functions.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/credit-wallet-totals.test.ts",
+              "case": "[CRD-008]"
+            },
+            {
+              "file": "src/lib/credits/referral.test.ts",
+              "case": "[CRD-008]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227071500_referral_grants_atomic.sql",
+            "src/lib/credits/referral.ts"
+          ]
         }
       ]
     },

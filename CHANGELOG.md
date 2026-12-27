@@ -53,6 +53,13 @@ than a written entry. Newest first.
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **Referral credits now arrive.** The welcome bonus for signing up through a
+  referral link, the bonus when that workspace moves to a paid plan and the
+  monthly earnings after it were all refused by a balance check in the
+  database, and the app recorded them as given. Each one is now recorded and
+  credited together, once, and a failed one is reported instead of marked as
+  paid. **Migration required:** `20261227071500_referral_grants_atomic.sql`,
+  applied before or together with this version.
 
 #### 26 December 2026
 
