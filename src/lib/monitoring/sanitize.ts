@@ -33,7 +33,7 @@ export function redactSensitiveText(value: string): string {
   return REDACTIONS.reduce(
     (redacted, [pattern, replacement]) =>
       redacted.replace(pattern, replacement),
-    stripUrlQueries(value)
+    cleanUrls(value)
   );
 }
 
@@ -93,14 +93,44 @@ function stripLineQueries(line: string): string {
   return line;
 }
 
-function stripUrlQueries(text: string): string {
-  return text.replace(/.+/g, stripLineQueries);
+const PATH_VALUES: Array<[RegExp, string]> = [
+  [
+    /(\/(?:agenda-pdf|beta-invites|calendar-feed|deal|deal-share|docs|i|invitations|join|req|reveal|share-grant)\/)(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w~%-]))[\w.~%-]{32,}/gi,
+    '$1[token]',
+  ],
+  [/\b(wa\.me\/)(?:\+|%2B)?\d{6,}/gi, '$1[phone]'],
+  [
+    /\b((?:tel|sms):)(?:\+|%2B|%20|\()*\d(?:(?:%20|[ ().-]){0,3}\d){5,}/gi,
+    '$1[phone]',
+  ],
+  [
+    /(\/maps\/(?:place\/|search\/|dir\/|(?=@)))[^\s"<>`]*[^\s"<>`'),.:;]/gi,
+    '$1[location]',
+  ],
+  [/\b(maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[\w-]+/gi, '$1[location]'],
+  [/\b(geo:)[+-]?[\d.]+(?:(?:,|%2C)[+-]?[\d.]+){1,2}/gi, '$1[location]'],
+  [
+    /([/@])[+-]?\d{1,3}\.\d+(?:,|%2C)(?:\+|%20| )?[+-]?\d{1,3}\.\d+/gi,
+    '$1[location]',
+  ],
+  [/!3d[+-]?[\d.]+!4d[+-]?[\d.]+/gi, '[location]'],
+];
+
+function maskPathValues(url: string): string {
+  return PATH_VALUES.reduce(
+    (masked, [pattern, replacement]) => masked.replace(pattern, replacement),
+    url
+  );
+}
+
+function cleanUrls(text: string): string {
+  return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
 
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
-  if (typeof value === 'string') return stripUrlQueries(value);
+  if (typeof value === 'string') return cleanUrls(value);
   if (!value || typeof value !== 'object') return value;
-  if (value instanceof Error) return stripUrlQueries(String(value));
+  if (value instanceof Error) return cleanUrls(String(value));
   if (depth > maxDepth) return '[truncated]';
   if (Array.isArray(value))
     return value.map((item) => stripUrlValues(item, maxDepth, depth + 1));
@@ -111,7 +141,7 @@ function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
       .map(([key, child]) => [
         key,
         typeof child === 'string' && URL_KEY.test(key)
-          ? cutUrlQuery(child)
+          ? maskPathValues(cutUrlQuery(child))
           : stripUrlValues(child, maxDepth, depth + 1),
       ])
   );
@@ -121,9 +151,9 @@ function stripUrlSecrets(rawUrl: string | undefined): string | undefined {
   if (!rawUrl) return rawUrl;
   try {
     const url = new URL(rawUrl);
-    return `${url.origin}${url.pathname}`;
+    return maskPathValues(`${url.origin}${url.pathname}`);
   } catch {
-    return rawUrl.split(/[?#]/, 1)[0];
+    return maskPathValues(cutUrlQuery(rawUrl));
   }
 }
 
@@ -154,7 +184,7 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
   event.exception?.values?.forEach((exception) => {
     if (exception.value) exception.value = redactSensitiveText(exception.value);
   });
-  if (event.transaction) event.transaction = stripUrlQueries(event.transaction);
+  if (event.transaction) event.transaction = cleanUrls(event.transaction);
   event.breadcrumbs?.forEach((breadcrumb) => {
     if (breadcrumb.message)
       breadcrumb.message = redactSensitiveText(breadcrumb.message);
@@ -175,7 +205,7 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
 export function sanitizeSentrySpan<
   T extends { name: string; attributes?: object },
 >(span: T): T {
-  span.name = stripUrlQueries(span.name);
+  span.name = cleanUrls(span.name);
   span.attributes = stripUrlValues(span.attributes, 5) as T['attributes'];
   return span;
 }
