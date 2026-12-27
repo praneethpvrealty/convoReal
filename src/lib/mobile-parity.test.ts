@@ -7282,6 +7282,23 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
   });
 });
 
+describe('[ACC-019] sign-up is reachable from the login screen on both surfaces', () => {
+  it('[ACC-019] links the mobile login to the web sign-up page', () => {
+    expect(webSource('app/(auth)/login/page.tsx')).toContain("'/signup'");
+    expect(mobileSource('app/(auth)/login.tsx')).toContain('<WebSignupLink />');
+    expect(mobileSource('components/web-signup-link.tsx')).toContain(
+      'openWebSignup()'
+    );
+    expect(mobileSource('lib/web-signup.ts')).toContain('/signup`');
+  });
+
+  it('[ACC-019] keeps the staff login from creating an account itself', () => {
+    const login = mobileSource('app/(auth)/login.tsx');
+    expect(login).toContain('options: { shouldCreateUser: false }');
+    expect(login).not.toContain('auth.signUp(');
+  });
+});
+
 describe('[ACC-010] mobile signs out only on a definitive auth failure and says why', () => {
   it('[ACC-010] web says why too, from the same shared notice', () => {
     expect(webSource('proxy.ts')).toContain(
