@@ -9390,6 +9390,24 @@
             "src/lib/ai/chatbot-engine.ts",
             "src/lib/calendar/whatsapp-scheduler.ts"
           ]
+        },
+        {
+          "id": "CRD-007",
+          "rule": "Every plan's monthly credits arrive every month. Starter's 100 and a quarterly or annual plan's monthly amount are refilled when the month comes due, on the next read or spend of the balance: a year paid upfront gives exactly twelve months of credits and a quarter three, counted from the start of the paid term, and nothing is refilled once that term has run out. A monthly plan is refilled only by its renewal charge, never before it. Months in which the balance was never read are not added up. A plan that cannot be read leaves the balance as it is. Web and mobile both read the balance through /api/billing/credits, which makes the refill.",
+          "tests": [
+            {
+              "file": "src/lib/credits/monthly-reset.test.ts",
+              "case": "[CRD-007]"
+            },
+            { "file": "src/lib/credits/wallet.test.ts", "case": "[CRD-007]" },
+            { "file": "src/lib/credits/grant.test.ts", "case": "[CRD-007]" },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[CRD-007]" }
+          ],
+          "guards": [
+            "src/lib/credits/monthly-reset.ts",
+            "src/lib/credits/wallet.ts",
+            "mobile/lib/use-credits.ts"
+          ]
         }
       ]
     },
