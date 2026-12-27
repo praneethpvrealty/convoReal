@@ -11929,6 +11929,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      subscription_cancellations: {
+        Row: {
+          account_id: string;
+          attempts: number;
+          created_at: string;
+          ends_at: string | null;
+          id: string;
+          last_error: string | null;
+          next_attempt_at: string;
+          razorpay_subscription_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id: string;
+          attempts?: number;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          razorpay_subscription_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string;
+          attempts?: number;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          razorpay_subscription_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       subscription_events: {
         Row: {
           account_id: string;
@@ -15292,6 +15328,13 @@ export type Database = {
           last_message_at: string;
           name: string;
           preferred_language: string;
+        }[];
+      };
+      workspace_razorpay_subscriptions: {
+        Args: { p_account_id: string };
+        Returns: {
+          ends_at: string;
+          razorpay_subscription_id: string;
         }[];
       };
     };

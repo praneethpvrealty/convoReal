@@ -5,6 +5,7 @@ import {
   stubRazorpayKeys,
 } from '@/test/fake-razorpay-subscriptions';
 import { memorySupabase } from '@/test/memory-supabase';
+import { workspaceDeletionDatabase } from '@/test/workspace-deletion-database';
 
 type Row = Record<string, unknown>;
 
@@ -14,8 +15,17 @@ const state = vi.hoisted(() => ({
   deletedLogins: [] as string[],
   relocated: [] as unknown[],
   failingTable: null as string | null,
+  refusal: null as { code: string; message: string } | null,
+  relocationFails: false,
+  loginDeletionFails: false,
+  deferred: [] as (() => unknown)[],
 }));
 const removeAccountContactPhotos = vi.hoisted(() => vi.fn());
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => state.deferred.push(task),
+}));
 
 vi.mock('@/lib/contacts/photo-storage', () => ({ removeAccountContactPhotos }));
 
@@ -23,6 +33,7 @@ vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     ...memorySupabase(state.tables, {
       remove_account_member: (args) => {
+        if (state.relocationFails) throw new Error('relocation failed');
         state.relocated.push(args.p_user_id);
         state.tables.profiles = state.tables.profiles.filter(
           (row) => row.user_id !== args.p_user_id
@@ -41,13 +52,17 @@ vi.mock('@/lib/supabase/server', () => ({
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
-    const db = memorySupabase(state.tables);
+    const db = workspaceDeletionDatabase(state.tables, {
+      refusal: state.refusal,
+    });
     return {
+      rpc: db.rpc,
       from: (table: string) => {
         if (table !== state.failingTable) return db.from(table);
         const failing = {
           select: () => failing,
           eq: () => failing,
+          neq: async () => ({ data: null, error: { message: 'down' } }),
           limit: async () => ({ data: null, error: { message: 'down' } }),
         };
         return failing;
@@ -55,6 +70,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       auth: {
         admin: {
           deleteUser: async (id: string) => {
+            if (state.loginDeletionFails) return { error: { message: 'down' } };
             state.deletedLogins.push(id);
             return { error: null };
           },
@@ -103,6 +119,10 @@ beforeEach(() => {
   state.deletedLogins = [];
   state.relocated = [];
   state.failingTable = null;
+  state.refusal = null;
+  state.relocationFails = false;
+  state.loginDeletionFails = false;
+  state.deferred = [];
   removeAccountContactPhotos.mockClear();
 });
 
@@ -218,35 +238,138 @@ describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
     vi.restoreAllMocks();
   });
 
-  it('[BIL-006] cancels the subscription before a teammate is moved or a row deleted', async () => {
-    let atCancel: unknown;
-    const { fetchMock, cancelled } = fakeRazorpaySubscriptions({
+  const razorpay = (
+    options: Partial<Parameters<typeof fakeRazorpaySubscriptions>[0]> = {}
+  ) => {
+    const fake = fakeRazorpaySubscriptions({
       statuses: { sub_1: 'active' },
-      onCancel: () =>
-        (atCancel = {
-          accounts: state.tables.accounts.length,
-          relocated: state.relocated.length,
-        }),
+      ...options,
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fake.fetchMock);
+    return fake;
+  };
+  const runDeferred = async () => {
+    for (const task of state.deferred) await task();
+  };
+
+  it('[BIL-006] cancels the subscription only once the workspace is gone', async () => {
+    let accountsAtCancel = -1;
+    const { cancelled } = razorpay({
+      onCancel: () => (accountsAtCancel = state.tables.accounts.length),
+    });
 
     const res = await remove();
 
     expect(res.status).toBe(200);
-    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
-    expect(atCancel).toEqual({ accounts: 1, relocated: 0 });
     expect(state.tables.accounts).toEqual([]);
     expect(state.deletedLogins).toEqual(['user-1']);
+    expect(cancelled).toEqual([]);
+
+    await runDeferred();
+    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
+    expect(accountsAtCancel).toBe(0);
+    expect(state.tables.subscription_cancellations).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a referral ledger row in another workspace',
+      {
+        code: '23503',
+        message:
+          'violates foreign key constraint "credit_transactions_related_account_id_fkey"',
+      },
+    ],
+    [
+      'a client payment marked received',
+      {
+        code: '23000',
+        message: 'A tranche with money received cannot be removed',
+      },
+    ],
+    [
+      'a statement timeout',
+      {
+        code: '57014',
+        message: 'canceling statement due to statement timeout',
+      },
+    ],
+  ])(
+    '[BIL-006] leaves the subscription live when the delete is refused by %s',
+    async (_label, refusal) => {
+      state.refusal = refusal;
+      const { cancelled, statuses } = razorpay();
+
+      const res = await remove();
+      await runDeferred();
+
+      expect(res.status).toBe(500);
+      expect(state.tables.accounts).toHaveLength(1);
+      expect(state.tables.subscriptions).toHaveLength(1);
+      expect(state.tables.subscription_cancellations ?? []).toEqual([]);
+      expect(cancelled).toEqual([]);
+      expect(statuses.sub_1).toBe('active');
+      expect(state.deletedLogins).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['teammates cannot be read', () => (state.failingTable = 'profiles')],
+    ['a teammate cannot be moved', () => (state.relocationFails = true)],
+  ])(
+    '[BIL-006] leaves the subscription live when %s',
+    async (_label, breakIt) => {
+      breakIt();
+      const { cancelled } = razorpay();
+
+      const res = await remove();
+      await runDeferred();
+
+      expect(res.status).toBe(500);
+      expect(state.tables.accounts).toHaveLength(1);
+      expect(cancelled).toEqual([]);
+    }
+  );
+
+  it('[BIL-006] still cancels when the workspace is gone but the login could not be deleted', async () => {
+    state.loginDeletionFails = true;
+    const { cancelled } = razorpay();
+
+    expect((await remove()).status).toBe(500);
+    await runDeferred();
+
+    expect(state.tables.accounts).toEqual([]);
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it('[BIL-006] keeps the subscription queued when Razorpay fails after the deletion', async () => {
+    razorpay({ faults: { POST: 'unreachable' } });
+
+    expect((await remove()).status).toBe(200);
+    await runDeferred();
+
+    expect(state.tables.subscriptions).toEqual([]);
+    expect(state.tables.subscription_cancellations).toMatchObject([
+      { account_id: 'acct-a', razorpay_subscription_id: 'sub_1', attempts: 1 },
+    ]);
+  });
+
+  it('[BIL-006] deletes the workspace and cancels once when the request is sent twice', async () => {
+    const { cancelled } = razorpay();
+
+    const [first, second] = await Promise.all([remove(), remove()]);
+    await Promise.all(state.deferred.map((task) => task()));
+
+    expect([first.status, second.status]).toContain(200);
+    expect(state.tables.accounts).toEqual([]);
+    expect(cancelled).toHaveLength(1);
+    expect(state.tables.subscription_cancellations).toEqual([]);
   });
 
   it.each(['unreachable', 'refused'] as const)(
-    '[BIL-006] changes nothing and says why when the cancel is %s',
+    '[BIL-006] changes nothing and says why when Razorpay is %s before the deletion',
     async (fault) => {
-      const { fetchMock } = fakeRazorpaySubscriptions({
-        statuses: { sub_1: 'active' },
-        faults: { POST: fault },
-      });
-      vi.stubGlobal('fetch', fetchMock);
+      const { cancelled } = razorpay({ faults: { GET: fault } });
 
       const res = await remove();
 
@@ -256,21 +379,31 @@ describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
       expect(state.tables.profiles).toHaveLength(2);
       expect(state.relocated).toEqual([]);
       expect(state.deletedLogins).toEqual([]);
+      expect(cancelled).toEqual([]);
     }
   );
 
-  it('[BIL-006] leaves the subscription alone when a member deletes only their login', async () => {
-    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-2' }];
-    state.tables.profiles = [
-      profile('user-1', 'agent'),
-      profile('user-2', 'owner'),
-    ];
-    const { fetchMock } = fakeRazorpaySubscriptions({
-      statuses: { sub_1: 'active' },
-    });
-    vi.stubGlobal('fetch', fetchMock);
+  it.each([
+    ['is deleted', false, 200],
+    ['cannot be deleted', true, 500],
+  ])(
+    '[BIL-006] leaves the subscription alone when only a member’s login goes and it %s',
+    async (_label, loginDeletionFails, status) => {
+      state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-2' }];
+      state.tables.profiles = [
+        profile('user-1', 'agent'),
+        profile('user-2', 'owner'),
+      ];
+      state.loginDeletionFails = loginDeletionFails;
+      const { fetchMock } = razorpay();
 
-    expect((await remove()).status).toBe(200);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect((await remove()).status).toBe(status);
+      await runDeferred();
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(state.tables.accounts).toHaveLength(1);
+      expect(state.tables.subscriptions).toHaveLength(1);
+      expect(state.tables.subscription_cancellations ?? []).toEqual([]);
+    }
+  );
 });
