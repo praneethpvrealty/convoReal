@@ -187,8 +187,7 @@ export const TOUR_COPY: Partial<
     },
     'share-requirement': {
       title: 'दूसरे ब्रोकर के साथ रिक्वायरमेंट शेयर करें',
-      description:
-        'क्लाइंट की रिक्वायरमेंट दूसरे एजेंटों को भेजें और मैचिंग लिस्टिंग वापस पाएँ',
+      description: 'क्लाइंट की रिक्वायरमेंट दूसरे एजेंटों को भेजें और मैचिंग लिस्टिंग वापस पाएँ',
       steps: [
         {
           title: 'Contacts खोलें',
@@ -214,8 +213,7 @@ export const TOUR_COPY: Partial<
     },
     'set-up-showcase': {
       title: 'अपना पब्लिक Showcase सेट करें',
-      description:
-        'अपनी एजेंसी की स्टाइल चुनें और हर पब्लिक लिस्टिंग पेज पर सेवाएँ जोड़ें',
+      description: 'अपनी एजेंसी की स्टाइल चुनें और हर पब्लिक लिस्टिंग पेज पर सेवाएँ जोड़ें',
       steps: [
         {
           title: 'Settings खोलें',
