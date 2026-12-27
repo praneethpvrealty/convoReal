@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Signing out no longer waits for our sign-in service to answer.** When the
+  service was too slow, the website went to the login page with the sign-in
+  still in the browser, and could open the dashboard again. Signing out now
+  removes it from the browser or phone within about two seconds, including when
+  the sign-in had already expired. Other devices stay signed in when the
+  service did not answer.
 - **Signing out works while our sign-in service is failing.** If the service
   answered with an error or could not be reached, the mobile app kept the
   sign-in on the phone and could open signed in again. Signing out now removes

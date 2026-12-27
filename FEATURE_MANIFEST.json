@@ -8848,10 +8848,18 @@
         },
         {
           "id": "ACC-026",
-          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone even when Supabase cannot revoke it. endSession in src/lib/auth/end-session.ts asks for a global sign-out first, which also ends the person's other sessions, and when that returns an error (a 5xx, a rate limit, no connection) signs out this device alone. supabase-js up to 2.117 cleared the session itself in that case; from 2.120 a failed global sign-out keeps it, so without the second step the person lands back in the app, still signed in, on a browser they believe they left. The person's other sessions stay valid when the revoke failed. Sign out of all devices in Settings does not use it: it reports the error, because its purpose is the revoke itself. Not covered: a revoke that takes longer than two seconds from the web menu, which leaves for the login page with the session still stored, and on supabase-js 2.117 an expired access token that cannot be refreshed.",
+          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone within two seconds (plus the time the phone's own storage takes), even when Supabase cannot revoke it or does not answer. endSession in src/lib/auth/end-session.ts asks for a global sign-out first, which also ends the person's other sessions, and when that returns an error (a 5xx, a rate limit, no connection) signs out this device alone. supabase-js up to 2.117 cleared the session itself in that case; from 2.120 a failed global sign-out keeps it, so without the second step the person lands back in the app, still signed in, on a browser they believe they left. When two seconds pass without an answer, or this device's sign-out also returns an error (on 2.117 an expired access token whose refresh already failed), endSession calls the auth client's own _removeSession. That method is private, and it is used because supabase-js clears storage only once the request settles, while a second signOut call on the web queues behind the hung one's lock; it also undoes a token refresh that is being stored at that moment and tells other tabs, which deleting the cookies by hand would not. The tests run it on the real auth client of both the web and the mobile lockfile, so an upgrade that renames it fails. Nothing after the two seconds acts on the late answer, so a revoke that fails later does not sign out the next person on that phone. The person's other sessions stay valid when the revoke failed or did not arrive. Sign out of all devices in Settings does not use it: it reports the error, because its purpose is the revoke itself. Not covered: on the phone, a hung revoke or token refresh that settles after someone has signed in again can sign them out, because supabase-js acts on whatever session is stored by then; and on the web, a token refresh made by the server (src/proxy.ts) that answers between the removal and the move to the login page can set the cookie again.",
           "tests": [
             {
               "file": "src/lib/auth/end-session.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/lib/supabase/client-sign-out.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "mobile/lib/end-session.test.ts",
               "case": "[ACC-026]"
             },
             { "file": "src/hooks/useAuth.test.tsx", "case": "[ACC-026]" },
