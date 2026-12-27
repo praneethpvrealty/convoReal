@@ -1,0 +1,30 @@
+name: PG17 referral deletion (one-off)
+
+on:
+  push:
+    branches: [claude/pg17-referral-test]
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch this commit with the preinstalled git
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          git init -q .
+          git config core.autocrlf false
+          git config core.longpaths true
+          git config credential.helper ''
+          git sparse-checkout set supabase/migrations pg17-test
+          git fetch -q --depth 1 --no-tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git -c advice.detachedHead=false checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Run the test
+        run: bash pg17-test/run.sh
