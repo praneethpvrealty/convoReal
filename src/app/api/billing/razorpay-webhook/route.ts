@@ -246,7 +246,7 @@ export async function POST(request: NextRequest) {
   // Look up our account by the Razorpay subscription ID
   const { data: ourSub, error: subError } = await admin
     .from('subscriptions')
-    .select('account_id, plan')
+    .select('account_id, plan, razorpay_plan_id')
     .eq('razorpay_subscription_id', rzSubId)
     .maybeSingle();
   if (subError) {
@@ -335,26 +335,42 @@ export async function POST(request: NextRequest) {
     }
 
     case 'subscription.charged': {
+      // A plan change scheduled for the cycle end arrives as the first charge
+      // on another Razorpay plan. Only a later period may move the plan: a
+      // charge delivered late still names the plan it was made on.
+      const chargedPlan =
+        subscription.planId === ourSub.razorpay_plan_id
+          ? null
+          : planFromRazorpayPlanId(subscription.planId);
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
         admin,
         account_id,
         subscription,
-        {}
+        {},
+        chargedPlan
+          ? {
+              plan: chargedPlan,
+              razorpay_plan_id: subscription.planId,
+              pending_plan: null,
+              pending_plan_effective_at: null,
+            }
+          : {}
       );
+      const plan: Plan = isNewPeriod && chargedPlan ? chargedPlan : currentPlan;
 
       await admin.from('subscription_events').insert({
         account_id,
         event_type: 'payment_succeeded',
         from_plan: currentPlan,
-        to_plan: currentPlan,
+        to_plan: plan,
         razorpay_event_id: auditRef,
         metadata: { amount: payment?.amount, razorpay_event: eventType },
       });
 
-      if (isPaidPlan(currentPlan) && isNewPeriod) {
+      if (isPaidPlan(plan) && isNewPeriod) {
         await grantPaidPeriodCredits(
           account_id,
-          currentPlan,
+          plan,
           cycleFromRazorpayPlanId(subscription.planId),
           periodEnd
         );

@@ -3,6 +3,14 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPlanLimits } from '@/lib/billing/gates';
 import { isUpgrade } from '@/lib/billing/plan-config';
+import {
+  SUBSCRIPTION_CHANGE_COLUMNS,
+  assertNotEnding,
+  changeRazorpayPlan,
+  getLiveSubscription,
+  withdrawScheduledChange,
+  type ChangeableSubscription,
+} from '@/lib/billing/razorpay-subscription';
 import type { Plan } from '@/lib/billing/types';
 import { grantSubscriptionCredits } from '@/lib/credits/grant';
 import { processReferralConversion } from '@/lib/credits/referral';
@@ -36,11 +44,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { data: sub } = await ctx.supabase
+    const { data } = await ctx.supabase
       .from('subscriptions')
-      .select('razorpay_subscription_id, razorpay_plan_id, current_period_end')
+      .select(SUBSCRIPTION_CHANGE_COLUMNS)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
+    const sub = data as ChangeableSubscription | null;
 
     const razorpayKeyId = process.env.RAZORPAY_KEY_ID;
     const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET;
@@ -127,7 +136,9 @@ export async function POST(request: NextRequest) {
     }
 
     // Live Razorpay path — needs an existing subscription object to modify.
-    if (!sub?.razorpay_subscription_id) {
+    if (sub) assertNotEnding(sub);
+    const live = sub ? await getLiveSubscription(sub) : null;
+    if (!sub || !live) {
       return NextResponse.json(
         {
           error:
@@ -137,30 +148,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const credentials = Buffer.from(
-      `${razorpayKeyId}:${razorpayKeySecret}`
-    ).toString('base64');
-    const rzRes = await fetch(
-      `https://api.razorpay.com/v1/subscriptions/${sub.razorpay_subscription_id}`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Basic ${credentials}`,
-        },
-        body: JSON.stringify({ plan_id: newRazorpayPlanId, quantity: 1 }),
-      }
-    );
-
-    if (!rzRes.ok) {
-      const err = await rzRes.json().catch(() => ({}));
-      return NextResponse.json(
-        { error: 'Razorpay upgrade failed', details: err },
-        { status: 502 }
-      );
-    }
-
     const admin = supabaseAdmin();
+    if (live.hasScheduledChanges) {
+      await withdrawScheduledChange(admin, ctx.accountId, live);
+    }
+    await changeRazorpayPlan(live.id, newRazorpayPlanId, 'now');
+
     await admin
       .from('subscriptions')
       .update({

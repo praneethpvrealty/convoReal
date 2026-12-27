@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Downgrading a plan now changes what is charged.** Choosing a lower plan
+  only changed our own records, so Razorpay kept charging the old price, even
+  after a move to Starter. The change is now scheduled in Razorpay for the end
+  of the billing cycle, and is shown only once Razorpay has accepted it. "Cancel
+  change", which always failed, now works for a move between paid plans. A move
+  to Starter ends the autopay and can't be undone, and the screen says so before
+  you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
+  plan; the screen now explains that and what to do instead.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

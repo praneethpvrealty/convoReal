@@ -275,3 +275,73 @@ describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
     expect(grantMock).not.toHaveBeenCalled();
   });
 });
+
+describe('[BIL-005] the first charge after a scheduled plan change', () => {
+  const renewal = (planId: string, currentEnd: number) => {
+    const event = chargedEvent(false, { paymentId: `pay_${currentEnd}` });
+    event.payload.subscription.entity.plan_id = planId;
+    event.payload.subscription.entity.current_end = currentEnd;
+    return event;
+  };
+  const PERIOD_END = 1_702_592_000;
+  const NEXT_END = PERIOD_END + 2_592_000;
+
+  beforeEach(() => {
+    vi.stubEnv('RAZORPAY_PLAN_SOLO_PRO_MONTHLY', 'plan_solo');
+    vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team');
+    store.subscriptions = [
+      {
+        account_id: 'acc-1',
+        plan: 'team',
+        status: 'active',
+        razorpay_subscription_id: 'sub_1',
+        razorpay_plan_id: 'plan_team',
+        current_period_end: new Date(PERIOD_END * 1000).toISOString(),
+        pending_plan: 'solo_pro',
+        pending_plan_effective_at: new Date(PERIOD_END * 1000).toISOString(),
+      },
+    ];
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['before', 'team', 'solo_pro'],
+    ['after', 'solo_pro', null],
+  ])(
+    'moves to the plan that was charged %s our own switch',
+    async (_when, plan, pending) => {
+      Object.assign(store.subscriptions[0], { plan, pending_plan: pending });
+      await post(renewal('plan_solo', NEXT_END));
+      expect(store.subscriptions[0]).toMatchObject({
+        plan: 'solo_pro',
+        razorpay_plan_id: 'plan_solo',
+        pending_plan: null,
+        pending_plan_effective_at: null,
+      });
+      expect(grantMock).toHaveBeenCalledTimes(1);
+      expect(grantMock).toHaveBeenCalledWith(
+        'acc-1',
+        'solo_pro',
+        'monthly',
+        expect.anything()
+      );
+    }
+  );
+
+  it('ignores the plan on a charge that is not for a later period', async () => {
+    const before = structuredClone(store.subscriptions);
+    await post(renewal('plan_solo', PERIOD_END));
+    expect(store.subscriptions).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a plan an admin set when the same Razorpay plan renews', async () => {
+    Object.assign(store.subscriptions[0], {
+      plan: 'agency',
+      pending_plan: null,
+      pending_plan_effective_at: null,
+    });
+    await post(renewal('plan_team', NEXT_END));
+    expect(store.subscriptions[0].plan).toBe('agency');
+  });
+});

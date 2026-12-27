@@ -116,12 +116,13 @@ export async function recordPaidPeriod(
   admin: SupabaseClient,
   accountId: string,
   subscription: RazorpaySubscription,
-  changes: Record<string, unknown>
+  changes: Record<string, unknown>,
+  newPeriodChanges: Record<string, unknown> = {}
 ): Promise<{ isNewPeriod: boolean; periodEnd: string }> {
   const periodEnd = toIso(subscription.currentEnd);
   const { data: moved, error: moveError } = await admin
     .from('subscriptions')
-    .update(paidPeriodRow(subscription, changes))
+    .update(paidPeriodRow(subscription, { ...changes, ...newPeriodChanges }))
     .eq('account_id', accountId)
     .eq('razorpay_subscription_id', subscription.id)
     .or(`current_period_end.is.null,current_period_end.lt."${periodEnd}"`)
