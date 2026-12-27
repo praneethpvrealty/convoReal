@@ -5,6 +5,7 @@ import { memorySupabase } from '@/test/memory-supabase';
 // Stateful on purpose: a redelivery finds the rows the first delivery wrote.
 type Row = Record<string, unknown>;
 let failTable: string | null = null;
+let accountGone = false;
 let store: { subscriptions: Row[]; subscription_events: Row[] };
 
 function resetStore() {
@@ -23,6 +24,14 @@ vi.mock('@/lib/supabase/admin', () => ({
       ...db,
       from(table: string) {
         const builder = db.from(table);
+        if (accountGone && table === 'subscriptions') {
+          return {
+            ...builder,
+            insert: async () => ({
+              error: { code: '23503', message: 'account does not exist' },
+            }),
+          };
+        }
         if (table !== failTable) return builder;
         return {
           ...builder,
@@ -124,6 +133,7 @@ function post(event: unknown, secret = SECRET) {
 beforeEach(() => {
   resetStore();
   failTable = null;
+  accountGone = false;
   grantMock.mockClear();
   referralMock.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -273,5 +283,61 @@ describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
     );
     expect(res.status).toBe(500);
     expect(grantMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('[BIL-006] events for a workspace that was deleted', () => {
+  const empty = { subscriptions: [], subscription_events: [] };
+
+  it.each([
+    'subscription.activated',
+    'subscription.charged',
+    'subscription.cancelled',
+    'subscription.payment_failed',
+  ])('[BIL-006] acknowledges %s and creates nothing', async (type) => {
+    store = structuredClone(empty);
+    const res = await post(subscriptionEvent(type, 'sub_gone', 1));
+
+    expect(res.status).toBe(200);
+    expect(store).toEqual(empty);
+    expect(grantMock).not.toHaveBeenCalled();
+    expect(referralMock).not.toHaveBeenCalled();
+  });
+
+  it('[BIL-006] logs a charge as an error naming the payment to refund', async () => {
+    store = structuredClone(empty);
+    await post(subscriptionEvent('subscription.charged', 'sub_gone', 1));
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringMatching(/pay_sub_gone.*sub_gone.*refund/)
+    );
+
+    vi.mocked(console.error).mockClear();
+    await post(subscriptionEvent('subscription.cancelled', 'sub_gone', 1));
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('[BIL-006] retries, then settles, when the workspace goes while its first charge is recorded', async () => {
+    store = {
+      subscriptions: [],
+      subscription_events: [
+        {
+          account_id: 'acc-gone',
+          event_type: 'subscription_created',
+          to_plan: 'team',
+          razorpay_event_id: 'sub_racing',
+          metadata: { cycle: 'monthly' },
+        },
+      ],
+    };
+    accountGone = true;
+    const charged = subscriptionEvent('subscription.charged', 'sub_racing', 1);
+
+    expect((await post(charged)).status).toBe(500);
+    expect(store.subscriptions).toEqual([]);
+    expect(grantMock).not.toHaveBeenCalled();
+
+    store.subscription_events = [];
+    expect((await post(charged)).status).toBe(200);
+    expect(store).toEqual(empty);
   });
 });
