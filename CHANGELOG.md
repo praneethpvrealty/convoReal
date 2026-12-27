@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to.
+  **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
   document, a deal timeline, a published update or a paid co-broker payout,
