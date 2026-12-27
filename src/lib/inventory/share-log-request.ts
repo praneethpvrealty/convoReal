@@ -38,6 +38,29 @@ function isRefusal(err: unknown): boolean {
   );
 }
 
+export const PERSONAL_SHARE_SENT = 'Sent';
+export const PERSONAL_SHARE_NOT_SENT = 'I did not send it';
+export const PERSONAL_SHARE_HINT =
+  'Opening the chat records nothing. The share is recorded when you press Sent.';
+export const PERSONAL_CHAT_UNCHECKED =
+  'Could not check whether WhatsApp is limiting messages to them, so the chat was not opened. Please try again.';
+export const PERSONAL_CHAT_BLOCKED =
+  'The WhatsApp chat could not be opened, so nothing was recorded. Please try again.';
+
+export function personalShareQuestion(name: string): string {
+  return `Did you send it to ${name}?`;
+}
+
+/** What to say when GET /api/contacts/[id]/personal-chat did not allow it. */
+export function personalChatRefusal(
+  status: number | undefined,
+  message: unknown
+): string {
+  return isRefusal({ status }) && typeof message === 'string' && message
+    ? message
+    : PERSONAL_CHAT_UNCHECKED;
+}
+
 export async function postShareLog(
   post: (body: string) => Promise<ShareLogResponse | null | undefined>,
   payload: ShareLogPayload

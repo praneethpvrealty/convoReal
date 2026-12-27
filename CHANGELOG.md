@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **A listing shared from your own WhatsApp is recorded only once you say it
+  was sent.** The listing share screen used to mark the listing as shared the
+  moment WhatsApp opened, even if you closed the chat without sending. It now
+  stays open and asks "Did you send it to …?". Sent records the share; I did
+  not send it records nothing. The chat also stays closed while WhatsApp is
+  limiting marketing messages to that person, because Meta warns against
+  using another number to get around its limits. On web and mobile.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
