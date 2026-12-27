@@ -23,6 +23,16 @@ than a written entry. Newest first.
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **A paid plan now starts when the payment goes through.** Opening the
+  Razorpay checkout used to switch the workspace to the paid plan straight
+  away, and it stayed there even if nobody paid. The workspace now keeps its
+  current plan until Razorpay reports a charge. If Razorpay's notification is
+  late or missing, opening Settings → Billing checks with Razorpay and starts
+  the plan. The bonus credits for quarterly and annual plans are also granted
+  once per payment instead of once per notification. **Migration required:**
+  `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
+  from changing their own plan directly in the database. The Razorpay webhook
+  needs the `subscription.activated` and `subscription.charged` events.
 
 #### 26 December 2026
 

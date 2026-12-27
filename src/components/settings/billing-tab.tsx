@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import {
   Check,
   X,
@@ -235,6 +237,15 @@ function PlanCard({
   );
 }
 
+async function confirmPaidCheckout(): Promise<{ plan: Plan | null }> {
+  const res = await fetch('/api/billing/confirm-subscription', {
+    method: 'POST',
+  });
+  if (!res.ok) return { plan: null };
+  const data = await res.json();
+  return { plan: data.plan ?? null };
+}
+
 // ── Main component ──────────────────────────────────────────────────────────
 
 export function BillingTab() {
@@ -245,6 +256,25 @@ export function BillingTab() {
   const [error, setError] = useState<string | null>(null);
   const [showInvoices, setShowInvoices] = useState(false);
   const [invoices, setInvoices] = useState<unknown[]>([]);
+
+  const { data: confirmed } = useQuery({
+    queryKey: ['billing-confirm-checkout'],
+    queryFn: confirmPaidCheckout,
+    enabled: limits?.plan === 'starter',
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: 'always',
+  });
+  const confirmedPlan = confirmed?.plan ?? null;
+
+  useEffect(() => {
+    if (!confirmedPlan) return;
+    toast.success(
+      `Payment received. ${PLAN_CONFIG[confirmedPlan].name} is active.`
+    );
+    void refresh();
+  }, [confirmedPlan, refresh]);
 
   if (isLoading) {
     return (
@@ -571,7 +601,9 @@ export function BillingTab() {
             </DialogTitle>
             <DialogDescription>
               {selectedIsUpgrade
-                ? `You'll be charged a prorated amount for the remaining days in your current cycle. New features unlock immediately.`
+                ? plan === 'starter'
+                  ? `You'll pay on Razorpay's secure page. Your plan starts once the payment goes through.`
+                  : `You'll be charged a prorated amount for the remaining days in your current cycle. New features unlock immediately.`
                 : selectedPlan === 'starter'
                   ? `Switch to the free plan at the end of your billing cycle.`
                   : `Your plan will change to ${selectedConfig?.name} at the end of your current billing cycle. You keep all current features until then.`}
