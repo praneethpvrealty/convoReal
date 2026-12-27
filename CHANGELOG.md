@@ -121,6 +121,15 @@ than a written entry. Newest first.
   every change they made was refused. The same happened to a viewer who was
   given ownership of the workspace. Both now get the access their role allows.
   **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
+- **Referral credits can now be paid, but are not switched on yet.** A balance
+  check in the database would have refused the welcome bonus for signing up
+  through a referral link, the bonus when that workspace moves to a paid plan
+  and the monthly earnings after it, and the app would have recorded them as
+  given. Each one is now recorded and credited together, once, and a failed one
+  is reported instead of marked as paid. Nobody receives any yet: the two jobs
+  that record referral sign-ups and pay the monthly earnings are not scheduled.
+  **Migration required:** `20261227071500_referral_grants_atomic.sql`, applied
+  straight after this version is merged.
 
 #### 26 December 2026
 
