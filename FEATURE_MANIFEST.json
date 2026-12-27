@@ -6523,10 +6523,14 @@
       "invariants": [
         {
           "id": "GVL-001",
-          "rule": "A schedule read is one Gemini call over an uploaded PDF or photo of at most 4 MB. Staff pay guidance_value_lookup credits, burned before the read and refunded when it fails; Portfolio buyers and owners read free under a per-person daily limit. An unsupported or oversized file is refused before any charge, and re-matching an edited schedule never reads or charges.",
+          "rule": "A schedule read is one Gemini call over an uploaded PDF or photo of at most 4 MB. Staff pay guidance_value_lookup credits, burned before the read and refunded when it fails; Portfolio buyers and owners read free under a per-person daily limit. An unsupported or oversized file is refused before any charge, and re-matching an edited schedule never reads or charges. The mobile app uploads the picked file as a form part that expo/fetch can serialise, with the picker's file name and MIME type rather than those of its cached copy.",
           "tests": [
             {
               "file": "src/app/api/guidance-value/lookup/route.test.ts",
+              "case": "[GVL-001]"
+            },
+            {
+              "file": "mobile/lib/guidance-value.test.ts",
               "case": "[GVL-001]"
             }
           ]

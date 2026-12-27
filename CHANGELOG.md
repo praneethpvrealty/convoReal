@@ -19,6 +19,9 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Reading a sale deed schedule works on the phone again.** Since the app
+  moved to Expo SDK 58, picking a PDF or photo in Guidance value failed before
+  the file left the phone. The file now uploads with its own name and type.
 - **Contact photos.** Add, change or remove a photo on a contact's page on web
   and mobile, where the phone can also take one with the camera. Importing
   from the phone book brings the contact's photo along and never replaces one

@@ -176,11 +176,13 @@ export async function readSchedule(
 ): Promise<LookupResult> {
   const rejection = scheduleRejection(file.mimeType, file.size);
   if (rejection) throw new ApiError(415, rejection);
+  const { File } = await import('expo-file-system');
+  const source = new File(file.uri);
   const form = new FormData();
   form.append('file', {
-    uri: file.uri,
     name: file.name,
     type: file.mimeType,
+    bytes: () => source.bytes(),
   } as unknown as Blob);
   form.append('options', JSON.stringify(options));
   const { data } = await apiFetch<{ data: LookupResult }>(
