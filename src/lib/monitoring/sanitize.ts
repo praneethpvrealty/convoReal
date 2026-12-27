@@ -11,7 +11,7 @@ export const sentryDataCollection: NonNullable<NodeOptions['dataCollection']> =
       response: { deny: NETWORK_IDENTITY_KEYS },
     },
     httpBodies: [],
-    urlQueryParams: { deny: NETWORK_IDENTITY_KEYS },
+    urlQueryParams: false,
     genAI: { inputs: false, outputs: false },
     databaseQueryData: false,
     queues: false,
@@ -33,7 +33,7 @@ export function redactSensitiveText(value: string): string {
   return REDACTIONS.reduce(
     (redacted, [pattern, replacement]) =>
       redacted.replace(pattern, replacement),
-    value
+    stripUrlQueries(value)
   );
 }
 
@@ -49,6 +49,41 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
       .filter(([key]) => !SENSITIVE_KEY.test(key))
       .slice(0, 50)
       .map(([key, child]) => [key, sanitizeValue(child, depth + 1)])
+  );
+}
+
+const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
+const URL_QUERY_KEY =
+  /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
+
+function cutUrlQuery(url: string): string {
+  return url.split(/[?#]/, 1)[0];
+}
+
+function stripUrlQueries(text: string): string {
+  return text.replace(/[^\s"'<>`]+/g, (token) => {
+    const bare = cutUrlQuery(token);
+    return bare.includes('/') ? bare : token;
+  });
+}
+
+function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
+  if (typeof value === 'string') return stripUrlQueries(value);
+  if (!value || typeof value !== 'object') return value;
+  if (value instanceof Error) return stripUrlQueries(String(value));
+  if (depth > maxDepth) return '[truncated]';
+  if (Array.isArray(value))
+    return value.map((item) => stripUrlValues(item, maxDepth, depth + 1));
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !URL_QUERY_KEY.test(key))
+      .map(([key, child]) => [
+        key,
+        typeof child === 'string' && URL_KEY.test(key)
+          ? cutUrlQuery(child)
+          : stripUrlValues(child, maxDepth, depth + 1),
+      ])
   );
 }
 
@@ -89,14 +124,28 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
   event.exception?.values?.forEach((exception) => {
     if (exception.value) exception.value = redactSensitiveText(exception.value);
   });
+  if (event.transaction) event.transaction = stripUrlQueries(event.transaction);
   event.breadcrumbs?.forEach((breadcrumb) => {
     if (breadcrumb.message)
       breadcrumb.message = redactSensitiveText(breadcrumb.message);
-    breadcrumb.data = sanitizeValue(breadcrumb.data) as
+    breadcrumb.data = sanitizeValue(stripUrlValues(breadcrumb.data, 5)) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(event.contexts) as ErrorEvent['contexts'];
-  event.extra = sanitizeValue(event.extra) as ErrorEvent['extra'];
+  event.contexts = sanitizeValue(
+    stripUrlValues(event.contexts, 5)
+  ) as ErrorEvent['contexts'];
+  event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
+  event.extra = sanitizeValue(
+    stripUrlValues(event.extra, 5)
+  ) as ErrorEvent['extra'];
 
   return event;
+}
+
+export function sanitizeSentrySpan<
+  T extends { name: string; attributes?: object },
+>(span: T): T {
+  span.name = stripUrlQueries(span.name);
+  span.attributes = stripUrlValues(span.attributes, 5) as T['attributes'];
+  return span;
 }

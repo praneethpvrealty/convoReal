@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/nextjs';
 import {
   sanitizeSentryEvent,
+  sanitizeSentrySpan,
   sentryDataCollection,
 } from '@/lib/monitoring/sanitize';
 
@@ -16,6 +17,7 @@ Sentry.init({
   dataCollection: sentryDataCollection,
   tracesSampleRate: environment === 'production' ? 0.1 : 0,
   beforeSend: sanitizeSentryEvent,
+  beforeSendSpan: sanitizeSentrySpan,
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
