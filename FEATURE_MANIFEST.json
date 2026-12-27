@@ -1957,6 +1957,21 @@
             }
           ],
           "guards": [".github/workflows/eas-update.yml"]
+        },
+        {
+          "id": "CTM-028",
+          "rule": "A contact's name is always shown in full, never cut with an ellipsis, on the web Contacts list, the mobile Contacts tab and the mobile Agents list. On mobile the name takes the width it needs and wraps onto another line when it is longer than the row; whatever does not fit beside it (the name tag, and on the Contacts tab the call button and last-contacted time as one group) moves below it, and only the name tag may be shortened.",
+          "tests": [
+            {
+              "file": "mobile/lib/contact-name-row.test.ts",
+              "case": "[CTM-028]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CTM-028]"
+            }
+          ],
+          "guards": [".github/workflows/eas-update.yml"]
         }
       ]
     },
