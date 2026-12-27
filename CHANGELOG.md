@@ -98,6 +98,13 @@ than a written entry. Newest first.
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **A listing shared from your own WhatsApp is recorded only once you say it
+  was sent.** The listing share screen used to mark the listing as shared the
+  moment WhatsApp opened, even if you closed the chat without sending. It now
+  stays open and asks "Did you send it to …?". Sent records the share; I did
+  not send it records nothing. The chat also stays closed while WhatsApp is
+  limiting marketing messages to that person, because Meta warns against
+  using another number to get around its limits. On web and mobile.
 
 #### 26 December 2026
 

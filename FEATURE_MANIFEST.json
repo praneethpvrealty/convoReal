@@ -4660,6 +4660,38 @@
             "src/components/showcase/listing-card.tsx",
             "src/hooks/useStableActions.ts"
           ]
+        },
+        {
+          "id": "PRP-103",
+          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and answers 409 while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because Meta warns against using a second number to get around its limits; the chat stays shut then, and also when the check itself fails, and no unmasked key is minted for that contact.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/[id]/personal-chat/route.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/components/inventory/property-share-dialog.personal.test.tsx",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/lib/broadcasts/personal-follow-up.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "mobile/lib/personal-share.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-103]"
+            }
+          ],
+          "guards": [
+            "src/app/api/contacts/[id]/personal-chat/route.ts",
+            "src/components/inventory/property-share-dialog.tsx",
+            "mobile/components/property-share-sheet.tsx",
+            "mobile/lib/personal-share.ts"
+          ]
         }
       ]
     },
@@ -5217,7 +5249,7 @@
         },
         {
           "id": "JRN-021",
-          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. That share hands off to WhatsApp while its request is in flight, and the OS can suspend the app before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground. The agent can leave the app again before that answer arrives too, so when neither round got any answer from the server the share is settled against the database once the app is back in front: it counts as recorded only when `property_shares` has a row for that contact and listing written or re-shared since the share began and the pair is on the contact's journey (`journey_items`). A round the server answered with the share as failed is never overridden.",
+          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. The agent can leave the app while that request is in flight, and the OS can suspend it before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground. The agent can leave the app again before that answer arrives too, so when neither round got any answer from the server the share is settled against the database once the app is back in front: it counts as recorded only when `property_shares` has a row for that contact and listing written or re-shared since the share began and the pair is on the contact's journey (`journey_items`). A round the server answered with the share as failed is never overridden.",
           "tests": [
             {
               "file": "src/lib/whatsapp/share-property-send.test.ts",
