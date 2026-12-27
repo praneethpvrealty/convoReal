@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Team invitations can now be accepted.** Every new workspace starts with a
+  few ready-made reminder templates, and the invitation check mistook them for
+  the person's own data, so everyone who signed up by email was told their
+  account already contained data. Someone whose workspace holds only what
+  ConvoReal set up can now join the team that invited them. A workspace with
+  anything of their own in it, such as a contact, a listing, a to-do, an edited
+  template, a paid plan or a teammate, is still refused and left as it was.
+  **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its
