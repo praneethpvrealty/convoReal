@@ -5,6 +5,7 @@ export interface MergeableContactProfile {
   secondary_phones: string[] | null;
   email: string | null;
   company: string | null;
+  avatar_url?: string | null;
   lead_temp: string | null;
   source: string | null;
   classification: string | null;
@@ -99,6 +100,9 @@ export function buildContactMergePatch(
 
   if (!target.email && source.email) patch.email = source.email;
   if (!target.company && source.company) patch.company = source.company;
+  if (!target.avatar_url && source.avatar_url) {
+    patch.avatar_url = source.avatar_url;
+  }
   if (!target.lead_temp && source.lead_temp) patch.lead_temp = source.lead_temp;
   if (!target.source && source.source) patch.source = source.source;
   if (

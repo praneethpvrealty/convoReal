@@ -14,6 +14,7 @@ import {
   type TextInputInstance,
 } from 'react-native';
 
+import { ContactPhoto } from '@/components/contact-photo';
 import { avatarHue, initials, priceInWords } from '@/lib/format';
 import {
   radius,
@@ -23,19 +24,23 @@ import {
   useTheme,
   fonts,
 } from '@/lib/theme';
+import type { ContactPhotoRef } from '@shared/lib/contacts/photo-ref';
 
 /**
- * Initials avatar with a deterministic hue per contact. `ring` draws
- * an Instagram-style gradient ring (used for HOT leads).
+ * Initials avatar with a deterministic hue per contact, under the
+ * contact's photo when `contact` has one. `ring` draws an
+ * Instagram-style gradient ring (used for HOT leads).
  */
 export function Avatar({
   name,
   size = 46,
   ring = false,
+  contact,
 }: {
   name: string;
   size?: number;
   ring?: boolean;
+  contact?: ContactPhotoRef | null;
 }) {
   const { colors, dark, fonts: f } = useTheme();
   const hue = avatarHue(name);
@@ -56,6 +61,7 @@ export function Avatar({
       <Text style={{ color: fg, fontFamily: f.bold, fontSize: size * 0.38 }}>
         {initials(name)}
       </Text>
+      <ContactPhoto contact={contact} size={size} />
     </View>
   );
 

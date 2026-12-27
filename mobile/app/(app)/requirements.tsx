@@ -937,7 +937,7 @@ function RequirementCard({
           accessibilityLabel={`Open ${row.name || 'contact'}`}
           style={styles.identity}
         >
-          <Avatar name={row.name || '?'} size={38} />
+          <Avatar name={row.name || '?'} size={38} contact={row} />
           <View style={{ flexShrink: 1 }}>
             <Text
               numberOfLines={1}

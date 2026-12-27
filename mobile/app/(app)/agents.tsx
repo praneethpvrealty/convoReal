@@ -49,7 +49,7 @@ async function fetchAgents(): Promise<AgentsData> {
   const { data, error } = await supabase
     .from('contacts')
     .select(
-      'id, phone, name, name_tag, email, company, classification, requirements, ' +
+      'id, phone, name, name_tag, email, company, avatar_url, classification, requirements, ' +
         'areas_of_interest, property_interests, last_inquired_property_id'
     )
     .eq('classification', 'Agent')
@@ -247,7 +247,11 @@ function AgentRow({
         },
       ])}
     >
-      <Avatar name={agent.name || contactHandle(agent)} size={46} />
+      <Avatar
+        name={agent.name || contactHandle(agent)}
+        size={46}
+        contact={agent}
+      />
       <View style={{ flex: 1, gap: 3 }}>
         <View style={styles.nameRow}>
           <Text

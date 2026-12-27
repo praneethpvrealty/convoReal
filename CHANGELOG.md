@@ -19,10 +19,16 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
-- **The mobile login now links to sign-up.** Under the sign-in card, "New team
-  member? Sign up on the web" opens the web sign-up page in the in-app
-  browser. Anyone with an invite link from their team is told to open that
-  link instead. Signing in works as before.
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its
@@ -33,6 +39,10 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **The mobile login now links to sign-up.** Under the sign-in card, "New team
+  member? Sign up on the web" opens the web sign-up page in the in-app
+  browser. Anyone with an invite link from their team is told to open that
+  link instead. Signing in works as before.
 
 #### 26 December 2026
 

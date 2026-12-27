@@ -61,7 +61,7 @@ import type {
   MessageStatus,
   SenderType,
 } from '@/lib/types';
-import { createBatchLoader } from '@/lib/batch-loader';
+import { createBatchLoader } from '@shared/lib/batch-loader';
 import { chatListTime } from '@/lib/format';
 import {
   lastMsgStatusInvalidationKey,
@@ -588,7 +588,7 @@ function HotLeadsStrip() {
     queryFn: async () => {
       const { data: rows, error } = await supabase
         .from('contacts')
-        .select('id, name, phone')
+        .select('id, name, phone, avatar_url')
         .eq('is_merged', false)
         .eq('lead_temp', 'HOT')
         .order('updated_at', { ascending: false })
@@ -611,7 +611,7 @@ function HotLeadsStrip() {
         return (
           <Link key={c.id} href={`/(app)/contact/${c.id}`} asChild>
             <Pressable style={{ alignItems: 'center', gap: 4, width: 62 }}>
-              <Avatar name={name} size={50} ring />
+              <Avatar name={name} size={50} ring contact={c} />
               <Text
                 style={{
                   fontSize: 11,
@@ -894,7 +894,7 @@ function ConversationRow({
           { backgroundColor: colors.glass, borderColor: colors.glassBorder },
         ])}
       >
-        <Avatar name={name} size={50} />
+        <Avatar name={name} size={50} contact={conversation.contact} />
         <View style={styles.rowBody}>
           <View style={styles.rowTop}>
             <View style={styles.nameWrap}>

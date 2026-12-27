@@ -13,7 +13,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from('appointments')
       .select(
-        'id, title, start_time, end_time, status, event_type, contact_id, agenda, contact:contacts(id, name, phone, name_tag)'
+        'id, title, start_time, end_time, status, event_type, contact_id, agenda, contact:contacts(id, name, phone, name_tag, avatar_url)'
       )
       .eq('account_id', accountId)
       .eq('user_id', userId)

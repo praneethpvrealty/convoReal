@@ -120,7 +120,7 @@ export default function BroadcastDetailScreen() {
     queryFn: async ({ pageParam }) => {
       let query = supabase
         .from('broadcast_recipients')
-        .select('*, contact:contacts(id, name, phone)')
+        .select('*, contact:contacts(id, name, phone, avatar_url)')
         .eq('broadcast_id', id);
       if (filter !== 'all') query = query.eq('status', filter);
       if (pageParam) query = query.or(olderThanCursor(pageParam));
@@ -362,7 +362,7 @@ export default function BroadcastDetailScreen() {
               item.contact?.name || item.contact?.phone || 'Removed contact';
             return (
               <View style={[styles.row, { borderBottomColor: colors.border }]}>
-                <Avatar name={name} size={38} />
+                <Avatar name={name} size={38} contact={item.contact} />
                 <View style={{ flex: 1, gap: 1 }}>
                   <Text
                     style={{

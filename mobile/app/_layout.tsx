@@ -23,6 +23,7 @@ import { useAuthListener, useAuthStore } from '@/lib/auth-store';
 import { usePushRegistration } from '@/lib/push';
 import {
   asyncStoragePersister,
+  keepsOffline,
   queryCacheBuster,
   queryClient,
 } from '@/lib/query';
@@ -81,6 +82,7 @@ function RootLayout() {
         persistOptions={{
           persister: asyncStoragePersister,
           buster: queryCacheBuster,
+          dehydrateOptions: { shouldDehydrateQuery: keepsOffline },
         }}
       >
         <View style={{ flex: 1 }}>
