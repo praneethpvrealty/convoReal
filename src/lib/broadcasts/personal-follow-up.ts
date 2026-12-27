@@ -106,6 +106,26 @@ const RATE_LIMIT = /130429|131056|rate limit|too many requests/i;
 const UNEXPLAINED =
   /^(?:unknown error|delivery failed|whatsapp could not deliver this message\.?)?$/i;
 
+function limitEnd(until: Date): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(until);
+}
+
+/** Why a contact's own chat may not be opened, or null when it may be. */
+export function marketingPauseRefusal(
+  suppressedUntil: string | null | undefined,
+  now: Date = new Date()
+): string | null {
+  const until = suppressedUntil ? new Date(suppressedUntil) : null;
+  if (!until || !(until > now)) return null;
+  return `WhatsApp is limiting marketing messages to them until ${limitEnd(until)}, and another number must not be used to get around that. Share it once the limit lifts or they reply.`;
+}
+
 /**
  * Why a broadcast message did not arrive, in words a member can act on.
  * `limit` is WhatsApp holding the message back: a marketing cap on the
@@ -140,13 +160,7 @@ export function undeliveredReason(
   if (marketing || until) {
     return {
       reason: until
-        ? `WhatsApp marketing limit until ${new Intl.DateTimeFormat('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            day: 'numeric',
-            month: 'short',
-            hour: 'numeric',
-            minute: '2-digit',
-          }).format(until)}`
+        ? `WhatsApp marketing limit until ${limitEnd(until)}`
         : 'WhatsApp marketing limit',
       blocked: 'limit',
     };

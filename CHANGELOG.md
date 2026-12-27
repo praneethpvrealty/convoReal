@@ -45,6 +45,14 @@ than a written entry. Newest first.
   anything of their own in it, such as a contact, a listing, a to-do, an edited
   template, a paid plan or a teammate, is still refused and left as it was.
   **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A removed viewer can use their own workspace.** Removing a viewer from a
+  team gives them a workspace of their own, but they stayed read-only and could
+  not change anything in it, and they were still read-only after joining another
+  team as an agent or admin. They can now write in their own workspace, and
+  accepting an invitation gives them exactly the access of the role they were
+  invited as. **Migration required:**
+  `20261227063020_read_only_status_on_account_move.sql`, after
+  `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
@@ -86,6 +94,13 @@ than a written entry. Newest first.
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **A listing shared from your own WhatsApp is recorded only once you say it
+  was sent.** The listing share screen used to mark the listing as shared the
+  moment WhatsApp opened, even if you closed the chat without sending. It now
+  stays open and asks "Did you send it to …?". Sent records the share; I did
+  not send it records nothing. The chat also stays closed while WhatsApp is
+  limiting marketing messages to that person, because Meta warns against
+  using another number to get around its limits. On web and mobile.
 
 #### 26 December 2026
 
