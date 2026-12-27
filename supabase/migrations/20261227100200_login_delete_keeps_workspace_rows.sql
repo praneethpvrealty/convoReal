@@ -2,7 +2,7 @@
 -- 20261227100200_login_delete_keeps_workspace_rows.sql
 -- Deleting a login leaves the workspace's rows in the workspace.
 --
--- 39 foreign keys to auth.users are ON DELETE CASCADE, 21 of them on
+-- 39 foreign keys to auth.users are ON DELETE CASCADE, 22 of them on
 -- tables that belong to the workspace: contacts, deals, conversations,
 -- pipelines, whatsapp_config and so on. A member who deleted their own
 -- login took every such row they had created with them.
