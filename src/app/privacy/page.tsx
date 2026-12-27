@@ -245,12 +245,15 @@ export default function PrivacyPage() {
               <p id="payment-records" className="text-slate-300">
                 <strong className="text-slate-200">Payment records:</strong> if
                 a workspace paid {BRANDING.name}, we keep a short record of each
-                payment after the workspace is deleted, for our tax and
-                accounting records and to handle refunds and payment disputes.
-                It holds:
+                payment after the workspace is deleted, whoever deleted it, for
+                our tax and accounting records and to handle refunds and payment
+                disputes. It holds:
               </p>
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
-                <li>the date of the payment, its amount and its currency;</li>
+                <li>
+                  the date of the payment and, where we stored them, its amount
+                  and currency;
+                </li>
                 <li>
                   what was bought: the plan, credit pack or marketplace item;
                 </li>
@@ -263,13 +266,28 @@ export default function PrivacyPage() {
                 </li>
               </ul>
               <p className="text-slate-300">
-                It does not hold your name, business name, email address, phone
-                number or card details, or anything from your contacts,
-                properties, conversations or deals. We erase each record eight
-                years after the end of the financial year (April to March) in
-                which the payment was made. Our payment providers, Razorpay and
-                Stripe, keep their own records under their own privacy policies,
-                and the reference numbers can be matched to those records.
+                The payment record itself does not hold your name, business
+                name, email address, phone number or card details, or anything
+                from your contacts, properties, conversations or deals. It is
+                not anonymous, though. The reference numbers can be matched to
+                the records Razorpay and Stripe keep under their own privacy
+                policies, and the internal ID can be matched to any entry for
+                the same workspace in the administrator log below. We erase each
+                payment record eight years after the end of the financial year
+                (April to March) in which the payment was made.
+              </p>
+              <p id="administrator-log" className="text-slate-300">
+                <strong className="text-slate-200">Administrator log:</strong>{' '}
+                this is separate from the payment records and does not depend on
+                whether the workspace paid us. When our team archives,
+                reactivates or deletes a workspace, for example after an email
+                request, we log the action, its date, the administrator who took
+                it, and the workspace&apos;s name and internal ID. For a
+                deletion, the log also holds the user ID, role and email address
+                of every member. Deleting your workspace yourself in the app
+                does not add an entry, but any earlier entries stay. The log is
+                kept after the workspace is deleted and has no set erasure date;
+                the eight-year period above does not apply to it.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if

@@ -5,7 +5,7 @@ import { deleteAccountConsequence } from './account-deletion';
 describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it('[ACC-020] tells an owner the workspace goes with them', () => {
     expect(deleteAccountConsequence('owner')).toBe(
-      'Your workspace is deleted with you — every contact, property, conversation and deal, permanently. Teammates keep their logins and start again in their own empty workspace. ConvoReal keeps a record of any payments made to it, without names or contact details, as the privacy policy explains.'
+      'Your workspace is deleted with you — every contact, property, conversation and deal, permanently. Teammates keep their logins and start again in their own empty workspace. If the workspace paid ConvoReal, a record of each payment is kept. It has no names or contact details, but it can still be matched to other records, such as the payment provider’s. ConvoReal’s administrator log is separate: deleting here adds nothing to it, but any earlier entry stays, with the workspace name. The privacy policy explains both.'
     );
   });
 
@@ -31,15 +31,21 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
   );
 
   it.each(['owner', undefined])(
-    '[BIL-005] says payments to ConvoReal are kept when the role is %s',
+    '[BIL-005] tells the payment record and the administrator log apart when the role is %s',
     (role) => {
-      expect(deleteAccountConsequence(role)).toContain(
-        'ConvoReal keeps a record of any payments made to it, without names or contact details'
+      const text = deleteAccountConsequence(role);
+      expect(text).toContain(
+        'workspace paid ConvoReal, a record of each payment is kept. It has no names or contact details, but it can still be matched to other records'
+      );
+      expect(text).toContain(
+        'administrator log is separate: deleting here adds nothing to it, but any earlier entry stays, with the workspace name.'
       );
     }
   );
 
   it('[BIL-005] leaves it out for a member, whose workspace stays', () => {
-    expect(deleteAccountConsequence('agent')).not.toContain('payments');
+    expect(deleteAccountConsequence('agent')).not.toMatch(
+      /payment|administrator log/
+    );
   });
 });

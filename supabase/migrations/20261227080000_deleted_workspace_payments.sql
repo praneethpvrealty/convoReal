@@ -12,8 +12,11 @@
 -- Kept: the workspace id, what was bought, the amount and currency, the
 -- gateway with its payment and order or subscription references, and
 -- the payment and deletion times. Nothing names a person or a business,
--- and nothing from the brokerage's own records is copied. /privacy
--- lists the same fields; change both together.
+-- and nothing from the brokerage's own records is copied. The row is not
+-- anonymous: the references match the gateway's records, and the
+-- workspace id matches account_lifecycle_log when a platform admin
+-- acted on the workspace. /privacy lists the same fields and says so;
+-- change both together.
 --
 -- Razorpay announces one subscription payment twice, as activated and as
 -- charged. The bare activation is copied only when no charge for the
@@ -26,7 +29,8 @@
 -- retain_until is 31 March, eight years after the financial year of the
 -- payment ends, in Indian time. It is generated, so no row can be
 -- stored without one, and the daily cleanup-images cron erases rows
--- past it.
+-- past it. The eight years are provisional until an accountant or
+-- lawyer confirms them; settle them before this is applied.
 --
 -- account_id is deliberately not a foreign key, as in
 -- account_lifecycle_log (114): the row must outlive the account.

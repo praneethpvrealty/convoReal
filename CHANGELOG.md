@@ -81,11 +81,13 @@ than a written entry. Newest first.
 - **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
   line per payment stays for tax, accounting and refunds: the date, amount and
   currency, what was bought, the payment provider's reference numbers and the
-  workspace's internal ID. There are no names or contact details in it and
-  nothing from the workspace itself. Each record is erased eight years after
-  the end of the financial year of the payment. A workspace that never paid
-  leaves nothing. The privacy page lists exactly what is kept, and the delete
-  prompt in the mobile app mentions it. **Migration required:**
+  workspace's internal ID. It holds no names or contact details and nothing
+  from the workspace itself, but it can still be matched to the payment
+  provider's records and to the separate administrator log. Each record is
+  erased eight years after the end of the financial year of the payment, a
+  period still to be confirmed by an adviser. A workspace that never paid
+  leaves no payment record. The privacy page describes both, and the delete
+  prompt in the mobile app tells them apart. **Migration required:**
   `20261227080000_deleted_workspace_payments.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app

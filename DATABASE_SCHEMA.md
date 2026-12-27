@@ -616,8 +616,12 @@ are written only by the service role.
   the amount (Stripe top-ups, marketplace purchases). `retain_until` is
   generated: 31 March, eight years after the financial year of the payment;
   the daily `cleanup-images` cron erases rows past it. RLS on with no
-  policies; the service role can only read and delete. `/privacy` lists the
-  same fields, so change both together.
+  policies; the service role can only read and delete. The row holds no name
+  but is not anonymous: its references match the gateway's records, and
+  `account_id` matches `account_lifecycle_log`, the separate admin log that
+  keeps names and emails with no erasure date. `/privacy` describes both, so
+  change it with them. The eight years are provisional until an adviser
+  confirms them.
 
 ---
 

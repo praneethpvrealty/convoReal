@@ -148,12 +148,43 @@ describe('[BIL-005] what the privacy page says is kept', () => {
   const html = renderToStaticMarkup(<PrivacyPage />);
 
   it.each([
-    'the date of the payment, its amount and its currency',
+    'the date of the payment and, where we stored them, its amount and currency',
     'the plan, credit pack or marketplace item',
     'its payment and order or subscription reference numbers',
     'the workspace&#x27;s internal ID and the date it was deleted',
     'eight years after the end of the financial year (April to March) in which the payment was made',
   ])('says: %s', (phrase) => {
     expect(html).toContain(phrase);
+  });
+
+  it('never presents a payment record as unmatchable', () => {
+    expect(html).toContain('It is not anonymous, though.');
+    expect(html).toContain(
+      'can be matched to the records Razorpay and Stripe keep'
+    );
+    expect(html).toContain(
+      'the internal ID can be matched to any entry for the same workspace in the administrator log below'
+    );
+  });
+
+  it('describes the administrator log separately, with what it stores', () => {
+    const log = html.slice(html.indexOf('id="administrator-log"'));
+    expect(log).toContain('this is separate from the payment records');
+    expect(log).toContain('archives, reactivates or deletes a workspace');
+    expect(log).toContain(
+      'the user ID, role and email address of every member'
+    );
+    expect(log).toContain('any earlier entries stay');
+    expect(log).toContain(
+      'has no set erasure date; the eight-year period above does not apply to it'
+    );
+
+    const route = readFileSync(
+      join(process.cwd(), 'src/app/api/admin/organizations/[id]/route.ts'),
+      'utf8'
+    );
+    expect(route).toMatch(
+      /'deleted', \{\s+name: accountRow\.name,\s+member_count: members\.length,\s+members: members\.map\(\(m\) => \(\{\s+user_id: m\.user_id,\s+role: m\.account_role,\s+email: m\.email,\s+\}\)\),\s+\}\);/
+    );
   });
 });
