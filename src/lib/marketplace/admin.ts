@@ -35,6 +35,8 @@ export async function createMarketplaceItemSnapshot(
     .from('marketplace_items')
     .insert({
       ...itemData,
+      price_cents: input.price_cents,
+      currency: input.currency ?? 'INR',
       created_by: createdByUserId,
       published: false, // publish is a separate step so we can snapshot first
     })

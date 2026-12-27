@@ -19,6 +19,16 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Paid Marketplace flows are now actually paid.** The price typed when an item
+  was created was dropped, so it was published free, and a paid flow could be
+  turned on from the Flows page without buying it. The price and currency are
+  now saved before any workspace gets a copy, and an unpaid copy cannot be
+  turned on from anywhere. Flows that are already on keep running, and a
+  workspace that turned a flow on while it was free keeps it. A buyer who
+  deletes their copy is no longer asked to pay again when it is re-created, and
+  the admin screen no longer goes blank after publishing or refreshing an item.
+  Items already saved with the wrong price need their price set by hand.
+  **Migration required:** `20261227122254_marketplace_paid_flows.sql`.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before
