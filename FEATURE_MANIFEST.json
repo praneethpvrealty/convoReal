@@ -9172,6 +9172,65 @@
       ]
     },
     {
+      "id": "subscription-billing",
+      "name": "Subscription plans and Razorpay checkout",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "BIL-001",
+          "rule": "A paid plan starts only when Razorpay reports a charge. Opening checkout records which account, plan and cycle the Razorpay subscription belongs to (a subscription_created event) and leaves the account's subscription row as it was, and no payment link is handed out when that record cannot be written. The plan starts on subscription.charged, on subscription.activated only when it reports at least one payment, or when the owner of a Starter workspace opens the billing screen and Razorpay itself says a checkout from the last 30 days is active with at least one payment; a checkout that was abandoned, only authorised, failed or cancelled changes nothing. A database failure while starting the plan answers 500 so Razorpay sends the event again. A second checkout paid for while the account already pays for the same or a higher plan never replaces that plan and is logged for a refund. With no Razorpay keys configured there is nothing to charge, so a self-hosted install still activates plans directly.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/create-subscription/route.test.ts",
+              "case": "[BIL-001]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-001]"
+            },
+            {
+              "file": "src/lib/billing/paid-subscription.test.ts",
+              "case": "[BIL-001]"
+            },
+            {
+              "file": "src/components/settings/billing-tab.test.tsx",
+              "case": "[BIL-001]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/paid-subscription.ts",
+            "src/app/api/billing/create-subscription/route.ts",
+            "src/app/api/billing/confirm-subscription/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-002",
+          "rule": "Only the server writes subscriptions and subscription_events. The anon and authenticated roles hold no INSERT, UPDATE, DELETE or TRUNCATE privilege on either table, so an owner cannot set their own plan with their session; owners keep reading both.",
+          "tests": [
+            {
+              "file": "src/lib/billing/paid-subscription.test.ts",
+              "case": "[BIL-002]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227045243_subscriptions_server_writes_only.sql"
+          ]
+        },
+        {
+          "id": "BIL-003",
+          "rule": "Subscription credits and the commitment bonus are granted once per paid period. Razorpay reports one payment through both subscription.activated and subscription.charged and may redeliver either, so the grant follows the subscription row moving to a later period end, in one conditional update, and never the number of events.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-003]"
+            }
+          ],
+          "guards": ["src/lib/billing/paid-subscription.ts"]
+        }
+      ]
+    },
+    {
       "id": "credits",
       "name": "AI credits wallet and transaction history",
       "surfaces": ["web", "mobile"],
