@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Making an imported listing confidential no longer breaks the original.**
+  Turning on the confidential switch for a listing imported from another
+  workspace took the photos out of that workspace's storage, so its own listing
+  showed broken images. The importing workspace now gets its own private copies
+  and the original keeps its photos. Making your own listing confidential works
+  as before: its photos also disappear from any workspace that imported it.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before
