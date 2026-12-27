@@ -5,6 +5,11 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
+import {
+  failUnsentBroadcast,
+  withdrawIfOverPlanLimit,
+} from '@/lib/broadcasts/plan-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   dispatchBroadcast,
@@ -70,6 +75,31 @@ export async function POST(
     const audience: AudienceConfig = parsedAudience.audience;
     const optedInOnly = body?.optedInOnly === true;
 
+    // resolveAudienceOnServer already drops declined contacts; the
+    // strict mode narrows a Marketing-category send to explicit grants
+    // (contacts are asked free-form the first time they message in —
+    // see src/lib/buyer/consent-ask.ts for why there is no ask template).
+    const contacts = await resolveAudienceOnServer(
+      ctx.supabase,
+      ctx.accountId,
+      ctx.userId,
+      audience,
+      { optedInOnly }
+    );
+    if (contacts.length === 0) {
+      return NextResponse.json(
+        {
+          error: optedInOnly
+            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
+            : 'Audience is empty. No contacts matched the criteria.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const gate = await checkPlanLimit(ctx, 'broadcasts', contacts.length);
+    if (!gate.allowed) return gateResponse(gate);
+
     const templateState = await ensureOccasionGreetingTemplate(ctx.accountId);
     if (!templateState.template) {
       if (templateState.status === null) {
@@ -101,28 +131,6 @@ export async function POST(
       );
     }
     const template = templateState.template;
-
-    // resolveAudienceOnServer already drops declined contacts; the
-    // strict mode narrows a Marketing-category send to explicit grants
-    // (contacts are asked free-form the first time they message in —
-    // see src/lib/buyer/consent-ask.ts for why there is no ask template).
-    const contacts = await resolveAudienceOnServer(
-      ctx.supabase,
-      ctx.accountId,
-      ctx.userId,
-      audience,
-      { optedInOnly }
-    );
-    if (contacts.length === 0) {
-      return NextResponse.json(
-        {
-          error: optedInOnly
-            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
-            : 'Audience is empty. No contacts matched the criteria.',
-        },
-        { status: 400 }
-      );
-    }
 
     const admin = supabaseAdmin();
 
@@ -171,15 +179,26 @@ export async function POST(
         .from('broadcast_recipients')
         .insert(batch);
       if (recipientError) {
-        await admin
-          .from('broadcasts')
-          .update({ status: 'failed', failed_count: contacts.length })
-          .eq('id', broadcast.id);
+        await failUnsentBroadcast(
+          admin,
+          ctx.accountId,
+          broadcast.id,
+          contacts.length,
+          'The recipient list could not be saved.'
+        );
         throw new Error(
           `Failed to insert recipient batch: ${recipientError.message}`
         );
       }
     }
+
+    const overLimit = await withdrawIfOverPlanLimit(
+      ctx,
+      admin,
+      broadcast.id,
+      contacts.length
+    );
+    if (overLimit) return overLimit;
 
     const { data: markedSent } = await ctx.supabase
       .from('occasion_greetings')

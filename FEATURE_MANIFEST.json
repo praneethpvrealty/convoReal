@@ -9269,6 +9269,43 @@
             }
           ],
           "guards": ["src/lib/billing/paid-subscription.ts"]
+        },
+        {
+          "id": "BIL-004",
+          "rule": "The monthly broadcast cap a plan is sold with is enforced on the server on every path that creates or re-sends a broadcast: the composer, an occasion greeting and Retry failed. The cap counts messages, one per recipient, in the month in India they are sent, so a retried message counts when it goes out, leaving out the ones that failed; a send is refused whole, with 402 and the number left, when it would take the account past the cap, and Starter has no broadcasts. The month is counted again once the recipients are saved, so two sends started together cannot pass the cap: a send that finds the account over is withdrawn before anyone is messaged and says another one started at the same moment, even if that means both are, and a retry puts its recipients back as they were. Recipients saved before a list fails to save are marked failed, so they do not count. Web and mobile both show the reason in the broadcast composer and when sending a greeting, before anything is sent, and no message format is registered with Meta for a plan that cannot send. The caps in the database function match PLAN_CONFIG for every plan. Sharing a listing from its share sheet is not a broadcast and does not count.",
+          "tests": [
+            { "file": "src/lib/billing/gates.test.ts", "case": "[BIL-004]" },
+            {
+              "file": "src/lib/broadcasts/plan-limit.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/[id]/send/route.test.ts",
+              "case": "[BIL-004]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/gates.ts",
+            "src/lib/broadcasts/plan-limit.ts",
+            "src/app/api/broadcasts/route.ts",
+            "src/app/api/greetings/[id]/send/route.ts"
+          ]
         }
       ]
     },
