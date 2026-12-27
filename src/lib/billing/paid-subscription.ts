@@ -331,16 +331,21 @@ export async function confirmPaidCheckout(
     const result = await activateCheckout(admin, checkout, subscription);
     if (!result.activated) continue;
 
-    await admin.from('subscription_events').insert({
-      account_id: accountId,
-      event_type: 'subscription_activated',
-      from_plan: result.fromPlan,
-      to_plan: result.plan,
-      metadata: {
-        source: 'razorpay_check',
-        razorpay_subscription_id: subscription.id,
-      },
-    });
+    const { error: auditError } = await admin
+      .from('subscription_events')
+      .insert({
+        account_id: accountId,
+        event_type: 'subscription_activated',
+        from_plan: result.fromPlan,
+        to_plan: result.plan,
+        metadata: {
+          source: 'razorpay_check',
+          razorpay_subscription_id: subscription.id,
+        },
+      });
+    if (auditError) {
+      console.error('[billing] audit row not saved:', auditError);
+    }
     return result.plan;
   }
   return null;
