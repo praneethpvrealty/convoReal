@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Showcase Pulse no longer draws visitors over the listings.** On Android the
+  visitor activity cards could appear on top of the viewed listings, leaving
+  both unreadable. They now stay below. The same fix covers the other mobile
+  lists that fade in, such as Contacts, Properties, Deals and Match Radar.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before

@@ -7239,6 +7239,14 @@
           ]
         },
         {
+          "id": "PLS-021",
+          "rule": "On mobile, Showcase Pulse rows stay below the header content (viewed listings, filters, nudge) when that content grows after the rows appear. The shared EnterRow fade drives opacity through an animated style and never Reanimated's entering, exiting or layout props, which can leave a row at its old position on Android.",
+          "tests": [
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[PLS-021]" }
+          ],
+          "guards": ["mobile/components/motion.tsx"]
+        },
+        {
           "id": "PLS-011",
           "rule": "In the visitor activity feed on web and mobile, the property an activity row names (a view, gallery open, map pin tap, shortlist or WhatsApp tap) renders as a link that opens that property's details: the property screen on mobile, the inventory property page on web. Catalog opens, searches and rows whose property is unknown carry no property link.",
           "tests": [
