@@ -136,6 +136,19 @@ describe('grantSubscriptionCredits', () => {
     expect(call.args.p_bonus_delta).toBe(12000);
   });
 
+  it('[CRD-007] sets an annual plan to refill in a month, not in a year', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-01T00:00:00.000Z'));
+    await grantSubscriptionCredits('acct-1', 'team', 'annual', {
+      isNewCycle: true,
+      periodEnd: '2027-07-01T00:00:00.000Z',
+    });
+    vi.useRealTimers();
+    expect(h.state.rpcCalls[0].args.p_reset_at).toBe(
+      '2026-08-01T00:00:00.000Z'
+    );
+  });
+
   it('does not re-apply the commitment bonus on a plain renewal within an existing term', async () => {
     await grantSubscriptionCredits('acct-1', 'team', 'annual', {
       isNewCycle: false,
