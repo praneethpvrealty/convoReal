@@ -729,7 +729,6 @@ export default function RequirementsScreen() {
                       />
                       <View style={{ flex: 1 }}>
                         <Text
-                          numberOfLines={1}
                           style={{ fontFamily: f.semibold, color: colors.text }}
                         >
                           {row.name || 'Unnamed'} ·{' '}
@@ -930,7 +929,7 @@ function RequirementCard({
         },
       ]}
     >
-      <View style={styles.row}>
+      <View style={[styles.row, { flexWrap: 'wrap' }]}>
         <Pressable
           onPress={onOpen}
           accessibilityRole="link"
@@ -940,7 +939,6 @@ function RequirementCard({
           <Avatar name={row.name || '?'} size={38} contact={row} />
           <View style={{ flexShrink: 1 }}>
             <Text
-              numberOfLines={1}
               style={{
                 fontFamily: f.semibold,
                 fontSize: 15,
@@ -1206,6 +1204,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 1,
+    maxWidth: '100%',
   },
   badges: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },

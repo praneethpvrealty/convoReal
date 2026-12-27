@@ -149,10 +149,7 @@ export function LocationApprovals() {
         </View>
         <View style={styles.head}>
           <Ionicons name="person-outline" size={13} color={colors.textMuted} />
-          <Text
-            style={{ flex: 1, fontSize: 12.5, color: colors.textMuted }}
-            numberOfLines={1}
-          >
+          <Text style={{ flex: 1, fontSize: 12.5, color: colors.textMuted }}>
             {row.requester_name} · {row.requester_phone}
             {row.identity_protected ? '  🔒' : ''}
           </Text>

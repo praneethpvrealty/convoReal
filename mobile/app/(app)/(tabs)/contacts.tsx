@@ -50,7 +50,9 @@ import {
   SectionLabel,
   Tag,
   TextField,
+  fullName,
   listCard,
+  nameRow,
 } from '@/components/ui';
 import { UnmappedPortalAds } from '@/components/unmapped-portal-ads';
 import { apiFetch, ApiError, isCancelled, isTimeout } from '@/lib/api';
@@ -1548,7 +1550,7 @@ function ContactRow({
     >
       <Avatar name={name} size={42} contact={contact} />
       <View style={styles.rowBody}>
-        <View style={styles.nameRow}>
+        <View style={nameRow}>
           <Text
             style={[
               styles.name,
@@ -1950,7 +1952,6 @@ function DeviceImportSheet({
                       fontFamily: f.semibold,
                       color: colors.text,
                     }}
-                    numberOfLines={1}
                   >
                     {r.name || r.phone}
                   </Text>
@@ -2059,15 +2060,8 @@ const styles = StyleSheet.create({
   // Clipped: a row that still runs long after its children have shrunk
   // must not paint over the favourite/approve/WhatsApp cluster beside it.
   rowBody: { flex: 1, gap: 3, overflow: 'hidden' },
-  // The name is never cut: when it and the tag, call button and time do
-  // not fit one line, those three move below it as one group.
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    columnGap: 6,
-    rowGap: 3,
-  },
+  // One group, so the tag, call button and time move below a long name
+  // together.
   nameMeta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2079,8 +2073,7 @@ const styles = StyleSheet.create({
     fontSize: 16.5,
     fontFamily: fonts.extrabold,
     letterSpacing: -0.2,
-    flexShrink: 1,
-    maxWidth: '100%',
+    ...fullName,
   },
   // Wraps like the other chip rows (properties specRow,
   // contact-picker metaRow): a classification plus two tags plus the
