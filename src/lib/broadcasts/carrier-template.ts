@@ -46,6 +46,8 @@ export interface BroadcastTemplateState {
   bodyText: string;
   footerText: string | null;
   agencyName: string;
+  /** Why the account's plan cannot send a broadcast now, if it cannot. */
+  planBlockReason?: string | null;
 }
 
 /** A template parameter cannot carry a newline, a tab or a run of
@@ -106,10 +108,11 @@ export function previewBroadcastUpdate({
 export function broadcastTemplateBlockReason(
   state: Pick<
     BroadcastTemplateState,
-    'status' | 'rejectionReason' | 'setupError'
+    'status' | 'rejectionReason' | 'setupError' | 'planBlockReason'
   > | null
 ): string | null {
   if (!state) return null;
+  if (state.planBlockReason) return state.planBlockReason;
   if (state.status === 'APPROVED') return null;
   if (state.status === null) {
     if (state.setupError === 'whatsapp_not_connected') {
