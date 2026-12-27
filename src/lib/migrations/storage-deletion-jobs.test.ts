@@ -62,6 +62,19 @@ describe('[ACC-024] storage_deletion_jobs migration', () => {
     expect(lookup).not.toContain('p_account_id');
   });
 
+  it('skips everything outside the folders asked about before resolving a path', () => {
+    const lookup = body('listing_file_accounts');
+    const filter = lookup.indexOf('WHERE o.value LIKE ANY');
+    expect(lookup.slice(0, filter)).toContain('WITH shown AS MATERIALIZED');
+    expect(lookup.slice(0, filter)).not.toContain('storage_object_path');
+    expect(lookup.slice(filter)).toMatch(
+      /storage_object_path\(value\) AS object_path\s+FROM shown/
+    );
+    expect(lookup.slice(filter)).toContain(
+      `'%' || regexp_replace(w, '[^/]*$', '') || '%'`
+    );
+  });
+
   it('repoints every other record it counts as showing a shared file', () => {
     const lookup = body('listing_file_accounts');
     const counted = [

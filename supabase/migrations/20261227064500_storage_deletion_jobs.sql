@@ -144,34 +144,39 @@ GRANT EXECUTE ON FUNCTION public.storage_object_path(TEXT) TO service_role;
 -- original goes. One row per path, so a response row cap can never hide a
 -- workspace. repoint_listing_file() must update every column read here,
 -- or the file is never released.
+--
+-- It reads every photo on the platform, and storage_object_path() is far
+-- too slow for that: at 500,000 photos the lookup passed the service
+-- role's 8 second limit. A value always contains the path it resolves to,
+-- so everything outside the folders asked about is skipped first.
 CREATE OR REPLACE FUNCTION public.listing_file_accounts(p_paths TEXT[])
 RETURNS TABLE (object_path TEXT, account_ids UUID[])
 LANGUAGE sql
 STABLE
 SET search_path = public
 AS $$
-  WITH refs AS (
-    SELECT p.account_id, public.storage_object_path(v.value) AS object_path
-    FROM public.properties p
-    CROSS JOIN LATERAL unnest(
-      COALESCE(p.images, '{}')
-        || COALESCE(p.private_images, '{}')
-        || COALESCE(p.gated_locked_images, '{}')
-        || ARRAY[p.video_url]
-    ) AS v(value)
-    UNION ALL
-    SELECT p.account_id, public.storage_object_path(v.value)
-    FROM public.properties p
-    JOIN public.image_cleanup_log l
-      ON l.property_id = p.id AND l.phase = 'dereference'
-    CROSS JOIN LATERAL jsonb_array_elements_text(
-      CASE WHEN jsonb_typeof(l.snapshot -> 'images') = 'array'
-        THEN l.snapshot -> 'images' ELSE '[]'::jsonb END
-    ) AS v(value)
-    WHERE p.images_cleanup_state = 'dereferenced'
-    UNION ALL
-    SELECT o.account_id, public.storage_object_path(o.value)
+  WITH shown AS MATERIALIZED (
+    SELECT o.account_id, o.value
     FROM (
+      SELECT p.account_id, v.value
+      FROM public.properties p
+      CROSS JOIN LATERAL unnest(
+        COALESCE(p.images, '{}')
+          || COALESCE(p.private_images, '{}')
+          || COALESCE(p.gated_locked_images, '{}')
+          || ARRAY[p.video_url]
+      ) AS v(value)
+      UNION ALL
+      SELECT p.account_id, v.value
+      FROM public.properties p
+      JOIN public.image_cleanup_log l
+        ON l.property_id = p.id AND l.phase = 'dereference'
+      CROSS JOIN LATERAL jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(l.snapshot -> 'images') = 'array'
+          THEN l.snapshot -> 'images' ELSE '[]'::jsonb END
+      ) AS v(value)
+      WHERE p.images_cleanup_state = 'dereferenced'
+      UNION ALL
       SELECT account_id, media_url AS value FROM public.messages
       UNION ALL
       SELECT account_id, header_media_url FROM public.broadcasts
@@ -187,13 +192,15 @@ AS $$
       SELECT account_id, image_path FROM public.occasion_greetings
     ) o
     WHERE o.value LIKE ANY (ARRAY(
-      SELECT DISTINCT
-        '%' || split_part(w, '/', 1) || '/' || split_part(w, '/', 2) || '/%'
+      SELECT DISTINCT '%' || regexp_replace(w, '[^/]*$', '') || '%'
       FROM unnest(p_paths) AS w
     ))
   )
   SELECT r.object_path, array_agg(DISTINCT r.account_id)
-  FROM refs r
+  FROM (
+    SELECT account_id, public.storage_object_path(value) AS object_path
+    FROM shown
+  ) r
   WHERE r.object_path = ANY (p_paths)
   GROUP BY r.object_path;
 $$;
