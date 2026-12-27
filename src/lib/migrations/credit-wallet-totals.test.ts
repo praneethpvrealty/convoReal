@@ -78,6 +78,23 @@ describe('[CRD-008] wallet buckets and their total move together', () => {
     );
   });
 
+  it('releases the sign-up reward when a pending referral converts', () => {
+    const sql = readFileSync(
+      join(dir, '20261227071500_referral_grants_atomic.sql'),
+      'utf8'
+    );
+    const convert = sql.slice(
+      sql.indexOf('FUNCTION public.convert_referral_tx'),
+      sql.indexOf('FUNCTION public.pay_referral_passive_tx')
+    );
+    expect(convert).toMatch(
+      /WHEN r\.status = 'pending' THEN GREATEST\(pending_referral_credits - p_signup_amount, 0\)/
+    );
+    expect(convert).toMatch(
+      /IF r\.status = 'pending' THEN\s+PERFORM grant_referral_credits_tx\(\s+r\.referrer_account_id, p_signup_amount, 'referral_signup'/
+    );
+  });
+
   it('keeps every referral function to the service role', () => {
     const sql = readFileSync(
       join(dir, '20261227071500_referral_grants_atomic.sql'),

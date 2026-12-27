@@ -110,7 +110,9 @@ END;
 $$;
 
 -- Marks the referral converted, moves the referrer's count and tier and
--- pays the bonus. 'skipped' when it is no longer open; 'stale' when the
+-- pays the bonus. A referral that converts inside its 7-day window also
+-- releases the sign-up reward: nothing looks at it again once it is
+-- converted, and paying is proof enough of activity. 'skipped' when it is no longer open; 'stale' when the
 -- referrer's count moved after the caller worked out the amount, in
 -- which case nothing is written and the caller works it out again.
 CREATE OR REPLACE FUNCTION public.convert_referral_tx(
@@ -119,7 +121,8 @@ CREATE OR REPLACE FUNCTION public.convert_referral_tx(
   p_amount INT,
   p_paid_count INT,
   p_tier TEXT,
-  p_passive_until TIMESTAMPTZ
+  p_passive_until TIMESTAMPTZ,
+  p_signup_amount INT
 ) RETURNS TEXT
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -139,14 +142,25 @@ BEGIN
 
   UPDATE referrals SET
     status = 'converted',
+    activated_at = COALESCE(activated_at, NOW()),
     converted_at = NOW(),
     referee_plan = p_plan,
     passive_earn_expires_at = p_passive_until
   WHERE id = r.id;
   UPDATE credit_wallets SET
     paid_referral_count = p_paid_count,
-    referral_tier = p_tier
+    referral_tier = p_tier,
+    pending_referral_credits = CASE
+      WHEN r.status = 'pending' THEN GREATEST(pending_referral_credits - p_signup_amount, 0)
+      ELSE pending_referral_credits
+    END
   WHERE account_id = r.referrer_account_id;
+  IF r.status = 'pending' THEN
+    PERFORM grant_referral_credits_tx(
+      r.referrer_account_id, p_signup_amount, 'referral_signup', r.referee_account_id,
+      'Referral signup reward released: the referred workspace upgraded', NULL
+    );
+  END IF;
   PERFORM grant_referral_credits_tx(
     r.referrer_account_id, p_amount, 'referral_upgrade', r.referee_account_id,
     'Referral conversion bonus — referee upgraded to ' || p_plan, NULL
@@ -185,9 +199,9 @@ $$;
 
 REVOKE ALL ON FUNCTION public.record_referral_signup_tx(UUID, UUID, INT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.settle_pending_referral_tx(UUID, INT, TEXT) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ, INT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pay_referral_passive_tx(UUID, INT, INT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_referral_signup_tx(UUID, UUID, INT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION public.settle_pending_referral_tx(UUID, INT, TEXT) TO service_role;
-GRANT EXECUTE ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ) TO service_role;
+GRANT EXECUTE ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ, INT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.pay_referral_passive_tx(UUID, INT, INT) TO service_role;

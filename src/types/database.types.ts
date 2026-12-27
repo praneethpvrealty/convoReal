@@ -14043,6 +14043,7 @@ export type Database = {
           p_passive_until: string;
           p_plan: string;
           p_referral_id: string;
+          p_signup_amount: number;
           p_tier: string;
         };
         Returns: string;

@@ -284,6 +284,7 @@ describe('[CRD-008] processReferralConversion', () => {
         p_plan: 'team',
         p_paid_count: 1,
         p_tier: 'bronze',
+        p_signup_amount: 200,
       },
     });
     expect(h.state.rpcCalls[0].args.p_amount).toBeGreaterThan(0);

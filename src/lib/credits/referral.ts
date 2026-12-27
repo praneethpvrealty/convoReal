@@ -308,6 +308,7 @@ export async function processReferralConversion(
         p_paid_count: newPaidCount,
         p_tier: newTier,
         p_passive_until: passiveEarnExpiresAt.toISOString(),
+        p_signup_amount: REFERRAL_SIGNUP_BONUS,
       }
     );
     if (convertErr) {
