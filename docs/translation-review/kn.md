@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | ಕನ್ನಡ (current)       | Length | Your correction |
-| --- | --------------------- | --------------------- | ------ | --------------- |
-| 1   | Send more details     | ಹೆಚ್ಚಿನ ವಿವರ ಕಳುಹಿಸಿ  | 20/25  |                 |
+| #   | English               | ಕನ್ನಡ (current)   | Length | Your correction |
+| --- | --------------------- | ---------------- | ------ | --------------- |
+| 1   | Send more details     | ಹೆಚ್ಚಿನ ವಿವರ ಕಳುಹಿಸಿ   | 20/25  |                 |
 | 2   | Send full list        | ಪೂರ್ಣ ಪಟ್ಟಿ ಕಳುಹಿಸಿ   | 19/25  |                 |
-| 3   | Book a site visit     | ಸೈಟ್ ಭೇಟಿ ಬುಕ್ ಮಾಡಿ   | 19/25  |                 |
-| 4   | Update my preferences | ಆದ್ಯತೆ ನವೀಕರಿಸಿ       | 15/25  |                 |
-| 5   | Close my enquiry      | ವಿಚಾರಣೆ ಮುಚ್ಚಿ        | 14/25  |                 |
-| 6   | Still considering it  | ಇನ್ನೂ ಪರಿಶೀಲಿಸುತ್ತಿದೆ | 21/25  |                 |
-| 7   | Today itself          | ಇಂದೇ                  | 4/25   |                 |
-| 8   | In 2 days             | 2 ದಿನಗಳಲ್ಲಿ           | 11/25  |                 |
-| 9   | Yes, send them        | ಹೌದು, ಕಳುಹಿಸಿ         | 13/25  |                 |
+| 3   | Book a site visit     | ಸೈಟ್ ಭೇಟಿ ಬುಕ್ ಮಾಡಿ  | 19/25  |                 |
+| 4   | Update my preferences | ಆದ್ಯತೆ ನವೀಕರಿಸಿ      | 15/25  |                 |
+| 5   | Close my enquiry      | ವಿಚಾರಣೆ ಮುಚ್ಚಿ       | 14/25  |                 |
+| 6   | Still considering it  | ಇನ್ನೂ ಪರಿಶೀಲಿಸುತ್ತಿದೆ  | 21/25  |                 |
+| 7   | Today itself          | ಇಂದೇ             | 4/25   |                 |
+| 8   | In 2 days             | 2 ದಿನಗಳಲ್ಲಿ         | 11/25  |                 |
+| 9   | Yes, send them        | ಹೌದು, ಕಳುಹಿಸಿ       | 13/25  |                 |
 | 10  | Paperwork on track    | ದಾಖಲೆ ಕೆಲಸ ಸರಿಯಿದೆ    | 18/25  |                 |
-| 11  | Something is pending  | ಏನೋ ಬಾಕಿ ಇದೆ          | 12/25  |                 |
-| 12  | Approve request       | ವಿನಂತಿ ಅನುಮೋದಿಸಿ      | 16/25  |                 |
+| 11  | Something is pending  | ಏನೋ ಬಾಕಿ ಇದೆ       | 12/25  |                 |
+| 12  | Approve request       | ವಿನಂತಿ ಅನುಮೋದಿಸಿ     | 16/25  |                 |
 | 13  | Decline request       | ವಿನಂತಿ ನಿರಾಕರಿಸಿ      | 16/25  |                 |
-| 14  | Approve access        | ಪ್ರವೇಶ ಅನುಮೋದಿಸಿ      | 16/25  |                 |
-| 15  | It's perfect          | ಇದು ಪರಿಪೂರ್ಣವಾಗಿದೆ    | 18/25  |                 |
-| 16  | Not interested        | ಆಸಕ್ತಿ ಇಲ್ಲ           | 11/25  |                 |
-| 17  | Reject access         | ಪ್ರವೇಶ ನಿರಾಕರಿಸಿ      | 16/25  |                 |
-| 18  | Can't say yet         | ಈಗ ಹೇಳಲಾಗದು           | 11/25  |                 |
-| 19  | View full details     | ಪೂರ್ಣ ವಿವರ ನೋಡಿ       | 15/25  |                 |
-| 20  | View location         | ಸ್ಥಳ ನೋಡಿ             | 9/25   |                 |
-| 21  | Browse showcase       | ಕ್ಯಾಟಲಾಗ್ ನೋಡಿ        | 14/25  |                 |
-| 22  | Sign in to Portfolio  | Portfolio ಸೈನ್ ಇನ್    | 18/25  |                 |
-| 23  | Noted, thanks         | ಸರಿ, ಧನ್ಯವಾದಗಳು       | 15/25  |                 |
+| 14  | Approve access        | ಪ್ರವೇಶ ಅನುಮೋದಿಸಿ    | 16/25  |                 |
+| 15  | It's perfect          | ಇದು ಪರಿಪೂರ್ಣವಾಗಿದೆ   | 18/25  |                 |
+| 16  | Not interested        | ಆಸಕ್ತಿ ಇಲ್ಲ         | 11/25  |                 |
+| 17  | Reject access         | ಪ್ರವೇಶ ನಿರಾಕರಿಸಿ     | 16/25  |                 |
+| 18  | Can't say yet         | ಈಗ ಹೇಳಲಾಗದು      | 11/25  |                 |
+| 19  | View full details     | ಪೂರ್ಣ ವಿವರ ನೋಡಿ     | 15/25  |                 |
+| 20  | View location         | ಸ್ಥಳ ನೋಡಿ          | 9/25   |                 |
+| 21  | Browse showcase       | ಕ್ಯಾಟಲಾಗ್ ನೋಡಿ      | 14/25  |                 |
+| 22  | Sign in to Portfolio  | Portfolio ಸೈನ್ ಇನ್ | 18/25  |                 |
+| 23  | Noted, thanks         | ಸರಿ, ಧನ್ಯವಾದಗಳು    | 15/25  |                 |
 
 ---
 

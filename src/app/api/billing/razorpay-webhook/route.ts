@@ -260,10 +260,18 @@ export async function POST(request: NextRequest) {
     try {
       const checkout = await findCheckout(admin, rzSubId);
       if (!checkout) {
-        console.warn(
-          '[razorpay-webhook] Unknown subscription:',
-          logText(rzSubId)
-        );
+        // Usually a workspace deleted since: there is nothing to update, and
+        // an error would only have Razorpay send the event again.
+        if (eventType === 'subscription.charged') {
+          console.error(
+            `[razorpay-webhook] payment ${logText(paymentId)} on ${logText(rzSubId)} belongs to no workspace; refund it in Razorpay and check the subscription is cancelled`
+          );
+        } else {
+          console.warn(
+            '[razorpay-webhook] Unknown subscription:',
+            logText(rzSubId)
+          );
+        }
         return NextResponse.json({ received: true });
       }
       const charged =

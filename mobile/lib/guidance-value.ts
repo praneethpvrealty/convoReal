@@ -8,7 +8,7 @@ import type {
   ScheduleUsage,
 } from '@shared/lib/guidance-value/types';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError, apiFetch, localFileSize } from './api';
 import { formatInrPlain } from '@shared/lib/format/currency';
 
 export type {
@@ -171,16 +171,19 @@ export interface ValuationInputs {
 }
 
 export async function readSchedule(
-  file: { uri: string; name: string; mimeType: string; size?: number | null },
+  file: { uri: string; name: string; mimeType: string },
   options: ValuationInputs = {}
 ): Promise<LookupResult> {
-  const rejection = scheduleRejection(file.mimeType, file.size);
+  const size = await localFileSize(file.uri);
+  const rejection = scheduleRejection(file.mimeType, size);
   if (rejection) throw new ApiError(415, rejection);
+  const { File } = await import('expo-file-system');
+  const bytes = await new File(file.uri).bytes();
   const form = new FormData();
   form.append('file', {
-    uri: file.uri,
     name: file.name,
     type: file.mimeType,
+    bytes: async () => bytes,
   } as unknown as Blob);
   form.append('options', JSON.stringify(options));
   const { data } = await apiFetch<{ data: LookupResult }>(
