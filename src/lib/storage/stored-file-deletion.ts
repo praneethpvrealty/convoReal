@@ -88,6 +88,9 @@ function accountFolder(bucket: string, accountId: string): string {
   return bucket === 'flow-media' ? `account-${accountId}` : accountId;
 }
 
+const inOwnFolder = (path: string, bucket: string, accountId: string) =>
+  path.startsWith(`${bucket}/${accountId}/`) && !path.split('/').includes('..');
+
 function chunks<T>(items: T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += PAGE) {
@@ -146,7 +149,7 @@ export async function queueFileDeletion(
         .filter(
           (path): path is string =>
             !!path &&
-            FILE_JOB_BUCKETS.some((b) => path.startsWith(`${b}/${accountId}/`))
+            FILE_JOB_BUCKETS.some((b) => inOwnFolder(path, b, accountId))
         )
     ),
   ];
@@ -326,7 +329,7 @@ async function deleteListedFiles(
   paths: string[]
 ): Promise<void> {
   for (const bucket of FILE_JOB_BUCKETS) {
-    const own = paths.filter((p) => p.startsWith(`${bucket}/${accountId}/`));
+    const own = paths.filter((p) => inOwnFolder(p, bucket, accountId));
     for (const batch of chunks(own)) {
       const { data, error } = await run.db.rpc('workspace_files_in_use', {
         p_account_id: accountId,

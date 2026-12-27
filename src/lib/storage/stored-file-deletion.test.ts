@@ -575,6 +575,18 @@ describe('[MED-007] deleting the files a listing leaves behind', () => {
     expect(jobs()).toEqual([]);
   });
 
+  it('never queues or deletes a path that steps out of the workspace’s folder', async () => {
+    const outside = `property-images/${OWNER}/../${OTHER}/theirs.jpg`;
+    const dotted = `property-images/${OWNER}/plan..final.jpg`;
+    await queueFileDeletion(supabaseAdmin(), OWNER, [outside, dotted]);
+    expect(jobs().map((job) => job.paths)).toEqual([[dotted]]);
+
+    queue('files', OWNER, [outside]);
+    store(outside, dotted);
+    await runStorageDeletionJobs();
+    expect(stored()).toEqual([outside]);
+  });
+
   it('says so when the job could not be saved', async () => {
     state.fail.insert = 'relation does not exist';
     expect(
