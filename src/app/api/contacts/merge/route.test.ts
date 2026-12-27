@@ -116,6 +116,31 @@ describe('POST /api/contacts/merge', () => {
         'contact-photos/account-1/dupe.jpg',
       ]);
     });
+
+    it('reports a merge that could not finish, and keeps the file on retry', async () => {
+      const from = db.from;
+      db.from = ((table: string) => {
+        const query = from(table);
+        const update = query.update;
+        query.update = ((row: Row) =>
+          row.is_merged
+            ? {
+                eq: async () => ({ data: null, error: new Error('timed out') }),
+              }
+            : update(row)) as typeof update;
+        return query;
+      }) as typeof from;
+      expect((await merge()).status).toBe(500);
+      expect(tables.contacts[1].is_merged).toBe(false);
+
+      db.from = from;
+      expect((await merge()).status).toBe(200);
+      expect(tables.contacts.map((c) => c.avatar_url)).toEqual([
+        'contact-photos/account-1/dupe.jpg',
+        null,
+      ]);
+      expect(removeContactPhotos).not.toHaveBeenCalled();
+    });
   });
 
   it('[CNV-018] moves a STOP hold to the surviving contact', async () => {

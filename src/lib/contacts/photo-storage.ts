@@ -11,7 +11,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const PHOTO_EDGE_PX = 320;
 const JPEG_QUALITY = 80;
-const LIST_PAGE = 1000;
+const STORAGE_BATCH = 1000;
 const MAX_LIST_PAGES = 100;
 
 const bucket = () => supabaseAdmin().storage.from(CONTACT_PHOTO_BUCKET);
@@ -52,15 +52,17 @@ export async function removeContactPhotos(
   const keys = values
     .map((value) => contactPhotoObjectKey(accountId, value))
     .filter((key): key is string => key !== null);
-  if (keys.length === 0) return;
-  try {
-    const { error } = await bucket().remove(keys);
-    if (error) throw error;
-  } catch (err) {
-    console.error(
-      `[contact-photos] ${keys.length} photo(s) not removed for account ${accountId}:`,
-      err
-    );
+  for (let i = 0; i < keys.length; i += STORAGE_BATCH) {
+    const batch = keys.slice(i, i + STORAGE_BATCH);
+    try {
+      const { error } = await bucket().remove(batch);
+      if (error) throw error;
+    } catch (err) {
+      console.error(
+        `[contact-photos] ${batch.length} photo(s) not removed for account ${accountId}:`,
+        err
+      );
+    }
   }
 }
 
@@ -70,7 +72,7 @@ export async function removeAccountContactPhotos(
   try {
     for (let page = 0; page < MAX_LIST_PAGES; page++) {
       const { data, error } = await bucket().list(accountId, {
-        limit: LIST_PAGE,
+        limit: STORAGE_BATCH,
       });
       if (error) throw error;
       if (!data?.length) return;

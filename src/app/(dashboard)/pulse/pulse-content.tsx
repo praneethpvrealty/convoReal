@@ -38,6 +38,7 @@ import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { InfoHint } from '@/components/ui/info-hint';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import {
@@ -633,6 +634,10 @@ export default function PulsePage() {
                               >
                                 {avatarInit}
                               </AvatarFallback>
+                              <ContactPhoto
+                                contact={evt.contact}
+                                className="pointer-events-none"
+                              />
                             </Avatar>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start justify-between gap-3">

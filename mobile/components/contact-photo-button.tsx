@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -46,6 +47,7 @@ export function ContactPhotoButton({
   const { colors, fonts: f } = useTheme();
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const pickOnDismiss = useRef<ContactPhotoSource | null>(null);
   const hasPhoto = hasContactPhoto(contact);
 
   async function save(work: () => Promise<void>) {
@@ -64,8 +66,20 @@ export function ContactPhotoButton({
     }
   }
 
-  async function choose(source: ContactPhotoSource) {
+  // iOS drops a picker presented while the sheet is still closing.
+  function choose(source: ContactPhotoSource) {
     setOpen(false);
+    if (Platform.OS === 'ios') pickOnDismiss.current = source;
+    else void pick(source);
+  }
+
+  function pickAfterDismiss() {
+    const source = pickOnDismiss.current;
+    pickOnDismiss.current = null;
+    if (source) void pick(source);
+  }
+
+  async function pick(source: ContactPhotoSource) {
     try {
       const picked = await pickContactPhoto(source);
       if (picked.status === 'problem') onProblem(picked.message);
@@ -91,13 +105,13 @@ export function ContactPhotoButton({
       label: 'Take photo',
       icon: 'camera-outline',
       color: colors.primary,
-      onPress: () => void choose('camera'),
+      onPress: () => choose('camera'),
     },
     {
       label: 'Choose from gallery',
       icon: 'images-outline',
       color: colors.primary,
-      onPress: () => void choose('library'),
+      onPress: () => choose('library'),
     },
   ];
   if (hasPhoto) {
@@ -143,6 +157,7 @@ export function ContactPhotoButton({
       <BottomSheet
         visible={open}
         onClose={() => setOpen(false)}
+        onDismiss={pickAfterDismiss}
         title="Contact photo"
       >
         <View style={{ paddingBottom: spacing.md }}>

@@ -96,6 +96,20 @@ describe('[CTM-027] contact photo storage', () => {
     log.mockRestore();
   });
 
+  it('removes a large bulk delete in batches storage accepts, past a failed one', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    bucket.remove.mockResolvedValueOnce({ error: new Error('down') });
+    await removeContactPhotos(
+      'acc',
+      Array.from({ length: 2000 }, (_, i) => `contact-photos/acc/${i}.jpg`)
+    );
+    expect(bucket.remove.mock.calls.map(([keys]) => keys.length)).toEqual([
+      1000, 1000,
+    ]);
+    expect(bucket.remove.mock.calls[1][0][0]).toBe('acc/1000.jpg');
+    log.mockRestore();
+  });
+
   it('empties the folder of a deleted account', async () => {
     bucket.list
       .mockResolvedValueOnce({ data: [{ name: '1.jpg' }], error: null })

@@ -79,6 +79,7 @@ function useKeyboardHeight(active: boolean): number {
 export function BottomSheet({
   visible,
   onClose,
+  onDismiss,
   children,
   title,
   animation = 'slide',
@@ -86,6 +87,9 @@ export function BottomSheet({
 }: {
   visible: boolean;
   onClose: () => void;
+  /** iOS only: the closing animation has finished, so another native
+   *  screen can be presented. */
+  onDismiss?: () => void;
   children: React.ReactNode;
   title?: string;
   animation?: 'slide' | 'fade';
@@ -102,6 +106,7 @@ export function BottomSheet({
       transparent
       animationType={animation}
       onRequestClose={onClose}
+      onDismiss={onDismiss}
       statusBarTranslucent
     >
       <Pressable

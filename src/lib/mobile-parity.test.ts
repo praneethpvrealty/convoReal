@@ -691,6 +691,15 @@ describe('the portal link invite is one server draft on both surfaces', () => {
       expect(source).toContain("method: 'DELETE'");
     }
     expect(
+      readFileSync('src/app/(dashboard)/pulse/pulse-content.tsx', 'utf8')
+    ).toMatch(/<ContactPhoto\s+contact=\{evt\.contact\}/);
+    expect(readFileSync('mobile/app/(app)/pulse.tsx', 'utf8')).toContain(
+      'contact={event.contact}'
+    );
+    expect(
+      readFileSync('mobile/components/contact-photo-button.tsx', 'utf8')
+    ).toContain('onDismiss={pickAfterDismiss}');
+    expect(
       readFileSync('mobile/app/(app)/(tabs)/contacts.tsx', 'utf8')
     ).toContain('importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal)');
     expect(

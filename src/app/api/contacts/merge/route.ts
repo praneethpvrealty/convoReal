@@ -302,7 +302,9 @@ export async function POST(request: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', sourceId);
-    if (!retireError && target.avatar_url) {
+    if (retireError) throw retireError;
+    // A retried merge finds the duplicate's photo already on the target.
+    if (target.avatar_url && target.avatar_url !== source.avatar_url) {
       await removeContactPhotos(ctx.accountId, [source.avatar_url]);
     }
 
