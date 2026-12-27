@@ -9,6 +9,7 @@ export interface CallBack {
     id: string;
     name?: string | null;
     phone?: string | null;
+    avatar_url?: string | null;
   } | null;
 }
 

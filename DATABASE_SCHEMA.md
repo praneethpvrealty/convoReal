@@ -72,6 +72,7 @@ The Engine address book.
 - `name` (TEXT): Contact full name.
 - `phone` (TEXT): Normalized E.164 phone number.
 - `email` (TEXT): Optional email.
+- `avatar_url` (TEXT): Contact photo, stored as `contact-photos/<account_id>/<file>`. The `contact-photos` bucket is private and has no storage policies: photos are written through `/api/contacts/[id]/photo` and read through short-lived signed links from `/api/contacts/photos`. Deleting the contact deletes the file; a merge keeps the surviving contact's photo, or takes the duplicate's when it has none.
 - `classification` (TEXT): CHECK constraint `('Owner', 'Seller', 'Buyer', 'Agent', 'Others')` (Default: `'Others'`).
 - `status` (TEXT): CHECK constraint `('active', 'pending_review')` (Default: `'active'`).
 - `source` (TEXT): Lead source (e.g. `'MagicBricks'`, `'WhatsApp'`).

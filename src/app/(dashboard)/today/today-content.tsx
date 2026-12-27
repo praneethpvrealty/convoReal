@@ -26,6 +26,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { InfoHint } from '@/components/ui/info-hint';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { LoadError } from '@/components/ui/load-error';
 import {
@@ -1290,6 +1291,7 @@ function SessionCard({
           <AvatarFallback className="bg-primary/10 text-primary text-xs font-black">
             {displayName.charAt(0).toUpperCase()}
           </AvatarFallback>
+          <ContactPhoto contact={contact} />
         </Avatar>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

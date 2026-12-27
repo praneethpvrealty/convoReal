@@ -23,6 +23,9 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => db,
 }));
 
+const removeContactPhotos = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/contacts/photo-storage', () => ({ removeContactPhotos }));
+
 import { POST } from './route';
 
 function contact(id: string): Row {
@@ -76,6 +79,42 @@ describe('POST /api/contacts/merge', () => {
     expect(tables.contacts.find((c) => c.id === 'dupe')).toMatchObject({
       is_merged: true,
       merged_into_id: 'keep',
+    });
+  });
+
+  describe('[CTM-027] the contact photo', () => {
+    const merge = () =>
+      POST(
+        new Request('http://localhost/api/contacts/merge', {
+          method: 'POST',
+          body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+        }) as never
+      );
+
+    beforeEach(() => {
+      removeContactPhotos.mockClear();
+      tables.contacts[1].avatar_url = 'contact-photos/account-1/dupe.jpg';
+    });
+
+    it('moves to a surviving contact without one, file and all', async () => {
+      await merge();
+      expect(tables.contacts.map((c) => c.avatar_url)).toEqual([
+        'contact-photos/account-1/dupe.jpg',
+        null,
+      ]);
+      expect(removeContactPhotos).not.toHaveBeenCalled();
+    });
+
+    it("keeps the surviving contact's own and removes the other file", async () => {
+      tables.contacts[0].avatar_url = 'contact-photos/account-1/keep.jpg';
+      await merge();
+      expect(tables.contacts.map((c) => c.avatar_url)).toEqual([
+        'contact-photos/account-1/keep.jpg',
+        null,
+      ]);
+      expect(removeContactPhotos).toHaveBeenCalledExactlyOnceWith('account-1', [
+        'contact-photos/account-1/dupe.jpg',
+      ]);
     });
   });
 

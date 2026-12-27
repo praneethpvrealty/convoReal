@@ -17,6 +17,19 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 27 December 2026
+
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
+
 #### 26 December 2026
 
 - **No personal WhatsApp follow-up when the failure has no known reason.**

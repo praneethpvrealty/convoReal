@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DeviceContactPickerSheet } from '@/components/device-contact-picker-sheet';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { importDeviceContactPhoto } from '@/lib/contact-photo';
 import { existingContactIdFrom } from '@/lib/duplicate-phone';
 import { friendlyError } from '@/lib/errors';
 import type { DeviceContactRow } from '@/lib/device-contacts';
@@ -48,7 +49,7 @@ export function QuickAddContact({
   const [phone, setPhone] = useState('');
   const [secondName, setSecondName] = useState('');
   const [nameTag, setNameTag] = useState('');
-  const [imported, setImported] = useState(false);
+  const [imported, setImported] = useState<DeviceContactRow | null>(null);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -60,7 +61,7 @@ export function QuickAddContact({
     setPhone(prefill.phone);
     setSecondName('');
     setNameTag('');
-    setImported(false);
+    setImported(null);
     setError(null);
     setOpen(true);
   }
@@ -69,17 +70,29 @@ export function QuickAddContact({
     const split = splitImportedName(row.name);
     setName(split.name);
     setSecondName('');
-    setImported(true);
+    setImported(row);
     setNameTag(split.nameTag ?? '');
     setPhone(row.phone);
     setError(null);
     setImporting(false);
   }
 
+  // Only for the number the entry came with: a retyped one may belong to
+  // someone else.
+  async function importPhoto(contactId: string) {
+    if (!imported || imported.phone !== phone) return;
+    if (await importDeviceContactPhoto(contactId, imported.key)) {
+      queryClient.invalidateQueries({ queryKey: ['contacts'] });
+      queryClient.invalidateQueries({ queryKey: ['contact', contactId] });
+    }
+  }
+
   async function existingContact(id: string): Promise<Contact | null> {
     const { data } = await supabase
       .from('contacts')
-      .select('id, name, name_tag, phone, classification, do_not_contact')
+      .select(
+        'id, name, name_tag, phone, avatar_url, classification, do_not_contact'
+      )
       .eq('id', id)
       .maybeSingle();
     return (data as Contact | null) ?? null;
@@ -109,6 +122,7 @@ export function QuickAddContact({
       queryClient.invalidateQueries({ queryKey: ['contact-counts'] });
       queryClient.invalidateQueries({ queryKey: ['contact-picker'] });
       setOpen(false);
+      void importPhoto(id);
       onCreated({
         id,
         name: result.payload.name,
@@ -124,6 +138,7 @@ export function QuickAddContact({
       if (existing) {
         haptic.success();
         setOpen(false);
+        void importPhoto(existing.id);
         onCreated(existing);
         return;
       }
