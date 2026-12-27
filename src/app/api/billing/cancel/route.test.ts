@@ -62,6 +62,16 @@ describe('POST /api/billing/cancel', () => {
     expect(row().canceled_at).toBeTruthy();
   });
 
+  it('[BIL-006] cancels a plan activated before the server had Razorpay keys', async () => {
+    row().razorpay_subscription_id = 'sub_mock_ab12';
+    const { fetchMock } = fakeRazorpaySubscriptions({ statuses: {} });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect((await POST()).status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(row().status).toBe('canceled');
+  });
+
   it.each(['unreachable', 'refused'] as const)(
     '[BIL-006] does not record a cancellation Razorpay did not take (%s)',
     async (fault) => {

@@ -3,6 +3,14 @@ import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 const REQUEST_TIMEOUT_MS = 8_000;
+const MOCK_ID_PREFIX = 'sub_mock_';
+
+/** False for the placeholder a plan activated without Razorpay keys carries. */
+export function isRazorpaySubscriptionId(
+  id: string | null | undefined
+): id is string {
+  return !!id && !id.startsWith(MOCK_ID_PREFIX);
+}
 
 /** Razorpay gave no usable answer, so the same request can be sent again. */
 export class RazorpayUnreachableError extends UserFacingError {

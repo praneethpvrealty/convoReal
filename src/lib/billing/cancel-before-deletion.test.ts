@@ -154,12 +154,17 @@ describe('[BIL-006] cancelling a workspace’s subscriptions before deletion', (
     expect(cancelled).toEqual([]);
   });
 
-  it('stops when the subscription cannot be cancelled because the keys are gone', async () => {
+  it('stops, naming the server’s billing setup, when the keys are gone', async () => {
     vi.unstubAllEnvs();
     tables.subscriptions = [plan('sub_1')];
     const { fetchMock } = razorpay({ statuses: { sub_1: 'active' } });
 
-    await expect(run()).rejects.toMatchObject({ status: 502 });
+    await expect(run()).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringMatching(
+        /billing is not set up on this server.*Nothing was deleted/
+      ),
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

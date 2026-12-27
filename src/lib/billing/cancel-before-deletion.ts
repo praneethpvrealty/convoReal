@@ -1,15 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { UserFacingError } from '@/lib/auth/account';
+import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 import {
   cancelNow,
   getSubscriptionStatus,
+  isRazorpaySubscriptionId,
   RazorpayRefusedError,
   RazorpayUnreachableError,
 } from './razorpay-subscription';
 
 const ENDED_STATUSES = ['cancelled', 'completed', 'expired'];
-const MOCK_ID_PREFIX = 'sub_mock_';
 
 interface RazorpaySubscriptions {
   ids: string[];
@@ -51,7 +52,7 @@ async function readSubscriptions(
     ...(checkouts.data ?? []).map(
       (row) => row.razorpay_event_id as string | null
     ),
-  ].filter((id): id is string => !!id && !id.startsWith(MOCK_ID_PREFIX));
+  ].filter(isRazorpaySubscriptionId);
   return {
     ids: [...new Set(ids)],
     alreadyEndingId: plan.data?.canceled_at ? heldId : null,
@@ -66,6 +67,16 @@ export async function cancelSubscriptionsBeforeDeletion(
   accountId: string
 ): Promise<void> {
   const { ids, alreadyEndingId } = await readSubscriptions(admin, accountId);
+  if (ids.length === 0) return;
+  if (!getRazorpayCredentials()) {
+    console.error(
+      `[billing] account ${accountId} not deleted: it has a Razorpay subscription, and RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is not set`
+    );
+    throw new UserFacingError(
+      'This workspace has a subscription, but billing is not set up on this server, so it could not be cancelled. Nothing was deleted. Please contact us.',
+      503
+    );
+  }
 
   try {
     const found = await Promise.all(

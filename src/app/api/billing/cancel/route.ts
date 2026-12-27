@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPlanLimits } from '@/lib/billing/gates';
-import { cancelAtCycleEnd } from '@/lib/billing/razorpay-subscription';
+import {
+  cancelAtCycleEnd,
+  isRazorpaySubscriptionId,
+} from '@/lib/billing/razorpay-subscription';
 import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 
 // POST /api/billing/cancel
@@ -33,7 +36,10 @@ export async function POST() {
       );
     }
 
-    if (sub.razorpay_subscription_id && getRazorpayCredentials()) {
+    if (
+      isRazorpaySubscriptionId(sub.razorpay_subscription_id) &&
+      getRazorpayCredentials()
+    ) {
       await cancelAtCycleEnd(sub.razorpay_subscription_id);
     }
 
