@@ -180,8 +180,7 @@ const HI: Catalogue = {
     'आपके लिए इस ऐप की भाषा। इससे आपके ग्राहकों को भेजे जाने वाले संदेशों की भाषा नहीं बदलती — वह हर संपर्क और खाते के लिए अलग से तय होती है।',
   'appearance.languageActive': 'दिख रहा है',
   'appearance.languageShowNow': 'ऐप इस भाषा में दिखाएँ:',
-  'appearance.languageCap':
-    'आप दो भाषाएँ रख सकते हैं और हेडर से उनके बीच बदल सकते हैं।',
+  'appearance.languageCap': 'आप दो भाषाएँ रख सकते हैं और हेडर से उनके बीच बदल सकते हैं।',
   'appearance.languageIncomplete':
     'अनुवाद जारी है: जो स्क्रीन अभी अनुवादित नहीं हैं वे अंग्रेज़ी में ही रहेंगी।',
   'copilot.askSupport': 'सपोर्ट टीम से पूछें',
@@ -192,16 +191,14 @@ const HI: Catalogue = {
   'copilot.supportSending': 'भेजा जा रहा है…',
   'copilot.supportSent': 'सपोर्ट टीम को भेज दिया — संदर्भ',
   'copilot.supportReply': 'हम आपको जवाब देंगे —',
-  'copilot.featureNoted':
-    'ConvoReal टीम के लिए फ़ीचर अनुरोध के रूप में दर्ज किया गया।',
+  'copilot.featureNoted': 'ConvoReal टीम के लिए फ़ीचर अनुरोध के रूप में दर्ज किया गया।',
   'inventory.nearMe': 'मेरे पास',
   'inventory.nearYou': 'आपके स्थान के पास के मिलान, इस दायरे में',
   'inventory.listView': 'सूची दृश्य',
   'inventory.mapView': 'नक्शा दृश्य',
   'inventory.tableView': 'तालिका दृश्य',
   'inventory.mapNotConfigured': 'नक्शा दृश्य सेट नहीं है।',
-  'inventory.mapFailed':
-    'नक्शा लोड नहीं हुआ — ब्राउज़र key जाँचें और फिर कोशिश करें।',
+  'inventory.mapFailed': 'नक्शा लोड नहीं हुआ — ब्राउज़र key जाँचें और फिर कोशिश करें।',
   'inventory.mapNone': 'इस खोज में नक्शे पर कोई लिस्टिंग नहीं',
   'inventory.mapped': 'लिस्टिंग नक्शे पर',
   'inventory.locationUnavailable': 'इस ब्राउज़र में लोकेशन उपलब्ध नहीं है।',
@@ -287,8 +284,7 @@ const KN: Catalogue = {
     'ನಿಮಗಾಗಿ ಈ ಆ್ಯಪ್‌ನ ಭಾಷೆ. ಇದು ನಿಮ್ಮ ಗ್ರಾಹಕರಿಗೆ ಕಳುಹಿಸುವ ಸಂದೇಶಗಳ ಭಾಷೆಯನ್ನು ಬದಲಾಯಿಸುವುದಿಲ್ಲ — ಅದನ್ನು ಪ್ರತಿ ಸಂಪರ್ಕ ಮತ್ತು ಖಾತೆಗೆ ಪ್ರತ್ಯೇಕವಾಗಿ ಹೊಂದಿಸಲಾಗುತ್ತದೆ.',
   'appearance.languageActive': 'ತೋರಿಸುತ್ತಿದೆ',
   'appearance.languageShowNow': 'ಆ್ಯಪ್ ಅನ್ನು ಈ ಭಾಷೆಯಲ್ಲಿ ತೋರಿಸಿ:',
-  'appearance.languageCap':
-    'ನೀವು ಎರಡು ಭಾಷೆಗಳನ್ನು ಇಟ್ಟುಕೊಂಡು ಹೆಡರ್‌ನಿಂದ ಬದಲಾಯಿಸಬಹುದು.',
+  'appearance.languageCap': 'ನೀವು ಎರಡು ಭಾಷೆಗಳನ್ನು ಇಟ್ಟುಕೊಂಡು ಹೆಡರ್‌ನಿಂದ ಬದಲಾಯಿಸಬಹುದು.',
   'appearance.languageIncomplete':
     'ಅನುವಾದ ಪ್ರಗತಿಯಲ್ಲಿದೆ: ಇನ್ನೂ ಅನುವಾದಿಸದ ಪರದೆಗಳು ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿಯೇ ಇರುತ್ತವೆ.',
   'copilot.askSupport': 'ಸಪೋರ್ಟ್ ತಂಡವನ್ನು ಕೇಳಿ',
@@ -306,13 +302,11 @@ const KN: Catalogue = {
   'inventory.mapView': 'ನಕ್ಷೆ ನೋಟ',
   'inventory.tableView': 'ಕೋಷ್ಟಕ ನೋಟ',
   'inventory.mapNotConfigured': 'ನಕ್ಷೆ ನೋಟ ಸಂರಚಿಸಿಲ್ಲ.',
-  'inventory.mapFailed':
-    'ನಕ್ಷೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ — ಬ್ರೌಸರ್ key ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'inventory.mapFailed': 'ನಕ್ಷೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ — ಬ್ರೌಸರ್ key ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'inventory.mapNone': 'ಈ ಹುಡುಕಾಟದಲ್ಲಿ ನಕ್ಷೆಯ ಲಿಸ್ಟಿಂಗ್ ಇಲ್ಲ',
   'inventory.mapped': 'ಲಿಸ್ಟಿಂಗ್\u200cಗಳು ನಕ್ಷೆಯಲ್ಲಿ',
   'inventory.locationUnavailable': 'ಈ ಬ್ರೌಸರ್\u200cನಲ್ಲಿ ಸ್ಥಳ ಲಭ್ಯವಿಲ್ಲ.',
-  'inventory.locationDenied':
-    'ನಿಮ್ಮ ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ — ಸ್ಥಳದ ಅನುಮತಿ ನೀಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+  'inventory.locationDenied': 'ನಿಮ್ಮ ಸ್ಥಳ ಸಿಗಲಿಲ್ಲ — ಸ್ಥಳದ ಅನುಮತಿ ನೀಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'contacts.allProjects': 'ಎಲ್ಲ ಪ್ರಾಜೆಕ್ಟ್\u200cಗಳು',
   'contacts.projectFilter': 'ಪ್ರಾಜೆಕ್ಟ್ ಮೂಲಕ ಫಿಲ್ಟರ್',
   'copilot.assistant': 'ಎಐ ಸಹಾಯಕ',
@@ -325,8 +319,7 @@ const KN: Catalogue = {
   'copilot.startTour': 'ನನಗೆ ತೋರಿಸಿ — ಟೂರ್ ಆರಂಭಿಸಿ',
   'copilot.openDesktop': 'ಡೆಸ್ಕ್\u200cಟಾಪ್ ವೆಬ್\u200cನಲ್ಲಿ ತೆರೆಯಿರಿ',
   'copilot.takeMeThere': 'ನನ್ನನ್ನು ಅಲ್ಲಿಗೆ ಕರೆದೊಯ್ಯಿರಿ',
-  'copilot.webOnlyHint':
-    'ಇದು ಡೆಸ್ಕ್\u200cಟಾಪ್ ವೆಬ್ ಡ್ಯಾಶ್\u200cಬೋರ್ಡ್\u200cನಲ್ಲಿ ಮಾತ್ರ ಇದೆ.',
+  'copilot.webOnlyHint': 'ಇದು ಡೆಸ್ಕ್\u200cಟಾಪ್ ವೆಬ್ ಡ್ಯಾಶ್\u200cಬೋರ್ಡ್\u200cನಲ್ಲಿ ಮಾತ್ರ ಇದೆ.',
   'copilot.partialHint': 'ಇದರಲ್ಲಿ ನಾನು ಭಾಗಶಃ ಮಾತ್ರ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ.',
   'copilot.helpful': 'ಸಹಾಯಕವೇ?',
   'copilot.thanks': 'ಪ್ರತಿಕ್ರಿಯೆಗೆ ಧನ್ಯವಾದಗಳು!',
@@ -339,8 +332,7 @@ const KN: Catalogue = {
   'tour.tapHighlight': 'ಹೈಲೈಟ್ ಟ್ಯಾಪ್ ಮಾಡಿ 👆',
   'nav.helpCentre': 'ಸಹಾಯ ಕೇಂದ್ರ',
   'copilot.helpCentre': 'ಸಹಾಯ ಕೇಂದ್ರ ನೋಡಿ',
-  'copilot.helpCentreHint':
-    'ಪ್ರತಿ ವೈಶಿಷ್ಟ್ಯಕ್ಕೂ ಚಿತ್ರಗಳೊಂದಿಗೆ ಚಿಕ್ಕ ಮಾರ್ಗದರ್ಶಿಗಳು',
+  'copilot.helpCentreHint': 'ಪ್ರತಿ ವೈಶಿಷ್ಟ್ಯಕ್ಕೂ ಚಿತ್ರಗಳೊಂದಿಗೆ ಚಿಕ್ಕ ಮಾರ್ಗದರ್ಶಿಗಳು',
   'auth.needHelp': 'ಸಹಾಯ ಬೇಕೇ?',
   'setup.title': 'ಸೆಟಪ್ ಪೂರ್ಣಗೊಳಿಸಿ',
   'setup.whatsapp': 'WhatsApp ಸಂಪರ್ಕಿಸಿ',
@@ -382,8 +374,7 @@ const TA: Catalogue = {
   'role.viewer': 'பார்வையாளர்',
 
   'common.search': 'தேடு',
-  'search.placeholder':
-    'ஒப்பந்தங்கள், தொடர்புகள் அல்லது சொத்துகளைத் தேடுங்கள்...',
+  'search.placeholder': 'ஒப்பந்தங்கள், தொடர்புகள் அல்லது சொத்துகளைத் தேடுங்கள்...',
   'common.save': 'சேமி',
   'common.cancel': 'ரத்துசெய்',
   'common.saving': 'சேமிக்கிறது…',
@@ -411,8 +402,7 @@ const TA: Catalogue = {
   'copilot.featureNoted':
     'ConvoReal குழுவிற்கான அம்ச கோரிக்கையாக பதிவு செய்யப்பட்டது.',
   'inventory.nearMe': 'என் அருகில்',
-  'inventory.nearYou':
-    'உங்கள் இடத்திற்கு அருகிலுள்ள பொருத்தங்கள், இந்த எல்லைக்குள்',
+  'inventory.nearYou': 'உங்கள் இடத்திற்கு அருகிலுள்ள பொருத்தங்கள், இந்த எல்லைக்குள்',
   'inventory.listView': 'பட்டியல் காட்சி',
   'inventory.mapView': 'வரைபடக் காட்சி',
   'inventory.tableView': 'அட்டவணைக் காட்சி',
@@ -449,8 +439,7 @@ const TA: Catalogue = {
   'tour.tapHighlight': 'ஹைலைட்டை தட்டவும் 👆',
   'nav.helpCentre': 'உதவி மையம்',
   'copilot.helpCentre': 'உதவி மையத்தைப் பார்க்கவும்',
-  'copilot.helpCentreHint':
-    'ஒவ்வொரு அம்சத்திற்கும் படங்களுடன் சிறு வழிகாட்டிகள்',
+  'copilot.helpCentreHint': 'ஒவ்வொரு அம்சத்திற்கும் படங்களுடன் சிறு வழிகாட்டிகள்',
   'auth.needHelp': 'உதவி வேண்டுமா?',
   'setup.title': 'அமைப்பை முடிக்கவும்',
   'setup.whatsapp': 'WhatsApp இணைக்கவும்',
@@ -505,8 +494,7 @@ const TE: Catalogue = {
     'మీ కోసం ఈ యాప్ భాష. ఇది మీ క్లయింట్లకు పంపే సందేశాల భాషను మార్చదు — అది ప్రతి పరిచయానికి, ఖాతాకు విడిగా సెట్ చేయబడుతుంది.',
   'appearance.languageActive': 'చూపిస్తోంది',
   'appearance.languageShowNow': 'యాప్‌ను ఈ భాషలో చూపించు:',
-  'appearance.languageCap':
-    'మీరు రెండు భాషలను ఉంచుకుని హెడర్ నుండి మార్చుకోవచ్చు.',
+  'appearance.languageCap': 'మీరు రెండు భాషలను ఉంచుకుని హెడర్ నుండి మార్చుకోవచ్చు.',
   'appearance.languageIncomplete':
     'అనువాదం జరుగుతోంది: ఇంకా అనువదించని స్క్రీన్‌లు ఆంగ్లంలోనే ఉంటాయి.',
   'copilot.askSupport': 'సపోర్ట్ టీమ్\u200cను అడగండి',
@@ -524,13 +512,11 @@ const TE: Catalogue = {
   'inventory.mapView': 'మ్యాప్ వీక్షణ',
   'inventory.tableView': 'పట్టిక వీక్షణ',
   'inventory.mapNotConfigured': 'మ్యాప్ వీక్షణ సెటప్ కాలేదు.',
-  'inventory.mapFailed':
-    'మ్యాప్ లోడ్ కాలేదు — browser key చూసి మళ్లీ ప్రయత్నించండి.',
+  'inventory.mapFailed': 'మ్యాప్ లోడ్ కాలేదు — browser key చూసి మళ్లీ ప్రయత్నించండి.',
   'inventory.mapNone': 'ఈ శోధనలో మ్యాప్\u200cలో లిస్టింగ్ లేదు',
   'inventory.mapped': 'లిస్టింగ్\u200cలు మ్యాప్\u200cలో',
   'inventory.locationUnavailable': 'ఈ browser-లో లొకేషన్ అందుబాటులో లేదు.',
-  'inventory.locationDenied':
-    'మీ లొకేషన్ దొరకలేదు — లొకేషన్ అనుమతి ఇచ్చి మళ్లీ ప్రయత్నించండి.',
+  'inventory.locationDenied': 'మీ లొకేషన్ దొరకలేదు — లొకేషన్ అనుమతి ఇచ్చి మళ్లీ ప్రయత్నించండి.',
   'contacts.allProjects': 'అన్ని ప్రాజెక్టులు',
   'contacts.projectFilter': 'ప్రాజెక్ట్ ద్వారా ఫిల్టర్',
   'copilot.assistant': 'ఏఐ సహాయకుడు',
@@ -543,8 +529,7 @@ const TE: Catalogue = {
   'copilot.startTour': 'నాకు చూపించు — టూర్ ప్రారంభించు',
   'copilot.openDesktop': 'డెస్క్\u200cటాప్ వెబ్\u200cలో తెరవండి',
   'copilot.takeMeThere': 'నన్ను అక్కడికి తీసుకెళ్లు',
-  'copilot.webOnlyHint':
-    'ఇది డెస్క్\u200cటాప్ వెబ్ డాష్\u200cబోర్డ్\u200cలో మాత్రమే ఉంది.',
+  'copilot.webOnlyHint': 'ఇది డెస్క్\u200cటాప్ వెబ్ డాష్\u200cబోర్డ్\u200cలో మాత్రమే ఉంది.',
   'copilot.partialHint': 'ఇందులో నేను పాక్షికంగా మాత్రమే సహాయం చేయగలిగాను.',
   'copilot.helpful': 'సహాయపడిందా?',
   'copilot.thanks': 'ఫీడ్\u200cబ్యాక్\u200cకు ధన్యవాదాలు!',
@@ -612,8 +597,7 @@ const ML: Catalogue = {
     'നിങ്ങൾക്കായി ഈ ആപ്പിന്റെ ഭാഷ. ഇത് നിങ്ങളുടെ ക്ലയന്റുകൾക്ക് അയക്കുന്ന സന്ദേശങ്ങളുടെ ഭാഷ മാറ്റില്ല — അത് ഓരോ ബന്ധത്തിനും അക്കൗണ്ടിനും വെവ്വേറെ ക്രമീകരിക്കുന്നു.',
   'appearance.languageActive': 'കാണിക്കുന്നു',
   'appearance.languageShowNow': 'ആപ്പ് ഈ ഭാഷയിൽ കാണിക്കുക:',
-  'appearance.languageCap':
-    'നിങ്ങൾക്ക് രണ്ട് ഭാഷകൾ സൂക്ഷിച്ച് ഹെഡറിൽ നിന്ന് മാറാം.',
+  'appearance.languageCap': 'നിങ്ങൾക്ക് രണ്ട് ഭാഷകൾ സൂക്ഷിച്ച് ഹെഡറിൽ നിന്ന് മാറാം.',
   'appearance.languageIncomplete':
     'വിവർത്തനം പുരോഗമിക്കുന്നു: ഇതുവരെ വിവർത്തനം ചെയ്യാത്ത സ്ക്രീനുകൾ ഇംഗ്ലീഷിൽ തന്നെ തുടരും.',
   'copilot.askSupport': 'സപ്പോർട്ട് ടീമിനോട് ചോദിക്കുക',
@@ -624,16 +608,13 @@ const ML: Catalogue = {
   'copilot.supportSending': 'അയയ്ക്കുന്നു…',
   'copilot.supportSent': 'സപ്പോർട്ട് ടീമിന് അയച്ചു — റഫറൻസ്',
   'copilot.supportReply': 'ഞങ്ങൾ നിങ്ങൾക്ക് മറുപടി നൽകും —',
-  'copilot.featureNoted':
-    'ConvoReal ടീമിനുള്ള ഫീച്ചർ അഭ്യർത്ഥനയായി രേഖപ്പെടുത്തി.',
+  'copilot.featureNoted': 'ConvoReal ടീമിനുള്ള ഫീച്ചർ അഭ്യർത്ഥനയായി രേഖപ്പെടുത്തി.',
   'inventory.nearMe': 'എന്റെ അടുത്ത്',
-  'inventory.nearYou':
-    'നിങ്ങളുടെ സ്ഥലത്തിന് അടുത്തുള്ള പൊരുത്തങ്ങൾ, ഈ പരിധിയിൽ',
+  'inventory.nearYou': 'നിങ്ങളുടെ സ്ഥലത്തിന് അടുത്തുള്ള പൊരുത്തങ്ങൾ, ഈ പരിധിയിൽ',
   'inventory.listView': 'ലിസ്റ്റ് കാഴ്ച',
   'inventory.mapView': 'മാപ്പ് കാഴ്ച',
   'inventory.mapNotConfigured': 'മാപ്പ് കാഴ്ച സജ്ജീകരിച്ചിട്ടില്ല.',
-  'inventory.mapFailed':
-    'മാപ്പ് ലോഡായില്ല — browser key പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
+  'inventory.mapFailed': 'മാപ്പ് ലോഡായില്ല — browser key പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
   'inventory.mapNone': 'ഈ തിരയലിൽ മാപ്പിൽ ലിസ്റ്റിംഗ് ഇല്ല',
   'inventory.mapped': 'ലിസ്റ്റിംഗുകൾ മാപ്പിൽ',
   'inventory.locationUnavailable': 'ഈ browser-ൽ ലൊക്കേഷൻ ലഭ്യമല്ല.',
