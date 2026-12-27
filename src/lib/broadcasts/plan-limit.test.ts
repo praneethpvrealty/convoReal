@@ -16,7 +16,11 @@ vi.mock('@/lib/billing/gates', async (original) => ({
       : { allowed: false, reason: 'Used up' },
 }));
 
-import { withdrawIfOverPlanLimit } from './plan-limit';
+import {
+  failUnsentBroadcast,
+  OVERLAPPING_SEND_REASON,
+  withdrawIfOverPlanLimit,
+} from './plan-limit';
 
 const ctx = { accountId: 'acc-1' } as AccountContext;
 const admin = {
@@ -58,19 +62,42 @@ beforeEach(() => {
 describe('[BIL-004] withdrawIfOverPlanLimit', () => {
   it('leaves a send within the limit alone', async () => {
     save('a', 3);
-    expect(await withdrawIfOverPlanLimit(ctx, admin, 'a')).toBeNull();
+    expect(await withdrawIfOverPlanLimit(ctx, admin, 'a', 2)).toBeNull();
     expect(statuses('a')).toEqual(['pending', 'pending', 'pending']);
   });
 
   it('withdraws the send that took the account over, and only that one', async () => {
     save('a', 2);
     save('b', 2);
-    const refused = await withdrawIfOverPlanLimit(ctx, admin, 'b');
+    const refused = await withdrawIfOverPlanLimit(ctx, admin, 'b', 2);
     expect(refused?.status).toBe(402);
-    expect(await refused?.json()).toMatchObject({ error: 'Used up' });
+    expect(await refused?.json()).toMatchObject({
+      error: OVERLAPPING_SEND_REASON,
+    });
     expect(h.broadcasts.map((b) => b.status)).toEqual(['sending', 'failed']);
     expect(statuses('b')).toEqual(['failed', 'failed']);
-    expect(await withdrawIfOverPlanLimit(ctx, admin, 'a')).toBeNull();
+    expect(await withdrawIfOverPlanLimit(ctx, admin, 'a', 2)).toBeNull();
     expect(statuses('a')).toEqual(['pending', 'pending']);
+  });
+
+  it('never lets two sends that finish saving together both through', async () => {
+    save('a', 2);
+    save('b', 2);
+    const replies = await Promise.all([
+      withdrawIfOverPlanLimit(ctx, admin, 'a', 2),
+      withdrawIfOverPlanLimit(ctx, admin, 'b', 2),
+    ]);
+    expect(replies.filter((reply) => reply === null).length).toBeLessThan(2);
+  });
+
+  it('takes a half-saved broadcast out of the count', async () => {
+    save('a', 2);
+    h.recipients[0].status = 'sent';
+    await failUnsentBroadcast(admin, 'acc-1', 'a', 5, 'Not saved');
+    expect(statuses('a')).toEqual(['sent', 'failed']);
+    expect(h.broadcasts[0]).toMatchObject({
+      status: 'failed',
+      failed_count: 5,
+    });
   });
 });

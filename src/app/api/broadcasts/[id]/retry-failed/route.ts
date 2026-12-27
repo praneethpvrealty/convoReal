@@ -5,6 +5,7 @@ import {
   gateResponse,
   startOfIstMonth,
 } from '@/lib/billing/gates';
+import { OVERLAPPING_SEND_REASON } from '@/lib/broadcasts/plan-limit';
 
 // POST /api/broadcasts/[id]/retry-failed
 // Re-sends all recipients in the broadcast whose status is 'failed' or
@@ -65,6 +66,7 @@ export async function POST(
       id: string;
       status: string;
       created_at: string;
+      sent_at: string | null;
       contact_id: string | null;
       retry_count: number | null;
       contact: {
@@ -81,7 +83,7 @@ export async function POST(
     const { data: retryableRaw, error: fetchErr } = await ctx.supabase
       .from('broadcast_recipients')
       .select(
-        'id, status, created_at, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
+        'id, status, created_at, sent_at, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
       )
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
@@ -101,8 +103,10 @@ export async function POST(
 
     // A rate-limited message from this month is in the month's count already.
     const monthStart = startOfIstMonth().getTime();
+    const isEarlier = (r: RetryableRecipient) =>
+      Date.parse(r.sent_at ?? r.created_at) < monthStart;
     const uncounted = found.filter(
-      (r) => r.status === 'failed' || Date.parse(r.created_at) < monthStart
+      (r) => r.status === 'failed' || isEarlier(r)
     ).length;
     if (uncounted > 0) {
       const gate = await checkPlanLimit(ctx, 'broadcasts', uncounted);
@@ -129,6 +133,29 @@ export async function POST(
     if (queueErr) throw queueErr;
     const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
     const retryable = found.filter((r) => queuedIds.has(r.id));
+
+    if (uncounted > 0) {
+      const recount = await checkPlanLimit(
+        ctx,
+        'broadcasts',
+        retryable.filter(isEarlier).length
+      );
+      if (!recount.allowed) {
+        for (const status of ['failed', 'rate_limited']) {
+          const ids = retryable
+            .filter((r) => r.status === status)
+            .map((r) => r.id);
+          if (ids.length === 0) continue;
+          const { error: restoreErr } = await ctx.supabase
+            .from('broadcast_recipients')
+            .update({ status })
+            .in('id', ids)
+            .eq('status', 'pending');
+          if (restoreErr) throw restoreErr;
+        }
+        return gateResponse({ ...recount, reason: OVERLAPPING_SEND_REASON });
+      }
+    }
 
     let succeeded = 0;
     let failed = 0;

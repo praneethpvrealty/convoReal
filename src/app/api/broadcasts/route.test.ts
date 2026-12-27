@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 let inserted: Array<{ table: string; row: Record<string, unknown> }>;
+let updated: Array<{ table: string; change: Record<string, unknown> }>;
+let recipientsFail: boolean;
 let carrierState: {
   status: string | null;
   template: Record<string, unknown> | null;
@@ -19,15 +21,22 @@ let carrierState: {
 function makeAdmin() {
   return {
     from(table: string) {
+      let error: { message: string } | null = null;
       const builder: { [k: string]: (...args: unknown[]) => unknown } = {
         insert: (row: unknown) => {
+          if (recipientsFail && table === 'broadcast_recipients') {
+            error = { message: 'connection reset' };
+          }
           const rows = Array.isArray(row) ? row : [row];
           for (const r of rows) {
             inserted.push({ table, row: r as Record<string, unknown> });
           }
           return builder;
         },
-        update: () => builder,
+        update: (change: unknown) => {
+          updated.push({ table, change: change as Record<string, unknown> });
+          return builder;
+        },
         eq: () => builder,
         select: () => builder,
         single: () =>
@@ -36,7 +45,7 @@ function makeAdmin() {
             error: null,
           }),
         then: (resolve: unknown) =>
-          Promise.resolve({ data: null, error: null }).then(
+          Promise.resolve({ data: null, error }).then(
             resolve as (v: unknown) => unknown
           ),
       };
@@ -136,6 +145,8 @@ const approvedCarrier = {
 
 beforeEach(() => {
   inserted = [];
+  updated = [];
+  recipientsFail = false;
   planGate = { allowed: true };
   recountGate = { allowed: true };
   registered = 0;
@@ -317,6 +328,19 @@ describe('[BIL-004] POST /api/broadcasts over the plan limit', () => {
     expect(gateCalls).toEqual([['broadcasts', 2]]);
     expect(registered).toBe(0);
     expect(inserted).toEqual([]);
+    expect(afterCallbacks).toEqual([]);
+  });
+
+  it('takes the people already saved out of the count when the list cannot be saved', async () => {
+    recipientsFail = true;
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(500);
+    expect(updated.map((u) => [u.table, u.change.status])).toEqual([
+      ['broadcast_recipients', 'failed'],
+      ['broadcasts', 'failed'],
+    ]);
     expect(afterCallbacks).toEqual([]);
   });
 

@@ -6,7 +6,10 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
-import { withdrawIfOverPlanLimit } from '@/lib/broadcasts/plan-limit';
+import {
+  failUnsentBroadcast,
+  withdrawIfOverPlanLimit,
+} from '@/lib/broadcasts/plan-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   dispatchBroadcast,
@@ -176,17 +179,25 @@ export async function POST(
         .from('broadcast_recipients')
         .insert(batch);
       if (recipientError) {
-        await admin
-          .from('broadcasts')
-          .update({ status: 'failed', failed_count: contacts.length })
-          .eq('id', broadcast.id);
+        await failUnsentBroadcast(
+          admin,
+          ctx.accountId,
+          broadcast.id,
+          contacts.length,
+          'The recipient list could not be saved.'
+        );
         throw new Error(
           `Failed to insert recipient batch: ${recipientError.message}`
         );
       }
     }
 
-    const overLimit = await withdrawIfOverPlanLimit(ctx, admin, broadcast.id);
+    const overLimit = await withdrawIfOverPlanLimit(
+      ctx,
+      admin,
+      broadcast.id,
+      contacts.length
+    );
     if (overLimit) return overLimit;
 
     const { data: markedSent } = await ctx.supabase
