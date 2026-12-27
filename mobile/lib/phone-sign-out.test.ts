@@ -530,6 +530,26 @@ describe('[ACC-026] signing out of the phone', () => {
     }
   );
 
+  it('makes the next sign-in wait for every sign-out still running', async () => {
+    const app = await openApp();
+    app.answerWith(never);
+    const { queryClient } = await import('./query');
+    vi.mocked(queryClient.clear).mockClear();
+
+    void app.signOut();
+    void app.signOut();
+    await settle(app.signOutSettled());
+
+    expect(app.requests[0].signal?.aborted).toBe(true);
+    expect(queryClient.clear).toHaveBeenCalledTimes(2);
+
+    await signInAsNext(app);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(queryClient.clear).toHaveBeenCalledTimes(2);
+    expect(await app.stored()).toBe('user-next');
+  });
+
   it('lets the same person sign in again', async () => {
     const app = await openApp();
     app.follow();

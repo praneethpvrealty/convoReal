@@ -206,7 +206,9 @@ export function isPhoneVerified(session: Session): boolean {
  */
 export function signOut(reason?: SignOutReason): Promise<void> {
   const ending = endAndClear(reason);
-  signingOut = ending.catch(() => undefined);
+  signingOut = Promise.all([signingOut, ending.catch(() => undefined)]).then(
+    () => undefined
+  );
   return ending;
 }
 
