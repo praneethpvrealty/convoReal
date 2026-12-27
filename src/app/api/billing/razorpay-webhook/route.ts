@@ -2,9 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { Plan } from '@/lib/billing/types';
-import { creditPurchase, grantSubscriptionCredits } from '@/lib/credits/grant';
-import { processReferralConversion } from '@/lib/credits/referral';
-import type { SubscriptionPlanForCredits } from '@/lib/credits/types';
+import {
+  activateCheckout,
+  convertReferral,
+  findCheckout,
+  grantPaidPeriodCredits,
+  isPaidPlan,
+  recordPaidPeriod,
+  toRazorpaySubscription,
+} from '@/lib/billing/paid-subscription';
+import { creditPurchase } from '@/lib/credits/grant';
 
 // POST /api/billing/razorpay-webhook
 // Receives Razorpay subscription events and one-time marketplace order
@@ -94,10 +101,6 @@ async function handleCreditTopupPayment(
     console.error('[razorpay-webhook] credit top-up processing failed:', err);
   }
   return NextResponse.json({ received: true });
-}
-
-function isPaidPlan(plan: string): plan is SubscriptionPlanForCredits {
-  return plan === 'solo_pro' || plan === 'team' || plan === 'agency';
 }
 
 function planFromRazorpayPlanId(rzPlanId: string): Plan | null {
@@ -233,37 +236,65 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  const subscription = toRazorpaySubscription(sub);
+
   // Look up our account by the Razorpay subscription ID
-  const { data: ourSub } = await admin
+  const { data: ourSub, error: subError } = await admin
     .from('subscriptions')
     .select('account_id, plan')
     .eq('razorpay_subscription_id', rzSubId)
     .maybeSingle();
+  if (subError) {
+    console.error('[razorpay-webhook] subscription lookup failed:', subError);
+    return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
+  }
 
   if (!ourSub) {
-    console.warn('[razorpay-webhook] Unknown subscription:', rzSubId);
-    return NextResponse.json({ received: true });
+    // Not on any account yet: a checkout that was opened, and only a charge
+    // turns it into a plan. A failure answers 500 so Razorpay retries.
+    try {
+      const checkout = await findCheckout(admin, rzSubId);
+      if (!checkout) {
+        console.warn('[razorpay-webhook] Unknown subscription:', rzSubId);
+        return NextResponse.json({ received: true });
+      }
+      const charged =
+        eventType === 'subscription.charged' ||
+        (eventType === 'subscription.activated' && subscription.paidCount > 0);
+      if (!charged) return NextResponse.json({ received: true });
+
+      const result = await activateCheckout(admin, checkout, subscription);
+      await admin.from('subscription_events').insert({
+        account_id: checkout.accountId,
+        event_type: 'payment_succeeded',
+        from_plan: result.fromPlan,
+        to_plan: result.plan,
+        razorpay_event_id: dedupRef || rzSubId,
+        metadata: {
+          amount: payment?.amount,
+          razorpay_event: eventType,
+          ...(result.activated ? {} : { duplicate_subscription: rzSubId }),
+        },
+      });
+      return NextResponse.json({ received: true });
+    } catch (err) {
+      console.error('[razorpay-webhook] activation failed:', err);
+      return NextResponse.json({ error: 'Activation failed' }, { status: 500 });
+    }
   }
 
   const { account_id, plan: currentPlan } = ourSub;
 
   switch (eventType) {
     case 'subscription.activated': {
-      const rzPlanId = String(sub.plan_id ?? '');
-      const newPlan = planFromRazorpayPlanId(rzPlanId) ?? currentPlan;
-      const periodEnd = new Date(Number(sub.current_end) * 1000).toISOString();
-      await admin
-        .from('subscriptions')
-        .update({
-          status: 'active',
-          plan: newPlan,
-          current_period_start: new Date(
-            Number(sub.current_start) * 1000
-          ).toISOString(),
-          current_period_end: periodEnd,
-          razorpay_plan_id: rzPlanId,
-        })
-        .eq('account_id', account_id);
+      const newPlan =
+        planFromRazorpayPlanId(subscription.planId) ?? currentPlan;
+      const { isNewPeriod, periodEnd } = await recordPaidPeriod(
+        admin,
+        account_id,
+        subscription,
+        { plan: newPlan, razorpay_plan_id: subscription.planId }
+      );
 
       await admin.from('subscription_events').insert({
         account_id,
@@ -274,49 +305,29 @@ export async function POST(request: NextRequest) {
         metadata: { razorpay_event: eventType },
       });
 
-      // Every activation represents entering a (new or renewed)
-      // committed term — Razorpay only bills once per chosen cycle
-      // length, so there's no "plain renewal within a term" case to
-      // distinguish here, unlike a naive month-by-month reading of
-      // the design doc might suggest.
+      // Razorpay sends both activated and charged for one payment, and may
+      // redeliver either, so credits follow the paid period and not the event.
       if (isPaidPlan(newPlan)) {
-        const cycle = cycleFromRazorpayPlanId(rzPlanId);
-        const creditCycle = cycle === 'quarterly' ? '3month' : cycle;
-        await grantSubscriptionCredits(account_id, newPlan, creditCycle, {
-          isNewCycle: true,
-          periodEnd,
-        }).catch((err) =>
-          console.error(
-            '[razorpay-webhook] grantSubscriptionCredits failed:',
-            err
-          )
-        );
-        await processReferralConversion(account_id, newPlan).catch((err) =>
-          console.error(
-            '[razorpay-webhook] processReferralConversion failed:',
-            err
-          )
-        );
+        if (isNewPeriod) {
+          await grantPaidPeriodCredits(
+            account_id,
+            newPlan,
+            cycleFromRazorpayPlanId(subscription.planId),
+            periodEnd
+          );
+        }
+        await convertReferral(account_id, newPlan);
       }
       break;
     }
 
     case 'subscription.charged': {
-      const chargeEntity = (payload?.payment?.entity ?? {}) as Record<
-        string,
-        unknown
-      >;
-      const periodEnd = new Date(Number(sub.current_end) * 1000).toISOString();
-      await admin
-        .from('subscriptions')
-        .update({
-          status: 'active',
-          current_period_start: new Date(
-            Number(sub.current_start) * 1000
-          ).toISOString(),
-          current_period_end: periodEnd,
-        })
-        .eq('account_id', account_id);
+      const { isNewPeriod, periodEnd } = await recordPaidPeriod(
+        admin,
+        account_id,
+        subscription,
+        {}
+      );
 
       await admin.from('subscription_events').insert({
         account_id,
@@ -324,20 +335,15 @@ export async function POST(request: NextRequest) {
         from_plan: currentPlan,
         to_plan: currentPlan,
         razorpay_event_id: dedupRef || rzSubId,
-        metadata: { amount: chargeEntity.amount, razorpay_event: eventType },
+        metadata: { amount: payment?.amount, razorpay_event: eventType },
       });
 
-      if (isPaidPlan(currentPlan)) {
-        const cycle = cycleFromRazorpayPlanId(String(sub.plan_id ?? ''));
-        const creditCycle = cycle === 'quarterly' ? '3month' : cycle;
-        await grantSubscriptionCredits(account_id, currentPlan, creditCycle, {
-          isNewCycle: true,
-          periodEnd,
-        }).catch((err) =>
-          console.error(
-            '[razorpay-webhook] grantSubscriptionCredits failed:',
-            err
-          )
+      if (isPaidPlan(currentPlan) && isNewPeriod) {
+        await grantPaidPeriodCredits(
+          account_id,
+          currentPlan,
+          cycleFromRazorpayPlanId(subscription.planId),
+          periodEnd
         );
       }
       break;

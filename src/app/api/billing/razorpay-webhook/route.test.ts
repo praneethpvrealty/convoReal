@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import crypto from 'crypto';
+import { memorySupabase } from '@/test/memory-supabase';
 
-// ── Stateful billing-admin mock ────────────────────────────────────
-// A tiny in-memory Supabase stand-in. It is stateful on purpose:
-// `insert` records rows and the dedup `select().eq().maybeSingle()`
-// looks them up — so a real webhook redelivery (delivery #2 finding the
-// row delivery #1 inserted) behaves exactly as it would in production.
+// Stateful on purpose: a redelivery finds the rows the first delivery wrote.
 type Row = Record<string, unknown>;
+let failTable: string | null = null;
 let store: { subscriptions: Row[]; subscription_events: Row[] };
 
 function resetStore() {
@@ -18,46 +16,31 @@ function resetStore() {
   };
 }
 
-function makeAdmin() {
-  return {
-    from(table: keyof typeof store) {
-      let op: 'select' | 'update' | 'insert' | null = null;
-      const filters: Row = {};
-      const builder: Record<string, unknown> = {
-        select() {
-          op = 'select';
-          return builder;
-        },
-        update() {
-          op = 'update';
-          return builder;
-        },
-        insert(payload: Row | Row[]) {
-          const rows = Array.isArray(payload) ? payload : [payload];
-          store[table].push(...rows);
-          return Promise.resolve({ data: null, error: null });
-        },
-        eq(col: string, val: unknown) {
-          filters[col] = val;
-          // For updates the chain terminates at `.eq()` and is awaited.
-          if (op === 'update')
-            return Promise.resolve({ data: null, error: null });
-          return builder;
-        },
-        maybeSingle() {
-          const row = store[table].find((r) =>
-            Object.entries(filters).every(([k, v]) => r[k] === v)
-          );
-          return Promise.resolve({ data: row ?? null, error: null });
-        },
-      };
-      return builder;
-    },
-  };
-}
-
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => makeAdmin(),
+  supabaseAdmin: () => {
+    const db = memorySupabase(store);
+    return {
+      ...db,
+      from(table: string) {
+        const builder = db.from(table);
+        if (table !== failTable) return builder;
+        return {
+          ...builder,
+          update: () => {
+            const failed = {
+              eq: () => failed,
+              or: () => failed,
+              select: async () => ({
+                data: null,
+                error: { message: 'write failed' },
+              }),
+            };
+            return failed;
+          },
+        };
+      },
+    };
+  },
 }));
 
 const grantMock = vi.fn(async () => undefined);
@@ -101,6 +84,27 @@ function chargedEvent(
   };
 }
 
+function subscriptionEvent(type: string, id: string, paidCount = 1) {
+  return {
+    event: type,
+    payload: {
+      subscription: {
+        entity: {
+          id,
+          status: 'active',
+          paid_count: paidCount,
+          current_start: 1_700_000_000,
+          current_end: 1_702_592_000,
+          plan_id: 'plan_unmapped',
+        },
+      },
+      ...(type === 'subscription.charged'
+        ? { payment: { entity: { id: `pay_${id}`, amount: 219900 } } }
+        : {}),
+    },
+  };
+}
+
 function post(event: unknown, secret = SECRET) {
   const rawBody = JSON.stringify(event);
   const signature = crypto
@@ -118,10 +122,16 @@ function post(event: unknown, secret = SECRET) {
 
 beforeEach(() => {
   resetStore();
+  failTable = null;
+  grantMock.mockClear();
+  referralMock.mockClear();
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   process.env.RAZORPAY_WEBHOOK_SECRET = SECRET;
 });
 afterEach(() => {
   delete process.env.RAZORPAY_WEBHOOK_SECRET;
+  vi.restoreAllMocks();
 });
 
 describe('POST /api/billing/razorpay-webhook — redelivery dedup', () => {
@@ -150,14 +160,101 @@ describe('POST /api/billing/razorpay-webhook — redelivery dedup', () => {
     expect(grantMock).toHaveBeenCalledTimes(1);
   });
 
-  it('does NOT dedup on the subscription id when neither event id nor payment id exists', async () => {
-    // Chosen semantics: with no stable per-event ref we accept a
-    // re-grant rather than dedup on the subscription id, which repeats
-    // across renewals and would drop a legitimate later charge. This
-    // guards that decision — if someone starts deduping on sub id, a
-    // real renewal would silently lose its credits.
+  it('grants a renewal that carries neither an event id nor a payment id', async () => {
+    // Without a stable ref the paid period decides: the same period never
+    // grants twice, and the next one always does.
     await post(chargedEvent(false, { paymentId: null }));
     await post(chargedEvent(false, { paymentId: null }));
+    expect(grantMock).toHaveBeenCalledTimes(1);
+
+    const renewal = chargedEvent(false, { paymentId: null });
+    renewal.payload.subscription.entity.current_start = 1_702_592_000;
+    renewal.payload.subscription.entity.current_end = 1_705_270_400;
+    await post(renewal);
     expect(grantMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('[BIL-003] grants once when activated and charged report one payment', async () => {
+    await post(subscriptionEvent('subscription.activated', 'sub_1'));
+    await post(chargedEvent(false));
+    expect(grantMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
+  beforeEach(() => {
+    store.subscriptions = [
+      { account_id: 'acc-2', plan: 'starter', status: 'active' },
+    ];
+    store.subscription_events = [
+      {
+        account_id: 'acc-2',
+        event_type: 'subscription_created',
+        from_plan: 'starter',
+        to_plan: 'solo_pro',
+        razorpay_event_id: 'sub_checkout',
+        metadata: { cycle: 'quarterly' },
+      },
+    ];
+  });
+
+  it.each([
+    ['subscription.authenticated', 0],
+    ['subscription.activated', 0],
+    ['subscription.cancelled', 0],
+    ['subscription.payment_failed', 0],
+  ])('%s with no charge leaves the account on Starter', async (type, paid) => {
+    const before = structuredClone(store.subscriptions);
+    const res = await post(subscriptionEvent(type, 'sub_checkout', paid));
+    expect(res.status).toBe(200);
+    expect(store.subscriptions).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['subscription.activated', 'subscription.charged'])(
+    '%s with a charge starts the plan that was bought',
+    async (type) => {
+      const res = await post(subscriptionEvent(type, 'sub_checkout', 1));
+      expect(res.status).toBe(200);
+      expect(store.subscriptions[0]).toMatchObject({
+        account_id: 'acc-2',
+        plan: 'solo_pro',
+        status: 'active',
+        billing_cycle: 'quarterly',
+        razorpay_subscription_id: 'sub_checkout',
+      });
+      expect(grantMock).toHaveBeenCalledWith(
+        'acc-2',
+        'solo_pro',
+        '3month',
+        expect.objectContaining({ isNewCycle: true })
+      );
+      expect(referralMock).toHaveBeenCalledWith('acc-2', 'solo_pro');
+    }
+  );
+
+  it('grants once across activated, charged and a redelivery', async () => {
+    await post(subscriptionEvent('subscription.activated', 'sub_checkout', 1));
+    await post(subscriptionEvent('subscription.charged', 'sub_checkout', 1));
+    await post(subscriptionEvent('subscription.activated', 'sub_checkout', 1));
+    expect(grantMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('acknowledges a subscription no checkout of ours opened', async () => {
+    const before = structuredClone(store);
+    const res = await post(
+      subscriptionEvent('subscription.charged', 'sub_foreign', 1)
+    );
+    expect(res.status).toBe(200);
+    expect(store).toEqual(before);
+  });
+
+  it('answers 500 when the plan cannot be saved, so Razorpay retries', async () => {
+    failTable = 'subscriptions';
+    const res = await post(
+      subscriptionEvent('subscription.charged', 'sub_checkout', 1)
+    );
+    expect(res.status).toBe(500);
+    expect(grantMock).not.toHaveBeenCalled();
   });
 });
