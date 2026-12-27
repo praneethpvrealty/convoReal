@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **The website now describes the plans we actually sell.** Paid plans no
+  longer offer a free trial that didn't exist, their prices say "+ 18% GST",
+  and the custom domain answer no longer names plans we don't have or promises
+  a customer's own domain. The website's chat assistant gives the same answers.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its

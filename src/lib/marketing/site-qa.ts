@@ -21,7 +21,7 @@ function pricingAnswer(): string {
   const plans = MARKETING_CONFIG.pricing
     .map((p) => `${p.name} at ${p.price}${p.period ? `/${p.period}` : ''}`)
     .join(', ');
-  return `Plans: ${plans}. It's month-to-month — no setup fee and no lock-in, so you can change or cancel any time.`;
+  return `Plans: ${plans}. Paid plans add 18% GST. It's month-to-month — no setup fee and no lock-in, so you can change or cancel any time.`;
 }
 
 function featuresAnswer(): string {
@@ -161,7 +161,7 @@ export function buildSiteContext(): string {
         `- ${tool.name} (${BRANDING.websiteUrl}${tool.path}): ${tool.summary}`
     ),
     '',
-    'Plans:',
+    'Plans (paid plans add 18% GST; Starter is free with no time limit, and there is no free trial of the paid plans):',
     ...config.pricing.map(
       (p) =>
         `- ${p.name} (${p.price}${p.period}): ${p.description}. Includes: ${p.features.join('; ')}`

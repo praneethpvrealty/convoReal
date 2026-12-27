@@ -7017,6 +7017,13 @@
             }
           ],
           "guards": ["src/components/landing/public-email-link.tsx"]
+        },
+        {
+          "id": "PUB-009",
+          "rule": "The marketing page and its lead bot sell only what a customer can buy: every plan by its real name and monthly price, prices on paid plans marked + 18% GST, no free trial (Starter is the free plan), no plan that does not exist, and a showcase address on ConvoReal rather than the customer's own domain.",
+          "tests": [
+            { "file": "src/config/marketing.test.ts", "case": "[PUB-009]" }
+          ]
         }
       ]
     },
