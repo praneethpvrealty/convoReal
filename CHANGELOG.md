@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **A teammate who deletes their own login no longer takes the workspace's data
+  with them.** The app said the workspace and its data stay, but the contacts,
+  deals, conversations, pipelines, templates and other records that person had
+  created were deleted too. They now pass to the workspace owner, along with
+  the person's appointments and to-dos. Only what is personal goes: their
+  profile, notifications, digest settings and calendar connections. Someone who
+  had moved a deal or raised an invoice could not delete their login at all,
+  and one failed attempt left a login with no workspace; both are fixed.
+  **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
