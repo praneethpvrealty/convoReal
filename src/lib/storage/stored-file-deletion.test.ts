@@ -55,9 +55,12 @@ function rpc(name: string, args: Record<string, unknown>) {
   }
   if (name === 'listing_file_accounts') {
     const data = (args.p_paths as string[]).flatMap((path) => {
-      const ids = listings()
-        .filter((row) => values(row).some((v) => objectPath(v) === path))
-        .map((row) => row.account_id);
+      const ids = [
+        ...listings().filter((row) =>
+          values(row).some((v) => objectPath(v) === path)
+        ),
+        ...state.chats.filter((row) => objectPath(row.media_url) === path),
+      ].map((row) => row.account_id);
       return ids.length
         ? [{ object_path: path, account_ids: [...new Set(ids)] }]
         : [];
@@ -88,6 +91,11 @@ function rpc(name: string, args: Record<string, unknown>) {
     if (row.account_id !== args.p_account_id) continue;
     row.images = row.images.map(swap);
     if (row.video_url) row.video_url = swap(row.video_url);
+  }
+  for (const row of state.chats) {
+    if (row.account_id === args.p_account_id) {
+      row.media_url = swap(row.media_url);
+    }
   }
   return { data: 1, error: null };
 }
@@ -398,7 +406,39 @@ describe('[ACC-023] deleting a workspace’s stored files', () => {
     expect(stored()).toEqual([`property-images/${OWNER}/1.jpg`]);
   });
 
-  it('copies nothing but listing photos and videos', async () => {
+  it('copies a photo another workspace sent in a chat after deleting its imported listing', async () => {
+    store(`property-images/${OWNER}/1.jpg`);
+    state.chats.push({
+      account_id: OTHER,
+      media_url: `https://x.supabase.co/storage/v1/object/public/property-images/${OWNER}/1.jpg`,
+    });
+    queue('account', OWNER);
+    expect(await runStorageDeletionJobs()).toMatchObject({
+      completed: 1,
+      copied: 1,
+    });
+    expect(objectPath(state.chats[0].media_url)).toContain(`/${OTHER}/shared-`);
+    expect(stored()).toEqual([objectPath(state.chats[0].media_url)]);
+  });
+
+  it.each(['account', 'files'])(
+    'never copies a private photo to a workspace that names its path (%s job)',
+    async (kind) => {
+      const secret = `property-images-private/${OWNER}/secret.jpg`;
+      store(secret);
+      state.listings.push({ account_id: OTHER, images: [secret] });
+      queue(kind, OWNER, kind === 'files' ? [secret] : []);
+      expect(await runStorageDeletionJobs()).toMatchObject({
+        completed: 1,
+        deleted: 1,
+        copied: 0,
+      });
+      expect(stored()).toEqual([]);
+      expect(listings()[0].images).toEqual([secret]);
+    }
+  );
+
+  it('copies nothing but public listing photos and videos', async () => {
     store(`property-documents/${OWNER}/deed.pdf`);
     state.listings.push({
       account_id: OTHER,

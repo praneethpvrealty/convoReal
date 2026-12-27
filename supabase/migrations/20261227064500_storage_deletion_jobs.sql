@@ -137,10 +137,13 @@ $$;
 REVOKE ALL ON FUNCTION public.storage_object_path(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.storage_object_path(TEXT) TO service_role;
 
--- Which workspaces' listings show each file. Reads every workspace on
--- purpose: an imported listing carries the original's file paths, and
--- source_property_id is nulled when the original goes. One row per path,
--- so a response row cap can never hide a workspace.
+-- Which workspaces show each file, in a listing or in a record made from
+-- one: a photo sent in a chat outlives the imported listing it came from.
+-- Reads every workspace on purpose: an imported listing carries the
+-- original's file paths, and source_property_id is nulled when the
+-- original goes. One row per path, so a response row cap can never hide a
+-- workspace. repoint_listing_file() must update every column read here,
+-- or the file is never released.
 CREATE OR REPLACE FUNCTION public.listing_file_accounts(p_paths TEXT[])
 RETURNS TABLE (object_path TEXT, account_ids UUID[])
 LANGUAGE sql
@@ -166,6 +169,28 @@ AS $$
         THEN l.snapshot -> 'images' ELSE '[]'::jsonb END
     ) AS v(value)
     WHERE p.images_cleanup_state = 'dereferenced'
+    UNION ALL
+    SELECT o.account_id, public.storage_object_path(o.value)
+    FROM (
+      SELECT account_id, media_url AS value FROM public.messages
+      UNION ALL
+      SELECT account_id, header_media_url FROM public.broadcasts
+      UNION ALL
+      SELECT account_id, header_media_url FROM public.message_templates
+      UNION ALL
+      SELECT account_id, image_url FROM public.ad_campaigns
+      UNION ALL
+      SELECT account_id, image_url FROM public.agency_articles
+      UNION ALL
+      SELECT account_id, brand_image_url FROM public.showcase_settings
+      UNION ALL
+      SELECT account_id, image_path FROM public.occasion_greetings
+    ) o
+    WHERE o.value LIKE ANY (ARRAY(
+      SELECT DISTINCT
+        '%' || split_part(w, '/', 1) || '/' || split_part(w, '/', 2) || '/%'
+      FROM unnest(p_paths) AS w
+    ))
   )
   SELECT r.object_path, array_agg(DISTINCT r.account_id)
   FROM refs r
@@ -267,9 +292,9 @@ $$;
 REVOKE ALL ON FUNCTION public.workspace_files_in_use(UUID, TEXT[]) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.workspace_files_in_use(UUID, TEXT[]) TO service_role;
 
--- Points one workspace's listings, and the chats it sent the photo in, at
--- its own copy of a file. One statement per table, so an agent's edit to
--- the same listing is never overwritten.
+-- Points everything of one workspace's that listing_file_accounts() reads
+-- at its own copy of a file. One statement per table, so an agent's edit
+-- to the same listing is never overwritten.
 CREATE OR REPLACE FUNCTION public.repoint_listing_file(
   p_account_id UUID,
   p_from TEXT,
@@ -281,6 +306,7 @@ SET search_path = public
 AS $$
 DECLARE
   v_listings INTEGER;
+  v_ref RECORD;
 BEGIN
   UPDATE public.image_cleanup_log l
   SET snapshot = jsonb_set(l.snapshot, '{images}', COALESCE((
@@ -300,11 +326,26 @@ BEGIN
     AND jsonb_typeof(l.snapshot -> 'images') = 'array'
     AND strpos(l.snapshot::text, p_from) > 0;
 
-  UPDATE public.messages m
-  SET media_url = replace(m.media_url, p_from, p_to)
-  WHERE m.account_id = p_account_id
-    AND strpos(m.media_url, p_from) > 0
-    AND public.storage_object_path(m.media_url) = p_from;
+  FOR v_ref IN
+    SELECT t.table_name, t.column_name
+    FROM (VALUES
+      ('messages', 'media_url'),
+      ('broadcasts', 'header_media_url'),
+      ('message_templates', 'header_media_url'),
+      ('ad_campaigns', 'image_url'),
+      ('agency_articles', 'image_url'),
+      ('showcase_settings', 'brand_image_url'),
+      ('occasion_greetings', 'image_path')
+    ) AS t(table_name, column_name)
+  LOOP
+    EXECUTE format(
+      'UPDATE public.%1$I SET %2$I = replace(%2$I, $2, $3)
+       WHERE account_id = $1
+         AND strpos(%2$I, $2) > 0
+         AND public.storage_object_path(%2$I) = $2',
+      v_ref.table_name, v_ref.column_name
+    ) USING p_account_id, p_from, p_to;
+  END LOOP;
 
   UPDATE public.properties p
   SET

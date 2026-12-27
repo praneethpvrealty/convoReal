@@ -18,6 +18,8 @@ interface Store {
   jobs: Record<string, unknown>[];
   removed: string[];
   jobsDown?: boolean;
+  propertyWritesDown?: boolean;
+  stateWhenQueued?: unknown;
 }
 
 function makeAdmin(store: Store): SupabaseClient {
@@ -95,6 +97,7 @@ function makeAdmin(store: Store): SupabaseClient {
         if (store.jobsDown) {
           return Promise.resolve({ error: { message: 'down' } });
         }
+        store.stateWhenQueued = store.properties[0]?.images_cleanup_state;
         store.jobs.push({ ...(b._row as object) });
         return Promise.resolve({ error: null });
       }
@@ -103,6 +106,9 @@ function makeAdmin(store: Store): SupabaseClient {
         return Promise.resolve({ data: null, error: null });
       }
       if (b._op === 'update') {
+        if (store.propertyWritesDown) {
+          return Promise.resolve({ error: { message: 'down' } });
+        }
         for (const row of rows) if (matches(row)) Object.assign(row, b._patch);
         return Promise.resolve({ error: null });
       }
@@ -342,6 +348,20 @@ describe('runImageCleanup — purge phase (opt-in)', () => {
       makeAdmin(store),
       cfg({ hard_delete_enabled: true, final_retention_days: 180 })
     );
+    expect(summary).toMatchObject({ purged: 0, errors: 1 });
+    expect(store.properties[0].images_cleanup_state).toBe('dereferenced');
+  });
+
+  it('[MED-007] queues the deletion before the listing stops being restorable', async () => {
+    store.properties = dereferenced();
+    store.logs = [snapshotLog()];
+    store.propertyWritesDown = true;
+    const summary = await runImageCleanup(
+      makeAdmin(store),
+      cfg({ hard_delete_enabled: true, final_retention_days: 180 })
+    );
+    expect(store.stateWhenQueued).toBe('dereferenced');
+    expect(store.jobs).toHaveLength(1);
     expect(summary).toMatchObject({ purged: 0, errors: 1 });
     expect(store.properties[0].images_cleanup_state).toBe('dereferenced');
   });

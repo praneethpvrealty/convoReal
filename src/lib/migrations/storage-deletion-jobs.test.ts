@@ -62,10 +62,33 @@ describe('[ACC-023] storage_deletion_jobs migration', () => {
     expect(lookup).not.toContain('p_account_id');
   });
 
+  it('repoints every other record it counts as showing a shared file', () => {
+    const lookup = body('listing_file_accounts');
+    const counted = [
+      ...lookup.matchAll(
+        /SELECT account_id, (\w+)(?: AS value)? FROM public\.(\w+)/g
+      ),
+    ].map(([, column, table]) => `${table}.${column}`);
+    const repointed = [
+      ...body('repoint_listing_file').matchAll(/\('(\w+)', '(\w+)'\)/g),
+    ].map(([, table, column]) => `${table}.${column}`);
+    expect(counted.sort()).toEqual([
+      'ad_campaigns.image_url',
+      'agency_articles.image_url',
+      'broadcasts.header_media_url',
+      'message_templates.header_media_url',
+      'messages.media_url',
+      'occasion_greetings.image_path',
+      'showcase_settings.brand_image_url',
+    ]);
+    expect(repointed.sort()).toEqual(counted);
+  });
+
   it('limits the in-use check and the repoint to the workspace named', () => {
-    expect(
-      body('repoint_listing_file').match(/account_id = p_account_id/g)
-    ).toHaveLength(3);
+    const repoint = body('repoint_listing_file');
+    expect(repoint.match(/UPDATE public\./g)).toHaveLength(3);
+    expect(repoint.match(/account_id = p_account_id/g)).toHaveLength(2);
+    expect(repoint).toMatch(/WHERE account_id = \$1[\s\S]*USING p_account_id,/);
     const checks = body('workspace_files_in_use');
     expect(checks.match(/account_id = p_account_id/g)).toHaveLength(
       checks.split('UNION ALL').length

@@ -24,8 +24,9 @@ than a written entry. Newest first.
   recordings and invoices stayed in storage. They are now deleted in the
   background, usually within 15 minutes. If another agency added a shared
   listing to its own inventory, it gets its own copy of the photos and video
-  first, so its listing does not change. A photo you still use in a chat or
-  another listing is kept. Replacing a listing's video no longer breaks it for
+  first, so its listing, and the chats and adverts made from it, do not change.
+  Private photos are never copied. A photo you still use in a chat or another
+  listing is kept. Replacing a listing's video no longer breaks it for
   an agency that had imported the listing. Files left behind by earlier
   deletions are not removed by this change. **Migration required:**
   `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and

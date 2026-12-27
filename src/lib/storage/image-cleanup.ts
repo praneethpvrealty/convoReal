@@ -280,21 +280,16 @@ export async function runImageCleanup(
         summary.purged++;
         continue;
       }
+      if (!(await queueFileDeletion(admin, r.account_id, urls))) {
+        summary.errors++;
+        continue;
+      }
       const { error } = await admin
         .from('properties')
         .update({ images_cleanup_state: 'purged' })
         .eq('id', r.id)
         .eq('images_cleanup_state', 'dereferenced');
       if (error) {
-        summary.errors++;
-        continue;
-      }
-      if (!(await queueFileDeletion(admin, r.account_id, urls))) {
-        await admin
-          .from('properties')
-          .update({ images_cleanup_state: 'dereferenced' })
-          .eq('id', r.id)
-          .eq('images_cleanup_state', 'purged');
         summary.errors++;
         continue;
       }

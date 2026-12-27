@@ -13,20 +13,21 @@ import { storageObjectPath } from './url';
  * them, and a job stays open until every file is gone.
  *
  * An imported listing shows the original workspace's photos and video by
- * path. A file another workspace still shows is copied into that
- * workspace's folder and its listing is pointed at the copy before the
- * original is deleted; if either step fails the original stays for the
- * next run. Nothing but listing photos and videos is ever copied.
+ * path, and so do the chats, adverts and templates made from it. A file
+ * another workspace still shows is copied into that workspace's folder
+ * and its records are pointed at the copy before the original is
+ * deleted; if either step fails the original stays for the next run.
+ *
+ * Only the two public listing buckets are ever copied. Sharing a listing
+ * never shares its private photos, so a workspace that names the path of
+ * one has no claim to a copy.
  */
 
-const LISTING_BUCKETS = [
-  'property-images',
-  'property-images-private',
-  'property-videos',
-];
+const SHARED_BUCKETS = ['property-images', 'property-videos'];
 
 export const ACCOUNT_BUCKETS = [
-  ...LISTING_BUCKETS,
+  ...SHARED_BUCKETS,
+  'property-images-private',
   'property-documents',
   'chat-media',
   'contact-photos',
@@ -42,7 +43,11 @@ export const ACCOUNT_BUCKETS = [
 
 export const USER_BUCKETS = ['avatars'];
 
-const FILE_JOB_BUCKETS = [...LISTING_BUCKETS, 'property-documents'];
+const FILE_JOB_BUCKETS = [
+  ...SHARED_BUCKETS,
+  'property-images-private',
+  'property-documents',
+];
 const PAGE = 100;
 const MAX_JOBS = 50;
 const TIME_BUDGET_MS = 240_000;
@@ -271,7 +276,7 @@ async function emptyFolder(
     const folders = data.filter((entry) => entry.id === null).map(inFolder);
 
     if (files.length > 0) {
-      const free = LISTING_BUCKETS.includes(bucket)
+      const free = SHARED_BUCKETS.includes(bucket)
         ? await releaseShared(run, ownerId, bucket, files)
         : files;
       left += files.length - (await removeFiles(run, bucket, free));
@@ -334,7 +339,7 @@ async function deleteListedFiles(
       const names = batch
         .filter((path) => !inUse.has(path))
         .map((path) => path.slice(bucket.length + 1));
-      const free = LISTING_BUCKETS.includes(bucket)
+      const free = SHARED_BUCKETS.includes(bucket)
         ? await releaseShared(run, accountId, bucket, names)
         : names;
       await removeFiles(run, bucket, free);
