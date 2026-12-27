@@ -8847,6 +8847,23 @@
           ]
         },
         {
+          "id": "ACC-026",
+          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone even when Supabase cannot revoke it. endSession in src/lib/auth/end-session.ts asks for a global sign-out first, which also ends the person's other sessions, and when that returns an error (a 5xx, a rate limit, no connection) signs out this device alone. supabase-js up to 2.117 cleared the session itself in that case; from 2.120 a failed global sign-out keeps it, so without the second step the person lands back in the app, still signed in, on a browser they believe they left. The person's other sessions stay valid when the revoke failed. Sign out of all devices in Settings does not use it: it reports the error, because its purpose is the revoke itself. Not covered: a revoke that takes longer than two seconds from the web menu, which leaves for the login page with the session still stored, and on supabase-js 2.117 an expired access token that cannot be refreshed.",
+          "tests": [
+            {
+              "file": "src/lib/auth/end-session.test.ts",
+              "case": "[ACC-026]"
+            },
+            { "file": "src/hooks/useAuth.test.tsx", "case": "[ACC-026]" },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[ACC-026]" }
+          ],
+          "guards": [
+            "src/lib/auth/end-session.ts",
+            "src/hooks/useAuth.tsx",
+            "mobile/lib/auth-store.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [
