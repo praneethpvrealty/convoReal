@@ -23,6 +23,10 @@ than a written entry. Newest first.
   visitor activity cards could appear on top of the viewed listings, leaving
   both unreadable. They now stay below. The same fix covers the other mobile
   lists that fade in, such as Contacts, Properties, Deals and Match Radar.
+- **A viewer made a Leader in Teams can now make changes.** Settings → Teams
+  showed the new role but the person stayed read-only, even after being changed
+  back to Agent. A promotion there now works like one in Settings → Members.
+  **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before

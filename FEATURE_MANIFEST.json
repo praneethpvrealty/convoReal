@@ -8850,7 +8850,7 @@
         },
         {
           "id": "ACC-023",
-          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: an agent who is read-only (a viewer whose org role was changed through set_member_org_role) stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
+          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: a member stored as a read-only agent stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
           "tests": [
             {
               "file": "src/lib/migrations/read-only-status-on-account-move.test.ts",
@@ -9023,7 +9023,7 @@
         },
         {
           "id": "ACC-022",
-          "rule": "A viewer who is promoted can write as far as their new role allows. set_member_role clears profiles.is_read_only when the member is a viewer and the new role is agent or admin (sync_legacy_account_role already did so for a coordinator), and transfer_account_ownership clears it for the new owner, because no other function can change an owner's role. Nobody else's flag changes: an agent or admin who is read-only because their org role was changed through set_member_org_role stays read-only when set_member_role moves them between agent and admin, so a demotion never grants write access. Who may call either function, and on whom, is unchanged: a read-only caller, a caller below admin (or below owner for a transfer), a member of another account, a change to one's own role and a role change to or from owner are all still refused. Before this, a viewer changed to agent or admin in Settings showed the new role but every write was refused, and a viewer given ownership could not write in their own workspace.",
+          "rule": "A viewer who is promoted can write as far as their new role allows. set_member_role clears profiles.is_read_only when the member is a viewer and the new role is agent or admin (sync_legacy_account_role already did so for a coordinator), set_member_org_role, which the Teams tab uses, clears it when the member is a viewer and their org role changes, and transfer_account_ownership clears it for the new owner, because no other function can change an owner's role. A viewer is stored as org_agent, so asking set_member_org_role for org_agent changes nothing and they stay a viewer. Nobody else's flag changes: a member already stored as a read-only agent or admin stays read-only when set_member_role or set_member_org_role moves them between agent and admin, so a demotion never grants write access. Who may call these functions, and on whom, is unchanged: a read-only caller, a caller below admin (below owner for a transfer, or anyone but the Manager for an org role), a member of another account, a change to one's own role and a role change to or from owner are all still refused. Before this, a viewer changed to agent or admin in Settings, or made a Leader in Teams, showed the new role but every write was refused, and a viewer given ownership could not write in their own workspace.",
           "tests": [
             {
               "file": "src/lib/migrations/promoted-viewer-can-write.test.ts",
@@ -9032,6 +9032,8 @@
           ],
           "guards": [
             "supabase/migrations/20261227064048_promoted_viewer_can_write.sql",
+            "supabase/migrations/20261227120257_viewer_promoted_in_teams_can_write.sql",
+            "src/app/api/account/members/[userId]/org-role/route.ts",
             "src/app/api/account/members/[userId]/route.ts",
             "src/app/api/account/transfer-ownership/route.ts"
           ]

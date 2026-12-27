@@ -56,8 +56,15 @@ describe('[ACC-022] a promoted viewer can write', () => {
     ]);
   });
 
+  it('clears read-only when a viewer is given another role in a team', () => {
+    expect(profileUpdates('set_member_org_role')).toEqual([
+      "UPDATE profiles SET org_role = p_new_role, is_read_only = CASE WHEN account_role = 'viewer' AND org_role <> p_new_role THEN FALSE ELSE is_read_only END WHERE user_id = p_user_id;",
+    ]);
+  });
+
   it.each([
     ['set_member_role', 9],
+    ['set_member_org_role', 9],
     ['transfer_account_ownership', 7],
   ])('%s keeps every refusal it had, in order', (name, count) => {
     const before = refusals(
@@ -65,9 +72,5 @@ describe('[ACC-022] a promoted viewer can write', () => {
     );
     expect(before).toHaveLength(count);
     expect(refusals(latestBody(name))).toEqual(before);
-  });
-
-  it('leaves the read-only flag to its callers in set_member_org_role', () => {
-    expect(latestBody('set_member_org_role')).not.toContain('is_read_only');
   });
 });
