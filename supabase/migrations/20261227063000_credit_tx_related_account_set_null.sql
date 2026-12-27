@@ -26,8 +26,9 @@
 -- the referee goes while its referral is still pending, a trigger voids
 -- that reward first, with its own ledger line: the referral never passed
 -- its activation window, and the credits would otherwise show as pending
--- for ever. The amount comes from the referrer's ledger. Spendable
--- credits never move.
+-- for ever. The referrer's ledger gives the amount, and says whether
+-- the reward was already released, which the status can lag behind.
+-- Spendable credits never move.
 -- ============================================================
 
 ALTER TABLE public.credit_transactions
@@ -73,7 +74,14 @@ BEGIN
       AND t.related_account_id = OLD.id
       AND t.bucket = 'pending_referral';
 
-    IF v_pending > 0 THEN
+    IF v_pending > 0 AND NOT EXISTS (
+      SELECT 1
+      FROM credit_transactions p
+      WHERE p.account_id = v_referrer
+        AND p.related_account_id = OLD.id
+        AND p.type = 'referral_signup'
+        AND p.bucket = 'referral'
+    ) THEN
       PERFORM void_pending_referral_tx(
         v_referrer, v_pending, NULL, 'the referred workspace was deleted'
       );
