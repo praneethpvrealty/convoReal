@@ -43,6 +43,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **You can delete your account before verifying your phone.** The mobile app
+  keeps you on the phone verification screen until your WhatsApp number is
+  confirmed, and that screen only let you sign out. It now also has Delete my
+  account, with the same two confirmations as the More tab. If your role hasn't
+  loaded yet, the prompt explains what happens to the workspace for an owner
+  and for a member. A login whose sign-up never finished can now be deleted
+  too.
 - **Contact photos.** Add, change or remove a photo on a contact's page on web
   and mobile, where the phone can also take one with the camera. Importing
   from the phone book brings the contact's photo along and never replaces one
