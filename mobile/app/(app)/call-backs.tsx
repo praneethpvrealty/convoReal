@@ -219,7 +219,11 @@ export default function CallBacksScreen() {
                   },
                 ]}
               >
-                <Avatar name={name || item.title} size={40} />
+                <Avatar
+                  name={name || item.title}
+                  size={40}
+                  contact={item.contact}
+                />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text
                     numberOfLines={1}

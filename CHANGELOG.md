@@ -30,6 +30,26 @@ than a written entry. Newest first.
   deletions are not removed by this change. **Migration required:**
   `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
   the files stay, as before.
+- **Broadcast limits now apply.** Each plan is sold with a monthly number of
+  broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
+  Starter), but nothing checked it. The composer, occasion greetings and Retry
+  failed now refuse a send that would pass the limit and say how many messages
+  are left. On web and mobile the composer and the greeting screen say so before
+  you send anything. Each recipient counts as one message in the month it is
+  sent, failed ones don't count, and the count starts again on the 1st. Sharing
+  a listing from its share sheet is not counted. **Migration required:**
+  `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
+  5,000.
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its
@@ -40,6 +60,10 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **The mobile login now links to sign-up.** Under the sign-in card, "New team
+  member? Sign up on the web" opens the web sign-up page in the in-app
+  browser. Anyone with an invite link from their team is told to open that
+  link instead. Signing in works as before.
 
 #### 26 December 2026
 

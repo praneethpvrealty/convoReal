@@ -244,7 +244,7 @@ export function ContactPickerSheet({
         digits.length >= 4
           ? `name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term},phone.ilike.%${digits}%`
           : `name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term}`;
-      const columns = 'id, name, name_tag, phone, do_not_contact';
+      const columns = 'id, name, name_tag, phone, avatar_url, do_not_contact';
       const [exactResult, broadResult] = await Promise.all([
         supabase
           .from('contacts')
@@ -297,7 +297,9 @@ export function ContactPickerSheet({
     queryFn: async () => {
       const { data: rows } = await supabase
         .from('contacts')
-        .select('id, name, name_tag, phone, last_contacted_at, do_not_contact')
+        .select(
+          'id, name, name_tag, phone, avatar_url, last_contacted_at, do_not_contact'
+        )
         .eq('is_merged', false)
         .eq('status', 'active')
         .not('phone', 'is', null)
@@ -445,7 +447,7 @@ export function ContactPickerSheet({
             color={isPicked ? colors.primary : colors.textFaint}
           />
         ) : null}
-        <Avatar name={c.name || contactHandle(c)} size={34} />
+        <Avatar name={c.name || contactHandle(c)} size={34} contact={c} />
         <View style={{ flex: 1, gap: 2 }}>
           <View style={styles.nameRow}>
             <Text

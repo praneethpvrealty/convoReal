@@ -1914,6 +1914,49 @@
               "case": "[CTM-026]"
             }
           ]
+        },
+        {
+          "id": "CTM-027",
+          "rule": "A contact can carry one photo, seen only by the brokerage's own team. On web and mobile the avatar on the contact's page adds, changes or removes it (mobile offers the camera or the gallery) for anyone who may edit contacts; read-only members see it without the control and the route refuses them. POST /api/contacts/[id]/photo takes the image bytes, refuses anything over 4 MB or that is not a readable picture, shrinks it to a 320-pixel square JPEG with no metadata, and stores it under a new name in the private contact-photos bucket inside the account's own folder; the write is conditional on the photo it read, so of two saves racing each other one wins and the other's file is removed. The bucket has no storage policies: both surfaces read photos only through one-hour signed links that POST /api/contacts/photos issues in batches of up to 100 for contacts of the caller's own account, and a stored path outside that account's folder is never signed or removed. Wherever a surface passes the contact to its avatar the photo covers the initials; with no photo, or while it loads or fails, the initials show. Mobile never persists the links with its offline cache. Importing from the phone book, in bulk or through quick add, reads the photo only of the entries the user picked and sends it with keepExisting, which never replaces a photo already there; a photo that cannot be read or sent never fails the import, and quick add skips it when the number was retyped. Deleting a contact, alone or in bulk, deleting the workspace, or replacing or removing the photo deletes the file. A merge keeps the surviving contact's photo and deletes the duplicate's, or moves the duplicate's across when the survivor has none. Contact photos never appear on the showcase, the owner or buyer Portfolio, or in an outgoing message, and WhatsApp profile pictures are not collected.",
+          "tests": [
+            {
+              "file": "src/lib/contacts/photo-ref.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/lib/contacts/photo-storage.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/photo/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/photos/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/photo-cleanup.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/components/contacts/contact-photo-control.test.tsx",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "mobile/lib/contact-photo.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CTM-027]"
+            }
+          ],
+          "guards": [".github/workflows/eas-update.yml"]
         }
       ]
     },
@@ -2618,7 +2661,7 @@
         },
         {
           "id": "MED-007",
-          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and one another workspace's listing shows is copied there first, exactly as ACC-019 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. If the clean-up cannot queue a purge, the listing stays restorable.",
+          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and one another workspace's listing shows is copied there first, exactly as ACC-020 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. If the clean-up cannot queue a purge, the listing stays restorable.",
           "tests": [
             {
               "file": "src/lib/storage/stored-file-deletion.test.ts",
@@ -9161,19 +9204,37 @@
         },
         {
           "id": "ACC-019",
-          "rule": "Deleting a workspace deletes its stored files too, and deleting a login deletes its profile photos. The deletion's own transaction queues the job (AFTER DELETE triggers on accounts and profiles into storage_deletion_jobs), so every way of deleting is covered (self-service, platform admin, joining another workspace by invitation) and a deletion that rolls back queues nothing. /api/cron/storage-deletions works through the queue every 15 minutes and keeps a job open, with its attempts and last error, until the workspace's folder is empty in every bucket, nested folders included; it deletes nothing while the workspace, or a profile for that login, still exists. A photo or video that another workspace's listing still shows is found by its path in every workspace, never by source_property_id, which the deletion itself nulls. It is copied into that workspace's own folder, that listing and the chats it was sent in are pointed at the copy, and only a second look that finds nobody showing the original lets it be deleted: a failed copy, repoint or lookup leaves the original for the next run. Only property-images, property-images-private and property-videos are ever copied; documents, deal files, chats, recordings, invoices and signatures are always deleted. A new storage bucket must be added to ACCOUNT_BUCKETS or USER_BUCKETS, or the coverage test fails. storage_deletion_jobs is open to the service role only and keeps counts, not file names, once a job is done. Server-side only: web and mobile call the same deletion routes.",
+          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
+          "tests": [
+            {
+              "file": "mobile/lib/web-signup.test.ts",
+              "case": "[ACC-019]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-019]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/web-signup.ts",
+            "mobile/components/web-signup-link.tsx"
+          ]
+        },
+        {
+          "id": "ACC-020",
+          "rule": "Deleting a workspace deletes its stored files too, and deleting a login deletes its profile photos. The deletion's own transaction queues the job (AFTER DELETE triggers on accounts and profiles into storage_deletion_jobs), so every way of deleting is covered (self-service, platform admin, joining another workspace by invitation) and a deletion that rolls back queues nothing. /api/cron/storage-deletions works through the queue every 15 minutes and keeps a job open, with its attempts and last error, until the workspace's folder is empty in every bucket, nested folders included; it deletes nothing while the workspace, or a profile for that login, still exists. A photo or video that another workspace's listing still shows is found by its path in every workspace, never by source_property_id, which the deletion itself nulls. It is copied into that workspace's own folder, that listing and the chats it was sent in are pointed at the copy, and only a second look that finds nobody showing the original lets it be deleted: a failed copy, repoint or lookup leaves the original for the next run. Only property-images, property-images-private and property-videos are ever copied; documents, deal files, chats, recordings, invoices, signatures and contact photos are always deleted. Contact photos are also removed at once by the two deletion routes (CTM-027); the job is their retry. A new storage bucket must be added to ACCOUNT_BUCKETS or USER_BUCKETS, or the coverage test fails. storage_deletion_jobs is open to the service role only and keeps counts, not file names, once a job is done. Server-side only: web and mobile call the same deletion routes.",
           "tests": [
             {
               "file": "src/lib/storage/stored-file-deletion.test.ts",
-              "case": "[ACC-019]"
+              "case": "[ACC-020]"
             },
             {
               "file": "src/lib/migrations/storage-deletion-jobs.test.ts",
-              "case": "[ACC-019]"
+              "case": "[ACC-020]"
             },
             {
               "file": "src/app/api/cron/storage-deletions/route.test.ts",
-              "case": "[ACC-019]"
+              "case": "[ACC-020]"
             }
           ],
           "guards": [
@@ -9242,6 +9303,43 @@
             }
           ],
           "guards": ["src/lib/billing/paid-subscription.ts"]
+        },
+        {
+          "id": "BIL-004",
+          "rule": "The monthly broadcast cap a plan is sold with is enforced on the server on every path that creates or re-sends a broadcast: the composer, an occasion greeting and Retry failed. The cap counts messages, one per recipient, in the month in India they are sent, so a retried message counts when it goes out, leaving out the ones that failed; a send is refused whole, with 402 and the number left, when it would take the account past the cap, and Starter has no broadcasts. The month is counted again once the recipients are saved, so two sends started together cannot pass the cap: a send that finds the account over is withdrawn before anyone is messaged and says another one started at the same moment, even if that means both are, and a retry puts its recipients back as they were. Recipients saved before a list fails to save are marked failed, so they do not count. Web and mobile both show the reason in the broadcast composer and when sending a greeting, before anything is sent, and no message format is registered with Meta for a plan that cannot send. The caps in the database function match PLAN_CONFIG for every plan. Sharing a listing from its share sheet is not a broadcast and does not count.",
+          "tests": [
+            { "file": "src/lib/billing/gates.test.ts", "case": "[BIL-004]" },
+            {
+              "file": "src/lib/broadcasts/plan-limit.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/[id]/send/route.test.ts",
+              "case": "[BIL-004]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/gates.ts",
+            "src/lib/broadcasts/plan-limit.ts",
+            "src/app/api/broadcasts/route.ts",
+            "src/app/api/greetings/[id]/send/route.ts"
+          ]
         }
       ]
     },

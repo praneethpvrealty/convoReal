@@ -70,6 +70,7 @@ interface TemplateState {
   status: string | null;
   category: string | null;
   rejectionReason: string | null;
+  planBlockReason?: string | null;
 }
 
 interface Tag {
@@ -993,10 +994,10 @@ function SendGreetingSheet({
     }
   };
 
-  const blocked = templateBlockReason(
-    template?.status ?? null,
-    template?.rejectionReason
-  );
+  const planBlock = template?.planBlockReason ?? null;
+  const blocked =
+    planBlock ??
+    templateBlockReason(template?.status ?? null, template?.rejectionReason);
 
   return (
     <>
@@ -1068,7 +1069,7 @@ function SendGreetingSheet({
               <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
                 {blocked}
               </Text>
-              {template.status === null ? (
+              {template.status === null && !planBlock ? (
                 <PrimaryButton
                   label="Set up greeting template"
                   icon="cloud-upload-outline"
@@ -1261,6 +1262,7 @@ function SendGreetingSheet({
               sendChannel === 'personal'
                 ? selectedContacts.length !== 1 || !selectedContacts[0]?.phone
                 : audienceType === null ||
+                  Boolean(planBlock) ||
                   !reach ||
                   !canSendGreeting(
                     audienceType,

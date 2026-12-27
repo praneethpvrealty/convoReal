@@ -127,6 +127,18 @@ describe('broadcastTemplateBlockReason', () => {
     ).toContain('status: PAUSED');
   });
 
+  it('[BIL-004] puts the plan first, since approval would not unlock the send', () => {
+    for (const status of ['APPROVED', 'PENDING', null]) {
+      expect(
+        broadcastTemplateBlockReason({
+          ...base,
+          status,
+          planBlockReason: 'Broadcasts are part of the Solo Pro plan',
+        })
+      ).toBe('Broadcasts are part of the Solo Pro plan');
+    }
+  });
+
   it('[BRC-002] tells a disconnected account to connect WhatsApp rather than to wait', () => {
     expect(
       broadcastTemplateBlockReason({

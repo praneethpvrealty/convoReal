@@ -1,7 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { QueryClient, focusManager } from '@tanstack/react-query';
+import {
+  QueryClient,
+  defaultShouldDehydrateQuery,
+  focusManager,
+  type Query,
+} from '@tanstack/react-query';
 import { AppState, Platform } from 'react-native';
+
+import { CONTACT_PHOTO_QUERY } from '@shared/lib/contacts/photo-ref';
 
 /**
  * Query cache persisted to AsyncStorage = the offline READ story
@@ -35,6 +42,15 @@ export const asyncStoragePersister = createAsyncStoragePersister({
   storage: AsyncStorage,
   key: 'convoreal-query-cache',
 });
+
+/** Contact photo links expire within the hour, so a stored one would only
+ *  ever be restored dead. */
+export function keepsOffline(query: Query): boolean {
+  return (
+    defaultShouldDehydrateQuery(query) &&
+    query.queryKey[0] !== CONTACT_PHOTO_QUERY
+  );
+}
 
 /**
  * Cached query data is JSON, so anything a queryFn returns must survive a

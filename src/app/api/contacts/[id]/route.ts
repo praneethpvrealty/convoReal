@@ -10,6 +10,7 @@ import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
 import { sanitizeListingTypes } from '@/lib/ai/preference-extraction';
 import { isUpdateChannel } from '@/lib/voice/announcements';
 import { budgetRangeError } from '@/lib/contacts/budget-amount';
+import { removeContactPhotos } from '@/lib/contacts/photo-storage';
 
 // PUT /api/contacts/[id] — update a contact with tags, notes, and property links
 // in a single server-side call (replaces multi-step client writes in contact-form.tsx).
@@ -380,7 +381,7 @@ export async function DELETE(
       .delete()
       .eq('id', contactId)
       .eq('account_id', ctx.accountId)
-      .select('id')
+      .select('id, avatar_url')
       .maybeSingle();
 
     if (error) {
@@ -394,6 +395,8 @@ export async function DELETE(
     if (!data) {
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
+
+    await removeContactPhotos(ctx.accountId, [data.avatar_url]);
 
     return NextResponse.json({ id: contactId });
   } catch (err) {

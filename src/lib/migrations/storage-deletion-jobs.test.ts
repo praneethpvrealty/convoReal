@@ -12,7 +12,7 @@ const body = (name: string) => {
   return sql.slice(start, sql.indexOf('$$;', start));
 };
 
-describe('[ACC-019] storage_deletion_jobs migration', () => {
+describe('[ACC-020] storage_deletion_jobs migration', () => {
   it('keeps the job when the workspace it cleans up after is deleted', () => {
     const table = sql.slice(
       sql.indexOf('CREATE TABLE'),

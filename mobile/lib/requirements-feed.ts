@@ -43,6 +43,7 @@ export const REQUIREMENT_CONTACT_COLUMNS = [
   'name',
   'name_tag',
   'phone',
+  'avatar_url',
   'classification',
   'requirements',
   'requirement_profiles',

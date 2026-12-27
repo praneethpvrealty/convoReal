@@ -68,6 +68,7 @@ import {
 import { MessageThreadSkeleton } from '@/components/inbox/message-thread-skeleton';
 import { LoadError } from '@/components/ui/load-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { isReengagementError } from '@/lib/whatsapp/customer-window';
 import { customerSessionInfo } from '@/lib/conversations/customer-session';
@@ -1213,8 +1214,9 @@ export function MessageThread({
               <ArrowLeft className="h-5 w-5" />
             </button>
           )}
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-medium text-white">
+          <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-medium text-white">
             {displayName.charAt(0).toUpperCase()}
+            <ContactPhoto contact={contact} />
           </div>
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-1.5">

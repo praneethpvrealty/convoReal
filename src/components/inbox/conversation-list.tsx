@@ -10,7 +10,7 @@ import {
 import type { PostgrestError } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
-import { storagePublicUrl } from '@/lib/storage/url';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { useAuth } from '@/hooks/useAuth';
 import {
   needsReply,
@@ -952,16 +952,8 @@ function ConversationItem({
                 : 'border-slate-750 text-slate-400'
           )}
         >
-          {contact?.avatar_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={storagePublicUrl(contact.avatar_url)}
-              alt={displayName}
-              className="h-10 w-10 rounded-full object-cover"
-            />
-          ) : (
-            initials
-          )}
+          {initials}
+          <ContactPhoto contact={contact} />
           {/* Unread pulse dot on avatar */}
           {isUnread && !isActive && (
             <span className="bg-primary absolute -top-0.5 -right-0.5 h-3 w-3 animate-pulse rounded-full border-2 border-slate-950" />

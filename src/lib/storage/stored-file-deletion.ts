@@ -29,6 +29,7 @@ export const ACCOUNT_BUCKETS = [
   ...LISTING_BUCKETS,
   'property-documents',
   'chat-media',
+  'contact-photos',
   'flow-media',
   'greetings',
   'announcements',

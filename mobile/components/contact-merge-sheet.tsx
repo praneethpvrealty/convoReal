@@ -20,7 +20,7 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 import type { Contact } from '@/lib/types';
 
 const MERGE_CONTACT_COLUMNS =
-  'id, name, name_tag, phone, secondary_phones, email, company, classification, requirements, source, created_at';
+  'id, name, name_tag, phone, secondary_phones, email, company, avatar_url, classification, requirements, source, created_at';
 
 export function ContactMergeSheet({
   visible,
@@ -181,7 +181,11 @@ export function ContactMergeSheet({
                   size={21}
                   color={selected ? colors.primary : colors.textFaint}
                 />
-                <Avatar name={mergeContactLabel(item)} size={38} />
+                <Avatar
+                  name={mergeContactLabel(item)}
+                  size={38}
+                  contact={item}
+                />
                 <View style={styles.contactText}>
                   <View style={styles.nameRow}>
                     <Text
