@@ -12,7 +12,7 @@ import type { BillingCycle, Plan } from './types';
 
 const CHECKOUT_LOOKBACK_DAYS = 30;
 const CHECKOUTS_CHECKED = 5;
-const CLAIM_ATTEMPTS = 3;
+const CLAIM_ATTEMPTS = 4;
 
 export interface RazorpaySubscription {
   id: string;
@@ -33,6 +33,12 @@ export interface CheckoutActivation {
   activated: boolean;
   fromPlan: Plan;
   plan: Plan;
+}
+
+interface SubscriptionHold {
+  plan: Plan;
+  status: string;
+  razorpay_subscription_id: string | null;
 }
 
 interface CheckoutEventRow {
@@ -135,16 +141,18 @@ export async function recordPaidPeriod(
 async function claimForCheckout(
   admin: SupabaseClient,
   accountId: string,
-  heldBy: string | null,
+  seen: SubscriptionHold,
   row: Record<string, unknown>
 ): Promise<boolean> {
   const update = admin
     .from('subscriptions')
     .update(row)
-    .eq('account_id', accountId);
+    .eq('account_id', accountId)
+    .eq('plan', seen.plan)
+    .eq('status', seen.status);
   const { data, error } = await (
-    heldBy
-      ? update.eq('razorpay_subscription_id', heldBy)
+    seen.razorpay_subscription_id
+      ? update.eq('razorpay_subscription_id', seen.razorpay_subscription_id)
       : update.is('razorpay_subscription_id', null)
   ).select('account_id');
   if (error) throw new Error(`[activateCheckout] ${error.message}`);
@@ -190,15 +198,26 @@ export async function activateCheckout(
   };
 
   for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-    const { data: current, error } = await admin
+    const { data, error } = await admin
       .from('subscriptions')
       .select('plan, status, razorpay_subscription_id')
       .eq('account_id', accountId)
       .maybeSingle();
     if (error) throw new Error(`[activateCheckout] ${error.message}`);
 
-    const fromPlan = (current?.plan ?? 'starter') as Plan;
-    const heldBy = (current?.razorpay_subscription_id ?? null) as string | null;
+    if (!data) {
+      const { error: insertError } = await admin
+        .from('subscriptions')
+        .insert({ account_id: accountId, plan: 'starter', status: 'active' });
+      if (insertError && insertError.code !== '23505') {
+        throw new Error(`[activateCheckout] ${insertError.message}`);
+      }
+      continue;
+    }
+
+    const seen = data as SubscriptionHold;
+    const fromPlan = seen.plan;
+    const heldBy = seen.razorpay_subscription_id;
 
     if (heldBy === subscription.id) {
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
@@ -214,26 +233,17 @@ export async function activateCheckout(
       return { activated: true, fromPlan, plan };
     }
 
-    if (heldBy && current?.status === 'active' && !isUpgrade(fromPlan, plan)) {
+    if (heldBy && seen.status === 'active' && !isUpgrade(fromPlan, plan)) {
       console.error(
         `[billing] account ${accountId} paid for ${plan} on ${logText(subscription.id)} while already on ${fromPlan} through ${heldBy}; refund or cancel one of them in Razorpay`
       );
       return { activated: false, fromPlan, plan: fromPlan };
     }
 
-    if (!current) {
-      const { error: insertError } = await admin
-        .from('subscriptions')
-        .insert({ account_id: accountId });
-      if (insertError && insertError.code !== '23505') {
-        throw new Error(`[activateCheckout] ${insertError.message}`);
-      }
-    }
-
     const claimed = await claimForCheckout(
       admin,
       accountId,
-      heldBy,
+      seen,
       paidPeriodRow(subscription, changes)
     );
     if (!claimed) continue;

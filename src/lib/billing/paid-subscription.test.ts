@@ -208,6 +208,30 @@ describe('[BIL-001] two checkouts paid at the same moment', () => {
     });
   });
 
+  it('steps back when the subscription it read as past due is paid meanwhile', async () => {
+    tables.subscriptions[0] = {
+      account_id: 'acc-1',
+      plan: 'team',
+      status: 'past_due',
+      razorpay_subscription_id: 'sub_team',
+      current_period_end: '2026-01-01T00:00:00.000Z',
+    };
+    const [checkout] = await Promise.all([
+      pay('sub_a', 'solo_pro'),
+      recordPaidPeriod(admin(), 'acc-1', parsed({ id: 'sub_team' }), {}),
+    ]);
+    expect(checkout).toEqual({
+      activated: false,
+      fromPlan: 'team',
+      plan: 'team',
+    });
+    expect(tables.subscriptions[0]).toMatchObject({
+      plan: 'team',
+      status: 'active',
+      razorpay_subscription_id: 'sub_team',
+    });
+  });
+
   it('never lets a late event of the replaced subscription take the row back', async () => {
     await pay('sub_b', 'team');
     const before = structuredClone(tables.subscriptions[0]);
