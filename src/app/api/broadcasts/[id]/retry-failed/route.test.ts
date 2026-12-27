@@ -91,6 +91,19 @@ vi.mock('@/lib/auth/account', async (original) => ({
   }),
 }));
 
+const gate = vi.hoisted(() => ({
+  reply: { allowed: true } as Record<string, unknown>,
+  recount: { allowed: true } as Record<string, unknown>,
+  calls: [] as unknown[][],
+}));
+vi.mock('@/lib/billing/gates', async (original) => ({
+  ...(await original<object>()),
+  checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
+    gate.calls.push(args);
+    return gate.calls.length > 1 ? gate.recount : gate.reply;
+  },
+}));
+
 import { POST } from './route';
 
 const row = (id: string, over: Partial<Recipient> = {}): Recipient => ({
@@ -142,6 +155,9 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
   beforeEach(() => {
     state.afterRead = null;
     state.afterQueue = null;
+    gate.reply = { allowed: true };
+    gate.recount = { allowed: true };
+    gate.calls = [];
     state.rows = [
       row('01'),
       row('02'),
@@ -164,4 +180,48 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
       expect(state.rows[1].status).toBe('failed');
     }
   );
+
+  it('[BIL-004] checks a message left over from an earlier month against this one', async () => {
+    state.rows = [
+      row('01', { status: 'rate_limited' }),
+      row('02', { status: 'rate_limited' }),
+    ].map((r, i) => ({
+      ...r,
+      created_at: i ? new Date().toISOString() : '2026-01-05T06:00:00Z',
+    }));
+    await retry();
+    expect(gate.calls).toEqual([
+      ['broadcasts', 1],
+      ['broadcasts', 1],
+    ]);
+  });
+
+  it('[BIL-004] puts everyone back when another send used the room meanwhile', async () => {
+    state.rows.push(row('04', { status: 'rate_limited' }) as never);
+    gate.recount = { allowed: false, reason: 'Used up' };
+    const { phones, body } = await retry();
+    expect(phones).toEqual([]);
+    expect(body.error).toMatch(/at the same moment/);
+    expect(state.rows.map((r) => r.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'rate_limited',
+    ]);
+  });
+
+  it('[BIL-004] retries no one when the failed messages would pass the plan limit', async () => {
+    state.rows.push(row('04', { status: 'rate_limited' }) as never);
+    gate.reply = { allowed: false, reason: 'Only 1 left' };
+    const { phones, body } = await retry();
+    expect(gate.calls).toEqual([['broadcasts', 2]]);
+    expect(phones).toEqual([]);
+    expect(body).toMatchObject({ error: 'Only 1 left' });
+    expect(state.rows.map((r) => r.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'rate_limited',
+    ]);
+  });
 });
