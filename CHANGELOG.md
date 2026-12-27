@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **You can delete your account before verifying your phone.** The mobile app
+  keeps you on the phone verification screen until your WhatsApp number is
+  confirmed, and that screen only let you sign out. It now also has Delete my
+  account, with the same two confirmations as the More tab. If your role hasn't
+  loaded yet, the prompt explains what happens to the workspace for an owner
+  and for a member. A login whose sign-up never finished can now be deleted
+  too.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its

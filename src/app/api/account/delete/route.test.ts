@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { memorySupabase } from '@/test/memory-supabase';
+
+type Row = Record<string, unknown>;
+
+const state = vi.hoisted(() => ({
+  tables: {} as Record<string, Record<string, unknown>[]>,
+  claims: null as Record<string, unknown> | null,
+  deletedLogins: [] as string[],
+  relocated: [] as unknown[],
+  failingTable: null as string | null,
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    ...memorySupabase(state.tables, {
+      remove_account_member: (args) => {
+        state.relocated.push(args.p_user_id);
+        state.tables.profiles = state.tables.profiles.filter(
+          (row) => row.user_id !== args.p_user_id
+        );
+        return 'acct-relocated';
+      },
+    }),
+    auth: {
+      getClaims: async () => ({ data: { claims: state.claims }, error: null }),
+      getUser: async () => {
+        throw new Error('the token is verified locally');
+      },
+    },
+  }),
+}));
+
+vi.mock('@/lib/supabase/admin', () => ({
+  supabaseAdmin: () => {
+    const db = memorySupabase(state.tables);
+    return {
+      from: (table: string) => {
+        if (table !== state.failingTable) return db.from(table);
+        const failing = {
+          select: () => failing,
+          eq: () => failing,
+          limit: async () => ({ data: null, error: { message: 'down' } }),
+        };
+        return failing;
+      },
+      auth: {
+        admin: {
+          deleteUser: async (id: string) => {
+            state.deletedLogins.push(id);
+            return { error: null };
+          },
+        },
+      },
+    };
+  },
+}));
+
+import { DELETE } from './route';
+
+const UNVERIFIED = {
+  sub: 'user-1',
+  phone: '',
+  user_metadata: { phone_verified: false },
+};
+
+const profile = (userId: string, role: string, extra: Row = {}): Row => ({
+  id: `profile-${userId}`,
+  user_id: userId,
+  account_id: 'acct-a',
+  account_role: role,
+  org_role: role === 'owner' ? 'org_manager' : 'org_agent',
+  is_read_only: false,
+  phone: null,
+  account: { id: 'acct-a', name: 'Test account', status: 'active' },
+  ...extra,
+});
+
+const remove = (body: unknown = { confirm: 'DELETE' }) =>
+  DELETE(
+    new Request('http://test/api/account/delete', {
+      method: 'DELETE',
+      body: JSON.stringify(body),
+    })
+  );
+
+beforeEach(() => {
+  state.tables = {
+    accounts: [{ id: 'acct-a', owner_user_id: 'owner-of-a' }],
+    profiles: [],
+    den_users: [],
+    buyer_users: [],
+  };
+  state.claims = UNVERIFIED;
+  state.deletedLogins = [];
+  state.relocated = [];
+  state.failingTable = null;
+});
+
+describe('[ACC-020] deleting a login whose phone was never verified', () => {
+  it('[ACC-020] deletes an owner with their workspace', async () => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [
+      profile('user-1', 'owner'),
+      profile('user-2', 'agent'),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: true });
+    expect(state.relocated).toEqual(['user-2']);
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-020] deletes a member and keeps the workspace', async () => {
+    state.tables.profiles = [
+      profile('user-1', 'agent'),
+      profile('owner-of-a', 'owner'),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: false });
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
+      'owner-of-a',
+    ]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-020] deletes a login that has no profile row', async () => {
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: false });
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it.each([
+    ['a profile with no account', 'profiles', { user_id: 'user-1' }],
+    ['a workspace it owns', 'accounts', { owner_user_id: 'user-1' }],
+    ['an owner portal identity', 'den_users', { auth_user_id: 'user-1' }],
+    ['a buyer portal identity', 'buyer_users', { auth_user_id: 'user-1' }],
+  ])(
+    '[ACC-020] refuses a login with no linked profile that still has %s',
+    async (_label, table, row) => {
+      state.tables[table].push({ id: 'left-behind', ...row });
+
+      const res = await remove();
+
+      expect(res.status).toBe(403);
+      expect(state.deletedLogins).toEqual([]);
+    }
+  );
+
+  it.each(['profiles', 'accounts', 'den_users', 'buyer_users'])(
+    '[ACC-020] deletes nothing when the %s check cannot be read',
+    async (table) => {
+      state.failingTable = table;
+
+      const res = await remove();
+
+      expect(res.status).toBe(500);
+      expect(state.deletedLogins).toEqual([]);
+    }
+  );
+
+  it('[ACC-020] needs the typed confirmation, profile or not', async () => {
+    expect((await remove({})).status).toBe(400);
+    state.tables.profiles = [profile('user-1', 'agent')];
+    expect((await remove({})).status).toBe(400);
+    expect(state.deletedLogins).toEqual([]);
+  });
+
+  it('[ACC-020] refuses a caller with no session', async () => {
+    state.claims = null;
+    expect((await remove()).status).toBe(401);
+    expect(state.deletedLogins).toEqual([]);
+  });
+});

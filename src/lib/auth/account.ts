@@ -64,6 +64,18 @@ export class ForbiddenError extends Error {
 }
 
 /**
+ * The caller is signed in but has no usable profile row, so there is no
+ * account to scope to. Carries the verified user id for the one route that
+ * must still serve them: deleting the login itself.
+ */
+export class ProfileNotLinkedError extends ForbiddenError {
+  constructor(readonly userId: string) {
+    super('Profile is not linked to an account');
+    this.name = 'ProfileNotLinkedError';
+  }
+}
+
+/**
  * Thrown by `getCurrentAccount()` when the caller's account has been
  * archived by a super-admin (see supabase/migrations/113_account_archival.sql
  * and src/app/api/admin/organizations/[id]/route.ts). Distinct from
@@ -198,7 +210,7 @@ export async function getCurrentAccount(): Promise<AccountContext> {
     // Pre-migration profile, or a manual insert that skipped the
     // signup trigger. The user is authenticated but the app has
     // no way to scope their queries — treat as forbidden.
-    throw new ForbiddenError('Profile is not linked to an account');
+    throw new ProfileNotLinkedError(userId);
   }
   if (!isAccountRole(data.account_role)) {
     // The DB enum should make this impossible, but a future
