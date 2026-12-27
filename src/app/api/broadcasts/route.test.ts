@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 let inserted: Array<{ table: string; row: Record<string, unknown> }>;
+let updated: Array<{ table: string; change: Record<string, unknown> }>;
+let recipientsFail: boolean;
 let carrierState: {
   status: string | null;
   template: Record<string, unknown> | null;
@@ -19,15 +21,22 @@ let carrierState: {
 function makeAdmin() {
   return {
     from(table: string) {
+      let error: { message: string } | null = null;
       const builder: { [k: string]: (...args: unknown[]) => unknown } = {
         insert: (row: unknown) => {
+          if (recipientsFail && table === 'broadcast_recipients') {
+            error = { message: 'connection reset' };
+          }
           const rows = Array.isArray(row) ? row : [row];
           for (const r of rows) {
             inserted.push({ table, row: r as Record<string, unknown> });
           }
           return builder;
         },
-        update: () => builder,
+        update: (change: unknown) => {
+          updated.push({ table, change: change as Record<string, unknown> });
+          return builder;
+        },
         eq: () => builder,
         select: () => builder,
         single: () =>
@@ -36,7 +45,7 @@ function makeAdmin() {
             error: null,
           }),
         then: (resolve: unknown) =>
-          Promise.resolve({ data: null, error: null }).then(
+          Promise.resolve({ data: null, error }).then(
             resolve as (v: unknown) => unknown
           ),
       };
@@ -69,6 +78,18 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => makeAdmin(),
 }));
 
+let planGate: Record<string, unknown>;
+let recountGate: Record<string, unknown>;
+let registered: number;
+let gateCalls: unknown[][];
+vi.mock('@/lib/billing/gates', async (original) => ({
+  ...(await original<object>()),
+  checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
+    gateCalls.push(args);
+    return args[1] === 0 ? recountGate : planGate;
+  },
+}));
+
 let audienceCalls: Array<{ optedInOnly?: boolean } | undefined>;
 let afterCallbacks: Array<() => unknown>;
 let dispatched: string[];
@@ -98,7 +119,10 @@ vi.mock('@/lib/broadcasts/sender', () => ({
 }));
 
 vi.mock('@/lib/whatsapp/broadcast-update-template', () => ({
-  ensureBroadcastUpdateTemplate: async () => carrierState,
+  ensureBroadcastUpdateTemplate: async () => {
+    registered++;
+    return carrierState;
+  },
 }));
 
 import { POST } from './route';
@@ -121,6 +145,12 @@ const approvedCarrier = {
 
 beforeEach(() => {
   inserted = [];
+  updated = [];
+  recipientsFail = false;
+  planGate = { allowed: true };
+  recountGate = { allowed: true };
+  registered = 0;
+  gateCalls = [];
   audienceCalls = [];
   afterCallbacks = [];
   dispatched = [];
@@ -275,5 +305,51 @@ describe('POST /api/broadcasts with a composed message', () => {
   it('rejects a body with neither a message nor a template', async () => {
     const res = await POST(request({ name: 'x', audience: { type: 'all' } }));
     expect(res.status).toBe(400);
+  });
+});
+
+describe('[BIL-004] POST /api/broadcasts over the plan limit', () => {
+  it('sends nothing and answers 402 with the reason', async () => {
+    planGate = {
+      allowed: false,
+      reason: 'Only 1 left',
+      upgradeRequired: 'team',
+      currentCount: 499,
+      limit: 500,
+    };
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({
+      error: 'Only 1 left',
+      upgradeRequired: 'team',
+    });
+    expect(gateCalls).toEqual([['broadcasts', 2]]);
+    expect(registered).toBe(0);
+    expect(inserted).toEqual([]);
+    expect(afterCallbacks).toEqual([]);
+  });
+
+  it('takes the people already saved out of the count when the list cannot be saved', async () => {
+    recipientsFail = true;
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(500);
+    expect(updated.map((u) => [u.table, u.change.status])).toEqual([
+      ['broadcast_recipients', 'failed'],
+      ['broadcasts', 'failed'],
+    ]);
+    expect(afterCallbacks).toEqual([]);
+  });
+
+  it('sends nothing when another send used the room meanwhile', async () => {
+    recountGate = { allowed: false, reason: 'Used up' };
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(402);
+    expect(afterCallbacks).toEqual([]);
   });
 });

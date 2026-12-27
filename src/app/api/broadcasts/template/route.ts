@@ -4,6 +4,7 @@ import {
   requireWriteRole,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { checkPlanLimit } from '@/lib/billing/gates';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -20,12 +21,15 @@ import {
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
-    const state = await readBroadcastUpdateTemplateState(
-      ctx.supabase,
-      ctx.accountId
-    );
+    const [state, gate] = await Promise.all([
+      readBroadcastUpdateTemplateState(ctx.supabase, ctx.accountId),
+      checkPlanLimit(ctx, 'broadcasts'),
+    ]);
     return NextResponse.json({
-      data: broadcastTemplateStateResponse(state, ctx.account.name),
+      data: {
+        ...broadcastTemplateStateResponse(state, ctx.account.name),
+        planBlockReason: gate.allowed ? null : gate.reason,
+      },
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -49,9 +53,15 @@ export async function POST() {
     );
     if (!limit.success) return rateLimitResponse(limit);
 
-    const state = await ensureBroadcastUpdateTemplate(ctx.accountId);
+    const gate = await checkPlanLimit(ctx, 'broadcasts');
+    const state = gate.allowed
+      ? await ensureBroadcastUpdateTemplate(ctx.accountId)
+      : await readBroadcastUpdateTemplateState(ctx.supabase, ctx.accountId);
     return NextResponse.json({
-      data: broadcastTemplateStateResponse(state, ctx.account.name),
+      data: {
+        ...broadcastTemplateStateResponse(state, ctx.account.name),
+        planBlockReason: gate.allowed ? null : gate.reason,
+      },
     });
   } catch (err) {
     return toErrorResponse(err);

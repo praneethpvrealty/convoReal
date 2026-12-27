@@ -33,7 +33,7 @@ function latestBody(functionName: string): string {
 const redeem = latestBody('redeem_invitation');
 const holdsData = latestBody('account_holds_user_data');
 
-describe('[ACC-019] an invitee with only system-seeded rows can join', () => {
+describe('[ACC-021] an invitee with only system-seeded rows can join', () => {
   it('leaves the decision to account_holds_user_data, not a table list of its own', () => {
     expect(redeem).toContain(
       'IF account_holds_user_data(v_old_account_id) THEN'
@@ -71,7 +71,7 @@ describe('[ACC-019] an invitee with only system-seeded rows can join', () => {
   });
 });
 
-describe('[ACC-019] a workspace with user data is never deleted', () => {
+describe('[ACC-021] a workspace with user data is never deleted', () => {
   it('checks every table whose rows go with the account, except a fixed list', () => {
     expect(holdsData).toContain("c.confrelid = 'public.accounts'::regclass");
     expect(holdsData).toContain("c.confdeltype <> 'n'");

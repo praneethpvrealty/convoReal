@@ -9171,11 +9171,29 @@
         },
         {
           "id": "ACC-019",
+          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
+          "tests": [
+            {
+              "file": "mobile/lib/web-signup.test.ts",
+              "case": "[ACC-019]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-019]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/web-signup.ts",
+            "mobile/components/web-signup-link.tsx"
+          ]
+        },
+        {
+          "id": "ACC-021",
           "rule": "A signed-up person whose own workspace holds only rows the system put there can accept a team invitation, whether or not they signed up with its token. redeem_invitation decides this through account_holds_user_data, which ignores the reminder templates created with the account, marketplace flow drafts, the default pipeline and its journey stages, a Starter subscription, a wallet without purchased credits, and the logs, notifications and device registrations the system writes; each of the seeded rows counts as the person's own once it is edited. A row in any other table whose rows are deleted with the account counts as user data, including a table added later, because the tables are read from the foreign keys to accounts and not from a list. Accepting deletes the old workspace, so one with user data, a paid plan, purchased credits or another member is refused with SQLSTATE 23505 (409 on the join page), and nothing changes: the workspace stays, and the invitation stays unspent. The old account is locked from before the check until the delete, so nothing can be added to it in between. Before this, the seeded templates made every email sign-up count as a workspace with data, and no invitation could be accepted. Invitation acceptance is a browser-bound surface: no mobile counterpart.",
           "tests": [
             {
               "file": "src/lib/migrations/redeem-invitation-seeded-rows.test.ts",
-              "case": "[ACC-019]"
+              "case": "[ACC-021]"
             }
           ],
           "guards": [
@@ -9242,6 +9260,43 @@
             }
           ],
           "guards": ["src/lib/billing/paid-subscription.ts"]
+        },
+        {
+          "id": "BIL-004",
+          "rule": "The monthly broadcast cap a plan is sold with is enforced on the server on every path that creates or re-sends a broadcast: the composer, an occasion greeting and Retry failed. The cap counts messages, one per recipient, in the month in India they are sent, so a retried message counts when it goes out, leaving out the ones that failed; a send is refused whole, with 402 and the number left, when it would take the account past the cap, and Starter has no broadcasts. The month is counted again once the recipients are saved, so two sends started together cannot pass the cap: a send that finds the account over is withdrawn before anyone is messaged and says another one started at the same moment, even if that means both are, and a retry puts its recipients back as they were. Recipients saved before a list fails to save are marked failed, so they do not count. Web and mobile both show the reason in the broadcast composer and when sending a greeting, before anything is sent, and no message format is registered with Meta for a plan that cannot send. The caps in the database function match PLAN_CONFIG for every plan. Sharing a listing from its share sheet is not a broadcast and does not count.",
+          "tests": [
+            { "file": "src/lib/billing/gates.test.ts", "case": "[BIL-004]" },
+            {
+              "file": "src/lib/broadcasts/plan-limit.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/[id]/send/route.test.ts",
+              "case": "[BIL-004]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/gates.ts",
+            "src/lib/broadcasts/plan-limit.ts",
+            "src/app/api/broadcasts/route.ts",
+            "src/app/api/greetings/[id]/send/route.ts"
+          ]
         }
       ]
     },
