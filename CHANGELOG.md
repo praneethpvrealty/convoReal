@@ -46,6 +46,10 @@ than a written entry. Newest first.
   through, and the other workspace keeps its credit history and balances.
   **Migration required:**
   `20261227063000_credit_tx_related_account_set_null.sql`.
+- **The mobile login now links to sign-up.** Under the sign-in card, "New team
+  member? Sign up on the web" opens the web sign-up page in the in-app
+  browser. Anyone with an invite link from their team is told to open that
+  link instead. Signing in works as before.
 
 #### 26 December 2026
 

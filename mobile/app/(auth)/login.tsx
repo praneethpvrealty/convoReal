@@ -19,6 +19,7 @@ import { GlassCard } from '@/components/glass-card';
 import { HelpCentreLink } from '@/components/help-centre-link';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { OtpInput } from '@/components/otp-input';
+import { WebSignupLink } from '@/components/web-signup-link';
 import { useAuthStore } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';
 import { SIGN_OUT_REASON_NOTICES } from '@/lib/session-expiry';
@@ -114,9 +115,9 @@ export default function LoginScreen() {
           </GlassCard>
 
           <Text style={[styles.footer, { color: colors.textFaint }]}>
-            Use the same account as the web app.{'\n'}New team members sign up
-            on the web.
+            Use the same account as the web app.
           </Text>
+          <WebSignupLink />
 
           <Pressable
             onPress={() => router.push('/(auth)/den-login')}
