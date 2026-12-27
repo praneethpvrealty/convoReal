@@ -9580,6 +9580,24 @@
           ]
         },
         {
+          "id": "CRD-008",
+          "rule": "A referral bonus reaches the wallet, once. Every credit function that changes a wallet bucket sets total_credits in the same UPDATE, because credit_wallets_check compares the two after every statement. A sign-up records the referral, the referee's welcome bonus and the referrer's pending reward in one transaction (record_referral_signup_tx); the pending reward is released after the 7-day window, or voided, in one with the referral's status and only while the referral is still pending (settle_pending_referral_tx), so the activation cron can never reopen one that converted while it ran; a conversion marks the referral converted, moves the referrer's paid count and tier, pays the bonus and, when the referral was still pending, releases the sign-up reward in one (convert_referral_tx), working the amount out again when the referrer's count moved meanwhile; a passive payout moves the referral's month and pays it in one (pay_referral_passive_tx). A failed step leaves nothing behind and is reported, never recorded as paid; a repeated one pays nothing; and one failing account or referral does not stop the rest of the sign-up or passive batch. The amounts and tier rules stay in src/lib/credits/types.ts, and only the service role can call these functions.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/credit-wallet-totals.test.ts",
+              "case": "[CRD-008]"
+            },
+            {
+              "file": "src/lib/credits/referral.test.ts",
+              "case": "[CRD-008]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227071500_referral_grants_atomic.sql",
+            "src/lib/credits/referral.ts"
+          ]
+        },
+        {
           "id": "CRD-009",
           "rule": "Deleting either side of a referral succeeds and leaves the other account whole. credit_transactions.related_account_id only names the counterparty, so when that account is deleted the surviving account's ledger row stays, with its amount, balance and description unchanged and the reference cleared, and its spendable balances do not move; the referrals row goes with either account. The one change to a surviving wallet is the referrer's sign-up reward while the referral is still pending: only the referrals row could release it, so a BEFORE DELETE trigger on accounts voids it first, for the amount the ledger shows, with its own ledger line (void_pending_referral_of_deleted_account). A reward the ledger already shows as released is kept, even while the referral still reads pending. This covers DELETE /api/account/delete and the platform-admin organisation delete; the invitation redeem, the other path that deletes an accounts row, refuses a workspace that has a referral (ACC-021). The key that clears the reference (credit_transactions_related_account_set_null_fkey, ON DELETE SET NULL) sits beside the original one, whose check is deferred to the end of the transaction so it runs after the reference is cleared; an insert naming an account that does not exist is still refused at once. Every foreign key to accounts(id) declares ON DELETE CASCADE, or SET NULL on a nullable column, so no later table can block a workspace deletion the same way.",
           "tests": [
