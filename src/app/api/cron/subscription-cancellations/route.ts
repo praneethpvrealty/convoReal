@@ -27,8 +27,8 @@ export async function GET(request: Request) {
   try {
     const result = await cancelQueuedSubscriptions(supabaseAdmin());
     console.log('[subscription-cancellations]', JSON.stringify(result));
-    // A stuck one can still charge someone who has no workspace, so the run
-    // shows as failed in Vercel's cron history.
+    // A stuck one can still charge someone who has no workspace, so every run
+    // shows as failed in Vercel's cron history until it is settled.
     return NextResponse.json(
       { data: result },
       { status: result.stuck > 0 ? 500 : 200 }

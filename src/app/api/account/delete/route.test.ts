@@ -1,9 +1,13 @@
+import { addDays } from 'date-fns';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   fakeRazorpaySubscriptions,
   stubRazorpayKeys,
 } from '@/test/fake-razorpay-subscriptions';
+import { cancelQueuedSubscriptions } from '@/lib/billing/deleted-workspace-subscriptions';
+import { __resetRateLimitForTests } from '@/lib/rate-limit';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { memorySupabase } from '@/test/memory-supabase';
 import { workspaceDeletionDatabase } from '@/test/workspace-deletion-database';
 
@@ -16,6 +20,7 @@ const state = vi.hoisted(() => ({
   relocated: [] as unknown[],
   failingTable: null as string | null,
   refusal: null as { code: string; message: string } | null,
+  answerLost: false,
   relocationFails: false,
   loginDeletionFails: false,
   deferred: [] as (() => unknown)[],
@@ -54,6 +59,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
     const db = workspaceDeletionDatabase(state.tables, {
       refusal: state.refusal,
+      answerLost: state.answerLost,
     });
     return {
       rpc: db.rpc,
@@ -120,6 +126,8 @@ beforeEach(() => {
   state.relocated = [];
   state.failingTable = null;
   state.refusal = null;
+  state.answerLost = false;
+  __resetRateLimitForTests();
   state.relocationFails = false;
   state.loginDeletionFails = false;
   state.deferred = [];
@@ -353,6 +361,57 @@ describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
       { account_id: 'acct-a', razorpay_subscription_id: 'sub_1', attempts: 1 },
     ]);
   });
+
+  it('[BIL-006] cancels on the next cron run when the delete committed but its answer was lost', async () => {
+    state.answerLost = true;
+    const { cancelled } = razorpay();
+
+    expect((await remove()).status).toBe(500);
+    await runDeferred();
+    expect(state.tables.accounts).toEqual([]);
+    expect(cancelled).toEqual([]);
+
+    await cancelQueuedSubscriptions(supabaseAdmin());
+    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
+    expect(state.tables.subscription_cancellations).toEqual([]);
+
+    expect((await remove()).status).toBe(200);
+    expect(state.deletedLogins).toEqual(['user-1']);
+    expect(cancelled).toHaveLength(1);
+  });
+
+  it.each([
+    ['raises the alarm for a plan renewed after a cancel', 'active', -40, 1],
+    ['raises none for a plan ending with its cycle', 'canceled', -5, 0],
+    ['raises none for one an admin then overrode', 'active', -5, 0],
+  ])(
+    '[BIL-006] %s when Razorpay will not cancel now',
+    async (_label, status, canceledDaysAgo, alarms) => {
+      const day = (days: number) => addDays(new Date(), days).toISOString();
+      state.tables.subscriptions = [
+        {
+          account_id: 'acct-a',
+          razorpay_subscription_id: 'sub_1',
+          status,
+          canceled_at: day(canceledDaysAgo),
+          current_period_start: day(-30),
+          current_period_end: day(300),
+        },
+      ];
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      razorpay({ endingWithCycle: ['sub_1'] });
+
+      expect((await remove()).status).toBe(200);
+      await runDeferred();
+
+      expect(state.tables.subscription_cancellations).toHaveLength(1);
+      expect(
+        vi
+          .mocked(console.error)
+          .mock.calls.filter(([text]) => String(text).includes('can still'))
+      ).toHaveLength(alarms);
+    }
+  );
 
   it('[BIL-006] deletes the workspace and cancels once when the request is sent twice', async () => {
     const { cancelled } = razorpay();

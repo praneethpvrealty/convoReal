@@ -23,8 +23,8 @@
 -- account_id is deliberately not a foreign key: the row must outlive
 -- the workspace, as in account_lifecycle_log. A row holds the two ids,
 -- the date a plan was already due to end and the state of the retries,
--- and names nobody. It is deleted as soon as Razorpay reports the subscription ended, or after
--- 30 days for a checkout nobody paid. Service role only.
+-- and names nobody. It is deleted once Razorpay reports the
+-- subscription ended, and not before. Service role only.
 --
 -- Additive: a new table, two new functions and a new trigger. Apply it
 -- before the app version that uses it: until it exists that version
@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS public.subscription_cancellations (
   attempts INT NOT NULL DEFAULT 0,
   next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_error TEXT,
+  -- Still able to charge after several attempts. Fails every cron run.
+  stuck BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -58,7 +60,10 @@ CREATE OR REPLACE TRIGGER set_updated_at
 -- The plan's own subscription and every checkout the workspace opened:
 -- an upgrade through a new checkout replaces the id on the plan, and an
 -- unpaid checkout can still be paid from its link. A plan activated
--- without Razorpay keys carries a sub_mock_ placeholder.
+-- without Razorpay keys carries a sub_mock_ placeholder. A plan is
+-- ending only if it was cancelled in the period it is in: a renewal
+-- moves the period on and leaves the old canceled_at behind, and an
+-- admin plan override sets the status back to active.
 CREATE OR REPLACE FUNCTION public.workspace_razorpay_subscriptions(p_account_id UUID)
 RETURNS TABLE (razorpay_subscription_id TEXT, ends_at TIMESTAMPTZ)
 LANGUAGE sql
@@ -69,7 +74,9 @@ AS $$
   FROM (
     SELECT
       s.razorpay_subscription_id AS id,
-      CASE WHEN s.canceled_at IS NOT NULL THEN s.current_period_end END AS ends_at
+      CASE
+        WHEN s.canceled_at >= s.current_period_start THEN s.current_period_end
+      END AS ends_at
     FROM subscriptions s
     WHERE s.account_id = p_account_id
     UNION ALL

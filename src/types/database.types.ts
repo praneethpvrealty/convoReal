@@ -11939,6 +11939,7 @@ export type Database = {
           last_error: string | null;
           next_attempt_at: string;
           razorpay_subscription_id: string;
+          stuck: boolean;
           updated_at: string;
         };
         Insert: {
@@ -11950,6 +11951,7 @@ export type Database = {
           last_error?: string | null;
           next_attempt_at?: string;
           razorpay_subscription_id: string;
+          stuck?: boolean;
           updated_at?: string;
         };
         Update: {
@@ -11961,6 +11963,7 @@ export type Database = {
           last_error?: string | null;
           next_attempt_at?: string;
           razorpay_subscription_id?: string;
+          stuck?: boolean;
           updated_at?: string;
         };
         Relationships: [];

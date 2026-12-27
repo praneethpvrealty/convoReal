@@ -16,7 +16,6 @@ const FIRST_RETRY_MINUTES = 10;
 const LONGEST_RETRY_MINUTES = 24 * 60;
 /** About two and a half hours after the deletion. */
 const STUCK_ATTEMPTS = 5;
-const UNPAID_CHECKOUT_DAYS = 30;
 
 interface QueuedCancellation {
   id: string;
@@ -24,7 +23,6 @@ interface QueuedCancellation {
   razorpay_subscription_id: string;
   ends_at: string | null;
   attempts: number;
-  created_at: string;
 }
 
 /** Stops a deletion whose subscriptions could not be cancelled afterwards:
@@ -117,38 +115,46 @@ async function claim(
 async function processCancellation(
   admin: SupabaseClient,
   row: QueuedCancellation
-): Promise<'ended' | 'pending' | 'stuck' | 'taken'> {
+): Promise<'ended' | 'pending' | 'taken' | 'unrecorded'> {
   const label = `${logText(row.razorpay_subscription_id)} of deleted account ${row.account_id}`;
+  try {
+    if (!(await claim(admin, row))) return 'taken';
+  } catch (err) {
+    console.error(`[billing] ${label} was not tried:`, err);
+    return 'unrecorded';
+  }
+
   let status = 'unknown';
   let failure: string | null = null;
   try {
-    if (!(await claim(admin, row))) return 'taken';
     status = await endSubscription(row.razorpay_subscription_id);
   } catch (err) {
     failure = err instanceof Error ? err.message : String(err);
   }
 
-  const now = new Date();
-  const unpaid = status === 'created';
-  const finished =
-    ENDED_STATUSES.includes(status) ||
-    (unpaid && now > addDays(new Date(row.created_at), UNPAID_CHECKOUT_DAYS));
-  if (!finished) {
+  if (!ENDED_STATUSES.includes(status)) {
+    const attempts = row.attempts + 1;
     const reason = failure ?? `Razorpay still reports it as ${logText(status)}`;
-    await admin
-      .from('subscription_cancellations')
-      .update({ last_error: reason })
-      .eq('id', row.id);
-    const endsByItself =
-      row.ends_at !== null && now < addDays(new Date(row.ends_at), 1);
-    if (unpaid || endsByItself) {
+    const quiet =
+      status === 'created' ||
+      (row.ends_at !== null && new Date() < addDays(new Date(row.ends_at), 1));
+    if (quiet) {
       console.warn(`[billing] ${label} is followed until it ends: ${reason}`);
-      return 'pending';
+    } else {
+      console.error(
+        `[billing] ${label} is not cancelled after ${attempts} attempt(s) and can still charge. It is retried; if this keeps happening, cancel it in Razorpay's dashboard: ${reason}`
+      );
     }
-    console.error(
-      `[billing] ${label} is not cancelled after ${row.attempts + 1} attempt(s) and can still charge. It is retried; if this keeps happening, cancel it in Razorpay's dashboard: ${reason}`
-    );
-    return row.attempts + 1 >= STUCK_ATTEMPTS ? 'stuck' : 'pending';
+    const { error } = await admin
+      .from('subscription_cancellations')
+      .update({
+        last_error: reason,
+        stuck: !quiet && attempts >= STUCK_ATTEMPTS,
+      })
+      .eq('id', row.id);
+    if (!error) return 'pending';
+    console.error(`[billing] ${label}: the failure was not saved:`, error);
+    return 'unrecorded';
   }
 
   const { error } = await admin
@@ -156,26 +162,24 @@ async function processCancellation(
     .delete()
     .eq('id', row.id);
   if (error) {
-    console.error(`[billing] ${label} is settled but stays queued:`, error);
+    console.error(`[billing] ${label} has ended but stays queued:`, error);
     return 'pending';
   }
-  console.log(`[billing] ${label} is settled: ${logText(status)}`);
+  console.log(`[billing] ${label} has ended: ${logText(status)}`);
   return 'ended';
 }
 
 /** Cancels the subscriptions deleted workspaces left behind: one workspace's
  *  right after its deletion, or every one that is due. A row stays queued, and
- *  is tried at least once a day, until Razorpay reports it ended. A checkout
- *  nobody has paid charges nobody, so it is followed for 30 days at most. */
+ *  is tried at least once a day, until Razorpay reports it ended. `stuck` is
+ *  every row in the queue that needs a person, tried in this run or not. */
 export async function cancelQueuedSubscriptions(
   admin: SupabaseClient,
   accountId?: string
 ): Promise<{ ended: number; pending: number; stuck: number }> {
   const queue = admin
     .from('subscription_cancellations')
-    .select(
-      'id, account_id, razorpay_subscription_id, ends_at, attempts, created_at'
-    );
+    .select('id, account_id, razorpay_subscription_id, ends_at, attempts');
   // Not by time right after a deletion: the row carries the database's clock,
   // which can be ahead of this one.
   const { data, error } = await (
@@ -192,11 +196,20 @@ export async function cancelQueuedSubscriptions(
       processCancellation(admin, row)
     )
   );
-  const count = (outcome: string) =>
-    results.filter((result) => result === outcome).length;
+  if (results.includes('unrecorded')) {
+    throw new Error('[cancelQueuedSubscriptions] the queue was not updated');
+  }
+
+  const { data: stuck, error: stuckError } = await admin
+    .from('subscription_cancellations')
+    .select('id')
+    .eq('stuck', true);
+  if (stuckError) {
+    throw new Error(`[cancelQueuedSubscriptions] ${stuckError.message}`);
+  }
   return {
-    ended: count('ended'),
-    pending: count('pending'),
-    stuck: count('stuck'),
+    ended: results.filter((result) => result === 'ended').length,
+    pending: results.filter((result) => result === 'pending').length,
+    stuck: stuck?.length ?? 0,
   };
 }

@@ -609,15 +609,15 @@ are written only by the service role.
 
 - `subscription_cancellations`: the Razorpay subscriptions a deleted workspace
   leaves to be cancelled (`account_id`, `razorpay_subscription_id`, `ends_at`
-  for a plan already due to end, `attempts`, `next_attempt_at`, `last_error`).
+  for a plan already due to end, `attempts`, `next_attempt_at`, `last_error`,
+  `stuck` once it needs a person).
   A `BEFORE DELETE` trigger on `accounts` writes the rows inside the delete's
   own transaction, from `workspace_razorpay_subscriptions()`, so a refused
   delete leaves none.
   `account_id` is **not a foreign key**, because the row outlives the
   workspace. The app and `/api/cron/subscription-cancellations` delete a row
-  once Razorpay reports the subscription ended, or after 30 days for a checkout
-  nobody paid, so any other row still here can still charge someone. RLS on,
-  no policies: service role only.
+  only once Razorpay reports the subscription ended, so any row still here may
+  still charge someone. RLS on, no policies: service role only.
 
 ---
 

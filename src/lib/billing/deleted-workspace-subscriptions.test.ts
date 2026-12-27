@@ -49,7 +49,7 @@ const queued = (id: string, extra: Row = {}): Row => ({
   attempts: 0,
   next_attempt_at: START.toISOString(),
   last_error: null,
-  created_at: START.toISOString(),
+  stuck: false,
   ...extra,
 });
 
@@ -299,7 +299,7 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
     );
 
     vi.setSystemTime(new Date('2027-01-11T01:00:00.000Z'));
-    expect(await run()).toEqual({ ended: 0, pending: 0, stuck: 1 });
+    expect(await run()).toEqual({ ended: 0, pending: 1, stuck: 1 });
 
     statuses.sub_1 = 'cancelled';
     minutesLater(24 * 60);
@@ -324,20 +324,22 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
     expect(cancelled).toHaveLength(1);
   });
 
-  it('stops following an unpaid checkout after 30 days, and nothing else', async () => {
-    queue().push(queued('sub_unpaid'), queued('sub_1'));
-    razorpay({
-      statuses: { sub_unpaid: 'created', sub_1: 'active' },
-      faults: { POST: 'refused' },
+  it('keeps following an unpaid checkout for as long as its link can be paid', async () => {
+    queue().push(queued('sub_unpaid'));
+    const faults: { POST?: 'refused' } = { POST: 'refused' };
+    const { statuses, cancelled } = razorpay({
+      statuses: { sub_unpaid: 'created' },
+      faults,
     });
 
-    minutesLater(29 * 24 * 60);
-    await run();
-    expect(queue()).toHaveLength(2);
+    minutesLater(400 * 24 * 60);
+    expect(await run()).toEqual({ ended: 0, pending: 1, stuck: 0 });
 
-    minutesLater(2 * 24 * 60);
-    await run();
-    expect(queue()).toMatchObject([{ razorpay_subscription_id: 'sub_1' }]);
+    statuses.sub_unpaid = 'active';
+    delete faults.POST;
+    minutesLater(24 * 60);
+    expect(await run()).toMatchObject({ ended: 1 });
+    expect(cancelled).toHaveLength(1);
   });
 
   it('settles once someone cancels it in the Razorpay dashboard', async () => {
@@ -359,8 +361,8 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
     const outcomes: string[] = [];
     const waits: number[] = [];
     for (let attempt = 0; attempt < 12; attempt++) {
-      const { pending } = await run();
-      outcomes.push(pending ? 'pending' : 'stuck');
+      const { stuck } = await run();
+      outcomes.push(stuck ? 'stuck' : 'pending');
       const next = Date.parse(String(queue()[0].next_attempt_at));
       waits.push((next - Date.now()) / 60_000);
       vi.setSystemTime(next);
@@ -374,6 +376,74 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
       10, 20, 40, 80, 160, 320, 640, 1280, 1440, 1440, 1440, 1440,
     ]);
     expect(queue()).toHaveLength(1);
+  });
+
+  it('reports a stuck one on every run until it is settled, not only when it is tried', async () => {
+    queue().push(queued('sub_1', { attempts: 4 }));
+    const { statuses, fetchMock } = razorpay({
+      statuses: { sub_1: 'active' },
+      faults: { POST: 'refused' },
+    });
+    expect(await run()).toEqual({ ended: 0, pending: 1, stuck: 1 });
+
+    fetchMock.mockClear();
+    minutesLater(15);
+    expect(await run()).toEqual({ ended: 0, pending: 0, stuck: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    statuses.sub_1 = 'cancelled';
+    minutesLater(24 * 60);
+    expect(await run()).toEqual({ ended: 1, pending: 0, stuck: 0 });
+  });
+
+  it.each([
+    ['cannot be claimed', 1, 0],
+    ['cannot record a failure', 2, 1],
+  ])(
+    'fails the run when the queue %s',
+    async (_label, failingUpdate, cancelsSent) => {
+      queue().push(queued('sub_1'));
+      const { fetchMock } = razorpay({
+        statuses: { sub_1: 'active' },
+        faults: { POST: 'refused' },
+      });
+      let updates = 0;
+      const down = {
+        eq: () => down,
+        select: () => down,
+        maybeSingle: async () => ({ data: null, error: { message: 'down' } }),
+        then: (resolve: (value: unknown) => void) =>
+          resolve({ data: null, error: { message: 'down' } }),
+      };
+      const db = memorySupabase(tables);
+      const flaky = {
+        from: (table: string) => {
+          const query = db.from(table);
+          return {
+            ...query,
+            update: (values: Record<string, unknown>) =>
+              ++updates === failingUpdate ? down : query.update(values),
+          };
+        },
+      };
+
+      await expect(cancelQueuedSubscriptions(flaky as never)).rejects.toThrow(
+        'the queue was not updated'
+      );
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+      ).toHaveLength(cancelsSent);
+      expect(queue()).toHaveLength(1);
+    }
+  );
+
+  it('waits at most eight seconds for each answer from Razorpay', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    queue().push(queued('sub_1'));
+    razorpay({ statuses: { sub_1: 'active' } });
+
+    await run();
+    expect(timeout.mock.calls).toEqual([[8000], [8000], [8000]]);
   });
 
   it('stays queued while the server has no Razorpay keys', async () => {
