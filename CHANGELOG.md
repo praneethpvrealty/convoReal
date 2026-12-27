@@ -116,6 +116,11 @@ than a written entry. Newest first.
   not send it records nothing. The chat also stays closed while WhatsApp is
   limiting marketing messages to that person, because Meta warns against
   using another number to get around its limits. On web and mobile.
+- **A promoted viewer can use their new role.** Changing a viewer to agent or
+  admin in Settings → Members showed the new role, but they stayed read-only and
+  every change they made was refused. The same happened to a viewer who was
+  given ownership of the workspace. Both now get the access their role allows.
+  **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
 
 #### 26 December 2026
 
