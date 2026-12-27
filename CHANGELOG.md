@@ -39,6 +39,10 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **The mobile login now links to sign-up.** Under the sign-in card, "New team
+  member? Sign up on the web" opens the web sign-up page in the in-app
+  browser. Anyone with an invite link from their team is told to open that
+  link instead. Signing in works as before.
 
 #### 26 December 2026
 

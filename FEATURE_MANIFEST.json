@@ -9168,6 +9168,24 @@
             "src/lib/marketing/meta-pixel.ts",
             "src/components/showcase/showcase-view.tsx"
           ]
+        },
+        {
+          "id": "ACC-019",
+          "rule": "The mobile login offers a new team member the web sign-up: a link under the sign-in card opens /signup of the configured web app in the in-app browser, as the web login's Create account link does, and a line beside it tells anyone holding a team invite link to open that link instead, because /signup without an invitation starts a new workspace. The staff login itself never creates an account: the WhatsApp code is requested with shouldCreateUser false and the screen has no sign-up call.",
+          "tests": [
+            {
+              "file": "mobile/lib/web-signup.test.ts",
+              "case": "[ACC-019]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-019]"
+            }
+          ],
+          "guards": [
+            "mobile/lib/web-signup.ts",
+            "mobile/components/web-signup-link.tsx"
+          ]
         }
       ]
     },
