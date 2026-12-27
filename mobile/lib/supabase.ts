@@ -3,7 +3,9 @@ import 'react-native-url-polyfill/auto';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
 
+import { refuseEndedSessions } from './ended-session';
 import { ENV } from './env';
+import { limitGlobalRevoke } from './phone-sign-out';
 import { trackedFetch } from './tracked-fetch';
 import { LargeSecureStore } from './secure-store';
 
@@ -16,13 +18,13 @@ import { LargeSecureStore } from './secure-store';
  */
 export const supabase = createClient(ENV.supabaseUrl, ENV.supabaseAnonKey, {
   auth: {
-    storage: new LargeSecureStore(),
+    storage: refuseEndedSessions(new LargeSecureStore()),
     autoRefreshToken: true,
     persistSession: true,
     // No OAuth redirect URLs on native.
     detectSessionInUrl: false,
   },
-  global: { fetch: trackedFetch },
+  global: { fetch: limitGlobalRevoke(trackedFetch) },
 });
 
 /**

@@ -1,32 +1,18 @@
-interface SessionAuth {
-  signOut(options?: {
-    scope?: 'global' | 'local' | 'others';
-  }): Promise<{ error: unknown }>;
-}
-
-const REVOKE_TIMEOUT_MS = 2_000;
-
-function removeStoredSession(auth: SessionAuth): Promise<void> {
-  return (
-    auth as SessionAuth & { _removeSession(): Promise<void> }
-  )._removeSession();
-}
+import { markStoredSessionEnded } from './ended-session-cookie';
+import {
+  removeStoredSession,
+  revokeSession,
+  revokeTimeLimit,
+  type SessionAuth,
+} from './session-teardown';
 
 export async function endSession(auth: SessionAuth): Promise<void> {
-  const deadline = new Promise<null>((resolve) =>
-    setTimeout(resolve, REVOKE_TIMEOUT_MS, null)
-  );
+  await markStoredSessionEnded().catch(() => undefined);
 
-  const everywhere = await Promise.race([auth.signOut(), deadline]);
-  if (everywhere && !everywhere.error) return;
-
-  if (everywhere) {
-    const thisDevice = await Promise.race([
-      auth.signOut({ scope: 'local' }),
-      deadline,
-    ]);
-    if (thisDevice && !thisDevice.error) return;
-  }
+  const inTime = revokeTimeLimit();
+  const current = await inTime(auth.getSession());
+  const accessToken = current?.data.session?.access_token;
+  if (accessToken) await revokeSession(auth, accessToken, inTime);
 
   await removeStoredSession(auth);
 }

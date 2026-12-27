@@ -25,6 +25,14 @@ than a written entry. Newest first.
   removes it from the browser or phone within about two seconds, including when
   the sign-in had already expired. Other devices stay signed in when the
   service did not answer.
+- **A slow answer after signing out no longer changes who is signed in.** An
+  answer that arrived after someone else had signed in on the same phone could
+  sign them out, and one that arrived late could bring back the sign-in that
+  had just been removed. Both are now ignored, on the website and in the app.
+- **The app signs out even when the phone won't read its saved sign-in.** It
+  used to stop with an error and keep it. If the phone won't read it when the
+  app opens, the app now shows the login page instead of staying on the
+  opening screen.
 - **Signing out works while our sign-in service is failing.** If the service
   answered with an error or could not be reached, the mobile app kept the
   sign-in on the phone and could open signed in again. Signing out now removes

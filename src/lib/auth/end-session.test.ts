@@ -104,23 +104,15 @@ describe('[ACC-026] signing out ends the session on this device even when Supaba
     expect(browser.requests).toEqual(['https://auth.test/logout?scope=global']);
   });
 
-  it('falls back to this device when a failed revoke keeps the session', async () => {
-    const signOut = vi
-      .fn()
-      .mockResolvedValueOnce({ error: new Error('HTTP 503') })
-      .mockResolvedValueOnce({ error: null });
+  it('tries to revoke this device alone when ending every session fails', async () => {
+    const browser = signedInBrowser(failure(503));
 
-    await endSession({ signOut });
+    await endSession(browser.auth);
 
-    expect(signOut.mock.calls).toEqual([[], [{ scope: 'local' }]]);
-  });
-
-  it('leaves a completed sign-out alone', async () => {
-    const signOut = vi.fn().mockResolvedValue({ error: null });
-
-    await endSession({ signOut });
-
-    expect(signOut.mock.calls).toEqual([[]]);
+    expect(browser.requests).toEqual([
+      'https://auth.test/logout?scope=global',
+      'https://auth.test/logout?scope=local',
+    ]);
   });
 });
 
@@ -150,7 +142,10 @@ describe('[ACC-026] signing out does not wait for Supabase to answer', () => {
 
     await endWithinTwoSeconds(browser.auth);
 
-    expect(browser.requests).toEqual(['https://auth.test/logout?scope=global']);
+    expect(browser.requests).toEqual([
+      'https://auth.test/logout?scope=global',
+      'https://auth.test/logout?scope=local',
+    ]);
     expect(browser.stored.size).toBe(0);
     expect(browser.events).toContain('SIGNED_OUT');
   });
@@ -189,6 +184,38 @@ describe('[ACC-026] signing out does not wait for Supabase to answer', () => {
 
     expect(browser.requests).toHaveLength(asked);
     expect(browser.stored.size).toBe(0);
+  });
+
+  it('leaves the next session alone when the revoke answers late', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const browser = signedInBrowser(
+      () => new Promise((resolve) => answers.push(resolve)),
+      { lock: passThroughLock }
+    );
+
+    await endWithinTwoSeconds(browser.auth);
+    browser.stored.set(STORAGE_KEY, JSON.stringify(session('next')));
+    answers.forEach((answer) => answer(new Response(null, { status: 204 })));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(browser.stored.get(STORAGE_KEY)).toContain('next');
+    expect(browser.requests).toHaveLength(2);
+  });
+
+  it('leaves the next session alone when an old refresh answers late', async () => {
+    let answer: (response: Response) => void = () => {};
+    const browser = signedInBrowser(
+      () => new Promise((resolve) => (answer = resolve)),
+      { expiresIn: -60, lock: passThroughLock }
+    );
+
+    await endWithinTwoSeconds(browser.auth);
+    browser.stored.set(STORAGE_KEY, JSON.stringify(session('next')));
+    answer(Response.json(session('second')));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(browser.stored.get(STORAGE_KEY)).toContain('next');
+    expect(browser.requests).toHaveLength(1);
   });
 
   it('discards a refresh that answers after the session is gone', async () => {
