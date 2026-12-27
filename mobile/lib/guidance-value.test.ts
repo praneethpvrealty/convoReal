@@ -1,25 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installFormDataPatch } from 'expo/src/winter/FormData';
+import { convertFormDataAsync } from 'expo/src/winter/fetch/convertFormData';
 
-import { installFormDataPatch } from '../node_modules/expo/src/winter/FormData';
-import { convertFormDataAsync } from '../node_modules/expo/src/winter/fetch/convertFormData';
+const readBytes = vi.hoisted(() => vi.fn());
+const files = vi.hoisted(() => new Map<string, { size: number }>());
 
-const apiFetch = vi.hoisted(() => vi.fn());
-const fileBytes = vi.hoisted(() => vi.fn());
-vi.mock('./api', () => ({
-  ApiError: class ApiError extends Error {
-    constructor(
-      readonly status: number,
-      message: string
-    ) {
-      super(message);
-    }
+vi.mock('./supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({
+        data: { session: { access_token: 'token-1' } },
+      }),
+    },
   },
-  apiFetch,
 }));
+vi.mock('./auth-store', () => ({ signOut: async () => {} }));
+vi.mock('./env', () => ({ ENV: { apiBaseUrl: 'https://api.test' } }));
 vi.mock('expo-file-system', () => ({
   File: class {
     constructor(readonly uri: string) {}
-    bytes = () => fileBytes(this.uri);
+    get exists() {
+      return files.has(this.uri);
+    }
+    get size() {
+      return files.get(this.uri)?.size ?? 0;
+    }
+    bytes = () => readBytes(this.uri);
   },
 }));
 
@@ -48,17 +54,16 @@ describe('scheduleRejection', () => {
 });
 
 describe('[GVL-023] sending a schedule from the phone', () => {
+  const uri = 'file:///cache/DocumentPicker/7f0c';
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x00, 0xff]);
   const picked = {
-    uri: 'file:///cache/deed.pdf',
+    uri,
     name: 'sale deed.pdf',
     mimeType: 'application/pdf',
-    size: 5,
   };
+  const fetchMock = vi.fn();
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    fileBytes.mockResolvedValue(new Uint8Array([37, 80, 68, 70, 0]));
-    apiFetch.mockResolvedValue({ data: { matches: [] } });
     class DeviceFormData {
       _parts: [string, unknown][] = [];
     }
@@ -66,14 +71,26 @@ describe('[GVL-023] sending a schedule from the phone', () => {
       'FormData',
       installFormDataPatch(DeviceFormData as unknown as typeof FormData)
     );
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () =>
+      Response.json({ data: { matches: [] } })
+    );
+    readBytes.mockReset();
+    readBytes.mockResolvedValue(pdf);
+    files.clear();
+    files.set(uri, { size: pdf.byteLength });
   });
 
   afterEach(() => vi.unstubAllGlobals());
 
   it('builds a form the Expo network layer can encode and the route can read', async () => {
-    await readSchedule(picked, { building_rate_per_sqft: 1800 });
-    const [path, init] = apiFetch.mock.calls[0];
-    expect(path).toBe('/api/guidance-value/lookup');
+    await expect(
+      readSchedule(picked, { building_rate_per_sqft: 1800 })
+    ).resolves.toEqual({ matches: [] });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('https://api.test/api/guidance-value/lookup');
     const { body, boundary } = await convertFormDataAsync(init.body);
     vi.unstubAllGlobals();
 
@@ -82,24 +99,28 @@ describe('[GVL-023] sending a schedule from the phone', () => {
     }).formData()) as unknown as { get(name: string): unknown };
     const file = form.get('file') as File;
     expect(file).toBeInstanceOf(File);
+    expect(decodeURIComponent(file.name)).toBe('sale deed.pdf');
     expect(file.type).toBe('application/pdf');
-    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([
-      37, 80, 68, 70, 0,
-    ]);
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(pdf);
     expect(JSON.parse(form.get('options') as string)).toEqual({
       building_rate_per_sqft: 1800,
     });
   });
 
-  it('refuses an unreadable or oversized file before sending it', async () => {
-    fileBytes.mockResolvedValueOnce(new Uint8Array());
-    await expect(readSchedule(picked)).rejects.toThrow('Pick it again');
-    fileBytes.mockResolvedValueOnce(new Uint8Array(4 * 1024 * 1024 + 1));
-    await expect(readSchedule({ ...picked, size: null })).rejects.toThrow(
-      '4 MB'
-    );
-    expect(apiFetch).not.toHaveBeenCalled();
-  });
+  it.each([
+    ['missing', null, 'pick it again'],
+    ['empty', 0, 'pick it again'],
+    ['oversized', 4 * 1024 * 1024 + 1, 'over 4 MB'],
+  ])(
+    'refuses a file that is %s without reading or sending it',
+    async (_label, size, message) => {
+      files.clear();
+      if (size !== null) files.set(uri, { size });
+      await expect(readSchedule(picked)).rejects.toThrow(message);
+      expect(readBytes).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    }
+  );
 });
 
 describe('draft round trip', () => {

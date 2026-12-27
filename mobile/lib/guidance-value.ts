@@ -8,7 +8,7 @@ import type {
   ScheduleUsage,
 } from '@shared/lib/guidance-value/types';
 
-import { ApiError, apiFetch } from './api';
+import { ApiError, apiFetch, localFileSize } from './api';
 import { formatInrPlain } from '@shared/lib/format/currency';
 
 export type {
@@ -171,21 +171,15 @@ export interface ValuationInputs {
 }
 
 export async function readSchedule(
-  file: { uri: string; name: string; mimeType: string; size?: number | null },
+  file: { uri: string; name: string; mimeType: string },
   options: ValuationInputs = {}
 ): Promise<LookupResult> {
-  const rejection = scheduleRejection(file.mimeType, file.size);
+  const size = await localFileSize(file.uri);
+  const rejection = scheduleRejection(file.mimeType, size);
   if (rejection) throw new ApiError(415, rejection);
   const { File } = await import('expo-file-system');
   const bytes = await new File(file.uri).bytes();
-  if (bytes.byteLength === 0) {
-    throw new ApiError(400, 'Could not read that file. Pick it again.');
-  }
-  const oversized = scheduleRejection(file.mimeType, bytes.byteLength);
-  if (oversized) throw new ApiError(413, oversized);
   const form = new FormData();
-  // Expo's fetch refuses React Native's `{ uri }` parts: a file part has to
-  // hand over its own bytes.
   form.append('file', {
     name: file.name,
     type: file.mimeType,
