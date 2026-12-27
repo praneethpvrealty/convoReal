@@ -563,7 +563,7 @@ Plus:
 | Digests      | `owner_digest_settings`, `owner_digest_log`, `agent_inventory_digest_settings`, `agent_inventory_digest_log`, `agent_digest_log`                                                                                                                                                           |
 | Marketing    | `broadcasts`, `broadcast_recipients`, `contact_property_inquiries`, `showcase_events`, `showcase_share_links`, `public_listing_submissions`                                                                                                                                                |
 | Lead sources | `email_sync_configs`, `email_sync_logs`, `portal_accounts`, `portal_import_items`, `ad_campaigns`, `meta_ads_config`, `ctwa_referrals`                                                                                                                                                     |
-| Billing      | `subscriptions`, `subscription_events`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                                                    |
+| Billing      | `subscriptions`, `subscription_events`, `deleted_workspace_payments`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                      |
 | Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `youtube_config`, `update_sessions`                                                                      |
 
 ### 7.4 RLS and multi-tenancy
@@ -781,7 +781,7 @@ Use Upstash, Redis Labs, or self-hosted Redis. Webhook queue key: `whatsapp-webh
 Defined in `vercel.json`:
 
 - `/api/cron/gemini-model-lifecycle` — daily 02:20 UTC
-- `/api/cron/cleanup-images` — daily 03:00 UTC
+- `/api/cron/cleanup-images` — daily 03:00 UTC; also erases expired maps lookups and payment records of deleted workspaces past `retain_until` (BIL-005)
 - `/api/cron/market-stats` — daily 21:30 UTC
 - `/api/cron/owner-digest` — daily 04:30 UTC
 - `/api/cron/agent-inventory-digest` — daily 04:45 UTC

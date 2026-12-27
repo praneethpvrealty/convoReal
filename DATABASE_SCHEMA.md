@@ -605,6 +605,20 @@ are written only by the service role.
 - `oauth_tokens`: access and refresh token pairs under a grant. A refresh
   stamps `rotated_at` on the old row and inserts a new one. No policies.
 
+### Group M: Payment records (migration 20261227080000)
+
+- `deleted_workspace_payments`: what a deleted workspace had paid
+  ConvoReal, one row per payment (`account_id`, `kind`, `product`,
+  `amount_minor`, `currency`, `gateway`, `gateway_payment_ref`,
+  `gateway_order_ref`, `paid_at`, `deleted_at`). A BEFORE DELETE trigger on
+  `accounts` writes it. `account_id` is **not a foreign key**, so the row
+  outlives the workspace. `amount_minor` is NULL where the app never stored
+  the amount (Stripe top-ups, marketplace purchases). `retain_until` is
+  generated: 31 March, eight years after the financial year of the payment;
+  the daily `cleanup-images` cron erases rows past it. RLS on with no
+  policies; the service role can only read and delete. `/privacy` lists the
+  same fields, so change both together.
+
 ---
 
 ## 3. Database Indexes Strategy

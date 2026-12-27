@@ -78,6 +78,15 @@ than a written entry. Newest first.
   still in use nothing changes: a received payment cannot be removed, and
   neither can the deal it belongs to. **Migration required:**
   `20261227070500_tranche_guard_allows_account_delete.sql`.
+- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
+  line per payment stays for tax, accounting and refunds: the date, amount and
+  currency, what was bought, the payment provider's reference numbers and the
+  workspace's internal ID. There are no names or contact details in it and
+  nothing from the workspace itself. Each record is erased eight years after
+  the end of the financial year of the payment. A workspace that never paid
+  leaves nothing. The privacy page lists exactly what is kept, and the delete
+  prompt in the mobile app mentions it. **Migration required:**
+  `20261227080000_deleted_workspace_payments.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that

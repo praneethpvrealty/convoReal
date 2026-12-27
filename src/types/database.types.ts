@@ -5493,6 +5493,51 @@ export type Database = {
           },
         ];
       };
+      deleted_workspace_payments: {
+        Row: {
+          account_id: string;
+          amount_minor: number | null;
+          currency: string | null;
+          deleted_at: string;
+          gateway: string;
+          gateway_order_ref: string | null;
+          gateway_payment_ref: string | null;
+          id: string;
+          kind: string;
+          paid_at: string;
+          product: string | null;
+          retain_until: string;
+        };
+        Insert: {
+          account_id: string;
+          amount_minor?: number | null;
+          currency?: string | null;
+          deleted_at?: string;
+          gateway: string;
+          gateway_order_ref?: string | null;
+          gateway_payment_ref?: string | null;
+          id?: string;
+          kind: string;
+          paid_at: string;
+          product?: string | null;
+          retain_until?: never;
+        };
+        Update: {
+          account_id?: string;
+          amount_minor?: number | null;
+          currency?: string | null;
+          deleted_at?: string;
+          gateway?: string;
+          gateway_order_ref?: string | null;
+          gateway_payment_ref?: string | null;
+          id?: string;
+          kind?: string;
+          paid_at?: string;
+          product?: string | null;
+          retain_until?: never;
+        };
+        Relationships: [];
+      };
       den_contact_links: {
         Row: {
           account_id: string;

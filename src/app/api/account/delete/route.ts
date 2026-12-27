@@ -14,7 +14,9 @@
 //              accounts via remove_account_member (they keep their
 //              login and their own empty workspace, exactly as if
 //              they had been removed), then the accounts row is
-//              deleted and every child table CASCADEs.
+//              deleted and every child table CASCADEs. A trigger on
+//              accounts first keeps what the workspace paid ConvoReal
+//              (deleted_workspace_payments, BIL-005).
 //   Member   — only their profile and login go. The workspace and
 //              its data belong to the account, not to them.
 //   No profile — a signup whose bootstrap failed. There is no

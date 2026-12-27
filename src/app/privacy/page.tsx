@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: October 29, 2026
+              Last updated: December 27, 2026
             </p>
           </div>
 
@@ -241,6 +241,35 @@ export default function PrivacyPage() {
                 Your login is deleted at once. If you own a workspace, every
                 contact, property, conversation and deal in it is deleted with
                 you; teammates keep their own logins.
+              </p>
+              <p id="payment-records" className="text-slate-300">
+                <strong className="text-slate-200">Payment records:</strong> if
+                a workspace paid {BRANDING.name}, we keep a short record of each
+                payment after the workspace is deleted, for our tax and
+                accounting records and to handle refunds and payment disputes.
+                It holds:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>the date of the payment, its amount and its currency;</li>
+                <li>
+                  what was bought: the plan, credit pack or marketplace item;
+                </li>
+                <li>
+                  the payment provider, with its payment and order or
+                  subscription reference numbers;
+                </li>
+                <li>
+                  the workspace&apos;s internal ID and the date it was deleted.
+                </li>
+              </ul>
+              <p className="text-slate-300">
+                It does not hold your name, business name, email address, phone
+                number or card details, or anything from your contacts,
+                properties, conversations or deals. We erase each record eight
+                years after the end of the financial year (April to March) in
+                which the payment was made. Our payment providers, Razorpay and
+                Stripe, keep their own records under their own privacy policies,
+                and the reference numbers can be matched to those records.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if

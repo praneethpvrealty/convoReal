@@ -9326,6 +9326,31 @@
             "src/app/api/broadcasts/route.ts",
             "src/app/api/greetings/[id]/send/route.ts"
           ]
+        },
+        {
+          "id": "BIL-005",
+          "rule": "Deleting a workspace keeps what it paid ConvoReal and nothing else about it. A BEFORE DELETE trigger on accounts copies one row per successful payment (subscription charge, credit pack, marketplace item) into deleted_workspace_payments in the same transaction, so the owner's own deletion and the platform admin's both keep it and a delete that fails keeps nothing. A row holds the workspace id, what was bought, amount and currency where the app stored them, the gateway with its payment and order or subscription references, and the payment, deletion and erase-after dates: never a name, email, phone, business name or anything the brokerage recorded. A workspace that never paid leaves no row, and one subscription payment announced as both activated and charged leaves one. Only the service role can read or erase the table. Each row is erased by the daily cleanup-images cron once 31 March eight years after the financial year of the payment has passed in India. The privacy page lists the same fields and period, and the mobile delete prompt says payments to ConvoReal are kept.",
+          "tests": [
+            {
+              "file": "src/lib/billing/deleted-workspace-payments.test.tsx",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/app/api/cron/cleanup-images/route.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "mobile/lib/account-deletion.test.ts",
+              "case": "[BIL-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227080000_deleted_workspace_payments.sql",
+            "src/lib/billing/deleted-workspace-payments.ts",
+            "src/app/api/cron/cleanup-images/route.ts",
+            "src/app/privacy/page.tsx",
+            "mobile/lib/account-deletion.ts"
+          ]
         }
       ]
     },

@@ -4,12 +4,14 @@ import { getImageCleanupConfig } from '@/lib/storage/image-cleanup-config';
 import { runImageCleanup } from '@/lib/storage/image-cleanup';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sweepExpiredLookups } from '@/lib/maps/lookup-cache';
+import { sweepExpiredPaymentRecords } from '@/lib/billing/deleted-workspace-payments';
 
 /**
  * Property image cleanup cron — drives the staged, reversible lifecycle in
  * src/lib/storage/image-cleanup.ts (warn → dereference → optional purge).
- * Also sweeps expired rows out of maps_lookup_cache on every authorised
- * run, whether or not image cleanup itself is enabled.
+ * Also sweeps expired rows out of maps_lookup_cache, and payment records of
+ * deleted workspaces past their retention date, on every authorised run,
+ * whether or not image cleanup itself is enabled.
  * DESTRUCTIVE and cross-tenant, so it must never be publicly triggerable and
  * ships inert (config `enabled:false`, `dry_run:true`) until an operator opts
  * in via the `image_cleanup_config` system setting.
@@ -44,6 +46,16 @@ export async function GET(request: Request) {
     console.log('[cleanup-images] swept expired maps lookups:', sweptLookups);
   } catch (sweepErr) {
     console.warn('[cleanup-images] maps lookup sweep failed:', sweepErr);
+  }
+
+  try {
+    const sweptPayments = await sweepExpiredPaymentRecords();
+    console.log(
+      '[cleanup-images] erased expired payment records:',
+      sweptPayments
+    );
+  } catch (sweepErr) {
+    console.error('[cleanup-images] payment record sweep failed:', sweepErr);
   }
 
   const config = await getImageCleanupConfig();
