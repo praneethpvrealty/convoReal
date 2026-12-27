@@ -25,6 +25,14 @@ than a written entry. Newest first.
   bonus. The monthly amount now refills each month of the paid term, on web
   and mobile, for plans already paid for as well. Monthly plans still refill
   when the renewal is paid.
+- **Team invitations can now be accepted.** Every new workspace starts with a
+  few ready-made reminder templates, and the invitation check mistook them for
+  the person's own data, so everyone who signed up by email was told their
+  account already contained data. Someone whose workspace holds only what
+  ConvoReal set up can now join the team that invited them. A workspace with
+  anything of their own in it, such as a contact, a listing, a to-do, an edited
+  template, a paid plan or a teammate, is still refused and left as it was.
+  **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
