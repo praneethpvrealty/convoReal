@@ -48,8 +48,7 @@ describe('resolveCopyDrift', () => {
     // shipped revision — and its stamp says so. Nothing about it is
     // the account's own, so today's better wording is safe to offer.
     const old = {
-      body_text:
-        'ಹಳೆಯ ಪಠ್ಯ {{1}} ಮತ್ತು {{2}} ಜೊತೆ {{3}} ಹಾಗೂ {{4}} ಕೊನೆಗೆ {{5}} ಇದೆ',
+      body_text: 'ಹಳೆಯ ಪಠ್ಯ {{1}} ಮತ್ತು {{2}} ಜೊತೆ {{3}} ಹಾಗೂ {{4}} ಕೊನೆಗೆ {{5}} ಇದೆ',
       footer_text: null,
     };
     const stamped: DriftableRow = {
