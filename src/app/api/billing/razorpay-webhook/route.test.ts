@@ -241,6 +241,22 @@ describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
     expect(grantMock).toHaveBeenCalledTimes(1);
   });
 
+  it('records every payment under its own id, never the checkout row id', async () => {
+    store.subscriptions[0] = {
+      account_id: 'acc-2',
+      plan: 'team',
+      status: 'active',
+      razorpay_subscription_id: 'sub_team',
+    };
+    await post(subscriptionEvent('subscription.activated', 'sub_checkout', 1));
+    expect(store.subscription_events).toHaveLength(2);
+    expect(store.subscription_events[1]).toMatchObject({
+      event_type: 'payment_succeeded',
+      razorpay_event_id: 'subscription.activated:sub_checkout:1702592000',
+      metadata: { duplicate_subscription: 'sub_checkout' },
+    });
+  });
+
   it('acknowledges a subscription no checkout of ours opened', async () => {
     const before = structuredClone(store);
     const res = await post(

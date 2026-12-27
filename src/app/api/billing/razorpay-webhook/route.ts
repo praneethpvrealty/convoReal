@@ -238,6 +238,10 @@ export async function POST(request: NextRequest) {
   }
 
   const subscription = toRazorpaySubscription(sub);
+  // The column is unique and the bare subscription id is already the
+  // checkout row's, so an id-less event names its kind and period.
+  const auditRef =
+    dedupRef || `${eventType}:${rzSubId}:${subscription.currentEnd}`;
 
   // Look up our account by the Razorpay subscription ID
   const { data: ourSub, error: subError } = await admin
@@ -268,18 +272,23 @@ export async function POST(request: NextRequest) {
       if (!charged) return NextResponse.json({ received: true });
 
       const result = await activateCheckout(admin, checkout, subscription);
-      await admin.from('subscription_events').insert({
-        account_id: checkout.accountId,
-        event_type: 'payment_succeeded',
-        from_plan: result.fromPlan,
-        to_plan: result.plan,
-        razorpay_event_id: dedupRef || rzSubId,
-        metadata: {
-          amount: payment?.amount,
-          razorpay_event: eventType,
-          ...(result.activated ? {} : { duplicate_subscription: rzSubId }),
-        },
-      });
+      const { error: auditError } = await admin
+        .from('subscription_events')
+        .insert({
+          account_id: checkout.accountId,
+          event_type: 'payment_succeeded',
+          from_plan: result.fromPlan,
+          to_plan: result.plan,
+          razorpay_event_id: auditRef,
+          metadata: {
+            amount: payment?.amount,
+            razorpay_event: eventType,
+            ...(result.activated ? {} : { duplicate_subscription: rzSubId }),
+          },
+        });
+      if (auditError) {
+        console.error('[razorpay-webhook] audit row not saved:', auditError);
+      }
       return NextResponse.json({ received: true });
     } catch (err) {
       console.error('[razorpay-webhook] activation failed:', err);
@@ -305,7 +314,7 @@ export async function POST(request: NextRequest) {
         event_type: 'payment_succeeded',
         from_plan: currentPlan,
         to_plan: newPlan,
-        razorpay_event_id: dedupRef || rzSubId,
+        razorpay_event_id: auditRef,
         metadata: { razorpay_event: eventType },
       });
 
@@ -338,7 +347,7 @@ export async function POST(request: NextRequest) {
         event_type: 'payment_succeeded',
         from_plan: currentPlan,
         to_plan: currentPlan,
-        razorpay_event_id: dedupRef || rzSubId,
+        razorpay_event_id: auditRef,
         metadata: { amount: payment?.amount, razorpay_event: eventType },
       });
 
@@ -364,7 +373,7 @@ export async function POST(request: NextRequest) {
         event_type: 'payment_failed',
         from_plan: currentPlan,
         to_plan: currentPlan,
-        razorpay_event_id: dedupRef || rzSubId,
+        razorpay_event_id: auditRef,
         metadata: { razorpay_event: eventType },
       });
       break;
@@ -385,7 +394,7 @@ export async function POST(request: NextRequest) {
         event_type: 'canceled',
         from_plan: currentPlan,
         to_plan: 'starter',
-        razorpay_event_id: dedupRef || rzSubId,
+        razorpay_event_id: auditRef,
         metadata: { razorpay_event: eventType },
       });
       break;
