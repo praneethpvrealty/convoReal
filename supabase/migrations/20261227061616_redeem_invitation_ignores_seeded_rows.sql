@@ -26,7 +26,8 @@
 --
 -- redeem_invitation() also locks the caller's old account, so nothing
 -- can be added to it between the check and the delete, and refuses when
--- the account has other members.
+-- the account has other members. It moves the caller's push devices to
+-- the new account, because the delete would otherwise take them.
 --
 -- Not additive: it replaces a live function. Apply after the PR is
 -- merged into main.
@@ -219,6 +220,10 @@ BEGIN
   SET accepted_at = NOW(),
       accepted_by_user_id = v_caller_id
   WHERE id = v_inv.id;
+
+  UPDATE notification_devices
+  SET account_id = v_inv.account_id
+  WHERE user_id = v_caller_id AND account_id = v_old_account_id;
 
   DELETE FROM accounts WHERE id = v_old_account_id;
 

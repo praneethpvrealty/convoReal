@@ -118,6 +118,16 @@ describe('[ACC-021] a workspace with user data is never deleted', () => {
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
   });
 
+  it('moves the registered phones to the new team before the delete', () => {
+    const move = redeem.search(
+      /UPDATE notification_devices\s+SET account_id = v_inv\.account_id\s+WHERE user_id = v_caller_id AND account_id = v_old_account_id;/
+    );
+    expect(move).toBeGreaterThan(-1);
+    expect(move).toBeLessThan(
+      redeem.indexOf('DELETE FROM accounts WHERE id = v_old_account_id;')
+    );
+  });
+
   it('keeps the check out of reach of the browser', () => {
     const file = readdirSync(DIR).find((name) =>
       name.endsWith('_redeem_invitation_ignores_seeded_rows.sql')
