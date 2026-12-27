@@ -237,10 +237,63 @@ export default function PrivacyPage() {
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">In the app:</strong> open
-                More (or Settings in the owner portal) and tap Delete account.
-                Your login is deleted at once. If you own a workspace, every
-                contact, property, conversation and deal in it is deleted with
-                you; teammates keep their own logins.
+                More (or Settings in the owner portal) and tap Delete my
+                account. Your login is deleted at once. What else is deleted
+                depends on your account:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  if you own a workspace, the records of its contacts,
+                  properties, conversations and deals are deleted with you. Your
+                  teammates keep their logins and each start again in an empty
+                  workspace;
+                </li>
+                <li>
+                  if you are a member of someone else&apos;s workspace, the
+                  workspace and its data stay with that organisation;
+                </li>
+                <li>
+                  in the owner portal, your links to agencies are deleted. The
+                  contact and property records each agency holds stay with that
+                  agency.
+                </li>
+              </ul>
+              <p id="files-that-stay" className="text-slate-300">
+                <strong className="text-slate-200">Files that stay:</strong>{' '}
+                deleting a login or a workspace does not delete every file.
+                Deleting a workspace removes the photos of its contacts. These
+                files stay in our storage, with no set erasure date:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  listing and project photos, videos, flyers, floor plans and
+                  documents;
+                </li>
+                <li>
+                  files uploaded to send in chats, message templates and
+                  automated flows, plus greeting cards, announcements and voice
+                  reminders;
+                </li>
+                <li>profile pictures, and workspace logos and branding;</li>
+                <li>
+                  call recordings, deal documents, invoices and signature
+                  images.
+                </li>
+              </ul>
+              <p className="text-slate-300">
+                Anyone who has the link to a file in the first three groups can
+                still open it after the deletion, except listing photos that
+                were marked private. Those photos and the files in the last
+                group have no public link.
+              </p>
+              <p id="invitations" className="text-slate-300">
+                <strong className="text-slate-200">Invitations:</strong> when a
+                workspace is deleted, we keep the {BRANDING.name} beta
+                invitations it sent and the one it was created from. An
+                invitation can hold the invited person&apos;s name or a label,
+                phone number and email address, with its code, status and dates.
+                It is no longer linked to the deleted workspace, and it has no
+                set erasure date.
               </p>
               <p id="payment-records" className="text-slate-300">
                 <strong className="text-slate-200">Payment records:</strong> if
@@ -272,9 +325,15 @@ export default function PrivacyPage() {
                 not anonymous, though. The reference numbers can be matched to
                 the records Razorpay and Stripe keep under their own privacy
                 policies, and the internal ID can be matched to any entry for
-                the same workspace in the administrator log below. We erase each
-                payment record eight years after the end of the financial year
-                (April to March) in which the payment was made.
+                the same workspace in the administrator log below.
+              </p>
+              <p id="payment-record-period" className="text-slate-300">
+                We currently plan to erase each payment record eight years after
+                the end of the financial year (April to March) in which the
+                payment was made. This period is provisional. It is our own
+                working figure, not a confirmed legal requirement, and it may
+                change once we have taken professional advice. We will update
+                this page if it does.
               </p>
               <p id="administrator-log" className="text-slate-300">
                 <strong className="text-slate-200">Administrator log:</strong>{' '}
@@ -287,7 +346,7 @@ export default function PrivacyPage() {
                 of every member. Deleting your workspace yourself in the app
                 does not add an entry, but any earlier entries stay. The log is
                 kept after the workspace is deleted and has no set erasure date;
-                the eight-year period above does not apply to it.
+                the provisional period above does not apply to it.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if
@@ -313,6 +372,12 @@ export default function PrivacyPage() {
                   you a confirmation email.
                 </li>
               </ol>
+              <p className="text-slate-300">
+                If our team deletes a whole workspace, the logins of all its
+                members are deleted too. The files, invitations, payment records
+                and administrator log entries described above stay in that case
+                as well.
+              </p>
             </section>
           </div>
         </div>

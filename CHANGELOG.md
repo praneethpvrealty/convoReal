@@ -84,11 +84,15 @@ than a written entry. Newest first.
   workspace's internal ID. It holds no names or contact details and nothing
   from the workspace itself, but it can still be matched to the payment
   provider's records and to the separate administrator log. Each record is
-  erased eight years after the end of the financial year of the payment, a
-  period still to be confirmed by an adviser. A workspace that never paid
-  leaves no payment record. The privacy page describes both, and the delete
-  prompt in the mobile app tells them apart. **Migration required:**
+  due to be erased eight years after the end of the financial year of the
+  payment, a provisional period that may change after professional advice. A
+  workspace that never paid leaves no payment record. **Migration required:**
   `20261227080000_deleted_workspace_payments.sql`.
+- **The privacy page and the delete prompt now say what a deletion leaves
+  behind.** Deleting a workspace deletes its records and its contact photos.
+  Other files stay in storage, some of them open to anyone with the link, and
+  so do beta invitations, which can hold a phone number or email. Both places
+  used to suggest everything went. What is deleted has not changed.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that

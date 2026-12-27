@@ -167,6 +167,17 @@ describe('[BIL-005] what the privacy page says is kept', () => {
     );
   });
 
+  it('presents the eight-year period as provisional, never as settled law', () => {
+    const period = html.slice(
+      html.indexOf('id="payment-record-period"'),
+      html.indexOf('id="administrator-log"')
+    );
+    expect(period).toContain('We currently plan to erase');
+    expect(period).toContain('This period is provisional.');
+    expect(period).toContain('not a confirmed legal requirement');
+    expect(html).not.toMatch(/We erase each\s+payment record|required by law/);
+  });
+
   it('describes the administrator log separately, with what it stores', () => {
     const log = html.slice(html.indexOf('id="administrator-log"'));
     expect(log).toContain('this is separate from the payment records');
@@ -176,7 +187,7 @@ describe('[BIL-005] what the privacy page says is kept', () => {
     );
     expect(log).toContain('any earlier entries stay');
     expect(log).toContain(
-      'has no set erasure date; the eight-year period above does not apply to it'
+      'has no set erasure date; the provisional period above does not apply to it'
     );
 
     const route = readFileSync(
