@@ -56,15 +56,45 @@ const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
 const URL_QUERY_KEY =
   /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
 
+const CLOSING: Record<string, string | undefined> = {
+  '"': '"',
+  "'": "'",
+  '`': '`',
+  '<': '>',
+  '(': ')',
+};
+
 function cutUrlQuery(url: string): string {
   return url.split(/[?#]/, 1)[0];
 }
 
-function stripUrlQueries(text: string): string {
-  return text.replace(/[^\s"'<>`]+/g, (token) => {
+function startsUrlQuery(token: string, bare: string): boolean {
+  return (
+    bare !== token &&
+    (bare.includes('://') ||
+      /^\(?\//.test(bare) ||
+      /^&?[^=&?#]+=/.test(token.slice(bare.length + 1)))
+  );
+}
+
+function stripLineQueries(line: string): string {
+  for (const { 0: token, index } of line.matchAll(/[^\s"'<>`]+/g)) {
     const bare = cutUrlQuery(token);
-    return bare.includes('/') ? bare : token;
-  });
+    if (!startsUrlQuery(token, bare)) continue;
+
+    const queryStart = index + bare.length;
+    const closer = CLOSING[token[0]] ?? CLOSING[line[index - 1]];
+    const urlEnd = closer ? line.lastIndexOf(closer) : -1;
+    return (
+      line.slice(0, queryStart) +
+      (urlEnd > queryStart ? stripLineQueries(line.slice(urlEnd)) : '')
+    );
+  }
+  return line;
+}
+
+function stripUrlQueries(text: string): string {
+  return text.replace(/.+/g, stripLineQueries);
 }
 
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {

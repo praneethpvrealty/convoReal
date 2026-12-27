@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ErrorEvent } from '@sentry/react-native';
 import {
+  redactSensitiveText,
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
@@ -89,7 +90,7 @@ describe('search text and location in captured URLs', () => {
       },
     });
 
-    expect(breadcrumb.message).toBe(`Request failed: ${API} (timeout)`);
+    expect(breadcrumb.message).toBe(`Request failed: ${API}`);
     expect(breadcrumb.data).toEqual({
       logger: 'console',
       arguments: [API, `Error: GET ${API}`, { url: API }],
@@ -107,9 +108,59 @@ describe('search text and location in captured URLs', () => {
     expect(JSON.stringify(breadcrumb)).not.toMatch(LEAK);
   });
 
-  it('leaves ordinary text alone', () => {
-    const message = 'Saved? Yes: listing #42 and 3/4 photos, 50% done';
-    expect(sanitizeSentryBreadcrumb({ message }).message).toBe(message);
+  it.each([
+    ['at the end', `Failed ${API}?search=lake view`, `Failed ${API}`],
+    [
+      'before other text',
+      `Failed ${API}?search=lake view (timeout)`,
+      `Failed ${API}`,
+    ],
+    [
+      'on a relative path',
+      'GET /api/properties?search=lake view',
+      'GET /api/properties',
+    ],
+    ['with no parameter name', `Failed ${API}?lake view`, `Failed ${API}`],
+    [
+      'inside brackets of its own',
+      `(${API}?or=(name.ilike.*lake view*)) failed`,
+      `(${API}) failed`,
+    ],
+    [
+      'next to a quote mark',
+      `Bad '${API}?search=5' lake view': timeout`,
+      `Bad '${API}': timeout`,
+    ],
+    [
+      'in a second URL',
+      `'${API}?search=lake view' then ${API}?near_lat=12.34 56.78`,
+      `'${API}' then ${API}`,
+    ],
+  ])('removes a query with a raw space %s', (_where, text, expected) => {
+    expect(redactSensitiveText(text)).toBe(expected);
+  });
+
+  it.each([
+    ['prose', 'Retry 2/3? Yes: listing #42 saved, 50% done'],
+    ['a URL with no query', `503 from ${API} (timeout) after 3 tries`],
+    ['code', 'a ? b/c : d'],
+  ])('leaves %s alone', (_what, text) => {
+    expect(redactSensitiveText(text)).toBe(text);
+  });
+
+  it.each([
+    [
+      'after a quoted URL',
+      `Could not open '${API}?search=lake view': timeout`,
+      `Could not open '${API}': timeout`,
+    ],
+    [
+      'on later lines',
+      `503 from ${API}?search=lake view\n    at load (list.ts:12:3)`,
+      `503 from ${API}\n    at load (list.ts:12:3)`,
+    ],
+  ])('keeps diagnostics %s', (_where, text, expected) => {
+    expect(redactSensitiveText(text)).toBe(expected);
   });
 
   it('drops tap labels, which can repeat the text searched for', () => {
