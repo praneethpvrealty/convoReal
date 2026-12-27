@@ -2661,7 +2661,7 @@
         },
         {
           "id": "MED-007",
-          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and a public one another workspace still shows is copied there first, exactly as ACC-023 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. The clean-up's purge saves the job first and marks the listing purged only after that, so a listing whose job could not be saved stays restorable and is tried again on the next run.",
+          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and a public one another workspace still shows is copied there first, exactly as ACC-024 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. The clean-up's purge saves the job first and marks the listing purged only after that, so a listing whose job could not be saved stays restorable and is tried again on the next run.",
           "tests": [
             {
               "file": "src/lib/storage/stored-file-deletion.test.ts",
@@ -7050,6 +7050,13 @@
             }
           ],
           "guards": ["src/components/landing/public-email-link.tsx"]
+        },
+        {
+          "id": "PUB-009",
+          "rule": "The marketing page and its lead bot sell only what a customer can buy: every plan by its real name and monthly price, prices on paid plans marked + 18% GST, no free trial (Starter is the free plan), no plan that does not exist, and a showcase address on ConvoReal rather than the customer's own domain.",
+          "tests": [
+            { "file": "src/config/marketing.test.ts", "case": "[PUB-009]" }
+          ]
         }
       ]
     },
@@ -8825,6 +8832,22 @@
           ]
         },
         {
+          "id": "ACC-023",
+          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: an agent who is read-only (a viewer whose org role was changed through set_member_org_role) stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/read-only-status-on-account-move.test.ts",
+              "case": "[ACC-023]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227063020_read_only_status_on_account_move.sql",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/invitations/[token]/redeem/route.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [
@@ -9260,20 +9283,20 @@
           ]
         },
         {
-          "id": "ACC-023",
+          "id": "ACC-024",
           "rule": "Deleting a workspace deletes its stored files too, and deleting a login deletes its profile photos. The deletion's own transaction queues the job (AFTER DELETE triggers on accounts and profiles into storage_deletion_jobs), so every way of deleting is covered (self-service, platform admin, joining another workspace by invitation) and a deletion that rolls back queues nothing. /api/cron/storage-deletions works through the queue every 15 minutes and keeps a job open, with its attempts and last error, until the workspace's folder is empty in every bucket, nested folders included; it deletes nothing while the workspace, or a profile for that login, still exists. A photo or video that another workspace still shows is found by its path in every workspace, never by source_property_id, which the deletion itself nulls: in a listing, or in a chat, broadcast, template, advert, article, greeting or brand card made from one, even after that workspace has deleted its imported listing. It is copied into that workspace's own folder, those records are pointed at the copy, and only a second look that finds nobody showing the original lets it be deleted: a failed copy, repoint or lookup leaves the original for the next run. Only the public property-images and property-videos are ever copied. A private photo is deleted with its owner's record and never handed to a workspace that names its path, because sharing a listing never shares its private photos; documents, deal files, chats, recordings, invoices, signatures and contact photos are always deleted. Contact photos are also removed at once by the two deletion routes (CTM-027); the job is their retry. A new storage bucket must be added to ACCOUNT_BUCKETS or USER_BUCKETS, or the coverage test fails. storage_deletion_jobs is open to the service role only and keeps counts, not file names, once a job is done. Server-side only: web and mobile call the same deletion routes.",
           "tests": [
             {
               "file": "src/lib/storage/stored-file-deletion.test.ts",
-              "case": "[ACC-023]"
+              "case": "[ACC-024]"
             },
             {
               "file": "src/lib/migrations/storage-deletion-jobs.test.ts",
-              "case": "[ACC-023]"
+              "case": "[ACC-024]"
             },
             {
               "file": "src/app/api/cron/storage-deletions/route.test.ts",
-              "case": "[ACC-023]"
+              "case": "[ACC-024]"
             }
           ],
           "guards": [

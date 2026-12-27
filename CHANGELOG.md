@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **The website now describes the plans we actually sell.** Paid plans no
+  longer offer a free trial that didn't exist, their prices say "+ 18% GST",
+  and the custom domain answer no longer names plans we don't have or promises
+  a customer's own domain. The website's chat assistant gives the same answers.
 - **Deleting a workspace, a login or a listing now deletes its files too.**
   Until now only the records went; photos, videos, documents, chat media,
   recordings and invoices stayed in storage. They are now deleted in the
@@ -45,6 +49,14 @@ than a written entry. Newest first.
   anything of their own in it, such as a contact, a listing, a to-do, an edited
   template, a paid plan or a teammate, is still refused and left as it was.
   **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A removed viewer can use their own workspace.** Removing a viewer from a
+  team gives them a workspace of their own, but they stayed read-only and could
+  not change anything in it, and they were still read-only after joining another
+  team as an agent or admin. They can now write in their own workspace, and
+  accepting an invitation gives them exactly the access of the role they were
+  invited as. **Migration required:**
+  `20261227063020_read_only_status_on_account_move.sql`, after
+  `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry

@@ -259,7 +259,7 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
-describe('[ACC-023] deleting a workspace’s stored files', () => {
+describe('[ACC-024] deleting a workspace’s stored files', () => {
   it('empties the workspace’s folder in every bucket, nested folders included, and touches no other folder', async () => {
     for (const bucket of ACCOUNT_BUCKETS) {
       const own = bucket === 'flow-media' ? `account-${OWNER}` : OWNER;
@@ -529,7 +529,7 @@ describe('[ACC-023] deleting a workspace’s stored files', () => {
   });
 });
 
-describe('[ACC-023] deleting a login’s stored files', () => {
+describe('[ACC-024] deleting a login’s stored files', () => {
   it('deletes the profile photos of a login that is gone', async () => {
     store('avatars/user-1/avatar-1.png', 'avatars/user-2/avatar-1.png');
     queue('user', 'user-1');
