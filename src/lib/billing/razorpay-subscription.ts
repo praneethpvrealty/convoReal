@@ -87,7 +87,11 @@ async function callRazorpay(
 }
 
 function isBilledByRazorpay(sub: ChangeableSubscription): boolean {
-  return !!sub.razorpay_subscription_id && getRazorpayCredentials() !== null;
+  return (
+    !!sub.razorpay_subscription_id &&
+    !sub.razorpay_subscription_id.startsWith('sub_mock_') &&
+    getRazorpayCredentials() !== null
+  );
 }
 
 function isCancellationFinal(sub: ChangeableSubscription): boolean {

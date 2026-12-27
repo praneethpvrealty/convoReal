@@ -223,6 +223,7 @@ describe('[BIL-005] a downgrade changes what Razorpay charges next', () => {
 
   it.each([
     ['set by hand', { razorpay_subscription_id: null }, {}],
+    ['started in the sandbox', { razorpay_subscription_id: 'sub_mock_1' }, {}],
     ['left from an ended subscription', {}, { status: 'cancelled' }],
     ['whose checkout was never paid', {}, { status: 'created' }],
   ])('schedules a plan %s without Razorpay', async (_name, sub, live) => {
@@ -297,6 +298,19 @@ describe('[BIL-005] withdrawing a scheduled change', () => {
     await downgrade.POST(request('starter'));
     expect((await downgrade.DELETE()).status).toBe(200);
     expect(row().pending_plan).toBeNull();
+  });
+
+  it('never sends a sandbox subscription to Razorpay', async () => {
+    subscribe({ razorpay_subscription_id: 'sub_mock_1' });
+    for (const attempt of [
+      () => downgrade.POST(request('solo_pro')),
+      () => downgrade.DELETE(),
+      () => cancel.POST(),
+    ]) {
+      expect((await attempt()).status).toBe(200);
+    }
+    expect(razorpay.fetchMock).not.toHaveBeenCalled();
+    expect(row()).toMatchObject({ status: 'canceled', pending_plan: null });
   });
 
   it('refuses once the change is due, or when there is none', async () => {

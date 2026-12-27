@@ -29,6 +29,7 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
   const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
     const action = url.split(subscription.id)[1];
     const body = init.body ? JSON.parse(String(init.body)) : {};
+    if (action === undefined) return refuse('The id provided does not exist');
     if (init.method === 'GET') return entity();
     const fault = subscription.unreachableOnce.indexOf(
       `${init.method} ${action}`.trim()
