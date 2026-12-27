@@ -20,11 +20,18 @@
 
 import { createClient } from '@/lib/supabase/client';
 import {
+  personalChatRefusal,
   postShareLog,
   type ShareLogResponse,
 } from '@/lib/inventory/share-log-request';
 
-export { SHARE_UNRECORDED_NOTICE } from '@/lib/inventory/share-log-request';
+export {
+  PERSONAL_SHARE_HINT,
+  PERSONAL_SHARE_NOT_SENT,
+  PERSONAL_SHARE_SENT,
+  personalShareQuestion,
+  SHARE_UNRECORDED_NOTICE,
+} from '@/lib/inventory/share-log-request';
 import type { Contact } from '@/types';
 
 export type ShareRecipientKind = 'buyer' | 'agent';
@@ -56,6 +63,22 @@ export interface RecordPropertySharesInput {
   channel?: ShareChannel;
   /** Show a deliberate one-to-one share on the journey map immediately. */
   journeyVisible?: boolean;
+}
+
+/** Why this contact's own WhatsApp chat may not be opened, or null. */
+export async function fetchPersonalChatRefusal(
+  contactId: string
+): Promise<string | null> {
+  try {
+    const res = await fetch(`/api/contacts/${contactId}/personal-chat`);
+    if (res.ok) return null;
+    const body = (await res.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    return personalChatRefusal(res.status, body?.error);
+  } catch {
+    return personalChatRefusal(undefined, null);
+  }
 }
 
 export async function recordPropertyShares({

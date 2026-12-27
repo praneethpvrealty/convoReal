@@ -476,6 +476,60 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
+  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    const mobile = mobileSource('components/property-share-sheet.tsx');
+    const body = (source: string, from: string, to: string) => {
+      const start = source.indexOf(from);
+      const end = source.indexOf(to, start);
+      expect(start, from).toBeGreaterThan(-1);
+      expect(end, to).toBeGreaterThan(start);
+      return source.slice(start, end);
+    };
+
+    const webOpen = body(
+      web,
+      'const handleWhatsAppPersonal =',
+      'const answerOpenedChat ='
+    );
+    expect(webOpen).not.toContain('captureSharesToJourney(');
+    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    expect(checked).toBeGreaterThan(-1);
+    expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
+    expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
+
+    const mobileOpen = body(
+      mobile,
+      'async function shareExternalWithContact(',
+      'function answerOpenedChat('
+    );
+    expect(mobileOpen).toContain('await openPersonalChat(');
+    expect(mobileOpen).not.toContain('logExternalShare(');
+    expect(mobileOpen).not.toContain('onShared');
+    expect(mobileOpen).not.toContain('onClose()');
+    const mobileAnswer = body(
+      mobile,
+      'function answerOpenedChat(',
+      'async function sendViaConvoReal('
+    );
+    expect(mobileAnswer.indexOf('if (!sent)')).toBeLessThan(
+      mobileAnswer.indexOf('logExternalShare(contact, property)')
+    );
+
+    for (const [source, path] of [
+      [webSource('lib/inventory/share-log.ts'), '/personal-chat`'],
+      [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
+    ]) {
+      expect(source).toContain(path);
+      expect(source).toContain('personalChatRefusal(');
+    }
+    for (const source of [web, mobile]) {
+      expect(source).toContain('personalShareQuestion(');
+      expect(source).toContain('PERSONAL_SHARE_SENT');
+      expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
+    }
+  });
+
   it('[PRP-012] previews the listing template and lets the agent lead with a saved photo on both surfaces', () => {
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const mobileActions = mobileSource('lib/property-share-actions.ts');
