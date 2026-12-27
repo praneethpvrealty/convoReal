@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Reading a schedule for its guidance value works from the phone again.**
+  Picking a sale deed or RTC on the mobile guidance value screen failed before
+  anything was sent, because the app attached the file in a form its current
+  networking layer refuses. The PDF or photo is now sent as the file itself.
+  No credits were charged for the failed attempts. The web page was not
+  affected.
 - **Contact photos.** Add, change or remove a photo on a contact's page on web
   and mobile, where the phone can also take one with the camera. Importing
   from the phone book brings the contact's photo along and never replaces one
