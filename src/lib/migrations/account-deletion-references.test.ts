@@ -38,9 +38,28 @@ describe('[CRD-009] deleting a workspace that took part in a referral', () => {
     );
   });
 
-  it('never touches a ledger row or a wallet balance itself', () => {
-    expect(migration).not.toMatch(/\b(UPDATE|DELETE FROM|TRUNCATE)\s/i);
-    expect(migration).not.toContain('credit_wallets');
+  it('voids the referrer’s reward only while the referral is pending', () => {
+    expect(migration).toMatch(
+      /WHERE r\.referee_account_id = OLD\.id\s+AND r\.status = 'pending'\s+FOR UPDATE OF r;/
+    );
+    expect(migration).toMatch(
+      /IF v_pending > 0 THEN\s+PERFORM void_pending_referral_tx\(\s+v_referrer, v_pending, NULL, 'the referred workspace was deleted'/
+    );
+    expect(migration).toMatch(
+      /BEFORE DELETE ON public\.accounts\s+FOR EACH ROW EXECUTE FUNCTION public\.void_pending_referral_of_deleted_account\(\);/
+    );
+  });
+
+  it('voids what the ledger says is pending, not a fixed amount', () => {
+    expect(migration).toMatch(
+      /SUM\(t\.amount\)[\s\S]*t\.related_account_id = OLD\.id\s+AND t\.bucket = 'pending_referral'/
+    );
+  });
+
+  it('never touches a ledger row or a spendable balance itself', () => {
+    expect(migration).not.toMatch(
+      /\bUPDATE\s+(?!OF\b)|\b(DELETE FROM|INSERT INTO|TRUNCATE)\s/i
+    );
   });
 
   it('stays clear of the statements the Supabase connector holds back', () => {
