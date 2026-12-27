@@ -27,6 +27,9 @@ than a written entry. Newest first.
   profile, notifications, digest settings and calendar connections. Someone who
   had moved a deal or raised an invoice could not delete their login at all,
   and one failed attempt left a login with no workspace; both are fixed.
+  A routing rule that named them stays without an agent; when several rules
+  match one lead source, routing now uses the next one instead of stopping
+  there. To use the emptied rule again, delete it and add it with a new agent.
   **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",

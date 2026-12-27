@@ -181,7 +181,7 @@ BEGIN
     AND o.status <> 'responded';
 
   -- routing_rules cascades from profiles. The rule stays without an
-  -- agent, which the routing engine skips, until someone picks one.
+  -- agent, and the routing engine passes over it to the next match.
   UPDATE routing_rules
   SET target_agent_id = NULL
   WHERE target_agent_id = OLD.id;

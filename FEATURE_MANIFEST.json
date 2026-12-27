@@ -9293,7 +9293,7 @@
         },
         {
           "id": "ACC-027",
-          "rule": "Deleting a login never deletes a row that belongs to a workspace. A BEFORE DELETE trigger on auth.users hands every row the person created that would cascade with the login (contacts, deals, conversations, pipelines, appointments, to-dos, automations, flows, broadcasts, templates, tags, notes, call logs, the WhatsApp connection, voice campaigns and the rest) to the owner of the workspace the row is in, in the transaction that deletes the login, so a refused delete moves nothing. The owner comes from the row's own account, so it holds for a member deleting their own login, a teammate moved out earlier, a platform admin deleting an organisation and an owner-portal login alike. A template the owner already holds under the same name and language passes to a teammate who does not; the copy Meta knows replaces the owner's unsent draft; a copy everyone holds already goes. A requirement shared with the person passes to the owner of the workspace it was sent to, listings offered back included, and a routing rule that named them stays without an agent. Only what is personal goes with the login: the profile, notifications and devices, their digest settings and logs, calendar feed and Google Calendar connection, connected apps, their own journey split, reply bridges, and owner or buyer portal identity. Where the author is only recorded (deal events, deal updates, issued invoices, deal documents, an agent's not-a-fit mark) it is cleared and nothing else on the row changes, and those records still refuse every other edit. The handover does not move updated_at on tables stamped by update_updated_at_column, so old wins are not reported as this month's. A new key that cascades from auth.users fails the regression test until it is declared personal or the workspace's. DELETE /api/account/delete never deletes a member's profile on its own, so a failed delete leaves them able to sign in and try again.",
+          "rule": "Deleting a login never deletes a row that belongs to a workspace. A BEFORE DELETE trigger on auth.users hands every row the person created that would cascade with the login (contacts, deals, conversations, pipelines, appointments, to-dos, automations, flows, broadcasts, templates, tags, notes, call logs, the WhatsApp connection, voice campaigns and the rest) to the owner of the workspace the row is in, in the transaction that deletes the login, so a refused delete moves nothing. The owner comes from the row's own account, so it holds for a member deleting their own login, a teammate moved out earlier, a platform admin deleting an organisation and an owner-portal login alike. A template the owner already holds under the same name and language passes to a teammate who does not; the copy Meta knows replaces the owner's unsent draft; a copy everyone holds already goes. A requirement shared with the person passes to the owner of the workspace it was sent to, listings offered back included, and a routing rule that named them stays without an agent, which routing passes over to the next matching rule. Only what is personal goes with the login: the profile, notifications and devices, their digest settings and logs, calendar feed and Google Calendar connection, connected apps, their own journey split, reply bridges, and owner or buyer portal identity. Where the author is only recorded (deal events, deal updates, issued invoices, deal documents, an agent's not-a-fit mark) it is cleared and nothing else on the row changes, and those records still refuse every other edit. The handover does not move updated_at on tables stamped by update_updated_at_column, so old wins are not reported as this month's. A new key that cascades from auth.users fails the regression test until it is declared personal or the workspace's. DELETE /api/account/delete never deletes a member's profile on its own, so a failed delete leaves them able to sign in and try again.",
           "tests": [
             {
               "file": "src/lib/migrations/login-delete-keeps-workspace-rows.test.ts",
@@ -9302,13 +9302,18 @@
             {
               "file": "src/app/api/account/delete/route.test.ts",
               "case": "[ACC-027]"
+            },
+            {
+              "file": "src/lib/whatsapp/routing-engine.test.ts",
+              "case": "[ACC-027]"
             }
           ],
           "guards": [
             "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts",
-            "src/app/api/den/account/route.ts"
+            "src/app/api/den/account/route.ts",
+            "src/lib/whatsapp/routing-engine.ts"
           ]
         }
       ]
