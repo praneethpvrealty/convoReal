@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Deleting a workspace now cancels its Razorpay subscription.** The
+  subscription used to stay live with Razorpay, which could keep charging for
+  a workspace that no longer existed. It is now cancelled at once, before
+  anything is deleted, whether the owner deletes their account or a platform
+  admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
+  is deleted and the message says so. Cancelling a plan also no longer shows it
+  as cancelled when Razorpay did not take the cancellation.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

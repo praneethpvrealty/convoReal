@@ -9386,6 +9386,39 @@
             "src/app/api/broadcasts/route.ts",
             "src/app/api/greetings/[id]/send/route.ts"
           ]
+        },
+        {
+          "id": "BIL-006",
+          "rule": "A workspace is deleted only once no Razorpay subscription can charge for it. DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] first ask Razorpay about every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. Each one that is not already cancelled, completed or expired is cancelled at once, not at the end of the paid period: the workspace is gone the same moment and the ids go with its rows. No refund is made by the code. This happens before a teammate is moved, a row is deleted or the deletion is logged, and nothing is cancelled until the status of every one is known. If Razorpay cannot be reached, does not answer within eight seconds, refuses, or the lookup fails, the deletion stops, nothing is deleted and the message says so; trying again later picks up where it stopped. Two refusals do not stop it, because nothing is left to charge: a checkout nobody paid, and a plan whose cancellation at the cycle end Razorpay already took. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "tests": [
+            {
+              "file": "src/lib/billing/cancel-before-deletion.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/billing/cancel/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-006]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/cancel-before-deletion.ts",
+            "src/lib/billing/razorpay-subscription.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts"
+          ]
         }
       ]
     },
