@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | தமிழ் (current)        | Length | Your correction |
-| --- | --------------------- | ---------------------- | ------ | --------------- |
+| #   | English               | தமிழ் (current)       | Length | Your correction |
+| --- | --------------------- | -------------------- | ------ | --------------- |
 | 1   | Send more details     | மேலும் விவரம்          | 13/25  |                 |
 | 2   | Send full list        | முழு பட்டியல்          | 13/25  |                 |
-| 3   | Book a site visit     | தள வருகை பதிவு         | 14/25  |                 |
-| 4   | Update my preferences | விருப்பம் புதுப்பி     | 18/25  |                 |
-| 5   | Close my enquiry      | விசாரணையை மூடு         | 14/25  |                 |
-| 6   | Still considering it  | இன்னும் பரிசீலனை       | 16/25  |                 |
-| 7   | Today itself          | இன்றே                  | 5/25   |                 |
+| 3   | Book a site visit     | தள வருகை பதிவு       | 14/25  |                 |
+| 4   | Update my preferences | விருப்பம் புதுப்பி      | 18/25  |                 |
+| 5   | Close my enquiry      | விசாரணையை மூடு       | 14/25  |                 |
+| 6   | Still considering it  | இன்னும் பரிசீலனை        | 16/25  |                 |
+| 7   | Today itself          | இன்றே                 | 5/25   |                 |
 | 8   | In 2 days             | 2 நாட்களில்            | 11/25  |                 |
-| 9   | Yes, send them        | ஆம், அனுப்புங்கள்      | 17/25  |                 |
-| 10  | Paperwork on track    | ஆவணப் பணி சரி          | 13/25  |                 |
+| 9   | Yes, send them        | ஆம், அனுப்புங்கள்        | 17/25  |                 |
+| 10  | Paperwork on track    | ஆவணப் பணி சரி         | 13/25  |                 |
 | 11  | Something is pending  | ஏதோ நிலுவையில் உள்ளது  | 21/25  |                 |
-| 12  | Approve request       | கோரிக்கையை ஏற்கவும்    | 19/25  |                 |
-| 13  | Decline request       | கோரிக்கையை நிராகரி     | 18/25  |                 |
+| 12  | Approve request       | கோரிக்கையை ஏற்கவும்     | 19/25  |                 |
+| 13  | Decline request       | கோரிக்கையை நிராகரி    | 18/25  |                 |
 | 14  | Approve access        | அணுகலை ஏற்கவும்        | 15/25  |                 |
-| 15  | It's perfect          | இது சரியானது           | 12/25  |                 |
-| 16  | Not interested        | ஆர்வம் இல்லை           | 12/25  |                 |
-| 17  | Reject access         | அணுகலை நிராகரி         | 14/25  |                 |
+| 15  | It's perfect          | இது சரியானது         | 12/25  |                 |
+| 16  | Not interested        | ஆர்வம் இல்லை            | 12/25  |                 |
+| 17  | Reject access         | அணுகலை நிராகரி       | 14/25  |                 |
 | 18  | Can't say yet         | இப்போது சொல்ல முடியாது | 22/25  |                 |
 | 19  | View full details     | முழு விவரம் காண்க      | 17/25  |                 |
-| 20  | View location         | இடத்தைக் காண்க         | 14/25  |                 |
-| 21  | Browse showcase       | பட்டியலைக் காண்க       | 16/25  |                 |
-| 22  | Sign in to Portfolio  | Portfolio உள்நுழைவு    | 19/25  |                 |
-| 23  | Noted, thanks         | சரி, நன்றி             | 10/25  |                 |
+| 20  | View location         | இடத்தைக் காண்க          | 14/25  |                 |
+| 21  | Browse showcase       | பட்டியலைக் காண்க        | 16/25  |                 |
+| 22  | Sign in to Portfolio  | Portfolio உள்நுழைவு   | 19/25  |                 |
+| 23  | Noted, thanks         | சரி, நன்றி            | 10/25  |                 |
 
 ---
 
