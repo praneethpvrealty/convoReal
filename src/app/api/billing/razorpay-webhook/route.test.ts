@@ -29,6 +29,7 @@ vi.mock('@/lib/supabase/admin', () => ({
           update: () => {
             const failed = {
               eq: () => failed,
+              is: () => failed,
               or: () => failed,
               select: async () => ({
                 data: null,

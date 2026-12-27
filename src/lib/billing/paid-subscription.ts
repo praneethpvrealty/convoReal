@@ -12,6 +12,7 @@ import type { BillingCycle, Plan } from './types';
 
 const CHECKOUT_LOOKBACK_DAYS = 30;
 const CHECKOUTS_CHECKED = 5;
+const CLAIM_ATTEMPTS = 3;
 
 export interface RazorpaySubscription {
   id: string;
@@ -92,6 +93,19 @@ export async function findCheckout(
   return data ? toCheckout(data as CheckoutEventRow) : null;
 }
 
+function paidPeriodRow(
+  subscription: RazorpaySubscription,
+  changes: Record<string, unknown>
+) {
+  return {
+    ...changes,
+    status: 'active',
+    razorpay_subscription_id: subscription.id,
+    current_period_start: toIso(subscription.currentStart),
+    current_period_end: toIso(subscription.currentEnd),
+  };
+}
+
 export async function recordPaidPeriod(
   admin: SupabaseClient,
   accountId: string,
@@ -99,33 +113,42 @@ export async function recordPaidPeriod(
   changes: Record<string, unknown>
 ): Promise<{ isNewPeriod: boolean; periodEnd: string }> {
   const periodEnd = toIso(subscription.currentEnd);
-  const row = {
-    ...changes,
-    status: 'active',
-    razorpay_subscription_id: subscription.id,
-  };
-
   const { data: moved, error: moveError } = await admin
     .from('subscriptions')
-    .update({
-      ...row,
-      current_period_start: toIso(subscription.currentStart),
-      current_period_end: periodEnd,
-    })
+    .update(paidPeriodRow(subscription, changes))
     .eq('account_id', accountId)
-    .or(
-      `razorpay_subscription_id.is.null,razorpay_subscription_id.neq."${subscription.id}",current_period_end.is.null,current_period_end.lt."${periodEnd}"`
-    )
+    .eq('razorpay_subscription_id', subscription.id)
+    .or(`current_period_end.is.null,current_period_end.lt."${periodEnd}"`)
     .select('account_id');
   if (moveError) throw new Error(`[recordPaidPeriod] ${moveError.message}`);
   if (moved?.length) return { isNewPeriod: true, periodEnd };
 
   const { error } = await admin
     .from('subscriptions')
-    .update(row)
-    .eq('account_id', accountId);
+    .update({ ...changes, status: 'active' })
+    .eq('account_id', accountId)
+    .eq('razorpay_subscription_id', subscription.id);
   if (error) throw new Error(`[recordPaidPeriod] ${error.message}`);
   return { isNewPeriod: false, periodEnd };
+}
+
+async function claimForCheckout(
+  admin: SupabaseClient,
+  accountId: string,
+  heldBy: string | null,
+  row: Record<string, unknown>
+): Promise<boolean> {
+  const update = admin
+    .from('subscriptions')
+    .update(row)
+    .eq('account_id', accountId);
+  const { data, error } = await (
+    heldBy
+      ? update.eq('razorpay_subscription_id', heldBy)
+      : update.is('razorpay_subscription_id', null)
+  ).select('account_id');
+  if (error) throw new Error(`[activateCheckout] ${error.message}`);
+  return !!data?.length;
 }
 
 export async function grantPaidPeriodCredits(
@@ -157,52 +180,76 @@ export async function activateCheckout(
   subscription: RazorpaySubscription
 ): Promise<CheckoutActivation> {
   const { accountId, plan, cycle } = checkout;
-  const { data: current, error } = await admin
-    .from('subscriptions')
-    .select('plan, status, razorpay_subscription_id')
-    .eq('account_id', accountId)
-    .maybeSingle();
-  if (error) throw new Error(`[activateCheckout] ${error.message}`);
+  const changes = {
+    plan,
+    billing_cycle: cycle,
+    razorpay_plan_id: subscription.planId,
+    pending_plan: null,
+    pending_plan_effective_at: null,
+    canceled_at: null,
+  };
 
-  const fromPlan = (current?.plan ?? 'starter') as Plan;
-  const paysForAnotherSubscription =
-    current?.status === 'active' &&
-    !!current.razorpay_subscription_id &&
-    current.razorpay_subscription_id !== subscription.id;
-  if (paysForAnotherSubscription && !isUpgrade(fromPlan, plan)) {
-    console.error(
-      `[billing] account ${accountId} paid for ${plan} on ${logText(subscription.id)} while already on ${fromPlan} through ${current.razorpay_subscription_id}; refund or cancel one of them in Razorpay`
-    );
-    return { activated: false, fromPlan, plan: fromPlan };
-  }
-
-  if (!current) {
-    const { error: insertError } = await admin
+  for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
+    const { data: current, error } = await admin
       .from('subscriptions')
-      .insert({ account_id: accountId });
-    if (insertError && insertError.code !== '23505') {
-      throw new Error(`[activateCheckout] ${insertError.message}`);
-    }
-  }
+      .select('plan, status, razorpay_subscription_id')
+      .eq('account_id', accountId)
+      .maybeSingle();
+    if (error) throw new Error(`[activateCheckout] ${error.message}`);
 
-  const { isNewPeriod, periodEnd } = await recordPaidPeriod(
-    admin,
-    accountId,
-    subscription,
-    {
-      plan,
-      billing_cycle: cycle,
-      razorpay_plan_id: subscription.planId,
-      pending_plan: null,
-      pending_plan_effective_at: null,
-      canceled_at: null,
+    const fromPlan = (current?.plan ?? 'starter') as Plan;
+    const heldBy = (current?.razorpay_subscription_id ?? null) as string | null;
+
+    if (heldBy === subscription.id) {
+      const { isNewPeriod, periodEnd } = await recordPaidPeriod(
+        admin,
+        accountId,
+        subscription,
+        changes
+      );
+      if (isNewPeriod) {
+        await grantPaidPeriodCredits(accountId, plan, cycle, periodEnd);
+      }
+      await convertReferral(accountId, plan);
+      return { activated: true, fromPlan, plan };
     }
-  );
-  if (isNewPeriod) {
-    await grantPaidPeriodCredits(accountId, plan, cycle, periodEnd);
+
+    if (heldBy && current?.status === 'active' && !isUpgrade(fromPlan, plan)) {
+      console.error(
+        `[billing] account ${accountId} paid for ${plan} on ${logText(subscription.id)} while already on ${fromPlan} through ${heldBy}; refund or cancel one of them in Razorpay`
+      );
+      return { activated: false, fromPlan, plan: fromPlan };
+    }
+
+    if (!current) {
+      const { error: insertError } = await admin
+        .from('subscriptions')
+        .insert({ account_id: accountId });
+      if (insertError && insertError.code !== '23505') {
+        throw new Error(`[activateCheckout] ${insertError.message}`);
+      }
+    }
+
+    const claimed = await claimForCheckout(
+      admin,
+      accountId,
+      heldBy,
+      paidPeriodRow(subscription, changes)
+    );
+    if (!claimed) continue;
+
+    await grantPaidPeriodCredits(
+      accountId,
+      plan,
+      cycle,
+      toIso(subscription.currentEnd)
+    );
+    await convertReferral(accountId, plan);
+    return { activated: true, fromPlan, plan };
   }
-  await convertReferral(accountId, plan);
-  return { activated: true, fromPlan, plan };
+  throw new Error(
+    `[activateCheckout] account ${accountId} kept changing while starting ${plan}`
+  );
 }
 
 async function fetchRazorpaySubscription(

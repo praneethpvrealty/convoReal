@@ -16,7 +16,7 @@ vi.mock('@/lib/credits/referral', () => ({
   processReferralConversion: (...args: unknown[]) => referralMock(...args),
 }));
 
-const { activateCheckout, confirmPaidCheckout } =
+const { activateCheckout, confirmPaidCheckout, recordPaidPeriod } =
   await import('./paid-subscription');
 
 type Row = Record<string, unknown>;
@@ -164,6 +164,57 @@ describe('[BIL-001] activateCheckout', () => {
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('refund or cancel one of them')
     );
+  });
+});
+
+describe('[BIL-001] two checkouts paid at the same moment', () => {
+  const pay = (id: string, plan: 'solo_pro' | 'team') =>
+    activateCheckout(
+      admin(),
+      { accountId: 'acc-1', plan, cycle: 'monthly' },
+      parsed({ id })
+    );
+
+  beforeEach(() => {
+    tables.subscriptions.push({
+      account_id: 'acc-1',
+      plan: 'starter',
+      status: 'active',
+      razorpay_subscription_id: null,
+    });
+  });
+
+  it('lets one start the plan and flags the other for a refund', async () => {
+    const results = await Promise.all([
+      pay('sub_a', 'solo_pro'),
+      pay('sub_b', 'solo_pro'),
+    ]);
+    expect(results.map((r) => r.activated).sort()).toEqual([false, true]);
+    expect(grantMock).toHaveBeenCalledTimes(1);
+    expect(tables.subscriptions[0]).toMatchObject({
+      plan: 'solo_pro',
+      razorpay_subscription_id: results[0].activated ? 'sub_a' : 'sub_b',
+    });
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining('refund or cancel one of them')
+    );
+  });
+
+  it('ends on the higher plan whichever lands first', async () => {
+    await Promise.all([pay('sub_a', 'solo_pro'), pay('sub_b', 'team')]);
+    expect(tables.subscriptions[0]).toMatchObject({
+      plan: 'team',
+      razorpay_subscription_id: 'sub_b',
+    });
+  });
+
+  it('never lets a late event of the replaced subscription take the row back', async () => {
+    await pay('sub_b', 'team');
+    const before = structuredClone(tables.subscriptions[0]);
+    const later = parsed({ id: 'sub_a', currentEnd: END + 86_400 });
+    const { isNewPeriod } = await recordPaidPeriod(admin(), 'acc-1', later, {});
+    expect(isNewPeriod).toBe(false);
+    expect(tables.subscriptions[0]).toEqual(before);
   });
 });
 
