@@ -6,6 +6,7 @@ import type {
   SubscriptionPlanForCredits,
 } from '@/lib/credits/types';
 import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
+import { logText } from '@/lib/whatsapp/inbound/log-text';
 import { isUpgrade } from './plan-config';
 import type { BillingCycle, Plan } from './types';
 
@@ -170,7 +171,7 @@ export async function activateCheckout(
     current.razorpay_subscription_id !== subscription.id;
   if (paysForAnotherSubscription && !isUpgrade(fromPlan, plan)) {
     console.error(
-      `[billing] account ${accountId} paid for ${plan} on ${subscription.id} while already on ${fromPlan} through ${current.razorpay_subscription_id}; refund or cancel one of them in Razorpay`
+      `[billing] account ${accountId} paid for ${plan} on ${logText(subscription.id)} while already on ${fromPlan} through ${current.razorpay_subscription_id}; refund or cancel one of them in Razorpay`
     );
     return { activated: false, fromPlan, plan: fromPlan };
   }

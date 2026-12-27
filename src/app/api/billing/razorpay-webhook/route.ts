@@ -12,6 +12,7 @@ import {
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
 import { creditPurchase } from '@/lib/credits/grant';
+import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 // POST /api/billing/razorpay-webhook
 // Receives Razorpay subscription events and one-time marketplace order
@@ -255,7 +256,10 @@ export async function POST(request: NextRequest) {
     try {
       const checkout = await findCheckout(admin, rzSubId);
       if (!checkout) {
-        console.warn('[razorpay-webhook] Unknown subscription:', rzSubId);
+        console.warn(
+          '[razorpay-webhook] Unknown subscription:',
+          logText(rzSubId)
+        );
         return NextResponse.json({ received: true });
       }
       const charged =
