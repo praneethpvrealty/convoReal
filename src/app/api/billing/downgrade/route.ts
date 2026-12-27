@@ -101,7 +101,12 @@ export async function POST(request: NextRequest) {
 
     const { error: saveError } = await admin
       .from('subscriptions')
-      .update({ pending_plan: newPlan, pending_plan_effective_at: effectiveAt })
+      .update({
+        pending_plan: newPlan,
+        pending_plan_effective_at: effectiveAt,
+        canceled_at:
+          live && newPlan === 'starter' ? new Date().toISOString() : null,
+      })
       .eq('account_id', ctx.accountId);
     if (saveError) {
       console.error('[billing/downgrade] change not saved:', saveError);

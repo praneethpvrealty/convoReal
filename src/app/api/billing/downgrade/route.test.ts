@@ -64,6 +64,7 @@ function subscribe(overrides: Row = {}) {
         current_period_end: cycleEnd,
         pending_plan: null,
         pending_plan_effective_at: null,
+        canceled_at: null,
         ...overrides,
       },
     ],
@@ -273,6 +274,23 @@ describe('[BIL-005] withdrawing a scheduled change', () => {
     expect((await downgrade.DELETE()).status).toBe(409);
     expect(row().pending_plan).toBe('solo_pro');
   });
+
+  it.each([
+    ['cancelled', () => cancel.POST(), null],
+    ['withdrawn', () => downgrade.DELETE(), 'plan_team'],
+    ['upgraded', () => upgrade.POST(request('agency')), 'plan_agency'],
+    ['sent again', () => downgrade.POST(request('starter')), null],
+  ])(
+    'lets a move to Starter saved without telling Razorpay be %s',
+    async (_name, attempt, nextCharge) => {
+      subscribe({
+        pending_plan: 'starter',
+        pending_plan_effective_at: cycleEnd,
+      });
+      expect((await attempt()).status).toBe(200);
+      expect(razorpay.nextCharge()).toBe(nextCharge);
+    }
+  );
 
   it('undoes a move to Starter that Razorpay never knew about', async () => {
     subscribe({ razorpay_subscription_id: null });

@@ -288,7 +288,8 @@ export function BillingTab() {
 
   const pendingPlan = subscription?.pending_plan;
   const billedByRazorpay = !!subscription?.razorpay_subscription_id;
-  const canWithdrawChange = pendingPlan !== 'starter' || !billedByRazorpay;
+  const canWithdrawChange =
+    pendingPlan !== 'starter' || !subscription?.canceled_at;
   const pendingDate = subscription?.pending_plan_effective_at
     ? new Date(subscription.pending_plan_effective_at).toLocaleDateString(
         'en-IN',

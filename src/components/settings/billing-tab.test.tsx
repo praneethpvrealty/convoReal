@@ -132,10 +132,19 @@ describe('[BIL-005] billing tab with a change scheduled', () => {
   });
 
   it('offers no undo for a cancellation Razorpay will carry out', () => {
-    state.subscription = scheduled('starter');
+    state.subscription = {
+      ...scheduled('starter'),
+      canceled_at: '2026-12-27T00:00:00.000Z',
+    };
     renderTab();
     expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
     expect(screen.getByText(/choose a plan again after that/)).toBeTruthy();
+  });
+
+  it('offers the undo while Razorpay has not been told', () => {
+    state.subscription = { ...scheduled('starter'), canceled_at: null };
+    renderTab();
+    expect(screen.getByRole('button', { name: 'Cancel change' })).toBeTruthy();
   });
 
   it('announces no plan change once the subscription is cancelled', () => {

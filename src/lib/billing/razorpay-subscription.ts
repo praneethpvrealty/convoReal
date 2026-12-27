@@ -11,7 +11,7 @@ import type { BillingCycle, Plan, Subscription } from './types';
 const NOT_CHARGING_STATUSES = ['created', 'cancelled', 'completed', 'expired'];
 
 export const SUBSCRIPTION_CHANGE_COLUMNS =
-  'status, billing_cycle, razorpay_subscription_id, current_period_end, pending_plan, pending_plan_effective_at';
+  'status, billing_cycle, razorpay_subscription_id, current_period_end, pending_plan, pending_plan_effective_at, canceled_at';
 
 export type ChangeableSubscription = Pick<
   Subscription,
@@ -21,6 +21,7 @@ export type ChangeableSubscription = Pick<
   | 'current_period_end'
   | 'pending_plan'
   | 'pending_plan_effective_at'
+  | 'canceled_at'
 >;
 
 export interface LiveSubscription extends RazorpaySubscription {
@@ -87,8 +88,8 @@ function isBilledByRazorpay(sub: ChangeableSubscription): boolean {
   return !!sub.razorpay_subscription_id && getRazorpayCredentials() !== null;
 }
 
-export function isCancellationFinal(sub: ChangeableSubscription): boolean {
-  return sub.pending_plan === 'starter' && isBilledByRazorpay(sub);
+function isCancellationFinal(sub: ChangeableSubscription): boolean {
+  return sub.pending_plan === 'starter' && sub.canceled_at !== null;
 }
 
 export function assertNotEnding(sub: ChangeableSubscription): void {
