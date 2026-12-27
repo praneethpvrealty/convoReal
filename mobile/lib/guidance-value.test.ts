@@ -1,8 +1,26 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { installFormDataPatch } from '../node_modules/expo/src/winter/FormData';
+import { convertFormDataAsync } from '../node_modules/expo/src/winter/fetch/convertFormData';
+
+const apiFetch = vi.hoisted(() => vi.fn());
+const fileBytes = vi.hoisted(() => vi.fn());
 vi.mock('./api', () => ({
-  ApiError: class ApiError extends Error {},
-  apiFetch: vi.fn(),
+  ApiError: class ApiError extends Error {
+    constructor(
+      readonly status: number,
+      message: string
+    ) {
+      super(message);
+    }
+  },
+  apiFetch,
+}));
+vi.mock('expo-file-system', () => ({
+  File: class {
+    constructor(readonly uri: string) {}
+    bytes = () => fileBytes(this.uri);
+  },
 }));
 
 import {
@@ -10,6 +28,7 @@ import {
   formatRupees,
   rateHeadline,
   rateLocation,
+  readSchedule,
   scheduleFromDraft,
   scheduleRejection,
 } from './guidance-value';
@@ -25,6 +44,61 @@ describe('scheduleRejection', () => {
     expect(scheduleRejection('application/pdf', 5 * 1024 * 1024)).toMatch(
       /4 MB/
     );
+  });
+});
+
+describe('[GVL-023] sending a schedule from the phone', () => {
+  const picked = {
+    uri: 'file:///cache/deed.pdf',
+    name: 'sale deed.pdf',
+    mimeType: 'application/pdf',
+    size: 5,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fileBytes.mockResolvedValue(new Uint8Array([37, 80, 68, 70, 0]));
+    apiFetch.mockResolvedValue({ data: { matches: [] } });
+    class DeviceFormData {
+      _parts: [string, unknown][] = [];
+    }
+    vi.stubGlobal(
+      'FormData',
+      installFormDataPatch(DeviceFormData as unknown as typeof FormData)
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('builds a form the Expo network layer can encode and the route can read', async () => {
+    await readSchedule(picked, { building_rate_per_sqft: 1800 });
+    const [path, init] = apiFetch.mock.calls[0];
+    expect(path).toBe('/api/guidance-value/lookup');
+    const { body, boundary } = await convertFormDataAsync(init.body);
+    vi.unstubAllGlobals();
+
+    const form = (await new Response(body as BodyInit, {
+      headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+    }).formData()) as unknown as { get(name: string): unknown };
+    const file = form.get('file') as File;
+    expect(file).toBeInstanceOf(File);
+    expect(file.type).toBe('application/pdf');
+    expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([
+      37, 80, 68, 70, 0,
+    ]);
+    expect(JSON.parse(form.get('options') as string)).toEqual({
+      building_rate_per_sqft: 1800,
+    });
+  });
+
+  it('refuses an unreadable or oversized file before sending it', async () => {
+    fileBytes.mockResolvedValueOnce(new Uint8Array());
+    await expect(readSchedule(picked)).rejects.toThrow('Pick it again');
+    fileBytes.mockResolvedValueOnce(new Uint8Array(4 * 1024 * 1024 + 1));
+    await expect(readSchedule({ ...picked, size: null })).rejects.toThrow(
+      '4 MB'
+    );
+    expect(apiFetch).not.toHaveBeenCalled();
   });
 });
 

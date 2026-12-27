@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Reading a sale deed schedule now works on mobile.** Uploading a PDF or
+  photo on the Guidance value screen failed on the phone before anything was
+  sent, and had since the screen shipped in September. No credits were taken
+  for those attempts. An empty file, or one over 4 MB, is now refused with a
+  clear message.
 - **Contact photos.** Add, change or remove a photo on a contact's page on web
   and mobile, where the phone can also take one with the camera. Importing
   from the phone book brings the contact's photo along and never replaces one
