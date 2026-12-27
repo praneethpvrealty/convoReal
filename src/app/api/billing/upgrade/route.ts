@@ -6,6 +6,7 @@ import { isUpgrade } from '@/lib/billing/plan-config';
 import {
   SUBSCRIPTION_CHANGE_COLUMNS,
   assertNotEnding,
+  assertPlanCanChange,
   changeRazorpayPlan,
   getLiveSubscription,
   replaceScheduledChange,
@@ -148,6 +149,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    assertPlanCanChange(live);
     const admin = supabaseAdmin();
     await replaceScheduledChange(admin, ctx.accountId, sub, live, () =>
       changeRazorpayPlan(live.id, newRazorpayPlanId, 'now')

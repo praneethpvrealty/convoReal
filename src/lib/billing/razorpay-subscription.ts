@@ -9,12 +9,14 @@ import {
 import type { BillingCycle, Plan, Subscription } from './types';
 
 const NOT_CHARGING_STATUSES = ['created', 'cancelled', 'completed', 'expired'];
+const PLAN_CHANGE_STATUSES = ['authenticated', 'active'];
 
 export const SUBSCRIPTION_CHANGE_COLUMNS =
-  'status, billing_cycle, razorpay_subscription_id, current_period_end, pending_plan, pending_plan_effective_at, canceled_at';
+  'plan, status, billing_cycle, razorpay_subscription_id, current_period_end, pending_plan, pending_plan_effective_at, canceled_at';
 
 export type ChangeableSubscription = Pick<
   Subscription,
+  | 'plan'
   | 'status'
   | 'billing_cycle'
   | 'razorpay_subscription_id'
@@ -100,6 +102,14 @@ export function assertNotEnding(sub: ChangeableSubscription): void {
   );
 }
 
+export function assertPlanCanChange(live: LiveSubscription): void {
+  if (PLAN_CHANGE_STATUSES.includes(live.status)) return;
+  throw new UserFacingError(
+    "Your subscription has a payment due or is on hold, and Razorpay can't move it to another plan until that is cleared. Your plan stays as it is.",
+    409
+  );
+}
+
 export async function getLiveSubscription(
   sub: ChangeableSubscription
 ): Promise<LiveSubscription | null> {
@@ -154,7 +164,8 @@ export async function withdrawScheduledChange(
 }
 
 /** Sends a change in place of the one already scheduled, if any. The earlier
- *  one is withdrawn first and scheduled again when the new one fails. */
+ *  one is withdrawn first and scheduled again when the new one fails. Once it
+ *  is due our own plan has moved to it, which Razorpay may not have done yet. */
 export async function replaceScheduledChange(
   admin: SupabaseClient,
   accountId: string,
@@ -167,11 +178,13 @@ export async function replaceScheduledChange(
   try {
     await send();
   } catch (err) {
-    const earlierPlanId = sub.pending_plan
-      ? process.env[
-          razorpayPlanEnvKey(sub.pending_plan, sub.billing_cycle ?? 'monthly')
-        ]
-      : undefined;
+    const earlierPlanId =
+      process.env[
+        razorpayPlanEnvKey(
+          sub.pending_plan ?? sub.plan,
+          sub.billing_cycle ?? 'monthly'
+        )
+      ];
     const restored = earlierPlanId
       ? await changeRazorpayPlan(live.id, earlierPlanId, 'cycle_end').then(
           () => true,

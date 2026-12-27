@@ -14,6 +14,7 @@ import {
 import {
   SUBSCRIPTION_CHANGE_COLUMNS,
   assertNotEnding,
+  assertPlanCanChange,
   cancelAtCycleEnd,
   changeRazorpayPlan,
   getLiveSubscription,
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
           { status: 503 }
         );
       }
+      if (newPlan !== 'starter') assertPlanCanChange(live);
 
       await replaceScheduledChange(admin, ctx.accountId, sub, live, () =>
         razorpayPlanId && newPlan !== 'starter'

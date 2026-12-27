@@ -52,6 +52,11 @@ export function fakeRazorpay(overrides: Partial<FakeSubscription> = {}) {
       return refuse('A change is already scheduled.');
     }
     if (init.method === 'PATCH') {
+      if (!['authenticated', 'active'].includes(subscription.status)) {
+        return refuse(
+          `Subscription cannot be updated in ${subscription.status} status.`
+        );
+      }
       if (subscription.method === 'upi') {
         return refuse(
           'subscriptions cannot be updated when payment mode is UPI'

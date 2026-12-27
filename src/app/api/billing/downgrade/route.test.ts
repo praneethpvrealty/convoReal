@@ -339,3 +339,66 @@ describe('[BIL-005] other changes to a live subscription', () => {
     expect(row()).toMatchObject({ status: 'canceled', pending_plan: null });
   });
 });
+
+describe.each(['pending', 'halted'])(
+  '[BIL-005] a subscription whose renewal failed (%s)',
+  (status) => {
+    const changes = {
+      'a lower plan': () => downgrade.POST(request('solo_pro')),
+      'a higher plan': () => upgrade.POST(request('agency')),
+    };
+
+    it.each(Object.entries(changes))(
+      'refuses %s, saves nothing and says a payment is due',
+      async (_name, attempt) => {
+        connect({ status });
+        const before = structuredClone(row());
+        const res = await attempt();
+        expect(res.status).toBe(409);
+        expect((await res.json()).error).toMatch(/payment due/);
+        expect(razorpay.nextCharge()).toBe('plan_team');
+        expect(row()).toEqual(before);
+        expect(events()).toEqual([]);
+      }
+    );
+
+    it.each(Object.entries(changes))(
+      'refuses %s without withdrawing the change Razorpay still holds',
+      async (_name, attempt) => {
+        connect({
+          status,
+          planId: 'plan_agency',
+          scheduledPlanId: 'plan_team',
+        });
+        await attempt();
+        expect(razorpay.nextCharge()).toBe('plan_team');
+        expect(row().plan).toBe('team');
+      }
+    );
+
+    it.each([
+      ['moving to Starter', () => downgrade.POST(request('starter'))],
+      ['cancelling', () => cancel.POST()],
+    ])('still lets the owner stop paying by %s', async (_name, attempt) => {
+      connect({ status });
+      expect((await attempt()).status).toBe(200);
+      expect(razorpay.nextCharge()).toBeNull();
+    });
+  }
+);
+
+describe('[BIL-005] a change already due that Razorpay has not made yet', () => {
+  it.each([
+    ['an upgrade', () => upgrade.POST(request('agency')), 'PATCH'],
+    ['a cancellation', () => cancel.POST(), 'POST /cancel'],
+  ])('is put back when %s fails', async (_name, attempt, fault) => {
+    connect({
+      planId: 'plan_agency',
+      scheduledPlanId: 'plan_team',
+      unreachableOnce: [fault],
+    });
+    expect((await attempt()).status).toBe(502);
+    expect(razorpay.nextCharge()).toBe('plan_team');
+    expect(row().plan).toBe('team');
+  });
+});

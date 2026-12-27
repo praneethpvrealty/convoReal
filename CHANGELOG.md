@@ -26,7 +26,8 @@ than a written entry. Newest first.
   change", which always failed, now works for a move between paid plans. A move
   to Starter ends the autopay and can't be undone, and the screen says so before
   you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
-  plan; the screen now explains that and what to do instead.
+  plan; the screen now explains that and what to do instead. It also says so
+  when a payment is due, since the plan can't change until that is cleared.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
