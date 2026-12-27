@@ -1914,6 +1914,49 @@
               "case": "[CTM-026]"
             }
           ]
+        },
+        {
+          "id": "CTM-027",
+          "rule": "A contact can carry one photo, seen only by the brokerage's own team. On web and mobile the avatar on the contact's page adds, changes or removes it (mobile offers the camera or the gallery) for anyone who may edit contacts; read-only members see it without the control and the route refuses them. POST /api/contacts/[id]/photo takes the image bytes, refuses anything over 4 MB or that is not a readable picture, shrinks it to a 320-pixel square JPEG with no metadata, and stores it under a new name in the private contact-photos bucket inside the account's own folder; the write is conditional on the photo it read, so of two saves racing each other one wins and the other's file is removed. The bucket has no storage policies: both surfaces read photos only through one-hour signed links that POST /api/contacts/photos issues in batches of up to 100 for contacts of the caller's own account, and a stored path outside that account's folder is never signed or removed. Wherever a surface passes the contact to its avatar the photo covers the initials; with no photo, or while it loads or fails, the initials show. Mobile never persists the links with its offline cache. Importing from the phone book, in bulk or through quick add, reads the photo only of the entries the user picked and sends it with keepExisting, which never replaces a photo already there; a photo that cannot be read or sent never fails the import, and quick add skips it when the number was retyped. Deleting a contact, alone or in bulk, deleting the workspace, or replacing or removing the photo deletes the file. A merge keeps the surviving contact's photo and deletes the duplicate's, or moves the duplicate's across when the survivor has none. Contact photos never appear on the showcase, the owner or buyer Portfolio, or in an outgoing message, and WhatsApp profile pictures are not collected.",
+          "tests": [
+            {
+              "file": "src/lib/contacts/photo-ref.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/lib/contacts/photo-storage.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/photo/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/photos/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/photo-cleanup.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/app/api/contacts/merge/route.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/components/contacts/contact-photo-control.test.tsx",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "mobile/lib/contact-photo.test.ts",
+              "case": "[CTM-027]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CTM-027]"
+            }
+          ],
+          "guards": [".github/workflows/eas-update.yml"]
         }
       ]
     },

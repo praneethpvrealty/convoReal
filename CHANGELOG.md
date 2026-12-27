@@ -25,10 +25,20 @@ than a written entry. Newest first.
   failed now refuse a send that would pass the limit and say how many messages
   are left. On web and mobile the composer and the greeting screen say so before
   you send anything. Each recipient counts as one message in the month it is
-  sent, failed ones don't count, and the count
-  starts again on the 1st. Sharing a listing from its share sheet is not
-  counted. **Migration required:** `20261227062000_agency_broadcast_cap.sql`,
-  which puts the Agency limit back to 5,000.
+  sent, failed ones don't count, and the count starts again on the 1st. Sharing
+  a listing from its share sheet is not counted. **Migration required:**
+  `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
+  5,000.
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its

@@ -182,9 +182,10 @@ export default function PrivacyPage() {
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
                 <li>
                   <strong className="text-slate-300">Contacts:</strong> only the
-                  contacts you pick are uploaded to your workspace as leads.
-                  Your address book is never read in the background or uploaded
-                  whole.
+                  contacts you pick are uploaded to your workspace as leads,
+                  with their name, number and photo. Only your team sees the
+                  photo, and it is deleted with the contact. Your address book
+                  is never read in the background or uploaded whole.
                 </li>
                 <li>
                   <strong className="text-slate-300">Location:</strong> used
@@ -199,7 +200,7 @@ export default function PrivacyPage() {
                 <li>
                   <strong className="text-slate-300">Camera and photos:</strong>{' '}
                   only the photos you take or choose are uploaded, to your
-                  property listings and conversations.
+                  property listings, contacts and conversations.
                 </li>
                 <li>
                   <strong className="text-slate-300">Notifications:</strong> a

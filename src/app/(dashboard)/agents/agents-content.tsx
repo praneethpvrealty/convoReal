@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { PropertyForm } from '@/components/inventory/property-form';
@@ -361,6 +362,7 @@ export default function AgentsPage() {
                     <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
                       {getInitials(agent.name)}
                     </AvatarFallback>
+                    <ContactPhoto contact={agent} />
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 truncate text-xs font-medium text-white">
@@ -450,6 +452,7 @@ export default function AgentsPage() {
                         <AvatarFallback className="bg-primary/10 text-primary text-[8px] font-bold">
                           {getInitials(agent.name)}
                         </AvatarFallback>
+                        <ContactPhoto contact={agent} />
                       </Avatar>
                       <span className="text-[10px] font-semibold whitespace-nowrap">
                         {(agent.name || 'Unnamed').split(' ')[0]}
@@ -467,6 +470,7 @@ export default function AgentsPage() {
                   <AvatarFallback className="bg-primary/10 text-primary text-xl font-bold">
                     {getInitials(selectedAgent.name)}
                   </AvatarFallback>
+                  <ContactPhoto contact={selectedAgent} />
                 </Avatar>
                 <div>
                   <div className="flex items-center gap-2">
