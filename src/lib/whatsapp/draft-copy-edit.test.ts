@@ -42,10 +42,7 @@ describe('placeholder set guard', () => {
   it('accepts a reorder within the sentence', () => {
     // Indic grammar routinely wants the brokerage later or earlier;
     // that must stay allowed or the guard blocks real corrections.
-    const moved = original.replace(
-      '{{2}} ಕಡೆಯಿಂದ ಇಲ್ಲಿವೆ:',
-      'ಇಲ್ಲಿವೆ, {{2}} ಕಡೆಯಿಂದ:'
-    );
+    const moved = original.replace('{{2}} ಕಡೆಯಿಂದ ಇಲ್ಲಿವೆ:', 'ಇಲ್ಲಿವೆ, {{2}} ಕಡೆಯಿಂದ:');
     expect(placeholders(moved)).toBe(placeholders(original));
   });
 
@@ -83,9 +80,7 @@ describe('an edited body is held to what a submit is held to', () => {
   it('rejects two placeholders left adjacent', () => {
     expect(() =>
       validateTemplatePayload(
-        withBody(
-          'ನಮಸ್ಕಾರ {{1}}, {{2}} ವಿವರಗಳು: {{3}} / {{4}} / {{5}} ಉತ್ತರಿಸಿ.'
-        )
+        withBody('ನಮಸ್ಕಾರ {{1}}, {{2}} ವಿವರಗಳು: {{3}} / {{4}} / {{5}} ಉತ್ತರಿಸಿ.')
       )
     ).toThrow(/Consecutive variable placeholders/);
   });
