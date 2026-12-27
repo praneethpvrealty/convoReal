@@ -78,6 +78,37 @@ BEGIN
 END;
 $$;
 
+-- Settles the referrer's pending reward: released when p_void_reason is
+-- NULL, voided otherwise. FALSE when the referral is no longer pending,
+-- so one that converted meanwhile keeps its state and is never reopened
+-- for a second conversion bonus.
+CREATE OR REPLACE FUNCTION public.settle_pending_referral_tx(
+  p_referral_id UUID,
+  p_amount INT,
+  p_void_reason TEXT DEFAULT NULL
+) RETURNS BOOLEAN
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  r referrals%ROWTYPE;
+BEGIN
+  UPDATE referrals SET
+    status = CASE WHEN p_void_reason IS NULL THEN 'active' ELSE 'invalid' END,
+    activated_at = CASE WHEN p_void_reason IS NULL THEN NOW() ELSE activated_at END
+  WHERE id = p_referral_id AND status = 'pending'
+  RETURNING * INTO r;
+  IF NOT FOUND THEN
+    RETURN FALSE;
+  END IF;
+
+  IF p_void_reason IS NULL THEN
+    PERFORM promote_pending_referral_tx(r.referrer_account_id, p_amount, r.referee_account_id);
+  ELSE
+    PERFORM void_pending_referral_tx(r.referrer_account_id, p_amount, r.referee_account_id, p_void_reason);
+  END IF;
+  RETURN TRUE;
+END;
+$$;
+
 -- Marks the referral converted, moves the referrer's count and tier and
 -- pays the bonus. 'skipped' when it is no longer open; 'stale' when the
 -- referrer's count moved after the caller worked out the amount, in
@@ -153,8 +184,10 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.record_referral_signup_tx(UUID, UUID, INT, BOOLEAN) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.settle_pending_referral_tx(UUID, INT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.pay_referral_passive_tx(UUID, INT, INT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_referral_signup_tx(UUID, UUID, INT, BOOLEAN) TO service_role;
+GRANT EXECUTE ON FUNCTION public.settle_pending_referral_tx(UUID, INT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION public.convert_referral_tx(UUID, TEXT, INT, INT, TEXT, TIMESTAMPTZ) TO service_role;
 GRANT EXECUTE ON FUNCTION public.pay_referral_passive_tx(UUID, INT, INT) TO service_role;

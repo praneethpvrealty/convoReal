@@ -165,31 +165,17 @@ export async function processUnclaimedReferralSignups(): Promise<{
 }
 
 /** Promotes one referral's pending reward to spendable after its
- *  7-day activation window is confirmed. */
-export async function activateReferral(referral: Referral): Promise<void> {
-  const supabase = supabaseAdmin();
-
-  const { error: promoteErr } = await supabase.rpc(
-    'promote_pending_referral_tx',
-    {
-      p_account_id: referral.referrer_account_id,
-      p_amount: REFERRAL_SIGNUP_BONUS,
-      p_related_account_id: referral.referee_account_id,
-    }
+ *  7-day activation window is confirmed. False when the referral is no
+ *  longer pending, for example because it converted meanwhile. */
+export async function activateReferral(referral: Referral): Promise<boolean> {
+  const { data: settled, error } = await supabaseAdmin().rpc(
+    'settle_pending_referral_tx',
+    { p_referral_id: referral.id, p_amount: REFERRAL_SIGNUP_BONUS }
   );
-  if (promoteErr) {
-    throw new Error(`[activateReferral] promote failed: ${promoteErr.message}`);
+  if (error) {
+    throw new Error(`[activateReferral] settle failed: ${error.message}`);
   }
-
-  const { error: updateErr } = await supabase
-    .from('referrals')
-    .update({ status: 'active', activated_at: new Date().toISOString() })
-    .eq('id', referral.id);
-  if (updateErr) {
-    throw new Error(
-      `[activateReferral] status update failed: ${updateErr.message}`
-    );
-  }
+  return Boolean(settled);
 }
 
 /**
@@ -240,8 +226,7 @@ export async function activatePendingReferrals(): Promise<{
       new Date(lastSignIn!) >= new Date(referral.signed_up_at);
 
     if (hasLoggedInSinceSignup) {
-      await activateReferral(referral);
-      activated += 1;
+      if (await activateReferral(referral)) activated += 1;
     }
   }
 
@@ -254,27 +239,18 @@ export async function voidPendingReferral(
   referral: Referral,
   reason: string
 ): Promise<void> {
-  const supabase = supabaseAdmin();
-
-  const { error: voidErr } = await supabase.rpc('void_pending_referral_tx', {
-    p_account_id: referral.referrer_account_id,
-    p_amount: REFERRAL_SIGNUP_BONUS,
-    p_related_account_id: referral.referee_account_id,
-    p_reason: reason,
-  });
-  if (voidErr) {
-    throw new Error(`[voidPendingReferral] void failed: ${voidErr.message}`);
+  const { data: settled, error } = await supabaseAdmin().rpc(
+    'settle_pending_referral_tx',
+    {
+      p_referral_id: referral.id,
+      p_amount: REFERRAL_SIGNUP_BONUS,
+      p_void_reason: reason,
+    }
+  );
+  if (error) {
+    throw new Error(`[voidPendingReferral] settle failed: ${error.message}`);
   }
-
-  const { error: updateErr } = await supabase
-    .from('referrals')
-    .update({ status: 'invalid' })
-    .eq('id', referral.id);
-  if (updateErr) {
-    throw new Error(
-      `[voidPendingReferral] status update failed: ${updateErr.message}`
-    );
-  }
+  if (!settled) return;
 
   await notifyReferrerPendingVoided(referral.referrer_account_id, reason);
 }

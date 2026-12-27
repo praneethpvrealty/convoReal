@@ -64,6 +64,20 @@ describe('[CRD-008] wallet buckets and their total move together', () => {
     );
   });
 
+  it('settles a referral only while it is still pending', () => {
+    const sql = readFileSync(
+      join(dir, '20261227071500_referral_grants_atomic.sql'),
+      'utf8'
+    );
+    const settle = sql.slice(
+      sql.indexOf('FUNCTION public.settle_pending_referral_tx'),
+      sql.indexOf('FUNCTION public.convert_referral_tx')
+    );
+    expect(settle).toMatch(
+      /WHERE id = p_referral_id AND status = 'pending'\s+RETURNING \* INTO r;\s+IF NOT FOUND THEN\s+RETURN FALSE;/
+    );
+  });
+
   it('keeps every referral function to the service role', () => {
     const sql = readFileSync(
       join(dir, '20261227071500_referral_grants_atomic.sql'),
@@ -71,6 +85,7 @@ describe('[CRD-008] wallet buckets and their total move together', () => {
     );
     for (const name of [
       'record_referral_signup_tx',
+      'settle_pending_referral_tx',
       'convert_referral_tx',
       'pay_referral_passive_tx',
     ]) {

@@ -15120,6 +15120,14 @@ export type Database = {
         Args: { p_team_id: string; p_user_id: string };
         Returns: undefined;
       };
+      settle_pending_referral_tx: {
+        Args: {
+          p_amount: number;
+          p_referral_id: string;
+          p_void_reason?: string;
+        };
+        Returns: boolean;
+      };
       sync_contact_budget_band: {
         Args: { p_contact_id: string };
         Returns: string;

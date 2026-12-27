@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
     walletsByAccount: {} as Record<string, Record<string, unknown>>,
     openReferral: null as Record<string, unknown> | null,
     convertedReferrals: [] as Record<string, unknown>[],
+    lastSignIn: '2026-01-09T00:00:00Z',
+    voidNotified: vi.fn(() => Promise.resolve()),
     rpcCalls: [] as { fn: string; args: Record<string, unknown> }[],
     rpcResults: [] as { data: unknown; error: { message: string } | null }[],
     accountsWithReferredByCode: [] as {
@@ -41,6 +43,7 @@ vi.mock('@/lib/supabase/admin', () => {
       },
       not: () => b,
       lt: () => b,
+      lte: () => b,
       or: () => b,
       maybeSingle: () => {
         if (table === 'credit_wallets') {
@@ -103,6 +106,13 @@ vi.mock('@/lib/supabase/admin', () => {
   return {
     supabaseAdmin: () => ({
       from: (table: string) => builder(table),
+      auth: {
+        admin: {
+          getUserById: async () => ({
+            data: { user: { last_sign_in_at: state.lastSignIn } },
+          }),
+        },
+      },
       rpc: (fn: string, args: Record<string, unknown>) => {
         state.rpcCalls.push({ fn, args });
         return Promise.resolve(
@@ -119,7 +129,7 @@ vi.mock('./wallet', () => ({
 
 vi.mock('./notify', () => ({
   notifyManagerReferralConverted: h.state.notified,
-  notifyReferrerPendingVoided: vi.fn(() => Promise.resolve()),
+  notifyReferrerPendingVoided: h.state.voidNotified,
 }));
 
 const {
@@ -128,6 +138,8 @@ const {
   payoutPassiveEarn,
   payoutPassiveEarnAll,
   processUnclaimedReferralSignups,
+  activatePendingReferrals,
+  voidPendingReferral,
 } = await import('./referral');
 
 describe('processReferralSignup', () => {
@@ -306,6 +318,64 @@ describe('[CRD-008] processReferralConversion', () => {
     ).rejects.toThrow(/not converted/);
 
     expect(h.state.notified).not.toHaveBeenCalled();
+  });
+});
+
+describe('[CRD-008] settling a pending referral', () => {
+  const pending = {
+    id: 'ref-1',
+    referrer_account_id: 'referrer-acct',
+    referee_account_id: 'referee-acct',
+    status: 'pending' as const,
+    signed_up_at: '2026-01-01T00:00:00Z',
+  } as Parameters<typeof voidPendingReferral>[0];
+
+  beforeEach(() => {
+    h.state.rpcCalls = [];
+    h.state.rpcResults = [];
+    h.state.voidNotified.mockClear();
+    h.state.convertedReferrals = [{ ...pending }, { ...pending, id: 'ref-2' }];
+    h.state.profilesByAccount = {
+      'referee-acct': { phone: '1', user_id: 'user-1' },
+    };
+  });
+
+  it('releases the reward and moves the status in one call', async () => {
+    await expect(activatePendingReferrals()).resolves.toEqual({
+      activated: 2,
+      checked: 2,
+    });
+    expect(h.state.rpcCalls).toEqual([
+      {
+        fn: 'settle_pending_referral_tx',
+        args: { p_referral_id: 'ref-1', p_amount: 200 },
+      },
+      {
+        fn: 'settle_pending_referral_tx',
+        args: { p_referral_id: 'ref-2', p_amount: 200 },
+      },
+    ]);
+  });
+
+  it('does not count or reopen one that converted while the cron ran', async () => {
+    h.state.rpcResults = [{ data: false, error: null }];
+    await expect(activatePendingReferrals()).resolves.toEqual({
+      activated: 1,
+      checked: 2,
+    });
+  });
+
+  it('voids with a reason, and tells the referrer only when it did', async () => {
+    h.state.rpcResults = [{ data: false, error: null }];
+    await voidPendingReferral(pending, 'abuse');
+    expect(h.state.voidNotified).not.toHaveBeenCalled();
+
+    await voidPendingReferral(pending, 'abuse');
+    expect(h.state.rpcCalls[1]).toEqual({
+      fn: 'settle_pending_referral_tx',
+      args: { p_referral_id: 'ref-1', p_amount: 200, p_void_reason: 'abuse' },
+    });
+    expect(h.state.voidNotified).toHaveBeenCalledTimes(1);
   });
 });
 
