@@ -39,6 +39,13 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **A workspace that referred another, or was referred, can now be deleted.**
+  Deleting either one from the app used to fail with "Could not delete your
+  workspace", after its teammates had already been moved out, because the
+  other workspace's credit history still pointed at it. The deletion now goes
+  through, and the other workspace keeps its credit history and balances.
+  **Migration required:**
+  `20261227063000_credit_tx_related_account_set_null.sql`.
 
 #### 26 December 2026
 
