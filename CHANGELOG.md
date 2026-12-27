@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Quarterly and annual plans now get their credits every month.** They
+  received one month of credits when they paid and nothing more until the next
+  payment, so a yearly Solo Pro plan got 500 credits for the year besides its
+  bonus. The monthly amount now refills each month of the paid term, on web
+  and mobile, for plans already paid for as well. Monthly plans still refill
+  when the renewal is paid.
 - **Team invitations can now be accepted.** Every new workspace starts with a
   few ready-made reminder templates, and the invitation check mistook them for
   the person's own data, so everyone who signed up by email was told their

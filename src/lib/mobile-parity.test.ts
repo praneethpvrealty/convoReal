@@ -7977,3 +7977,11 @@ describe('[UIX-057] every web text field can be cleared in one tap', () => {
     expect(plain.sort()).toEqual(plainAllowed.sort());
   });
 });
+
+describe('credit balance', () => {
+  it('[CRD-007] mobile reads the balance through the endpoint that refills it', () => {
+    const hook = mobileSource('lib/use-credits.ts');
+    expect(hook).toContain("'/api/billing/credits'");
+    expect(hook).not.toContain(".from('credit_wallets')");
+  });
+});

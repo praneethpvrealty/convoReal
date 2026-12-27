@@ -6,6 +6,7 @@
 
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getOrCreateWallet } from './wallet';
+import { monthlyResetAfterGrant } from './monthly-reset';
 import { notifyManagerCreditsAdded } from './notify';
 import {
   MONTHLY_GRANT,
@@ -53,7 +54,7 @@ export async function grantSubscriptionCredits(
     p_account_id: accountId,
     p_monthly_amount: monthlyAmount,
     p_bonus_delta: bonusDelta,
-    p_reset_at: opts.periodEnd,
+    p_reset_at: monthlyResetAfterGrant(opts.periodEnd),
   });
 
   if (error) {
