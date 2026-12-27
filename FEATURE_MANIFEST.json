@@ -6767,6 +6767,16 @@
           ]
         },
         {
+          "id": "GVL-023",
+          "rule": "The phone sends a schedule as a form part that hands over the file's own bytes with its name and type, never React Native's `{ uri }` part, which Expo's fetch refuses before any request leaves the phone. The test encodes the form with the installed Expo encoder and reads it back as the route does, so an SDK update that changes the accepted shape fails there. The file's size on the phone is checked before it is read, so a missing, empty or over 4 MB file is refused there without being loaded or sent.",
+          "tests": [
+            {
+              "file": "mobile/lib/guidance-value.test.ts",
+              "case": "[GVL-023]"
+            }
+          ]
+        },
+        {
           "id": "GVL-018",
           "rule": "Before any page of a notification is sent to Gemini, its text layer is read locally (pdf-lib, decoding each font's ToUnicode map) and pages that are positively identified as not rate tables are skipped without a request: the preamble before the first rate page (gazette header, instructions, amenities lists, pages with almost no large numbers, at most the first thirty pages), pages naming a ready reckoner, construction cost, floor-rise or car-parking table that carry no rate words, and the pure numeric grids that continue such a page. A page is never skipped when its text is blank or garbled, when it carries rate words (village, hobli, road, survey, ward, block, PID numbers), or when no page in the notification reads as a rate table. Skipped pages count as read: the batch planner records them as request-free chunks and the interactive reader advances over them, so progress stays contiguous.",
           "tests": [
