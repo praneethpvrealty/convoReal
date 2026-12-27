@@ -94,6 +94,17 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **A workspace that signed up through a referral can now be deleted.**
+  Deleting it from the app would fail with "Could not delete your workspace",
+  after its teammates had already been moved out, because the referrer's credit
+  history still pointed at it. The deletion now goes through. Deleting the
+  referrer's workspace works too, also when the referred workspace's credit
+  history points at it. The workspace that stays keeps its credit history and
+  the credits it can spend. If the referred workspace goes before its 7-day
+  activation, the referrer's pending reward is cancelled with a line in the
+  credit history, instead of showing as pending for ever.
+  **Migration required:**
+  `20261227063000_credit_tx_related_account_set_null.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that

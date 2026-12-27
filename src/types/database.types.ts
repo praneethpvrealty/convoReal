@@ -4004,6 +4004,20 @@ export type Database = {
             referencedRelation: 'accounts';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'credit_transactions_related_account_set_null_fkey';
+            columns: ['related_account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'credit_transactions_related_account_set_null_fkey';
+            columns: ['related_account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
         ];
       };
       credit_wallets: {
