@@ -91,6 +91,18 @@ vi.mock('@/lib/auth/account', async (original) => ({
   }),
 }));
 
+const gate = vi.hoisted(() => ({
+  reply: { allowed: true } as Record<string, unknown>,
+  calls: [] as unknown[][],
+}));
+vi.mock('@/lib/billing/gates', async (original) => ({
+  ...(await original<object>()),
+  checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
+    gate.calls.push(args);
+    return gate.reply;
+  },
+}));
+
 import { POST } from './route';
 
 const row = (id: string, over: Partial<Recipient> = {}): Recipient => ({
@@ -142,6 +154,8 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
   beforeEach(() => {
     state.afterRead = null;
     state.afterQueue = null;
+    gate.reply = { allowed: true };
+    gate.calls = [];
     state.rows = [
       row('01'),
       row('02'),
@@ -164,4 +178,19 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
       expect(state.rows[1].status).toBe('failed');
     }
   );
+
+  it('[BIL-004] retries no one when the failed messages would pass the plan limit', async () => {
+    state.rows.push(row('04', { status: 'rate_limited' }) as never);
+    gate.reply = { allowed: false, reason: 'Only 1 left' };
+    const { phones, body } = await retry();
+    expect(gate.calls).toEqual([['broadcasts', 2]]);
+    expect(phones).toEqual([]);
+    expect(body).toMatchObject({ error: 'Only 1 left' });
+    expect(state.rows.map((r) => r.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'rate_limited',
+    ]);
+  });
 });

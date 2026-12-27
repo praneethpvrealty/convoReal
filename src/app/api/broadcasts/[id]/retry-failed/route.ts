@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
 
 // POST /api/broadcasts/[id]/retry-failed
 // Re-sends all recipients in the broadcast whose status is 'failed' or
@@ -58,6 +59,7 @@ export async function POST(
 
     interface RetryableRecipient {
       id: string;
+      status: string;
       contact_id: string | null;
       retry_count: number | null;
       contact: {
@@ -74,7 +76,7 @@ export async function POST(
     const { data: retryableRaw, error: fetchErr } = await ctx.supabase
       .from('broadcast_recipients')
       .select(
-        'id, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
+        'id, status, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
       )
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
@@ -90,6 +92,13 @@ export async function POST(
         retried: 0,
         message: 'No retryable recipients found',
       });
+    }
+
+    // Only failed rows are outside the month's count already.
+    const failedBefore = found.filter((r) => r.status === 'failed').length;
+    if (failedBefore > 0) {
+      const gate = await checkPlanLimit(ctx, 'broadcasts', failedBefore);
+      if (!gate.allowed) return gateResponse(gate);
     }
 
     /* eslint-disable convoreal/supabase-write-guard --

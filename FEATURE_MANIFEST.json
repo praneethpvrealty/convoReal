@@ -9184,6 +9184,34 @@
             }
           ],
           "guards": ["src/lib/billing/paid-subscription.ts"]
+        },
+        {
+          "id": "BIL-004",
+          "rule": "The monthly broadcast cap a plan is sold with is enforced on the server on every path that creates or re-sends a broadcast: the composer, an occasion greeting and Retry failed. The cap counts messages, one per recipient, from the 1st of the month in India, leaving out the ones that failed; a send is refused whole, with 402 and the number left, when it would take the account past the cap, and Starter has no broadcasts. Web and mobile both show the reason in the composer before anything is written, and no message format is registered with Meta for a plan that cannot send. The caps in the database function match PLAN_CONFIG for every plan. Sharing a listing from its share sheet is not a broadcast and does not count.",
+          "tests": [
+            { "file": "src/lib/billing/gates.test.ts", "case": "[BIL-004]" },
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/template/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BIL-004]"
+            },
+            {
+              "file": "src/app/api/greetings/[id]/send/route.test.ts",
+              "case": "[BIL-004]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/gates.ts",
+            "src/app/api/broadcasts/route.ts",
+            "src/app/api/greetings/[id]/send/route.ts"
+          ]
         }
       ]
     },

@@ -5,6 +5,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   dispatchBroadcast,
@@ -127,6 +128,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const gate = await checkPlanLimit(ctx, 'broadcasts', contacts.length);
+    if (!gate.allowed) return gateResponse(gate);
 
     // 2. Create the broadcasts row
     const { data: broadcast, error: broadcastError } = await admin

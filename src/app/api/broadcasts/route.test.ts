@@ -69,6 +69,16 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => makeAdmin(),
 }));
 
+let planGate: Record<string, unknown>;
+let gateCalls: unknown[][];
+vi.mock('@/lib/billing/gates', async (original) => ({
+  ...(await original<object>()),
+  checkPlanLimit: async (_ctx: unknown, ...args: unknown[]) => {
+    gateCalls.push(args);
+    return planGate;
+  },
+}));
+
 let audienceCalls: Array<{ optedInOnly?: boolean } | undefined>;
 let afterCallbacks: Array<() => unknown>;
 let dispatched: string[];
@@ -121,6 +131,8 @@ const approvedCarrier = {
 
 beforeEach(() => {
   inserted = [];
+  planGate = { allowed: true };
+  gateCalls = [];
   audienceCalls = [];
   afterCallbacks = [];
   dispatched = [];
@@ -275,5 +287,28 @@ describe('POST /api/broadcasts with a composed message', () => {
   it('rejects a body with neither a message nor a template', async () => {
     const res = await POST(request({ name: 'x', audience: { type: 'all' } }));
     expect(res.status).toBe(400);
+  });
+});
+
+describe('[BIL-004] POST /api/broadcasts over the plan limit', () => {
+  it('sends nothing and answers 402 with the reason', async () => {
+    planGate = {
+      allowed: false,
+      reason: 'Only 1 left',
+      upgradeRequired: 'team',
+      currentCount: 499,
+      limit: 500,
+    };
+    const res = await POST(
+      request({ name: 'Diwali', message: 'Hello', audience: { type: 'all' } })
+    );
+    expect(res.status).toBe(402);
+    expect(await res.json()).toMatchObject({
+      error: 'Only 1 left',
+      upgradeRequired: 'team',
+    });
+    expect(gateCalls).toEqual([['broadcasts', 2]]);
+    expect(inserted).toEqual([]);
+    expect(afterCallbacks).toEqual([]);
   });
 });

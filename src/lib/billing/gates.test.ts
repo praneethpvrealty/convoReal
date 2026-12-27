@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { checkPlanLimit, getAccountPlan, getPlanLimits } from './gates';
-import { PLAN_CONFIG } from './plan-config';
+import { PLAN_CONFIG, PLAN_ORDER } from './plan-config';
+import type { Plan } from './types';
 import type { AccountContext } from '@/lib/auth/account';
 
 // Minimal chainable Supabase stub. The plan-limits lookup ends in
@@ -186,5 +189,142 @@ describe('[MED-003] getAccountPlan', () => {
         'acc-1'
       )
     ).rejects.toThrow('connection reset');
+  });
+});
+
+describe('[BIL-004] checkPlanLimit — broadcasts', () => {
+  type Call = [string, ...unknown[]];
+
+  function broadcastCtx(
+    plan: Plan,
+    used: { count: number | null; error?: unknown }
+  ) {
+    const calls: Call[] = [];
+    const ctx = {
+      accountId: 'acc-1',
+      userId: 'user-1',
+      supabase: {
+        from(table: string) {
+          if (table === 'account_plan_limits') {
+            const row: Record<string, unknown> = {
+              select: () => row,
+              eq: () => row,
+              single: async () => ({
+                data: {
+                  plan,
+                  max_broadcasts_per_month:
+                    PLAN_CONFIG[plan].maxBroadcastsPerMonth,
+                },
+                error: null,
+              }),
+            };
+            return row;
+          }
+          const builder: Record<string, unknown> = {
+            then: (resolve: (v: unknown) => unknown) =>
+              Promise.resolve({ error: null, ...used }).then(resolve),
+          };
+          for (const step of ['select', 'eq', 'gte', 'neq']) {
+            builder[step] = (...args: unknown[]) => {
+              calls.push([step, ...args]);
+              return builder;
+            };
+          }
+          return builder;
+        },
+      },
+    } as unknown as AccountContext;
+    return { ctx, calls };
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('refuses every broadcast on Starter', async () => {
+    const { ctx, calls } = broadcastCtx('starter', { count: 0 });
+    const gate = await checkPlanLimit(ctx, 'broadcasts', 1);
+    expect(gate).toMatchObject({
+      allowed: false,
+      upgradeRequired: 'solo_pro',
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('counts the people about to be messaged, not only those already sent', async () => {
+    const { ctx } = broadcastCtx('solo_pro', { count: 380 });
+    expect((await checkPlanLimit(ctx, 'broadcasts', 120)).allowed).toBe(true);
+    const over = await checkPlanLimit(ctx, 'broadcasts', 121);
+    expect(over).toMatchObject({ allowed: false, upgradeRequired: 'team' });
+    expect(over.reason).toBe(
+      'This needs 121 messages, but only 120 of the 500 broadcast messages a month in your Solo Pro plan are left. Choose fewer people, or upgrade in Settings → Billing.'
+    );
+  });
+
+  it('says the month is used up, and points Agency at us', async () => {
+    const { ctx } = broadcastCtx('agency', { count: 5000 });
+    const gate = await checkPlanLimit(ctx, 'broadcasts');
+    expect(gate.allowed).toBe(false);
+    expect(gate.upgradeRequired).toBeUndefined();
+    expect(gate.reason).toBe(
+      'You have used all 5,000 broadcast messages a month in your Agency plan. Wait for the 1st, or contact us for a higher limit.'
+    );
+  });
+
+  it("reads this account's undelivered-free count from the start of the month in India", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T19:00:00Z'));
+    const { ctx, calls } = broadcastCtx('team', { count: 0 });
+    await checkPlanLimit(ctx, 'broadcasts', 5);
+    expect(calls).toContainEqual(['eq', 'broadcasts.account_id', 'acc-1']);
+    expect(calls).toContainEqual([
+      'gte',
+      'broadcasts.created_at',
+      '2026-12-31T18:30:00.000Z',
+    ]);
+    expect(calls).toContainEqual(['neq', 'status', 'failed']);
+  });
+
+  it('lets the send through but says so when the count cannot be read', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { ctx } = broadcastCtx('solo_pro', {
+      count: null,
+      error: { message: 'db down' },
+    });
+    expect((await checkPlanLimit(ctx, 'broadcasts', 900)).allowed).toBe(true);
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('has the database enforce the caps each plan is sold with', () => {
+    const dir = join(process.cwd(), 'supabase/migrations');
+    const latest = readdirSync(dir)
+      .filter((f) => /^\d{14}_.*\.sql$/.test(f))
+      .sort()
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .filter((sql) =>
+        /create or replace function private\.get_account_plan_limits/i.test(sql)
+      )
+      .at(-1)!;
+    const caps = [
+      ...latest.matchAll(/case coalesce\(s\.plan[\s\S]*?end,/g),
+    ].map((block) =>
+      Object.fromEntries(
+        [...block[0].matchAll(/when '(\w+)'::text then (\d+)/g)].map((m) => [
+          m[1],
+          Number(m[2]),
+        ])
+      )
+    );
+    const sold = (
+      key:
+        'maxUsers' | 'maxContacts' | 'maxProperties' | 'maxBroadcastsPerMonth'
+    ) => Object.fromEntries(PLAN_ORDER.map((p) => [p, PLAN_CONFIG[p][key]]));
+    expect(caps).toEqual([
+      sold('maxUsers'),
+      sold('maxContacts'),
+      sold('maxProperties'),
+      sold('maxBroadcastsPerMonth'),
+    ]);
   });
 });
