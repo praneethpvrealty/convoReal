@@ -126,6 +126,7 @@ import {
   DO_NOT_CONTACT_NOTICE,
   isDoNotContact,
 } from '@shared/lib/contacts/do-not-contact';
+import type { ContactPhotoRef } from '@shared/lib/contacts/photo-ref';
 import { useCallLog } from '@/lib/use-call-log';
 import { supabase, uniqueChannel } from '@/lib/supabase';
 import {
@@ -667,6 +668,7 @@ export default function ConversationScreen() {
           headerTitle: () => (
             <ThreadHeader
               title={title}
+              contact={conversation?.contact}
               status={conversation?.status}
               botLabel={botLabel}
               awaiting={Boolean(conversation && needsReply(conversation))}
@@ -1064,6 +1066,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 function ThreadHeader({
   title,
+  contact,
   status,
   botLabel,
   awaiting,
@@ -1072,6 +1075,7 @@ function ThreadHeader({
   onOpenContact,
 }: {
   title: string;
+  contact?: ContactPhotoRef | null;
   status?: string;
   botLabel?: string | null;
   awaiting?: boolean;
@@ -1090,7 +1094,7 @@ function ThreadHeader({
       accessibilityLabel={onOpenContact ? `Open ${title}` : undefined}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}
     >
-      <Avatar name={title} size={34} />
+      <Avatar name={title} size={34} contact={contact} />
       <View style={{ flexShrink: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text

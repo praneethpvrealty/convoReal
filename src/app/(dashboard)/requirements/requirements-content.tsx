@@ -49,6 +49,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/dashboard/skeleton';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { ProjectsOfInterestInput } from '@/components/contacts/projects-of-interest-input';
 import { SearchableContactSelect } from '@/components/ui/searchable-contact-select';
@@ -1122,6 +1123,7 @@ export default function RequirementsPage() {
                         <AvatarFallback className="bg-primary/10 text-primary text-xs font-black">
                           {c.name?.charAt(0).toUpperCase() || '?'}
                         </AvatarFallback>
+                        <ContactPhoto contact={c} />
                       </Avatar>
                       <div>
                         <h3 className="group-hover:text-primary flex items-center gap-1.5 text-sm font-black text-white transition-colors">

@@ -26,6 +26,16 @@ than a written entry. Newest first.
   loaded yet, the prompt explains what happens to the workspace for an owner
   and for a member. A login whose sign-up never finished can now be deleted
   too.
+- **Contact photos.** Add, change or remove a photo on a contact's page on web
+  and mobile, where the phone can also take one with the camera. Importing
+  from the phone book brings the contact's photo along and never replaces one
+  you chose. The photo shows in place of the initials in contact lists, chats,
+  deals and pickers; a contact without one looks as before. Only your team can
+  see it: photos sit in a private store, never appear on the showcase, the
+  owner or buyer Portfolio or in a message, and are deleted with the contact.
+  Merging keeps the surviving contact's photo, or takes the duplicate's when
+  it has none. **Migration required:**
+  `20261227054338_contact_photos_bucket.sql`.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its

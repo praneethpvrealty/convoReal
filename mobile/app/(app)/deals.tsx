@@ -219,7 +219,7 @@ export default function DealsScreen() {
       const { data, error } = await supabase
         .from('deals')
         .select(
-          '*, contact:contacts(id, name, second_name, phone), property:properties(id, title, unit_no, property_code), milestones:deal_milestones(count)'
+          '*, contact:contacts(id, name, second_name, phone, avatar_url), property:properties(id, title, unit_no, property_code), milestones:deal_milestones(count)'
         )
         .eq('pipeline_id', activePipeline!)
         .order('created_at', { ascending: false });
@@ -1385,7 +1385,7 @@ function DealCard({
       {contactName ? (
         <Link href={`/(app)/contact/${deal.contact_id}`} asChild>
           <Pressable style={styles.linkRow}>
-            <Avatar name={contactName} size={22} />
+            <Avatar name={contactName} size={22} contact={deal.contact} />
             <Text
               style={{ fontSize: 13.5, color: colors.textMuted }}
               numberOfLines={1}

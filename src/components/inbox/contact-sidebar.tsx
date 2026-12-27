@@ -20,12 +20,12 @@ import {
   Square,
 } from 'lucide-react';
 import { getCurrencyIcon } from '@/lib/currency-utils';
+import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
-import { storagePublicUrl } from '@/lib/storage/url';
 import { contactHandle } from '@/lib/contacts/reachability';
 import { formatCurrency } from '@/lib/format/currency';
 
@@ -282,17 +282,9 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
         <div className="p-4 pb-28">
           {/* Contact Info */}
           <div className="flex flex-col items-center text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-slate-700 text-lg font-semibold text-white">
-              {contact.avatar_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={storagePublicUrl(contact.avatar_url)}
-                  alt={displayName}
-                  className="h-16 w-16 rounded-full object-cover"
-                />
-              ) : (
-                initials
-              )}
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-slate-700 text-lg font-semibold text-white">
+              {initials}
+              <ContactPhoto contact={contact} />
             </div>
             <h3 className="mt-3 text-sm font-semibold text-white">
               {displayName}

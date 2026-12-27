@@ -11,6 +11,9 @@ const state = vi.hoisted(() => ({
   relocated: [] as unknown[],
   failingTable: null as string | null,
 }));
+const removeAccountContactPhotos = vi.hoisted(() => vi.fn());
+
+vi.mock('@/lib/contacts/photo-storage', () => ({ removeAccountContactPhotos }));
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -96,6 +99,7 @@ beforeEach(() => {
   state.deletedLogins = [];
   state.relocated = [];
   state.failingTable = null;
+  removeAccountContactPhotos.mockClear();
 });
 
 describe('[ACC-020] deleting a login whose phone was never verified', () => {
@@ -111,6 +115,9 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, workspaceDeleted: true });
     expect(state.relocated).toEqual(['user-2']);
+    expect(removeAccountContactPhotos).toHaveBeenCalledExactlyOnceWith(
+      'acct-a'
+    );
     expect(state.tables.accounts).toEqual([]);
     expect(state.deletedLogins).toEqual(['user-1']);
   });
@@ -129,11 +136,14 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
       'owner-of-a',
     ]);
+    expect(removeAccountContactPhotos).not.toHaveBeenCalled();
     expect(state.deletedLogins).toEqual(['user-1']);
   });
 
   it('[ACC-020] deletes a login that has no profile row', async () => {
     const res = await remove();
+
+    expect(removeAccountContactPhotos).not.toHaveBeenCalled();
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, workspaceDeleted: false });

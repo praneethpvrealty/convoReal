@@ -90,6 +90,7 @@ import {
   type InterestSelection,
 } from '@shared/lib/contacts/interest-selection';
 import { quickAddContactPayload } from '@/lib/contact-form';
+import { importDeviceContactPhoto } from '@/lib/contact-photo';
 import { useAccountCountryCode } from '@/lib/use-account-currency';
 import { friendlyError } from '@/lib/errors';
 import {
@@ -1546,7 +1547,7 @@ function ContactRow({
         { backgroundColor: colors.glass, borderColor: colors.glassBorder },
       ])}
     >
-      <Avatar name={name} size={42} />
+      <Avatar name={name} size={42} contact={contact} />
       <View style={styles.rowBody}>
         <View style={styles.nameRow}>
           <Text
@@ -1837,11 +1838,17 @@ function DeviceImportSheet({
         });
         ok++;
         onlyCreatedId = created?.id ?? null;
+        if (onlyCreatedId) {
+          await importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal);
+        }
       } catch (err) {
         if (isCancelled(err)) break;
         if (isDuplicatePhone(err)) {
           existing++;
           onlyCreatedId = existingContactIdFrom(err);
+          if (onlyCreatedId) {
+            await importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal);
+          }
           setDone((n) => n + 1);
           continue;
         }

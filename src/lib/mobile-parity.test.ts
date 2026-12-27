@@ -664,6 +664,52 @@ describe('the portal link invite is one server draft on both surfaces', () => {
     }
   });
 
+  it('[CTM-027] saves and shows contact photos through the same routes and rules on web and mobile', () => {
+    const webPhoto = readFileSync(
+      'src/components/contacts/contact-photo.tsx',
+      'utf8'
+    );
+    const webControl = readFileSync(
+      'src/components/contacts/contact-photo-control.tsx',
+      'utf8'
+    );
+    const mobilePhoto = readFileSync('mobile/lib/contact-photo.ts', 'utf8');
+    const mobileAvatar = readFileSync(
+      'mobile/components/contact-photo.tsx',
+      'utf8'
+    );
+    for (const source of [webPhoto, mobilePhoto]) {
+      expect(source).toContain("'/api/contacts/photos'");
+      expect(source).toContain('CONTACT_PHOTO_URL_BATCH');
+    }
+    for (const source of [webPhoto, mobileAvatar]) {
+      expect(source).toContain('hasContactPhoto(contact)');
+      expect(source).toContain('contactPhotoQueryKey(contact)');
+    }
+    for (const source of [webControl, mobilePhoto]) {
+      expect(source).toMatch(/\/api\/contacts\/\$\{contactId\}\/photo/);
+      expect(source).toContain("method: 'DELETE'");
+    }
+    expect(
+      readFileSync('src/app/(dashboard)/pulse/pulse-content.tsx', 'utf8')
+    ).toMatch(/<ContactPhoto\s+contact=\{evt\.contact\}/);
+    expect(readFileSync('mobile/app/(app)/pulse.tsx', 'utf8')).toContain(
+      'contact={event.contact}'
+    );
+    expect(
+      readFileSync('mobile/components/contact-photo-button.tsx', 'utf8')
+    ).toContain('onDismiss={pickAfterDismiss}');
+    expect(
+      readFileSync('mobile/app/(app)/(tabs)/contacts.tsx', 'utf8')
+    ).toContain('importDeviceContactPhoto(onlyCreatedId, r.key, abort.signal)');
+    expect(
+      readFileSync('mobile/components/quick-add-contact.tsx', 'utf8')
+    ).toContain('importDeviceContactPhoto(contactId, imported.key)');
+    expect(readFileSync('mobile/app/_layout.tsx', 'utf8')).toContain(
+      'shouldDehydrateQuery: keepsOffline'
+    );
+  });
+
   it('[CTM-012] captures name, Name Tag, Reference and Notes on web and mobile', () => {
     const quickAdd = mobileSource('app/(app)/(tabs)/contacts.tsx');
     const editor = mobileSource('app/(app)/contact/[id].tsx');
@@ -3686,7 +3732,7 @@ describe('[TXW-016] the transaction index reads the same on both surfaces', () =
 
   it('labels the buyer as the index SQL does: full name, never the phone', () => {
     expect(mobileList).toContain(
-      'contact:contacts(id, name, second_name, phone)'
+      'contact:contacts(id, name, second_name, phone, avatar_url)'
     );
     expect(mobileList).toContain('contactFullName(deal.contact)');
     expect(mobileList).not.toContain('deal.contact?.phone || null');

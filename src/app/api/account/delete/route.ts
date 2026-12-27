@@ -41,6 +41,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const LOGIN_REFERENCES = [
@@ -164,6 +165,8 @@ export async function DELETE(request: Request) {
           { status: 500 }
         );
       }
+
+      await removeAccountContactPhotos(ctx.accountId);
     } else {
       const { error: profileError } = await admin
         .from('profiles')
