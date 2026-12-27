@@ -7018,6 +7018,33 @@ describe('[ACC-009] mobile sign-in sends the same auth phone as web', () => {
   });
 });
 
+describe('[ACC-020] account deletion is reachable before the phone is verified', () => {
+  const verify = mobileSource('app/(app)/verify-phone.tsx');
+  const more = mobileSource('app/(app)/(tabs)/more.tsx');
+
+  it('[ACC-020] offers the same delete row on the phone gate and the More tab', () => {
+    expect(mobileSource('app/(app)/_layout.tsx')).toContain(
+      "if (!isPhoneVerified(session) && pathname !== '/verify-phone') {"
+    );
+    for (const screen of [verify, more]) {
+      expect(screen).toContain(
+        "import { DeleteAccountRow } from '@/components/delete-account-row';"
+      );
+      expect(screen).toMatch(
+        /<DeleteAccountRow\s+consequence=\{deleteAccountConsequence\(profile\?\.account_role\)\}\s+onDelete=\{deleteAccount\}\s+\/>/
+      );
+      expect(screen).not.toContain('stay with your organisation');
+    }
+  });
+
+  it('[ACC-020] shows the row at both verification stages, beside sign out', () => {
+    const afterForm = verify.slice(verify.indexOf('</GlassCard>'));
+    expect(afterForm).toContain('onPress={() => signOut()}');
+    expect(afterForm).toContain('<DeleteAccountRow');
+    expect(afterForm).not.toContain("stage === '");
+  });
+});
+
 describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
   const thread = mobileSource('app/(app)/conversation/[id].tsx');
   const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
