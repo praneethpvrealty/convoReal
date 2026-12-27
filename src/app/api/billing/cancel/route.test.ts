@@ -72,6 +72,20 @@ describe('POST /api/billing/cancel', () => {
     expect(row().status).toBe('canceled');
   });
 
+  it('[BIL-006] does not record a cancellation it has no keys to send', async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv('RAZORPAY_KEY_ID', '');
+    vi.stubEnv('RAZORPAY_KEY_SECRET', '');
+
+    const res = await POST();
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe('Razorpay is not configured');
+    expect(row().status).toBe('active');
+    expect(row().canceled_at).toBeUndefined();
+    expect(state.tables.subscription_events).toEqual([]);
+  });
+
   it.each(['unreachable', 'refused'] as const)(
     '[BIL-006] does not record a cancellation Razorpay did not take (%s)',
     async (fault) => {

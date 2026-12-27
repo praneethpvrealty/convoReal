@@ -6,7 +6,6 @@ import {
   cancelAtCycleEnd,
   isRazorpaySubscriptionId,
 } from '@/lib/billing/razorpay-subscription';
-import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 
 // POST /api/billing/cancel
 // Cancels the subscription at end of current billing cycle.
@@ -36,10 +35,7 @@ export async function POST() {
       );
     }
 
-    if (
-      isRazorpaySubscriptionId(sub.razorpay_subscription_id) &&
-      getRazorpayCredentials()
-    ) {
+    if (isRazorpaySubscriptionId(sub.razorpay_subscription_id)) {
       await cancelAtCycleEnd(sub.razorpay_subscription_id);
     }
 
