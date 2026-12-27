@@ -49,6 +49,14 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to. **Migration required:**
+  `20261227070500_tranche_guard_allows_account_delete.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that

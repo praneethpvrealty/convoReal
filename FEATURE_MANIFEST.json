@@ -6016,16 +6016,21 @@
         },
         {
           "id": "TXW-021",
-          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
+          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed: removing it, its deal, its pipeline or the login that created the deal is refused while the workspace exists, and only deleting the whole workspace takes it, along with everything else the workspace holds. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
           "tests": [
             { "file": "src/lib/deals/tranches.test.ts", "case": "[TXW-021]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[TXW-021]" },
-            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" }
+            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" },
+            {
+              "file": "src/lib/migrations/tranche-guard-account-delete.test.ts",
+              "case": "[TXW-021]"
+            }
           ],
           "guards": [
             "supabase/migrations/20260924140000_deal_payment_tranches.sql",
             "supabase/migrations/20260924140100_deal_deadlines_payment_tranches.sql",
-            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql"
+            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql"
           ]
         },
         {
