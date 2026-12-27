@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { renderToString } from 'react-dom/server';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { calls, result } = vi.hoisted(() => ({
@@ -145,19 +145,15 @@ describe('[BIL-005] erasing records past their date', () => {
 });
 
 describe('[BIL-005] what the privacy page says is kept', () => {
-  const text = renderToString(<PrivacyPage />)
-    .replace(/<!--.*?-->/g, '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&#x27;/g, "'")
-    .replace(/\s+/g, ' ');
+  const html = renderToStaticMarkup(<PrivacyPage />);
 
   it.each([
     'the date of the payment, its amount and its currency',
     'the plan, credit pack or marketplace item',
     'its payment and order or subscription reference numbers',
-    "the workspace's internal ID and the date it was deleted",
+    'the workspace&#x27;s internal ID and the date it was deleted',
     'eight years after the end of the financial year (April to March) in which the payment was made',
   ])('says: %s', (phrase) => {
-    expect(text).toContain(phrase);
+    expect(html).toContain(phrase);
   });
 });
