@@ -9,8 +9,11 @@
 // Three shapes, all terminal — none ever tells the user to email
 // support:
 //
-//   Owner    — the workspace is theirs, so it goes with them. Any
-//              teammates are first relocated to fresh personal
+//   Owner    — the workspace is theirs, so it goes with them. Its
+//              Razorpay subscription is cancelled before anything
+//              else changes, and the deletion stops there if that
+//              fails: the id needed to cancel is deleted too. Any
+//              teammates are then relocated to fresh personal
 //              accounts via remove_account_member (they keep their
 //              login and their own empty workspace, exactly as if
 //              they had been removed), then the accounts row is
@@ -41,6 +44,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { cancelSubscriptionsBeforeDeletion } from '@/lib/billing/cancel-before-deletion';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -123,6 +127,8 @@ export async function DELETE(request: Request) {
           { status: 403 }
         );
       }
+
+      await cancelSubscriptionsBeforeDeletion(admin, ctx.accountId);
 
       const { data: members, error: membersError } = await admin
         .from('profiles')

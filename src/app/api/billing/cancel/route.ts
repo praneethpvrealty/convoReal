@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getPlanLimits } from '@/lib/billing/gates';
+import {
+  cancelAtCycleEnd,
+  isRazorpaySubscriptionId,
+} from '@/lib/billing/razorpay-subscription';
 
 // POST /api/billing/cancel
 // Cancels the subscription at end of current billing cycle.
@@ -31,24 +35,8 @@ export async function POST() {
       );
     }
 
-    const razorpayKeyId = process.env.RAZORPAY_KEY_ID;
-    const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET;
-
-    if (razorpayKeyId && razorpayKeySecret && sub.razorpay_subscription_id) {
-      const credentials = Buffer.from(
-        `${razorpayKeyId}:${razorpayKeySecret}`
-      ).toString('base64');
-      await fetch(
-        `https://api.razorpay.com/v1/subscriptions/${sub.razorpay_subscription_id}/cancel`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Basic ${credentials}`,
-          },
-          body: JSON.stringify({ cancel_at_cycle_end: 1 }),
-        }
-      );
+    if (isRazorpaySubscriptionId(sub.razorpay_subscription_id)) {
+      await cancelAtCycleEnd(sub.razorpay_subscription_id);
     }
 
     const admin = supabaseAdmin();
