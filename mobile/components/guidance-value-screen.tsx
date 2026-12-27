@@ -102,7 +102,6 @@ export function GuidanceValueScreen({
           uri: asset.uri,
           name: asset.name || 'schedule',
           mimeType: asset.mimeType || 'application/octet-stream',
-          size: asset.size,
         },
         options
       );

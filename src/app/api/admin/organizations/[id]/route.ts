@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
+import { cancelSubscriptionsBeforeDeletion } from '@/lib/billing/cancel-before-deletion';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
@@ -133,7 +134,7 @@ export async function PATCH(
  *
  * Permanently delete an account and all its data via CASCADE.
  * This is IRREVERSIBLE. Requires the account to be archived first as a
- * safety check.
+ * safety check, and stops if its Razorpay subscription cannot be cancelled.
  * Protected by super_admin role.
  */
 export async function DELETE(
@@ -173,6 +174,12 @@ export async function DELETE(
         { error: 'Account must be archived before it can be deleted' },
         { status: 422 }
       );
+    }
+
+    try {
+      await cancelSubscriptionsBeforeDeletion(supabaseAdmin(), id);
+    } catch (err) {
+      return toErrorResponse(err);
     }
 
     // Collect EVERY member's auth user id BEFORE the destructive delete —

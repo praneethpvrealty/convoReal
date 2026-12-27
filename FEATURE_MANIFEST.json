@@ -4627,6 +4627,38 @@
             "src/components/showcase/listing-card.tsx",
             "src/hooks/useStableActions.ts"
           ]
+        },
+        {
+          "id": "PRP-103",
+          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and answers 409 while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because Meta warns against using a second number to get around its limits; the chat stays shut then, and also when the check itself fails, and no unmasked key is minted for that contact.",
+          "tests": [
+            {
+              "file": "src/app/api/contacts/[id]/personal-chat/route.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/components/inventory/property-share-dialog.personal.test.tsx",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/lib/broadcasts/personal-follow-up.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "mobile/lib/personal-share.test.ts",
+              "case": "[PRP-103]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-103]"
+            }
+          ],
+          "guards": [
+            "src/app/api/contacts/[id]/personal-chat/route.ts",
+            "src/components/inventory/property-share-dialog.tsx",
+            "mobile/components/property-share-sheet.tsx",
+            "mobile/lib/personal-share.ts"
+          ]
         }
       ]
     },
@@ -5184,7 +5216,7 @@
         },
         {
           "id": "JRN-021",
-          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. That share hands off to WhatsApp while its request is in flight, and the OS can suspend the app before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground. The agent can leave the app again before that answer arrives too, so when neither round got any answer from the server the share is settled against the database once the app is back in front: it counts as recorded only when `property_shares` has a row for that contact and listing written or re-shared since the share began and the pair is on the contact's journey (`journey_items`). A round the server answered with the share as failed is never overridden.",
+          "rule": "A share the ledger could not record is never reported as recorded. The server ledger writer never throws and never turns a delivered message into a send error, but it reports whether both the ledger row and the journey capture landed. POST /api/properties/share-log answers 200 with `recorded` counting only the recipients whose writes both landed and `failed` listing every other requested contact id. Every client that logs a share through it, on web and mobile (the share sheet, a logged personal-WhatsApp or email share, the mobile product-card send), reads the answer through one shared reader that retries the failed recipients, up to three attempts, retries a transport failure the same way, stops at once on a refusal, and treats a recorded count short of the recipients sent as unrecorded. Every one of those surfaces then tells the agent the share went out but was not recorded: the web share dialog, the web Matching Contacts broadcast, the web email share, a personal-WhatsApp share logged from the web contact page or the mobile share sheet, and the mobile product card, all six in the same words. The mobile personal-WhatsApp share posts the ledger before anything the device holds is consulted: a profile the app has not loaded yet delays only the timeline note, which is written once the profile is fetched on demand, and never leaves the share unrecorded. The agent can leave the app while that request is in flight, and the OS can suspend it before the answer arrives, so a round that ends unrecorded is posted once more after the app is back in the foreground. The agent can leave the app again before that answer arrives too, so when neither round got any answer from the server the share is settled against the database once the app is back in front: it counts as recorded only when `property_shares` has a row for that contact and listing written or re-shared since the share began and the pair is on the contact's journey (`journey_items`). A round the server answered with the share as failed is never overridden.",
           "tests": [
             {
               "file": "src/lib/whatsapp/share-property-send.test.ts",
@@ -6731,6 +6763,16 @@
             {
               "file": "src/lib/guidance-value/slice.test.ts",
               "case": "[GVL-022]"
+            }
+          ]
+        },
+        {
+          "id": "GVL-023",
+          "rule": "The phone sends a schedule as a form part that hands over the file's own bytes with its name and type, never React Native's `{ uri }` part, which Expo's fetch refuses before any request leaves the phone. The test encodes the form with the installed Expo encoder and reads it back as the route does, so an SDK update that changes the accepted shape fails there. The file's size on the phone is checked before it is read, so a missing, empty or over 4 MB file is refused there without being loaded or sent.",
+          "tests": [
+            {
+              "file": "mobile/lib/guidance-value.test.ts",
+              "case": "[GVL-023]"
             }
           ]
         },
@@ -8799,6 +8841,22 @@
           ]
         },
         {
+          "id": "ACC-023",
+          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: an agent who is read-only (a viewer whose org role was changed through set_member_org_role) stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/read-only-status-on-account-move.test.ts",
+              "case": "[ACC-023]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227063020_read_only_status_on_account_move.sql",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/invitations/[token]/redeem/route.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [
@@ -9327,6 +9385,39 @@
             "src/lib/broadcasts/plan-limit.ts",
             "src/app/api/broadcasts/route.ts",
             "src/app/api/greetings/[id]/send/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-006",
+          "rule": "A workspace is deleted only once no Razorpay subscription can charge for it. DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] first ask Razorpay about every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. Each one that is not already cancelled, completed or expired is cancelled at once, not at the end of the paid period: the workspace is gone the same moment and the ids go with its rows. No refund is made by the code. This happens before a teammate is moved, a row is deleted or the deletion is logged, and nothing is cancelled until the status of every one is known. If Razorpay cannot be reached, does not answer within eight seconds, refuses, or the lookup fails, the deletion stops, nothing is deleted and the message says so; trying again later picks up where it stopped. A server with no Razorpay keys stops it too, and says billing is not set up there. Two refusals do not stop it, because nothing is left to charge: a checkout nobody paid, and a plan whose cancellation at the cycle end Razorpay already took. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "tests": [
+            {
+              "file": "src/lib/billing/cancel-before-deletion.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/billing/cancel/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-006]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/cancel-before-deletion.ts",
+            "src/lib/billing/razorpay-subscription.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts"
           ]
         }
       ]
