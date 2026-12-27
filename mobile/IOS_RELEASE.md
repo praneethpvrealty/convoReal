@@ -56,7 +56,8 @@ account too.
   contacts on the way out. The agency's `contacts` rows stay — they are
   the agency's CRM records.
 - `components/delete-account-row.tsx` — two-prompt destructive
-  confirmation, wired into the More tab and Den settings.
+  confirmation, wired into the More tab, the phone-verification screen
+  (the only one an unverified login can open) and Den settings.
 
 **Before either endpoint works in production, apply
 `supabase/migrations/168_account_deletion_fk_fixes.sql`.** Two columns

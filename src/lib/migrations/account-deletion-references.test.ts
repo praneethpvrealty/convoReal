@@ -25,7 +25,7 @@ function blockingReferences(sql: string) {
     .map(([text]) => text.trim());
 }
 
-describe('[CRD-007] deleting a workspace that took part in a referral', () => {
+describe('[CRD-009] deleting a workspace that took part in a referral', () => {
   it('clears the reference on the surviving account’s ledger row', () => {
     expect(migration).toMatch(
       /ADD CONSTRAINT credit_transactions_related_account_set_null_fkey\s+FOREIGN KEY \(related_account_id\) REFERENCES public\.accounts\(id\)\s+ON DELETE SET NULL;/

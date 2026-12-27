@@ -19,6 +19,20 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Quarterly and annual plans now get their credits every month.** They
+  received one month of credits when they paid and nothing more until the next
+  payment, so a yearly Solo Pro plan got 500 credits for the year besides its
+  bonus. The monthly amount now refills each month of the paid term, on web
+  and mobile, for plans already paid for as well. Monthly plans still refill
+  when the renewal is paid.
+- **Team invitations can now be accepted.** Every new workspace starts with a
+  few ready-made reminder templates, and the invitation check mistook them for
+  the person's own data, so everyone who signed up by email was told their
+  account already contained data. Someone whose workspace holds only what
+  ConvoReal set up can now join the team that invited them. A workspace with
+  anything of their own in it, such as a contact, a listing, a to-do, an edited
+  template, a paid plan or a teammate, is still refused and left as it was.
+  **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
@@ -29,6 +43,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **You can delete your account before verifying your phone.** The mobile app
+  keeps you on the phone verification screen until your WhatsApp number is
+  confirmed, and that screen only let you sign out. It now also has Delete my
+  account, with the same two confirmations as the More tab. If your role hasn't
+  loaded yet, the prompt explains what happens to the workspace for an owner
+  and for a member. A login whose sign-up never finished can now be deleted
+  too.
 - **Contact photos.** Add, change or remove a photo on a contact's page on web
   and mobile, where the phone can also take one with the camera. Importing
   from the phone book brings the contact's photo along and never replaces one

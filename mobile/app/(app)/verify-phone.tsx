@@ -11,10 +11,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DeleteAccountRow } from '@/components/delete-account-row';
 import { GlassCard } from '@/components/glass-card';
 import { HelpCentreLink } from '@/components/help-centre-link';
 import { OtpInput } from '@/components/otp-input';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
+import { deleteAccountConsequence } from '@/lib/account-deletion';
+import { deleteAccount } from '@/lib/api';
 import { signOut, useAuthStore } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -31,6 +34,7 @@ import { spacing, useTheme, fonts } from '@/lib/theme';
 export default function VerifyPhoneScreen() {
   const { colors, fonts: f } = useTheme();
   const setSession = useAuthStore((s) => s.setSession);
+  const profile = useAuthStore((s) => s.profile);
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
   const [stage, setStage] = useState<'phone' | 'code'>('phone');
@@ -219,6 +223,10 @@ export default function VerifyPhoneScreen() {
             </Text>
           </Pressable>
           <HelpCentreLink />
+          <DeleteAccountRow
+            consequence={deleteAccountConsequence(profile?.account_role)}
+            onDelete={deleteAccount}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

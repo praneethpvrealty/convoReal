@@ -20,6 +20,7 @@ import { ProfileEditSheet } from '@/components/profile-edit-sheet';
 import { SubscriptionCard } from '@/components/subscription-card';
 import { UpdateStatus } from '@/components/update-status';
 import { Avatar, SectionLabel } from '@/components/ui';
+import { deleteAccountConsequence } from '@/lib/account-deletion';
 import { deleteAccount } from '@/lib/api';
 import { authenticate, biometricsAvailable, useAppLock } from '@/lib/app-lock';
 import { signOut, useAuthStore } from '@/lib/auth-store';
@@ -285,11 +286,7 @@ export default function MoreScreen() {
       </Pressable>
 
       <DeleteAccountRow
-        consequence={
-          profile?.account_role === 'owner'
-            ? 'Your workspace is deleted with you — every contact, property, conversation and deal, permanently. Teammates keep their logins and start again in their own empty workspace.'
-            : 'Your login is deleted permanently. The workspace and its data stay with your organisation.'
-        }
+        consequence={deleteAccountConsequence(profile?.account_role)}
         onDelete={deleteAccount}
       />
 
