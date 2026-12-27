@@ -139,7 +139,7 @@ async function fetchPulseFeedUnbounded(
     .from('showcase_events')
     .select(
       'id, contact_id, via_contact_id, property_id, session_key, share_id, event_type, metadata, created_at, ' +
-        'contact:contacts!showcase_events_contact_id_fkey(id, name, phone, name_tag), ' +
+        'contact:contacts!showcase_events_contact_id_fkey(id, name, phone, name_tag, avatar_url), ' +
         'via_contact:contacts!showcase_events_via_contact_id_fkey(id, name, phone), ' +
         'property:properties(id, title), share:showcase_share_links(id, created_at, label)'
     );

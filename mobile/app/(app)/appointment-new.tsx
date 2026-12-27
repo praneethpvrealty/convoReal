@@ -229,7 +229,8 @@ export default function NewAppointmentScreen() {
     enabled: Boolean(property),
     queryFn: async () => {
       const linked = property as LinkedProperty;
-      const columns = 'id, name, name_tag, phone, last_inquired_property_id';
+      const columns =
+        'id, name, name_tag, phone, avatar_url, last_inquired_property_id';
       const { data: enquirers } = await supabase
         .from('contacts')
         .select(columns)
@@ -375,7 +376,7 @@ export default function NewAppointmentScreen() {
       const term = `%${debouncedContactSearch.trim()}%`;
       const { data } = await supabase
         .from('contacts')
-        .select('id, name, name_tag, phone')
+        .select('id, name, name_tag, phone, avatar_url')
         .eq('is_merged', false)
         .or(`name.ilike.${term},name_tag.ilike.${term},phone.ilike.${term}`)
         .limit(6);
@@ -665,6 +666,7 @@ export default function NewAppointmentScreen() {
               <Avatar
                 name={attached.name || contactHandle(attached)}
                 size={30}
+                contact={attached}
               />
               <Text
                 style={{
@@ -721,7 +723,11 @@ export default function NewAppointmentScreen() {
                 ]}
                 onPress={() => attachContact(c)}
               >
-                <Avatar name={c.name || contactHandle(c)} size={30} />
+                <Avatar
+                  name={c.name || contactHandle(c)}
+                  size={30}
+                  contact={c}
+                />
                 <Text
                   style={{ flexShrink: 1, fontSize: 14.5, color: colors.text }}
                   numberOfLines={1}

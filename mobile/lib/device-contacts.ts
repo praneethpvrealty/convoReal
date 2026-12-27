@@ -72,3 +72,16 @@ export async function loadDeviceContacts(): Promise<DeviceContactsResult> {
   });
   return { status: 'ok', rows: deviceContactRows(data) };
 }
+
+/** The thumbnail the phone keeps for one entry, or null when it has none.
+ *  Read per entry, after it is picked, so the photos of people who are
+ *  not imported are never loaded. */
+export async function deviceContactPhotoUri(
+  key: string
+): Promise<string | null> {
+  const DeviceContacts = await import('expo-contacts/legacy');
+  const contact = await DeviceContacts.getContactByIdAsync(key, [
+    DeviceContacts.Fields.Image,
+  ]);
+  return contact?.image?.uri ?? null;
+}

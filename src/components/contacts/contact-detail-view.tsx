@@ -63,6 +63,7 @@ import { AreasOfInterestInput } from '@/components/contacts/areas-of-interest-in
 import { PROPERTY_INTEREST_OPTIONS } from '@/lib/property-interests';
 import { ProjectsOfInterestInput } from '@/components/contacts/projects-of-interest-input';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
+import { ContactPhotoControl } from '@/components/contacts/contact-photo-control';
 import { PartyPanel } from '@/components/contacts/party-panel';
 import { useCan } from '@/hooks/useCan';
 import {
@@ -118,7 +119,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PriceHint } from '@/components/ui/price-hint';
 import { Textarea } from '@/components/ui/textarea';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -204,7 +204,6 @@ import { SellerPageDialog } from '@/components/contacts/seller-page-dialog';
 import { SearchablePropertySelect } from '@/components/ui/searchable-property-select';
 import { isLocationGuarded } from '@/lib/inventory/location-guard';
 import { formatCurrency } from '@/lib/format/currency';
-import { getInitials } from '@/lib/format/text';
 import { listingStatusLabel } from '@/lib/inventory/listing-status-label';
 
 const NO_PROPERTIES: Property[] = [];
@@ -826,6 +825,7 @@ export function ContactDetailView({
   // Linking a party writes contact data, so it takes the same agent+
   // gate the API route enforces.
   const canEditContacts = useCan('send-messages');
+  const canEditPhoto = useCan('make-changes');
 
   const filteredReferrerContacts =
     editReferrer.trim() &&
@@ -994,6 +994,15 @@ export function ContactDetailView({
 
   // Same star as the Contacts table row, mirrored here because the
   // detail panel covers that column while it is open.
+  function handlePhotoChange(avatarUrl: string | null) {
+    patchDetail((prev) => ({
+      ...prev,
+      contact: { ...prev.contact, avatar_url: avatarUrl ?? undefined },
+    }));
+    invalidateDetail();
+    onUpdated();
+  }
+
   async function toggleFavorite() {
     if (!contact || favoriting) return;
     const next = !contact.is_favorite;
@@ -1735,11 +1744,11 @@ Once you share your requirements, I'll personally shortlist the best 5–10 prop
             {/* Header */}
             <SheetHeader className="border-b border-slate-700/50 p-4">
               <div className="flex items-center gap-3">
-                <Avatar className="size-12 border border-slate-700 bg-slate-800">
-                  <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                    {getInitials(contact.name)}
-                  </AvatarFallback>
-                </Avatar>
+                <ContactPhotoControl
+                  contact={contact}
+                  canEdit={canEditPhoto}
+                  onChange={handlePhotoChange}
+                />
                 <div className="min-w-0 flex-1">
                   <SheetTitle className="flex items-center gap-2 truncate text-white">
                     <button

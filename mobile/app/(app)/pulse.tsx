@@ -932,7 +932,7 @@ function VisitorActivityCard({
           disabled={!contactRoute}
           accessible={false}
         >
-          <Avatar name={who} size={38} />
+          <Avatar name={who} size={38} contact={event.contact} />
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.eventHead}>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { removeContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -230,19 +231,26 @@ export async function POST(request: NextRequest) {
             .delete()
             .eq('account_id', ctx.accountId)
             .in('id', ids)
-            .select('id')
+            .select('id, avatar_url')
         : await ctx.supabase
             .from('contacts')
             .update(patches[action])
             .eq('account_id', ctx.accountId)
             .in('id', ids)
-            .select('id');
+            .select('id, avatar_url');
 
     if (error) {
       console.error(`[POST /api/contacts/bulk] ${action} failed:`, error);
       return NextResponse.json(
         { error: error.message ?? `Failed to ${action} contacts` },
         { status: 500 }
+      );
+    }
+
+    if (action === 'delete') {
+      await removeContactPhotos(
+        ctx.accountId,
+        (data ?? []).map((row) => row.avatar_url as string | null)
       );
     }
 
