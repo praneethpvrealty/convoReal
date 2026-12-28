@@ -26,6 +26,14 @@ than a written entry. Newest first.
   longer records who added it, and its last-edited date does not change.
   **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
 
+- **A contact named on an old deal document or an invoice can be deleted.**
+  Deleting a contact failed if a replaced deal document, or any invoice that
+  was no longer a draft, was linked to them, and cancelling the invoice did not
+  help. The contact now goes. The document and the invoice stay exactly as they
+  were, without the link to the contact, and the invoice still prints the
+  customer's details.
+  **Migration required:** `20261228114212_contact_delete_clears_deal_papers.sql`.
+
 - **Creating a team needs a plan with teams on the server too.** The app already
   asked a Starter or Solo Pro workspace to upgrade first, but the database
   accepted a new team from its owner or a leader on any plan. It now refuses
