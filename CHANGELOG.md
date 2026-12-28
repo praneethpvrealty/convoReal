@@ -77,6 +77,23 @@ than a written entry. Newest first.
   checked, such as on a weak connection. Following up a whole broadcast from
   your own number still leaves out the people under a limit. On web and mobile.
 
+- **Clear warning before you move a number off WhatsApp.** The guided setup
+  and the "Do it for me" form used to say your phone chats were safe when you
+  connected a number already on WhatsApp. They are not: the number's WhatsApp
+  account has to be deleted first, which erases its chats. Both now say so and
+  suggest a separate number. The two WhatsApp pages of the quick-start guide
+  are rewritten too: they no longer say the WhatsApp Business app can stay on a
+  connected number.
+
+- **WhatsApp connects through Meta's sign-up window, not your own Meta app.**
+  The guided setup used to walk you through creating a Meta app and pasting its
+  access token. A number connected that way could send messages but never
+  receive replies, while "Verify with Meta" said it was live. The setup page now
+  offers Connect with Meta and Do it for me. An access token from another Meta
+  app is refused with an explanation, and "Verify with Meta" says live only when
+  ConvoReal's own app is receiving the messages. Self-hosters: keep
+  `META_APP_SECRET` set to the secret of the app that issued your token.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the

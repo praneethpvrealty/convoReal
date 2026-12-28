@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { tokenAppProblem } from '@/lib/whatsapp/token-app';
 import { isAbsentOrGraphId, verifyPhoneNumber } from '@/lib/whatsapp/meta-api';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -165,6 +166,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: `Invalid credentials: ${message}` },
         { status: 400 }
+      );
+    }
+
+    const appProblem = await tokenAppProblem(access_token.trim());
+    if (appProblem) {
+      return NextResponse.json(
+        { error: appProblem.error },
+        { status: appProblem.status }
       );
     }
 
