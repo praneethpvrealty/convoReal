@@ -295,6 +295,12 @@ than a written entry. Newest first.
   and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
   Settings → Webhooks).
 
+- **Save no longer spins forever on a listing in the mobile app.** If the
+  connection dropped after the server had saved but before its reply finished,
+  the button kept spinning. The save now finishes as soon as the server confirms
+  it, and every other action in the app gives up on an unfinished reply after 20
+  seconds and says so.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the

@@ -39,7 +39,7 @@ import { pickAndUploadFloorPlan } from '@/lib/floor-plan-upload';
 import { storagePublicUrl } from '@/lib/storage-url';
 import { formatInr } from '@/lib/format';
 import { TagsField } from '@/components/tags-field';
-import { apiFetch, ApiError } from '@/lib/api';
+import { ApiError, apiResponse } from '@/lib/api';
 import { EKhataReviewSheet } from '@/components/e-khata-review-sheet';
 import { EKhataPickError, pickAndReadEKhata } from '@/lib/e-khata-read';
 import {
@@ -691,7 +691,7 @@ function EditForm({ property }: { property: Property }) {
       );
     }
     try {
-      await apiFetch(`/api/properties/${property.id}`, {
+      await apiResponse(`/api/properties/${property.id}`, {
         method: 'PUT',
         body: JSON.stringify(body),
       });
