@@ -21,6 +21,8 @@ import {
   SearchBar,
   Tag,
   listCard,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
@@ -253,13 +255,12 @@ function AgentRow({
         contact={agent}
       />
       <View style={{ flex: 1, gap: 3 }}>
-        <View style={styles.nameRow}>
+        <View style={nameRow}>
           <Text
             style={[
               styles.name,
               { color: colors.text, fontFamily: f.extrabold },
             ]}
-            numberOfLines={1}
           >
             {name}
           </Text>
@@ -303,11 +304,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: {
     fontSize: 16.5,
     fontFamily: fonts.extrabold,
     letterSpacing: -0.2,
-    flexShrink: 1,
+    ...fullName,
   },
 });

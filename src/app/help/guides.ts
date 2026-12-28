@@ -101,15 +101,16 @@ export const HELP_GUIDES: HelpGuide[] = [
   },
   {
     slug: 'whatsapp-business-waba',
-    title: 'Connect WhatsApp Business',
+    title: 'WhatsApp Business setup handbook',
     summary:
-      'Connect a WhatsApp Business number through Meta and complete the required setup safely.',
+      'Connect a new number through Meta, set up billing and templates, and fix the problems that come up.',
     pdfPath: '/guides/features/whatsapp-business-waba.pdf',
-    readTime: '2 min',
+    readTime: '20 min',
     highlights: [
-      'Choose a connection path',
-      'Complete Meta setup',
-      'Verify the connection',
+      'Choose the right number and route',
+      'Connect through Meta, screen by screen',
+      'Set up billing, templates and limits',
+      'Fix common errors',
     ],
   },
   {

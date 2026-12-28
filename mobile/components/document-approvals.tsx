@@ -306,7 +306,6 @@ export function DocumentApprovals() {
               fontFamily: f.bold,
               color: colors.text,
             }}
-            numberOfLines={1}
           >
             {group.requester_name}
             <Text style={{ fontFamily: f.regular, color: colors.textMuted }}>
@@ -427,10 +426,7 @@ export function DocumentApprovals() {
             {chatListTime(row.decided_at ?? row.created_at)}
           </Text>
         </View>
-        <Text
-          style={{ fontSize: 12.5, color: colors.textMuted }}
-          numberOfLines={1}
-        >
+        <Text style={{ fontSize: 12.5, color: colors.textMuted }}>
           {row.requester_name} · {row.requester_phone}
         </Text>
         <Text
