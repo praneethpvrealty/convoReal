@@ -7,13 +7,51 @@ import {
   cancelNow,
   readRazorpaySubscription,
   RazorpayRefusedError,
+  RazorpayUnconfirmedError,
   RazorpayUnreachableError,
   replaceScheduledChange,
   type ChangeableSubscription,
+  type LiveSubscription,
 } from './razorpay-subscription';
 import { isRazorpaySubscriptionId } from './subscription-id';
 
 const ENDED_STATUSES = ['cancelled', 'completed', 'expired'];
+
+/** The scheduled plan change made way for a cancellation that then failed. */
+class ScheduledChangeLostError extends UserFacingError {
+  constructor(cause: unknown) {
+    const withdrawn =
+      cause instanceof RazorpayUnconfirmedError
+        ? 'may have been withdrawn'
+        : 'was withdrawn and could not be put back';
+    super(
+      `Razorpay did not confirm that this workspace's subscription was cancelled, so nothing was deleted. Its scheduled plan change ${withdrawn}. Please check the plan in Settings before trying again, or contact us to check what will be charged.`,
+      502
+    );
+    this.name = 'ScheduledChangeLostError';
+    this.cause = cause;
+  }
+}
+
+/** Withdraws the change Razorpay will not cancel around, then cancels. */
+async function cancelInPlaceOfChange(
+  admin: SupabaseClient,
+  accountId: string,
+  held: ChangeableSubscription,
+  live: LiveSubscription
+): Promise<void> {
+  try {
+    await replaceScheduledChange(admin, accountId, held, live, () =>
+      cancelNow(live.id)
+    );
+  } catch (err) {
+    const changeIsStillScheduled =
+      err instanceof RazorpayRefusedError ||
+      (err instanceof RazorpayUnreachableError &&
+        !(err instanceof RazorpayUnconfirmedError));
+    throw changeIsStillScheduled ? err : new ScheduledChangeLostError(err);
+  }
+}
 
 interface RazorpaySubscriptions {
   ids: string[];
@@ -91,7 +129,7 @@ export async function cancelSubscriptionsBeforeDeletion(
     const found = await Promise.all(
       ids.map((id) => readRazorpaySubscription(id))
     );
-    await Promise.all(
+    const results = await Promise.allSettled(
       found
         .filter(({ status }) => !ENDED_STATUSES.includes(status))
         .map(async (live) => {
@@ -104,9 +142,7 @@ export async function cancelSubscriptionsBeforeDeletion(
                 live.hasScheduledChanges &&
                 held?.razorpay_subscription_id === id;
               if (!planChangeInTheWay) throw err;
-              return replaceScheduledChange(admin, accountId, held, live, () =>
-                cancelNow(id)
-              );
+              return cancelInPlaceOfChange(admin, accountId, held, live);
             });
             console.log(
               `[billing] ${logText(id)} cancelled, account ${accountId} is being deleted`
@@ -117,6 +153,9 @@ export async function cancelSubscriptionsBeforeDeletion(
           }
         })
     );
+    // The plan's own subscription comes first, so its failure is the one told.
+    const failed = results.find((result) => result.status === 'rejected');
+    if (failed) throw failed.reason;
   } catch (err) {
     if (err instanceof RazorpayUnreachableError) {
       throw new UserFacingError(
@@ -128,6 +167,7 @@ export async function cancelSubscriptionsBeforeDeletion(
       `[billing] account ${accountId} not deleted, its subscription could not be cancelled:`,
       err
     );
+    if (err instanceof ScheduledChangeLostError) throw err;
     throw new UserFacingError(
       'This workspace has a subscription that Razorpay did not cancel. Nothing was deleted. Please try again, or contact us if it keeps happening.',
       502

@@ -239,11 +239,100 @@ describe('[BIL-006] cancelling a workspace’s subscriptions before deletion', (
       });
       await expect(run()).rejects.toMatchObject({
         status: 502,
-        message: expect.stringMatching(/Nothing was deleted/),
+        message: expect.stringMatching(/did not cancel\. Nothing was deleted/),
       });
       expect(subscription.status).toBe('active');
       expect(nextCharge()).toBe('plan_solo');
       expect(tables.subscriptions[0].pending_plan).toBe('solo_pro');
+    });
+
+    const CANCEL_REFUSED = { on: 'POST /cancel', kind: 'refused' as const };
+    const WITHDRAW = 'POST /cancel_scheduled_changes';
+
+    it('says it was withdrawn when it cannot be put back', async () => {
+      const { nextCharge } = scheduled({
+        faults: [
+          CANCEL_REFUSED,
+          CANCEL_REFUSED,
+          { on: 'PATCH', kind: 'refused' },
+        ],
+      });
+      await expect(run()).rejects.toMatchObject({
+        status: 502,
+        message: expect.stringMatching(
+          /nothing was deleted.*was withdrawn and could not be put back/
+        ),
+      });
+      expect(nextCharge()).toBe('plan_team');
+      expect(tables.subscriptions[0].pending_plan).toBeNull();
+    });
+
+    it.each([
+      [
+        'putting it back got no answer',
+        [CANCEL_REFUSED, CANCEL_REFUSED, { on: 'PATCH' }],
+        null,
+      ],
+      [
+        'withdrawing it got no answer',
+        [CANCEL_REFUSED, { on: WITHDRAW }],
+        'solo_pro',
+      ],
+    ])(
+      'says it may have been withdrawn when %s',
+      async (_label, faults, pendingPlan) => {
+        scheduled({ faults });
+        await expect(run()).rejects.toMatchObject({
+          status: 502,
+          message: expect.stringMatching(
+            /nothing was deleted.*may have been withdrawn/
+          ),
+        });
+        expect(tables.subscriptions[0].pending_plan).toBe(pendingPlan);
+      }
+    );
+
+    it('mentions no withdrawal when Razorpay refused to withdraw it', async () => {
+      const { nextCharge } = scheduled({
+        faults: [CANCEL_REFUSED, { on: WITHDRAW, kind: 'refused' }],
+      });
+      await expect(run()).rejects.toMatchObject({
+        message: expect.not.stringMatching(/withdrawn/),
+      });
+      expect(nextCharge()).toBe('plan_solo');
+    });
+
+    it('does not claim the plan goes on when only the cancel’s answer was lost', async () => {
+      const { subscription } = scheduled({
+        faults: [CANCEL_REFUSED, { on: 'POST /cancel', applied: true }],
+      });
+      await expect(run()).rejects.toMatchObject({
+        message: expect.stringMatching(
+          /did not confirm.*nothing was deleted.*was withdrawn/
+        ),
+      });
+      expect(subscription.status).toBe('cancelled');
+
+      await expect(run()).resolves.toBeUndefined();
+    });
+
+    it('says so even when another subscription fails first', async () => {
+      const { fetchMock } = scheduled({
+        faults: [
+          CANCEL_REFUSED,
+          CANCEL_REFUSED,
+          { on: 'PATCH', kind: 'refused' },
+        ],
+      });
+      tables.subscription_events = [checkout('sub_old')];
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (!url.includes('sub_old')) return fetchMock(url, init);
+        if (init.method !== 'GET') throw new TypeError('fetch failed');
+        return Response.json({ id: 'sub_old', status: 'active' });
+      });
+      await expect(run()).rejects.toMatchObject({
+        message: expect.stringMatching(/was withdrawn/),
+      });
     });
   });
 
