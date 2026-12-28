@@ -138,11 +138,15 @@ export function listingFiles(row: {
   ].filter((v): v is string => typeof v === 'string' && v.trim() !== '');
 }
 
+const QUEUE_ATTEMPTS = 3;
+const QUEUE_RETRY_MS = 200;
+
 /**
  * Queues files a workspace has let go of. Anything outside that
  * workspace's own folder is ignored: an imported listing's photos belong
- * to the workspace that shared it. Returns false if nothing was queued
- * because the write failed.
+ * to the workspace that shared it. The caller's row may already be gone,
+ * so a failed write is retried, and the paths are logged if it keeps
+ * failing. Returns false if nothing was queued for that reason.
  */
 export async function queueFileDeletion(
   db: SupabaseClient,
@@ -161,17 +165,23 @@ export async function queueFileDeletion(
     ),
   ];
   if (paths.length === 0) return true;
-  const { error } = await db
-    .from('storage_deletion_jobs')
-    .insert({ kind: 'files', owner_id: accountId, paths });
-  if (error) {
-    console.error(
-      `[storage-deletions] ${paths.length} file(s) of account ${accountId} could not be queued for deletion:`,
-      error.message
+  for (let attempt = 1; ; attempt++) {
+    const { error } = await db
+      .from('storage_deletion_jobs')
+      .insert({ kind: 'files', owner_id: accountId, paths });
+    if (!error) return true;
+    if (attempt === QUEUE_ATTEMPTS) {
+      console.error(
+        `[storage-deletions] files of account ${accountId} could not be queued for deletion:`,
+        error.message,
+        paths
+      );
+      return false;
+    }
+    await new Promise((resolve) =>
+      setTimeout(resolve, attempt * QUEUE_RETRY_MS)
     );
-    return false;
   }
-  return true;
 }
 
 async function accountsShowing(

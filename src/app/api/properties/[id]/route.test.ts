@@ -5,6 +5,11 @@ const propertyUpdates: Record<string, unknown>[] = [];
 const afterCallbacks: Array<() => unknown> = [];
 const deletionJobs: Record<string, unknown>[] = [];
 let deleteMisses = false;
+let propertyDeletes = 0;
+let cleanupLog: { data: unknown; error: { message: string } | null } = {
+  data: null,
+  error: null,
+};
 let config: Record<string, unknown> | null = null;
 let configError: Error | null = null;
 const baseRow: Record<string, unknown> = {
@@ -30,7 +35,10 @@ function table(name: string) {
     eq: chain,
     neq: chain,
     in: chain,
+    order: chain,
+    limit: chain,
     delete: () => {
+      if (name === 'properties') propertyDeletes++;
       isDelete = true;
       return query;
     },
@@ -50,13 +58,15 @@ function table(name: string) {
       Promise.resolve(
         name === 'whatsapp_config'
           ? { data: config, error: configError }
-          : {
-              data:
-                rowAfterMiss && propertyUpdates.length > 0
-                  ? rowAfterMiss
-                  : existingRow,
-              error: null,
-            }
+          : name === 'image_cleanup_log'
+            ? cleanupLog
+            : {
+                data:
+                  rowAfterMiss && propertyUpdates.length > 0
+                    ? rowAfterMiss
+                    : existingRow,
+                error: null,
+              }
       ),
     single: () => Promise.resolve({ data: { id: 'p1' }, error: null }),
     then: <T>(onfulfilled: (value: unknown) => T | PromiseLike<T>) =>
@@ -309,6 +319,8 @@ describe('[MED-007] DELETE /api/properties/[id] stored files', () => {
     );
 
   beforeEach(() => {
+    propertyDeletes = 0;
+    cleanupLog = { data: null, error: null };
     existingRow = {
       ...baseRow,
       images: [
@@ -338,6 +350,33 @@ describe('[MED-007] DELETE /api/properties/[id] stored files', () => {
         ],
       },
     ]);
+  });
+
+  it('queues the photos the clean-up had already taken off the listing', async () => {
+    existingRow = {
+      ...baseRow,
+      images: [],
+      images_cleanup_state: 'dereferenced',
+    };
+    cleanupLog.data = {
+      snapshot: { images: ['property-images/account-1/old.jpg'] },
+    };
+    expect((await remove()).status).toBe(204);
+    expect(deletionJobs).toEqual([
+      {
+        kind: 'files',
+        owner_id: 'account-1',
+        paths: ['property-images/account-1/old.jpg'],
+      },
+    ]);
+  });
+
+  it('keeps the listing when those photos cannot be looked up', async () => {
+    existingRow = { ...baseRow, images_cleanup_state: 'dereferenced' };
+    cleanupLog.error = { message: 'down' };
+    expect((await remove()).status).toBe(500);
+    expect(propertyDeletes).toBe(0);
+    expect(deletionJobs).toEqual([]);
   });
 
   it('queues nothing when the listing was not deleted', async () => {

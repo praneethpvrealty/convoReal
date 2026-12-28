@@ -36,6 +36,7 @@ import {
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { dereferencedImages } from '@/lib/storage/image-cleanup';
 import {
   listingFiles,
   queueFileDeletion,
@@ -1078,7 +1079,7 @@ export async function DELETE(
     const { data: existing, error: findError } = await ctx.supabase
       .from('properties')
       .select(
-        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies'
+        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies, images_cleanup_state'
       )
       .eq('id', id)
       .eq('account_id', ctx.accountId)
@@ -1096,6 +1097,17 @@ export async function DELETE(
       return NextResponse.json(
         { error: 'Property not found or access denied' },
         { status: 404 }
+      );
+    }
+
+    const cleanedUpImages =
+      existing.images_cleanup_state === 'dereferenced'
+        ? await dereferencedImages(supabaseAdmin(), ctx.accountId, id)
+        : [];
+    if (!cleanedUpImages) {
+      return NextResponse.json(
+        { error: 'Failed to delete property' },
+        { status: 500 }
       );
     }
 
@@ -1121,11 +1133,10 @@ export async function DELETE(
       );
     }
 
-    await queueFileDeletion(
-      supabaseAdmin(),
-      ctx.accountId,
-      listingFiles(existing)
-    );
+    await queueFileDeletion(supabaseAdmin(), ctx.accountId, [
+      ...listingFiles(existing),
+      ...cleanedUpImages,
+    ]);
 
     return new NextResponse(null, { status: 204 });
   } catch (err) {

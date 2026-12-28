@@ -18,6 +18,7 @@ interface Store {
   jobs: Record<string, unknown>[];
   removed: string[];
   jobsDown?: boolean;
+  logsDown?: boolean;
   propertyWritesDown?: boolean;
   stateWhenQueued?: unknown;
 }
@@ -100,6 +101,9 @@ function makeAdmin(store: Store): SupabaseClient {
         store.stateWhenQueued = store.properties[0]?.images_cleanup_state;
         store.jobs.push({ ...(b._row as object) });
         return Promise.resolve({ error: null });
+      }
+      if (store.logsDown && b._op === 'select' && table !== 'properties') {
+        return Promise.resolve({ data: null, error: { message: 'down' } });
       }
       if (b._op === 'insert') {
         store.logs.push({ ...(b._row as object) });
@@ -349,6 +353,19 @@ describe('runImageCleanup — purge phase (opt-in)', () => {
       cfg({ hard_delete_enabled: true, final_retention_days: 180 })
     );
     expect(summary).toMatchObject({ purged: 0, errors: 1 });
+    expect(store.properties[0].images_cleanup_state).toBe('dereferenced');
+  });
+
+  it('[MED-007] leaves the listing restorable when its photo list cannot be read', async () => {
+    store.properties = dereferenced();
+    store.logs = [snapshotLog()];
+    store.logsDown = true;
+    const summary = await runImageCleanup(
+      makeAdmin(store),
+      cfg({ hard_delete_enabled: true, final_retention_days: 180 })
+    );
+    expect(summary).toMatchObject({ purged: 0, errors: 1 });
+    expect(store.jobs).toEqual([]);
     expect(store.properties[0].images_cleanup_state).toBe('dereferenced');
   });
 

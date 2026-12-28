@@ -39,6 +39,7 @@ const { state, purge } = vi.hoisted(() => ({
     asked: [] as string[][],
     missingBuckets: new Set<string>(),
     fail: {} as Record<string, string | undefined>,
+    failInserts: 0,
     beforeRepoint: undefined as (() => void) | undefined,
   },
 }));
@@ -211,7 +212,10 @@ function table(name: string) {
       return chain;
     },
     insert: async (row: Partial<Job>) => {
-      if (state.fail.insert) return { error: { message: state.fail.insert } };
+      if (state.failInserts > 0) {
+        state.failInserts--;
+        return { error: { message: 'down' } };
+      }
       queue(row.kind!, row.owner_id!, row.paths);
       return { error: null };
     },
@@ -702,8 +706,18 @@ describe('[MED-007] deleting the files a listing leaves behind', () => {
     }
   );
 
+  it('[MED-007] tries again when the job could not be saved', async () => {
+    state.failInserts = 2;
+    expect(
+      await queueFileDeletion(supabaseAdmin(), OWNER, [
+        `property-images/${OWNER}/1.jpg`,
+      ])
+    ).toBe(true);
+    expect(jobs()).toHaveLength(1);
+  });
+
   it('says so when the job could not be saved', async () => {
-    state.fail.insert = 'relation does not exist';
+    state.failInserts = 3;
     expect(
       await queueFileDeletion(supabaseAdmin(), OWNER, [
         `property-images/${OWNER}/1.jpg`,
