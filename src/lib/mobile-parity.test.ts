@@ -6080,6 +6080,17 @@ describe('[CTM-022] both contact lists load their rows through contacts_listable
   });
 });
 
+describe('[CTM-028] the web contacts list shows names in full', () => {
+  it('puts no truncation on the name', () => {
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    const end = screen.indexOf('{contactFullName(contact) || (');
+    const cell = screen.slice(screen.lastIndexOf('<TableCell', end), end);
+    expect(end).toBeGreaterThan(-1);
+    expect(cell).toContain('whitespace-nowrap');
+    expect(cell).not.toMatch(/truncate|line-clamp|text-ellipsis|max-w-/);
+  });
+});
+
 describe('[CTM-015] both contact lists select the one shared column spec', () => {
   // Web and mobile each carried their own select string for the contacts
   // list, so a column added for one surface was quietly missing on the
