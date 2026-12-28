@@ -1,3 +1,7 @@
+import {
+  alreadySentLine,
+  countPeople,
+} from '../../broadcasts/audience-warnings';
 import { CHUNKS } from '../chunks';
 import {
   completeScheduleTime,
@@ -967,10 +971,6 @@ export const LIVE_BROADCAST_NO_LINK =
 export const LIVE_BROADCAST_BUSINESS_NOTE =
   'A broadcast goes from your business number. If it does not reach someone, ask me to send it to them from your personal WhatsApp.';
 
-function countPeople(count: number): string {
-  return `${count} ${count === 1 ? 'person' : 'people'}`;
-}
-
 /** The words, then the listing's own facts and page, within the limit. */
 export function withListingOffer(
   text: string,
@@ -1204,7 +1204,11 @@ async function buildBroadcastResult(
       ? `${countPeople(missed)} ticked did not get the last broadcast, so this one may not reach them either.`
       : '',
     before.length
-      ? `${countPeople(before.length)} here ${before.length === 1 ? 'was' : 'were'} already sent a broadcast mentioning “${probe}” (${arrived} went through).`
+      ? alreadySentLine({
+          about: probe ?? '',
+          people: before.length,
+          arrived,
+        })
       : '',
   ].filter(Boolean);
   return {

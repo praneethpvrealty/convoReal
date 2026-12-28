@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
     const { name, audience, message } = body;
     const composed = typeof message === 'string';
     const optedInOnly = body.optedInOnly === true;
+    const skipLimited = body.skipLimited === true;
 
     if (
       !name ||
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
       ctx.accountId,
       ctx.userId,
       parsedAudience.audience,
-      { optedInOnly }
+      { optedInOnly, skipLimited }
     );
 
     if (contacts.length === 0) {

@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils';
 interface SendListDialogProps {
   audience: AudienceConfig;
   optedInOnly: boolean;
+  skipLimited: boolean;
   onClose: () => void;
   onSave: (contactIds: string[]) => void;
 }
@@ -58,12 +59,13 @@ class SendListRefusal extends Error {}
 async function readSendList(
   audience: AudienceConfig,
   optedInOnly: boolean,
+  skipLimited: boolean,
   signal?: AbortSignal
 ): Promise<SendList> {
   const res = await fetch('/api/broadcasts/audience-list', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audience, optedInOnly }),
+    body: JSON.stringify({ audience, optedInOnly, skipLimited }),
     signal,
   });
   const body = (await res.json().catch(() => ({}))) as {
@@ -105,6 +107,7 @@ const FOUND_LIMIT = 8;
 export function SendListDialog({
   audience,
   optedInOnly,
+  skipLimited,
   onClose,
   onSave,
 }: SendListDialogProps) {
@@ -115,8 +118,9 @@ export function SendListDialog({
   const debounced = useDebouncedValue(search.trim(), 250);
 
   const listQuery = useQuery({
-    queryKey: ['broadcast-send-list', audience, optedInOnly],
-    queryFn: ({ signal }) => readSendList(audience, optedInOnly, signal),
+    queryKey: ['broadcast-send-list', audience, optedInOnly, skipLimited],
+    queryFn: ({ signal }) =>
+      readSendList(audience, optedInOnly, skipLimited, signal),
     staleTime: Infinity,
     gcTime: 0,
     retry: (count, err) => count < 2 && !(err instanceof SendListRefusal),
@@ -166,7 +170,8 @@ export function SendListDialog({
           contactIds: newIds,
           excludeTagIds: audience.excludeTagIds,
         },
-        optedInOnly
+        optedInOnly,
+        skipLimited
       );
       setEdits((prev) => addSendListPeople(prev, result.people));
       setNotice(sendListLeftOutNote(result.leftOut));

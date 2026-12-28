@@ -43,11 +43,15 @@ const SEARCH_FROM = 8;
 
 async function readSendList(
   audience: AudienceConfig,
-  optedInOnly: boolean
+  optedInOnly: boolean,
+  skipLimited: boolean
 ): Promise<SendList> {
   const res = await apiFetch<{ data: SendList }>(
     '/api/broadcasts/audience-list',
-    { method: 'POST', body: JSON.stringify({ audience, optedInOnly }) }
+    {
+      method: 'POST',
+      body: JSON.stringify({ audience, optedInOnly, skipLimited }),
+    }
   );
   return res.data;
 }
@@ -60,11 +64,13 @@ async function readSendList(
 export function SendListSheet({
   audience,
   optedInOnly,
+  skipLimited,
   onClose,
   onSave,
 }: {
   audience: AudienceConfig;
   optedInOnly: boolean;
+  skipLimited: boolean;
   onClose: () => void;
   onSave: (contactIds: string[]) => void;
 }) {
@@ -77,8 +83,8 @@ export function SendListSheet({
   const [notice, setNotice] = useState<string | null>(null);
 
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: ['broadcast-send-list', audience, optedInOnly],
-    queryFn: () => readSendList(audience, optedInOnly),
+    queryKey: ['broadcast-send-list', audience, optedInOnly, skipLimited],
+    queryFn: () => readSendList(audience, optedInOnly, skipLimited),
     staleTime: Infinity,
     gcTime: 0,
     retry: (count, err) =>
@@ -130,7 +136,8 @@ export function SendListSheet({
               contactIds: newIds,
               excludeTagIds: audience.excludeTagIds,
             },
-            optedInOnly
+            optedInOnly,
+            skipLimited
           )
         : { people: [], leftOut: 0 };
       setEdits((prev) => addSendListPeople(prev, [...found.people, ...listed]));

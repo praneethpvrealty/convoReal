@@ -24,7 +24,10 @@ export async function POST(request: NextRequest) {
       ctx.supabase,
       ctx.accountId,
       parsed.audience,
-      { optedInOnly: body?.optedInOnly === true }
+      {
+        optedInOnly: body?.optedInOnly === true,
+        skipLimited: body?.skipLimited === true,
+      }
     );
     if (!list) {
       return NextResponse.json(

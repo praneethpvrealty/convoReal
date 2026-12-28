@@ -175,7 +175,7 @@ describe('POST /api/broadcasts with a composed message', () => {
     const json = await res.json();
     expect(json.broadcastId).toBe('bcast-1');
     expect(json.recipientsCount).toBe(2);
-    expect(audienceCalls).toEqual([{ optedInOnly: false }]);
+    expect(audienceCalls).toEqual([{ optedInOnly: false, skipLimited: false }]);
 
     const broadcast = inserted.find((i) => i.table === 'broadcasts')?.row;
     expect(broadcast).toMatchObject({
@@ -222,7 +222,7 @@ describe('POST /api/broadcasts with a composed message', () => {
         optedInOnly: true,
       })
     );
-    expect(audienceCalls).toEqual([{ optedInOnly: true }]);
+    expect(audienceCalls).toEqual([{ optedInOnly: true, skipLimited: false }]);
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/explicitly opted in/);
     expect(inserted).toHaveLength(0);

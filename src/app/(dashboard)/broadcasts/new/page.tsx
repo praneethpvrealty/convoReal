@@ -43,6 +43,7 @@ export default function NewBroadcastPage() {
     null
   );
   const [optedInOnly, setOptedInOnly] = useState(false);
+  const [skipLimited, setSkipLimited] = useState(true);
   const [name, setName] = useState('');
   const sentRef = useRef(false);
 
@@ -107,6 +108,7 @@ export default function NewBroadcastPage() {
         name,
         message,
         optedInOnly,
+        skipLimited,
         audience: {
           type: audience.type,
           tagIds: audience.tagIds,
@@ -230,6 +232,7 @@ export default function NewBroadcastPage() {
               pickedContactIds={prefill?.contactIds}
               editedContactIds={editedContactIds}
               optedInOnly={optedInOnly}
+              skipLimited={skipLimited}
               onUpdate={setAudience}
               onEditList={(contactIds) => {
                 setEditedContactIds(contactIds);
@@ -252,6 +255,8 @@ export default function NewBroadcastPage() {
               optedInOnly={optedInOnly}
               onOptedInOnlyChange={setOptedInOnly}
               optedInCount={optedInCountQuery.data ?? null}
+              skipLimited={skipLimited}
+              onSkipLimitedChange={setSkipLimited}
               onSend={handleSend}
               onBack={() => setCurrentStep(1)}
               isProcessing={isProcessing}

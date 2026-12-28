@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
+import type { AudienceWarnings } from '@/lib/broadcasts/audience-warnings';
 import type { BroadcastTemplateState } from '@/lib/broadcasts/carrier-template';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
@@ -34,6 +35,8 @@ interface BroadcastPayload {
   audience: AudienceConfig;
   /** Narrow a Marketing send to contacts who explicitly opted in. */
   optedInOnly: boolean;
+  /** Leave out contacts under WhatsApp's marketing limit. */
+  skipLimited: boolean;
 }
 
 interface UseBroadcastSendingReturn {
@@ -120,15 +123,18 @@ export function useBroadcastTemplate() {
 
 export function useAudienceCount(
   audience: AudienceConfig | null,
-  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+  {
+    optedInOnly = false,
+    skipLimited = false,
+  }: { optedInOnly?: boolean; skipLimited?: boolean } = {}
 ) {
   return useQuery({
-    queryKey: ['broadcast-audience-count', audience, optedInOnly],
+    queryKey: ['broadcast-audience-count', audience, optedInOnly, skipLimited],
     queryFn: async ({ signal }) => {
       const res = await fetch('/api/broadcasts/audience-count', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audience, optedInOnly }),
+        body: JSON.stringify({ audience, optedInOnly, skipLimited }),
         signal,
       });
       const body = (await res.json().catch(() => ({}))) as {
@@ -142,6 +148,33 @@ export function useAudienceCount(
       return count;
     },
     enabled: audience !== null,
+    staleTime: 30_000,
+  });
+}
+
+export function useAudienceWarnings(
+  audience: AudienceConfig,
+  { optedInOnly, message }: { optedInOnly: boolean; message: string }
+) {
+  return useQuery({
+    queryKey: ['broadcast-audience-warnings', audience, optedInOnly, message],
+    queryFn: async ({ signal }) => {
+      const res = await fetch('/api/broadcasts/audience-warnings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audience, optedInOnly, message }),
+        signal,
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        data?: AudienceWarnings;
+        error?: string;
+      };
+      if (!res.ok || !body.data) {
+        throw new Error(body.error || 'Could not check the audience');
+      }
+      return body.data;
+    },
+    retry: 1,
     staleTime: 30_000,
   });
 }

@@ -67,6 +67,7 @@ interface Step2Props {
   /** The send list after the agent edited it by name. */
   editedContactIds?: string[] | null;
   optedInOnly?: boolean;
+  skipLimited?: boolean;
   onUpdate: (audience: AudienceConfig) => void;
   onEditList: (contactIds: string[]) => void;
   onNext: () => void;
@@ -119,6 +120,7 @@ export function Step2SelectAudience({
   pickedContactIds,
   editedContactIds,
   optedInOnly = false,
+  skipLimited = false,
   onUpdate,
   onEditList,
   onNext,
@@ -581,6 +583,7 @@ export function Step2SelectAudience({
         <SendListDialog
           audience={audience}
           optedInOnly={optedInOnly}
+          skipLimited={skipLimited}
           onClose={() => setListOpen(false)}
           onSave={(contactIds) => {
             onEditList(contactIds);
