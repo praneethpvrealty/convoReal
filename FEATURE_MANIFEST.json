@@ -6145,16 +6145,21 @@
         },
         {
           "id": "TXW-021",
-          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
+          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed: removing it, its deal or its pipeline is refused while the workspace exists, the deals of a teammate whose login is deleted stay with their payments (ACC-027), and only deleting the whole workspace takes it, along with everything else the workspace holds. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
           "tests": [
             { "file": "src/lib/deals/tranches.test.ts", "case": "[TXW-021]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[TXW-021]" },
-            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" }
+            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" },
+            {
+              "file": "src/lib/migrations/tranche-guard-account-delete.test.ts",
+              "case": "[TXW-021]"
+            }
           ],
           "guards": [
             "supabase/migrations/20260924140000_deal_payment_tranches.sql",
             "supabase/migrations/20260924140100_deal_deadlines_payment_tranches.sql",
-            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql"
+            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql"
           ]
         },
         {
@@ -9283,7 +9288,7 @@
         },
         {
           "id": "ACC-034",
-          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal. Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
+          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, deal_payment_tranches_guard tests that alone, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal, and a tranche with money received does not go even then (TXW-021). Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
           "tests": [
             {
               "file": "src/lib/migrations/workspace-delete-key-order.test.ts",
@@ -9293,6 +9298,7 @@
           "guards": [
             "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
             "supabase/migrations/20261228105000_deal_guards_allow_workspace_delete.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts"
           ]
@@ -9600,6 +9606,44 @@
           ]
         },
         {
+          "id": "ACC-029",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; the web has no delete button.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-029]"
+            },
+            {
+              "file": "src/lib/auth/account.test.ts",
+              "case": "[ACC-029]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/account.ts"
+          ]
+        },
+        {
+          "id": "ACC-040",
+          "rule": "Deleting a workspace leaves a 'deleted' row in account_lifecycle_log, whoever deletes it. When an owner deletes their own account, DELETE /api/account/delete writes the row through logLifecycleEvent straight after the accounts row is gone, so a refused or failed deletion leaves none. The one gap is a delete that went through while its answer was lost: it is reported as failed, and no row is written. Its snapshot holds the workspace name, member_count (the owner included), owner_user_id and deleted_by 'owner', and never an email address: a workspace named after one, the default for a person with no name, is logged with no name. actor_user_id is blanked when the owner's login goes, which is why the snapshot names them. A platform admin's deletion writes its row just before deleting and lists the members. The write is best-effort: a failed insert is logged and never stops the deletion. A member who deletes only their own login writes no row, and neither does accepting a team invitation, which removes a workspace that holds only seeded rows. The privacy page says what the owner's row keeps. The table is service-role only.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-040]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[ACC-040]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/lib/auth/lifecycle-log.ts",
+            "src/app/privacy/page.tsx"
+          ]
+        },
+        {
           "id": "ACC-021",
           "rule": "A signed-up person whose own workspace holds only rows the system put there can accept a team invitation, whether or not they signed up with its token. redeem_invitation decides this through account_holds_user_data, which ignores the reminder templates created with the account, marketplace flow drafts, the default pipeline and its journey stages, a Starter subscription, a wallet without purchased credits, and the logs, notifications and device registrations the system writes; each of the seeded rows counts as the person's own once it is edited. A row in any other table whose rows are deleted with the account counts as user data, including a table added later, because the tables are read from the foreign keys to accounts and not from a list. Accepting deletes the old workspace, so one with user data, a paid plan, purchased credits or another member is refused with SQLSTATE 23505 (409 on the join page), and nothing changes: the workspace stays, and the invitation stays unspent. The old account is locked from before the check until the delete, so nothing can be added to it in between. The person's registered phones move to the new team before the delete, so push notifications keep reaching them without an app restart. Before this, the seeded templates made every email sign-up count as a workspace with data, and no invitation could be accepted. Invitation acceptance is a browser-bound surface: no mobile counterpart.",
           "tests": [
@@ -9637,6 +9681,36 @@
             "src/app/api/admin/organizations/[id]/route.ts",
             "src/app/api/den/account/route.ts",
             "src/lib/whatsapp/routing-engine.ts"
+          ]
+        },
+        {
+          "id": "ACC-031",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). In both routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. The web has no delete button for either.",
+          "tests": [
+            {
+              "file": "src/app/api/den/account/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "mobile/lib/account-deletion.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-031]"
+            }
+          ],
+          "guards": [
+            "src/app/api/den/account/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/den/account-deletion.ts",
+            "mobile/lib/account-deletion.ts",
+            "mobile/app/(den)/den/settings.tsx"
           ]
         }
       ]

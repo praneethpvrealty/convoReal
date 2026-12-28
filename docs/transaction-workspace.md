@@ -195,6 +195,12 @@ Migrations: `20260924140000_deal_payment_tranches.sql` and
 push) and `20260924140100_deal_deadlines_payment_tranches.sql`
 (`CREATE OR REPLACE` on a live function, held to merge).
 
+`20261227070500_tranche_guard_allows_account_delete.sql` (held to merge)
+adds the one exception to "never removed": deleting the whole workspace
+takes its received tranches with it. The trigger tests for the `accounts`
+row, not the deal: a deal that has received money is still refused, while the
+guards on payouts, documents, updates and events let a row go with its deal.
+
 ## Co-broking
 
 A brokerage often sits between a buyer's agent and a seller's agent: it

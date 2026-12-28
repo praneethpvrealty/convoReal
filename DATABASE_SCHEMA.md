@@ -486,7 +486,10 @@ The Owners Den is the authenticated portal for property owners — a parallel
 identity class to staff. A Den user is an `auth.users` row with **no
 `profiles` row**, so every `is_account_member()`-based RLS policy denies
 them by construction; their data access happens through `/api/den/*`
-(service role + explicit owner scoping via `src/lib/den/auth.ts`).
+(service role + explicit owner scoping via `src/lib/den/auth.ts`). Nothing in
+the schema enforces the missing profile: a staff member who signs in to the
+Den with their own number gets a `den_users` row on their staff login.
+Deleting the Den identity then removes that row and keeps the login (ACC-031).
 
 - `den_users`: One row per Den login. `auth_user_id` (unique, → auth.users),
   verified WhatsApp `phone` + `phone_normalized` (last-10 digits), display

@@ -7131,6 +7131,14 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
   });
 });
 
+describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
+  it('[ACC-031] takes its wording from the shared text', () => {
+    expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(
+      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deleteDenAccount\}/
+    );
+  });
+});
+
 describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
   const thread = mobileSource('app/(app)/conversation/[id].tsx');
   const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
