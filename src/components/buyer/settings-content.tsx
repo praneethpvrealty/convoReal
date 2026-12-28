@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useBuyer, type BuyerMe } from './buyer-provider';
+import { DeleteBuyerAccountCard } from './delete-account-card';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -43,12 +44,15 @@ export function BuyerSettingsContent() {
     return <p className="text-muted-foreground text-sm">Loading settings…</p>;
   }
   return (
-    <BuyerSettingsForm
-      key={me.buyer_user_id}
-      me={me}
-      initial={settings}
-      refresh={refresh}
-    />
+    <div className="mx-auto flex max-w-xl flex-col gap-4">
+      <BuyerSettingsForm
+        key={me.buyer_user_id}
+        me={me}
+        initial={settings}
+        refresh={refresh}
+      />
+      <DeleteBuyerAccountCard />
+    </div>
   );
 }
 
@@ -89,10 +93,7 @@ function BuyerSettingsForm({
   };
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="mx-auto flex max-w-xl flex-col gap-4"
-    >
+    <form onSubmit={handleSave} className="flex flex-col gap-4">
       <div>
         <h1 className="text-xl font-black tracking-tight">Settings</h1>
         <p className="text-muted-foreground text-sm font-medium">
