@@ -88,8 +88,8 @@ export default function DenSettingsScreen() {
   }
 
   async function deletePortfolio() {
-    const profile = await ensureProfile();
     const { ok, loginDeleted } = await deleteDenAccount();
+    const profile = loginDeleted ? null : await ensureProfile();
     return {
       ok,
       staySignedIn: staysSignedInAfterPortfolioDelete(

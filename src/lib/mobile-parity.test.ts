@@ -7160,10 +7160,10 @@ describe('[ACC-031] a Portfolio delete that keeps the login does not sign staff 
     ]);
   });
 
-  it('[ACC-031] looks for the workspace profile before anything is deleted', () => {
+  it('[ACC-031] looks for the workspace profile once the delete has gone through', () => {
     inOrder(between('async function deletePortfolio', '\n  }\n'), [
-      'await ensureProfile()',
       'await deleteDenAccount()',
+      'loginDeleted ? null : await ensureProfile()',
       'staysSignedInAfterPortfolioDelete(',
     ]);
   });
