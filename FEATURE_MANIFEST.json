@@ -5853,6 +5853,17 @@
             "src/components/pipelines/deal-form.tsx",
             "mobile/app/(app)/deal-edit.tsx"
           ]
+        },
+        {
+          "id": "PIPE-008",
+          "rule": "The confirmation before a pipeline is deleted says what the database does: every deal in it is permanently deleted with its documents, payment schedule and history, never that deals are archived. It gives the number of deals, counted when the confirmation opens; while that is loading or after it failed it still says all deals are deleted, and only a pipeline counted as empty is described as having none.",
+          "tests": [
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-008]"
+            }
+          ],
+          "guards": ["src/components/pipelines/pipeline-settings.tsx"]
         }
       ]
     },

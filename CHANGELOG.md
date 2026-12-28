@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
 - **Trying to delete a deal that has an invoice now tells you why it can't go.**
   The website only said it had failed, and the phone app said to cancel the
   invoice, which does not help. Both now name the invoice, explain that it can
