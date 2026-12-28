@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { createClient } from '@/lib/supabase/client';
+import { DeleteStaffAccountButton } from '@/components/auth/delete-staff-account-button';
 import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -246,6 +247,10 @@ function ProfileSetupPageInner() {
             </div>
           </form>
           <HelpCentreLink className="mt-4" />
+          <DeleteStaffAccountButton
+            appearance="link"
+            className="mt-4 w-full justify-center"
+          />
         </CardContent>
       </Card>
     </div>
