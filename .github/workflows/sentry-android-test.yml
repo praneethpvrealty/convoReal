@@ -1,0 +1,122 @@
+name: Sentry Android test (temporary)
+
+on:
+  push:
+    branches: [claude/sentry-android-test]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sentry-android-test
+  cancel-in-progress: true
+
+env:
+  MAIN_SHA: 18770a69d15e5065ee83af7b63983a40b178c7fd
+  EXPO_PUBLIC_SENTRY_DSN: http://synthetic@10.0.2.2:9999/2
+  EXPO_PUBLIC_SENTRY_ENVIRONMENT: production
+  EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:9998
+  EXPO_PUBLIC_SUPABASE_ANON_KEY: synthetic
+  EXPO_PUBLIC_API_BASE_URL: http://10.0.2.2:9998
+  EXPO_NO_TELEMETRY: 1
+  EXPO_OFFLINE: 1
+  SENTRY_DISABLE_AUTO_UPLOAD: true
+  SENTRYCLI_SKIP_DOWNLOAD: 1
+
+jobs:
+  test:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main, pr]
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check for hardware virtualisation
+        working-directory: /
+        run: |
+          ls -l /dev/kvm || { echo 'No virtualisation on this machine; stopping.'; exit 1; }
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          nproc; free -g | sed -n 2p; df -h / | tail -1; echo "$ANDROID_HOME"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Use main's Sentry files for the main version
+        if: matrix.variant == 'main'
+        run: |
+          git fetch --depth=1 https://github.com/${{ github.repository }} "$MAIN_SHA"
+          git checkout "$MAIN_SHA" -- lib/monitoring.ts lib/sentry-sanitize.ts
+          git diff --stat HEAD
+
+      - id: apk
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/apk
+          key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts') }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install locked packages
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Show how the SDK records a tap
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          grep -m1 '"version"' node_modules/@sentry/react-native/package.json
+          sed -n '/_onTouchStart(/,/^}/p' node_modules/@sentry/react-native/dist/js/touchevents.js | head -190
+
+      - name: Build the app
+        if: steps.apk.outputs.cache-hit != 'true'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          npx expo prebuild --platform android --no-install
+          manifest=android/app/src/main/AndroidManifest.xml
+          sed -i '0,/<application /s//<application android:usesCleartextTraffic="true" /' "$manifest"
+          grep -oE 'usesCleartextTraffic="[a-z]+"|updates.ENABLED" android:value="[a-z]+"' "$manifest"
+          cd android
+          ./gradlew :app:assembleRelease -x :app:lintVitalRelease --no-daemon --console=plain \
+            -PreactNativeArchitectures=x86_64 > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -nE 'error:|FAILED|What went wrong|^> ' "$RUNNER_TEMP/build.log" | tail -40; tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
+          tail -3 "$RUNNER_TEMP/build.log"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/app.apk"
+          ls -l "$RUNNER_TEMP/apk"
+
+      - uses: actions/cache/save@v6
+        if: steps.apk.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/apk
+          key: ${{ steps.apk.outputs.cache-primary-key }}
+
+      - name: Install the emulator
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --list > "$RUNNER_TEMP/list.txt" 2>/dev/null
+          for i in 'android-36;default' 'android-36;google_apis' 'android-35;default' 'android-35;google_apis' 'android-34;default'; do
+            grep -qF "system-images;$i;x86_64 " "$RUNNER_TEMP/list.txt" && image="system-images;$i;x86_64" && break
+          done
+          echo "image: ${image:?no usable image}"
+          yes | sdkmanager --install emulator platform-tools "$image" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          echo no | avdmanager create avd --force --name sentrytest --package "$image" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Test with the internet cut off
+        run: |
+          here="$PWD/sentry-android-test"
+          sudo unshare -n -- bash -c 'ip link set lo up; exec sudo -u "$0" env -i "$@"' "$USER" \
+            HOME="$HOME" USER="$USER" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" \
+            PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$(dirname "$(which node)"):/usr/bin:/bin" \
+            timeout 1500 "$here/run.sh" "$here" "$RUNNER_TEMP/apk/app.apk" "$RUNNER_TEMP/out" "${{ matrix.variant }}" "$IMAGE"

@@ -18,7 +18,9 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "entitlements": {
-        "com.apple.security.application-groups": ["group.com.convoreal.app"]
+        "com.apple.security.application-groups": [
+          "group.com.convoreal.app"
+        ]
       }
     },
     "android": {
@@ -81,7 +83,10 @@
               "pathPrefix": "/dashboard"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ],
       "permissions": [
@@ -236,16 +241,7 @@
             }
           ]
         }
-      ],
-      [
-        "@sentry/react-native/expo",
-        {
-          "organization": "convoreal",
-          "project": "convoreal-mobile",
-          "url": "https://sentry.io/"
-        }
-      ],
-      "@bacons/apple-targets"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
@@ -257,11 +253,9 @@
       }
     },
     "owner": "praneethpvrealtys-team",
-    "runtimeVersion": {
-      "policy": "fingerprint"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
-      "url": "https://u.expo.dev/35ac40bb-d476-4b1f-ae5f-139b38e409dd"
+      "enabled": false
     }
   }
 }
