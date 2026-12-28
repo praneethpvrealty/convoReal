@@ -9567,10 +9567,10 @@
         },
         {
           "id": "BIL-006",
-          "rule": "A workspace is deleted only once no Razorpay subscription can charge for it. DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] first ask Razorpay about every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. Each one that is not already cancelled, completed or expired is cancelled at once, not at the end of the paid period: the workspace is gone the same moment and the ids go with its rows. No refund is made by the code. This happens before a teammate is moved, a row is deleted or the deletion is logged, and nothing is cancelled until the status of every one is known. If Razorpay cannot be reached, does not answer within eight seconds, refuses, or the lookup fails, the deletion stops, nothing is deleted and the message says so; trying again later picks up where it stopped. A server with no Razorpay keys stops it too, and says billing is not set up there. Two refusals do not stop it, because nothing is left to charge: a checkout nobody paid, and a plan whose cancellation at the cycle end Razorpay already took. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again, and an attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
           "tests": [
             {
-              "file": "src/lib/billing/cancel-before-deletion.test.ts",
+              "file": "src/lib/billing/deleted-workspace-subscriptions.test.ts",
               "case": "[BIL-006]"
             },
             {
@@ -9579,6 +9579,14 @@
             },
             {
               "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/cron/subscription-cancellations/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/lib/migrations/subscription-cancellation-queue.test.ts",
               "case": "[BIL-006]"
             },
             {
@@ -9591,11 +9599,13 @@
             }
           ],
           "guards": [
-            "src/lib/billing/cancel-before-deletion.ts",
+            "src/lib/billing/deleted-workspace-subscriptions.ts",
             "src/lib/billing/razorpay-subscription.ts",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts",
-            "src/app/api/billing/razorpay-webhook/route.ts"
+            "src/app/api/cron/subscription-cancellations/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "supabase/migrations/20261227113851_subscription_cancellation_queue.sql"
           ]
         }
       ]
