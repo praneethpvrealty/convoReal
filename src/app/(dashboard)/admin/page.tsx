@@ -517,11 +517,15 @@ export default function AdminDashboardPage() {
       const res = await fetch(`/api/admin/organizations/${org.id}`, {
         method: 'DELETE',
       });
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d.error || 'Failed to delete account');
-      }
-      toast.success(`Workspace "${org.name}" permanently deleted`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Failed to delete account');
+      const loginsKept = d.membersRemoved - d.loginsDeleted;
+      toast.success(`Workspace "${org.name}" permanently deleted`, {
+        description:
+          loginsKept > 0
+            ? `Member logins not deleted: ${loginsKept}. Each is also used for Portfolio or another workspace, or could not be deleted.`
+            : undefined,
+      });
       await refreshOrganizations();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Delete failed');
@@ -1825,7 +1829,9 @@ export default function AdminDashboardPage() {
                   All contacts, properties, messages, automations, and
                   configurations belonging to this workspace will be{' '}
                   <strong className="text-white">permanently deleted</strong>{' '}
-                  and cannot be recovered.
+                  and cannot be recovered. Its members&apos; logins are deleted
+                  too, except any that is also used for Portfolio or another
+                  workspace.
                 </p>
 
                 <div className="flex gap-3 pt-1">
