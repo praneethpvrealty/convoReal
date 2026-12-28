@@ -22,7 +22,6 @@ env:
 
 jobs:
   look:
-    if: contains(github.event.head_commit.message, 'read the SDK')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -36,17 +35,22 @@ jobs:
         with:
           node-version: 22
       - run: (npm ci --ignore-scripts --no-audit --no-fund & cd .. && npm ci --ignore-scripts --no-audit --no-fund; wait) > /dev/null
-      - run: bash sentry-android-test/look.sh
+      - name: New test on the real web SDK, with and without the fix
+        working-directory: .
+        run: |
+          npx vitest run src/lib/monitoring/trace-header.test.ts
+          sed -i 's/integrations: \[sentryTraceHeaderCleaner\]/integrations: []/' src/lib/monitoring/trace-header.test.ts
+          if npx vitest run src/lib/monitoring/trace-header.test.ts > out.txt 2>&1; then echo 'PASSED WITHOUT THE FIX'; exit 1; fi
+          grep -E 'Expected|Received|expected|^ *[-+] ' out.txt | head -8; echo 'fails without the fix, as it should'
 
   test:
-    if: ${{ !contains(github.event.head_commit.message, 'read the SDK') }}
     name: ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        variant: ${{ fromJSON(contains(github.event.head_commit.message, 'saved builds') && '["old-main","old-pr"]' || '["main","pr"]') }}
+        variant: [pr, old-pr]
     defaults:
       run:
         working-directory: mobile
@@ -75,8 +79,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/apk
-          restore-keys: ${{ matrix.variant == 'old-main' && 'sentry-android-test-1-main-0f1f507774441103' || matrix.variant == 'old-pr' && 'sentry-android-test-1-pr-2e34e68f301d5bc3' || 'none' }}
-          key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts', 'src/lib/monitoring/trace-ids.ts') }}
+          restore-keys: ${{ matrix.variant == 'old-main' && 'sentry-android-test-1-main-0f1f507774441103' || matrix.variant == 'old-pr' && 'sentry-android-test-1-pr-cdd61de4ed2b60f6' || 'none' }}
+          key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts', 'src/lib/monitoring/trace-ids.ts', 'src/lib/monitoring/trace-header.ts') }}
 
       - uses: actions/setup-node@v7
         with:

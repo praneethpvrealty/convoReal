@@ -1,4 +1,5 @@
 import type { ErrorEvent, init } from '@sentry/react-native';
+import { traceHeaderCleaner } from '@shared/lib/monitoring/trace-header';
 import { restoreTraceIds } from '@shared/lib/monitoring/trace-ids';
 
 type InitOptions = Parameters<typeof init>[0];
@@ -84,6 +85,8 @@ function maskPathValues(url: string): string {
 function cleanUrls(text: string): string {
   return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
+
+export const sentryTraceHeaderCleaner = traceHeaderCleaner(cleanUrls);
 
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
   if (typeof value === 'string') return cleanUrls(value);
