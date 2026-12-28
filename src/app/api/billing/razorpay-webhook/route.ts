@@ -17,13 +17,14 @@ import {
   recordPaidPeriod,
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
+import { recordRefund, toRazorpayRefund } from '@/lib/billing/payment-refunds';
 import { isPaymentDue } from '@/lib/billing/plan-config';
 import { creditPurchase } from '@/lib/credits/grant';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 // POST /api/billing/razorpay-webhook
-// Receives Razorpay subscription events and one-time marketplace order
-// payments. Updates our DB accordingly.
+// Receives Razorpay subscription and refund events and one-time marketplace
+// order payments. Updates our DB accordingly.
 // No auth — verified via HMAC-SHA256 signature.
 // Register this URL in Razorpay Dashboard → Settings → Webhooks.
 
@@ -208,7 +209,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
-  let event: { event: string; id?: string; payload: Record<string, unknown> };
+  let event: {
+    event: string;
+    id?: string;
+    created_at?: number;
+    payload: Record<string, unknown>;
+  };
   try {
     event = JSON.parse(rawBody);
   } catch {
@@ -223,6 +229,28 @@ export async function POST(request: NextRequest) {
   // carry an order_id in their notes.
   const payment = payload?.payment?.entity as
     Record<string, unknown> | undefined;
+  if (eventType.startsWith('refund.')) {
+    const refund = toRazorpayRefund(
+      eventType,
+      event.created_at,
+      payload?.refund?.entity as Record<string, unknown> | undefined,
+      payment
+    );
+    if (!refund) {
+      console.warn('[razorpay-webhook] refund event without a refund');
+      return NextResponse.json({ received: true });
+    }
+    try {
+      await recordRefund(admin, refund);
+    } catch (err) {
+      console.error('[razorpay-webhook] refund not recorded:', err);
+      return NextResponse.json(
+        { error: 'Refund not recorded' },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ received: true });
+  }
   if (
     payment &&
     (eventType === 'payment.captured' || eventType === 'order.paid')

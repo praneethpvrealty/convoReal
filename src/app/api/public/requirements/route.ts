@@ -143,6 +143,7 @@ export async function POST(request: Request) {
           .from('profiles')
           .select('user_id')
           .eq('email', refContact.email)
+          .eq('account_id', accountId)
           .maybeSingle();
 
         if (agentProfile?.user_id) {
