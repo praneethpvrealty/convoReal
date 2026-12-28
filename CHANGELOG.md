@@ -63,6 +63,25 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Signing out no longer waits for our sign-in service to answer.** When the
+  service was too slow, the website went to the login page with the sign-in
+  still in the browser, and could open the dashboard again. Signing out now
+  removes it from the browser or phone within about two seconds, including when
+  the sign-in had already expired. Other devices stay signed in when the
+  service did not answer.
+- **A slow answer after signing out no longer changes who is signed in.** An
+  answer that arrived after someone else had signed in on the same phone could
+  sign them out, and one that arrived late could bring back the sign-in that
+  had just been removed. Both are now ignored, on the website and in the app.
+- **The app signs out even when the phone won't read its saved sign-in.** It
+  used to stop with an error and keep it. If the phone won't read it when the
+  app opens, the app now shows the login page instead of staying on the
+  opening screen.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
 - **Contact names are shown in full across the mobile app.** A name next to a
   name tag, call button or time was cut, sometimes to a few letters ("B…").
   The name now takes the room it needs, and the rest moves to the line below
@@ -84,11 +103,6 @@ than a written entry. Newest first.
   admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
   is deleted and the message says so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
-- **Signing out works while our sign-in service is failing.** If the service
-  answered with an error or could not be reached, the mobile app kept the
-  sign-in on the phone and could open signed in again. Signing out now removes
-  it from the phone, as the website already did. Other devices stay signed in
-  when the service could not be reached.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
