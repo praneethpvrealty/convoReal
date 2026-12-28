@@ -217,3 +217,46 @@ describe('[PIPE-007] DealForm other contacts', () => {
     stakeholderLoad.fails = false;
   });
 });
+
+describe('[INV-010] DealForm deleting a deal', () => {
+  const remove = async (response: Response) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response)
+    );
+    render(
+      withQueries(
+        <DealForm
+          open
+          onOpenChange={vi.fn()}
+          pipelineId="pl1"
+          stages={STAGES}
+          deal={
+            {
+              id: 'd1',
+              title: 'Ravi',
+              stage_id: 'st1',
+              status: 'open',
+            } as Deal
+          }
+          onSaved={vi.fn()}
+        />
+      )
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Deal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    return toastMock.error.mock.calls[0][0];
+  };
+
+  it('shows the reason the server gives', async () => {
+    const error = 'This deal has an invoice on record (INV-7)';
+    expect(await remove(Response.json({ error }, { status: 409 }))).toBe(error);
+  });
+
+  it('still says it failed when the server gives none', async () => {
+    expect(await remove(new Response('', { status: 502 }))).toBe(
+      'Failed to delete deal'
+    );
+  });
+});

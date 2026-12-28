@@ -19,13 +19,32 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **A property tag is suggested once, however it was capitalised.** "suryanagar"
-  and "SURYANAGAR" were offered as two tags; they are now one, with their
-  listings counted together, on web and mobile.
+- **Deleting a pipeline no longer leaves its deals' files and properties behind.**
+  The deals' uploaded documents stayed in storage, and properties they had put
+  under contract or sold kept that status. The files are now removed and those
+  properties go back to Available, unless another deal holds them or you have
+  since changed the status yourself. Buyers are not messaged about properties
+  that reopen this way.
+
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
 
 - **The app's background fills the whole screen on foldables and tablets.** On
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
+
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
 
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client

@@ -659,7 +659,10 @@ export function DealForm({
       const res = await fetch(`/api/deals/${deal.id}`, { method: 'DELETE' });
       setDeleting(false);
       if (!res.ok) {
-        toast.error('Failed to delete deal');
+        const json = await res.json().catch(() => null);
+        toast.error(json?.error || 'Failed to delete deal', {
+          duration: 10000,
+        });
         return;
       }
     } catch {
