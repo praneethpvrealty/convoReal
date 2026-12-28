@@ -25,18 +25,25 @@ than a written entry. Newest first.
   again, with its price and link, and offers photos or a site visit. Listings
   the buyer rejected are never brought back.
 
-- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
-  Business" guide in the Help Centre is now a 16-page handbook: choosing a
-  number, each screen of Meta's sign-up window, billing (including rupee
-  billing for Indian businesses), templates, message limits, changing numbers,
-  error codes and a checklist to print. It no longer says the WhatsApp Business
-  app can stay on a connected number, which ConvoReal does not support yet.
 - **Making an imported listing confidential no longer breaks the original.**
   Turning on the confidential switch for a listing imported from another
   workspace took the photos out of that workspace's storage, so its own listing
   showed broken images. The importing workspace now gets its own private copies
   and the original keeps its photos. Making your own listing confidential works
   as before: its photos also disappear from any workspace that imported it.
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
+- **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
+  Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
+  while WhatsApp was limiting marketing messages to that person. That limit is
+  on your business number, so the app now tells you about it and lets you
+  choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
+  checked, such as on a weak connection. Following up a whole broadcast from
+  your own number still leaves out the people under a limit. On web and mobile.
 
 #### 27 December 2026
 
@@ -87,6 +94,13 @@ than a written entry. Newest first.
   invited as. **Migration required:**
   `20261227063020_read_only_status_on_account_move.sql`, after
   `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A person who changes workspace no longer keeps their old team.** Someone
+  removed from a team in one workspace stayed linked to it after joining
+  another, so Settings → Teams there showed them neither in a team nor as
+  unassigned, and chats routed to them were filed under the old team. They now
+  arrive with no team and appear as unassigned. **Migration required:**
+  `20261227092144_team_cleared_on_account_move.sql`, after
+  `20261227063020_read_only_status_on_account_move.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
