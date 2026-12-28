@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
     isReadOnly: boolean;
   } | null,
   rpc: [] as unknown[][],
+  refusal: null as { code: string; message: string } | null,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -20,7 +21,7 @@ vi.mock('@/lib/supabase/server', () => ({
     },
     rpc: async (...args: unknown[]) => {
       state.rpc.push(args);
-      return { data: 'acct-new', error: null };
+      return { data: 'acct-new', error: state.refusal };
     },
     from: () => {
       const builder = {
@@ -81,6 +82,7 @@ const calls = {
 beforeEach(() => {
   state.caller = null;
   state.rpc = [];
+  state.refusal = null;
 });
 
 describe('[ACC-007] member management routes', () => {
@@ -111,4 +113,22 @@ describe('[ACC-007] member management routes', () => {
       expect(state.rpc).toHaveLength(1);
     }
   );
+});
+
+describe('[ACC-032] a leader changing another team', () => {
+  it('is answered with a 403 and the reason', async () => {
+    const message = 'Leaders can only change the members of their own team';
+    state.caller = {
+      accountRole: 'admin',
+      orgRole: 'org_leader',
+      isReadOnly: false,
+    };
+    state.refusal = { code: '42501', message };
+    const res = await PATCH_TEAM(json({ teamId: 'team-2' }), params);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: message });
+    expect(state.rpc).toEqual([
+      ['set_member_team', { p_user_id: target, p_team_id: 'team-2' }],
+    ]);
+  });
 });

@@ -19,6 +19,21 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Only the owner can delete a team.** The app already offered this to the
+  owner alone, but the server also accepted it from a leader, for any team in
+  the workspace. Deleting a team leaves its members, contacts and conversations
+  without one and deletes the routing rules that send to it. **Migration
+  required:** `20261228095026_team_delete_owner_only.sql`.
+
+- **A leader without a team can no longer change other teams.** A leader who
+  was in no team, such as one who had just joined, could put any agent of the
+  workspace in any team, and any leader could take agents out of teams that
+  were not theirs or name themselves as another team's leader. A leader now
+  changes only the team they lead or are in. In Settings → Teams, "Add member"
+  offers a leader the agents who are in no team, and no longer those of another
+  leader's team. The owner can still move anyone to any team. **Migration
+  required:** `20261228093249_leader_manages_only_own_team.sql`.
+
 - **A teammate who deletes their own login no longer takes the workspace's data
   with them.** The app said the workspace and its data stay, but the contacts,
   deals, conversations, pipelines, templates and other records that person had
