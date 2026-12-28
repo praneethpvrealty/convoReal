@@ -37,12 +37,8 @@ updates:
       - dependency-name: react-dom
       - dependency-name: tailwindcss
       - dependency-name: eslint-config-next
-      # ESLint 10 needs a newer eslint-config-next, and typescript-eslint
-      # does not accept TypeScript 7. Minor, patch and security updates
-      # still arrive; drop each entry once its blocker clears.
-      - dependency-name: eslint
-        update-types:
-          - version-update:semver-major
+      # typescript-eslint does not accept TypeScript 7. Minor, patch and
+      # security updates still arrive; drop this once it does.
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
