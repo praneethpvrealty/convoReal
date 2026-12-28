@@ -32,7 +32,7 @@ Google's pages: [account types](https://support.google.com/googleplay/android-de
 | Marketing version | `1.0.0` — it is public on the store listing                                                                                                                                                       |
 | Signing           | EAS-managed upload keystore (the production builds already use it). Play App Signing holds the real signing key                                                                                   |
 | Account deletion  | In the app (More → Delete account; the phone-verification screen; Den → Settings) and on the web at `/privacy#data-deletion`, which Play asks for as the "Delete account URL"                     |
-| Privacy policy    | `/privacy` now has a mobile-app section matching the Data safety answers below                                                                                                                    |
+| Privacy policy    | `/privacy` has a mobile-app section; search and Helper data are still missing from it                                                                                                             |
 | App Links         | `intentFilters` with `autoVerify`; the site serves `/.well-known/assetlinks.json` from `ANDROID_APP_CERT_SHA256`, which already lists the EAS upload key; the Play signing key is added in step 4 |
 | OTA updates       | `.github/workflows/eas-update.yml` publishes to `preview` and `production`, skipping a channel with no build at the current runtime                                                               |
 | Submit config     | `eas.json` → `submit.production.android`: `internal` track, `draft` release, so `eas submit` never publishes to users by itself                                                                   |
@@ -150,21 +150,79 @@ screenshots, taken in the demo workspace.
 | Delete account URL     | `https://www.convoreal.com/privacy#data-deletion`                                                                                                                                                                         |
 
 **Data safety.** Data is encrypted in transit; users can request
-deletion; nothing is shared with third parties in Google's sense
-(Sentry and Supabase are service providers; sending a WhatsApp message
-is a user-initiated transfer).
+deletion; nothing is shared with third parties in Google's sense, as
+long as every provider below acts only on our behalf (sending a WhatsApp
+message is a user-initiated transfer). Confirm that in each contract
+before submitting. The providers the app's search and location reach:
+
+- Vercel and Supabase: both, to run the search.
+- Google Places: search text and picked places, not the phone's position.
+- Google Maps: the map view, which opens at the user's position.
+- Google Gemini: Helper voice recordings and some Helper questions.
+- Sentry: crash reports and a 10% sample of traces, cleaned as below.
 
 | Data type                        | Collected | Purpose                               | Optional |
 | -------------------------------- | --------- | ------------------------------------- | -------- |
 | Name, email, phone number        | Yes       | Account management, app functionality | No       |
 | Contacts                         | Yes       | App functionality (picked contacts)   | Yes      |
 | Approximate and precise location | Yes       | App functionality (nearby listings)   | Yes      |
+| In-app search history            | Yes       | App functionality                     | No       |
 | Photos and videos                | Yes       | App functionality                     | Yes      |
 | Files and documents              | Yes       | App functionality                     | Yes      |
 | Voice or sound recordings        | Yes       | App functionality                     | Yes      |
 | Other in-app messages            | Yes       | App functionality                     | No       |
 | Crash logs, diagnostics          | Yes       | Analytics (stability)                 | No       |
 | Device or other IDs (push token) | Yes       | App functionality                     | Yes      |
+
+None of these is "processed ephemerally":
+
+- **Search.** Every Helper voice transcript and some typed Helper
+  questions are saved, with no scheduled deletion. Property search text
+  is not saved as a history, but it travels in request URLs.
+- **Location.** "Near me" sends the unrounded position in the request
+  URL. The app's database does not store it, and it is only sent when the
+  user taps "Near me". Whether Vercel, Supabase or Cloudflare logs keep
+  request URLs, and for how long, is not confirmed.
+
+**What reaches Sentry** (28 Dec 2026, #1684, #1725, #1723, #1731,
+#1739). Before these changes, search text and "Near me" coordinates
+could reach Sentry in recorded links. Now:
+
+- Links lose everything after `?` or `#`. Share and invite tokens, phone
+  numbers, coordinates and Google place IDs in what is left are masked.
+- Messages and errors also have emails, phone numbers, tokens and place
+  IDs masked.
+- The same cleaning covers errors, traces, breadcrumbs, crashes and the
+  trace name in upload headers.
+
+This is live on the website, and on Android through an OTA update. An
+Android emulator run with made-up data (before the place ID rules) found
+no raw values in anything sent. It does not change an answer above:
+crash logs and diagnostics are still collected, and search and location
+still reach the other providers.
+
+Limits:
+
+- Reports sent to Sentry before these changes are not cleaned. Check how
+  long Sentry keeps them.
+- A phone cleans its reports only once it has the OTA update, so the
+  first launch of an older build is not covered. Include the fixes in the
+  next production build.
+- iOS needs a new build to get any of this.
+- Unusual text, such as search words typed into an error message, has
+  no pattern to match and is not masked.
+- Not tested on a physical phone, a Play-signed build or real Sentry.
+
+**Settle before submitting:**
+
+- Precise location: no reason for needing it over approximate is written
+  down. "Near me" searches within 2 km or more. Either write the reason
+  or ask for approximate only and drop "precise" from the table.
+- `/privacy` does not mention search text, saved Helper questions or
+  transcripts, or that Google handles searches. It has to match these
+  answers.
+- Check "optional" and "ephemeral" against the definitions in Play
+  Console.
 
 ### 8. Promote to production
 
