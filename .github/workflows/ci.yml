@@ -192,6 +192,7 @@ jobs:
               - 'src/lib/inventory/showcase-audience.ts'
               - 'src/lib/inventory/showcase-share-scope.ts'
               - 'src/lib/match-feedback.ts'
+              - 'src/lib/monitoring/trace-ids.ts'
               - 'src/lib/onboarding/checklist.ts'
               - 'src/lib/showcase/listed-statuses.ts'
               - 'src/lib/showcase/message-preview.ts'
