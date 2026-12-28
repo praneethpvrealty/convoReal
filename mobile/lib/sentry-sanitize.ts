@@ -69,7 +69,7 @@ const PATH_VALUES: Array<[RegExp, string]> = [
   [/\b(v1\/places\/)[\w.~%-]*[\w~%-]/gi, '$1[place]'],
   [/(?:ChIJ|GhIJ)[\w-]{10,}/g, '[place]'],
   [
-    /(place[ _-]?ids?[\\"']*\s*[:=]\s*[\\"']*)(?=[\w-]*\d)[\w-]{10,}/gi,
+    /((?:[Pp]lace|PLACE)[ _-]?[Ii][Dd][Ss]?[\\"']*\s*[:=]\s*[\\"']*)(?=[\w-]*\d|[\w-]+[A-Z])[\w-]{10,}/g,
     '$1[place]',
   ],
   [/\b(geo:)[+-]?[\d.]+(?:(?:,|%2C)[+-]?[\d.]+){1,2}/gi, '$1[location]'],

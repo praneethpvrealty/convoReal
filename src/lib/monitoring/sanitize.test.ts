@@ -589,6 +589,8 @@ describe('place IDs in plain text', () => {
     ['Not found: GhIJSynthetic_Place-0002', 'Not found: [place]'],
     [`{"place_id":"${PLACE}"}`, '{"place_id":"[place]"}'],
     ['Invalid placeId=EicSyntheticAddress01', 'Invalid placeId=[place]'],
+    ['Place ID: EhNoDigitsHere_abcdefgh', 'Place ID: [place]'],
+    ['PLACE_ID=EhNoDigitsHere_abcdefgh', 'PLACE_ID=[place]'],
     [
       String.raw`{\"place_id\":\"EicSyntheticAddress01\"}`,
       String.raw`{\"place_id\":\"[place]\"}`,
@@ -611,6 +613,7 @@ describe('place IDs in plain text', () => {
     'place_id is required',
     'Place details failed: 404',
     'place_id: unknown_locality',
+    'Place ID: Unavailable',
     'Place details response missing coordinates',
   ])('keeps ordinary text: %s', (text) => {
     expect(redactSensitiveText(text)).toBe(text);
