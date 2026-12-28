@@ -240,7 +240,7 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
         { attempts: 1, last_error: expect.any(String) },
       ]);
       expect(console.error).toHaveBeenCalledWith(
-        expect.stringMatching(/sub_1 of deleted account acc-1.*still charge/)
+        expect.stringMatching(/sub_1 of account acc-1.*still charge/)
       );
 
       delete faults.POST;

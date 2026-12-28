@@ -5,7 +5,7 @@
 // and the CASE blocks in the account_plan_limits view.
 // ============================================================
 
-import type { Plan, BillingCycle } from './types';
+import type { Plan, BillingCycle, SubscriptionStatus } from './types';
 
 export interface PlanConfig {
   id: Plan;
@@ -171,6 +171,14 @@ export function isUpgrade(from: Plan, to: Plan): boolean {
 
 export function isDowngrade(from: Plan, to: Plan): boolean {
   return planRank(to) < planRank(from);
+}
+
+/** A renewal failed: Razorpay is still retrying (`grace_period`) or has given
+ *  up and the paid plan has ended (`past_due`). */
+export function isPaymentDue(
+  status: SubscriptionStatus | null | undefined
+): boolean {
+  return status === 'grace_period' || status === 'past_due';
 }
 
 export function getPlanPrice(plan: Plan, cycle: BillingCycle): number {
