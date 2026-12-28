@@ -5,6 +5,9 @@ export const ITEM_PRICE_ERROR =
 
 export const ITEM_CURRENCY_ERROR = `Currency must be ${ITEM_CURRENCIES.join(' or ')}.`;
 
+export const TEMPLATE_PRICE_ERROR =
+  'Built-in templates are free to every workspace, so they cannot have a price. To sell a flow, build your own and publish it as an existing flow.';
+
 const MAX_ITEM_PRICE = 2_147_483_647;
 
 export function isItemPrice(value: unknown): value is number {

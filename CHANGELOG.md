@@ -64,6 +64,8 @@ than a written entry. Newest first.
   deletes their copy is no longer asked to pay again when it is re-created, and
   the admin screen no longer goes blank after publishing or refreshing an item.
   Items already saved with the wrong price need their price set by hand.
+  Built-in templates can no longer be given a price, because every workspace
+  can already copy them free; to sell a flow, publish one you built.
   **Migration required, after the deployment is live:**
   `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
   change ignores a payment from a workspace that has no copy yet.

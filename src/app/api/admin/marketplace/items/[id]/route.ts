@@ -9,6 +9,7 @@ import {
 import {
   ITEM_CURRENCY_ERROR,
   ITEM_PRICE_ERROR,
+  TEMPLATE_PRICE_ERROR,
   isItemCurrency,
   isItemPrice,
 } from '@/lib/marketplace/price';
@@ -55,6 +56,24 @@ export async function PATCH(
   const admin = supabaseAdmin();
 
   try {
+    if (body.price_cents || body.published) {
+      const { data: current, error } = await admin
+        .from('marketplace_items')
+        .select('source_type, price_cents')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      if (
+        current?.source_type === 'template' &&
+        (body.price_cents ?? current.price_cents) > 0
+      ) {
+        return NextResponse.json(
+          { error: TEMPLATE_PRICE_ERROR },
+          { status: 400 }
+        );
+      }
+    }
+
     if (body.refresh_snapshot) {
       await refreshMarketplaceItemSnapshot(admin, id);
     }

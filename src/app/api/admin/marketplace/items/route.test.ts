@@ -34,9 +34,13 @@ vi.mock('@/lib/supabase/admin', () => ({
         },
         select: () => builder,
         eq: () => builder,
-        single: async () => ({ data: state.item, error: null }),
-        then: (resolve: (value: { error: null }) => void) =>
-          resolve({ error: null }),
+        single: async () => ({
+          data: table === 'flows' ? { id: 'flow-1', name: 'Mine' } : state.item,
+          error: null,
+        }),
+        maybeSingle: async () => ({ data: state.item, error: null }),
+        then: (resolve: (value: { data: []; error: null }) => void) =>
+          resolve({ data: [], error: null }),
       };
       return builder;
     },
@@ -47,6 +51,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }));
 
+import { TEMPLATE_PRICE_ERROR } from '@/lib/marketplace/price';
 import { POST } from './route';
 import { PATCH } from './[id]/route';
 
@@ -55,8 +60,8 @@ const create = (body: Row) =>
     new Request('http://test/api/admin/marketplace/items', {
       method: 'POST',
       body: JSON.stringify({
-        source_type: 'template',
-        source_id: 'welcome_menu',
+        source_type: 'flow',
+        source_id: 'flow-1',
         ...body,
       }),
     })
@@ -156,5 +161,54 @@ describe('[MKT-001] updating a marketplace item', () => {
     expect(res.status).toBe(200);
     expect(state.item).toMatchObject({ published: false, price_cents: 49900 });
     expect(state.copiesMadeAt).toEqual([]);
+  });
+});
+
+describe('[MKT-005] a built-in template cannot be sold', () => {
+  const template = { source_type: 'template', source_id: 'welcome_menu' };
+
+  it('refuses a price on creation and creates nothing', async () => {
+    const res = await create({ ...template, price_cents: 49900 });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(TEMPLATE_PRICE_ERROR);
+    expect(state.item).toBeNull();
+  });
+
+  it('still publishes one for free', async () => {
+    const res = await create({ ...template, published: true });
+
+    expect(res.status).toBe(201);
+    expect(state.item).toMatchObject({ price_cents: 0, published: true });
+  });
+
+  it.each([
+    ['pricing a free one', { price_cents: 0 }, { price_cents: 49900 }],
+    ['publishing a priced one', { price_cents: 49900 }, { published: true }],
+  ])('refuses %s and changes nothing', async (_label, current, body) => {
+    const before = { id: 'item-1', published: false, ...template, ...current };
+    state.item = { ...before };
+    const res = await update({ ...body, name: 'New' });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(TEMPLATE_PRICE_ERROR);
+    expect(state.item).toEqual(before);
+    expect(state.copiesMadeAt).toEqual([]);
+  });
+
+  it.each([
+    ['making a priced one free', { price_cents: 0, published: true }],
+    ['taking a priced one off sale', { published: false }],
+  ])('allows %s', async (_label, body) => {
+    state.item = {
+      id: 'item-1',
+      published: true,
+      ...template,
+      price_cents: 49900,
+    };
+    const res = await update(body);
+
+    expect(res.status).toBe(200);
+    expect(state.item).toMatchObject(body);
   });
 });

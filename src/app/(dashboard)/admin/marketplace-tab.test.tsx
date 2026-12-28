@@ -16,8 +16,8 @@ import MarketplaceTab from './marketplace-tab';
 
 const saved = {
   id: 'item-1',
-  source_type: 'template',
-  source_id: 'welcome_menu',
+  source_type: 'flow',
+  source_id: 'flow-1',
   name: 'Welcome',
   description: null,
   icon: null,
@@ -70,9 +70,11 @@ afterEach(() => {
 async function submitWithPrice(price: string) {
   render(<MarketplaceTab />);
   fireEvent.click(await screen.findByText('Publish first item'));
-  fireEvent.change(await screen.findByDisplayValue('Select a template'), {
-    target: { value: 'welcome_menu' },
-  });
+  fireEvent.click(await screen.findByText('Existing flow'));
+  fireEvent.change(
+    screen.getByPlaceholderText('00000000-0000-0000-0000-000000000000'),
+    { target: { value: 'flow-1' } }
+  );
   const field = screen.getByRole('spinbutton');
   fireEvent.change(field, { target: { value: price } });
   fireEvent.submit(field.closest('form')!);
@@ -117,6 +119,29 @@ describe('[MKT-002] admin marketplace screen', () => {
 
     await waitFor(() => expect(toasts.error).toHaveBeenCalled());
     expect(writes).toEqual([]);
+  });
+
+  it('[MKT-005] offers no price for a built-in template', async () => {
+    render(<MarketplaceTab />);
+    fireEvent.click(await screen.findByText('Publish first item'));
+    fireEvent.change(await screen.findByDisplayValue('Select a template'), {
+      target: { value: 'welcome_menu' },
+    });
+    const field = screen.getByRole('spinbutton') as HTMLInputElement;
+
+    expect(field.disabled).toBe(true);
+    expect(field.value).toBe('0');
+    fireEvent.submit(field.closest('form')!);
+    await waitFor(() =>
+      expect(writes).toEqual([
+        expect.objectContaining({
+          body: expect.objectContaining({
+            source_type: 'template',
+            price_cents: 0,
+          }),
+        }),
+      ])
+    );
   });
 
   it('does not make an item free when the price prompt is cleared', async () => {

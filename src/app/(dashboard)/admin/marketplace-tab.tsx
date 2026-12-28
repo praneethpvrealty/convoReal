@@ -136,7 +136,7 @@ export default function MarketplaceTab() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const price = parseItemPrice(priceCents);
+    const price = sourceType === 'template' ? 0 : parseItemPrice(priceCents);
     if (price === null) {
       toast.error(ITEM_PRICE_ERROR);
       return;
@@ -594,10 +594,17 @@ export default function MarketplaceTab() {
                   <Input
                     type="number"
                     min={0}
-                    value={priceCents}
+                    value={sourceType === 'template' ? '0' : priceCents}
                     onChange={(e) => setPriceCents(e.target.value)}
+                    disabled={sourceType === 'template'}
                     className="border-slate-700 bg-slate-800"
                   />
+                  {sourceType === 'template' && (
+                    <p className="text-xs text-slate-500">
+                      Built-in templates are always free. Choose Existing flow
+                      to set a price.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-semibold text-slate-300">
