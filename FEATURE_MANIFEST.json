@@ -2692,6 +2692,24 @@
               "case": "[MED-005]"
             }
           ]
+        },
+        {
+          "id": "MED-008",
+          "rule": "The confidential switch moves or deletes only files in the workspace's own folder. An imported listing shows the original workspace's photos by path, so turning the switch on copies each of them into the importing workspace's own folder in the private bucket and points the listing at that copy, and the original stays public and untouched; turning it off moves that copy into the importing workspace's own public folder and never goes back to the original's address. A photo that could not be copied stays listed as public and is never recorded as confidential. Another workspace's private photo is never copied or published, and a path that would leave its folder once it is part of a storage address is ignored. A workspace gating its own listing still moves the photos away from everyone: a workspace that imported it and shows them by path loses them until the switch is turned off, on purpose, because a copy left public would undo the confidentiality the owner asked for. The exception is a workspace that gated its own import earlier and so already holds its own copies, which the original's switch cannot recall.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/gated-photos.test.ts",
+              "case": "[MED-008]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/route.custody.test.ts",
+              "case": "[MED-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/route.ts"
+          ]
         }
       ]
     },
