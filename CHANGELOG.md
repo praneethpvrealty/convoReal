@@ -19,6 +19,18 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Showcase Pulse no longer draws visitors over the listings.** On Android the
+  visitor activity cards could appear on top of the viewed listings, leaving
+  both unreadable. They now stay below. The same fix covers the other mobile
+  lists that fade in, such as Contacts, Properties, Deals and Match Radar.
+- **Contact names are shown in full on the mobile app.** On the Contacts tab
+  and in the Agents list, a name next to a name tag, call button and time was
+  cut to a few letters ("B…"). The name now takes the room it needs, and the
+  rest moves to the line below when it doesn't fit.
+- **A viewer made a Leader in Teams can now make changes.** Settings → Teams
+  showed the new role but the person stayed read-only, even after being changed
+  back to Agent. A promotion there now works like one in Settings → Members.
+  **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before
@@ -69,6 +81,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **An admin with no team can only hand off contacts they can see.** Handing
+  off a contact treated "no team" as a team, so an admin who was in no team
+  could take a contact assigned to a colleague who had none either, although
+  the contact was hidden from them. They can now hand off their own contacts
+  and the unassigned ones. An owner or a coordinator can still reassign any
+  contact, such as those of someone who has left. **Migration required:**
+  `20261227121741_handoff_only_visible_contacts.sql`.
 - **You can delete your account before verifying your phone.** The mobile app
   keeps you on the phone verification screen until your WhatsApp number is
   confirmed, and that screen only let you sign out. It now also has Delete my
@@ -128,6 +147,15 @@ than a written entry. Newest first.
   every change they made was refused. The same happened to a viewer who was
   given ownership of the workspace. Both now get the access their role allows.
   **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
+- **Referral credits can now be paid, but are not switched on yet.** A balance
+  check in the database would have refused the welcome bonus for signing up
+  through a referral link, the bonus when that workspace moves to a paid plan
+  and the monthly earnings after it, and the app would have recorded them as
+  given. Each one is now recorded and credited together, once, and a failed one
+  is reported instead of marked as paid. Nobody receives any yet: the two jobs
+  that record referral sign-ups and pay the monthly earnings are not scheduled.
+  **Migration required:** `20261227071500_referral_grants_atomic.sql`, applied
+  straight after this version is merged.
 
 #### 26 December 2026
 

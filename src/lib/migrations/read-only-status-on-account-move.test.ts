@@ -54,8 +54,4 @@ describe('[ACC-023] read-only status does not follow a person to another account
       "IF NEW.account_role = 'viewer' THEN NEW.is_read_only := TRUE; ELSIF NEW.account_role = 'coordinator' THEN NEW.is_read_only := FALSE; END IF;"
     );
   });
-
-  it('keeps set_member_org_role from changing the flag', () => {
-    expect(latestBody('set_member_org_role')).not.toContain('is_read_only');
-  });
 });
