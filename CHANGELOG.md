@@ -19,12 +19,34 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A teammate who deletes their own login no longer takes the workspace's data
+  with them.** The app said the workspace and its data stay, but the contacts,
+  deals, conversations, pipelines, templates and other records that person had
+  created were deleted too. They now pass to the workspace owner, along with
+  the person's appointments and to-dos. Only what is personal goes: their
+  profile, notifications, digest settings and calendar connections. Someone who
+  had moved a deal, raised an invoice or added a client to the journey could
+  not delete their login at all, and one failed attempt left a login with no
+  workspace; both are fixed.
+  A routing rule that named them stays without an agent; when several rules
+  match one lead source, routing now uses the next one instead of stopping
+  there. To use the emptied rule again, delete it and add it with a new agent.
+  A login that owns a workspace can no longer be deleted ahead of it. An owner
+  who deleted their Portfolio account with the same login could lose the whole
+  workspace; that is now refused.
+  **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
 - **The bot no longer says "nothing fits" when a listing it already shared
   does.** A buyer who restated their areas was told nothing live fits, although
   the plot sent the day before still matched. The reply now names that listing
   again, with its price and link, and offers photos or a site visit. Listings
   the buyer rejected are never brought back.
 
+- **Making an imported listing confidential no longer breaks the original.**
+  Turning on the confidential switch for a listing imported from another
+  workspace took the photos out of that workspace's storage, so its own listing
+  showed broken images. The importing workspace now gets its own private copies
+  and the original keeps its photos. Making your own listing confidential works
+  as before: its photos also disappear from any workspace that imported it.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
@@ -70,6 +92,11 @@ than a written entry. Newest first.
   admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
   is deleted and the message says so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

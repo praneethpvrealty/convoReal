@@ -49,6 +49,17 @@ Extends default Auth users with workspace attributes.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
 
+**When a login is deleted** (migration 20261227100200, ACC-027): the
+`hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
+rows that person created to the owner of the account each row is in, whichever
+way the login is deleted. Personal rows (`profiles`, notifications and devices,
+digest settings and logs, calendar tokens, OAuth grants, `journey_compartments`,
+`whatsapp_reply_bridges`, `den_users`, `buyer_users`) go with the login. Columns
+that are `ON DELETE SET NULL` lose the author and keep the row. The trigger
+refuses a login that still owns a workspace: production has
+`accounts.owner_user_id` as `ON DELETE CASCADE`, not the `RESTRICT` that
+migration 017 declares, so delete the `accounts` row first.
+
 #### 3. `account_invitations`
 
 Pending team member invitations.

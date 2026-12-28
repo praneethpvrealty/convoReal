@@ -39,6 +39,7 @@ import {
   isDeliberateSignOut,
   markDeliberateSignOut,
 } from '@/lib/auth/deliberate-sign-out';
+import { endSession } from '@/lib/auth/end-session';
 import {
   clearPersistedQueryCaches,
   startQueryCachePersistence,
@@ -465,7 +466,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Fire-and-forget/timeout the network call to avoid blocking the user redirect
       // if Supabase is having an outage.
       await Promise.race([
-        supabase.auth.signOut(),
+        endSession(supabase.auth),
         new Promise((_, reject) =>
           setTimeout(() => reject(new Error('Signout timeout')), 2000)
         ),

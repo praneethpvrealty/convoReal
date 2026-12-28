@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const state = vi.hoisted(() => ({
@@ -9,6 +15,7 @@ const state = vi.hoisted(() => ({
   directCalls: 0,
   authListener: null as
     null | ((event: string, session: { user: { id: string } } | null) => void),
+  signOut: vi.fn(),
 }));
 
 vi.mock('@/lib/navigation', () => ({ reloadTo: vi.fn() }));
@@ -32,6 +39,7 @@ vi.mock('@/lib/supabase/client', () => {
         state.authListener = listener;
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
+      signOut: state.signOut,
     },
     from: () => query,
   };
@@ -39,6 +47,7 @@ vi.mock('@/lib/supabase/client', () => {
 });
 
 const { AuthProvider, useAuth } = await import('./useAuth');
+const { reloadTo } = await import('@/lib/navigation');
 
 const apiBody = {
   data: {
@@ -65,13 +74,15 @@ const apiBody = {
 };
 
 function Probe() {
-  const { profile, profileLoading, profileError, accountId } = useAuth();
+  const { profile, profileLoading, profileError, accountId, signOut } =
+    useAuth();
   return (
     <div>
       <span data-testid="loading">{String(profileLoading)}</span>
       <span data-testid="error">{String(profileError)}</span>
       <span data-testid="name">{profile?.full_name ?? 'none'}</span>
       <span data-testid="account">{accountId ?? 'none'}</span>
+      <button onClick={() => void signOut()}>Sign out</button>
     </div>
   );
 }
@@ -204,5 +215,53 @@ describe('[ACC-011] AuthProvider scopes the stored query cache to the signed-in 
     state.authListener!('SIGNED_OUT', null);
     expect(queryClient.getQueryData(['contacts', 'tags'])).toBeUndefined();
     expect(window.localStorage.getItem(storageKey)).toBe(null);
+  });
+});
+
+describe('[ACC-026] AuthProvider signs out during a Supabase outage', () => {
+  beforeEach(() => {
+    state.signOut.mockReset();
+    vi.mocked(reloadTo).mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    state.direct = async () => ({
+      data: { ...apiBody.data.profile, account: apiBody.data.account },
+      error: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  async function signOutFromMenu() {
+    renderProbe();
+    await waitFor(() =>
+      expect(screen.getByTestId('name').textContent).toBe('Asha')
+    );
+    fireEvent.click(screen.getByText('Sign out'));
+  }
+
+  it('drops the session from this browser when the revoke fails', async () => {
+    state.signOut
+      .mockResolvedValueOnce({ error: new Error('HTTP 503') })
+      .mockResolvedValueOnce({ error: null });
+
+    await signOutFromMenu();
+
+    await waitFor(() => expect(reloadTo).toHaveBeenCalledWith('/login'));
+    expect(state.signOut.mock.calls).toEqual([[], [{ scope: 'local' }]]);
+    expect(screen.getByTestId('name').textContent).toBe('none');
+  });
+
+  it('still leaves for the login page when the revoke never answers', async () => {
+    state.signOut.mockReturnValue(new Promise(() => {}));
+
+    await signOutFromMenu();
+
+    await waitFor(() => expect(reloadTo).toHaveBeenCalledWith('/login'), {
+      timeout: 4000,
+    });
   });
 });

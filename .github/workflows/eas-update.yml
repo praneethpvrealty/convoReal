@@ -63,6 +63,7 @@ on:
       - 'src/lib/calendar/calendar-data.ts'
       - 'src/lib/calendar/client-response.ts'
       - 'src/lib/auth/sign-out-reason.ts'
+      - 'src/lib/auth/end-session.ts'
       - 'src/lib/contacts/approve-listing-prompt.ts'
       - 'src/lib/contacts/list-columns.ts'
       - 'src/lib/contacts/do-not-contact.ts'
