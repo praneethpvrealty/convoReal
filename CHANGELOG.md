@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
+
 - **The app's background fills the whole screen on foldables and tablets.** On
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
