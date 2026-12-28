@@ -125,6 +125,12 @@ than a written entry. Newest first.
   new photo from the listing, and a photo removed in that save came back. The
   listing now keeps exactly the photos you saved, and turning the switch on
   makes all of them private. On web and mobile.
+- **Private photos and document links are checked against the workspace that
+  owns them.** Every time a private photo is opened, sent through a share link,
+  or locked or unlocked, and every time a shared document link is opened,
+  ConvoReal now confirms that everything involved belongs to the same workspace.
+  Document requests are created only by the showcase form and your own share
+  button. Links you have already sent keep working.
 - **You can delete your account when your workspace is archived.** Delete my
   account in the mobile app was refused with a message to contact support. An
   owner can now delete their account and the archived workspace with it, and a
