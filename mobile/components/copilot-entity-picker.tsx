@@ -85,7 +85,7 @@ export function CopilotEntityPicker({
                 </View>
                 <View style={styles.text}>
                   <Text
-                    numberOfLines={1}
+                    numberOfLines={entity.kind === 'contact' ? undefined : 1}
                     style={{ color: colors.text, fontFamily: fonts.semibold }}
                   >
                     <Text style={{ color: colors.primary }}>

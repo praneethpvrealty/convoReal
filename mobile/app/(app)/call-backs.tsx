@@ -226,7 +226,6 @@ export default function CallBacksScreen() {
                 />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text
-                    numberOfLines={1}
                     style={{
                       fontSize: 15,
                       fontFamily: f.bold,
