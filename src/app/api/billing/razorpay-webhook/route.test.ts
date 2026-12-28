@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import crypto from 'crypto';
+import {
+  fakeRazorpaySubscriptions,
+  stubRazorpayKeys,
+} from '@/test/fake-razorpay-subscriptions';
 import { memorySupabase } from '@/test/memory-supabase';
 
 // Stateful on purpose: a redelivery finds the rows the first delivery wrote.
 type Row = Record<string, unknown>;
 let failTable: string | null = null;
 let accountGone = false;
-let store: { subscriptions: Row[]; subscription_events: Row[] };
+let store: {
+  subscriptions: Row[];
+  subscription_events: Row[];
+  [table: string]: Row[];
+};
 
 function resetStore() {
   store = {
@@ -64,6 +72,11 @@ const referralMock = vi.fn(async () => undefined);
 vi.mock('@/lib/credits/referral', () => ({
   processReferralConversion: (...args: unknown[]) =>
     referralMock(...(args as [])),
+}));
+
+const notifyMock = vi.fn();
+vi.mock('@/lib/notifications/create', () => ({
+  createNotification: async (...args: unknown[]) => notifyMock(...args),
 }));
 
 const { POST } = await import('./route');
@@ -213,7 +226,8 @@ describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
     ['subscription.authenticated', 0],
     ['subscription.activated', 0],
     ['subscription.cancelled', 0],
-    ['subscription.payment_failed', 0],
+    ['subscription.pending', 0],
+    ['subscription.halted', 0],
   ])('%s with no charge leaves the account on Starter', async (type, paid) => {
     const before = structuredClone(store.subscriptions);
     const res = await post(subscriptionEvent(type, 'sub_checkout', paid));
@@ -439,6 +453,186 @@ describe('[BIL-005] the first charge after a scheduled plan change', () => {
     );
   });
 });
+
+describe('[BIL-007] a renewal payment that fails', () => {
+  const DAY = 86_400_000;
+  const iso = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+  const seconds = (days: number) =>
+    Math.floor((Date.now() + days * DAY) / 1000);
+  let statuses: Record<string, string>;
+  const row = () => store.subscriptions[0];
+  const events = () => store.subscription_events.map((e) => e.event_type);
+
+  /** Razorpay's entity already names the new, unpaid period. */
+  const send = (type: string, status: string) => {
+    statuses.sub_1 = status;
+    return deliver(type, status);
+  };
+  const deliver = (type: string, status: string) =>
+    post({
+      event: `subscription.${type}`,
+      payload: {
+        subscription: {
+          entity: {
+            id: 'sub_1',
+            status,
+            plan_id: 'plan_team',
+            paid_count: 1,
+            current_start: seconds(-1),
+            current_end: seconds(29),
+          },
+        },
+        ...(type === 'charged'
+          ? { payment: { entity: { id: 'pay_retry', amount: 249900 } } }
+          : {}),
+      },
+    });
+  beforeEach(() => {
+    vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team');
+    stubRazorpayKeys();
+    statuses = { sub_1: 'active' };
+    vi.stubGlobal('fetch', fakeRazorpaySubscriptions({ statuses }).fetchMock);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    notifyMock.mockClear();
+    store = {
+      subscriptions: [
+        {
+          account_id: 'acc-1',
+          plan: 'team',
+          status: 'active',
+          razorpay_subscription_id: 'sub_1',
+          razorpay_plan_id: 'plan_team',
+          current_period_end: iso(-1),
+        },
+      ],
+      subscription_events: [],
+      accounts: [{ id: 'acc-1', owner_user_id: 'owner-1' }],
+      account_plan_limits: [
+        { account_id: 'acc-1', effective_period_end: iso(-1) },
+      ],
+    };
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the plan while Razorpay retries and tells the owner once', async () => {
+    for (let day = 0; day < 4; day++) {
+      expect((await send('pending', 'pending')).status).toBe(200);
+    }
+    expect(row()).toMatchObject({ plan: 'team', status: 'grace_period' });
+    expect(events()).toEqual(['payment_failed']);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accountId: 'acc-1',
+        userId: 'owner-1',
+        type: 'payment_failed',
+        body: expect.stringMatching(/keep your Team plan/),
+      })
+    );
+  });
+
+  it('goes back to normal when a retry is paid', async () => {
+    await send('pending', 'pending');
+    await send('activated', 'active');
+    await send('charged', 'active');
+    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
+    expect(Date.parse(String(row().current_period_end))).toBeGreaterThan(
+      Date.now()
+    );
+    expect(grantMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the plan once Razorpay gives up, and says so', async () => {
+    await send('pending', 'pending');
+    await send('halted', 'halted');
+    expect(row()).toMatchObject({ plan: 'starter', status: 'past_due' });
+    expect(events()).toEqual(['payment_failed', 'payment_failed']);
+    expect(notifyMock).toHaveBeenCalledTimes(2);
+    expect(notifyMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'Your Team plan has ended' })
+    );
+  });
+
+  it('gives the plan back when the payment is made after all', async () => {
+    await send('halted', 'halted');
+    expect(row().plan).toBe('starter');
+
+    await send('charged', 'active');
+    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
+    expect(grantMock).toHaveBeenCalledTimes(1);
+    expect(grantMock).toHaveBeenCalledWith(
+      'acc-1',
+      'team',
+      'monthly',
+      expect.anything()
+    );
+  });
+
+  it('gives nothing for a card changed with no payment', async () => {
+    await send('halted', 'halted');
+    const before = structuredClone(row());
+    await send('activated', 'active');
+    expect(row()).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+    expect(events()).not.toContain('payment_succeeded');
+  });
+
+  it('gives nothing for a card changed on an account with no recorded period', async () => {
+    row().current_period_end = null;
+    store.account_plan_limits[0].effective_period_end = null;
+    await send('halted', 'halted');
+    const before = structuredClone(row());
+    expect(before).toMatchObject({ plan: 'starter', status: 'past_due' });
+    await send('activated', 'active');
+    expect(row()).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+
+    await send('charged', 'active');
+    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
+  });
+
+  it('says which plan to restore by hand when Razorpay names one we do not know', async () => {
+    await send('halted', 'halted');
+    vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team_new');
+    await send('charged', 'active');
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringMatching(/acc-1 paid on sub_1.*set its plan by hand/)
+    );
+  });
+
+  it.each(['pending', 'halted'])(
+    'ignores a %s event delivered after the payment went through',
+    async (type) => {
+      await send('charged', 'active');
+      const before = structuredClone(row());
+      await deliver(type, type);
+      expect(row()).toEqual(before);
+      expect(notifyMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('does not go back to retrying when the events arrive in the wrong order', async () => {
+    await send('halted', 'halted');
+    await deliver('pending', 'pending');
+    expect(row().status).toBe('past_due');
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers 500 while Razorpay cannot be asked, so the event comes again', async () => {
+    vi.stubGlobal(
+      'fetch',
+      fakeRazorpaySubscriptions({ statuses, faults: { GET: 'unreachable' } })
+        .fetchMock
+    );
+    const before = structuredClone(store);
+    expect((await deliver('halted', 'halted')).status).toBe(500);
+    expect(store).toEqual(before);
+  });
+});
+
 describe('[BIL-006] events for a workspace that was deleted', () => {
   const empty = { subscriptions: [], subscription_events: [] };
 
@@ -446,7 +640,8 @@ describe('[BIL-006] events for a workspace that was deleted', () => {
     'subscription.activated',
     'subscription.charged',
     'subscription.cancelled',
-    'subscription.payment_failed',
+    'subscription.pending',
+    'subscription.halted',
   ])('[BIL-006] acknowledges %s and creates nothing', async (type) => {
     store = structuredClone(empty);
     const res = await post(subscriptionEvent(type, 'sub_gone', 1));

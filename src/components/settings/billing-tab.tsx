@@ -36,6 +36,7 @@ import { usePlan } from '@/hooks/usePlan';
 import {
   PLAN_CONFIG,
   PLAN_ORDER,
+  isPaymentDue,
   isUpgrade,
   isDowngrade,
 } from '@/lib/billing/plan-config';
@@ -418,6 +419,27 @@ export function BillingTab() {
         </Alert>
       )}
 
+      {subscription?.status === 'grace_period' && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Your last payment did not go through. You keep your{' '}
+            {PLAN_CONFIG[plan].name} plan while Razorpay tries again over the
+            next few days. To fix it now, use the link in Razorpay&apos;s email
+            to pay or change your card.
+          </AlertDescription>
+        </Alert>
+      )}
+      {subscription?.status === 'past_due' && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Your renewal payment did not go through, so your paid plan has
+            ended. Choose a plan below to start it again.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Current plan summary */}
       <Card>
         <CardHeader className="pb-3">
@@ -427,26 +449,29 @@ export function BillingTab() {
                 <PlanIcon plan={plan} />
                 {PLAN_CONFIG[plan].name} Plan
                 <Badge variant={planBadgeVariant(plan)}>
-                  {subscription?.status === 'past_due'
+                  {subscription?.status === 'grace_period'
                     ? 'Payment due'
-                    : 'Active'}
+                    : subscription?.status === 'past_due'
+                      ? 'Payment failed'
+                      : 'Active'}
                 </Badge>
               </CardTitle>
-              {(limits?.effective_period_end ??
-                subscription?.current_period_end) && (
-                <CardDescription>
-                  {subscription?.status === 'canceled'
-                    ? `Access until ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`
-                    : `Renews ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`}
-                  {(limits?.extension_days ?? 0) > 0 && (
-                    <span className="ml-1 text-emerald-600 dark:text-emerald-400">
-                      · includes {limits!.extension_days} day
-                      {limits!.extension_days === 1 ? '' : 's'} of service
-                      credit
-                    </span>
-                  )}
-                </CardDescription>
-              )}
+              {!isPaymentDue(subscription?.status) &&
+                (limits?.effective_period_end ??
+                  subscription?.current_period_end) && (
+                  <CardDescription>
+                    {subscription?.status === 'canceled'
+                      ? `Access until ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`
+                      : `Renews ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`}
+                    {(limits?.extension_days ?? 0) > 0 && (
+                      <span className="ml-1 text-emerald-600 dark:text-emerald-400">
+                        · includes {limits!.extension_days} day
+                        {limits!.extension_days === 1 ? '' : 's'} of service
+                        credit
+                      </span>
+                    )}
+                  </CardDescription>
+                )}
             </div>
             {plan !== 'starter' && (
               <Button
