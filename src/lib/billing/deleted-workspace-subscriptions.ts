@@ -5,7 +5,8 @@ import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 import {
   cancelNow,
-  getSubscriptionStatus,
+  cancelScheduledChange,
+  readRazorpaySubscription,
   RazorpayRefusedError,
   RazorpayUnreachableError,
 } from './razorpay-subscription';
@@ -57,7 +58,7 @@ export async function assertSubscriptionsCanBeCancelled(
   }
 
   try {
-    await Promise.all(ids.map(getSubscriptionStatus));
+    await Promise.all(ids.map((id) => readRazorpaySubscription(id)));
   } catch (err) {
     if (err instanceof RazorpayUnreachableError) {
       throw new UserFacingError(
@@ -76,16 +77,35 @@ export async function assertSubscriptionsCanBeCancelled(
   }
 }
 
+/** False when Razorpay refused, which can also mean it has already ended. */
+async function tryCancelNow(id: string): Promise<boolean> {
+  try {
+    await cancelNow(id);
+    return true;
+  } catch (err) {
+    if (err instanceof RazorpayRefusedError) return false;
+    throw err;
+  }
+}
+
 /** Cancels a subscription at once and returns the status it is left in. Safe
  *  to repeat: the status is read first, so a cancel whose answer never arrived
- *  is found done. Taken or refused, only Razorpay's own status says it ended. */
+ *  is found done. Taken or refused, only Razorpay's own status says it ended.
+ *  Razorpay can refuse because a plan change is scheduled, so that is
+ *  withdrawn and the cancel sent again even if the withdrawal is in doubt. */
 async function endSubscription(id: string): Promise<string> {
-  const status = await getSubscriptionStatus(id);
-  if (ENDED_STATUSES.includes(status)) return status;
-  await cancelNow(id).catch((err: unknown) => {
-    if (!(err instanceof RazorpayRefusedError)) throw err;
-  });
-  return getSubscriptionStatus(id);
+  const live = await readRazorpaySubscription(id);
+  if (ENDED_STATUSES.includes(live.status)) return live.status;
+  if (!(await tryCancelNow(id)) && live.hasScheduledChanges !== false) {
+    await cancelScheduledChange(live).catch((err: unknown) => {
+      console.error(
+        `[billing] ${logText(id)}: its scheduled plan change was not confirmed withdrawn:`,
+        err
+      );
+    });
+    await tryCancelNow(id);
+  }
+  return (await readRazorpaySubscription(id)).status;
 }
 
 /** Moves the next attempt on before calling Razorpay, so a run at the same

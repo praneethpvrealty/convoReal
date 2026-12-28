@@ -37,7 +37,9 @@ export function fakeRazorpaySubscriptions({
 
     const status = statuses[id];
     if (!status) return refuse('The id provided does not exist');
-    if (method === 'GET') return Response.json({ id, status });
+    if (method === 'GET') {
+      return Response.json({ id, status, has_scheduled_changes: false });
+    }
     if (action !== 'cancel') return refuse(`Unexpected ${method} ${action}`);
 
     const { cancel_at_cycle_end: atCycleEnd } = JSON.parse(String(init.body));
