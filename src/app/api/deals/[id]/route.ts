@@ -413,7 +413,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
     const result = await deleteDealWithCleanup(ctx, dealId);
     if (!result.ok) {
       return NextResponse.json(
-        { error: result.error },
+        { error: result.error, ...(result.code ? { code: result.code } : {}) },
         { status: result.status }
       );
     }

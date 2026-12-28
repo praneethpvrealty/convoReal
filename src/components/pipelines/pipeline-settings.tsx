@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   DndContext,
   PointerSensor,
@@ -58,6 +59,18 @@ const STAGE_COLORS = [
   '#06b6d4',
 ];
 
+/** Deleting a pipeline cascades to its deals. Without a count, because it
+ *  is loading or failed, the warning still says they go. */
+function deleteWarning(deals: number | null): string {
+  if (deals === 0) {
+    return "This pipeline has no deals. Deleting it can't be undone.";
+  }
+  if (deals === 1) {
+    return "The 1 deal in this pipeline will be permanently deleted, along with its documents, payment schedule and history. If it put a property under contract or sold it, that property goes back to Available unless another deal holds it. This can't be undone.";
+  }
+  return `${deals === null ? 'All deals' : `All ${deals} deals`} in this pipeline will be permanently deleted, along with their documents, payment schedules and history. Properties they put under contract or sold go back to Available unless another deal holds them. This can't be undone.`;
+}
+
 interface PipelineSettingsProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -98,6 +111,20 @@ export function PipelineSettings({
     setShowDeleteConfirm(false);
   }, [open, pipeline, stages]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  const { data: dealCount, isFetching: countingDeals } = useQuery({
+    queryKey: ['pipeline-deal-count', pipeline.id],
+    enabled: open && showDeleteConfirm,
+    staleTime: 0,
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('deals')
+        .select('id', { count: 'exact', head: true })
+        .eq('pipeline_id', pipeline.id);
+      if (error) throw error;
+      return count;
+    },
+  });
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
@@ -238,22 +265,33 @@ export function PipelineSettings({
 
   async function handleDeletePipeline() {
     setDeleting(true);
-    // ON DELETE CASCADE handles deals + stages.
-    const { data: deleted, error } = await supabase
-      .from('pipelines')
-      .delete()
-      .eq('id', pipeline.id)
-      .select('id');
-    setDeleting(false);
-    if (error || !deleted?.length) {
-      toast.error(
-        error?.code === '23001' ? error.message : 'Failed to delete pipeline'
-      );
-      return;
+    try {
+      const res = await fetch(`/api/pipelines/${pipeline.id}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(json?.error || 'Failed to delete pipeline', {
+          duration: 10000,
+        });
+        return;
+      }
+      onOpenChange(false);
+      onPipelinesChanged();
+      const stuck = json?.data?.properties_not_reopened ?? 0;
+      if (stuck > 0) {
+        toast.warning(
+          `Pipeline deleted, but ${stuck === 1 ? '1 property' : `${stuck} properties`} could not be set back to Available. Check their status in Inventory.`,
+          { duration: 10000 }
+        );
+      } else {
+        toast.success('Pipeline deleted');
+      }
+    } catch {
+      toast.error('Failed to delete pipeline');
+    } finally {
+      setDeleting(false);
     }
-    onOpenChange(false);
-    onPipelinesChanged();
-    toast.success('Pipeline deleted');
   }
 
   return (
@@ -272,8 +310,9 @@ export function PipelineSettings({
                   Delete Pipeline
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  This will archive all deals in this pipeline. This cannot be
-                  undone.
+                  {deleteWarning(
+                    countingDeals || dealCount === undefined ? null : dealCount
+                  )}
                 </p>
               </div>
             </div>

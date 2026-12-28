@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import { deleteDealWithCleanup } from '@/lib/deals/delete-deal';
+import { DEAL_HAS_INVOICE, keptDealsMessage } from '@/lib/deals/invoice-block';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -124,16 +125,21 @@ export async function POST(request: Request) {
     }
 
     const failed: string[] = [];
+    let kept = 0;
     for (const dealId of dealIds) {
       const result = await deleteDealWithCleanup(ctx, dealId);
-      if (!result.ok && result.status !== 404) failed.push(dealId);
+      if (result.ok || result.status === 404) continue;
+      failed.push(dealId);
+      if (result.code === DEAL_HAS_INVOICE) kept += 1;
     }
+    const failedMessage = keptDealsMessage(kept, failed.length - kept);
 
     return NextResponse.json({
       data: {
         items: removed.length,
         deals: dealIds.length - failed.length,
         ...(failed.length > 0 ? { failed_deals: failed } : {}),
+        ...(failedMessage ? { failed_message: failedMessage } : {}),
       },
     });
   } catch (err) {

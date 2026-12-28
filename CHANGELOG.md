@@ -19,6 +19,25 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a pipeline no longer leaves its deals' files and properties behind.**
+  The deals' uploaded documents stayed in storage, and properties they had put
+  under contract or sold kept that status. The files are now removed and those
+  properties go back to Available, unless another deal holds them or you have
+  since changed the status yourself. Buyers are not messaged about properties
+  that reopen this way.
+
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
+
 - **The app's background fills the whole screen on foldables and tablets.** On
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
@@ -36,9 +55,9 @@ than a written entry. Newest first.
   workspace's own folder before it opens, reads, prints or removes it. A deal
   document must also be in its own deal's folder, including when someone opens
   it from a share link. Photo uploads and e-Khata reads use the same check.
-  Nothing changes for files added through the app. Deleting a deal now also
-  removes a document whose file name has two dots in a row, which used to stay
-  in storage.
+  Nothing changes for files added through the app. Deleting a deal or a
+  pipeline now also removes a document whose file name has two dots in a row,
+  which used to stay in storage.
 
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
