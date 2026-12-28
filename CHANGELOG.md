@@ -53,6 +53,22 @@ than a written entry. Newest first.
   billing for Indian businesses), templates, message limits, changing numbers,
   error codes and a checklist to print. It no longer says the WhatsApp Business
   app can stay on a connected number, which ConvoReal does not support yet.
+- **Paid Marketplace flows are now actually paid.** The price typed when an item
+  was created was dropped, so it was published free, and a paid flow could be
+  turned on from the Flows page without buying it. The price and currency are
+  now saved before any workspace gets a copy, and an unpaid copy cannot be
+  turned on from anywhere. A workspace now gets a paid flow only when it buys
+  it: until then it sees the name, description and price, not a draft on the
+  Flows page. Flows that are already on keep running, no draft is removed, and
+  a workspace that turned a flow on while it was free keeps it. A buyer who
+  deletes their copy is no longer asked to pay again when it is re-created, and
+  the admin screen no longer goes blank after publishing or refreshing an item.
+  Items already saved with the wrong price need their price set by hand.
+  Built-in templates can no longer be given a price, because every workspace
+  can already copy them free; to sell a flow, publish one you built.
+  **Migration required, after the deployment is live:**
+  `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
+  change ignores a payment from a workspace that has no copy yet.
 - **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
   Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
   while WhatsApp was limiting marketing messages to that person. That limit is

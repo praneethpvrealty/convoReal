@@ -343,6 +343,7 @@ export default function FlowsPage() {
         }
       }
 
+      if (confirmed) queryClient.invalidateQueries({ queryKey: flowsKey });
       if (confirmed?.account_status === 'enabled') {
         toast.success('Payment successful. Your flow is now active.', {
           id: 'payment-processing',

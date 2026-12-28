@@ -11400,6 +11400,113 @@
           ]
         }
       ]
+    },
+    {
+      "id": "flow-marketplace",
+      "name": "Flow Marketplace — priced flows the platform admin sells to every workspace",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "MKT-001",
+          "rule": "The price and currency typed for a Marketplace item are saved with it, and before any workspace gets a copy, whether the item is published on creation or in an update that also changes its price. A price is a whole number of paise or cents from 0 up; a blank, fractional, negative or text price, or a currency other than INR or USD, is refused and changes nothing, never read as free.",
+          "tests": [
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-001]"
+            },
+            {
+              "file": "src/lib/marketplace/price.test.ts",
+              "case": "[MKT-001]"
+            }
+          ],
+          "guards": [
+            "src/lib/marketplace/admin.ts",
+            "src/lib/marketplace/price.ts"
+          ]
+        },
+        {
+          "id": "MKT-002",
+          "rule": "The admin Marketplace screen reloads its list from the server after an item is created or refreshed, so every card carries its price, its step count and how many accounts use it.",
+          "tests": [
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-002]"
+            }
+          ],
+          "guards": ["src/app/(dashboard)/admin/marketplace-tab.tsx"]
+        },
+        {
+          "id": "MKT-003",
+          "rule": "A workspace's copy of a priced item is turned on only after it is bought, from the Marketplace card, the Flows page or the member's own login alike: a trigger on flows refuses it and the route answers 402 purchase_required. A flow that is already on keeps running. Turning on a copy while the item is free records it as enabled, so pricing the item later does not lock that workspace out, even after its copy is deleted and re-created; free copies that were on, or had run, before this rule are recorded too.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/flows/[id]/activate/route.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/activate/order.test.ts",
+              "case": "[MKT-003]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-004",
+          "rule": "A purchase survives its flow being deleted and re-created: the new copy is marked purchased, so the workspace turns it on without paying again.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-004]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-005",
+          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. An item unpublished between checkout and payment is still delivered. A built-in template cannot be priced, because every workspace can already copy it free from the template gallery. Copies already handed out while an item was free, or before this rule, are never deleted.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/marketplace.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-005]"
+            }
+          ],
+          "guards": [
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/marketplace/items/route.ts",
+            "src/app/api/admin/marketplace/items/[id]/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        }
+      ]
     }
   ]
 }
