@@ -8994,10 +8994,14 @@
         },
         {
           "id": "ACC-030",
-          "rule": "A person who leaves a workspace leaves none of its conversations assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. assigned_team_id stays, as it does on contacts: a conversation with no team becomes one any leader of the account can read and update, and one held by a team stays in that team's queue, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. No writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations were hidden from leaders until a manager or coordinator reassigned them, new messages in them were not routed again, and alerts about them went to the person who had left. The regression case runs the migration, remove_account_member and the row policies in a scratch Postgres where one is installed.",
+          "rule": "A person who leaves a workspace leaves none of its conversations or contacts assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. A second trigger clears contacts.assigned_agent_id when the profile moves; when it is deleted, that column's foreign key does. assigned_team_id stays on both: a conversation or contact with no team becomes one any leader of the account can read and update, and one held by a team stays with that team, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. handoff_contact refuses a new agent outside the account, and no writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations, and the contacts of one removed from the team, were hidden from leaders until a manager or coordinator reassigned them, new messages in those conversations were not routed again, and alerts went to the person who had left. The regression cases run the migrations, remove_account_member and the row policies in a scratch Postgres where one is installed.",
           "tests": [
             {
               "file": "src/lib/migrations/unassign-departed-agent-conversations.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/migrations/unassign-departed-agent-contacts.test.ts",
               "case": "[ACC-030]"
             },
             {
@@ -9011,6 +9015,7 @@
           ],
           "guards": [
             "supabase/migrations/20261228093500_unassign_departed_agent_conversations.sql",
+            "supabase/migrations/20261228110410_unassign_departed_agent_contacts.sql",
             "src/lib/whatsapp/routing-engine.ts",
             "src/lib/automations/engine.ts",
             "src/lib/flows/engine.ts"
@@ -9679,7 +9684,7 @@
         },
         {
           "id": "ACC-031",
-          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). In both routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. The web has no delete button for either.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). In both routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
@@ -9704,6 +9709,7 @@
             "src/lib/auth/login-uses.ts",
             "src/lib/den/account-deletion.ts",
             "mobile/lib/account-deletion.ts",
+            "mobile/components/delete-account-row.tsx",
             "mobile/app/(den)/den/settings.tsx"
           ]
         }

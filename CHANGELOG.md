@@ -157,6 +157,12 @@ than a written entry. Newest first.
   with that team. An automation or flow that names someone who has left no
   longer assigns chats to them. **Migration required:**
   `20261228093500_unassign_departed_agent_conversations.sql`.
+- **A teammate you remove no longer keeps their contacts.** Contacts assigned
+  to someone removed from the team stayed assigned to them, so team leaders
+  could not see those contacts and alerts about them still went to the person
+  who had left. They now become unassigned; one that belongs to a team stays
+  with that team. Chats already worked this way. **Migration required:**
+  `20261228110410_unassign_departed_agent_contacts.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you
@@ -180,6 +186,7 @@ than a written entry. Newest first.
   deleting the Portfolio account also deleted your workspace login, and a
   workspace owner got an error with the Portfolio already gone. Now only the
   Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If you have a workspace, the app keeps you signed in and opens it.
   If the login can't be deleted, nothing changes and you can try again.
   Deleting your ConvoReal account still deletes the whole login, a Portfolio on
   it included; the app now says so first, and that owner's WhatsApp updates
