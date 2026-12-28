@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deal documents, invoice signatures and call recordings open only for the
+  workspace that owns the file.** The server now checks that the file is in the
+  workspace's own folder before it opens, reads, prints or removes it. A deal
+  document must also be in its own deal's folder, including when someone opens
+  it from a share link. Photo uploads and e-Khata reads use the same check.
+  Nothing changes for files added through the app. Deleting a deal now also
+  removes a document whose file name has two dots in a row, which used to stay
+  in storage.
+
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
   invoice that was no longer a draft was linked to them, and cancelling the
