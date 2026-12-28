@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Showcase Pulse no longer draws visitors over the listings.** On Android the
+  visitor activity cards could appear on top of the viewed listings, leaving
+  both unreadable. They now stay below. The same fix covers the other mobile
+  lists that fade in, such as Contacts, Properties, Deals and Match Radar.
 - **Contact names are shown in full on the mobile app.** On the Contacts tab
   and in the Agents list, a name next to a name tag, call button and time was
   cut to a few letters ("B…"). The name now takes the room it needs, and the
