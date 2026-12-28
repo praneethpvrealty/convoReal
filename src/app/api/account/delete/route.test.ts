@@ -22,8 +22,8 @@ const state = vi.hoisted(() => ({
   refusal: null as { code: string; message: string } | null,
   answerLost: false,
   relocationFails: false,
-  loginDeletionFails: false,
   deferred: [] as (() => unknown)[],
+  loginDeleteError: null as { message: string } | null,
 }));
 const removeAccountContactPhotos = vi.hoisted(() => vi.fn());
 
@@ -76,8 +76,13 @@ vi.mock('@/lib/supabase/admin', () => ({
       auth: {
         admin: {
           deleteUser: async (id: string) => {
-            if (state.loginDeletionFails) return { error: { message: 'down' } };
+            if (state.loginDeleteError) {
+              return { error: state.loginDeleteError };
+            }
             state.deletedLogins.push(id);
+            state.tables.profiles = state.tables.profiles.filter(
+              (row) => row.user_id !== id
+            );
             return { error: null };
           },
         },
@@ -129,8 +134,8 @@ beforeEach(() => {
   state.answerLost = false;
   __resetRateLimitForTests();
   state.relocationFails = false;
-  state.loginDeletionFails = false;
   state.deferred = [];
+  state.loginDeleteError = null;
   removeAccountContactPhotos.mockClear();
 });
 
@@ -223,6 +228,31 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     state.claims = null;
     expect((await remove()).status).toBe(401);
     expect(state.deletedLogins).toEqual([]);
+  });
+});
+
+describe('[ACC-027] a member whose login cannot be deleted', () => {
+  it('[ACC-027] keeps their profile, so they are not left without a workspace', async () => {
+    state.tables.profiles = [
+      profile('user-1', 'agent'),
+      profile('owner-of-a', 'owner'),
+    ];
+    state.loginDeleteError = { message: 'Database error deleting user' };
+
+    const res = await remove();
+
+    expect(res.status).toBe(500);
+    expect(state.deletedLogins).toEqual([]);
+    expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
+      'user-1',
+      'owner-of-a',
+    ]);
+
+    state.loginDeleteError = null;
+    expect((await remove()).status).toBe(200);
+    expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
+      'owner-of-a',
+    ]);
   });
 });
 
@@ -340,7 +370,7 @@ describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
   );
 
   it('[BIL-006] still cancels when the workspace is gone but the login could not be deleted', async () => {
-    state.loginDeletionFails = true;
+    state.loginDeleteError = { message: 'down' };
     const { cancelled } = razorpay();
 
     expect((await remove()).status).toBe(500);
@@ -453,7 +483,7 @@ describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
         profile('user-1', 'agent'),
         profile('user-2', 'owner'),
       ];
-      state.loginDeletionFails = loginDeletionFails;
+      state.loginDeleteError = loginDeletionFails ? { message: 'down' } : null;
       const { fetchMock } = razorpay();
 
       expect((await remove()).status).toBe(status);

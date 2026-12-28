@@ -542,6 +542,7 @@ Plus:
 - `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;`
 - RLS policies using `is_account_member(target_account_id, min_role)` for SELECT and `is_account_writer(target_account_id, min_role)` for INSERT, UPDATE, DELETE and ALL (§2.6).
 - Use `IF NOT EXISTS` for idempotency.
+- A person column that only records who did something is nullable with `REFERENCES auth.users(id) ON DELETE SET NULL`. `ON DELETE CASCADE` from `auth.users` is for a row that is personal to the login; on any other table with an `account_id` the `hand_over_workspace_rows` trigger passes the row to the account owner when the login is deleted. A new cascading key fails `src/lib/migrations/login-delete-keeps-workspace-rows.test.ts` until it is declared one or the other there, and a personal one is added to the trigger's list (ACC-027). A trigger that makes a table immutable must accept its author being cleared once that login is gone.
 - Change an existing policy with `ALTER POLICY`, not `DROP POLICY` followed by `CREATE POLICY`. The Supabase connector holds any statement containing `DROP` for an interactive confirmation that an agent session cannot give, so such a migration never reaches production: the policy half of `20261004155516_flow_automation_write_read_only_rls.sql` stayed unapplied that way. `ALTER POLICY` keeps the policy's command and roles, so it cannot change those; a new policy goes behind an `IF NOT EXISTS` check on `pg_policies`.
 
 ### 7.3 Key tables by domain
