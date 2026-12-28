@@ -15,7 +15,8 @@ const state = vi.hoisted(() => ({
   directCalls: 0,
   authListener: null as
     null | ((event: string, session: { user: { id: string } } | null) => void),
-  signOut: vi.fn(),
+  revoke: vi.fn(),
+  removeSession: vi.fn(),
 }));
 
 vi.mock('@/lib/navigation', () => ({ reloadTo: vi.fn() }));
@@ -32,14 +33,15 @@ vi.mock('@/lib/supabase/client', () => {
   const client = {
     auth: {
       getSession: async () => ({
-        data: { session: { user: { id: 'user-1' } } },
+        data: { session: { access_token: 'token-1', user: { id: 'user-1' } } },
         error: null,
       }),
       onAuthStateChange: (listener: NonNullable<typeof state.authListener>) => {
         state.authListener = listener;
         return { data: { subscription: { unsubscribe: () => {} } } };
       },
-      signOut: state.signOut,
+      admin: { signOut: state.revoke },
+      _removeSession: state.removeSession,
     },
     from: () => query,
   };
@@ -220,7 +222,8 @@ describe('[ACC-011] AuthProvider scopes the stored query cache to the signed-in 
 
 describe('[ACC-026] AuthProvider signs out during a Supabase outage', () => {
   beforeEach(() => {
-    state.signOut.mockReset();
+    state.revoke.mockReset();
+    state.removeSession.mockReset();
     vi.mocked(reloadTo).mockReset();
     vi.stubGlobal('fetch', fetchMock);
     state.direct = async () => ({
@@ -244,24 +247,32 @@ describe('[ACC-026] AuthProvider signs out during a Supabase outage', () => {
   }
 
   it('drops the session from this browser when the revoke fails', async () => {
-    state.signOut
-      .mockResolvedValueOnce({ error: new Error('HTTP 503') })
+    state.revoke
+      .mockResolvedValueOnce({ error: { status: 503 } })
       .mockResolvedValueOnce({ error: null });
 
     await signOutFromMenu();
 
     await waitFor(() => expect(reloadTo).toHaveBeenCalledWith('/login'));
-    expect(state.signOut.mock.calls).toEqual([[], [{ scope: 'local' }]]);
+    expect(state.revoke.mock.calls).toEqual([
+      ['token-1', 'global'],
+      ['token-1', 'local'],
+    ]);
+    expect(state.removeSession).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('name').textContent).toBe('none');
   });
 
-  it('still leaves for the login page when the revoke never answers', async () => {
-    state.signOut.mockReturnValue(new Promise(() => {}));
+  it('drops the session before leaving when the revoke never answers', async () => {
+    state.revoke.mockReturnValue(new Promise(() => {}));
+    state.removeSession.mockImplementation(async () => {
+      expect(reloadTo).not.toHaveBeenCalled();
+    });
 
     await signOutFromMenu();
 
     await waitFor(() => expect(reloadTo).toHaveBeenCalledWith('/login'), {
       timeout: 4000,
     });
+    expect(state.removeSession).toHaveBeenCalledTimes(1);
   });
 });

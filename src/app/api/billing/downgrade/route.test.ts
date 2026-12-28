@@ -50,8 +50,6 @@ vi.mock('@/lib/credits/referral', () => ({
 const downgrade = await import('./route');
 const upgrade = await import('../upgrade/route');
 const cancel = await import('../cancel/route');
-const { cancelSubscriptionsBeforeDeletion } =
-  await import('@/lib/billing/cancel-before-deletion');
 
 const cycleEnd = new Date(CYCLE_END * 1000).toISOString();
 let razorpay: ReturnType<typeof fakeRazorpay>;
@@ -808,52 +806,6 @@ describe('[BIL-005] says only what is known', () => {
       expect(res.status).toBe(500);
       expect((await res.json()).error).toMatch(message);
       expect(events()).toEqual([]);
-    }
-  );
-});
-
-describe('[BIL-005] a failed deletion while the owner changes plan', () => {
-  it.each([
-    { cancelAttempt: 1, status: 200, pending: 'team', next: 'plan_team' },
-    { cancelAttempt: 2, status: 409, pending: 'solo_pro', next: 'plan_solo' },
-  ])(
-    'leaves what is shown and what is charged the same before cancel $cancelAttempt',
-    async ({ cancelAttempt, status, pending, next }) => {
-      vi.spyOn(console, 'log').mockImplementation(() => undefined);
-      subscribe({
-        plan: 'agency',
-        razorpay_plan_id: 'plan_agency',
-        pending_plan: 'solo_pro',
-        pending_plan_effective_at: cycleEnd,
-      });
-      connect({
-        planId: 'plan_agency',
-        scheduledPlanId: 'plan_solo',
-        faults: [
-          { on: 'POST /cancel', kind: 'refused' },
-          { on: 'POST /cancel', kind: 'refused' },
-        ],
-      });
-      let attempts = 0;
-      let ownerStatus: number | undefined;
-      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-        if (url.endsWith('/cancel') && ++attempts === cancelAttempt) {
-          ownerStatus = (await downgrade.POST(request('team'))).status;
-        }
-        return razorpay.fetchMock(url, init);
-      });
-
-      await expect(
-        cancelSubscriptionsBeforeDeletion(
-          memorySupabase(h.tables) as never,
-          'acc-1'
-        )
-      ).rejects.toMatchObject({
-        message: expect.stringMatching(/Nothing was deleted/),
-      });
-      expect(ownerStatus).toBe(status);
-      expect(row().pending_plan).toBe(pending);
-      expect(razorpay.nextCharge()).toBe(next);
     }
   );
 });

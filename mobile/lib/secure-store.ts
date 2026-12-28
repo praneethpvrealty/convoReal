@@ -17,8 +17,10 @@ import * as SecureStore from 'expo-secure-store';
  * Simulators can lack keychain entitlements entirely, which makes
  * SecureStore throw and login unable to persist a session. On a
  * simulator only (`!Device.isDevice`) the AES key falls back to
- * AsyncStorage; on real hardware a keychain failure still throws —
- * the fallback can never weaken storage for an actual user.
+ * AsyncStorage; on real hardware a keychain failure still throws when
+ * reading or writing — the fallback can never weaken storage for an
+ * actual user. Removing succeeds once either half is gone, because the
+ * other half alone is unreadable.
  */
 const simulatorFallback = !Device.isDevice;
 const fallbackKey = (key: string) => `${key}.simulator-keychain-fallback`;
@@ -78,11 +80,15 @@ export class LargeSecureStore {
   }
 
   async removeItem(key: string): Promise<void> {
-    await AsyncStorage.multiRemove([key, fallbackKey(key)]);
-    try {
-      await SecureStore.deleteItemAsync(key);
-    } catch (e) {
-      if (!simulatorFallback) throw e;
+    const [session, encryptionKey] = await Promise.allSettled([
+      AsyncStorage.multiRemove([key, fallbackKey(key)]),
+      SecureStore.deleteItemAsync(key),
+    ]);
+    if (
+      session.status === 'rejected' &&
+      (simulatorFallback || encryptionKey.status === 'rejected')
+    ) {
+      throw session.reason;
     }
   }
 }

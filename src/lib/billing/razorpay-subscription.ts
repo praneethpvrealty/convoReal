@@ -225,7 +225,9 @@ export async function cancelNow(subscriptionId: string): Promise<void> {
 }
 
 /** Settled by what Razorpay says is scheduled afterwards, not by its reply. */
-async function cancelScheduledChange(live: LiveSubscription): Promise<void> {
+export async function cancelScheduledChange(
+  live: LiveSubscription
+): Promise<void> {
   if (live.hasScheduledChanges === false) return;
   const failure = await callRazorpay(
     live.id,
