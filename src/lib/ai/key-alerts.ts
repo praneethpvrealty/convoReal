@@ -67,34 +67,16 @@ async function claim(slot: string, keyId: string | null): Promise<boolean> {
   return true;
 }
 
-async function notifyPlatformAdmins(
-  title: string,
-  body: string
-): Promise<number> {
-  const { data } = await supabaseAdmin()
-    .from('profiles')
-    .select('user_id, account_id')
-    .eq('role', 'super_admin');
-  const admins = (data ?? []) as Array<{
-    user_id: string;
-    account_id: string | null;
-  }>;
-  const { createNotification } = await import('@/lib/notifications/create');
-  let sent = 0;
-  for (const admin of admins) {
-    if (!admin.account_id) continue;
-    await createNotification({
-      accountId: admin.account_id,
-      userId: admin.user_id,
-      type: 'ai_key_alert',
-      title,
-      body,
-      link: '/admin',
-      channels: { inApp: true, whatsapp: true, push: true },
-    });
-    sent += 1;
-  }
-  return sent;
+async function notifyAdmins(title: string, body: string): Promise<void> {
+  const { notifyPlatformAdmins } =
+    await import('@/lib/notifications/platform-admins');
+  await notifyPlatformAdmins({
+    type: 'ai_key_alert',
+    title,
+    body,
+    link: '/admin',
+    channels: { inApp: true, whatsapp: true, push: true },
+  });
 }
 
 const REASON_LIMIT = 160;
@@ -130,7 +112,7 @@ export async function alertKeyExhausted(
 ): Promise<boolean> {
   try {
     if (!(await claim(`key:${entry.label}`, entry.id))) return false;
-    await notifyPlatformAdmins(
+    await notifyAdmins(
       `Gemini key "${entry.label}" has run out`,
       `${alertReason(message)}\n\n${nextStep(hasNextKey)}`
     );
@@ -147,7 +129,7 @@ export async function alertAllKeysResting(
 ): Promise<boolean> {
   try {
     if (!(await claim('all', null))) return false;
-    await notifyPlatformAdmins(
+    await notifyAdmins(
       'Every Gemini key is resting',
       `AI features are failing until a key recovers or a new one is added in Admin → AI keys. Keys: ${labels.join(', ')}.${reason ? `\n\nLast error: ${alertReason(reason)}` : ''}`
     );
@@ -171,7 +153,7 @@ export async function alertModelLifecycle(
       ),
       ...restored.map((model) => `${model} answers again and is back in use.`),
     ];
-    await notifyPlatformAdmins(
+    await notifyAdmins(
       'Gemini models updated',
       `${lines.join('\n')}\n\nAdd a price for any new model in Admin → AI keys, and update the default chains in src/lib/ai/gemini.ts.`
     );

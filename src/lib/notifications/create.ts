@@ -48,6 +48,7 @@ export type NotificationType =
   | 'document_request'
   | 'subscription_extended'
   | 'payment_failed'
+  | 'payment_refund'
   | 'listing_interest'
   | 'portal_listing_expiry'
   | 'requirement_shared'

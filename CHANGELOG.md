@@ -19,6 +19,21 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
+  was recorded nowhere here, so revenue still counted the money and the
+  customer kept every credit it had bought. Each refund is now listed with its
+  workspace, amount and status, and is taken off the month's revenue. Platform
+  admins get a notice when one completes, and a WhatsApp message as well when
+  one fails. A button takes back the credits that payment bought and the
+  customer has not used, after a confirmation. A refund never ends a plan by
+  itself, because it may be for a payment made twice.
+  Refunds made before this update are not listed, nor are Stripe ones.
+  **Migration required, before the app update:**
+  `20261228121500_payment_refunds.sql`.
+  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
+  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
+  Settings → Webhooks).
+
 - **A contact named on an old deal document or an invoice can be deleted.**
   Deleting a contact failed if a replaced deal document, or any invoice that
   was no longer a draft, was linked to them, and cancelling the invoice did not
