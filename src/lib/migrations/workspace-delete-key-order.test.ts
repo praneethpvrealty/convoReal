@@ -58,11 +58,11 @@ const triggers = [
     migrations.flatMap((sql) =>
       [
         ...sql.matchAll(
-          /CREATE (?:OR REPLACE )?TRIGGER (\w+)\s+BEFORE ([^;]*?) ON [\w.]+[^;]*?EXECUTE FUNCTION (?:public\.)?(\w+)\(\);/g
+          /CREATE (?:OR REPLACE )?TRIGGER (\w+)\s+BEFORE ([^;]*?) ON ([\w.]+)[^;]*?EXECUTE FUNCTION (?:public\.)?(\w+)\(\);/g
         ),
-      ].map(([statement, name, events, guard]) => [
+      ].map(([statement, name, events, table, guard]) => [
         name,
-        { statement, events, guard },
+        { statement, events, table, guard },
       ])
     )
   ).values(),
@@ -90,9 +90,12 @@ describe('[ACC-030] the guards on a deal’s kept records, as written', () => {
     );
   });
 
-  it('holds for every trigger that can refuse a delete, including a later one', () => {
+  it('holds for every workspace trigger that can refuse a delete, including a later one', () => {
     const refusing = triggers
-      .filter(({ events }) => /\bDELETE\b/.test(events))
+      .filter(
+        ({ events, table }) =>
+          /\bDELETE\b/.test(events) && !table.startsWith('auth.')
+      )
       .map(({ guard }) => guard)
       .filter((guard) => latestFunction(guard).includes('RAISE EXCEPTION'));
     expect(refusing).toEqual(expect.arrayContaining(guards));
