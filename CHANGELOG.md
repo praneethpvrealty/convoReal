@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a workspace no longer fails on a database restored from a
+  backup.** If the workspace held an approved, executed or replaced deal
+  document, a deal timeline, a published update or a paid co-broker payout,
+  the deletion stopped after the teammates had already been moved out. It now
+  goes through. These records are still protected while the workspace is in
+  use.
+  **Migration required:** `20261228105000_deal_guards_allow_workspace_delete.sql`,
+  after `20261227100200_login_delete_keeps_workspace_rows.sql`.
+
 - **Only the owner can delete a team.** The app already offered this to the
   owner alone, but the server also accepted it from a leader, for any team in
   the workspace. Deleting a team leaves its members, contacts and conversations
