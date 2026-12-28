@@ -18,3 +18,23 @@ export function deleteAccountConsequence(
   if (!accountRole) return UNKNOWN_ROLE_CONSEQUENCE;
   return accountRole === 'owner' ? OWNER_CONSEQUENCE : MEMBER_CONSEQUENCE;
 }
+
+const PORTFOLIO_CONSEQUENCE =
+  'Your Portfolio account is deleted permanently and unlinked from every agency you are connected to. You stop receiving WhatsApp updates about your properties.';
+
+/**
+ * The Portfolio delete prompt. A missing profile is either an owner who
+ * is not staff or one whose profile has not loaded, so that wording is
+ * true of both.
+ */
+export function deletePortfolioConsequence(hasStaffProfile: boolean): string {
+  return hasStaffProfile
+    ? `${PORTFOLIO_CONSEQUENCE} Your ConvoReal workspace and the login you use for it stay as they are.`
+    : `${PORTFOLIO_CONSEQUENCE} Your login is deleted too, unless you also use it for a ConvoReal workspace.`;
+}
+
+export const PORTFOLIO_DELETED_LOGIN_KEPT = {
+  title: 'Portfolio account deleted',
+  message:
+    'Your login is still active because you also use it for your ConvoReal workspace. To delete it as well, open More and choose Delete my account.',
+};

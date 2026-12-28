@@ -9443,6 +9443,30 @@
             "src/app/api/den/account/route.ts",
             "src/lib/whatsapp/routing-engine.ts"
           ]
+        },
+        {
+          "id": "ACC-031",
+          "rule": "Deleting a Portfolio account never deletes a login that is also staff. Signing in to Portfolio by WhatsApp code reaches the same auth user as the staff login on that number, so DELETE /api/den/account first checks for a profile or a workspace owned by the login, and a check that cannot be read answers 500 and changes nothing. A staff login keeps its profile, workspace, role and session: only the den_users row and its agency links are deleted, and the answer says loginKept. A login with neither is deleted, and the den_users row goes with it in the same transaction, never before it, so a refused delete leaves the Portfolio account in place to try again. Digest consent is declined on the linked contacts either way. The mobile prompt tells staff that the workspace and its login stay, and states both outcomes while no staff profile is loaded; the shared last prompt never claims that all data is deleted. When the login is kept the app is not signed out: it opens the staff workspace, drops the cached Portfolio data and says where the login itself can be deleted. Mobile only: the web Portfolio has no delete button.",
+          "tests": [
+            {
+              "file": "src/app/api/den/account/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "mobile/lib/account-deletion.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-031]"
+            }
+          ],
+          "guards": [
+            "src/app/api/den/account/route.ts",
+            "mobile/app/(den)/den/settings.tsx",
+            "mobile/components/delete-account-row.tsx",
+            "mobile/lib/account-deletion.ts"
+          ]
         }
       ]
     },

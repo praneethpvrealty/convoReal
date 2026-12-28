@@ -119,11 +119,13 @@ export function updateDenSettings(update: {
 }
 
 /**
- * Permanently delete this Owners Den login and unlink it from every
- * agency. Irreversible — always confirm before calling.
+ * Permanently delete this Owners Den account and unlink it from every
+ * agency. The login goes with it unless a workspace uses it too, which
+ * the server reports as `loginKept`. Irreversible — always confirm
+ * before calling.
  */
 export function deleteDenAccount() {
-  return apiFetch<{ ok: boolean }>('/api/den/account', {
+  return apiFetch<{ ok: boolean; loginKept?: boolean }>('/api/den/account', {
     method: 'DELETE',
     body: JSON.stringify({ confirm: 'DELETE' }),
   });

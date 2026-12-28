@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a Portfolio account no longer touches a login you also use for
+  ConvoReal.** An owner who used one login for both saw "Could not delete your
+  login" after their Portfolio side was already gone, and a teammate lost their
+  staff login with it. Now only the Portfolio account goes: the app says so
+  before you confirm, then takes you back to your workspace, still signed in.
+  An owner who uses the login only for Portfolio still has it deleted, and if
+  that fails nothing is removed, so they can try again.
 - **A teammate who deletes their own login no longer takes the workspace's data
   with them.** The app said the workspace and its data stay, but the contacts,
   deals, conversations, pipelines, templates and other records that person had

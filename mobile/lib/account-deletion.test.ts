@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { deleteAccountConsequence } from './account-deletion';
+import {
+  PORTFOLIO_DELETED_LOGIN_KEPT,
+  deleteAccountConsequence,
+  deletePortfolioConsequence,
+} from './account-deletion';
 
 describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it('[ACC-020] tells an owner the workspace goes with them', () => {
@@ -29,4 +33,30 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
       expect(text).toContain('If you are a member of someone else’s');
     }
   );
+});
+
+describe('[ACC-031] what the Portfolio delete prompt says is lost', () => {
+  it('[ACC-031] tells staff that the workspace and its login stay', () => {
+    const text = deletePortfolioConsequence(true);
+    expect(text).toContain('Your Portfolio account is deleted permanently');
+    expect(text).toContain(
+      'Your ConvoReal workspace and the login you use for it stay as they are.'
+    );
+    expect(text).not.toContain('Your login is deleted');
+  });
+
+  it('[ACC-031] states both outcomes when no staff profile is loaded', () => {
+    expect(deletePortfolioConsequence(false)).toContain(
+      'Your login is deleted too, unless you also use it for a ConvoReal workspace.'
+    );
+  });
+
+  it('[ACC-031] says afterwards that the login is active and where to delete it', () => {
+    expect(PORTFOLIO_DELETED_LOGIN_KEPT.message).toContain(
+      'Your login is still active'
+    );
+    expect(PORTFOLIO_DELETED_LOGIN_KEPT.message).toContain(
+      'open More and choose Delete my account'
+    );
+  });
 });

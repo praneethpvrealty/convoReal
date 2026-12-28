@@ -491,6 +491,9 @@ them by construction; their data access happens through `/api/den/*`
   `digest_frequency`). Self-select/update RLS only; inserts are
   service-role. `referral_source` is the partner slug from the sign-in
   link (`/den/login?ref=<partner>`), written once when the row is created.
+  The login may also be staff (a `profiles` row, or a workspace it owns);
+  `DELETE /api/den/account` then deletes only this row, never the login
+  (ACC-031).
 - `owner_property_values`: The value an owner states for one of their own
   properties (`property_id` unique, `declared_value` in rupees,
   `den_user_id` of the owner who set it). RLS is on with **no policy**:
