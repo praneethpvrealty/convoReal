@@ -7,6 +7,13 @@ import {
   listMarketplaceTemplateSources,
   setMarketplaceItemPublished,
 } from '@/lib/marketplace/admin';
+import {
+  ITEM_CURRENCY_ERROR,
+  ITEM_PRICE_ERROR,
+  TEMPLATE_PRICE_ERROR,
+  isItemCurrency,
+  isItemPrice,
+} from '@/lib/marketplace/price';
 
 /**
  * GET /api/admin/marketplace/items
@@ -109,6 +116,17 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  const { price_cents: priceCents = 0 } = body;
+  if (!isItemPrice(priceCents)) {
+    return NextResponse.json({ error: ITEM_PRICE_ERROR }, { status: 400 });
+  }
+  if (body.source_type === 'template' && priceCents > 0) {
+    return NextResponse.json({ error: TEMPLATE_PRICE_ERROR }, { status: 400 });
+  }
+  const currency = body.currency ?? 'INR';
+  if (!isItemCurrency(currency)) {
+    return NextResponse.json({ error: ITEM_CURRENCY_ERROR }, { status: 400 });
+  }
 
   const admin = supabaseAdmin();
   try {
@@ -120,11 +138,8 @@ export async function POST(request: Request) {
         name: body.name ?? '',
         description: body.description,
         icon: body.icon,
-        price_cents:
-          typeof body.price_cents === 'number'
-            ? Math.max(0, body.price_cents)
-            : 0,
-        currency: body.currency ?? 'INR',
+        price_cents: priceCents,
+        currency,
       },
       guard.userId
     );

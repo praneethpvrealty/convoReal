@@ -28,6 +28,7 @@ const VIEWER: Caller = {
 const state = vi.hoisted(() => ({
   caller: null as Caller | null,
   updates: [] as Array<Record<string, unknown>>,
+  updateError: null as { code: string; message: string } | null,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -78,7 +79,10 @@ vi.mock('@/lib/supabase/admin', () => ({
         },
         select: () => builder,
         eq: () => builder,
-        maybeSingle: async () => ({ data: { id: 'flow-1' }, error: null }),
+        maybeSingle: async () => ({
+          data: state.updateError ? null : { id: 'flow-1' },
+          error: state.updateError,
+        }),
       };
       return builder;
     },
@@ -99,6 +103,7 @@ const activate = (status: string) =>
 beforeEach(() => {
   state.caller = null;
   state.updates = [];
+  state.updateError = null;
 });
 
 describe('[ACC-002] POST /api/flows/[id]/activate', () => {
@@ -125,5 +130,25 @@ describe('[ACC-002] POST /api/flows/[id]/activate', () => {
     expect(state.updates).toEqual([
       expect.objectContaining({ status: 'archived' }),
     ]);
+  });
+});
+
+describe('[MKT-003] POST /api/flows/[id]/activate on an unpaid marketplace flow', () => {
+  it('answers 402 with the reason the database gives', async () => {
+    state.caller = AGENT;
+    state.updateError = { code: 'PT402', message: 'Buy it first.' };
+    const res = await activate('draft');
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({
+      error: 'Buy it first.',
+      code: 'purchase_required',
+    });
+  });
+
+  it('still reports any other database error as a failure', async () => {
+    state.caller = AGENT;
+    state.updateError = { code: '57014', message: 'timeout' };
+    const res = await activate('draft');
+    expect(res.status).toBe(500);
   });
 });

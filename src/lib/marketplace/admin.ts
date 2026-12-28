@@ -35,6 +35,8 @@ export async function createMarketplaceItemSnapshot(
     .from('marketplace_items')
     .insert({
       ...itemData,
+      price_cents: input.price_cents,
+      currency: input.currency ?? 'INR',
       created_by: createdByUserId,
       published: false, // publish is a separate step so we can snapshot first
     })
@@ -165,9 +167,10 @@ async function resolveSource(
 }
 
 /**
- * Publish (or unpublish) a marketplace item. When publishing, provision a
- * disabled copy into every existing account. Unpublishing stops new accounts
- * from receiving the item but leaves existing copies untouched.
+ * Publish (or unpublish) a marketplace item. Publishing offers it to every
+ * existing account: a free item as a disabled copy, a priced one with no copy
+ * until the account buys it. Unpublishing stops new accounts from receiving
+ * the item but leaves existing copies untouched.
  */
 export async function setMarketplaceItemPublished(
   admin: SupabaseClient,
