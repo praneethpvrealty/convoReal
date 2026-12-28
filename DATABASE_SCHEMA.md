@@ -91,6 +91,8 @@ The Engine address book.
 - `status` (TEXT): CHECK constraint `('active', 'pending_review')` (Default: `'active'`).
 - `source` (TEXT): Lead source (e.g. `'MagicBricks'`, `'WhatsApp'`).
 - `lead_temperature` (TEXT): CHECK constraint `('hot', 'warm', 'cold')`.
+- `assigned_agent_id` (UUID, FK -> `profiles.user_id`, SET NULL): the member who holds the contact. The key clears it when their login is deleted, and a trigger on `profiles` (`unassign_departed_agent_contacts`) when they move to another account (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`, SET NULL): the team it is scoped to; kept when the agent leaves.
 - `last_contacted_at` (TIMESTAMPTZ).
 - `whatsapp_marketing_suppressed_until` (TIMESTAMPTZ): Per-recipient Marketing-template cooldown after Meta error 131049. Utility templates are unaffected; any new inbound message clears the value.
 - `whatsapp_marketing_suppression_code` (INTEGER): The Meta code that caused the active cooldown (currently 131049).
