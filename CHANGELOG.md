@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The Android app asks only for your approximate location.** "Near me" no
+  longer requests your precise position. It needs a new Android build, so it
+  does not reach phones as an app update.
+
 - **An owner who replies to a broadcast about another property is answered about
   that property.** An owner who answered a Hollywood Town broadcast with "Send me
   details" was told about their own IT park, because the broadcast named the
