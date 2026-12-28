@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The bot no longer says "nothing fits" when a listing it already shared
+  does.** A buyer who restated their areas was told nothing live fits, although
+  the plot sent the day before still matched. The reply now names that listing
+  again, with its price and link, and offers photos or a site visit. Listings
+  the buyer rejected are never brought back.
+
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
