@@ -2634,6 +2634,10 @@
               "case": "[INV-010]"
             },
             {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[INV-010]"
+            },
+            {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[INV-010]"
             }
@@ -5864,6 +5868,33 @@
             }
           ],
           "guards": ["src/components/pipelines/pipeline-settings.tsx"]
+        },
+        {
+          "id": "PIPE-009",
+          "rule": "Deleting a pipeline cleans up after its deals and goes through one server route, DELETE /api/pipelines/[id], for admins who can write. The deals and their document paths are read in full before anything is deleted, and a failed read deletes nothing; the pipeline then goes in one statement, so a refusal keeps every deal, file and property status. Afterwards the deals' own objects are removed from the deal-documents bucket, and each property a deal in the pipeline held (a won deal, or an open one in a committed or won stage) is recomputed from the deals that remain, so one that another deal holds stays as it is and one whose status was since set by hand is left alone. Interested buyers are not messaged about properties reopened this way, unlike a single deal's delete, because one click can reopen many. The confirmation says the properties go back to Available, and any that could not be is reported afterwards.",
+          "tests": [
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/app/api/pipelines/[id]/route.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/lib/inventory/listing-status-sync.test.ts",
+              "case": "[PIPE-009]"
+            }
+          ],
+          "guards": [
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/pipelines/[id]/route.ts",
+            "src/components/pipelines/pipeline-settings.tsx"
+          ]
         }
       ]
     },

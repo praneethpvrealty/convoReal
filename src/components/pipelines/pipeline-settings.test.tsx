@@ -15,36 +15,27 @@ import type { Pipeline, PipelineStage } from '@/types';
 
 const NO_STAGES: PipelineStage[] = [];
 
-const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toastMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+}));
 vi.mock('sonner', () => ({ toast: toastMock }));
 
 const db = vi.hoisted(() => ({
-  refusal: null as { code: string; message: string } | null,
-  invoices: [] as { id: string }[],
-  asked: [] as string[],
+  counted: 0,
   deals: { count: 0 } as { count: number | null; error?: { message: string } },
 }));
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
-    from: (table: string) => {
-      db.asked.push(table);
-      const result =
-        table === 'invoices'
-          ? { data: db.invoices, error: null }
-          : table === 'deals'
-            ? { error: null, ...db.deals }
-            : { data: null, error: db.refusal };
-      const chain: Record<string, unknown> = {
-        delete: () => chain,
-        select: () => chain,
-        eq: () => chain,
-        neq: () => chain,
-        limit: () => chain,
-        then: (resolve: (value: typeof result) => unknown) =>
-          Promise.resolve(result).then(resolve),
-      };
-      return chain;
-    },
+    from: () => ({
+      select: () => ({
+        eq: async () => {
+          db.counted += 1;
+          return { error: null, ...db.deals };
+        },
+      }),
+    }),
   }),
 }));
 
@@ -52,9 +43,9 @@ import { PipelineSettings } from './pipeline-settings';
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
-  db.invoices = [];
-  db.asked = [];
+  db.counted = 0;
   db.deals = { count: 0 };
 });
 
@@ -81,30 +72,59 @@ function askToDelete() {
   fireEvent.click(screen.getByRole('button', { name: 'Delete Pipeline' }));
 }
 
-async function deletePipeline(code: string) {
-  db.refusal = { code, message: 'refused by the database' };
+async function deletePipeline(
+  response: Response | Error,
+  shown: keyof typeof toastMock
+) {
+  const request = vi.fn(async () => {
+    if (response instanceof Error) throw response;
+    return response;
+  });
+  vi.stubGlobal('fetch', request);
   askToDelete();
   fireEvent.click(screen.getByRole('button', { name: 'Delete Pipeline' }));
-  await waitFor(() => expect(toastMock.error).toHaveBeenCalledTimes(1));
-  return toastMock.error.mock.calls[0][0] as string;
+  await waitFor(() => expect(toastMock[shown]).toHaveBeenCalledTimes(1));
+  expect(request).toHaveBeenCalledWith('/api/pipelines/pl1', {
+    method: 'DELETE',
+  });
+  return toastMock[shown].mock.calls[0][0] as string;
 }
 
-describe('[INV-010] deleting a pipeline', () => {
-  it('says a deal in it has an invoice on record', async () => {
-    db.invoices = [{ id: 'i1' }];
-    expect(await deletePipeline('23514')).toMatch(
-      /^A deal in this pipeline has an invoice on record/
+describe('[INV-010] a pipeline that could not be deleted', () => {
+  it('shows the reason the server gives', async () => {
+    const error = 'A deal in this pipeline has an invoice on record';
+    expect(
+      await deletePipeline(Response.json({ error }, { status: 409 }), 'error')
+    ).toBe(error);
+  });
+
+  it.each([
+    ['gives none', new Response('', { status: 502 })],
+    ['cannot be reached', new Error('offline')],
+  ])('still says it failed when the server %s', async (_why, response) => {
+    expect(await deletePipeline(response, 'error')).toBe(
+      'Failed to delete pipeline'
     );
   });
+});
 
-  it('does not blame an invoice when there is none', async () => {
-    expect(await deletePipeline('23514')).toBe('Failed to delete pipeline');
+describe('[PIPE-009] a deleted pipeline', () => {
+  const deleted = (properties_not_reopened: number) =>
+    Response.json({ data: { deleted: true, properties_not_reopened } });
+
+  it('is confirmed plainly when everything was cleaned up', async () => {
+    expect(await deletePipeline(deleted(0), 'success')).toBe(
+      'Pipeline deleted'
+    );
+    expect(toastMock.warning).not.toHaveBeenCalled();
   });
 
-  it('keeps the other reasons it already gave', async () => {
-    db.invoices = [{ id: 'i1' }];
-    expect(await deletePipeline('23001')).toBe('refused by the database');
-    expect(db.asked).not.toContain('invoices');
+  it.each([
+    [1, /1 property could not be set back to Available/],
+    [3, /3 properties could not be set back to Available/],
+  ])('says when %i kept its old status', async (count, expected) => {
+    expect(await deletePipeline(deleted(count), 'warning')).toMatch(expected);
+    expect(toastMock.success).not.toHaveBeenCalled();
   });
 });
 
@@ -118,12 +138,13 @@ describe('[PIPE-008] the warning before a pipeline is deleted', () => {
     askToDelete();
     expect(await screen.findByText(expected)).toBeTruthy();
     expect(screen.queryByText(/archive/i)).toBeNull();
+    expect(!!screen.queryByText(/back to Available unless/)).toBe(count > 0);
   });
 
   it('still says the deals are deleted when they could not be counted', async () => {
     db.deals = { count: null, error: { message: 'network' } };
     askToDelete();
-    await waitFor(() => expect(db.asked).toContain('deals'));
+    await waitFor(() => expect(db.counted).toBe(1));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(
       screen.getByText(

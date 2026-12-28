@@ -1,5 +1,8 @@
 export const DEAL_HAS_INVOICE = 'DEAL_HAS_INVOICE';
 
+export const PIPELINE_HAS_INVOICE_MESSAGE =
+  "A deal in this pipeline has an invoice on record, so the pipeline can't be deleted: the invoice can only be opened from its deal.";
+
 /** Why a deal stays: its page is the only place the app lists its
  *  invoices, and the database refuses the delete for the same reason. */
 export function dealHasInvoiceMessage(numbers: (string | null)[]): string {

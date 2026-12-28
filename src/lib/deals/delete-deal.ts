@@ -17,6 +17,29 @@ export type DeleteDealResult =
       code?: typeof DEAL_HAS_INVOICE;
     };
 
+/** A document's object in the deal-documents bucket, or null when its
+ *  path is not one of this deal's own. */
+export function dealDocumentObject(
+  accountId: string,
+  dealId: string,
+  storagePath: unknown
+): string | null {
+  return typeof storagePath === 'string' &&
+    !storagePath.includes('..') &&
+    storagePath.startsWith(`${DEAL_DOCUMENT_BUCKET}/${accountId}/${dealId}/`)
+    ? storagePath.slice(DEAL_DOCUMENT_BUCKET.length + 1)
+    : null;
+}
+
+export async function removeDealDocumentObjects(
+  objects: string[]
+): Promise<boolean> {
+  const { error } = await supabaseAdmin()
+    .storage.from(DEAL_DOCUMENT_BUCKET)
+    .remove(objects);
+  return !error;
+}
+
 /**
  * Delete a deal the way DELETE /api/deals/[id] does, so the journey can
  * remove a branch's deal with the same care: the document objects are
@@ -99,21 +122,10 @@ export async function deleteDealWithCleanup(
   }
 
   const orphaned = (docs ?? [])
-    .map((doc) => doc.storage_path)
-    .filter(
-      (path): path is string =>
-        typeof path === 'string' &&
-        !path.includes('..') &&
-        path.startsWith(`${DEAL_DOCUMENT_BUCKET}/${ctx.accountId}/${dealId}/`)
-    )
-    .map((path) => path.slice(DEAL_DOCUMENT_BUCKET.length + 1));
-  if (orphaned.length > 0) {
-    const { error: removeErr } = await supabaseAdmin()
-      .storage.from(DEAL_DOCUMENT_BUCKET)
-      .remove(orphaned);
-    if (removeErr) {
-      console.warn('[deals/delete] Deal document objects not removed:', dealId);
-    }
+    .map((doc) => dealDocumentObject(ctx.accountId, dealId, doc.storage_path))
+    .filter((path): path is string => path !== null);
+  if (orphaned.length > 0 && !(await removeDealDocumentObjects(orphaned))) {
+    console.warn('[deals/delete] Deal document objects not removed:', dealId);
   }
 
   if (deal.property_id) {

@@ -103,6 +103,21 @@ describe('setListingStatusFromDeal', () => {
     expect(notify).toHaveBeenCalledWith('acc-1', 'p1', 'Available');
   });
 
+  it('[PIPE-009] tells nobody when the caller asks for silence, as a pipeline delete does', async () => {
+    const { db, rpc } = rpcDb({
+      data: [{ previous_status: 'Sold', new_status: 'Available' }],
+      error: null,
+    });
+    expect(
+      await setListingStatusFromDeal(db, 'acc-1', 'p1', 'Available', {
+        notifyBuyers: false,
+      })
+    ).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(scheduled).toHaveLength(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
   it('[PRP-014] tells nobody when another deal still holds the listing', async () => {
     const { db } = rpcDb({
       data: [

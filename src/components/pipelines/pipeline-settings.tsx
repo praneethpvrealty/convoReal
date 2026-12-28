@@ -66,9 +66,9 @@ function deleteWarning(deals: number | null): string {
     return "This pipeline has no deals. Deleting it can't be undone.";
   }
   if (deals === 1) {
-    return "The 1 deal in this pipeline will be permanently deleted, along with its documents, payment schedule and history. This can't be undone.";
+    return "The 1 deal in this pipeline will be permanently deleted, along with its documents, payment schedule and history. If it put a property under contract or sold it, that property goes back to Available unless another deal holds it. This can't be undone.";
   }
-  return `${deals === null ? 'All deals' : `All ${deals} deals`} in this pipeline will be permanently deleted, along with their documents, payment schedules and history. This can't be undone.`;
+  return `${deals === null ? 'All deals' : `All ${deals} deals`} in this pipeline will be permanently deleted, along with their documents, payment schedules and history. Properties they put under contract or sold go back to Available unless another deal holds them. This can't be undone.`;
 }
 
 interface PipelineSettingsProps {
@@ -265,38 +265,33 @@ export function PipelineSettings({
 
   async function handleDeletePipeline() {
     setDeleting(true);
-    // ON DELETE CASCADE handles deals + stages.
-    const { data: deleted, error } = await supabase
-      .from('pipelines')
-      .delete()
-      .eq('id', pipeline.id)
-      .select('id');
-    const { data: invoiced } =
-      error?.code === '23514'
-        ? await supabase
-            .from('invoices')
-            .select('id, deal:deals!inner(pipeline_id)')
-            .eq('deal.pipeline_id', pipeline.id)
-            .neq('status', 'draft')
-            .limit(1)
-        : { data: null };
-    setDeleting(false);
-    if (invoiced?.length) {
-      toast.error(
-        "A deal in this pipeline has an invoice on record, so the pipeline can't be deleted: the invoice can only be opened from its deal.",
-        { duration: 10000 }
-      );
-      return;
+    try {
+      const res = await fetch(`/api/pipelines/${pipeline.id}`, {
+        method: 'DELETE',
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        toast.error(json?.error || 'Failed to delete pipeline', {
+          duration: 10000,
+        });
+        return;
+      }
+      onOpenChange(false);
+      onPipelinesChanged();
+      const stuck = json?.data?.properties_not_reopened ?? 0;
+      if (stuck > 0) {
+        toast.warning(
+          `Pipeline deleted, but ${stuck === 1 ? '1 property' : `${stuck} properties`} could not be set back to Available. Check their status in Inventory.`,
+          { duration: 10000 }
+        );
+      } else {
+        toast.success('Pipeline deleted');
+      }
+    } catch {
+      toast.error('Failed to delete pipeline');
+    } finally {
+      setDeleting(false);
     }
-    if (error || !deleted?.length) {
-      toast.error(
-        error?.code === '23001' ? error.message : 'Failed to delete pipeline'
-      );
-      return;
-    }
-    onOpenChange(false);
-    onPipelinesChanged();
-    toast.success('Pipeline deleted');
   }
 
   return (

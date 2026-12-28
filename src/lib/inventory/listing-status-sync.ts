@@ -20,7 +20,8 @@ export async function setListingStatusFromDeal(
   db: SupabaseClient,
   accountId: string,
   propertyId: string,
-  status: DealDrivenListingStatus
+  status: DealDrivenListingStatus,
+  { notifyBuyers = true }: { notifyBuyers?: boolean } = {}
 ): Promise<boolean> {
   const { data, error } = await db.rpc('sync_listing_status_from_deals', {
     p_account_id: accountId,
@@ -39,7 +40,7 @@ export async function setListingStatusFromDeal(
   )[0];
   if (!row) return false;
 
-  if (listingReopened(row.previous_status, row.new_status)) {
+  if (notifyBuyers && listingReopened(row.previous_status, row.new_status)) {
     const notify = () =>
       notifyBuyersOfPropertyStatus(accountId, propertyId, 'Available').then(
         () => undefined,
