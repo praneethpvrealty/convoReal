@@ -619,6 +619,20 @@ are written only by the service role.
 - `oauth_tokens`: access and refresh token pairs under a grant. A refresh
   stamps `rotated_at` on the old row and inserts a new one. No policies.
 
+### Group M: Billing after a workspace is deleted (migration 20261227113851)
+
+- `subscription_cancellations`: the Razorpay subscriptions a deleted workspace
+  leaves to be cancelled (`account_id`, `razorpay_subscription_id`, `ends_at`
+  for a plan already due to end, `attempts`, `next_attempt_at`, `last_error`,
+  `stuck` once it needs a person).
+  A `BEFORE DELETE` trigger on `accounts` writes the rows inside the delete's
+  own transaction, from `workspace_razorpay_subscriptions()`, so a refused
+  delete leaves none.
+  `account_id` is **not a foreign key**, because the row outlives the
+  workspace. The app and `/api/cron/subscription-cancellations` delete a row
+  only once Razorpay reports the subscription ended, so any row still here may
+  still charge someone. RLS on, no policies: service role only.
+
 ---
 
 ## 3. Database Indexes Strategy

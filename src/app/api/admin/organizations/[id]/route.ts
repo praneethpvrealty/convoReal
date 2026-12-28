@@ -1,7 +1,10 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
-import { cancelSubscriptionsBeforeDeletion } from '@/lib/billing/cancel-before-deletion';
+import {
+  assertSubscriptionsCanBeCancelled,
+  cancelQueuedSubscriptions,
+} from '@/lib/billing/deleted-workspace-subscriptions';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
@@ -134,7 +137,8 @@ export async function PATCH(
  *
  * Permanently delete an account and all its data via CASCADE.
  * This is IRREVERSIBLE. Requires the account to be archived first as a
- * safety check, and stops if its Razorpay subscription cannot be cancelled.
+ * safety check, and stops if Razorpay can't be asked about its subscription,
+ * which is cancelled only once the account is gone (BIL-006).
  * Protected by super_admin role.
  */
 export async function DELETE(
@@ -177,7 +181,7 @@ export async function DELETE(
     }
 
     try {
-      await cancelSubscriptionsBeforeDeletion(supabaseAdmin(), id);
+      await assertSubscriptionsCanBeCancelled(supabaseAdmin(), id);
     } catch (err) {
       return toErrorResponse(err);
     }
@@ -224,6 +228,8 @@ export async function DELETE(
         { status: 500 }
       );
     }
+
+    after(() => cancelQueuedSubscriptions(supabaseAdmin(), id));
 
     await removeAccountContactPhotos(id);
 

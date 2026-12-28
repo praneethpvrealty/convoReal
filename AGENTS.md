@@ -564,7 +564,7 @@ Plus:
 | Digests      | `owner_digest_settings`, `owner_digest_log`, `agent_inventory_digest_settings`, `agent_inventory_digest_log`, `agent_digest_log`                                                                                                                                                           |
 | Marketing    | `broadcasts`, `broadcast_recipients`, `contact_property_inquiries`, `showcase_events`, `showcase_share_links`, `public_listing_submissions`                                                                                                                                                |
 | Lead sources | `email_sync_configs`, `email_sync_logs`, `portal_accounts`, `portal_import_items`, `ad_campaigns`, `meta_ads_config`, `ctwa_referrals`                                                                                                                                                     |
-| Billing      | `subscriptions`, `subscription_events`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                                                    |
+| Billing      | `subscriptions`, `subscription_events`, `subscription_cancellations`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                      |
 | Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `youtube_config`, `update_sessions`                                                                      |
 
 ### 7.4 RLS and multi-tenancy
@@ -614,11 +614,12 @@ Next.js 16 renamed the `middleware` file convention to `proxy`. **`src/proxy.ts`
 
 What it does, in order:
 
-1. **Resolves the cookie session only when an auth cookie is present.** Cookieless requests (public pages, webhooks, mobile bearer calls) never touch GoTrue. A cookie session is verified locally: `resolveVerifiedUser()` (`src/lib/auth/verified-user.ts`) checks the access token against the project's cached signing keys through `getClaims()`, so only an expired token or a cold key cache reaches the network (ACC-012). That check is raced against a 4-second timeout, and a timeout or network error means auth is _unavailable_, which fails open rather than signing the user out.
-2. **Clears a dead refresh token** (`refresh_token_not_found` and similar) from every response it returns, then continues as signed out.
-3. **Redirects signed-in users away from** `/login`, `/signup` and `/forgot-password` to `/dashboard`, or to `/join/<token>` when an `invite` param is present.
-4. **Redirects signed-out users** from the dashboard paths in `protectedPaths` to `/login`, from `/den/*` to `/den/login`, and from `/buyer/*` to `/buyer/login`. It skips these redirects when auth was unavailable, and the client-side shells catch a genuinely signed-out user instead.
-5. **Returns 401 for `/api/whatsapp/*`** without a session, unless auth was unavailable, and except the inbound webhook, the Meta Flows data-exchange endpoint `/api/whatsapp/flows/endpoint/[accountId]` (Meta calls it with its own HMAC + RSA/AES crypto), and requests carrying a JWT-shaped `Authorization: Bearer` header (the mobile app).
+1. **Drops a session this browser signed out of.** Signing out writes the ended session's id to the `convoreal-ended-session` cookie. A session cookie with that id can only come from a token refresh that answered late, so it is removed from the request and expired on the response before anything reads it (ACC-026). No network or database call.
+2. **Resolves the cookie session only when an auth cookie is present.** Cookieless requests (public pages, webhooks, mobile bearer calls) never touch GoTrue. A cookie session is verified locally: `resolveVerifiedUser()` (`src/lib/auth/verified-user.ts`) checks the access token against the project's cached signing keys through `getClaims()`, so only an expired token or a cold key cache reaches the network (ACC-012). That check is raced against a 4-second timeout, and a timeout or network error means auth is _unavailable_, which fails open rather than signing the user out.
+3. **Clears a dead refresh token** (`refresh_token_not_found` and similar) from every response it returns, then continues as signed out.
+4. **Redirects signed-in users away from** `/login`, `/signup` and `/forgot-password` to `/dashboard`, or to `/join/<token>` when an `invite` param is present.
+5. **Redirects signed-out users** from the dashboard paths in `protectedPaths` to `/login`, from `/den/*` to `/den/login`, and from `/buyer/*` to `/buyer/login`. It skips these redirects when auth was unavailable, and the client-side shells catch a genuinely signed-out user instead.
+6. **Returns 401 for `/api/whatsapp/*`** without a session, unless auth was unavailable, and except the inbound webhook, the Meta Flows data-exchange endpoint `/api/whatsapp/flows/endpoint/[accountId]` (Meta calls it with its own HMAC + RSA/AES crypto), and requests carrying a JWT-shaped `Authorization: Bearer` header (the mobile app).
 
 Rules for changing it:
 
@@ -792,6 +793,7 @@ Defined in `vercel.json`:
 - `/api/cron/lead-sync-reconcile` — hourly at :10
 - `/api/cron/outreach-followups` — hourly at :25
 - `/api/cron/credit-refunds` — hourly at :17; retries the AI-credit refunds queued in `credit_refund_retries`
+- `/api/cron/subscription-cancellations` — every 15 minutes (:13, :28, :43, :58); cancels the Razorpay subscriptions deleted workspaces left in `subscription_cancellations`, retrying until Razorpay reports each one ended (BIL-006); every run answers 500 while one is stuck
 - `/api/cron/google-calendar-sync` — every 15 minutes (:02, :17, :32, :47); pushes each connected member's appointments and dated open to-dos into the ConvoReal calendar in their Google account (CAL-015)
 - `/api/appointments/cron` — every 15 minutes
 - `/api/cron/voice-campaigns` — every 10 minutes
