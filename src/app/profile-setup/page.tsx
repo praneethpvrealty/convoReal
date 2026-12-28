@@ -27,6 +27,7 @@ import {
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { reloadTo } from '@/lib/navigation';
 import { markDeliberateSignOut } from '@/lib/auth/deliberate-sign-out';
+import { endSession } from '@/lib/auth/end-session';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -234,7 +235,7 @@ function ProfileSetupPageInner() {
                 onClick={async () => {
                   const supabase = createClient();
                   markDeliberateSignOut();
-                  await supabase.auth.signOut();
+                  await endSession(supabase.auth);
                   reloadTo('/login');
                 }}
                 className="inline-flex items-center gap-1.5 text-xs text-slate-500 transition-colors hover:text-red-400"
