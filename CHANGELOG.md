@@ -263,6 +263,16 @@ than a written entry. Newest first.
   and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
   Settings → Webhooks).
 
+- **A credit top-up is retried when something fails on our side.** If the
+  credits could not be added after a payment, Razorpay and Stripe were still
+  told it had worked, so they did not try again. They are now asked to report
+  the payment again, and its credits are only ever added once.
+  A paid Razorpay top-up is also marked paid straight away: before, it was
+  missing from revenue in Admin → Billing, and Verify Payments still listed it.
+  Past top-ups are corrected too.
+  **Migration required:** `20261228132040_topup_orders_server_writes.sql`. Apply
+  it after this version is live, not before.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the
