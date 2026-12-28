@@ -129,8 +129,9 @@ than a written entry. Newest first.
   so do beta invitations, which can hold a phone number or email. Both places
   used to suggest everything went. They also say what the administrator log
   keeps when you delete your workspace, and the privacy page says when a login
-  you also use for a workspace or as a buyer stays. What is deleted has not
-  changed.
+  you also use for a workspace or as a buyer stays. It also says that the
+  Razorpay subscription ID is kept until Razorpay confirms the subscription has
+  ended. What is deleted has not changed.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
