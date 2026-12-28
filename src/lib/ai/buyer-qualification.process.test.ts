@@ -492,6 +492,26 @@ describe('processBuyerQualificationMessage — free-text requirement updates', (
     expect(sendTextMessage).not.toHaveBeenCalled();
   });
 
+  it('[INB-073] hands the playback card the shared listings that still fit', async () => {
+    const standing = { property: { id: 'p-1' }, score: 100, details: {} };
+    rankPropertiesForContact
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([standing]);
+
+    const handled = await run('owner-1');
+
+    expect(handled).toBe(true);
+    expect(rankPropertiesForContact).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'acct-1',
+      'c1',
+      { strictArea: true }
+    );
+    expect(sendRequirementReview).toHaveBeenCalledWith(
+      expect.objectContaining({ standingMatches: [standing] })
+    );
+  });
+
   it('stays quiet when a human agent owns the thread, but still files the update', async () => {
     queues.messages = [
       [
