@@ -1,9 +1,9 @@
 -- ============================================================
 -- 20261227122254_marketplace_paid_flows.sql
--- A paid Marketplace flow is turned on only after it is bought, and a
+-- A workspace gets a paid Marketplace flow only after it is bought, and a
 -- purchase is never forgotten.
 --
--- Publishing an item copies the whole flow into every workspace as a
+-- Publishing an item copied the whole flow into every workspace as a
 -- draft. The Marketplace route asks for payment, but the copy is an
 -- ordinary row in flows, so any agent could turn it on from the Flows
 -- page, or with their own login, without paying.
@@ -16,17 +16,24 @@
 --      otherwise take away a flow those workspaces can turn on today: a
 --      free copy turned on from the Flows page was never recorded, so one
 --      that is on, or has ever run, counts as used.
---   2. A trigger on flows refuses to turn on an unpaid copy of a priced
---      item. PostgREST answers PT402 as HTTP 402. A copy of a free item
---      is recorded as 'enabled' when it is turned on, as the Marketplace
+--   2. The same function no longer copies a priced item into a workspace
+--      that has not bought it. It records the item as 'provisioned' with
+--      no flow, and the payment webhook asks for the copy. The item's
+--      steps are readable by members only while it is free.
+--   3. A trigger on flows refuses to turn on an unpaid copy of a priced
+--      item, for the copies handed out before step 2 or while the item was
+--      free. PostgREST answers PT402 as HTTP 402. A copy of a free item is
+--      recorded as 'enabled' when it is turned on, as the Marketplace
 --      route already does, so pricing the item later never locks out a
 --      workspace that started using it while it was free.
 --
--- A flow that is already on is left alone: the trigger runs only when a
--- flow goes from another status to 'active'.
+-- No flow is deleted or stopped. The trigger runs only when a flow goes
+-- from another status to 'active'.
 --
--- Not additive: it replaces a live function, rewrites rows and adds a
--- check to flows. Apply after the PR is merged.
+-- Not additive: it replaces a live function, rewrites rows, narrows a
+-- policy and adds a check to flows. Apply it only once the web app from
+-- the same PR is live: the webhook before it ignores a payment for an
+-- item the workspace has no copy of.
 -- ============================================================
 
 CREATE OR REPLACE FUNCTION public.provision_marketplace_item_for_account(
@@ -41,23 +48,30 @@ DECLARE
   v_item marketplace_items%ROWTYPE;
   v_owner_user_id UUID;
   v_flow_id UUID;
-  v_existing UUID;
+  v_existing account_marketplace_items%ROWTYPE;
+  v_entitled BOOLEAN;
 BEGIN
   -- Idempotency: skip if this account already has this item with a live
-  -- flow copy. If the user deleted their copy, re-provision it.
-  SELECT id, flow_id INTO v_existing, v_flow_id
+  -- flow copy. If the user deleted their copy, re-provision it. The lock
+  -- stops two payment notices, or one and the buyer, making a copy each.
+  SELECT * INTO v_existing
   FROM account_marketplace_items
   WHERE account_id = p_account_id AND marketplace_item_id = p_marketplace_item_id
-  LIMIT 1;
-  IF v_existing IS NOT NULL AND v_flow_id IS NOT NULL THEN
-    RETURN v_existing;
+  FOR UPDATE;
+  IF v_existing.flow_id IS NOT NULL THEN
+    RETURN v_existing.id;
   END IF;
+  v_entitled := COALESCE(
+    v_existing.status <> 'provisioned' OR v_existing.purchased_at IS NOT NULL,
+    false
+  );
 
   SELECT * INTO v_item FROM marketplace_items WHERE id = p_marketplace_item_id;
   IF v_item.id IS NULL THEN
     RAISE EXCEPTION 'Marketplace item not found: %', p_marketplace_item_id;
   END IF;
-  IF NOT v_item.published THEN
+  -- A buyer still gets the copy if the item was unpublished meanwhile.
+  IF NOT v_item.published AND NOT v_entitled THEN
     RAISE EXCEPTION 'Cannot provision unpublished item: %', p_marketplace_item_id;
   END IF;
 
@@ -66,6 +80,19 @@ BEGIN
   WHERE id = p_account_id;
   IF v_owner_user_id IS NULL THEN
     RAISE EXCEPTION 'Account not found: %', p_account_id;
+  END IF;
+
+  -- A priced item is offered, not copied, until the account has bought it.
+  IF v_item.price_cents > 0 AND NOT v_entitled THEN
+    IF v_existing.id IS NULL THEN
+      INSERT INTO account_marketplace_items (
+        account_id, marketplace_item_id, status
+      ) VALUES (
+        p_account_id, p_marketplace_item_id, 'provisioned'
+      )
+      RETURNING id INTO v_existing.id;
+    END IF;
+    RETURN v_existing.id;
   END IF;
 
   -- Create the disabled flow copy.
@@ -85,13 +112,13 @@ BEGIN
   WHERE marketplace_item_id = p_marketplace_item_id;
 
   -- Record or restore provisioning.
-  IF v_existing IS NULL THEN
+  IF v_existing.id IS NULL THEN
     INSERT INTO account_marketplace_items (
       account_id, marketplace_item_id, status, flow_id
     ) VALUES (
       p_account_id, p_marketplace_item_id, 'provisioned', v_flow_id
     )
-    RETURNING id INTO v_existing;
+    RETURNING id INTO v_existing.id;
   ELSE
     UPDATE account_marketplace_items
     SET flow_id = v_flow_id,
@@ -99,10 +126,10 @@ BEGIN
           WHEN purchased_at IS NOT NULL THEN 'purchased'
           ELSE status
         END
-    WHERE id = v_existing;
+    WHERE id = v_existing.id;
   END IF;
 
-  RETURN v_existing;
+  RETURN v_existing.id;
 END;
 $$;
 
@@ -118,6 +145,19 @@ WHERE f.id = a.flow_id
   AND a.status = 'provisioned'
   AND m.price_cents = 0
   AND (f.status = 'active' OR f.execution_count > 0);
+
+ALTER POLICY marketplace_item_nodes_select ON public.marketplace_item_nodes
+  USING (EXISTS (
+    SELECT 1 FROM public.marketplace_items mi
+    WHERE mi.id = marketplace_item_nodes.marketplace_item_id
+      AND (
+        (mi.published = true AND mi.price_cents = 0)
+        OR EXISTS (
+          SELECT 1 FROM public.profiles p
+          WHERE p.user_id = (SELECT auth.uid()) AND p.role = 'super_admin'
+        )
+      )
+  ));
 
 CREATE OR REPLACE FUNCTION public.guard_marketplace_flow_activation()
 RETURNS TRIGGER

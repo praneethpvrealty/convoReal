@@ -8,7 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
  *
  * Super-admin only. Re-runs provisioning for every existing account.
  * Accounts that already have the item are skipped; accounts that don't
- * get a fresh disabled flow copy.
+ * get a fresh disabled flow copy, unless it is priced and not yet bought.
  */
 
 export async function POST(

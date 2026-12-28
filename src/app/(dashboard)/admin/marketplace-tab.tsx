@@ -346,8 +346,8 @@ export default function MarketplaceTab() {
               No marketplace items yet
             </h3>
             <p className="mt-1 max-w-md text-sm text-slate-400">
-              Publish a template or an existing admin flow to push a disabled
-              copy into every account.
+              Publish a template or an existing admin flow to offer it to every
+              account.
             </p>
             <Button onClick={() => setCreateOpen(true)} className="mt-5">
               <Plus className="h-4 w-4" />
@@ -406,7 +406,7 @@ export default function MarketplaceTab() {
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-2">
-                    <span className="text-slate-500">Copies</span>
+                    <span className="text-slate-500">Active / accounts</span>
                     <div className="font-medium text-slate-200">
                       {item.stats.enabled} /{' '}
                       {item.stats.provisioned +
@@ -620,7 +620,8 @@ export default function MarketplaceTab() {
                     Publish immediately
                   </div>
                   <p className="text-xs text-slate-500">
-                    Distribute a disabled copy to every account now.
+                    Offer it to every account now. A free item is copied in,
+                    turned off. A priced one is copied only once it is bought.
                   </p>
                 </div>
                 <input

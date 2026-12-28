@@ -29,12 +29,16 @@ than a written entry. Newest first.
   was created was dropped, so it was published free, and a paid flow could be
   turned on from the Flows page without buying it. The price and currency are
   now saved before any workspace gets a copy, and an unpaid copy cannot be
-  turned on from anywhere. Flows that are already on keep running, and a
-  workspace that turned a flow on while it was free keeps it. A buyer who
+  turned on from anywhere. A workspace now gets a paid flow only when it buys
+  it: until then it sees the name, description and price, not a draft on the
+  Flows page. Flows that are already on keep running, no draft is removed, and
+  a workspace that turned a flow on while it was free keeps it. A buyer who
   deletes their copy is no longer asked to pay again when it is re-created, and
   the admin screen no longer goes blank after publishing or refreshing an item.
   Items already saved with the wrong price need their price set by hand.
-  **Migration required:** `20261227122254_marketplace_paid_flows.sql`.
+  **Migration required, after the deployment is live:**
+  `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
+  change ignores a payment from a workspace that has no copy yet.
 
 #### 27 December 2026
 

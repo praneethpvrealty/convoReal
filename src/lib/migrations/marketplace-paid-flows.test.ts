@@ -63,3 +63,43 @@ describe('[MKT-004] a purchase survives its flow being re-created', () => {
     expect(restore).toBeLessThan(sql.indexOf('CREATE OR REPLACE TRIGGER'));
   });
 });
+
+describe('[MKT-005] a priced item is copied only for a workspace that bought it', () => {
+  const provision = body('provision_marketplace_item_for_account');
+
+  it('returns before any flow is made when the item is priced and unpaid', () => {
+    const offer = provision.search(
+      /IF v_item\.price_cents > 0 AND NOT v_entitled THEN[\s\S]*?RETURN v_existing\.id;\s+END IF;/
+    );
+    expect(offer).toBeGreaterThan(-1);
+    expect(offer).toBeLessThan(provision.indexOf('INSERT INTO flows'));
+  });
+
+  it('counts a workspace with no record as unpaid', () => {
+    expect(provision).toMatch(
+      /v_entitled := COALESCE\(\s+v_existing\.status <> 'provisioned' OR v_existing\.purchased_at IS NOT NULL,\s+false\s+\);/
+    );
+  });
+
+  it('locks the record, so two payment notices never make two copies', () => {
+    expect(provision).toMatch(
+      /marketplace_item_id = p_marketplace_item_id\s+FOR UPDATE;\s+IF v_existing\.flow_id IS NOT NULL THEN\s+RETURN v_existing\.id;/
+    );
+  });
+
+  it('still delivers an item that was unpublished after the buyer paid', () => {
+    expect(provision).toContain(
+      'IF NOT v_item.published AND NOT v_entitled THEN'
+    );
+  });
+
+  it('lets members read the steps of free published items only', () => {
+    expect(sql).toMatch(
+      /ALTER POLICY marketplace_item_nodes_select ON public\.marketplace_item_nodes[\s\S]*?\(mi\.published = true AND mi\.price_cents = 0\)/
+    );
+  });
+
+  it('deletes nothing', () => {
+    expect(sql).not.toMatch(/^\s*(DELETE|DROP|TRUNCATE)\b/im);
+  });
+});

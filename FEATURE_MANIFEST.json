@@ -11296,7 +11296,7 @@
         },
         {
           "id": "MKT-002",
-          "rule": "The admin Marketplace screen reloads its list from the server after an item is created or refreshed, so every card carries its price, step count and copies.",
+          "rule": "The admin Marketplace screen reloads its list from the server after an item is created or refreshed, so every card carries its price, its step count and how many accounts use it.",
           "tests": [
             {
               "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
@@ -11336,6 +11336,33 @@
             }
           ],
           "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-005",
+          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. An item unpublished between checkout and payment is still delivered. Copies already handed out while an item was free, or before this rule, are never deleted.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/marketplace.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[MKT-005]"
+            }
+          ],
+          "guards": [
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
             "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
           ]
         }
