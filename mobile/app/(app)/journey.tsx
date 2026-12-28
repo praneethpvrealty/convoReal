@@ -2349,7 +2349,7 @@ function DraggableJourneyCard({
             }}
           />
           <Text
-            numberOfLines={1}
+            numberOfLines={mode === 'buyer' ? 1 : undefined}
             style={{
               flex: 1,
               fontSize: 13.5,
@@ -2482,7 +2482,7 @@ function DraggableJourneyCard({
           <Avatar name={name} size={34} />
           <View style={{ flex: 1 }}>
             <Text
-              numberOfLines={1}
+              numberOfLines={mode === 'buyer' ? undefined : 1}
               style={{ fontSize: 15, fontFamily: f.bold, color: colors.text }}
             >
               {name}
