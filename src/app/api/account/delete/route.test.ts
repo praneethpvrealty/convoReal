@@ -198,6 +198,59 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
   });
 });
 
+describe('[ACC-029] deleting an account whose workspace is archived', () => {
+  const archived = {
+    account: { id: 'acct-a', name: 'Test account', status: 'archived' },
+  };
+
+  it('[ACC-029] deletes an owner with their workspace and moves teammates out first', async () => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [
+      profile('user-1', 'owner', archived),
+      profile('user-2', 'agent', archived),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: true });
+    expect(state.relocated).toEqual(['user-2']);
+    expect(removeAccountContactPhotos).toHaveBeenCalledExactlyOnceWith(
+      'acct-a'
+    );
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-029] deletes only the login of a member and keeps the workspace', async () => {
+    state.tables.profiles = [
+      profile('user-1', 'agent', archived),
+      profile('owner-of-a', 'owner', archived),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: false });
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.relocated).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-029] still needs the typed confirmation and a writable owner', async () => {
+    state.tables.profiles = [profile('user-1', 'owner', archived)];
+    expect((await remove({})).status).toBe(400);
+
+    state.tables.profiles = [
+      profile('user-1', 'owner', { ...archived, is_read_only: true }),
+    ];
+    expect((await remove()).status).toBe(403);
+
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.deletedLogins).toEqual([]);
+  });
+});
+
 describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
   beforeEach(() => {
     state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];

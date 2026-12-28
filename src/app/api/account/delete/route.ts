@@ -27,6 +27,8 @@
 //
 // None of them needs a verified phone: the mobile app offers deletion
 // on its phone-verification screen, before the number is confirmed.
+// Nor an active workspace: this is the one route that still serves an
+// archived one.
 //
 // Ordering matters: accounts.owner_user_id is ON DELETE RESTRICT, so
 // the accounts row must die before the auth user.
@@ -90,10 +92,12 @@ async function deleteLoginWithoutProfile(caller: ProfileNotLinkedError) {
 
 export async function DELETE(request: Request) {
   try {
-    const caller = await getCurrentAccount().catch((err: unknown) => {
-      if (err instanceof ProfileNotLinkedError) return err;
-      throw err;
-    });
+    const caller = await getCurrentAccount({ allowArchived: true }).catch(
+      (err: unknown) => {
+        if (err instanceof ProfileNotLinkedError) return err;
+        throw err;
+      }
+    );
 
     const limit = await checkRateLimit(
       `account:delete:${caller.userId}`,

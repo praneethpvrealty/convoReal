@@ -31,6 +31,11 @@ than a written entry. Newest first.
   billing for Indian businesses), templates, message limits, changing numbers,
   error codes and a checklist to print. It no longer says the WhatsApp Business
   app can stay on a connected number, which ConvoReal does not support yet.
+- **You can delete your account when your workspace is archived.** Delete my
+  account in the mobile app was refused with a message to contact support. An
+  owner can now delete their account and the archived workspace with it, and a
+  member can delete their own login. Everything else in an archived workspace
+  stays blocked.
 
 #### 27 December 2026
 
