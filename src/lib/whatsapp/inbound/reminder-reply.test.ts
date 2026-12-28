@@ -15,6 +15,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     from: (table: string) => {
       let update: Row | null = null;
       let ids: unknown[] | null = null;
+      let accountId: unknown = null;
       const builder: Record<string, unknown> = {};
       const chain = () => builder;
       const rows = () => {
@@ -22,14 +23,17 @@ vi.mock('@/lib/supabase/admin', () => ({
           table === 'contacts'
             ? state.contacts
             : table === 'profiles'
-              ? state.profiles
+              ? state.profiles.filter((r) => r.account_id === accountId)
               : [];
         const key = table === 'contacts' ? 'id' : 'user_id';
         return ids ? all.filter((r) => ids!.includes(r[key])) : all;
       };
       Object.assign(builder, {
         select: chain,
-        eq: chain,
+        eq: (col: string, value: unknown) => {
+          if (col === 'account_id') accountId = value;
+          return builder;
+        },
         is: chain,
         contains: chain,
         in: (_col: string, values: unknown[]) => {
@@ -108,8 +112,8 @@ beforeEach(() => {
     { id: 'owner', name: 'Lakshmi', phone: '+919800000002' },
   ];
   state.profiles = [
-    { user_id: 'agent', phone: '+919811111111' },
-    { user_id: 'creator', phone: '+919822222222' },
+    { user_id: 'agent', account_id: 'acc', phone: '+919811111111' },
+    { user_id: 'creator', account_id: 'acc', phone: '+919822222222' },
   ];
 });
 
@@ -220,6 +224,23 @@ describe('handleReminderButtonReply', () => {
     );
 
     expect(send.mock.calls.at(-1)?.[0].toPhone).toBe('919822222222');
+  });
+
+  it('[ACC-037] does not ping an assignee who has left the workspace', async () => {
+    state.profiles[0].account_id = 'their own';
+
+    await handleReminderButtonReply(
+      tap('Requesting reschedule'),
+      'acc',
+      'buyer',
+      'conv',
+      'owner-user'
+    );
+
+    expect(send.mock.calls.map(([arg]) => arg.toPhone ?? null)).toEqual([
+      null,
+      '919822222222',
+    ]);
   });
 
   it('[CAL-021] pings only the member who runs the event when the client confirms', async () => {

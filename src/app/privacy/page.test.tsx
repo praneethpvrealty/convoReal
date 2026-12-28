@@ -63,3 +63,50 @@ describe('[BIL-006] what the privacy page says about a subscription being cancel
     );
   });
 });
+
+describe('[BIL-009] what the privacy page says about a refund reported later', () => {
+  const start = section.indexOf('id="refunds-after-deletion"');
+  const entry = section.slice(start, section.indexOf('</p>', start));
+
+  it.each([
+    'is deleted with the workspace',
+    'we keep a record of it: Razorpay&#x27;s refund, payment and order IDs, the amounts, the date and whether it went through',
+    'holds no name or contact details and does not say which workspace paid, but the IDs can be matched to Razorpay&#x27;s own records',
+  ])('says: %s', (phrase) => {
+    expect(entry).toContain(phrase);
+  });
+
+  it('matches what is stored', () => {
+    const sql = read('supabase/migrations/20261228121500_payment_refunds.sql');
+    const table = sql.slice(
+      sql.indexOf('CREATE TABLE'),
+      sql.indexOf('CREATE INDEX')
+    );
+    expect(
+      [...table.matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|INTEGER|TIMESTAMPTZ)/gm)]
+        .map((match) => match[1])
+        .sort()
+    ).toEqual([
+      'account_id',
+      'amount',
+      'created_at',
+      'credits_removed',
+      'credits_removed_at',
+      'credits_removed_by',
+      'currency',
+      'id',
+      'kind',
+      'payment_amount',
+      'razorpay_order_id',
+      'razorpay_payment_id',
+      'razorpay_refund_id',
+      'refunded_at',
+      'status',
+      'status_at',
+      'updated_at',
+    ]);
+    expect(table).toContain(
+      'account_id UUID REFERENCES public.accounts(id) ON DELETE CASCADE'
+    );
+  });
+});

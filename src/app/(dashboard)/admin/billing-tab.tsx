@@ -9,16 +9,19 @@ import { PLAN_CONFIG, PLAN_ORDER } from '@/lib/billing/plan-config';
 import type {
   BillingSummary,
   MonthlyBillingPoint,
+  PaymentRefundRow,
   PlanBreakdownRow,
   RecentSubscriptionEvent,
 } from '@/lib/billing/analytics';
 import type { Plan } from '@/lib/billing/types';
 import { formatInrPlain } from '@/lib/format/currency';
+import { RefundsCard } from './refunds-card';
 
 interface BillingAnalyticsResponse {
   summary: BillingSummary;
   plans: PlanBreakdownRow[];
   monthly: MonthlyBillingPoint[];
+  refunds: PaymentRefundRow[];
   recentEvents: RecentSubscriptionEvent[];
 }
 
@@ -71,22 +74,27 @@ export default function BillingTab() {
   if (isError || !data) {
     return (
       <p className="py-16 text-center text-sm text-red-400">
-        Failed to load billing analytics. Ensure the billing_analytics database
-        function is deployed (migration 179).
+        Failed to load billing analytics. Ensure the billing database functions
+        are deployed (migrations 179 and 20261228121500).
       </p>
     );
   }
 
-  const { summary, monthly, recentEvents } = data;
+  const { summary, monthly, refunds, recentEvents } = data;
   const currentMonth = monthly[monthly.length - 1];
+  const refundedThisMonth = currentMonth?.refunds ?? 0;
   const revenueThisMonth = currentMonth
-    ? currentMonth.subscriptionRevenue + currentMonth.topupRevenue
+    ? currentMonth.subscriptionRevenue +
+      currentMonth.topupRevenue -
+      refundedThisMonth
     : 0;
+  const anyRefunds = monthly.some((m) => m.refunds > 0);
 
   const revenueData = monthly.map((m) => ({
     month: monthLabel(m.month),
     Subscriptions: m.subscriptionRevenue,
     'Top-ups': m.topupRevenue,
+    ...(anyRefunds ? { Refunds: -m.refunds } : {}),
   }));
 
   const movementData = monthly.map((m) => ({
@@ -123,7 +131,9 @@ export default function BillingTab() {
     {
       title: 'Revenue This Month',
       value: formatInrPlain(revenueThisMonth),
-      sub: 'Subscriptions + credit top-ups',
+      sub: refundedThisMonth
+        ? `After ${formatInrPlain(refundedThisMonth)} refunded`
+        : 'Subscriptions + credit top-ups',
       icon: Banknote,
     },
   ];
@@ -158,8 +168,12 @@ export default function BillingTab() {
           <BarChart
             data={revenueData}
             index="month"
-            categories={['Subscriptions', 'Top-ups']}
-            colors={['violet', 'cyan']}
+            categories={[
+              'Subscriptions',
+              'Top-ups',
+              ...(anyRefunds ? ['Refunds'] : []),
+            ]}
+            colors={['violet', 'cyan', 'pink']}
             type="stacked"
             valueFormatter={(value) => formatInrPlain(value)}
             className="h-[260px]"
@@ -231,6 +245,8 @@ export default function BillingTab() {
           </div>
         </div>
       </div>
+
+      <RefundsCard refunds={refunds} />
 
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/40">
         <div className="border-b border-slate-800 p-4">
