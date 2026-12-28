@@ -14,7 +14,14 @@ import {
 } from 'react-native';
 
 import { ConvoRealLoader } from '@/components/loader';
-import { Avatar, SectionLabel, Tag, nameTagCap } from '@/components/ui';
+import {
+  Avatar,
+  SectionLabel,
+  Tag,
+  fullName,
+  nameRow,
+  nameTagCap,
+} from '@/components/ui';
 import { retryAnalyticsRequest } from '@/lib/analytics-request';
 import { useAuthStore } from '@/lib/auth-store';
 import {
@@ -506,6 +513,7 @@ function Row({
   onPress: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
+  const isPerson = !icon || icon === 'person-outline';
   return (
     <Pressable
       onPress={onPress}
@@ -526,21 +534,15 @@ function Row({
         <Avatar name={title} size={38} />
       )}
       <View style={{ flex: 1, gap: 2 }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: spacing.sm,
-          }}
-        >
+        <View style={nameRow}>
           <Text
             style={{
+              ...fullName,
               fontSize: 14.5,
               fontFamily: f.semibold,
               color: colors.text,
-              flexShrink: 1,
             }}
-            numberOfLines={1}
+            numberOfLines={isPerson ? undefined : 1}
           >
             {title}
           </Text>

@@ -1086,6 +1086,9 @@ function ThreadHeader({
   onOpenContact?: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
+  // The header bar has a fixed height: a name too long for one line at
+  // full size takes two smaller ones rather than being cut.
+  const longTitle = title.length > 16;
   return (
     <Pressable
       onPress={onOpenContact}
@@ -1099,12 +1102,13 @@ function ThreadHeader({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text
             style={{
-              fontSize: 16,
+              fontSize: longTitle ? 13 : 16,
+              lineHeight: longTitle ? 15 : undefined,
               fontFamily: f.bold,
               color: colors.text,
               flexShrink: 1,
             }}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {title}
           </Text>

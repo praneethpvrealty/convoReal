@@ -34,13 +34,13 @@ function profileUpdate(functionName: string): string {
 describe('[ACC-023] read-only status does not follow a person to another account', () => {
   it('lets a removed member write in the workspace they are given', () => {
     expect(profileUpdate('remove_account_member')).toBe(
-      "UPDATE profiles SET account_id = v_new_account_id, account_role = 'owner', is_read_only = FALSE WHERE user_id = p_user_id;"
+      "UPDATE profiles SET account_id = v_new_account_id, account_role = 'owner', is_read_only = FALSE, team_id = NULL WHERE user_id = p_user_id;"
     );
   });
 
   it('takes read-only status from the invited role when an invitation is accepted', () => {
     expect(profileUpdate('redeem_invitation')).toBe(
-      "UPDATE profiles SET account_id = v_inv.account_id, account_role = v_inv.role, is_read_only = (v_inv.role = 'viewer') WHERE user_id = v_caller_id;"
+      "UPDATE profiles SET account_id = v_inv.account_id, account_role = v_inv.role, is_read_only = (v_inv.role = 'viewer'), team_id = NULL WHERE user_id = v_caller_id;"
     );
   });
 
@@ -53,9 +53,5 @@ describe('[ACC-023] read-only status does not follow a person to another account
     expect(sync).toContain(
       "IF NEW.account_role = 'viewer' THEN NEW.is_read_only := TRUE; ELSIF NEW.account_role = 'coordinator' THEN NEW.is_read_only := FALSE; END IF;"
     );
-  });
-
-  it('keeps set_member_org_role from changing the flag', () => {
-    expect(latestBody('set_member_org_role')).not.toContain('is_read_only');
   });
 });

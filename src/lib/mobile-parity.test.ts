@@ -476,7 +476,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
-  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+  it('[PRP-103] records a personal share only on Sent, after the server is asked about the chat, on web and mobile', () => {
     const web = webSource('components/inventory/property-share-dialog.tsx');
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const body = (source: string, from: string, to: string) => {
@@ -493,7 +493,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       'const answerOpenedChat ='
     );
     expect(webOpen).not.toContain('captureSharesToJourney(');
-    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    const checked = webOpen.indexOf('fetchPersonalChatCheck(contact.id)');
     expect(checked).toBeGreaterThan(-1);
     expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
     expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
@@ -521,9 +521,12 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
     ]) {
       expect(source).toContain(path);
-      expect(source).toContain('personalChatRefusal(');
+      expect(source).toContain('personalChatAllowed(');
+      expect(source).toContain('personalChatFailed(');
     }
     for (const source of [web, mobile]) {
+      expect(source).toContain('PERSONAL_CHAT_WARNING_TITLE');
+      expect(source).toContain('PERSONAL_CHAT_OPEN_ANYWAY');
       expect(source).toContain('personalShareQuestion(');
       expect(source).toContain('PERSONAL_SHARE_SENT');
       expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
@@ -5558,6 +5561,24 @@ describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', ()
   });
 });
 
+describe('[PLS-021] mobile Showcase Pulse rows never cover the content above them', () => {
+  const enterRow = mobileSource('components/motion.tsx')
+    .split('export function EnterRow(')[1]
+    .split('\n}\n')[0];
+
+  it('fades rows without a layout animation, which can strand them on Android', () => {
+    expect(enterRow).toContain('useAnimatedStyle(');
+    expect(enterRow).toContain('<Animated.View style={style}>');
+    expect(enterRow).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+
+  it('wraps every Pulse row in that fade and adds no layout animation', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('<EnterRow index={index}>');
+    expect(screen).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+});
+
 function interfaceFields(source: string, name: string): string[] {
   const match = source.match(
     new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`)
@@ -6059,6 +6080,17 @@ describe('[CTM-022] both contact lists load their rows through contacts_listable
         `GRANT EXECUTE ON FUNCTION public.${signature} TO authenticated;`
       );
     }
+  });
+});
+
+describe('[CTM-028] the web contacts list shows names in full', () => {
+  it('puts no truncation on the name', () => {
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    const end = screen.indexOf('{contactFullName(contact) || (');
+    const cell = screen.slice(screen.lastIndexOf('<TableCell', end), end);
+    expect(end).toBeGreaterThan(-1);
+    expect(cell).toContain('whitespace-nowrap');
+    expect(cell).not.toMatch(/truncate|line-clamp|text-ellipsis|max-w-/);
   });
 });
 

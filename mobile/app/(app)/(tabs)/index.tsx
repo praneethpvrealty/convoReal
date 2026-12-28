@@ -39,6 +39,8 @@ import {
   Tag,
   UnreadBadge,
   listCard,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { TAB_BAR_CLEARANCE } from '@/app/(app)/(tabs)/_layout';
@@ -610,7 +612,7 @@ function HotLeadsStrip() {
         const name = c.name || contactHandle(c);
         return (
           <Link key={c.id} href={`/(app)/contact/${c.id}`} asChild>
-            <Pressable style={{ alignItems: 'center', gap: 4, width: 62 }}>
+            <Pressable style={{ alignItems: 'center', gap: 4, minWidth: 62 }}>
               <Avatar name={name} size={50} ring contact={c} />
               <Text
                 style={{
@@ -618,7 +620,6 @@ function HotLeadsStrip() {
                   fontFamily: f.semibold,
                   color: colors.textMuted,
                 }}
-                numberOfLines={1}
               >
                 {name.split(/\s+/)[0]}
               </Text>
@@ -903,7 +904,6 @@ function ConversationRow({
                   styles.name,
                   { color: colors.text, fontFamily: f.extrabold },
                 ]}
-                numberOfLines={1}
               >
                 {name}
               </Text>
@@ -1082,12 +1082,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  nameWrap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameWrap: { ...nameRow, flex: 1 },
   name: {
     fontSize: 16.5,
     fontFamily: fonts.extrabold,
     letterSpacing: -0.2,
-    flexShrink: 1,
+    ...fullName,
   },
   previewWrap: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   pillRow: { flexDirection: 'row', gap: 6, marginTop: 2 },
