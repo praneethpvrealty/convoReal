@@ -11307,7 +11307,7 @@
         },
         {
           "id": "MKT-003",
-          "rule": "A workspace's copy of a priced item is turned on only after it is bought, from the Marketplace card, the Flows page or the member's own login alike: a trigger on flows refuses it and the route answers 402 purchase_required. A flow that is already on keeps running. Turning on a copy while the item is free records it as enabled, so pricing the item later does not lock that workspace out.",
+          "rule": "A workspace's copy of a priced item is turned on only after it is bought, from the Marketplace card, the Flows page or the member's own login alike: a trigger on flows refuses it and the route answers 402 purchase_required. A flow that is already on keeps running. Turning on a copy while the item is free records it as enabled, so pricing the item later does not lock that workspace out, even after its copy is deleted and re-created; free copies that were on, or had run, before this rule are recorded too.",
           "tests": [
             {
               "file": "src/lib/migrations/marketplace-paid-flows.test.ts",

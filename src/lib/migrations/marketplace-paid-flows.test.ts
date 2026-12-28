@@ -38,12 +38,20 @@ describe('[MKT-003] a paid marketplace flow is turned on only after it is bought
       "UPDATE account_marketplace_items SET status = 'enabled' WHERE id = v_copy_id;"
     );
   });
+
+  it('records free copies already used before the check on flows starts, and no priced one', () => {
+    const backfill = sql.search(
+      /UPDATE public\.account_marketplace_items a\s+SET status = 'enabled'\s+FROM public\.flows f, public\.marketplace_items m\s+WHERE f\.id = a\.flow_id\s+AND m\.id = a\.marketplace_item_id\s+AND a\.status = 'provisioned'\s+AND m\.price_cents = 0\s+AND \(f\.status = 'active' OR f\.execution_count > 0\);/
+    );
+    expect(backfill).toBeGreaterThan(-1);
+    expect(backfill).toBeLessThan(sql.indexOf('CREATE OR REPLACE TRIGGER'));
+  });
 });
 
 describe('[MKT-004] a purchase survives its flow being re-created', () => {
-  it('keeps the purchase when a deleted copy is made again', () => {
+  it('keeps the purchase, or the free use, when a deleted copy is made again', () => {
     expect(body('provision_marketplace_item_for_account')).toMatch(
-      /WHEN status = 'purchased' OR purchased_at IS NOT NULL THEN 'purchased'\s+ELSE 'provisioned'/
+      /WHEN purchased_at IS NOT NULL THEN 'purchased'\s+ELSE status\s+END/
     );
   });
 

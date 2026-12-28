@@ -8,11 +8,14 @@
 -- ordinary row in flows, so any agent could turn it on from the Flows
 -- page, or with their own login, without paying.
 --
---   1. Purchases first. provision_marketplace_item_for_account() set a
+--   1. Entitlements first. provision_marketplace_item_for_account() set a
 --      re-created copy back to 'provisioned' even when the workspace had
---      paid, so it was asked to pay again. It now keeps 'purchased', and
---      rows already lost that way are restored, because step 2 would
---      otherwise take away the flow those buyers can turn on today.
+--      paid, so it was asked to pay again. It now keeps the purchase, or
+--      the 'enabled' of a workspace that used the item while it was free.
+--      Rows that already lost either are restored, because step 2 would
+--      otherwise take away a flow those workspaces can turn on today: a
+--      free copy turned on from the Flows page was never recorded, so one
+--      that is on, or has ever run, counts as used.
 --   2. A trigger on flows refuses to turn on an unpaid copy of a priced
 --      item. PostgREST answers PT402 as HTTP 402. A copy of a free item
 --      is recorded as 'enabled' when it is turned on, as the Marketplace
@@ -93,8 +96,8 @@ BEGIN
     UPDATE account_marketplace_items
     SET flow_id = v_flow_id,
         status = CASE
-          WHEN status = 'purchased' OR purchased_at IS NOT NULL THEN 'purchased'
-          ELSE 'provisioned'
+          WHEN purchased_at IS NOT NULL THEN 'purchased'
+          ELSE status
         END
     WHERE id = v_existing;
   END IF;
@@ -106,6 +109,15 @@ $$;
 UPDATE public.account_marketplace_items
 SET status = 'purchased'
 WHERE status = 'provisioned' AND purchased_at IS NOT NULL;
+
+UPDATE public.account_marketplace_items a
+SET status = 'enabled'
+FROM public.flows f, public.marketplace_items m
+WHERE f.id = a.flow_id
+  AND m.id = a.marketplace_item_id
+  AND a.status = 'provisioned'
+  AND m.price_cents = 0
+  AND (f.status = 'active' OR f.execution_count > 0);
 
 CREATE OR REPLACE FUNCTION public.guard_marketplace_flow_activation()
 RETURNS TRIGGER
