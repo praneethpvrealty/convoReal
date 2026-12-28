@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A teammate you remove no longer keeps their contacts.** Contacts assigned
+  to someone removed from the team stayed assigned to them, so team leaders
+  could not see those contacts and alerts about them still went to the person
+  who had left. They now become unassigned; one that belongs to a team stays
+  with that team. Chats already worked this way. **Migration required:**
+  `20261228110410_unassign_departed_agent_contacts.sql`.
+
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
   document, a deal timeline, a published update or a paid co-broker payout,
