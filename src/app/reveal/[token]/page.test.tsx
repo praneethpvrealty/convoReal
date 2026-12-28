@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TOKEN = 'k'.repeat(48);
-const state: { request: Record<string, unknown>; updates: number } = {
+const state: { request: Record<string, unknown> | null; updates: number } = {
   request: {},
   updates: 0,
 };
@@ -61,7 +61,7 @@ describe('[MED-010] /reveal/[token]', () => {
   });
 
   it('shows nothing of a listing in another workspace', async () => {
-    (state.request.property as Record<string, unknown>).account_id =
+    (state.request!.property as Record<string, unknown>).account_id =
       'account-2';
     const { container } = await open();
     expect(container.textContent).not.toContain('Quiet Villa');
@@ -69,4 +69,23 @@ describe('[MED-010] /reveal/[token]', () => {
     expect(container.innerHTML).not.toContain(TOKEN);
     expect(state.updates).toBe(0);
   });
+
+  it.each([
+    ['has expired', { share_token_expires_at: '2020-01-01T00:00:00Z' }],
+    ['is still pending', { status: 'pending' }],
+  ])(
+    'answers as an unknown link for another workspace when it %s',
+    async (_, change) => {
+      const request: Record<string, unknown> = {
+        ...state.request,
+        ...change,
+      };
+      (request.property as Record<string, unknown>).account_id = 'account-2';
+      state.request = null;
+      const unknown = (await open()).container.innerHTML;
+      cleanup();
+      state.request = request;
+      expect((await open()).container.innerHTML).toBe(unknown);
+    }
+  );
 });

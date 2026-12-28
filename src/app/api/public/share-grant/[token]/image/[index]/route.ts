@@ -59,15 +59,14 @@ export async function GET(
     if (!grant.reveal_private_images) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    if (!isGrantLive(grant)) {
-      return NextResponse.json({ error: 'Link expired' }, { status: 410 });
-    }
-
     const property = Array.isArray(grant.property)
       ? grant.property[0]
       : grant.property;
     if (property?.account_id !== grant.account_id) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    if (!isGrantLive(grant)) {
+      return NextResponse.json({ error: 'Link expired' }, { status: 410 });
     }
     const list = Array.isArray(property?.private_images)
       ? property.private_images

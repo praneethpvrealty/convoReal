@@ -69,7 +69,9 @@ export default async function RevealPage({ params }: PageProps) {
     .eq('share_token', token)
     .maybeSingle();
 
-  if (error || !locRequest) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const property = locRequest?.property as any;
+  if (error || !locRequest || property?.account_id !== locRequest.account_id) {
     return <ErrorState reason="invalid" />;
   }
   if (locRequest.status !== 'approved') {
@@ -81,12 +83,6 @@ export default async function RevealPage({ params }: PageProps) {
     : null;
   if (expiresAt && new Date() > expiresAt) {
     return <ErrorState reason="expired" />;
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const property = locRequest.property as any;
-  if (!property || property.account_id !== locRequest.account_id) {
-    return <ErrorState reason="invalid" />;
   }
 
   await admin

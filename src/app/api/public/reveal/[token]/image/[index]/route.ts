@@ -40,13 +40,6 @@ export async function GET(
     if (!locRequest || locRequest.status !== 'approved') {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    if (
-      locRequest.share_token_expires_at &&
-      new Date() > new Date(locRequest.share_token_expires_at)
-    ) {
-      return NextResponse.json({ error: 'Link expired' }, { status: 410 });
-    }
-
     const property = (
       Array.isArray(locRequest.property)
         ? locRequest.property[0]
@@ -54,6 +47,12 @@ export async function GET(
     ) as { account_id: string; private_images?: string[] | null } | null;
     if (property?.account_id !== locRequest.account_id) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+    if (
+      locRequest.share_token_expires_at &&
+      new Date() > new Date(locRequest.share_token_expires_at)
+    ) {
+      return NextResponse.json({ error: 'Link expired' }, { status: 410 });
     }
     const list = Array.isArray(property?.private_images)
       ? property.private_images

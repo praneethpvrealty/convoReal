@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     const expiresAt = docRequest.share_token_expires_at
       ? new Date(docRequest.share_token_expires_at)
       : null;
-    const isExpired = expiresAt ? new Date() > expiresAt : false;
+    const isExpired = !expiresAt || new Date() > expiresAt;
     if (isExpired) {
       return NextResponse.json(
         { error: 'This link has expired' },

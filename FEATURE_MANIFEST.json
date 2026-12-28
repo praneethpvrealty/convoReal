@@ -10658,7 +10658,7 @@
         },
         {
           "id": "DOC-004",
-          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, name nothing about the listing and record no view.",
+          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, whatever its status or expiry, name nothing about the listing and record no view. A link with no expiry never opens.",
           "tests": [
             {
               "file": "src/app/docs/[token]/page.test.tsx",

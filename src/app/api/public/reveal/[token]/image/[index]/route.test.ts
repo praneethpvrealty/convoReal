@@ -86,4 +86,13 @@ describe('[MED-010] GET /api/public/reveal/[token]/image/[index]', () => {
     expect((await open()).status).toBe(404);
     expect(state.downloads).toEqual([]);
   });
+
+  it('answers an expired link to another workspace as not found', async () => {
+    state.row.property = listing(
+      'account-2',
+      'property-images-private/account-2/a.jpg'
+    );
+    state.row.share_token_expires_at = '2020-01-01T00:00:00Z';
+    expect((await open()).status).toBe(404);
+  });
 });

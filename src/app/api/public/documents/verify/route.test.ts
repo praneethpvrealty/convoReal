@@ -71,4 +71,10 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
     expect(await res.json()).toEqual({ error: 'Invalid share link' });
     expect(state.views).toBe(0);
   });
+
+  it('does not open a link that has no expiry', async () => {
+    state.request.share_token_expires_at = null;
+    expect((await open()).status).toBe(410);
+    expect(state.views).toBe(0);
+  });
 });
