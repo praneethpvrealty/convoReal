@@ -42,6 +42,10 @@ than a written entry. Newest first.
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
 
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations

@@ -4816,6 +4816,16 @@
             "mobile/components/property-share-sheet.tsx",
             "mobile/lib/personal-share.ts"
           ]
+        },
+        {
+          "id": "PRP-104",
+          "rule": "The tag suggestions on the property form, the Edit property screen and the bulk tag bar, on web and mobile, offer a tag once however it was capitalised: GET /api/properties/tags adds the uses of every spelling together and shows the most-used one. The tags saved on the listings are not rewritten, and inventory search already ignores capitals.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/tag-suggestions.test.ts",
+              "case": "[PRP-104]"
+            }
+          ]
         }
       ]
     },
