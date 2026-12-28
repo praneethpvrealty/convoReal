@@ -26,6 +26,13 @@ than a written entry. Newest first.
   longer records who added it, and its last-edited date does not change.
   **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
 
+- **Creating a team needs a plan with teams on the server too.** The app already
+  asked a Starter or Solo Pro workspace to upgrade first, but the database
+  accepted a new team from its owner or a leader on any plan. It now refuses
+  one unless the plan includes teams (Team and Agency). Teams a workspace
+  already has can still be opened, renamed and deleted after a downgrade.
+  **Migration required:** `20261228110600_team_insert_requires_plan.sql`.
+
 - **A renewal payment that fails is now noticed.** Before, the workspace kept
   its paid plan with no payment and nobody was told. Now the plan stays while
   Razorpay tries again, for about three days, and the owner gets a notice in

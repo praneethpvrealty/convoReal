@@ -9908,6 +9908,24 @@
             "src/components/settings/billing-tab.tsx",
             "mobile/components/subscription-card.tsx"
           ]
+        },
+        {
+          "id": "BIL-008",
+          "rule": "A team is created only on a plan with teams (account_plan_limits.has_teams: Team and Agency). POST /api/account/teams answers 402 with upgradeRequired otherwise, and the teams_insert policy reads the same view as the same person, so a direct PostgREST insert is refused as well. Who may create one is unchanged: an owner or a leader of that workspace, never a read-only member. The limit is on creating only: after a downgrade the teams a workspace has stay readable, editable and deletable under the same rules as before (ACC-032, ACC-033). The policy depends on the view, so a later migration replaces account_plan_limits and never drops it with CASCADE. The regression case creates teams as signed-in people of every role on every plan in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-insert-requires-plan.test.ts",
+              "case": "[BIL-008]"
+            },
+            {
+              "file": "src/app/api/account/teams/route.test.ts",
+              "case": "[BIL-008]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228110600_team_insert_requires_plan.sql",
+            "src/app/api/account/teams/route.ts"
+          ]
         }
       ]
     },
