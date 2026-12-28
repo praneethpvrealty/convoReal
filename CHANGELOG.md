@@ -19,20 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
-  was recorded nowhere here, so revenue still counted the money and the
-  customer kept every credit it had bought. Each refund is now listed with its
-  workspace, amount and status, and is taken off the month's revenue. Platform
-  admins get a notice when one completes, and a WhatsApp message as well when
-  one fails. A button takes back the credits that payment bought and the
-  customer has not used, after a confirmation. A refund never ends a plan by
-  itself, because it may be for a payment made twice.
-  Refunds made before this update are not listed, nor are Stripe ones.
-  **Migration required, before the app update:**
-  `20261228121500_payment_refunds.sql`.
-  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
-  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
-  Settings → Webhooks).
+- **Alerts about a listing no longer go to someone you removed from the team.**
+  If they had added the listing, they could still get alerts about its buyers:
+  hot viewers, dropped or sold enquiries, and document and location requests.
+  Those alerts now go to the workspace's default person instead. The listing no
+  longer records who added it, and its last-edited date does not change.
+  **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
 
 - **A contact named on an old deal document or an invoice can be deleted.**
   Deleting a contact failed if a replaced deal document, or any invoice that
@@ -69,6 +61,12 @@ than a written entry. Newest first.
   still in use nothing changes: a received payment cannot be removed, and
   neither can the deal it belongs to.
   **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
+- **The privacy page says what stays while a subscription is being cancelled.**
+  When a workspace is deleted, its Razorpay subscription ID is kept until
+  Razorpay confirms the subscription has ended, so that it cannot charge again.
+  The page now says what that entry holds and that it is then erased. What is
+  kept has not changed.
 
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
@@ -213,6 +211,21 @@ than a written entry. Newest first.
   an owner or a buyer, lost that too. A login that is also used for Portfolio or
   another workspace now stays, and the admin screen says so before the deletion
   and how many were not deleted after it.
+
+- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
+  was recorded nowhere here, so revenue still counted the money and the
+  customer kept every credit it had bought. Each refund is now listed with its
+  workspace, amount and status, and is taken off the month's revenue. Platform
+  admins get a notice when one completes, and a WhatsApp message as well when
+  one fails. A button takes back the credits that payment bought and the
+  customer has not used, after a confirmation. A refund never ends a plan by
+  itself, because it may be for a payment made twice.
+  Refunds made before this update are not listed, nor are Stripe ones.
+  **Migration required, before the app update:**
+  `20261228121500_payment_refunds.sql`.
+  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
+  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
+  Settings → Webhooks).
 
 #### 27 December 2026
 

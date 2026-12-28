@@ -175,6 +175,7 @@ Real estate inventory catalog.
 - `id` (UUID, PK).
 - `property_code` (TEXT, UNIQUE): Human-readable code (e.g., `PROP-1002`).
 - `account_id` (UUID, FK -> `accounts`).
+- `user_id` (UUID, FK -> `auth.users`, SET NULL): the member who added the listing, or NULL. The key clears it when their login is deleted, and a trigger on `profiles` (`clear_departed_listing_creator`) when they move to another account (ACC-035).
 - `title` (TEXT) / `description` (TEXT).
 - `price` (NUMERIC): List price.
 - `location` (TEXT): Full physical address.
@@ -637,7 +638,9 @@ are written only by the service role.
   workspace. The app and `/api/cron/subscription-cancellations` delete a row
   only once Razorpay reports the subscription ended, so any row still here may
   still charge someone. A checkout that replaces a subscription whose payments
-  failed queues the old one here too. RLS on, no policies: service role only.
+  failed queues the old one here too. `/privacy` says what a row holds and when
+  it is erased, so change it with this table. RLS on, no policies: service role
+  only.
 
 ### Group N: Payment refunds (migration 20261228121500)
 

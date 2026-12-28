@@ -13,7 +13,7 @@ const UUID_RE =
 interface ImportRow {
   id: string;
   account_id: string;
-  user_id: string;
+  user_id: string | null;
   created_at: string;
   status: string;
   recipient: { name: string; status: string };
@@ -69,11 +69,14 @@ export async function GET(
     if (error) throw error;
     const rows = (data ?? []) as unknown as ImportRow[];
     const visible = rows.slice(0, PAGE_SIZE);
-    const profiles = visible.length
+    const importerIds = [
+      ...new Set(visible.flatMap((row) => row.user_id ?? [])),
+    ];
+    const profiles = importerIds.length
       ? await admin
           .from('profiles')
           .select('user_id, account_id, full_name')
-          .in('user_id', [...new Set(visible.map((row) => row.user_id))])
+          .in('user_id', importerIds)
           .in('account_id', [...new Set(visible.map((row) => row.account_id))])
       : { data: [], error: null };
     if (profiles.error) throw profiles.error;
