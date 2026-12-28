@@ -8899,6 +8899,22 @@
           ]
         },
         {
+          "id": "ACC-025",
+          "rule": "A person's team (profiles.team_id) belongs to their membership and does not follow them to another account. remove_account_member clears it as it gives the removed person a workspace of their own, and redeem_invitation clears it as the person joins the inviting account, so they arrive in no team and are listed as unassigned until someone there puts them in one. These are the only functions that move a person between accounts; another one must clear the team too. Within an account the team changes only through set_member_team or when the team is deleted: a role change or an ownership transfer keeps it. Before this, a removed member kept pointing at a team of the old account: in the next account the Teams tab listed them neither in a team nor as unassigned, and routing stamped the old account's team on the conversations it assigned to them. No data crossed accounts, because the row policies compare the account as well as the team.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-cleared-on-account-move.test.ts",
+              "case": "[ACC-025]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227092144_team_cleared_on_account_move.sql",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/invitations/[token]/redeem/route.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [
