@@ -61,7 +61,9 @@ import { fetchListingMatchFeedback } from '@/lib/inventory/match-feedback-reques
 import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import {
   SHARE_UNRECORDED_NOTICE,
-  fetchPersonalChatRefusal,
+  fetchPersonalChatCheck,
+  PERSONAL_CHAT_OPEN_ANYWAY,
+  PERSONAL_CHAT_WARNING_TITLE,
   PERSONAL_SHARE_HINT,
   PERSONAL_SHARE_NOT_SENT,
   PERSONAL_SHARE_SENT,
@@ -662,6 +664,10 @@ export function PropertyShareDialog({
   const [personalSearch, setPersonalSearch] = useState('');
   const [copiedPersonalId, setCopiedPersonalId] = useState<string | null>(null);
   const [openingChatId, setOpeningChatId] = useState<string | null>(null);
+  const [chatWarning, setChatWarning] = useState<{
+    contact: Contact;
+    message: string;
+  } | null>(null);
   // Chats opened in the agent's own WhatsApp and not answered for yet. The
   // app cannot see whether they pressed send there, so only they can say.
   const [openedChats, setOpenedChats] = useState<
@@ -761,7 +767,7 @@ export function PropertyShareDialog({
     );
   };
 
-  const handleWhatsAppPersonal = (contact: Contact) => {
+  const handleWhatsAppPersonal = (contact: Contact, confirmed = false) => {
     if (!property || openingChatId) return;
     const propertyId = property.id;
     // Claimed before the check: a tab opened after it is blocked as a pop-up.
@@ -776,11 +782,18 @@ export function PropertyShareDialog({
     setOpeningChatId(contact.id);
     void (async () => {
       try {
-        const refusal = await fetchPersonalChatRefusal(contact.id);
-        if (refusal) {
-          tab.close();
-          toast.error(refusal);
-          return;
+        if (!confirmed) {
+          const check = await fetchPersonalChatCheck(contact.id);
+          if (check.refusal) {
+            tab.close();
+            toast.error(check.refusal);
+            return;
+          }
+          if (check.warning) {
+            tab.close();
+            setChatWarning({ contact, message: check.warning });
+            return;
+          }
         }
         const token = await ensureContactGrant(contact.id);
         const message = buildPersonalMessage(contact, token);
@@ -4373,6 +4386,42 @@ export function PropertyShareDialog({
             </div>
           </div>
         )}
+        <Dialog
+          open={chatWarning !== null}
+          onOpenChange={(next) => {
+            if (!next) setChatWarning(null);
+          }}
+        >
+          <DialogContent className="border-slate-800 bg-slate-900 text-white sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>{PERSONAL_CHAT_WARNING_TITLE}</DialogTitle>
+              <DialogDescription className="text-slate-400">
+                {chatWarning?.message}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setChatWarning(null)}
+                className="border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (!chatWarning) return;
+                  setChatWarning(null);
+                  handleWhatsAppPersonal(chatWarning.contact, true);
+                }}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {PERSONAL_CHAT_OPEN_ANYWAY}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );

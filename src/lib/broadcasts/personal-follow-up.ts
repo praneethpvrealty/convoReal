@@ -116,14 +116,14 @@ function limitEnd(until: Date): string {
   }).format(until);
 }
 
-/** Why a contact's own chat may not be opened, or null when it may be. */
-export function marketingPauseRefusal(
+/** What to tell a member before they message a paused contact themselves. */
+export function marketingPauseWarning(
   suppressedUntil: string | null | undefined,
   now: Date = new Date()
 ): string | null {
   const until = suppressedUntil ? new Date(suppressedUntil) : null;
   if (!until || !(until > now)) return null;
-  return `WhatsApp is limiting marketing messages to them until ${limitEnd(until)}, and another number must not be used to get around that. Share it once the limit lifts or they reply.`;
+  return `WhatsApp is limiting marketing messages to them from your business number until ${limitEnd(until)}. You can still message them yourself, but only if they are expecting it: people who do not want a message can block or report your number.`;
 }
 
 /**
