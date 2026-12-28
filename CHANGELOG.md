@@ -19,6 +19,39 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a pipeline no longer leaves its deals' files and properties behind.**
+  The deals' uploaded documents stayed in storage, and properties they had put
+  under contract or sold kept that status. The files are now removed and those
+  properties go back to Available, unless another deal holds them or you have
+  since changed the status yourself. Buyers are not messaged about properties
+  that reopen this way.
+
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
+
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
+- **Save no longer spins forever on a listing in the mobile app.** If the
+  connection dropped after the server had saved but before its reply finished,
+  the button kept spinning. The save now finishes as soon as the server confirms
+  it, and every other action in the app gives up on an unfinished reply after 20
+  seconds and says so.
+
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations
@@ -26,6 +59,15 @@ than a written entry. Newest first.
   somebody outside the workspace goes to the owner, and appointment reminders
   leave them out.
   **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
+- **Deal documents, invoice signatures and call recordings open only for the
+  workspace that owns the file.** The server now checks that the file is in the
+  workspace's own folder before it opens, reads, prints or removes it. A deal
+  document must also be in its own deal's folder, including when someone opens
+  it from a share link. Photo uploads and e-Khata reads use the same check.
+  Nothing changes for files added through the app. Deleting a deal or a
+  pipeline now also removes a document whose file name has two dots in a row,
+  which used to stay in storage.
 
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
@@ -248,6 +290,15 @@ than a written entry. Newest first.
   signs them out. The login goes too, unless it is also used for a ConvoReal
   workspace or as a property owner. Agencies keep their own contact record.
 
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
+
 - **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
   was recorded nowhere here, so revenue still counted the money and the
   customer kept every credit it had bought. Each refund is now listed with its
@@ -272,6 +323,12 @@ than a written entry. Newest first.
   Past top-ups are corrected too.
   **Migration required:** `20261228132040_topup_orders_server_writes.sql`. Apply
   it after this version is live, not before.
+
+- **An appointment still reminds somebody when the person running it leaves.**
+  If you booked it for a teammate with your own reminder off, and they were then
+  removed from the team, nobody was reminded. Your reminder is now turned back
+  on, and you can turn it off again.
+  **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
 
 #### 27 December 2026
 

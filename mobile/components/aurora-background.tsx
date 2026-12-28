@@ -22,7 +22,7 @@ export function AuroraBackground() {
             ? require('@/assets/images/aurora-dark.png')
             : require('@/assets/images/aurora-light.png')
         }
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
         resizeMode="cover"
         fadeDuration={0}
       />

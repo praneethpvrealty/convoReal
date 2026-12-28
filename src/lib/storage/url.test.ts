@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { storagePublicUrl, storageObjectPath } from './url';
+import { foreignStoragePaths } from '@/test/foreign-storage-paths';
+import { ownObjectKey, storagePublicUrl, storageObjectPath } from './url';
 
 const NEW = 'https://newref.supabase.co';
 const OLD = 'https://cvmgojajtegbuuujtptn.supabase.co';
@@ -82,5 +83,32 @@ describe('storageObjectPath', () => {
   it('returns null for nullish input', () => {
     expect(storageObjectPath(null)).toBeNull();
     expect(storageObjectPath('')).toBeNull();
+  });
+});
+
+describe('[ACC-044] ownObjectKey', () => {
+  it("returns the key of an object in the caller's own folder", () => {
+    expect(ownObjectKey('papers', 'acc-1', 'papers/acc-1/deed.pdf')).toBe(
+      'acc-1/deed.pdf'
+    );
+    expect(
+      ownObjectKey('papers', 'acc-1/deal-1', 'papers/acc-1/deal-1/a..b.pdf')
+    ).toBe('acc-1/deal-1/a..b.pdf');
+  });
+
+  it.each([
+    ...foreignStoragePaths('papers', 'acc-1'),
+    ...foreignStoragePaths('papers', 'acc-1/deal-1'),
+    ['behind a backslash', 'papers/acc-1/..\\acc-2/a.jpg'],
+    ['behind a tab', 'papers/acc-1/.\t./acc-2/a.jpg'],
+  ])('refuses a path %s', (_, path) => {
+    const folder = path.includes('deal-1') ? 'acc-1/deal-1' : 'acc-1';
+    expect(ownObjectKey('papers', folder, path)).toBeNull();
+  });
+
+  it('refuses everything when the folder or the path is missing', () => {
+    expect(ownObjectKey('papers', undefined, 'papers/undefined/a')).toBeNull();
+    expect(ownObjectKey('papers', '', 'papers//a')).toBeNull();
+    expect(ownObjectKey('papers', 'acc-1', null)).toBeNull();
   });
 });

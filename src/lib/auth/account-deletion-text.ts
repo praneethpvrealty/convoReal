@@ -16,9 +16,11 @@ export const PORTFOLIO_DELETE_CONSEQUENCE =
   'Your Portfolio is deleted permanently and unlinked from every agency you are connected to. You stop receiving WhatsApp updates about your properties. Your login is deleted with it, unless you also use it for a ConvoReal workspace or as a buyer: then your login and the rest of what it opens stay.';
 
 /**
- * Whether the app stays signed in after a Portfolio delete. The server can
- * also keep a login that is only a buyer's, and this app has no buyer side
- * to show them, so it takes a workspace profile as well.
+ * Whether the mobile app stays signed in after a Portfolio delete. The server
+ * can also keep a login that is only a buyer's, and the app has no buyer side
+ * to show them, so it takes a workspace profile as well. The website always
+ * signs out: opening the portal again with a live session would create it
+ * again (ACC-043).
  */
 export function staysSignedInAfterPortfolioDelete(
   loginDeleted: boolean | undefined,
@@ -38,7 +40,7 @@ export const PORTFOLIO_DELETED_STILL_SIGNED_IN = {
  * from its own read of the role, so a profile that has not loaded must not
  * be described as a member's: an owner would be told their data stays.
  * Whether the login also has a Portfolio is not known here either, so every
- * prompt says what happens to one.
+ * prompt says what happens to one. The website and the mobile app both use it.
  */
 export function deleteAccountConsequence(
   accountRole: string | null | undefined

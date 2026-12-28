@@ -139,6 +139,7 @@ Two canonical rules the subsections below do not otherwise restate:
 - Public routes go under `/api/public/` and use a service-role client intentionally (RLS bypassed for public access).
 - Webhook routes (`/api/whatsapp/webhook`, `/api/leads/email-webhook`, etc.) use a service-role client.
 - Rate-limit sensitive public endpoints using `src/lib/rate-limit.ts`.
+- A storage path on a row or in a request is not proof of whose file it names. Resolve it through `ownObjectKey()` (`src/lib/storage/url.ts`) before a service-role read, signed link or delete (ACC-044).
 
 ### 2.6 Database rules
 

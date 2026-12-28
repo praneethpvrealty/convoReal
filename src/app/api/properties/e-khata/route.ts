@@ -19,6 +19,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { ownObjectKey } from '@/lib/storage/url';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const BUCKET = 'property-documents';
@@ -46,16 +47,16 @@ export async function POST(request: Request) {
       mime_type?: unknown;
       property_id?: unknown;
     } | null;
-    const path = typeof body?.path === 'string' ? body.path.trim() : '';
     const mimeType =
       typeof body?.mime_type === 'string' ? body.mime_type.toLowerCase() : '';
     const propertyId =
       typeof body?.property_id === 'string' ? body.property_id : null;
 
-    if (
-      !path.startsWith(`${BUCKET}/${ctx.accountId}/`) ||
-      path.includes('..')
-    ) {
+    const key =
+      typeof body?.path === 'string'
+        ? ownObjectKey(BUCKET, ctx.accountId, body.path)
+        : null;
+    if (!key) {
       return NextResponse.json(
         { error: 'Upload the e-Khata first.' },
         { status: 400 }
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
 
     const { data: file, error: downloadError } = await supabaseAdmin()
       .storage.from(BUCKET)
-      .download(path.slice(BUCKET.length + 1));
+      .download(key);
     if (downloadError || !file) {
       return NextResponse.json(
         { error: 'Could not find the uploaded e-Khata.' },
@@ -155,6 +156,7 @@ export async function POST(request: Request) {
 
     let attached = false;
     if (propertyId && documents) {
+      const path = `${BUCKET}/${key}`;
       attached = documents.some((doc) => doc.includes(path));
       if (!attached) {
         const { data: updated, error } = await ctx.supabase
