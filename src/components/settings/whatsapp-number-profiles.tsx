@@ -207,8 +207,8 @@ export function WhatsAppNumberProfiles({
           </p>
         ) : profiles.length === 0 ? (
           <p className="text-sm text-slate-400">
-            No saved numbers yet. Save Official API credentials below and the
-            number is added here automatically.
+            No saved numbers yet. Connect a number below and it is added here
+            automatically.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -459,11 +459,10 @@ export function WhatsAppNumberProfiles({
           </ul>
         )}
         <p className="text-xs leading-relaxed text-slate-500">
-          To add another number, enter its credentials and two-step PIN in the
-          form below and save. The number you are switching away from stays
-          saved here. Templates and Flows belong to the WhatsApp Business
-          Account, so a number on a different account needs a template sync
-          after switching.
+          To add another number, connect it below. The number you are switching
+          away from stays saved here. Templates and Flows belong to the WhatsApp
+          Business Account, so a number on a different account needs a template
+          sync after switching.
         </p>
       </CardContent>
     </Card>

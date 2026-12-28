@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { canViewExactLocation } from '@/lib/inventory/location-guard';
-import { storageObjectPath } from '@/lib/storage/url';
+import { ownPhotoKey, PRIVATE_BUCKET } from '@/lib/inventory/gated-photos';
 
-const PRIVATE_BUCKET = 'property-images-private';
 const SIGNED_URL_TTL_SECONDS = 10 * 60;
 
 // GET /api/properties/[id]/private-images/[index]
@@ -61,12 +60,10 @@ export async function GET(
     const list: string[] = Array.isArray(property.private_images)
       ? property.private_images
       : [];
-    const objectPath = storageObjectPath(list[i]);
-    if (!objectPath || !objectPath.startsWith(`${PRIVATE_BUCKET}/`)) {
+    const key = ownPhotoKey(ctx.accountId, PRIVATE_BUCKET, list[i]);
+    if (!key) {
       return NextResponse.json({ error: 'Photo not found' }, { status: 404 });
     }
-
-    const key = objectPath.slice(PRIVATE_BUCKET.length + 1);
 
     if (new URL(request.url).searchParams.get('format') === 'json') {
       const { data: signed, error: signError } = await supabaseAdmin()

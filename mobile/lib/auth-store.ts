@@ -10,6 +10,8 @@ import {
 } from '@shared/lib/auth/session-profile';
 
 import { clearComposerDrafts } from './composer-drafts';
+import { isSessionEnded } from './ended-session';
+import { endPhoneSession } from './phone-sign-out';
 import type { SignOutReason } from './session-expiry';
 import { toMobileProfile } from './session-profile';
 import { asyncStoragePersister, queryClient } from './query';
@@ -53,10 +55,18 @@ export function useAuthListener() {
     let cancelled = false;
 
     const syncSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (cancelled) return;
+      let session: Session | null;
+      try {
+        ({
+          data: { session },
+        } = await supabase.auth.getSession());
+      } catch {
+        if (!cancelled && useAuthStore.getState().session === undefined) {
+          setSession(null);
+        }
+        return;
+      }
+      if (cancelled || isSessionEnded(session)) return;
       setSession(session);
       if (!session) setProfile(null);
       else if (!useAuthStore.getState().profile) void ensureProfile();
@@ -67,6 +77,7 @@ export function useAuthListener() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (isSessionEnded(session)) return;
       if (event === 'SIGNED_OUT' && useAuthStore.getState().session) {
         useAuthStore.setState({ signOutReason: 'expired' });
       }
@@ -193,14 +204,29 @@ export function isPhoneVerified(session: Session): boolean {
  * phone numbers, message bodies, deals) never outlives the signed-in user
  * on the device.
  */
-export async function signOut(reason?: SignOutReason): Promise<void> {
+export function signOut(reason?: SignOutReason): Promise<void> {
+  const ending = endAndClear(reason);
+  signingOut = Promise.all([signingOut, ending.catch(() => undefined)]).then(
+    () => undefined
+  );
+  return ending;
+}
+
+let signingOut: Promise<void> = Promise.resolve();
+
+export function signOutSettled(): Promise<void> {
+  return signingOut;
+}
+
+async function endAndClear(reason?: SignOutReason): Promise<void> {
+  const accessToken = useAuthStore.getState().session?.access_token;
   useAuthStore.setState({
     session: null,
     profile: null,
     signOutReason: reason ?? null,
   });
   try {
-    await supabase.auth.signOut();
+    await endPhoneSession(supabase.auth, accessToken);
   } finally {
     queryClient.clear();
     clearComposerDrafts();

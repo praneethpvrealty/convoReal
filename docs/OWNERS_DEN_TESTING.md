@@ -249,11 +249,12 @@ All as **Agency B** staff on the radar card.
 
 ## 9. Scenario H — isolation spot-checks
 
-1. `SQL` — a Den user can see nothing of the Engine (RLS denies by
-   construction; sanity-check the premise):
+1. `SQL` — the owner you signed up for this test can see nothing of the
+   Engine (RLS denies a login without a profile; sanity-check the premise):
    ```sql
    SELECT count(*) FROM profiles p JOIN den_users d ON d.auth_user_id = p.user_id;
-   -- expect 0 — no den user has a staff profile, so is_account_member() always fails for them
+   -- expect 0 — unless someone signed in to the Den with a staff member's own number:
+   -- that is one login with both, and it keeps its own workspace access (ACC-031)
    ```
 2. UI: as the Den owner, try opening `/dashboard` — **Expect:** bounced to
    profile-setup/login flows, never into an Engine workspace with data.

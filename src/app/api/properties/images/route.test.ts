@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { foreignStoragePaths } from '@/test/foreign-storage-paths';
+
 let readOnly: boolean;
 let stored: Blob | null;
 let removed: string[][];
+let downloads: string[];
 let uploads: { accountId: string; bytes: number; mimeType: string }[];
 
 vi.mock('@/lib/auth/account', () => ({
@@ -23,10 +26,12 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     storage: {
       from: () => ({
-        download: async () =>
-          stored
+        download: async (key: string) => {
+          downloads.push(key);
+          return stored
             ? { data: stored, error: null }
-            : { data: null, error: new Error('not found') },
+            : { data: null, error: new Error('not found') };
+        },
         remove: async (paths: string[]) => {
           removed.push(paths);
           return { error: null };
@@ -58,6 +63,7 @@ beforeEach(() => {
   readOnly = false;
   stored = new Blob([new Uint8Array(4)], { type: 'image/jpeg' });
   removed = [];
+  downloads = [];
   uploads = [];
 });
 
@@ -87,6 +93,16 @@ describe('POST /api/properties/images', () => {
     expect(uploads).toEqual([]);
     expect(removed).toEqual([]);
   });
+
+  it.each(foreignStoragePaths('property-images', 'acc-1'))(
+    '[ACC-044] neither reads nor removes a photo %s',
+    async (_, path) => {
+      expect((await POST(request(path))).status).toBe(400);
+      expect(downloads).toEqual([]);
+      expect(uploads).toEqual([]);
+      expect(removed).toEqual([]);
+    }
+  );
 
   it('refuses a read-only member', async () => {
     readOnly = true;

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { purgeResizedPhotos } from './purge-resized-photos';
-import { storageObjectPath } from './url';
+import { ownObjectKey, storageObjectPath } from './url';
 
 /**
  * Deletes stored files once the record they belonged to is gone.
@@ -96,7 +96,7 @@ function accountFolder(bucket: string, accountId: string): string {
 }
 
 const inOwnFolder = (path: string, bucket: string, accountId: string) =>
-  path.startsWith(`${bucket}/${accountId}/`) && !path.split('/').includes('..');
+  ownObjectKey(bucket, accountId, path) !== null;
 
 function chunks<T>(items: T[]): T[][] {
   const out: T[][] = [];

@@ -19,15 +19,338 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a pipeline no longer leaves its deals' files and properties behind.**
+  The deals' uploaded documents stayed in storage, and properties they had put
+  under contract or sold kept that status. The files are now removed and those
+  properties go back to Available, unless another deal holds them or you have
+  since changed the status yourself. Buyers are not messaged about properties
+  that reopen this way.
+
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
+
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
+- **Save no longer spins forever on a listing in the mobile app.** If the
+  connection dropped after the server had saved but before its reply finished,
+  the button kept spinning. The save now finishes as soon as the server confirms
+  it, and every other action in the app gives up on an unfinished reply after 20
+  seconds and says so.
+
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
+
+- **Somebody removed from a workspace is no longer alerted about it.** If they
+  had connected WhatsApp, they went on getting many of its alerts, with client
+  names and numbers. The WhatsApp connection, and the flows and automations
+  they made, now pass to the workspace owner. Any alert that still names
+  somebody outside the workspace goes to the owner, and appointment reminders
+  leave them out.
+  **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
+- **Deal documents, invoice signatures and call recordings open only for the
+  workspace that owns the file.** The server now checks that the file is in the
+  workspace's own folder before it opens, reads, prints or removes it. A deal
+  document must also be in its own deal's folder, including when someone opens
+  it from a share link. Photo uploads and e-Khata reads use the same check.
+  Nothing changes for files added through the app. Deleting a deal or a
+  pipeline now also removes a document whose file name has two dots in a row,
+  which used to stay in storage.
+
+- **A property on an issued invoice can be deleted, and so can a household.**
+  Deleting a property, or unlinking two people who buy together, failed if any
+  invoice that was no longer a draft was linked to them, and cancelling the
+  invoice did not help. Both now work. The invoice stays on its deal exactly as
+  it was, without that link. A deal with an issued invoice still cannot be
+  deleted, because its page is where the invoice is found.
+  **Migration required:** `20261228122139_property_household_delete_clears_invoices.sql`.
+
+- **Alerts about a listing no longer go to someone you removed from the team.**
+  If they had added the listing, they could still get alerts about its buyers:
+  hot viewers, dropped or sold enquiries, and document and location requests.
+  Those alerts now go to the workspace's default person instead. The listing no
+  longer records who added it, and its last-edited date does not change.
+  **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
+
+- **A contact named on an old deal document or an invoice can be deleted.**
+  Deleting a contact failed if a replaced deal document, or any invoice that
+  was no longer a draft, was linked to them, and cancelling the invoice did not
+  help. The contact now goes. The document and the invoice stay exactly as they
+  were, without the link to the contact, and the invoice still prints the
+  customer's details.
+  **Migration required:** `20261228114212_contact_delete_clears_deal_papers.sql`.
+
+- **Creating a team needs a plan with teams on the server too.** The app already
+  asked a Starter or Solo Pro workspace to upgrade first, but the database
+  accepted a new team from its owner or a leader on any plan. It now refuses
+  one unless the plan includes teams (Team and Agency). Teams a workspace
+  already has can still be opened, renamed and deleted after a downgrade.
+  **Migration required:** `20261228110600_team_insert_requires_plan.sql`.
+
+- **A renewal payment that fails is now noticed.** Before, the workspace kept
+  its paid plan with no payment and nobody was told. Now the plan stays while
+  Razorpay tries again, for about three days, and the owner gets a notice in
+  the app. If every try fails, the workspace moves to Starter, and nothing in
+  it is deleted. A later payment brings the plan back. Billing says what
+  happened and what to do. Starting a plan again with a new checkout cancels
+  the old subscription, so it cannot charge as well.
+  **Self-hosters:** tick `subscription.pending` and `subscription.halted` on
+  the Razorpay webhook (Razorpay Dashboard → Settings → Webhooks). Without them
+  a failure is noticed about a day later, by the new hourly
+  `/api/cron/failed-renewals`. No migration.
+
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to.
+  **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
+- **The privacy page says what stays while a subscription is being cancelled.**
+  When a workspace is deleted, its Razorpay subscription ID is kept until
+  Razorpay confirms the subscription has ended, so that it cannot charge again.
+  The page now says what that entry holds and that it is then erased. What is
+  kept has not changed.
+
+- **Deleting a workspace no longer fails on a database restored from a
+  backup.** If the workspace held an approved, executed or replaced deal
+  document, a deal timeline, a published update or a paid co-broker payout,
+  the deletion stopped after the teammates had already been moved out. It now
+  goes through. These records are still protected while the workspace is in
+  use.
+  **Migration required:** `20261228105000_deal_guards_allow_workspace_delete.sql`,
+  after `20261227100200_login_delete_keeps_workspace_rows.sql`.
+
+- **Only the owner can delete a team.** The app already offered this to the
+  owner alone, but the server also accepted it from a leader, for any team in
+  the workspace. Deleting a team leaves its members, contacts and conversations
+  without one and deletes the routing rules that send to it. **Migration
+  required:** `20261228095026_team_delete_owner_only.sql`.
+
+- **A leader without a team can no longer change other teams.** A leader who
+  was in no team, such as one who had just joined, could put any agent of the
+  workspace in any team, and any leader could take agents out of teams that
+  were not theirs or name themselves as another team's leader. A leader now
+  changes only the team they lead or are in. In Settings → Teams, "Add member"
+  offers a leader the agents who are in no team, and no longer those of another
+  leader's team. The owner can still move anyone to any team. **Migration
+  required:** `20261228093249_leader_manages_only_own_team.sql`.
+
+- **A teammate who deletes their own login no longer takes the workspace's data
+  with them.** The app said the workspace and its data stay, but the contacts,
+  deals, conversations, pipelines, templates and other records that person had
+  created were deleted too. They now pass to the workspace owner, along with
+  the person's appointments and to-dos. Only what is personal goes: their
+  profile, notifications, digest settings and calendar connections. Someone who
+  had moved a deal, raised an invoice or added a client to the journey could
+  not delete their login at all, and one failed attempt left a login with no
+  workspace; both are fixed.
+  A routing rule that named them stays without an agent; when several rules
+  match one lead source, routing now uses the next one instead of stopping
+  there. To use the emptied rule again, delete it and add it with a new agent.
+  A login that owns a workspace can no longer be deleted ahead of it. An owner
+  who deleted their Portfolio account with the same login could lose the whole
+  workspace; that is now refused.
+  **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
+- **The bot no longer says "nothing fits" when a listing it already shared
+  does.** A buyer who restated their areas was told nothing live fits, although
+  the plot sent the day before still matched. The reply now names that listing
+  again, with its price and link, and offers photos or a site visit. Listings
+  the buyer rejected are never brought back.
+
+- **Making an imported listing confidential no longer breaks the original.**
+  Turning on the confidential switch for a listing imported from another
+  workspace took the photos out of that workspace's storage, so its own listing
+  showed broken images. The importing workspace now gets its own private copies
+  and the original keeps its photos. Making your own listing confidential works
+  as before: its photos also disappear from any workspace that imported it.
+- **A photo added along with the confidential switch is no longer lost.**
+  Adding a photo and turning the switch on or off in the same save dropped the
+  new photo from the listing, and a photo removed in that save came back. The
+  listing now keeps exactly the photos you saved, and turning the switch on
+  makes all of them private. On web and mobile.
+- **Private photos and document links are checked against the workspace that
+  owns them.** Every time a private photo is opened, sent through a share link,
+  or locked or unlocked, and every time a shared document link is opened,
+  ConvoReal now confirms that everything involved belongs to the same workspace.
+  Document requests are created only by the showcase form and your own share
+  button. Links you have already sent keep working.
+- **You can delete your account when your workspace is archived.** Delete my
+  account in the mobile app was refused with a message to contact support. An
+  owner can now delete their account and the archived workspace with it, and a
+  member can delete their own login. Everything else in an archived workspace
+  stays blocked.
+- **Workspaces their owner deletes are now in the audit log.** Only deletions by
+  a platform admin were recorded. When an owner deletes their account, the log
+  now keeps the workspace's name and ID, the owner's user ID, the number of
+  members and the date, and no email address. The privacy policy says so.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
   billing for Indian businesses), templates, message limits, changing numbers,
   error codes and a checklist to print. It no longer says the WhatsApp Business
   app can stay on a connected number, which ConvoReal does not support yet.
+- **Paid Marketplace flows are now actually paid.** The price typed when an item
+  was created was dropped, so it was published free, and a paid flow could be
+  turned on from the Flows page without buying it. The price and currency are
+  now saved before any workspace gets a copy, and an unpaid copy cannot be
+  turned on from anywhere. A workspace now gets a paid flow only when it buys
+  it: until then it sees the name, description and price, not a draft on the
+  Flows page. Flows that are already on keep running, no draft is removed, and
+  a workspace that turned a flow on while it was free keeps it. A buyer who
+  deletes their copy is no longer asked to pay again when it is re-created, and
+  the admin screen no longer goes blank after publishing or refreshing an item.
+  Items already saved with the wrong price need their price set by hand.
+  Built-in templates can no longer be given a price, because every workspace
+  can already copy them free; to sell a flow, publish one you built.
+  **Migration required, after the deployment is live:**
+  `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
+  change ignores a payment from a workspace that has no copy yet.
+- **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
+  Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
+  while WhatsApp was limiting marketing messages to that person. That limit is
+  on your business number, so the app now tells you about it and lets you
+  choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
+  checked, such as on a weak connection. Following up a whole broadcast from
+  your own number still leaves out the people under a limit. On web and mobile.
+- **A teammate who leaves no longer keeps their chats.** When someone was
+  removed from the team or deleted their login, their conversations stayed
+  assigned to them. Team leaders could not see those chats, new messages in
+  them were not routed to anyone else, and alerts still went to the person who
+  had left. The chats now become unassigned; one that belongs to a team stays
+  with that team. An automation or flow that names someone who has left no
+  longer assigns chats to them. **Migration required:**
+  `20261228093500_unassign_departed_agent_conversations.sql`.
+- **A teammate you remove no longer keeps their contacts.** Contacts assigned
+  to someone removed from the team stayed assigned to them, so team leaders
+  could not see those contacts and alerts about them still went to the person
+  who had left. They now become unassigned; one that belongs to a team stays
+  with that team. Chats already worked this way. **Migration required:**
+  `20261228110410_unassign_departed_agent_contacts.sql`.
+- **A teammate you remove no longer keeps their open to-dos, appointments and
+  deals.** They stayed with the person who had left, who went on getting the
+  reminders, with client names and numbers, while nobody still in the workspace
+  did. Open work now goes back to the teammate who gave it to them, or to the
+  workspace owner if they had created it themselves. Finished to-dos and
+  appointments and closed deals keep their name, so past wins still count as
+  theirs. A new one filed for somebody who has left goes to a current member
+  too. **Migration required:** `20261228122000_open_work_stays_with_members.sql`.
+
+- **Clear warning before you move a number off WhatsApp.** The guided setup
+  and the "Do it for me" form used to say your phone chats were safe when you
+  connected a number already on WhatsApp. They are not: the number's WhatsApp
+  account has to be deleted first, which erases its chats. Both now say so and
+  suggest a separate number. The two WhatsApp pages of the quick-start guide
+  are rewritten too: they no longer say the WhatsApp Business app can stay on a
+  connected number.
+
+- **WhatsApp connects through Meta's sign-up window, not your own Meta app.**
+  The guided setup used to walk you through creating a Meta app and pasting its
+  access token. A number connected that way could send messages but never
+  receive replies, while "Verify with Meta" said it was live. The setup page now
+  offers Connect with Meta and Do it for me. An access token from another Meta
+  app is refused with an explanation, and "Verify with Meta" says live only when
+  ConvoReal's own app is receiving the messages. Self-hosters: keep
+  `META_APP_SECRET` set to the secret of the app that issued your token.
+
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If you have a workspace, the app keeps you signed in and opens it.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
+
+- **Deleting a workspace from the admin screen keeps logins people still use.**
+  It deleted the login of every member, so someone who also used Portfolio, as
+  an owner or a buyer, lost that too. A login that is also used for Portfolio or
+  another workspace now stays, and the admin screen says so before the deletion
+  and how many were not deleted after it.
+
+- **Buyers can delete their Portfolio account.** Settings in the buyer portal
+  now has Delete my account. It deletes the Portfolio and shortlist for good,
+  stops WhatsApp property alerts from the agencies the buyer was linked to and
+  signs them out. The login goes too, unless it is also used for a ConvoReal
+  workspace or as a property owner. Agencies keep their own contact record.
+
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
+
+- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
+  was recorded nowhere here, so revenue still counted the money and the
+  customer kept every credit it had bought. Each refund is now listed with its
+  workspace, amount and status, and is taken off the month's revenue. Platform
+  admins get a notice when one completes, and a WhatsApp message as well when
+  one fails. A button takes back the credits that payment bought and the
+  customer has not used, after a confirmation. A refund never ends a plan by
+  itself, because it may be for a payment made twice.
+  Refunds made before this update are not listed, nor are Stripe ones.
+  **Migration required, before the app update:**
+  `20261228121500_payment_refunds.sql`.
+  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
+  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
+  Settings → Webhooks).
+
+- **A credit top-up is retried when something fails on our side.** If the
+  credits could not be added after a payment, Razorpay and Stripe were still
+  told it had worked, so they did not try again. They are now asked to report
+  the payment again, and its credits are only ever added once.
+  A paid Razorpay top-up is also marked paid straight away: before, it was
+  missing from revenue in Admin → Billing, and Verify Payments still listed it.
+  Past top-ups are corrected too.
+  **Migration required:** `20261228132040_topup_orders_server_writes.sql`. Apply
+  it after this version is live, not before.
+
+- **An appointment still reminds somebody when the person running it leaves.**
+  If you booked it for a teammate with your own reminder off, and they were then
+  removed from the team, nobody was reminded. Your reminder is now turned back
+  on, and you can turn it off again.
+  **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
 
 #### 27 December 2026
 
+- **Signing out no longer waits for our sign-in service to answer.** When the
+  service was too slow, the website went to the login page with the sign-in
+  still in the browser, and could open the dashboard again. Signing out now
+  removes it from the browser or phone within about two seconds, including when
+  the sign-in had already expired. Other devices stay signed in when the
+  service did not answer.
+- **A slow answer after signing out no longer changes who is signed in.** An
+  answer that arrived after someone else had signed in on the same phone could
+  sign them out, and one that arrived late could bring back the sign-in that
+  had just been removed. Both are now ignored, on the website and in the app.
+- **The app signs out even when the phone won't read its saved sign-in.** It
+  used to stop with an error and keep it. If the phone won't read it when the
+  app opens, the app now shows the login page instead of staying on the
+  opening screen.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
 - **Contact names are shown in full across the mobile app.** A name next to a
   name tag, call button or time was cut, sometimes to a few letters ("B…").
   The name now takes the room it needs, and the rest moves to the line below
@@ -42,13 +365,41 @@ than a written entry. Newest first.
   showed the new role but the person stayed read-only, even after being changed
   back to Agent. A promotion there now works like one in Settings → Members.
   **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
+- **A workspace that can't be deleted keeps its subscription.** The Razorpay
+  subscription was cancelled before the workspace was deleted, and a cancelled
+  subscription can't be restarted. When the deletion then failed, as it still
+  does for a workspace that has recorded a client payment, the workspace stayed
+  and its subscription was gone. The workspace is now deleted first and the
+  subscription cancelled right after. If Razorpay doesn't confirm it, the
+  cancellation is retried until it does. If Razorpay can't be reached
+  beforehand, nothing is deleted, as before. **Migration required:**
+  `20261227113851_subscription_cancellation_queue.sql`, applied before this
+  version. Until then this version refuses to delete workspaces.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
-  a workspace that no longer existed. It is now cancelled at once, before
-  anything is deleted, whether the owner deletes their account or a platform
-  admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
-  is deleted and the message says so. Cancelling a plan also no longer shows it
+  a workspace that no longer existed. It is now cancelled at once, whether the
+  owner deletes their account or a platform admin deletes the workspace. If
+  Razorpay can't be reached beforehand, nothing is deleted and the message says
+  so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
+- **Downgrading a plan now changes what is charged.** Choosing a lower plan
+  only changed our own records, so Razorpay kept charging the old price, even
+  after a move to Starter. The change is now scheduled in Razorpay for the end
+  of the billing cycle, and is shown only once Razorpay has accepted it. "Cancel
+  change", which always failed, now works for a move between paid plans. A move
+  to Starter ends the autopay and can't be undone, and the screen says so before
+  you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
+  plan; the screen now explains that and what to do instead. It also says so
+  when a payment is due, since the plan can't change until that is cleared. If
+  Razorpay doesn't answer, we check whether the change was made before saying
+  so, and a renewal charged on the old plan keeps that plan. Only one plan
+  change runs at a time: a second one, from another tab for example, waits until
+  the first is settled, or five minutes when Razorpay didn't answer. An upgrade
+  or cancellation we couldn't save no longer says it worked, a refusal no longer
+  promises that your plan stays the same, and a plan that was started without
+  Razorpay no longer warns that a move to Starter can't be undone. Deleting a
+  workspace also withdraws its scheduled change if Razorpay won't cancel the
+  subscription around it.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
@@ -91,6 +442,13 @@ than a written entry. Newest first.
   invited as. **Migration required:**
   `20261227063020_read_only_status_on_account_move.sql`, after
   `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A person who changes workspace no longer keeps their old team.** Someone
+  removed from a team in one workspace stayed linked to it after joining
+  another, so Settings → Teams there showed them neither in a team nor as
+  unassigned, and chats routed to them were filed under the old team. They now
+  arrive with no team and appear as unassigned. **Migration required:**
+  `20261227092144_team_cleared_on_account_move.sql`, after
+  `20261227063020_read_only_status_on_account_move.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry

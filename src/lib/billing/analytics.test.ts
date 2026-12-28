@@ -109,6 +109,7 @@ describe('toMonthlyPoints', () => {
         payments: 3,
         subscriptionRevenue: 7497,
         topupRevenue: 499,
+        refunds: 0,
         creditsPurchased: 500,
         aiCreditsBurned: 120,
       },

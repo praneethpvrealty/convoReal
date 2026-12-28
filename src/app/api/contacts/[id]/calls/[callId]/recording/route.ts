@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { storageObjectPath } from '@/lib/storage/url';
+import { ownObjectKey } from '@/lib/storage/url';
 
 // GET /api/contacts/[id]/calls/[callId]/recording
 // The call-recordings bucket is private (legal/deal calls), so
@@ -26,8 +26,12 @@ export async function GET(
       .eq('account_id', ctx.accountId)
       .maybeSingle();
 
-    const objectPath = storageObjectPath(call?.recording_url);
-    if (!objectPath || !objectPath.startsWith('call-recordings/')) {
+    const key = ownObjectKey(
+      'call-recordings',
+      ctx.accountId,
+      call?.recording_url
+    );
+    if (!key) {
       return NextResponse.json(
         { error: 'No recording for this call' },
         { status: 404 }
@@ -36,10 +40,7 @@ export async function GET(
 
     const { data: signed, error } = await supabaseAdmin()
       .storage.from('call-recordings')
-      .createSignedUrl(
-        objectPath.slice('call-recordings/'.length),
-        SIGNED_URL_TTL_SECONDS
-      );
+      .createSignedUrl(key, SIGNED_URL_TTL_SECONDS);
 
     if (error || !signed?.signedUrl) {
       return NextResponse.json(

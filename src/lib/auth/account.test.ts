@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -62,6 +64,8 @@ const archivedProfile = {
 
 let getCurrentAccount: typeof import('./account').getCurrentAccount;
 let requireOrgRole: typeof import('./account').requireOrgRole;
+let requireRole: typeof import('./account').requireRole;
+let requireWriteRole: typeof import('./account').requireWriteRole;
 let AccountArchivedError: typeof import('./account').AccountArchivedError;
 let ForbiddenError: typeof import('./account').ForbiddenError;
 let toErrorResponse: typeof import('./account').toErrorResponse;
@@ -75,6 +79,8 @@ beforeEach(async () => {
   ({
     getCurrentAccount,
     requireOrgRole,
+    requireRole,
+    requireWriteRole,
     AccountArchivedError,
     ForbiddenError,
     toErrorResponse,
@@ -149,6 +155,41 @@ describe('getCurrentAccount — archived account block', () => {
     h.state.user = null;
     h.state.profile = archivedProfile;
     await expect(getCurrentAccount()).rejects.toBeInstanceOf(UnauthorizedError);
+  });
+});
+
+describe('[ACC-029] only account deletion serves an archived workspace', () => {
+  it('[ACC-029] resolves an archived owner for a caller that asks for it', async () => {
+    h.state.profile = archivedProfile;
+    await expect(
+      getCurrentAccount({ allowArchived: true })
+    ).resolves.toMatchObject({ accountId: 'acc-1', role: 'owner' });
+  });
+
+  it('[ACC-029] refuses an archived owner everywhere else', async () => {
+    h.state.profile = archivedProfile;
+    for (const resolve of [
+      () => getCurrentAccount(),
+      () => getCurrentAccount({}),
+      () => requireRole('viewer'),
+      () => requireWriteRole('viewer'),
+      () => requireOrgRole('org_agent'),
+    ]) {
+      await expect(resolve()).rejects.toBeInstanceOf(AccountArchivedError);
+    }
+  });
+
+  it('[ACC-029] is asked for by the account deletion route alone', () => {
+    const src = join(process.cwd(), 'src');
+    const users = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /(?<!\.test)\.tsx?$/.test(file))
+      .filter((file) =>
+        readFileSync(join(src, file), 'utf8').includes('allowArchived')
+      );
+    expect(users.sort()).toEqual([
+      'app/api/account/delete/route.ts',
+      'lib/auth/account.ts',
+    ]);
   });
 });
 

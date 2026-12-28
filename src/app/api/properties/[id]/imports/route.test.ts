@@ -179,6 +179,22 @@ describe('property import visibility', () => {
       )?.[3]
     ).toHaveLength(20);
   });
+  it('[ACC-035] lists a copy whose importer has left the agency', async () => {
+    state.copies.data = [{ ...copy(), user_id: null }, copy(1)];
+    state.profiles.data = [
+      { user_id: 'agent-1', account_id: 'recipient-1', full_name: 'Agent One' },
+    ];
+    const body = await (await request()).json();
+    expect(
+      body.data.map((row: { agentName: string | null }) => row.agentName)
+    ).toEqual([null, 'Agent One']);
+    expect(state.calls).toContainEqual([
+      'profiles',
+      'in',
+      'user_id',
+      ['agent-1'],
+    ]);
+  });
   it('returns an empty list without querying profiles', async () => {
     expect(await (await request()).json()).toEqual({
       data: [],

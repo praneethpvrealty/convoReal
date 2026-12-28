@@ -337,7 +337,7 @@
         },
         {
           "id": "INB-015",
-          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable) and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
+          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable), the playback card orders the linked listings with the property type the lead asked for first, and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
           "tests": [
             {
               "file": "src/lib/buyer/area-near-misses.test.ts",
@@ -1340,6 +1340,25 @@
               "case": "[INB-072]"
             }
           ]
+        },
+        {
+          "id": "INB-073",
+          "rule": "The requirement playback card never says nothing fits while a live listing the lead was already sent still does. When a typed requirement or a submitted preference form turns up no new match, the shared listings are ranked again against the brief under the same strict area; those that score as a match and were not rejected by the lead are named (two at most) with price, area and attributed link, as already shared and still fitting, with an offer of photos or a site visit, the brief and its one-tap corrections, and no near-miss line. Only when none still fits does the card say nothing live fits.",
+          "tests": [
+            { "file": "src/lib/radar/engine.test.ts", "case": "[INB-073]" },
+            {
+              "file": "src/lib/whatsapp/requirement-review.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/whatsapp/preference-match-followup.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/ai/buyer-qualification.process.test.ts",
+              "case": "[INB-073]"
+            }
+          ]
         }
       ]
     },
@@ -1972,6 +1991,19 @@
             }
           ],
           "guards": [".github/workflows/eas-update.yml"]
+        },
+        {
+          "id": "CTM-029",
+          "rule": "Deleting a contact is never refused because a deal paper names them. A superseded deal document or an invoice past draft keeps everything it holds and loses only its contact link: enforce_deal_document_lifecycle and enforce_invoice_immutability accept that one change, with nothing else on the row touched and the contact really gone, which is true only inside the delete of that contact. While the contact exists, unlinking the paper or pointing it at someone else is refused as before, whether or not the caller can see the contact (the guards are SECURITY DEFINER). An invoice prints the customer from its own snapshot, so it reads the same afterwards.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/contact-delete-clears-deal-papers.test.ts",
+              "case": "[CTM-029]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114212_contact_delete_clears_deal_papers.sql"
+          ]
         }
       ]
     },
@@ -2442,7 +2474,7 @@
         },
         {
           "id": "INV-002",
-          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it; only a draft is editable.",
+          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact, property or household only clears that link; only a draft is editable.",
           "tests": [
             {
               "file": "src/lib/invoices/pdf.test.ts",
@@ -2562,6 +2594,53 @@
             "src/lib/storage/deal-documents.ts",
             "src/lib/deals/upload-document.ts",
             ".github/workflows/eas-update.yml"
+          ]
+        },
+        {
+          "id": "INV-009",
+          "rule": "Deleting a property, or removing a household, is never refused because an issued invoice names it. enforce_invoice_immutability accepts property_id or party_id being cleared when nothing else on the row changes and the property or household is really gone, which is true only inside its own delete; the invoice keeps its contents and stays on its deal. While it exists, unlinking it or pointing the invoice at another is refused, whether or not the caller can see it. An issued invoice does block deleting its deal: the deal is the only place the app lists its invoices, so without it the invoice could not be opened, cancelled or marked paid.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/property-household-delete-clears-invoices.test.ts",
+              "case": "[INV-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122139_property_household_delete_clears_invoices.sql"
+          ]
+        },
+        {
+          "id": "INV-010",
+          "rule": "A deal with an invoice past draft cannot be deleted, and every surface says so in the same words. DELETE /api/deals/[id] answers 409 DEAL_HAS_INVOICE, naming the invoices, saying they can only be opened from the deal's page and suggesting the deal be marked lost; it never passes on the database's advice to cancel the invoice, because a cancelled one blocks the delete too. Web and mobile show that text. Removing a journey still removes its branches, and says which deals were kept for an invoice rather than telling the user to delete them elsewhere. Deleting a pipeline that holds such a deal names the invoice as the reason. An invoice is blamed only when one is on record and the database refused the delete.",
+          "tests": [
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/deals/invoice-block.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/app/api/journey/remove/route.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/deal-form.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-010]"
+            }
           ]
         }
       ]
@@ -2705,6 +2784,69 @@
             "src/app/api/properties/[id]/route.ts",
             "src/app/api/properties/[id]/video-upload/route.ts",
             "src/app/api/properties/[id]/generate-video/route.ts"
+          ]
+        },
+        {
+          "id": "MED-008",
+          "rule": "The confidential switch moves or deletes only files in the workspace's own folder. An imported listing shows the original workspace's photos by path, so turning the switch on copies each of them into the importing workspace's own folder in the private bucket and points the listing at that copy, and the original stays public and untouched; turning it off moves that copy into the importing workspace's own public folder and never goes back to the original's address. A photo that could not be copied stays listed as public and is never recorded as confidential. Another workspace's private photo is never copied or published, and a path that would leave its folder once it is part of a storage address is ignored. A workspace gating its own listing still moves the photos away from everyone: a workspace that imported it and shows them by path loses them until the switch is turned off, on purpose, because a copy left public would undo the confidentiality the owner asked for. The exception is a workspace that gated its own import earlier and so already holds its own copies, which the original's switch cannot recall.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/gated-photos.test.ts",
+              "case": "[MED-008]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/route.custody.test.ts",
+              "case": "[MED-008]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "MED-009",
+          "rule": "When the confidential switch changes in the same save as the photos, the photo list the save sends decides which photos the switch moves; the stored list is used only when the save sends none. Turning it on makes every photo in that list private, a newly added one and a listing's first one included, and does not bring back a photo removed in that save. Turning it off keeps a newly added photo beside the ones it restores.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/route.custody.test.ts",
+              "case": "[MED-009]"
+            }
+          ],
+          "guards": ["src/app/api/properties/[id]/route.ts"]
+        },
+        {
+          "id": "MED-010",
+          "rule": "A private listing photo is served, signed, locked or unlocked only when its file is in the private folder of the workspace that owns the listing; any other path on the listing is answered as not found (or refused, for a lock or unlock) before storage is touched, including one that would leave the folder once it is part of a storage address. A share key or an approved location link opens only a listing of the workspace that issued it: its photos, and the address page behind a location link, are answered as an invalid link for any other listing.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/private-images/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/private-images/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/share-grant/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/reveal/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[MED-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/private-images/[index]/route.ts",
+            "src/app/api/properties/[id]/private-images/route.ts",
+            "src/app/api/public/share-grant/[token]/image/[index]/route.ts",
+            "src/app/api/public/reveal/[token]/image/[index]/route.ts",
+            "src/app/reveal/[token]/page.tsx"
           ]
         }
       ]
@@ -4678,7 +4820,7 @@
         },
         {
           "id": "PRP-103",
-          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and answers 409 while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because Meta warns against using a second number to get around its limits; the chat stays shut then, and also when the check itself fails, and no unmasked key is minted for that contact.",
+          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and returns a warning while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because that limit is on what the business number sends and a member writing to one person by hand decides for themselves. The warning says until when and asks to confirm: Open WhatsApp opens the chat, Cancel opens nothing and mints no unmasked key. A check that fails (offline, timeout, rate limit, server error) opens the chat without a warning; a definite refusal (contact not found, no permission) keeps it shut and says why. Broadcast follow-ups stay refused under CPL-045.",
           "tests": [
             {
               "file": "src/app/api/contacts/[id]/personal-chat/route.test.ts",
@@ -4706,6 +4848,16 @@
             "src/components/inventory/property-share-dialog.tsx",
             "mobile/components/property-share-sheet.tsx",
             "mobile/lib/personal-share.ts"
+          ]
+        },
+        {
+          "id": "PRP-104",
+          "rule": "The tag suggestions on the property form, the Edit property screen and the bulk tag bar, on web and mobile, offer a tag once however it was capitalised: GET /api/properties/tags adds the uses of every spelling together and shows the most-used one. The tags saved on the listings are not rewritten, and inventory search already ignores capitals.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/tag-suggestions.test.ts",
+              "case": "[PRP-104]"
+            }
           ]
         }
       ]
@@ -5748,6 +5900,44 @@
             "src/components/pipelines/deal-form.tsx",
             "mobile/app/(app)/deal-edit.tsx"
           ]
+        },
+        {
+          "id": "PIPE-008",
+          "rule": "The confirmation before a pipeline is deleted says what the database does: every deal in it is permanently deleted with its documents, payment schedule and history, never that deals are archived. It gives the number of deals, counted when the confirmation opens; while that is loading or after it failed it still says all deals are deleted, and only a pipeline counted as empty is described as having none.",
+          "tests": [
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-008]"
+            }
+          ],
+          "guards": ["src/components/pipelines/pipeline-settings.tsx"]
+        },
+        {
+          "id": "PIPE-009",
+          "rule": "Deleting a pipeline cleans up after its deals and goes through one server route, DELETE /api/pipelines/[id], for admins who can write. The deals and their document paths are read in full before anything is deleted, and a failed read deletes nothing; the pipeline then goes in one statement, so a refusal keeps every deal, file and property status. Afterwards the deals' own objects are removed from the deal-documents bucket, and each property a deal in the pipeline held (a won deal, or an open one in a committed or won stage) is recomputed from the deals that remain, so one that another deal holds stays as it is and one whose status was since set by hand is left alone. Interested buyers are not messaged about properties reopened this way, unlike a single deal's delete, because one click can reopen many. The confirmation says the properties go back to Available, and any that could not be is reported afterwards.",
+          "tests": [
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/app/api/pipelines/[id]/route.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/lib/inventory/listing-status-sync.test.ts",
+              "case": "[PIPE-009]"
+            }
+          ],
+          "guards": [
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/pipelines/[id]/route.ts",
+            "src/components/pipelines/pipeline-settings.tsx"
+          ]
         }
       ]
     },
@@ -5775,7 +5965,7 @@
         },
         {
           "id": "TXW-002",
-          "rule": "deal_events is insert-only: authenticated roles hold SELECT and INSERT alone, the INSERT policy pins actor_id to the caller, and a trigger refuses UPDATE and DELETE from every role except the cascade from a deleted deal. No client edits a timeline entry.",
+          "rule": "deal_events is insert-only: authenticated roles hold SELECT and INSERT alone, the INSERT policy pins actor_id to the caller, and a trigger refuses UPDATE and DELETE from every role except the cascade from a deleted deal or workspace. No client edits a timeline entry.",
           "tests": [
             {
               "file": "src/lib/deals/events.test.ts",
@@ -5850,7 +6040,7 @@
         },
         {
           "id": "TXW-007",
-          "rule": "A deal document's status only moves forward (draft → reviewed → approved → executed); approved and executed documents are superseded by a newer upload and kept, never deleted; a superseded document cannot change; all three rules hold at the API and by database trigger; expiry is a date the workspace surfaces. Both surfaces label statuses identically.",
+          "rule": "A deal document's status only moves forward (draft → reviewed → approved → executed); approved and executed documents are superseded by a newer upload and kept, never deleted; a superseded document cannot change, except to lose the link to an uploader or contact who has been deleted; all three rules hold at the API and by database trigger; expiry is a date the workspace surfaces. Both surfaces label statuses identically.",
           "tests": [
             {
               "file": "src/lib/deals/documents.test.ts",
@@ -5960,7 +6150,7 @@
         },
         {
           "id": "TXW-013",
-          "rule": "A published update is a durable snapshot: deal_updates is insert-only (SELECT/INSERT grants, published_by pinned to the caller, UPDATE and DELETE refused by trigger except the cascade from a deleted deal), its audience is never internal, it quotes only milestones and timeline entries every reader may already see, and a correction is a new update naming supersedes_update_id while the original stays. Both surfaces compose over the same routes with the same quoting rule.",
+          "rule": "A published update is a durable snapshot: deal_updates is insert-only (SELECT/INSERT grants, published_by pinned to the caller, UPDATE and DELETE refused by trigger except the cascade from a deleted deal or workspace), its audience is never internal, it quotes only milestones and timeline entries every reader may already see, and a correction is a new update naming supersedes_update_id while the original stays. Both surfaces compose over the same routes with the same quoting rule.",
           "tests": [
             {
               "file": "src/lib/deals/updates.test.ts",
@@ -6096,16 +6286,21 @@
         },
         {
           "id": "TXW-021",
-          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
+          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed: removing it, its deal or its pipeline is refused while the workspace exists, the deals of a teammate whose login is deleted stay with their payments (ACC-027), and only deleting the whole workspace takes it, along with everything else the workspace holds. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
           "tests": [
             { "file": "src/lib/deals/tranches.test.ts", "case": "[TXW-021]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[TXW-021]" },
-            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" }
+            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" },
+            {
+              "file": "src/lib/migrations/tranche-guard-account-delete.test.ts",
+              "case": "[TXW-021]"
+            }
           ],
           "guards": [
             "supabase/migrations/20260924140000_deal_payment_tranches.sql",
             "supabase/migrations/20260924140100_deal_deadlines_payment_tranches.sql",
-            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql"
+            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql"
           ]
         },
         {
@@ -6346,7 +6541,7 @@
       "invariants": [
         {
           "id": "WAN-001",
-          "rule": "Every successful Official API save (settings form, guided setup, sandbox upgrade) records the number as a saved profile keyed by phone_number_id with its encrypted token and registration state; a re-save refreshes the same profile; a phone number saved by another account, live or not, cannot be claimed.",
+          "rule": "Every successful Official API save (settings form, sandbox upgrade) records the number as a saved profile keyed by phone_number_id with its encrypted token and registration state; a re-save refreshes the same profile; a phone number saved by another account, live or not, cannot be claimed.",
           "tests": [
             {
               "file": "src/lib/whatsapp/number-profiles.test.ts",
@@ -6489,6 +6684,50 @@
             "src/lib/whatsapp/embedded-signup.ts",
             "src/app/api/whatsapp/embedded-signup/complete/route.ts",
             "src/components/settings/embedded-signup-button.tsx"
+          ]
+        },
+        {
+          "id": "WAN-009",
+          "rule": "Setup copy never suggests that a number's phone chats survive the move to ConvoReal, or that the WhatsApp app can stay on a connected number. The guided setup page and the Do it for me form both recommend a separate number and say that moving one already on WhatsApp means deleting its WhatsApp account, which permanently erases its chats.",
+          "tests": [
+            {
+              "file": "src/components/settings/whatsapp-setup-wizard.test.tsx",
+              "case": "[WAN-009]"
+            }
+          ],
+          "guards": [
+            "src/components/settings/whatsapp-setup-wizard.tsx",
+            "src/components/settings/whatsapp-concierge-form.tsx",
+            "docs/marketing/quick-start-whatsapp-pages.html"
+          ]
+        },
+        {
+          "id": "WAN-010",
+          "rule": "A WhatsApp number works only through ConvoReal's own Meta app, because Meta signs each webhook with the secret of the app that sends it and the receivers accept META_APP_SECRET alone. Every route that saves a pasted access token (the settings save, the sandbox upgrade and the admin sandbox upgrade) asks Meta, with a proof made from META_APP_SECRET, which app the token belongs to before registering, subscribing or saving anything: a token from another app is refused with 400 and the way forward, and no clear answer from Meta is refused with 502, never guessed. Verify with Meta reports live only when the token comes from our app and that app's own id is among the account's subscribed apps; another app being subscribed never counts. No screen walks a customer through creating a Meta app: the guided setup offers Connect with Meta and Do it for me, a member who is not the owner is told who can connect, and the token form in Settings stays closed until someone says ConvoReal issued them a token, or a number is already saved.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/token-app.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/app/api/whatsapp/config/foreign-app.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/app/api/whatsapp/config/verify-registration/route.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/components/settings/whatsapp-setup-wizard.test.tsx",
+              "case": "[WAN-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/whatsapp/token-app.ts",
+            "src/lib/whatsapp/webhook-signature.ts",
+            "go-ingress/main.go",
+            "src/components/settings/whatsapp-setup-wizard.tsx",
+            "src/components/settings/whatsapp-config.tsx"
           ]
         }
       ]
@@ -8913,6 +9152,153 @@
           ]
         },
         {
+          "id": "ACC-025",
+          "rule": "A person's team (profiles.team_id) belongs to their membership and does not follow them to another account. remove_account_member clears it as it gives the removed person a workspace of their own, and redeem_invitation clears it as the person joins the inviting account, so they arrive in no team and are listed as unassigned until someone there puts them in one. These are the only functions that move a person between accounts; another one must clear the team too. Within an account the team changes only through set_member_team or when the team is deleted: a role change or an ownership transfer keeps it. Before this, a removed member kept pointing at a team of the old account: in the next account the Teams tab listed them neither in a team nor as unassigned, and routing stamped the old account's team on the conversations it assigned to them. No data crossed accounts, because the row policies compare the account as well as the team.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-cleared-on-account-move.test.ts",
+              "case": "[ACC-025]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227092144_team_cleared_on_account_move.sql",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/invitations/[token]/redeem/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-036",
+          "rule": "An open to-do, appointment or deal is always held by somebody who is still in the workspace. assigned_to holds a row and, when it is empty, the creator (user_id) does: reminders, digests, calendars, the calendar feed and deal dates all read it that way. deals.assigned_to is profiles.id; the other two are the login's id. A BEFORE trigger on todos, appointments and deals settles it whenever an open row is added, reassigned or reopened, whoever writes it (a form, an API route, the bot, an automation, an old tab): an assignee outside the account is cleared, which gives the row back to its creator, and if the creator has left as well it is assigned to the account owner. It reads the profiles FOR SHARE, so a row saved at the moment somebody is removed cannot stay with them. A creator who has left is no longer reminded about an open appointment held by somebody else (remind_creator). When the rule takes away an assignee who has left, or their login is deleted, the creator's own reminder is turned on, so an appointment booked for a teammate with remind_creator off still reminds somebody; the same happens when an unassigned appointment passes to the account owner because its creator's login is deleted; it stays off when the creator turned it off on their own appointment or unassigned a teammate by hand, and they can turn it off again. A trigger on profiles puts the open rows of the account being left through the same rule when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id); when the login is deleted, the foreign keys and ACC-027 do. Finished work is a record and keeps its names: a completed to-do, a completed or cancelled appointment, a won or lost deal. user_id is never changed by either trigger, because the team leaderboard counts won deals by it. updated_at does not move when somebody leaves, as in ACC-027. A role, team or name change inside the account moves nothing, and somebody who joins again does not get the work back. Before this, a person removed from the team kept their open work, went on getting its reminders with client names and numbers, and nobody still in the workspace was reminded. The regression cases run the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/open-work-stays-with-members.test.ts",
+              "case": "[ACC-036]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122000_open_work_stays_with_members.sql",
+            "supabase/migrations/20261228132500_departed_assignee_reminds_creator.sql",
+            "src/lib/calendar/reminder-members.ts",
+            "src/lib/calendar/todo-reminders.ts",
+            "src/lib/deals/deadlines.ts"
+          ]
+        },
+        {
+          "id": "ACC-030",
+          "rule": "A person who leaves a workspace leaves none of its conversations or contacts assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. A second trigger clears contacts.assigned_agent_id when the profile moves; when it is deleted, that column's foreign key does. assigned_team_id stays on both: a conversation or contact with no team becomes one any leader of the account can read and update, and one held by a team stays with that team, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. handoff_contact refuses a new agent outside the account, and no writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations, and the contacts of one removed from the team, were hidden from leaders until a manager or coordinator reassigned them, new messages in those conversations were not routed again, and alerts went to the person who had left. The regression cases run the migrations, remove_account_member and the row policies in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/unassign-departed-agent-conversations.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/migrations/unassign-departed-agent-contacts.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/automations/engine.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/flows/handoff-assignee.test.ts",
+              "case": "[ACC-030]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228093500_unassign_departed_agent_conversations.sql",
+            "supabase/migrations/20261228110410_unassign_departed_agent_contacts.sql",
+            "src/lib/whatsapp/routing-engine.ts",
+            "src/lib/automations/engine.ts",
+            "src/lib/flows/engine.ts"
+          ]
+        },
+        {
+          "id": "ACC-037",
+          "rule": "A person who leaves a workspace gets no in-app, push or WhatsApp alert about it. When the profile moves to another account, a trigger on profiles calls hand_over_departed_member for the account being left. It gives the account owner whatsapp_config.user_id, which is the last fallback recipient of most agent alerts, flows.user_id, automations.user_id and the user_id of flow runs still active, and it clears property_portal_listings.user_id, where the expiry reminder falls back to the owner. A finished run is a record and keeps its user. updated_at does not move, except on portal listings, where nothing reads it as activity. Whatever still names somebody outside the account is caught where it is sent. createNotification looks the recipient up in the account on every call: somebody who is not a member is replaced by the account owner on every channel, a daily digest is not sent to anyone else, and if the lookup fails nobody is alerted. An alert held for quiet hours is checked again when it is delivered. Code that sends to a member's own WhatsApp without createNotification (the event brief, the morning digest and the overdue nudge in agent-reminders, the reschedule and confirmation ping in reminder-reply, resolveOwnerWhatsAppContact and resolveAssignedAgent) reads the profile by account as well as by user, and the public requirements form files a lead under a referring agent only while they are in the account. Before this, a removed admin who had connected WhatsApp went on receiving alerts with client names and numbers, and a removed agent was still briefed on appointments. Who holds the open to-dos, appointments and deals of somebody who left is ACC-036, their conversations and contacts ACC-030, their listings ACC-035, and a deleted login ACC-027. The regression cases run the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/hand-over-departed-member-rows.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/notifications/create.recipient.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminders.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/reminder-reply.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/inventory/location-requests.flow.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/voice/assigned-agent.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/app/api/public/requirements/tenant-scoping.test.ts",
+              "case": "[ACC-037]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228123000_hand_over_departed_member_rows.sql",
+            "src/lib/notifications/create.ts",
+            "src/lib/calendar/agent-reminders.ts",
+            "src/lib/whatsapp/inbound/reminder-reply.ts",
+            "src/lib/inventory/location-requests.ts",
+            "src/lib/voice/assigned-agent.ts",
+            "src/app/api/public/requirements/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-026",
+          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone within two seconds (plus the time the phone's own storage takes), even when Supabase cannot revoke it, does not answer, or answers late, and nothing that settles afterwards restores it or signs out the next person. No path runs supabase-js's own signOut(): after a hung revoke or refresh it removes, and can revoke, whatever session is stored by the time it settles, and from 2.120 a failed global sign-out keeps the session. src/lib/auth/session-teardown.ts, shared by both apps, instead revokes with auth.admin.signOut(token, scope), which never touches storage: global first, which also ends the person's other sessions, then this session alone unless Supabase already reports it gone (401, 403, 404). It then calls the auth client's private _removeSession, which also undoes a refresh being stored at that moment and tells other tabs; the tests run it on the real auth client of both lockfiles, so an upgrade that renames it fails. On the web, endSession in src/lib/auth/end-session.ts revokes and then removes, because the SIGNED_OUT event reloads the page and would cancel the request. Before that it writes the ended session's id to the convoreal-ended-session cookie, and src/proxy.ts drops any session cookie carrying that id from the request and the response before reading it, so a refresh made by the server that answers late cannot sign the browser back in. On the phone, endPhoneSession in mobile/lib/phone-sign-out.ts removes the session at once from memory and storage while the revoke runs, using the token already in memory, so a failed storage read cannot stop it. Storage refuses to write a signed-out session again (mobile/lib/ended-session.ts), the screens and api.ts ignore it, every sign-in waits for every sign-out still running (several requests refused together each start one), and the global revoke is aborted after two seconds so it is not left running when someone signs in again. Removing succeeds once either the encrypted session or its keychain key is deleted, since one half alone is unreadable; if both fail, signOut rejects. If the stored session cannot be read at launch, the app opens on the login screen instead of staying on the splash screen. Sign out of all devices in Settings does not use any of this: it reports the error, because its purpose is the revoke itself. Not covered: the server may keep the refresh token valid when the two seconds run out, when leaving the web page cancels the request, or when a phone's access token had already expired; a global revoke that reached Supabase before it was aborted can still end a newer session of the same person; the web marker remembers only the last session signed out of; and a late server refresh that overwrites the cookie of a newer sign-in makes that person sign in again.",
+          "tests": [
+            {
+              "file": "src/lib/auth/end-session.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/lib/supabase/client-sign-out.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/lib/auth/session-teardown.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/proxy-ended-session.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "mobile/lib/phone-sign-out.test.ts",
+              "case": "[ACC-026]"
+            },
+            { "file": "mobile/lib/api.test.ts", "case": "[ACC-026]" },
+            { "file": "src/hooks/useAuth.test.tsx", "case": "[ACC-026]" },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[ACC-026]" }
+          ],
+          "guards": [
+            "src/lib/auth/session-teardown.ts",
+            "src/lib/auth/end-session.ts",
+            "src/lib/auth/ended-session-cookie.ts",
+            "src/hooks/useAuth.tsx",
+            "src/proxy.ts",
+            "mobile/lib/phone-sign-out.ts",
+            "mobile/lib/ended-session.ts",
+            "mobile/lib/secure-store.ts",
+            "mobile/lib/supabase.ts",
+            "mobile/lib/auth-store.ts",
+            "mobile/lib/api.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [
@@ -9063,6 +9449,92 @@
           "guards": [
             "supabase/migrations/20261227121741_handoff_only_visible_contacts.sql",
             "src/app/api/contacts/[id]/handoff/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-032",
+          "rule": "A leader changes the members of their own team only. set_member_team is SECURITY DEFINER, so its own checks are the boundary: an owner (org_manager) puts anyone in the account in any of its teams or in none; a leader (org_leader) moves only agents, and both the team an agent joins and the team they leave must be the leader's own, so a leader takes in agents who are in no team or in another of their teams, and never one of somebody else's team; the owner moves people between teams. Settings > Teams offers a leader only those agents. A team is a leader's own when it names them in teams.leader_id, which is what Settings > Teams goes by, or when they are in it (profiles.team_id). Setting a leader does not put them in the team, so neither test is enough alone. No team is not a team: a leader who is in no team and leads none is refused every team, and a NULL team_id must never make the comparison pass. teams_update lets only the owner and the leader a team names edit that team, so a leader cannot name themselves on another team to get past this; a leader can still hand their own team to somebody else. The refusal is raised in the function (42501), so a direct PostgREST RPC call is refused as well, and PATCH /api/account/members/[userId]/team answers it with a 403 and the reason. The regression case calls the function and edits teams as signed-in people of every role in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/leader-own-team.test.ts",
+              "case": "[ACC-032]"
+            },
+            {
+              "file": "src/app/api/account/members/[userId]/route.test.ts",
+              "case": "[ACC-032]"
+            },
+            {
+              "file": "src/components/settings/teams-tab.test.tsx",
+              "case": "[ACC-032]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228093249_leader_manages_only_own_team.sql",
+            "src/app/api/account/members/[userId]/team/route.ts",
+            "src/components/settings/teams-tab.tsx"
+          ]
+        },
+        {
+          "id": "ACC-033",
+          "rule": "Only the owner (org_manager) deletes a team. A leader (org_leader) is refused every team, including one they lead: they manage who is in it, not whether it exists. DELETE /api/account/teams/[id] refuses everyone else with a 403, and the teams_delete policy asks for the same (is_account_writer(account_id, 'owner')), so a direct PostgREST delete by a leader removes nothing. Deleting a team leaves its members, contacts and conversations without one and deletes the routing rules that send to it, and a leader who could do it would free another team's agents and take them in (ACC-032), so the policy must not be widened back to 'admin', the level a leader ranks at. The regression case deletes teams as signed-in people of every role in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-delete-owner-only.test.ts",
+              "case": "[ACC-033]"
+            },
+            {
+              "file": "src/app/api/account/teams/[id]/route.test.ts",
+              "case": "[ACC-033]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228095026_team_delete_owner_only.sql",
+            "src/app/api/account/teams/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-034",
+          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, deal_payment_tranches_guard tests that alone, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal, and a tranche with money received does not go even then (TXW-021). Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/workspace-delete-key-order.test.ts",
+              "case": "[ACC-034]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
+            "supabase/migrations/20261228105000_deal_guards_allow_workspace_delete.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-035",
+          "rule": "A person who leaves a workspace is no longer the creator of its listings. properties.user_id is the member who added the listing, and it is who an alert goes to when the contact has no agent (hot viewers, showcase check-in replies, dropped, sold and reviewed enquiries, listing feedback, preference next steps), and who showcase enquiries, questions, document requests, location requests and reshare links are filed under. Its foreign key clears it when the login is deleted; a trigger on profiles clears it in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id). It becomes NULL, never another member: every reader of properties.user_id must accept NULL, which listings added from the owner portal already have, and fall back to the workspace's own default, the member whose WhatsApp connection it is or the account owner. GET /api/properties/[id]/imports leaves an empty importer out of its profile lookup, because a null in that filter is not a uuid and failed the request. properties.updated_at does not move, as it does not when a login is deleted (ACC-027): the sitemap and the listing page give it to search engines and top listings are ranked by it. A role, team or name change inside the account clears nothing, and somebody who joins again does not get their listings back. Before this, a person removed from the team kept getting push and WhatsApp alerts, with client names and numbers, about every listing they had added. The regression case runs the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/clear-departed-listing-creator.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/imports/route.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/showcase/hot-viewers.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/whatsapp/enquiry-close.test.ts",
+              "case": "[ACC-035]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114700_clear_departed_listing_creator.sql",
+            "src/app/api/properties/[id]/imports/route.ts",
+            "src/lib/showcase/hot-viewers.ts",
+            "src/lib/whatsapp/enquiry-close.ts"
           ]
         },
         {
@@ -9345,14 +9817,14 @@
         },
         {
           "id": "ACC-020",
-          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. Mobile only: the web gate has no delete button.",
+          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. The web gate offers the same delete (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
               "case": "[ACC-020]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-020]"
             },
             {
@@ -9363,8 +9835,46 @@
           "guards": [
             "mobile/app/(app)/verify-phone.tsx",
             "mobile/components/delete-account-row.tsx",
-            "mobile/lib/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
             "src/app/api/account/delete/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-029",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; on the web the archived notice covers Settings, so it carries Delete my account itself, beside Sign Out (ACC-043).",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-029]"
+            },
+            {
+              "file": "src/lib/auth/account.test.ts",
+              "case": "[ACC-029]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/account.ts"
+          ]
+        },
+        {
+          "id": "ACC-040",
+          "rule": "Deleting a workspace leaves a 'deleted' row in account_lifecycle_log, whoever deletes it. When an owner deletes their own account, DELETE /api/account/delete writes the row through logLifecycleEvent straight after the accounts row is gone, so a refused or failed deletion leaves none. The one gap is a delete that went through while its answer was lost: it is reported as failed, and no row is written. Its snapshot holds the workspace name, member_count (the owner included), owner_user_id and deleted_by 'owner', and never an email address: a workspace named after one, the default for a person with no name, is logged with no name. actor_user_id is blanked when the owner's login goes, which is why the snapshot names them. A platform admin's deletion writes its row just before deleting and lists the members. The write is best-effort: a failed insert is logged and never stops the deletion. A member who deletes only their own login writes no row, and neither does accepting a team invitation, which removes a workspace that holds only seeded rows. The privacy page says what the owner's row keeps. The table is service-role only.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-040]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[ACC-040]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/lib/auth/lifecycle-log.ts",
+            "src/app/privacy/page.tsx"
           ]
         },
         {
@@ -9405,6 +9915,190 @@
             "src/app/api/cron/storage-deletions/route.ts",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-044",
+          "rule": "A stored file path is not proof of whose file it names. Where the server reads, links to or removes a file with the service role by a path that a member can write, on a row or in a request, it first resolves the path through ownObjectKey and touches only an object in the workspace's own folder of the expected bucket, as it would be once the path is part of a storage address. A deal document must also be in its own deal's folder, for the agent, for a stakeholder's share link, for the AI read and when the document, the deal or its pipeline is deleted. Any other path is answered as not found, or as an upload that must be made first, before storage is touched and before a credit is spent. A signature image outside the workspace's folder leaves the invoice unsigned. Deleting a row whose path is not the workspace's own deletes the row and leaves the file.",
+          "tests": [
+            {
+              "file": "src/lib/storage/url.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/extract/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/public/deal-share/[token]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/signature/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/invoices/signature-image.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/calls/[callId]/recording/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/images/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/e-khata/route.test.ts",
+              "case": "[ACC-044]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/url.ts",
+            "src/lib/storage/deal-documents.ts",
+            "src/lib/inventory/gated-photos.ts",
+            "src/lib/invoices/server.ts",
+            "src/lib/deals/delete-deal.ts",
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/deals/[id]/documents/[docId]/route.ts",
+            "src/app/api/deals/[id]/documents/[docId]/extract/route.ts",
+            "src/app/api/public/deal-share/[token]/documents/[docId]/route.ts",
+            "src/app/api/invoice-settings/signature/route.ts",
+            "src/app/api/contacts/[id]/calls/[callId]/recording/route.ts",
+            "src/app/api/properties/images/route.ts",
+            "src/app/api/properties/e-khata/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-027",
+          "rule": "Deleting a login never deletes a row that belongs to a workspace. A BEFORE DELETE trigger on auth.users hands every row the person created that would cascade with the login (contacts, deals, conversations, pipelines, appointments, to-dos, automations, flows, broadcasts, templates, tags, notes, call logs, the WhatsApp connection, voice campaigns and the rest) to the owner of the workspace the row is in, in the transaction that deletes the login, so a refused delete moves nothing. The owner comes from the row's own account, so it holds for a member deleting their own login, a teammate moved out earlier, a platform admin deleting an organisation and an owner-portal login alike. A template the owner already holds under the same name and language passes to a teammate who does not; the copy Meta knows replaces the owner's unsent draft; a copy everyone holds already goes. A requirement shared with the person passes to the owner of the workspace it was sent to, listings offered back included, and a routing rule that named them stays without an agent, which routing passes over to the next matching rule. Only what is personal goes with the login: the profile, notifications and devices, their digest settings and logs, calendar feed and Google Calendar connection, connected apps, their own journey split, reply bridges, and owner or buyer portal identity. Where the author is only recorded (deal events, deal updates, issued invoices, deal documents, an agent's not-a-fit mark) it is cleared and nothing else on the row changes, and those records still refuse every other edit. The handover does not move updated_at on tables stamped by update_updated_at_column or on journey items, so old wins are not reported as this month's and a quiet journey is still nudged. Supabase Auth deletes a login with a search_path of auth only, so a trigger function that a login delete fires on a workspace table sets its own search_path; without it the login of anyone who had created a journey item could not be deleted. A login that still owns a workspace is refused by the trigger itself, before anything moves, because production's accounts.owner_user_id key is ON DELETE CASCADE and would delete the workspace with its owner's login; the workspace is always deleted first. A new key that cascades from auth.users fails the regression test until it is declared personal or the workspace's. DELETE /api/account/delete never deletes a member's profile on its own, so a failed delete leaves them able to sign in and try again.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/login-delete-keeps-workspace-rows.test.ts",
+              "case": "[ACC-027]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-027]"
+            },
+            {
+              "file": "src/lib/whatsapp/routing-engine.test.ts",
+              "case": "[ACC-027]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/app/api/den/account/route.ts",
+            "src/lib/whatsapp/routing-engine.ts"
+          ]
+        },
+        {
+          "id": "ACC-031",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. When a person deletes their owner portal or their own staff login, the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is not changed by either; only a buyer deleting the buyer portal changes it (ACC-041). The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The website offers both deletes too, and always signs out afterwards (ACC-043).",
+          "tests": [
+            {
+              "file": "src/app/api/den/account/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/lib/auth/account-deletion-text.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-031]"
+            }
+          ],
+          "guards": [
+            "src/app/api/den/account/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/den/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
+            "mobile/components/delete-account-row.tsx",
+            "mobile/app/(den)/den/settings.tsx"
+          ]
+        },
+        {
+          "id": "ACC-041",
+          "rule": "A buyer can delete their own account from Settings in the buyer portal (DELETE /api/buyer/account), after typing DELETE. As with the owner portal (ACC-031), the login goes only when nothing else uses it: with a workspace profile, an owned workspace or an owner portal identity on it, only the buyer_users row is deleted, with its agency links and shortlist, and the login and everything else on it stays; with none, the auth user is deleted and the buyer identity cascades, so a refused delete leaves the buyer able to sign in and try again. When one of those checks, or the buyer's agency links, cannot be read, it answers 500 and deletes nothing. Once the delete has succeeded, never before, WhatsApp alert consent becomes declined on the contacts the buyer was actively linked to, the same as turning alerts off in the portal, because that switch is gone; the contacts themselves are the agencies' records and stay. The screen says all of this before the delete, and afterwards always signs the buyer out, even when the login stays, because opening the portal with a live session creates the buyer identity again. A failed delete leaves them signed in and says so. The buyer portal is web only, so the app has no counterpart.",
+          "tests": [
+            {
+              "file": "src/app/api/buyer/account/route.test.ts",
+              "case": "[ACC-041]"
+            },
+            {
+              "file": "src/components/buyer/delete-account-card.test.tsx",
+              "case": "[ACC-041]"
+            }
+          ],
+          "guards": [
+            "src/app/api/buyer/account/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/buyer/account-deletion.ts",
+            "src/components/auth/delete-account-button.tsx",
+            "src/components/buyer/delete-account-card.tsx",
+            "src/components/buyer/settings-content.tsx"
+          ]
+        },
+        {
+          "id": "ACC-043",
+          "rule": "Staff and property owners can delete their own account on the website as well as in the app, through the same routes: DELETE /api/account/delete for staff and DELETE /api/den/account for the owner portal. Staff find Delete my account at the end of Settings, Profile, whatever their role, and on each screen that can hold a signed-in staff user before they reach Settings: phone verification, profile setup and the archived workspace notice. The AI Assistant button is hidden on that notice, where it would cover the delete on a phone and could not answer. Property owners find it in Settings in the owner portal. Every one of them, and the buyer portal (ACC-041), opens the same dialog: it says what goes and what stays, and nothing is sent until DELETE is typed. What a staff member or a property owner loses is worded once, in src/lib/auth/account-deletion-text.ts, for the website and the app, so an owner is told the workspace goes, a member that it stays, and both outcomes are stated while the role is not known. Anyone who may own the workspace is also told that its subscription is cancelled at once (BIL-006). The website always signs out once the delete has succeeded, also when the login stays: opening the owner portal with a live session creates the portal identity again, and a browser can go back to it, which the app cannot. A delete that is refused or never reaches the server shows the server's reason and leaves the person signed in and able to try again.",
+          "tests": [
+            {
+              "file": "src/components/auth/delete-account-button.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/components/auth/delete-staff-account-button.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/components/den/delete-account-card.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-043]"
+            }
+          ],
+          "guards": [
+            "src/components/auth/delete-account-button.tsx",
+            "src/components/auth/delete-staff-account-button.tsx",
+            "src/components/settings/delete-account-card.tsx",
+            "src/components/den/delete-account-card.tsx",
+            "src/lib/auth/account-deletion-text.ts",
+            "src/app/(dashboard)/settings/page.tsx",
+            "src/app/(dashboard)/dashboard-shell.tsx",
+            "src/app/verify-phone/page.tsx",
+            "src/app/profile-setup/page.tsx",
+            "src/components/den/settings-content.tsx",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/den/account/route.ts"
           ]
         }
       ]
@@ -9504,11 +10198,40 @@
           ]
         },
         {
-          "id": "BIL-006",
-          "rule": "A workspace is deleted only once no Razorpay subscription can charge for it. DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] first ask Razorpay about every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. Each one that is not already cancelled, completed or expired is cancelled at once, not at the end of the paid period: the workspace is gone the same moment and the ids go with its rows. No refund is made by the code. This happens before a teammate is moved, a row is deleted or the deletion is logged, and nothing is cancelled until the status of every one is known. If Razorpay cannot be reached, does not answer within eight seconds, refuses, or the lookup fails, the deletion stops, nothing is deleted and the message says so; trying again later picks up where it stopped. A server with no Razorpay keys stops it too, and says billing is not set up there. Two refusals do not stop it, because nothing is left to charge: a checkout nobody paid, and a plan whose cancellation at the cycle end Razorpay already took. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "id": "BIL-005",
+          "rule": "What Razorpay charges next is always the plan the account is told it will have. A move to a lower paid plan is scheduled in Razorpay for the end of the cycle, a move to Starter cancels the Razorpay subscription at the end of the cycle, and only after Razorpay accepts is the change saved and shown; if Razorpay refuses or cannot be reached nothing is saved and the owner sees why, including that an autopay on UPI or a bank mandate cannot change plan. A scheduled paid change can be withdrawn until it is due, and an upgrade drops it. A change that fails to replace one already scheduled leaves the earlier one scheduled, and if that cannot be put back the owner is told it was withdrawn. While a payment is due or the subscription is on hold, a move to another paid plan is refused before anything in Razorpay is touched, and the owner is told why; moving to Starter and cancelling are still sent. A cancellation Razorpay has accepted is recorded as such and cannot be undone there, so the billing screen says so before it is confirmed, offers no undo for it, and no other change is accepted until it ends. The first charge for a later period on another of our Razorpay plans moves the account to that plan and grants that plan's credits; a charge for a period already recorded never changes the plan. A charge for a period past the date a scheduled change was due, still on the plan being left, shows Razorpay never made that change, so the account keeps the plan it was charged for; a plan an admin set since is left alone. Every Razorpay call gives up after eight seconds. When a plan change gets no usable answer the subscription is read again: if the change shows there it is saved as usual, and otherwise nothing is saved and the owner is told it may or may not go through, because it can still be made a little later. One plan change runs at a time for an account: an upgrade, downgrade, cancellation or withdrawal claims the account before it reads anything (a subscription_events row whose razorpay_event_id is unique), a second one is refused with 409 and sends nothing, and a change Razorpay did not answer keeps the claim for five minutes. A refusal never says the plan stays as it is, since an earlier unanswered request may have gone through, and a change Razorpay made that could not be saved here is reported as unsaved, not as done. A withdrawal counts only once Razorpay says nothing is scheduled any more; until then the change stays on the screen. A cancellation at the cycle end cannot be read back, so one with no answer is not recorded and the owner is told the plan may still end. An account whose plan was set by hand, or started without Razorpay keys, has nothing to tell Razorpay and is scheduled in our database alone.",
           "tests": [
             {
-              "file": "src/lib/billing/cancel-before-deletion.test.ts",
+              "file": "src/app/api/billing/downgrade/route.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/lib/billing/plan-change-claim.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/components/settings/billing-tab.test.tsx",
+              "case": "[BIL-005]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/razorpay-subscription.ts",
+            "src/lib/billing/plan-change-claim.ts",
+            "src/app/api/billing/downgrade/route.ts",
+            "src/app/api/billing/upgrade/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-006",
+          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again. When Razorpay refuses the cancel and does not say that no plan change is scheduled, the scheduled change is withdrawn and the cancel sent once more in the same attempt, whether or not the withdrawal was confirmed; nothing is put back, because no workspace is left to have that plan. An attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person, and the privacy page says so and when a row is erased. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "tests": [
+            {
+              "file": "src/lib/billing/deleted-workspace-subscriptions.test.ts",
               "case": "[BIL-006]"
             },
             {
@@ -9520,20 +10243,160 @@
               "case": "[BIL-006]"
             },
             {
+              "file": "src/app/api/cron/subscription-cancellations/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/lib/migrations/subscription-cancellation-queue.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
               "file": "src/app/api/billing/cancel/route.test.ts",
               "case": "[BIL-006]"
             },
             {
               "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
               "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-006]"
             }
           ],
           "guards": [
-            "src/lib/billing/cancel-before-deletion.ts",
+            "src/lib/billing/deleted-workspace-subscriptions.ts",
             "src/lib/billing/razorpay-subscription.ts",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts",
-            "src/app/api/billing/razorpay-webhook/route.ts"
+            "src/app/api/cron/subscription-cancellations/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/privacy/page.tsx",
+            "supabase/migrations/20261227113851_subscription_cancellation_queue.sql"
+          ]
+        },
+        {
+          "id": "BIL-007",
+          "rule": "A renewal that fails never leaves a paid plan running for good, and never takes it away while Razorpay is still trying. Razorpay reports a failure as subscription.pending (it retries for about three days) and then subscription.halted (it gave up). Either event, and the hourly /api/cron/failed-renewals for a period that ended over a day ago with no charge for the next one, only prompts a read of Razorpay's own status, so late, repeated and out-of-order events change nothing. Pending sets grace_period and keeps the plan. Halted sets past_due and moves the account to Starter in the same write, whether or not a period end is recorded; while a service credit still runs it stays in grace_period with its plan instead. A payment or an admin's plan change recorded in the meantime wins, because the change applies only to the plan, status and period that were read. When Razorpay cannot be read, the webhook answers 500 so the event is sent again, and the cron run answers 500. Each run takes the 20 overdue plans checked longest ago, so plans that never change cannot hide another. Each step is recorded once in subscription_events, and the owner is told once in the app and by push. A cancelled plan, a Starter account and a plan an admin set after the paid period ended, or at any time when no period is recorded, are left alone. A later charge restores the plan that was charged and grants its credits once. subscription.activated on a subscription that has already paid, or failed to, moves no period and grants nothing, because a card changed after halted sends it with nothing charged. When a new checkout replaces a subscription in grace_period or past_due, the old one is queued in subscription_cancellations, because it would charge again once its card is changed. Billing shows what happened and what to do, and stops showing a renewal date; the mobile plan card shows Action needed. The Razorpay webhook must have subscription.pending and subscription.halted ticked for this to be immediate.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-007]"
+            },
+            {
+              "file": "src/lib/billing/failed-renewal.test.ts",
+              "case": "[BIL-007]"
+            },
+            {
+              "file": "src/app/api/cron/failed-renewals/route.test.ts",
+              "case": "[BIL-007]"
+            },
+            {
+              "file": "src/lib/billing/paid-subscription.test.ts",
+              "case": "[BIL-007]"
+            },
+            {
+              "file": "src/components/settings/billing-tab.test.tsx",
+              "case": "[BIL-007]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/failed-renewal.ts",
+            "src/lib/billing/paid-subscription.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/cron/failed-renewals/route.ts",
+            "src/components/settings/billing-tab.tsx",
+            "mobile/components/subscription-card.tsx"
+          ]
+        },
+        {
+          "id": "BIL-008",
+          "rule": "A team is created only on a plan with teams (account_plan_limits.has_teams: Team and Agency). POST /api/account/teams answers 402 with upgradeRequired otherwise, and the teams_insert policy reads the same view as the same person, so a direct PostgREST insert is refused as well. Who may create one is unchanged: an owner or a leader of that workspace, never a read-only member. The limit is on creating only: after a downgrade the teams a workspace has stay readable, editable and deletable under the same rules as before (ACC-032, ACC-033). The policy depends on the view, so a later migration replaces account_plan_limits and never drops it with CASCADE. The regression case creates teams as signed-in people of every role on every plan in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-insert-requires-plan.test.ts",
+              "case": "[BIL-008]"
+            },
+            {
+              "file": "src/app/api/account/teams/route.test.ts",
+              "case": "[BIL-008]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228110600_team_insert_requires_plan.sql",
+            "src/app/api/account/teams/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-009",
+          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/lib/migrations/payment-refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/refunds/[id]/remove-credits/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/billing-analytics/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/billing-tab.test.tsx",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228121500_payment_refunds.sql",
+            "src/lib/billing/payment-refunds.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
+            "src/app/api/admin/billing-analytics/route.ts",
+            "src/app/(dashboard)/admin/refunds-card.tsx",
+            "src/app/privacy/page.tsx"
+          ]
+        },
+        {
+          "id": "BIL-010",
+          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/buy/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/lib/migrations/topup-orders-server-writes.test.ts",
+              "case": "[BIL-010]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228132040_topup_orders_server_writes.sql",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/buy/route.ts",
+            "src/app/api/billing/credits/verify-razorpay/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
+            "src/app/api/admin/credits/manual-grant/route.ts"
           ]
         }
       ]
@@ -10239,6 +11102,47 @@
               "case": "[DOC-003]"
             }
           ]
+        },
+        {
+          "id": "DOC-004",
+          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, whatever its status or expiry, name nothing about the listing and record no view. A link with no expiry never opens.",
+          "tests": [
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[DOC-004]"
+            },
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-004]"
+            }
+          ],
+          "guards": [
+            "src/app/docs/[token]/page.tsx",
+            "src/app/api/public/documents/verify/route.ts"
+          ]
+        },
+        {
+          "id": "DOC-005",
+          "rule": "A document request is created only by the server: the showcase request form and an agent's own document link both go through their API routes, which check the listing and choose the status and the link. A visitor or a signed-in member can never insert one directly in the database.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/document-requests-server-only.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/document-request/route.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/document-requests/route.test.ts",
+              "case": "[DOC-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228112500_document_requests_server_only.sql",
+            "src/app/api/public/properties/[id]/document-request/route.ts",
+            "src/app/api/properties/[id]/document-requests/route.ts"
+          ]
         }
       ],
       "files": [
@@ -10702,6 +11606,26 @@
             {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[UIX-057]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-058",
+          "rule": "The mobile app's aurora background covers the whole screen at any width, including an unfolded foldable or a tablet. The bundled image is 720 dp wide and React Native gives a bundled image its own size unless the style names one, so the image names a width and height of 100% rather than relying on absolute edges, which left a plain strip with a visible seam on the right of wider screens.",
+          "tests": [
+            {
+              "file": "mobile/lib/aurora-background.test.ts",
+              "case": "[UIX-058]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-059",
+          "rule": "A mobile API call never waits forever. fetch settles when the reply's headers arrive, so apiFetch limits reading the body as well as waiting for the reply; a body that never finishes ends as a timeout. After an accepted change it asks the agent to check whether the change went through, because the server has already acted; after a read or a refusal it says to try again. Edit property uses nothing from the reply, so its save finishes as soon as the server confirms it.",
+          "tests": [
+            {
+              "file": "mobile/lib/api.test.ts",
+              "case": "[UIX-059]"
             }
           ]
         }
@@ -11325,6 +12249,113 @@
               "file": "src/app/api/contacts/merge/route.test.ts",
               "case": "[OLR-006]"
             }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-marketplace",
+      "name": "Flow Marketplace — priced flows the platform admin sells to every workspace",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "MKT-001",
+          "rule": "The price and currency typed for a Marketplace item are saved with it, and before any workspace gets a copy, whether the item is published on creation or in an update that also changes its price. A price is a whole number of paise or cents from 0 up; a blank, fractional, negative or text price, or a currency other than INR or USD, is refused and changes nothing, never read as free.",
+          "tests": [
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-001]"
+            },
+            {
+              "file": "src/lib/marketplace/price.test.ts",
+              "case": "[MKT-001]"
+            }
+          ],
+          "guards": [
+            "src/lib/marketplace/admin.ts",
+            "src/lib/marketplace/price.ts"
+          ]
+        },
+        {
+          "id": "MKT-002",
+          "rule": "The admin Marketplace screen reloads its list from the server after an item is created or refreshed, so every card carries its price, its step count and how many accounts use it.",
+          "tests": [
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-002]"
+            }
+          ],
+          "guards": ["src/app/(dashboard)/admin/marketplace-tab.tsx"]
+        },
+        {
+          "id": "MKT-003",
+          "rule": "A workspace's copy of a priced item is turned on only after it is bought, from the Marketplace card, the Flows page or the member's own login alike: a trigger on flows refuses it and the route answers 402 purchase_required. A flow that is already on keeps running. Turning on a copy while the item is free records it as enabled, so pricing the item later does not lock that workspace out, even after its copy is deleted and re-created; free copies that were on, or had run, before this rule are recorded too.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/flows/[id]/activate/route.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/activate/order.test.ts",
+              "case": "[MKT-003]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-004",
+          "rule": "A purchase survives its flow being deleted and re-created: the new copy is marked purchased, so the workspace turns it on without paying again.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-004]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-005",
+          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. An item unpublished between checkout and payment is still delivered. A built-in template cannot be priced, because every workspace can already copy it free from the template gallery. Copies already handed out while an item was free, or before this rule, are never deleted.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/marketplace.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-005]"
+            }
+          ],
+          "guards": [
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/marketplace/items/route.ts",
+            "src/app/api/admin/marketplace/items/[id]/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
           ]
         }
       ]

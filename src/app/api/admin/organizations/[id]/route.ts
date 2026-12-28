@@ -1,7 +1,12 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { logLifecycleEvent } from '@/lib/auth/lifecycle-log';
+import { loginIsUsedFor } from '@/lib/auth/login-uses';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
-import { cancelSubscriptionsBeforeDeletion } from '@/lib/billing/cancel-before-deletion';
+import {
+  assertSubscriptionsCanBeCancelled,
+  cancelQueuedSubscriptions,
+} from '@/lib/billing/deleted-workspace-subscriptions';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
@@ -9,30 +14,6 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-
-/** Best-effort audit row — never blocks the action it's recording. */
-async function logLifecycleEvent(
-  accountId: string,
-  actorUserId: string,
-  action: 'archived' | 'reactivated' | 'deleted',
-  snapshot: Record<string, unknown>
-) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabaseAdmin() as any)
-    .from('account_lifecycle_log')
-    .insert({
-      account_id: accountId,
-      actor_user_id: actorUserId,
-      action,
-      snapshot,
-    });
-  if (error) {
-    console.error(
-      `[admin/organizations] audit log insert failed (${action}):`,
-      error
-    );
-  }
-}
 
 /**
  * PATCH /api/admin/organizations/[id]
@@ -134,7 +115,9 @@ export async function PATCH(
  *
  * Permanently delete an account and all its data via CASCADE.
  * This is IRREVERSIBLE. Requires the account to be archived first as a
- * safety check, and stops if its Razorpay subscription cannot be cancelled.
+ * safety check, and stops if Razorpay can't be asked about its subscription,
+ * which is cancelled only once the account is gone (BIL-006).
+ * Members' logins go too, except one that has another use (ACC-031).
  * Protected by super_admin role.
  */
 export async function DELETE(
@@ -177,7 +160,7 @@ export async function DELETE(
     }
 
     try {
-      await cancelSubscriptionsBeforeDeletion(supabaseAdmin(), id);
+      await assertSubscriptionsCanBeCancelled(supabaseAdmin(), id);
     } catch (err) {
       return toErrorResponse(err);
     }
@@ -225,17 +208,36 @@ export async function DELETE(
       );
     }
 
+    after(() => cancelQueuedSubscriptions(supabaseAdmin(), id));
+
     await removeAccountContactPhotos(id);
 
     console.log(
       `[admin/organizations] account ${id} (${accountRow.name}) PERMANENTLY DELETED by admin ${auth.userId}`
     );
 
-    // Delete every member's Supabase Auth user so none of them can log
-    // back in and land on profile-setup with an orphaned session. Each
-    // deletion is independent and non-fatal — account data is already
-    // gone either way, this is best-effort cleanup.
+    // Delete each member's Supabase Auth user so they can't log back in
+    // and land on profile-setup with an orphaned session. Their profile
+    // here is already gone with the account, so any use still found is
+    // another one: an owner or buyer portal, or another workspace. That
+    // login stays, and so does one whose uses can't be read (ACC-031).
+    // Each deletion is independent and non-fatal — account data is
+    // already gone either way, this is best-effort cleanup.
+    let loginsDeleted = 0;
     for (const member of members) {
+      const keepLogin = await loginIsUsedFor(supabaseAdmin(), member.user_id, [
+        'profiles',
+        'accounts',
+        'den_users',
+        'buyer_users',
+      ]).catch(() => true);
+      if (keepLogin) {
+        console.log(
+          `[admin/organizations] kept auth user ${member.user_id}: it has another use, or its uses could not be read`
+        );
+        continue;
+      }
+
       const { error: authDeleteError } =
         await supabaseAdmin().auth.admin.deleteUser(member.user_id);
       if (authDeleteError) {
@@ -243,7 +245,9 @@ export async function DELETE(
           `[admin/organizations] failed to delete auth user ${member.user_id}:`,
           authDeleteError.message
         );
+        continue;
       }
+      loginsDeleted += 1;
     }
 
     return NextResponse.json({
@@ -251,6 +255,7 @@ export async function DELETE(
       id,
       deleted: true,
       membersRemoved: members.length,
+      loginsDeleted,
     });
   } catch (error) {
     console.error('[admin/organizations] DELETE error:', error);

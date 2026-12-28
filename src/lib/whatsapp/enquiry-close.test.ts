@@ -241,7 +241,7 @@ describe('[JRN-023] a buyer saying the listing is sold', () => {
 
   const soldArgs = (
     db: never,
-    property: typeof plot,
+    property: Omit<typeof plot, 'user_id'> & { user_id: string | null },
     assigned: string | null = 'agent-7'
   ) => ({
     db,
@@ -328,6 +328,18 @@ describe('[JRN-023] a buyer saying the listing is sold', () => {
         userId: 'agent-7',
         title: expect.stringContaining('could not be closed'),
       })
+    );
+  });
+
+  it('[ACC-035] falls back to the workspace when the listing manager has left', async () => {
+    const { db, inserts } = soldDb();
+    await handleSoldReport(soldArgs(db, { ...plot, user_id: null }, null));
+    expect(inserts.find((i) => i.table === 'todos')?.row).toMatchObject({
+      user_id: 'owner-1',
+      assigned_to: 'owner-1',
+    });
+    expect(createNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'owner-1' })
     );
   });
 

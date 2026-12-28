@@ -139,6 +139,7 @@ Two canonical rules the subsections below do not otherwise restate:
 - Public routes go under `/api/public/` and use a service-role client intentionally (RLS bypassed for public access).
 - Webhook routes (`/api/whatsapp/webhook`, `/api/leads/email-webhook`, etc.) use a service-role client.
 - Rate-limit sensitive public endpoints using `src/lib/rate-limit.ts`.
+- A storage path on a row or in a request is not proof of whose file it names. Resolve it through `ownObjectKey()` (`src/lib/storage/url.ts`) before a service-role read, signed link or delete (ACC-044).
 
 ### 2.6 Database rules
 
@@ -543,6 +544,7 @@ Plus:
 - `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;`
 - RLS policies using `is_account_member(target_account_id, min_role)` for SELECT and `is_account_writer(target_account_id, min_role)` for INSERT, UPDATE, DELETE and ALL (§2.6).
 - Use `IF NOT EXISTS` for idempotency.
+- A person column that only records who did something is nullable with `REFERENCES auth.users(id) ON DELETE SET NULL`. `ON DELETE CASCADE` from `auth.users` is for a row that is personal to the login; on any other table with an `account_id` the `hand_over_workspace_rows` trigger passes the row to the account owner when the login is deleted. A new cascading key fails `src/lib/migrations/login-delete-keeps-workspace-rows.test.ts` until it is declared one or the other there, and a personal one is added to the trigger's list (ACC-027). A trigger that makes a table immutable must accept its author being cleared once that login is gone.
 - Change an existing policy with `ALTER POLICY`, not `DROP POLICY` followed by `CREATE POLICY`. The Supabase connector holds any statement containing `DROP` for an interactive confirmation that an agent session cannot give, so such a migration never reaches production: the policy half of `20261004155516_flow_automation_write_read_only_rls.sql` stayed unapplied that way. `ALTER POLICY` keeps the policy's command and roles, so it cannot change those; a new policy goes behind an `IF NOT EXISTS` check on `pg_policies`.
 
 ### 7.3 Key tables by domain
@@ -564,7 +566,7 @@ Plus:
 | Digests      | `owner_digest_settings`, `owner_digest_log`, `agent_inventory_digest_settings`, `agent_inventory_digest_log`, `agent_digest_log`                                                                                                                                                           |
 | Marketing    | `broadcasts`, `broadcast_recipients`, `contact_property_inquiries`, `showcase_events`, `showcase_share_links`, `public_listing_submissions`                                                                                                                                                |
 | Lead sources | `email_sync_configs`, `email_sync_logs`, `portal_accounts`, `portal_import_items`, `ad_campaigns`, `meta_ads_config`, `ctwa_referrals`                                                                                                                                                     |
-| Billing      | `subscriptions`, `subscription_events`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`                                                    |
+| Billing      | `subscriptions`, `subscription_events`, `subscription_cancellations`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `payment_refunds`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`   |
 | Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `storage_deletion_jobs`, `youtube_config`, `update_sessions`                                             |
 
 ### 7.4 RLS and multi-tenancy
@@ -601,7 +603,7 @@ Plus:
 
 ### 8.3 Non-staff personas (Owners Den, Buyer portal)
 
-Den and buyer users are `auth.users` rows with **no `profiles` row**, so every Engine RLS policy denies them by construction. Their data reaches them only through `/api/den/*` and `/api/buyer/*` handlers, which:
+Den and buyer signups are `auth.users` rows with **no `profiles` row**, so every Engine RLS policy denies them. Nothing enforces that: phone sign-in resolves to whichever login already holds the number, so a workspace member or owner can also be a Den or buyer user on the same login. Check with `loginIsUsedFor()` (`src/lib/auth/login-uses.ts`) before deleting a login or treating a portal user as portal-only (ACC-031). Portal data reaches them only through `/api/den/*` and `/api/buyer/*` handlers, which:
 
 1. Resolve a `DenContext` / `BuyerContext` via `withDenAuth()` (`src/lib/den/auth.ts`) or `withBuyerAuth()` (`src/lib/buyer/auth.ts`).
 2. Query with the service-role client under **explicit** owner/buyer scoping (`ctx.links`, `resolveOwnerPropertyIds(ctx)`, shortlist rows).
@@ -614,11 +616,12 @@ Next.js 16 renamed the `middleware` file convention to `proxy`. **`src/proxy.ts`
 
 What it does, in order:
 
-1. **Resolves the cookie session only when an auth cookie is present.** Cookieless requests (public pages, webhooks, mobile bearer calls) never touch GoTrue. A cookie session is verified locally: `resolveVerifiedUser()` (`src/lib/auth/verified-user.ts`) checks the access token against the project's cached signing keys through `getClaims()`, so only an expired token or a cold key cache reaches the network (ACC-012). That check is raced against a 4-second timeout, and a timeout or network error means auth is _unavailable_, which fails open rather than signing the user out.
-2. **Clears a dead refresh token** (`refresh_token_not_found` and similar) from every response it returns, then continues as signed out.
-3. **Redirects signed-in users away from** `/login`, `/signup` and `/forgot-password` to `/dashboard`, or to `/join/<token>` when an `invite` param is present.
-4. **Redirects signed-out users** from the dashboard paths in `protectedPaths` to `/login`, from `/den/*` to `/den/login`, and from `/buyer/*` to `/buyer/login`. It skips these redirects when auth was unavailable, and the client-side shells catch a genuinely signed-out user instead.
-5. **Returns 401 for `/api/whatsapp/*`** without a session, unless auth was unavailable, and except the inbound webhook, the Meta Flows data-exchange endpoint `/api/whatsapp/flows/endpoint/[accountId]` (Meta calls it with its own HMAC + RSA/AES crypto), and requests carrying a JWT-shaped `Authorization: Bearer` header (the mobile app).
+1. **Drops a session this browser signed out of.** Signing out writes the ended session's id to the `convoreal-ended-session` cookie. A session cookie with that id can only come from a token refresh that answered late, so it is removed from the request and expired on the response before anything reads it (ACC-026). No network or database call.
+2. **Resolves the cookie session only when an auth cookie is present.** Cookieless requests (public pages, webhooks, mobile bearer calls) never touch GoTrue. A cookie session is verified locally: `resolveVerifiedUser()` (`src/lib/auth/verified-user.ts`) checks the access token against the project's cached signing keys through `getClaims()`, so only an expired token or a cold key cache reaches the network (ACC-012). That check is raced against a 4-second timeout, and a timeout or network error means auth is _unavailable_, which fails open rather than signing the user out.
+3. **Clears a dead refresh token** (`refresh_token_not_found` and similar) from every response it returns, then continues as signed out.
+4. **Redirects signed-in users away from** `/login`, `/signup` and `/forgot-password` to `/dashboard`, or to `/join/<token>` when an `invite` param is present.
+5. **Redirects signed-out users** from the dashboard paths in `protectedPaths` to `/login`, from `/den/*` to `/den/login`, and from `/buyer/*` to `/buyer/login`. It skips these redirects when auth was unavailable, and the client-side shells catch a genuinely signed-out user instead.
+6. **Returns 401 for `/api/whatsapp/*`** without a session, unless auth was unavailable, and except the inbound webhook, the Meta Flows data-exchange endpoint `/api/whatsapp/flows/endpoint/[accountId]` (Meta calls it with its own HMAC + RSA/AES crypto), and requests carrying a JWT-shaped `Authorization: Bearer` header (the mobile app).
 
 Rules for changing it:
 
@@ -793,6 +796,8 @@ Defined in `vercel.json`:
 - `/api/cron/outreach-followups` — hourly at :25
 - `/api/cron/credit-refunds` — hourly at :17; retries the AI-credit refunds queued in `credit_refund_retries`
 - `/api/cron/storage-deletions` — every 15 minutes (:11, :26, :41, :56); deletes the stored files of deleted workspaces, logins and listings queued in `storage_deletion_jobs`, giving any other workspace that still shows a public listing photo or video, in a listing or in a chat or advert made from one, its own copy first, and leaving in place flow media that a marketplace item, a flow or a chat still uses (ACC-024, MED-007)
+- `/api/cron/subscription-cancellations` — every 15 minutes (:13, :28, :43, :58); cancels the Razorpay subscriptions in `subscription_cancellations`, left by deleted workspaces or replaced after their payments failed, retrying until Razorpay reports each one ended (BIL-006); every run answers 500 while one is stuck
+- `/api/cron/failed-renewals` — hourly at :35; asks Razorpay about paid plans whose period ended over a day ago with no charge for the next one, and records a failed renewal its webhook never reported (BIL-007)
 - `/api/cron/google-calendar-sync` — every 15 minutes (:02, :17, :32, :47); pushes each connected member's appointments and dated open to-dos into the ConvoReal calendar in their Google account (CAL-015)
 - `/api/appointments/cron` — every 15 minutes
 - `/api/cron/voice-campaigns` — every 10 minutes

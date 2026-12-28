@@ -36,9 +36,11 @@ import { usePlan } from '@/hooks/usePlan';
 import {
   PLAN_CONFIG,
   PLAN_ORDER,
+  isPaymentDue,
   isUpgrade,
   isDowngrade,
 } from '@/lib/billing/plan-config';
+import { isRazorpaySubscriptionId } from '@/lib/billing/subscription-id';
 import type { Plan, BillingCycle } from '@/lib/billing/types';
 import { REFUND_GUARANTEE_BLURB } from '@/config/refund-policy';
 import { formatInrPlain } from '@/lib/format/currency';
@@ -287,6 +289,11 @@ export function BillingTab() {
   }
 
   const pendingPlan = subscription?.pending_plan;
+  const billedByRazorpay = isRazorpaySubscriptionId(
+    subscription?.razorpay_subscription_id
+  );
+  const canWithdrawChange =
+    pendingPlan !== 'starter' || !subscription?.canceled_at;
   const pendingDate = subscription?.pending_plan_effective_at
     ? new Date(subscription.pending_plan_effective_at).toLocaleDateString(
         'en-IN',
@@ -343,6 +350,7 @@ export function BillingTab() {
       setSelectedPlan(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
+      void refresh();
     } finally {
       setIsProcessing(false);
     }
@@ -351,12 +359,16 @@ export function BillingTab() {
   async function handleCancelPendingDowngrade() {
     setIsProcessing(true);
     try {
-      await fetch('/api/billing/downgrade', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ plan }), // re-select current plan cancels the pending change
-      });
+      const res = await fetch('/api/billing/downgrade', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'The change could not be withdrawn');
+      }
+      toast.success(`You stay on ${PLAN_CONFIG[plan].name}.`);
       await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Something went wrong');
+      void refresh();
     } finally {
       setIsProcessing(false);
     }
@@ -380,24 +392,50 @@ export function BillingTab() {
   return (
     <div className="max-w-4xl space-y-6">
       {/* Pending downgrade warning */}
-      {pendingPlan && pendingDate && (
+      {pendingPlan && pendingDate && subscription?.status !== 'canceled' && (
         <Alert>
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription className="flex items-center justify-between">
             <span>
               Your plan will switch to{' '}
               <strong>{PLAN_CONFIG[pendingPlan as Plan].name}</strong> on{' '}
-              {pendingDate}. You keep current features until then.
+              {pendingDate}. You keep current features until then
+              {canWithdrawChange
+                ? '.'
+                : ', and you can choose a plan again after that.'}
             </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleCancelPendingDowngrade}
-              disabled={isProcessing}
-              className="ml-4 shrink-0"
-            >
-              Cancel change
-            </Button>
+            {canWithdrawChange && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleCancelPendingDowngrade}
+                disabled={isProcessing}
+                className="ml-4 shrink-0"
+              >
+                Cancel change
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {subscription?.status === 'grace_period' && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Your last payment did not go through. You keep your{' '}
+            {PLAN_CONFIG[plan].name} plan while Razorpay tries again over the
+            next few days. To fix it now, use the link in Razorpay&apos;s email
+            to pay or change your card.
+          </AlertDescription>
+        </Alert>
+      )}
+      {subscription?.status === 'past_due' && (
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            Your renewal payment did not go through, so your paid plan has
+            ended. Choose a plan below to start it again.
           </AlertDescription>
         </Alert>
       )}
@@ -411,26 +449,29 @@ export function BillingTab() {
                 <PlanIcon plan={plan} />
                 {PLAN_CONFIG[plan].name} Plan
                 <Badge variant={planBadgeVariant(plan)}>
-                  {subscription?.status === 'past_due'
+                  {subscription?.status === 'grace_period'
                     ? 'Payment due'
-                    : 'Active'}
+                    : subscription?.status === 'past_due'
+                      ? 'Payment failed'
+                      : 'Active'}
                 </Badge>
               </CardTitle>
-              {(limits?.effective_period_end ??
-                subscription?.current_period_end) && (
-                <CardDescription>
-                  {subscription?.status === 'canceled'
-                    ? `Access until ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`
-                    : `Renews ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`}
-                  {(limits?.extension_days ?? 0) > 0 && (
-                    <span className="ml-1 text-emerald-600 dark:text-emerald-400">
-                      · includes {limits!.extension_days} day
-                      {limits!.extension_days === 1 ? '' : 's'} of service
-                      credit
-                    </span>
-                  )}
-                </CardDescription>
-              )}
+              {!isPaymentDue(subscription?.status) &&
+                (limits?.effective_period_end ??
+                  subscription?.current_period_end) && (
+                  <CardDescription>
+                    {subscription?.status === 'canceled'
+                      ? `Access until ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`
+                      : `Renews ${new Date(limits?.effective_period_end ?? subscription!.current_period_end!).toLocaleDateString('en-IN')}`}
+                    {(limits?.extension_days ?? 0) > 0 && (
+                      <span className="ml-1 text-emerald-600 dark:text-emerald-400">
+                        · includes {limits!.extension_days} day
+                        {limits!.extension_days === 1 ? '' : 's'} of service
+                        credit
+                      </span>
+                    )}
+                  </CardDescription>
+                )}
             </div>
             {plan !== 'starter' && (
               <Button
@@ -605,7 +646,7 @@ export function BillingTab() {
                   ? `You'll pay on Razorpay's secure page. Your plan starts once the payment goes through.`
                   : `You'll be charged a prorated amount for the remaining days in your current cycle. New features unlock immediately.`
                 : selectedPlan === 'starter'
-                  ? `Switch to the free plan at the end of your billing cycle.`
+                  ? `Switch to the free plan at the end of your billing cycle.${billedByRazorpay ? " This ends your autopay and can't be undone, but you can choose a plan again after that." : ''}`
                   : `Your plan will change to ${selectedConfig?.name} at the end of your current billing cycle. You keep all current features until then.`}
             </DialogDescription>
           </DialogHeader>

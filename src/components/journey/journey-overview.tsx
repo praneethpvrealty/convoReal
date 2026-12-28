@@ -899,7 +899,10 @@ export function JourneyOverview({
     setHidden(group.subjectId, false);
     if (result.failedDeals.length > 0) {
       toast.error(
-        `${titleOf(group, mode)}'s journey removed, but ${result.failedDeals.length} deal(s) could not be deleted — delete them from the Board.`
+        result.failedMessage
+          ? `${titleOf(group, mode)}'s journey was removed. ${result.failedMessage}`
+          : `${titleOf(group, mode)}'s journey removed, but ${result.failedDeals.length} deal(s) could not be deleted — delete them from the Board.`,
+        { duration: 10000 }
       );
     } else {
       toast.success(

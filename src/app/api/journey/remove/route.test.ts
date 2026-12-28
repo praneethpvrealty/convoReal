@@ -9,7 +9,8 @@ let deletedDeals: string[];
 let inCalls: number;
 let selects: string[];
 let deleteResult:
-  { ok: true } | { ok: false; status: 404 | 500; error: string };
+  | { ok: true }
+  | { ok: false; status: 404 | 409 | 500; error: string; code?: string };
 let readOnly: boolean;
 
 function ctxDb() {
@@ -127,6 +128,26 @@ describe('[JRN-011] POST /api/journey/remove', () => {
     const res = await POST(request({ item_ids: ['item-1'] }));
     expect(await res.json()).toEqual({
       data: { items: 1, deals: 0, failed_deals: ['deal-1'] },
+    });
+  });
+
+  it('[INV-010] says why when an invoice kept the deal', async () => {
+    deleteResult = {
+      ok: false,
+      status: 409,
+      error: 'This deal has an invoice on record',
+      code: 'DEAL_HAS_INVOICE',
+    };
+    const res = await POST(request({ item_ids: ['item-1'] }));
+    expect(await res.json()).toEqual({
+      data: {
+        items: 1,
+        deals: 0,
+        failed_deals: ['deal-1'],
+        failed_message: expect.stringMatching(
+          /^One deal was kept because it has an invoice on record/
+        ),
+      },
     });
   });
 

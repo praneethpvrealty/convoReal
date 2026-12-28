@@ -69,7 +69,12 @@ beforeEach(() => {
   createNotification.mockReset().mockResolvedValue(undefined);
   recordBotTarget.mockReset().mockResolvedValue(undefined);
   profiles = [
-    { user_id: 'agent-1', phone: '+919876543210', full_name: 'Pranav' },
+    {
+      user_id: 'agent-1',
+      account_id: 'acc',
+      phone: '+919876543210',
+      full_name: 'Pranav',
+    },
   ];
   appointments = [
     {

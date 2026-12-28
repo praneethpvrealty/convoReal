@@ -476,7 +476,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
-  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+  it('[PRP-103] records a personal share only on Sent, after the server is asked about the chat, on web and mobile', () => {
     const web = webSource('components/inventory/property-share-dialog.tsx');
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const body = (source: string, from: string, to: string) => {
@@ -493,7 +493,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       'const answerOpenedChat ='
     );
     expect(webOpen).not.toContain('captureSharesToJourney(');
-    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    const checked = webOpen.indexOf('fetchPersonalChatCheck(contact.id)');
     expect(checked).toBeGreaterThan(-1);
     expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
     expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
@@ -521,9 +521,12 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
     ]) {
       expect(source).toContain(path);
-      expect(source).toContain('personalChatRefusal(');
+      expect(source).toContain('personalChatAllowed(');
+      expect(source).toContain('personalChatFailed(');
     }
     for (const source of [web, mobile]) {
+      expect(source).toContain('PERSONAL_CHAT_WARNING_TITLE');
+      expect(source).toContain('PERSONAL_CHAT_OPEN_ANYWAY');
       expect(source).toContain('personalShareQuestion(');
       expect(source).toContain('PERSONAL_SHARE_SENT');
       expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
@@ -1147,6 +1150,19 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     const card = mobileSource('components/catalog-product-share.tsx');
     expect(card).toContain('SHARE_UNRECORDED_NOTICE,');
     expect(card).toContain("? 'Not recorded'");
+  });
+
+  it('[INV-010] says why a deal with an invoice was not deleted, on web and mobile', () => {
+    const dealEdit = mobileSource('app/(app)/deal-edit.tsx');
+    expect(dealEdit).toMatch(
+      /title: 'Could not delete this deal',\s+message: err instanceof ApiError \? err\.message/
+    );
+    expect(screen.match(/res\.data\.failed_message \?\?/g)).toHaveLength(2);
+    for (const file of ['journey-section.tsx', 'journey-overview.tsx']) {
+      expect(webSource(`components/journey/${file}`)).toContain(
+        '${result.failedMessage}'
+      );
+    }
   });
 
   it('[JRN-011] removes a branch and the deal opened from it through one route on web and mobile', () => {
@@ -7128,6 +7144,105 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
   });
 });
 
+describe('[ACC-043] web and mobile both offer account deletion', () => {
+  const SHARED_TEXT = 'lib/auth/account-deletion-text';
+
+  it('[ACC-043] takes what is lost from one text on both surfaces', () => {
+    for (const screen of [
+      'app/(app)/verify-phone.tsx',
+      'app/(app)/(tabs)/more.tsx',
+      'app/(den)/den/settings.tsx',
+    ]) {
+      expect(mobileSource(screen)).toContain(`from '@shared/${SHARED_TEXT}'`);
+    }
+    for (const component of [
+      'components/auth/delete-staff-account-button.tsx',
+      'components/den/delete-account-card.tsx',
+    ]) {
+      expect(webSource(component)).toContain(`from '@/${SHARED_TEXT}'`);
+    }
+  });
+
+  it('[ACC-043] offers it on every web screen that can hold a staff user', () => {
+    const profileTab = webSource('app/(dashboard)/settings/page.tsx')
+      .split('<TabsContent value="profile"')[1]
+      .split('</TabsContent>')[0];
+    expect(profileTab).toMatch(/^ *<DeleteAccountCard \/>$/m);
+    expect(webSource('components/settings/delete-account-card.tsx')).toContain(
+      '<DeleteStaffAccountButton />'
+    );
+
+    const archivedNotice = webSource('app/(dashboard)/dashboard-shell.tsx')
+      .split('{isAccountArchived && (')[1]
+      .split('{shouldShow && status && (')[0];
+    expect(archivedNotice).toContain('<DeleteStaffAccountButton');
+    expect(webSource('app/(dashboard)/dashboard-shell.tsx')).toContain(
+      '{!isAccountArchived && <CopilotWidget />}'
+    );
+
+    for (const gate of [
+      'app/verify-phone/page.tsx',
+      'app/profile-setup/page.tsx',
+    ]) {
+      expect(webSource(gate)).toContain('<DeleteStaffAccountButton');
+    }
+  });
+
+  it('[ACC-043] offers it in the owner portal settings', () => {
+    expect(webSource('components/den/settings-content.tsx')).toContain(
+      '<DeleteDenAccountCard />'
+    );
+  });
+});
+
+describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
+  it('[ACC-031] takes its wording from the shared text', () => {
+    expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(
+      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deletePortfolio\}\s+onDeleted=\{handleDeleted\}/
+    );
+  });
+});
+
+describe('[ACC-031] a Portfolio delete that keeps the login does not sign staff out', () => {
+  const settings = mobileSource('app/(den)/den/settings.tsx');
+  const row = mobileSource('components/delete-account-row.tsx');
+  const between = (from: string, to: string) => {
+    const start = settings.indexOf(from);
+    return settings.slice(start, settings.indexOf(to, start));
+  };
+  const inOrder = (source: string, steps: string[]) => {
+    const at = steps.map((step) => source.indexOf(step));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  };
+
+  it('[ACC-031] signs out unless the delete says to stay', () => {
+    inOrder(row, [
+      'const { staySignedIn = false } = await onDelete();',
+      'if (!staySignedIn) await signOut();',
+      'onDeleted?.(staySignedIn);',
+    ]);
+  });
+
+  it('[ACC-031] looks for the workspace profile once the delete has gone through', () => {
+    inOrder(between('async function deletePortfolio', '\n  }\n'), [
+      'await deleteDenAccount()',
+      'loginDeleted ? null : await ensureProfile()',
+      'staysSignedInAfterPortfolioDelete(',
+    ]);
+  });
+
+  it('[ACC-031] opens the workspace and drops the cached Portfolio data', () => {
+    inOrder(between('function handleDeleted', '\n  }\n'), [
+      "setSurface('staff');",
+      'if (!staySignedIn) return;',
+      "router.replace('/(app)/(tabs)');",
+      "startsWith('den-')",
+      'showAppDialog(PORTFOLIO_DELETED_STILL_SIGNED_IN);',
+    ]);
+  });
+});
+
 describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
   const thread = mobileSource('app/(app)/conversation/[id].tsx');
   const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
@@ -7393,7 +7508,7 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
     };
     expect(pkg.dependencies['@react-native-community/netinfo']).toBeUndefined();
     expect(mobileSource('lib/supabase.ts')).toContain(
-      'global: { fetch: trackedFetch }'
+      'global: { fetch: limitGlobalRevoke(trackedFetch) }'
     );
     expect(mobileSource('lib/api.ts')).toContain(
       'await trackedFetch(url, { ...init, signal: controller.signal })'
@@ -7468,16 +7583,18 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     );
     expect(auth).not.toContain('if (currentUser) clearDeliberateSignOut();');
     for (const path of [
-      'components/settings/sessions-card.tsx',
       'app/profile-setup/page.tsx',
       'components/buyer/buyer-provider.tsx',
       'components/den/den-provider.tsx',
       'app/join/[token]/page.tsx',
     ]) {
       expect(webSource(path)).toMatch(
-        /markDeliberateSignOut\(\);\s*(?:const \{ error \} = )?await (?:supabase|createClient\(\))\.auth\.signOut\(/
+        /markDeliberateSignOut\(\);\s*await endSession\(/
       );
     }
+    expect(webSource('components/settings/sessions-card.tsx')).toMatch(
+      /markDeliberateSignOut\(\);\s*const \{ error \} = await supabase\.auth\.signOut\(/
+    );
     expect(auth).toContain('SIGN_OUT_REASON_STORAGE_KEY');
     const login = webSource('app/(auth)/login/page.tsx');
     expect(login).toContain('SIGN_OUT_REASON_NOTICES[signOutReason]');
@@ -7515,6 +7632,60 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     expect(webSource('lib/auth/sign-out-reason.ts')).toContain(
       "expired: 'Your session expired — sign in again.'"
     );
+  });
+});
+
+describe('[ACC-026] signing out ends the session on this device on both surfaces', () => {
+  it('[ACC-026] every sign-out that leaves for the login page goes through endSession', () => {
+    for (const path of [
+      'hooks/useAuth.tsx',
+      'app/profile-setup/page.tsx',
+      'components/buyer/buyer-provider.tsx',
+      'components/den/den-provider.tsx',
+      'app/join/[token]/page.tsx',
+    ]) {
+      const source = webSource(path);
+      expect(source).toMatch(
+        /endSession\((?:supabase|createClient\(\))\.auth\)/
+      );
+      expect(source).not.toContain('.auth.signOut(');
+    }
+    const store = mobileSource('lib/auth-store.ts');
+    expect(store).toContain(
+      'await endPhoneSession(supabase.auth, accessToken);'
+    );
+    expect(store).not.toContain('.auth.signOut(');
+  });
+
+  it('[ACC-026] every phone sign-in waits for the last sign-out', () => {
+    const screens = ['app/(auth)/login.tsx', 'app/(auth)/den-login.tsx'];
+    const signIns = screens.flatMap((path) =>
+      mobileSource(path)
+        .split(/supabase\.auth\.(?:verifyOtp|signInWithPassword)\(/)
+        .slice(0, -1)
+    );
+    expect(signIns).toHaveLength(3);
+    for (const before of signIns) {
+      expect(before).toMatch(
+        /await signOutSettled\(\);\n    const \{ error: \w+ \} = await $/
+      );
+    }
+  });
+
+  it('[ACC-026] the phone client refuses a signed-out session and bounds its global revoke', () => {
+    const client = mobileSource('lib/supabase.ts');
+    expect(client).toContain(
+      'storage: refuseEndedSessions(new LargeSecureStore()),'
+    );
+    expect(client).toContain('fetch: limitGlobalRevoke(trackedFetch)');
+  });
+
+  it('[ACC-026] Sign out of all devices reports a failed revoke instead', () => {
+    const card = webSource('components/settings/sessions-card.tsx');
+    expect(card).toContain(
+      "const { error } = await supabase.auth.signOut({ scope: 'global' });"
+    );
+    expect(card).toContain('toast.error(`Sign-out failed: ${error.message}`);');
   });
 });
 

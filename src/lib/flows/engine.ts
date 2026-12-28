@@ -56,6 +56,7 @@ import { syncContactPreferences } from '@/lib/contacts/preference-sync';
 import { generateMatchEventForContact } from '@/lib/radar/engine';
 import { createNotification } from '@/lib/notifications/create';
 import { BRIDGE_REPLY_HINT } from '@/lib/whatsapp/reply-bridge';
+import { resolveTeamForAgent } from '@/lib/whatsapp/routing-engine';
 import { logListingsSent } from '@/lib/whatsapp/share-property-send';
 import { looksLikeQuestion } from '@/lib/ai/lead-question';
 import { grantAlertsConsent } from './alerts-subscribe';
@@ -1490,9 +1491,15 @@ async function executeHandoff(
 ): Promise<void> {
   const cfg = node.config as { assign_to?: string; note?: string };
 
-  // Who picks this up: the node's explicit assignee, else whoever the
-  // conversation is already routed to, else the account owner. Resolved
-  // before the update so the notification and the assignment agree.
+  // Who picks this up: the node's explicit assignee while they are still
+  // in the account, else whoever the conversation is already routed to,
+  // else the account owner. Resolved before the update so the
+  // notification and the assignment agree.
+  const assignTo =
+    cfg.assign_to &&
+    (await resolveTeamForAgent(db, run.account_id, cfg.assign_to)).valid
+      ? cfg.assign_to
+      : null;
   const { data: conv } = run.conversation_id
     ? await db
         .from('conversations')
@@ -1501,13 +1508,13 @@ async function executeHandoff(
         .maybeSingle()
     : { data: null };
   const assignee =
-    cfg.assign_to ?? (conv?.assigned_agent_id as string | null) ?? run.user_id;
+    assignTo ?? (conv?.assigned_agent_id as string | null) ?? run.user_id;
 
   const convUpdate: Record<string, unknown> = {
     status: 'pending',
     updated_at: new Date().toISOString(),
   };
-  if (cfg.assign_to) convUpdate.assigned_agent_id = cfg.assign_to;
+  if (assignTo) convUpdate.assigned_agent_id = assignTo;
   if (run.conversation_id) {
     await db
       .from('conversations')

@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: October 29, 2026
+              Last updated: December 28, 2026
             </p>
           </div>
 
@@ -236,17 +236,59 @@ export default function PrivacyPage() {
                 stored within our application.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">In the app:</strong> open
-                More (or Settings in the owner portal) and tap Delete account.
-                Your login is deleted at once. If you own a workspace, every
-                contact, property, conversation and deal in it is deleted with
-                you; teammates keep their own logins.
+                <strong className="text-slate-200">
+                  In the app or on our website:
+                </strong>{' '}
+                open More in the app, or Settings on our website (Settings in
+                the owner portal on both), and choose Delete my account. Your
+                login is deleted at once, unless you delete from the owner
+                portal and also use that login for a workspace or as a buyer. If
+                you own a workspace, every contact, property, conversation and
+                deal in it is deleted with you; teammates keep their own logins.
+                We keep one log entry saying the workspace was deleted: its name
+                and internal ID, your user ID, how many members it had, and the
+                date.
+              </p>
+              <p id="subscriptions-being-cancelled" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Subscriptions being cancelled:
+                </strong>{' '}
+                if a workspace ever started a {BRANDING.name} subscription
+                through Razorpay, even one that was never paid for, we make sure
+                it is cancelled once the workspace is deleted, whoever deleted
+                it, so that it cannot charge you again. Until Razorpay confirms
+                that it has ended, we keep the Razorpay subscription ID, the
+                workspace&apos;s internal ID, the date the plan was due to end
+                if you had already cancelled it, and when and how often we
+                tried, with any error. This entry holds no name or contact
+                details, but the subscription ID can be matched to
+                Razorpay&apos;s own records. We erase it as soon as Razorpay
+                confirms, and check at least once a day until then.
+              </p>
+              <p id="refunds-after-deletion" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Refunds after a deletion:
+                </strong>{' '}
+                our record of a refund to a workspace is deleted with the
+                workspace. If Razorpay reports a refund after that, we keep a
+                record of it: Razorpay&apos;s refund, payment and order IDs, the
+                amounts, the date and whether it went through. This record holds
+                no name or contact details and does not say which workspace
+                paid, but the IDs can be matched to Razorpay&apos;s own records.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">Without the app:</strong> if
-                you want to delete your account, your activities, or request
-                data erasure for your contact details, phone numbers, or
-                metadata, you can do so at any time by following these steps:
+                <strong className="text-slate-200">In the buyer portal:</strong>{' '}
+                open Settings on our website and choose Delete my account. Your
+                portal account and shortlist are deleted at once, and so is your
+                login, unless you also use it for a workspace or the owner
+                portal. The contact record each agency holds about you stays
+                with that agency.
+              </p>
+              <p className="text-slate-300">
+                <strong className="text-slate-200">By email:</strong> if you
+                want to delete your account, your activities, or request data
+                erasure for your contact details, phone numbers, or metadata,
+                you can do so at any time by following these steps:
               </p>
               <ol className="list-inside list-decimal space-y-1.5 pl-2 text-slate-400">
                 <li>

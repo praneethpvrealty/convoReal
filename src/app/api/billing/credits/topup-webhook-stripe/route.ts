@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyStripeWebhookSignature } from '@/lib/credits/stripe';
 import { creditPurchase } from '@/lib/credits/grant';
+import { supabaseAdmin } from '@/lib/supabase/admin';
+import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 // POST /api/billing/credits/topup-webhook-stripe
 // Handles Stripe's `checkout.session.completed` for credit top-up
@@ -65,6 +67,20 @@ export async function POST(request: NextRequest) {
             '[stripe-topup-webhook] credit top-up processing failed:',
             err
           );
+          const { data: account, error } = await supabaseAdmin()
+            .from('accounts')
+            .select('id')
+            .eq('id', accountId)
+            .maybeSingle();
+          if (error || account) {
+            return NextResponse.json(
+              { error: 'Top-up failed' },
+              { status: 500 }
+            );
+          }
+          console.error(
+            `[stripe-topup-webhook] session ${logText(session.id)} was paid for a workspace deleted since; refund it in Stripe`
+          );
         }
       } else {
         console.warn(
@@ -74,6 +90,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Always 200 to stop Stripe retries — same contract as the Razorpay webhook.
+  // Only a top-up that could not be credited answers 500, for Stripe to retry.
   return NextResponse.json({ received: true });
 }

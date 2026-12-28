@@ -668,6 +668,8 @@ export async function requestConsentFromContact(
  * So the profile's own phone is the fallback. `contactId` is null in
  * that case and the dispatcher resolves (or creates) the contact from
  * the number, exactly as it does for any other outbound send.
+ *
+ * Null for somebody who is not a member of the account (ACC-037).
  */
 export async function resolveOwnerWhatsAppContact(
   admin: SupabaseClient,
@@ -678,6 +680,7 @@ export async function resolveOwnerWhatsAppContact(
     .from('profiles')
     .select('email, phone')
     .eq('user_id', targetUserId)
+    .eq('account_id', accountId)
     .maybeSingle();
   if (!agentProfile) return null;
 

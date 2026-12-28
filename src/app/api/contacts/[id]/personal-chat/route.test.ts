@@ -57,21 +57,20 @@ beforeEach(() => {
 });
 
 describe('GET /api/contacts/[id]/personal-chat', () => {
-  it('[PRP-103] refuses the chat while Meta is holding marketing messages back', async () => {
+  it('[PRP-103] allows the chat with a warning while Meta is holding marketing messages back', async () => {
     result.data = {
       id: CONTACT,
       whatsapp_marketing_suppressed_until: inHours(20),
     };
     const res = await ask();
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.code).toBe('MARKETING_PAUSED');
-    expect(body.error).toMatch(/limiting marketing messages to them until/);
-    expect(body.error).toMatch(/another number must not be used/);
-    expect(body.data).toBeUndefined();
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.allowed).toBe(true);
+    expect(data.warning).toMatch(/limiting marketing messages to them/);
+    expect(writes).toBe(0);
   });
 
-  it('[PRP-103] allows it with no pause or once the pause has passed, and writes nothing', async () => {
+  it('[PRP-103] gives no warning with no pause or once the pause has passed, and writes nothing', async () => {
     expect((await ask()).status).toBe(200);
     result.data = {
       id: CONTACT,
@@ -79,7 +78,9 @@ describe('GET /api/contacts/[id]/personal-chat', () => {
     };
     const res = await ask();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: { allowed: true } });
+    expect(await res.json()).toEqual({
+      data: { allowed: true, warning: null },
+    });
     expect(writes).toBe(0);
   });
 

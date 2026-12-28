@@ -48,6 +48,18 @@ Extends default Auth users with workspace attributes.
 - `account_id` (UUID, FK -> `accounts`): Links the profile to their active tenant workspace.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
+- `team_id` (UUID, FK -> `teams`): The team the member is in, or NULL. Changed only through `set_member_team(p_user_id, p_team_id)`. An owner can use any team of the account; for a leader, both the team an agent joins and the one they leave must name the leader in `teams.leader_id` or be the leader's own `team_id`. The `teams_update` policy lets only the owner and the named leader edit a team (ACC-032), and `teams_delete` lets only the owner delete one (ACC-033). `teams_insert` lets an owner or a leader create one only while `account_plan_limits.has_teams` is true for the account (Team and Agency); teams that exist are not affected by a downgrade (BIL-008).
+
+**When a login is deleted** (migration 20261227100200, ACC-027): the
+`hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
+rows that person created to the owner of the account each row is in, whichever
+way the login is deleted. Personal rows (`profiles`, notifications and devices,
+digest settings and logs, calendar tokens, OAuth grants, `journey_compartments`,
+`whatsapp_reply_bridges`, `den_users`, `buyer_users`) go with the login. Columns
+that are `ON DELETE SET NULL` lose the author and keep the row. The trigger
+refuses a login that still owns a workspace: production has
+`accounts.owner_user_id` as `ON DELETE CASCADE`, not the `RESTRICT` that
+migration 017 declares, so delete the `accounts` row first.
 
 #### 3. `account_invitations`
 
@@ -59,7 +71,7 @@ Pending team member invitations.
 - `role` (account_role_enum): Assigned role.
 - `expires_at` / `accepted_at` (TIMESTAMPTZ).
 
-`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023).
+`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023). Both also clear `profiles.team_id`, which names a team of the account being left (ACC-025).
 
 ---
 
@@ -79,6 +91,8 @@ The Engine address book.
 - `status` (TEXT): CHECK constraint `('active', 'pending_review')` (Default: `'active'`).
 - `source` (TEXT): Lead source (e.g. `'MagicBricks'`, `'WhatsApp'`).
 - `lead_temperature` (TEXT): CHECK constraint `('hot', 'warm', 'cold')`.
+- `assigned_agent_id` (UUID, FK -> `profiles.user_id`, SET NULL): the member who holds the contact. The key clears it when their login is deleted, and a trigger on `profiles` (`unassign_departed_agent_contacts`) when they move to another account (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`, SET NULL): the team it is scoped to; kept when the agent leaves.
 - `last_contacted_at` (TIMESTAMPTZ).
 - `whatsapp_marketing_suppressed_until` (TIMESTAMPTZ): Per-recipient Marketing-template cooldown after Meta error 131049. Utility templates are unaffected; any new inbound message clears the value.
 - `whatsapp_marketing_suppression_code` (INTEGER): The Meta code that caused the active cooldown (currently 131049).
@@ -161,6 +175,7 @@ Real estate inventory catalog.
 - `id` (UUID, PK).
 - `property_code` (TEXT, UNIQUE): Human-readable code (e.g., `PROP-1002`).
 - `account_id` (UUID, FK -> `accounts`).
+- `user_id` (UUID, FK -> `auth.users`, SET NULL): the member who added the listing, or NULL. The key clears it when their login is deleted, and a trigger on `profiles` (`clear_departed_listing_creator`) when they move to another account (ACC-035).
 - `title` (TEXT) / `description` (TEXT).
 - `price` (NUMERIC): List price.
 - `location` (TEXT): Full physical address.
@@ -216,6 +231,8 @@ Metadata tracking active chat threads.
 - `contact_phone` (TEXT): Normalized recipient phone.
 - `last_message_text` (TEXT) / `last_message_at` (TIMESTAMPTZ).
 - `unread_count` (INTEGER).
+- `assigned_agent_id` (UUID, no foreign key): the member who holds the thread. A trigger on `profiles` (`unassign_departed_agent_conversations`) clears it when that person moves to another account or their login is deleted (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`): the team it is scoped to; kept when the agent leaves.
 - `bot_paused_at` (TIMESTAMPTZ): set while an agent has switched the bot off for this thread; every automated bot message to it is held back.
 - `bot_paused_until` (TIMESTAMPTZ): a timed hold set for four hours whenever a person replies from the inbox or the reply bridge; the bot stays quiet until it passes.
 
@@ -249,6 +266,7 @@ Approved WhatsApp message templates.
 WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who connected it, and the last fallback recipient of most agent alerts. It passes to the account owner when that member moves to another account (`hand_over_departed_member_rows` trigger on `profiles`, ACC-037) or deletes their login (ACC-027).
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
 - `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
@@ -372,6 +390,7 @@ Calendar bookings and site viewings.
 - `contact_id` (UUID, FK -> `contacts`): Primary client attending (mirrors the first element of `contact_ids`, enforced by the `trg_sync_appointment_contacts` trigger).
 - `contact_ids` (UUID[], migration 127): Every contact attached to the event (buyer, partner agent, owner…). GIN-indexed.
 - `property_id` (UUID, FK -> `properties`): Listing being viewed.
+- `user_id` (UUID, FK -> `auth.users`): The member who created it. `assigned_to` (UUID, nullable, FK -> `auth.users`): The member who holds it; when it is empty the creator does. A trigger (`keep_open_work_with_members`, migration 20261228122000) keeps every scheduled appointment with a current member: an assignee outside the account is cleared, and if the creator has left as well it is assigned to the account owner. A creator who has left has `remind_creator` turned off. When an assignee who has left is cleared, the creator's `remind_creator` is turned on, so somebody is still reminded (migration 20261228132500). It runs again on the open work of a member who leaves (`hand_over_departed_member_work` on `profiles`).
 - `status` (TEXT): CHECK constraint `('scheduled', 'completed', 'cancelled')`.
 - `reminder_morning_sent` / `reminder_1h_sent` (BOOLEAN, migration 127): Client WhatsApp reminder flags — morning-of (~7 AM IST) and one-hour-before sends that go to every contact in `contact_ids`. Supersede the older `reminder_24h_sent` / `reminder_2h_sent` flags.
 - `reminders_rearmed_at` (TIMESTAMPTZ, migration 20260929103500): The appointment's reminder generation. The `trg_appointments_reminder_generation` trigger (migration 20260929134500) stamps it on the row itself for every writer, and `PUT /api/appointments/[id]` makes the same decision in code, whenever the reminders' premise changes — reopened or moved (with the two flags reset in the same write), moved or reopened into the past (flags set covered instead), or closed with Done / Cancel (flags untouched) — so a reminder fetched, queued or mid-send for the earlier state never goes out. A delivery claim in `appointment_reminder_log` made before this instant is superseded: the reminder cron takes it over and sends again, and a voice note still queued under it is dropped.
@@ -400,6 +419,7 @@ Tasks list with reference linkages.
 - `title` (TEXT).
 - `is_completed` (BOOLEAN).
 - `priority` (TEXT): `'low'`, `'medium'`, `'high'`.
+- `user_id` / `assigned_to`: As on `appointments`, for a to-do that is not completed.
 - `contact_id` (UUID, FK -> `contacts`).
 - `property_id` (UUID, FK -> `properties`).
 
@@ -434,6 +454,7 @@ Used by `chatbot-engine.ts` to store half-parsed details from conversations whil
 Engine sale opportunities.
 
 - `id`, `account_id`, `contact_id`, `stage_id`, `title`, `amount` (NUMERIC), `brokerage_percent` / `brokerage_amount`, `brokerage_paid_at`, `property_id` (UUID, FK -> `properties`).
+- `user_id` / `assigned_to`: As on `appointments`, for a deal that is neither won nor lost. `assigned_to` references `profiles.id` here, not the login.
 - Co-broking (migration `20260928042711`): `deal_position` (`direct` / `buyer_side` / `seller_side` / `intermediary`) and `co_broker_payout_total` (trigger-kept sum of payouts). `brokerage_amount` is what the brokerage collects; its own share is `brokerage_amount - co_broker_payout_total`, which every dashboard function counts.
 - `deal_co_broker_payouts`: one row per broker the brokerage pays — `payee_name`, optional `stakeholder_id` (→ `deal_stakeholders`, same deal), `side`, `share_percent`, `amount`, `paid_at`, `paid_amount`, `instrument_ref`, `notes`, `position`. Guards: a paid payout is never removed, at most 20 per deal, account must match the deal's. Internal only.
 
@@ -472,7 +493,10 @@ The Owners Den is the authenticated portal for property owners — a parallel
 identity class to staff. A Den user is an `auth.users` row with **no
 `profiles` row**, so every `is_account_member()`-based RLS policy denies
 them by construction; their data access happens through `/api/den/*`
-(service role + explicit owner scoping via `src/lib/den/auth.ts`).
+(service role + explicit owner scoping via `src/lib/den/auth.ts`). Nothing in
+the schema enforces the missing profile: a staff member who signs in to the
+Den with their own number gets a `den_users` row on their staff login.
+Deleting the Den identity then removes that row and keeps the login (ACC-031).
 
 - `den_users`: One row per Den login. `auth_user_id` (unique, → auth.users),
   verified WhatsApp `phone` + `phone_normalized` (last-10 digits), display
@@ -604,6 +628,48 @@ are written only by the service role.
   revoke it. No policies.
 - `oauth_tokens`: access and refresh token pairs under a grant. A refresh
   stamps `rotated_at` on the old row and inserts a new one. No policies.
+
+### Group M: Billing after a workspace is deleted (migration 20261227113851)
+
+- `subscription_cancellations`: the Razorpay subscriptions a deleted workspace
+  leaves to be cancelled (`account_id`, `razorpay_subscription_id`, `ends_at`
+  for a plan already due to end, `attempts`, `next_attempt_at`, `last_error`,
+  `stuck` once it needs a person).
+  A `BEFORE DELETE` trigger on `accounts` writes the rows inside the delete's
+  own transaction, from `workspace_razorpay_subscriptions()`, so a refused
+  delete leaves none.
+  `account_id` is **not a foreign key**, because the row outlives the
+  workspace. The app and `/api/cron/subscription-cancellations` delete a row
+  only once Razorpay reports the subscription ended, so any row still here may
+  still charge someone. A checkout that replaces a subscription whose payments
+  failed queues the old one here too. `/privacy` says what a row holds and when
+  it is erased, so change it with this table. RLS on, no policies: service role
+  only.
+
+### Group N: Payment refunds (migration 20261228121500)
+
+- `payment_refunds`: one row per Razorpay refund, written by the webhook
+  (`razorpay_refund_id` unique, `razorpay_payment_id`, `razorpay_order_id`,
+  `kind`, `status` with the time Razorpay reported it in `status_at`, `amount`
+  and `payment_amount` in paise, `refunded_at`, `credits_removed` with who and
+  when). `account_id` is **nullable**: a refund of a payment no workspace here
+  is known for has kind `unmatched`. `/privacy` says what is kept when that is
+  because the workspace was deleted, so change it with this table. RLS on, no
+  policies: service role only.
+- `refund_unused_credits(refund)` returns what is left of the credits the
+  refunded payment bought, per bucket, counting the oldest credits as used
+  first. `remove_refunded_credits(refund, admin)` takes exactly those back and
+  writes `refund` rows with a negative amount to `credit_transactions`.
+  `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
+
+### Group O: Credit top-up orders (migrations 103, 20261228132040)
+
+- `razorpay_orders`: one row per Razorpay credit top-up, saved before the buyer
+  can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
+  paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
+  what was bought from it and sets `status` to `paid`, which is what
+  Admin → Billing counts as top-up revenue. Members can read their workspace's
+  rows; only the server writes them.
 
 ---
 

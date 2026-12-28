@@ -1,4 +1,5 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/nextjs';
+import { restoreTraceIds } from './trace-ids';
 
 const NETWORK_IDENTITY_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
 
@@ -11,7 +12,7 @@ export const sentryDataCollection: NonNullable<NodeOptions['dataCollection']> =
       response: { deny: NETWORK_IDENTITY_KEYS },
     },
     httpBodies: [],
-    urlQueryParams: { deny: NETWORK_IDENTITY_KEYS },
+    urlQueryParams: false,
     genAI: { inputs: false, outputs: false },
     databaseQueryData: false,
     queues: false,
@@ -33,7 +34,7 @@ export function redactSensitiveText(value: string): string {
   return REDACTIONS.reduce(
     (redacted, [pattern, replacement]) =>
       redacted.replace(pattern, replacement),
-    value
+    cleanUrls(value)
   );
 }
 
@@ -52,13 +53,134 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   );
 }
 
+const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
+const URL_QUERY_KEY =
+  /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
+const ROUTER_STATE_KEY = /next[-_]router[-_]state[-_]tree$/i;
+
+const CLOSING: Record<string, string | undefined> = {
+  '"': '"',
+  "'": "'",
+  '`': '`',
+  '<': '>',
+  '(': ')',
+};
+
+function cutUrlQuery(url: string): string {
+  return url.split(/[?#]/, 1)[0];
+}
+
+function startsUrlQuery(token: string, bare: string): boolean {
+  return (
+    bare !== token &&
+    (bare.includes('://') ||
+      /^\(?\//.test(bare) ||
+      /^&?[^=&?#]+=/.test(token.slice(bare.length + 1)))
+  );
+}
+
+function stripLineQueries(line: string): string {
+  for (const { 0: token, index } of line.matchAll(/[^\s"'<>`]+/g)) {
+    const bare = cutUrlQuery(token);
+    if (!startsUrlQuery(token, bare)) continue;
+
+    const queryStart = index + bare.length;
+    const closer = CLOSING[token[0]] ?? CLOSING[line[index - 1]];
+    const urlEnd = closer ? line.lastIndexOf(closer) : -1;
+    return (
+      line.slice(0, queryStart) +
+      (urlEnd > queryStart ? stripLineQueries(line.slice(urlEnd)) : '')
+    );
+  }
+  return line;
+}
+
+const PATH_VALUES: Array<[RegExp, string]> = [
+  [
+    /(\/(?:agenda-pdf|beta-invites|calendar-feed|deal|deal-share|docs|i|invitations|join|req|reveal|share-grant)\/)(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w~%-]))[\w.~%-]{32,}/gi,
+    '$1[token]',
+  ],
+  [/\b(wa\.me\/)(?:\+|%2B)?\d{6,}/gi, '$1[phone]'],
+  [
+    /\b((?:tel|sms):)(?:\+|%2B|%20|\()*\d(?:(?:%20|[ ().-]){0,3}\d){5,}/gi,
+    '$1[phone]',
+  ],
+  [
+    /(\/maps\/(?:place\/|search\/|dir\/|(?=@)))[^\s"<>`]*[^\s"<>`'),.:;]/gi,
+    '$1[location]',
+  ],
+  [/\b(maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[\w-]+/gi, '$1[location]'],
+  [/\b(v1\/places\/)[\w.~%-]*[\w~%-]/gi, '$1[place]'],
+  [/(?:ChIJ|GhIJ)[\w-]{10,}/g, '[place]'],
+  [
+    /((?:[Pp]lace|PLACE)[ _-]?[Ii][Dd][Ss]?[\\"']*\s*[:=]\s*[\\"']*)(?=[\w-]*\d|[\w-]+[A-Z])[\w-]{10,}/g,
+    '$1[place]',
+  ],
+  [/\b(geo:)[+-]?[\d.]+(?:(?:,|%2C)[+-]?[\d.]+){1,2}/gi, '$1[location]'],
+  [
+    /([/@])[+-]?\d{1,3}\.\d+(?:,|%2C)(?:\+|%20| )?[+-]?\d{1,3}\.\d+/gi,
+    '$1[location]',
+  ],
+  [/!3d[+-]?[\d.]+!4d[+-]?[\d.]+/gi, '[location]'],
+];
+
+function maskPathValues(url: string): string {
+  return PATH_VALUES.reduce(
+    (masked, [pattern, replacement]) => masked.replace(pattern, replacement),
+    url
+  );
+}
+
+function cleanUrls(text: string): string {
+  return maskPathValues(text.replace(/.+/g, stripLineQueries));
+}
+
+interface TraceHeaderClient {
+  on(
+    hook: 'createDsc',
+    callback: (header: { transaction?: string }) => void
+  ): unknown;
+}
+
+export const sentryTraceHeaderCleaner = {
+  name: 'TraceHeaderCleaner',
+  setup(client: TraceHeaderClient): void {
+    client.on('createDsc', (header) => {
+      if (header.transaction)
+        header.transaction = cleanUrls(header.transaction);
+    });
+  },
+};
+
+function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
+  if (typeof value === 'string') return cleanUrls(value);
+  if (!value || typeof value !== 'object') return value;
+  if (value instanceof Error) return cleanUrls(String(value));
+  if (depth > maxDepth) return '[truncated]';
+  if (Array.isArray(value))
+    return value.map((item) => stripUrlValues(item, maxDepth, depth + 1));
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(
+        ([key]) => !URL_QUERY_KEY.test(key) && !ROUTER_STATE_KEY.test(key)
+      )
+      .map(([key, child]) => [
+        key,
+        typeof child === 'string' && URL_KEY.test(key)
+          ? maskPathValues(cutUrlQuery(child))
+          : stripUrlValues(child, maxDepth, depth + 1),
+      ])
+  );
+}
+
 function stripUrlSecrets(rawUrl: string | undefined): string | undefined {
   if (!rawUrl) return rawUrl;
   try {
     const url = new URL(rawUrl);
-    return `${url.origin}${url.pathname}`;
+    return maskPathValues(`${url.origin}${url.pathname}`);
   } catch {
-    return rawUrl.split(/[?#]/, 1)[0];
+    return maskPathValues(cutUrlQuery(rawUrl));
   }
 }
 
@@ -89,14 +211,46 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
   event.exception?.values?.forEach((exception) => {
     if (exception.value) exception.value = redactSensitiveText(exception.value);
   });
+  if (event.transaction) event.transaction = cleanUrls(event.transaction);
   event.breadcrumbs?.forEach((breadcrumb) => {
     if (breadcrumb.message)
       breadcrumb.message = redactSensitiveText(breadcrumb.message);
-    breadcrumb.data = sanitizeValue(breadcrumb.data) as
+    breadcrumb.data = sanitizeValue(stripUrlValues(breadcrumb.data, 5)) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(event.contexts) as ErrorEvent['contexts'];
-  event.extra = sanitizeValue(event.extra) as ErrorEvent['extra'];
+  event.contexts = restoreTraceIds(
+    sanitizeValue(stripUrlValues(event.contexts, 5)) as ErrorEvent['contexts'],
+    event.contexts
+  );
+  event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
+  event.extra = sanitizeValue(
+    stripUrlValues(event.extra, 5)
+  ) as ErrorEvent['extra'];
 
   return event;
+}
+
+function maskBarePath(attributes: unknown): unknown {
+  if (!attributes || typeof attributes !== 'object') return attributes;
+  const {
+    'server.address': address,
+    'url.domain': host = address,
+    'url.path': path,
+  } = attributes as Record<string, unknown>;
+  if (typeof host !== 'string' || typeof path !== 'string') return attributes;
+
+  return {
+    ...attributes,
+    'url.path': maskPathValues(host + path).slice(host.length),
+  };
+}
+
+export function sanitizeSentrySpan<
+  T extends { name: string; attributes?: object },
+>(span: T): T {
+  span.name = cleanUrls(span.name);
+  span.attributes = maskBarePath(
+    stripUrlValues(span.attributes, 5)
+  ) as T['attributes'];
+  return span;
 }

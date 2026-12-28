@@ -19,6 +19,7 @@ import {
   type DealVisibility,
 } from '@/lib/deals/visibility';
 import { DEAL_DOCUMENT_BUCKET, signedUrlFor } from '@/lib/invoices/server';
+import { ownDealDocumentKey } from '@/lib/storage/deal-documents';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 // GET /api/deals/[id]/documents/[docId]
@@ -43,22 +44,17 @@ export async function GET(
       .eq('account_id', ctx.accountId)
       .maybeSingle();
 
-    if (!doc?.storage_path) {
-      return NextResponse.json(
-        { error: 'Document not found' },
-        { status: 404 }
-      );
-    }
-    // Defence in depth: a row whose path points outside the private
-    // bucket must not be signed, whatever put it there.
-    if (!doc.storage_path.startsWith(`${DEAL_DOCUMENT_BUCKET}/`)) {
+    // A row whose path points outside this deal's own folder must not be
+    // signed, whatever put it there.
+    const key = ownDealDocumentKey(ctx.accountId, dealId, doc?.storage_path);
+    if (!key) {
       return NextResponse.json(
         { error: 'Document not found' },
         { status: 404 }
       );
     }
 
-    const url = await signedUrlFor(DEAL_DOCUMENT_BUCKET, doc.storage_path);
+    const url = await signedUrlFor(DEAL_DOCUMENT_BUCKET, key);
     if (!url) {
       return NextResponse.json(
         { error: 'Document unavailable' },
@@ -140,10 +136,9 @@ export async function DELETE(
 
     // The row is the index; a file left behind would be unreachable but
     // still stored, and these are identity documents.
-    if (doc.storage_path?.startsWith(`${DEAL_DOCUMENT_BUCKET}/`)) {
-      await supabaseAdmin()
-        .storage.from(DEAL_DOCUMENT_BUCKET)
-        .remove([doc.storage_path.slice(DEAL_DOCUMENT_BUCKET.length + 1)]);
+    const key = ownDealDocumentKey(ctx.accountId, dealId, doc.storage_path);
+    if (key) {
+      await supabaseAdmin().storage.from(DEAL_DOCUMENT_BUCKET).remove([key]);
     }
 
     return NextResponse.json({ data: { id: docId } });

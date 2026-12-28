@@ -12,10 +12,11 @@ import { radius, spacing, useTheme } from '@/lib/theme';
 interface DeleteAccountRowProps {
   /** What this user specifically loses — spelled out in the first prompt. */
   consequence: string;
-  /** Performs the deletion; the session is torn down after it resolves. */
-  onDelete: () => Promise<unknown>;
-  /** Runs after sign-out, e.g. to reset the Den/staff surface flag. */
-  onDeleted?: () => void;
+  /** Performs the deletion. The session is torn down after it resolves,
+   *  unless it says the login still opens a workspace in this app. */
+  onDelete: () => Promise<{ ok: boolean; staySignedIn?: boolean }>;
+  /** Runs last, e.g. to reset the Den/staff surface flag. */
+  onDeleted?: (staySignedIn: boolean) => void;
 }
 
 /**
@@ -35,9 +36,9 @@ export function DeleteAccountRow({
   async function run() {
     setBusy(true);
     try {
-      await onDelete();
-      await signOut();
-      onDeleted?.();
+      const { staySignedIn = false } = await onDelete();
+      if (!staySignedIn) await signOut();
+      onDeleted?.(staySignedIn);
     } catch (e) {
       show({
         title: 'Could not delete your account',
@@ -63,8 +64,7 @@ export function DeleteAccountRow({
           onPress: () =>
             show({
               title: 'This cannot be undone',
-              message:
-                'Your account and its data are deleted permanently. There is no way to restore them.',
+              message: 'There is no way to restore what is deleted.',
               actions: [
                 { label: 'Cancel', variant: 'muted', onPress: close },
                 {

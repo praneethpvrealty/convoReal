@@ -8699,6 +8699,81 @@ export type Database = {
           },
         ];
       };
+      payment_refunds: {
+        Row: {
+          account_id: string | null;
+          amount: number;
+          created_at: string;
+          credits_removed: number;
+          credits_removed_at: string | null;
+          credits_removed_by: string | null;
+          currency: string;
+          id: string;
+          kind: string;
+          payment_amount: number | null;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string;
+          razorpay_refund_id: string;
+          refunded_at: string;
+          status: string;
+          status_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id?: string | null;
+          amount: number;
+          created_at?: string;
+          credits_removed?: number;
+          credits_removed_at?: string | null;
+          credits_removed_by?: string | null;
+          currency?: string;
+          id?: string;
+          kind: string;
+          payment_amount?: number | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id: string;
+          razorpay_refund_id: string;
+          refunded_at: string;
+          status: string;
+          status_at: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string | null;
+          amount?: number;
+          created_at?: string;
+          credits_removed?: number;
+          credits_removed_at?: string | null;
+          credits_removed_by?: string | null;
+          currency?: string;
+          id?: string;
+          kind?: string;
+          payment_amount?: number | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string;
+          razorpay_refund_id?: string;
+          refunded_at?: string;
+          status?: string;
+          status_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'payment_refunds_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'payment_refunds_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       pending_client_replies: {
         Row: {
           account_id: string;
@@ -11988,6 +12063,45 @@ export type Database = {
         };
         Relationships: [];
       };
+      subscription_cancellations: {
+        Row: {
+          account_id: string;
+          attempts: number;
+          created_at: string;
+          ends_at: string | null;
+          id: string;
+          last_error: string | null;
+          next_attempt_at: string;
+          razorpay_subscription_id: string;
+          stuck: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          account_id: string;
+          attempts?: number;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          razorpay_subscription_id: string;
+          stuck?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string;
+          attempts?: number;
+          created_at?: string;
+          ends_at?: string | null;
+          id?: string;
+          last_error?: string | null;
+          next_attempt_at?: string;
+          razorpay_subscription_id?: string;
+          stuck?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       subscription_events: {
         Row: {
           account_id: string;
@@ -13690,6 +13804,7 @@ export type Database = {
           balance_after: number;
         }[];
       };
+      admin_payment_refunds: { Args: { p_months?: number }; Returns: Json };
       ai_key_daily_usage: {
         Args: { p_days?: number };
         Returns: {
@@ -15056,6 +15171,13 @@ export type Database = {
           balance_after: number;
         }[];
       };
+      refund_unused_credits: {
+        Args: { p_refund_id: string };
+        Returns: {
+          bucket: string;
+          credits: number;
+        }[];
+      };
       release_automation_pending_execution: {
         Args: { p_claim_token: string; p_id: string };
         Returns: boolean;
@@ -15065,6 +15187,10 @@ export type Database = {
         Returns: undefined;
       };
       remove_account_member: { Args: { p_user_id: string }; Returns: string };
+      remove_refunded_credits: {
+        Args: { p_admin_user_id: string; p_refund_id: string };
+        Returns: number;
+      };
       renew_broadcast_dispatch: {
         Args: { p_broadcast_id: string; p_lease_seconds?: number };
         Returns: undefined;
@@ -15408,6 +15534,13 @@ export type Database = {
         Args: { p_account_id: string; p_paths: string[] };
         Returns: {
           object_path: string;
+        }[];
+      };
+      workspace_razorpay_subscriptions: {
+        Args: { p_account_id: string };
+        Returns: {
+          ends_at: string;
+          razorpay_subscription_id: string;
         }[];
       };
     };

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
-import { marketingPauseRefusal } from '@/lib/broadcasts/personal-follow-up';
+import { marketingPauseWarning } from '@/lib/broadcasts/personal-follow-up';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -10,9 +10,10 @@ import {
 // GET /api/contacts/[id]/personal-chat
 //
 // Asked before a share dialog opens this contact's chat in the member's own
-// WhatsApp. 409 while Meta is holding marketing messages back from them. Read
-// here rather than from the contact the dialog loaded, which can predate the
-// refusal or the reply that lifted it. Nothing is written.
+// WhatsApp. `warning` is set while Meta is holding marketing messages back from
+// them, for the member to confirm. Read here rather than from the contact the
+// dialog loaded, which can predate the refusal or the reply that lifted it.
+// Nothing is written.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,16 +44,14 @@ export async function GET(
       return NextResponse.json({ error: 'Contact not found' }, { status: 404 });
     }
 
-    const refusal = marketingPauseRefusal(
-      contact.whatsapp_marketing_suppressed_until
-    );
-    if (refusal) {
-      return NextResponse.json(
-        { error: refusal, code: 'MARKETING_PAUSED' },
-        { status: 409 }
-      );
-    }
-    return NextResponse.json({ data: { allowed: true } });
+    return NextResponse.json({
+      data: {
+        allowed: true,
+        warning: marketingPauseWarning(
+          contact.whatsapp_marketing_suppressed_until
+        ),
+      },
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

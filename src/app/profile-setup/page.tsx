@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { createClient } from '@/lib/supabase/client';
+import { DeleteStaffAccountButton } from '@/components/auth/delete-staff-account-button';
 import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +28,7 @@ import {
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { reloadTo } from '@/lib/navigation';
 import { markDeliberateSignOut } from '@/lib/auth/deliberate-sign-out';
+import { endSession } from '@/lib/auth/end-session';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -234,7 +236,7 @@ function ProfileSetupPageInner() {
                 onClick={async () => {
                   const supabase = createClient();
                   markDeliberateSignOut();
-                  await supabase.auth.signOut();
+                  await endSession(supabase.auth);
                   reloadTo('/login');
                 }}
                 className="inline-flex items-center gap-1.5 text-xs text-slate-500 transition-colors hover:text-red-400"
@@ -245,6 +247,10 @@ function ProfileSetupPageInner() {
             </div>
           </form>
           <HelpCentreLink className="mt-4" />
+          <DeleteStaffAccountButton
+            appearance="link"
+            className="mt-4 w-full justify-center"
+          />
         </CardContent>
       </Card>
     </div>

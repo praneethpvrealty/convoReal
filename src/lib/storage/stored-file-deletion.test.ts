@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { foreignStoragePaths } from '@/test/foreign-storage-paths';
 
 const OWNER = 'acc-owner';
 const OTHER = 'acc-other';
@@ -687,6 +688,19 @@ describe('[MED-007] deleting the files a listing leaves behind', () => {
     await runStorageDeletionJobs();
     expect(stored()).toEqual([outside]);
   });
+
+  it.each(foreignStoragePaths('property-images', OWNER))(
+    'never queues or deletes a path %s',
+    async (_, path) => {
+      await queueFileDeletion(supabaseAdmin(), OWNER, [path]);
+      expect(jobs()).toEqual([]);
+
+      queue('files', OWNER, [path]);
+      store(path);
+      await runStorageDeletionJobs();
+      expect(stored()).toEqual([path]);
+    }
+  );
 
   it('says so when the job could not be saved', async () => {
     state.fail.insert = 'relation does not exist';
