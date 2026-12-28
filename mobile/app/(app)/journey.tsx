@@ -827,8 +827,11 @@ export function JourneyBody() {
       if (res.data.failed_deals?.length) {
         haptic.warn();
         show({
-          title: failure,
+          title: res.data.failed_message
+            ? 'Removed, but a deal was kept'
+            : failure,
           message:
+            res.data.failed_message ??
             'The journey was removed, but a deal opened from it could not be deleted — delete it from Records.',
         });
       } else {
@@ -1102,7 +1105,8 @@ export function JourneyBody() {
       const res = await removeJourneyItems({ itemIds: [item.id] });
       if (res.data.failed_deals?.length) {
         throw new Error(
-          'the branch was removed but its deal could not be deleted'
+          res.data.failed_message ??
+            'the branch was removed but its deal could not be deleted'
         );
       }
     });
