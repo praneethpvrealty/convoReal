@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations
