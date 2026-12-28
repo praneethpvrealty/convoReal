@@ -62,6 +62,11 @@ than a written entry. Newest first.
   showed broken images. The importing workspace now gets its own private copies
   and the original keeps its photos. Making your own listing confidential works
   as before: its photos also disappear from any workspace that imported it.
+- **A photo added along with the confidential switch is no longer lost.**
+  Adding a photo and turning the switch on or off in the same save dropped the
+  new photo from the listing, and a photo removed in that save came back. The
+  listing now keeps exactly the photos you saved, and turning the switch on
+  makes all of them private. On web and mobile.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
