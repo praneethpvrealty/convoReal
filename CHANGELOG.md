@@ -191,6 +191,14 @@ than a written entry. Newest first.
   who had left. They now become unassigned; one that belongs to a team stays
   with that team. Chats already worked this way. **Migration required:**
   `20261228110410_unassign_departed_agent_contacts.sql`.
+- **A teammate you remove no longer keeps their open to-dos, appointments and
+  deals.** They stayed with the person who had left, who went on getting the
+  reminders, with client names and numbers, while nobody still in the workspace
+  did. Open work now goes back to the teammate who gave it to them, or to the
+  workspace owner if they had created it themselves. Finished to-dos and
+  appointments and closed deals keep their name, so past wins still count as
+  theirs. A new one filed for somebody who has left goes to a current member
+  too. **Migration required:** `20261228122000_open_work_stays_with_members.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you
