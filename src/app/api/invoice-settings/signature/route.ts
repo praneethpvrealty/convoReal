@@ -11,6 +11,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { ownObjectKey } from '@/lib/storage/url';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 /** A scanned signature is small; anything larger is the wrong file. */
@@ -30,15 +31,16 @@ export async function GET() {
       ctx.accountId
     );
 
-    if (!settings.signature_image_path) {
+    const key = ownObjectKey(
+      SIGNATURE_BUCKET,
+      ctx.accountId,
+      settings.signature_image_path
+    );
+    if (!key) {
       return NextResponse.json({ data: { url: null } });
     }
 
-    const url = await signedUrlFor(
-      SIGNATURE_BUCKET,
-      settings.signature_image_path,
-      300
-    );
+    const url = await signedUrlFor(SIGNATURE_BUCKET, key, 300);
     return NextResponse.json({ data: { url } });
   } catch (err) {
     return toErrorResponse(err);
@@ -155,12 +157,13 @@ export async function DELETE() {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
-    if (settings.signature_image_path?.startsWith(`${SIGNATURE_BUCKET}/`)) {
-      await supabaseAdmin()
-        .storage.from(SIGNATURE_BUCKET)
-        .remove([
-          settings.signature_image_path.slice(SIGNATURE_BUCKET.length + 1),
-        ]);
+    const key = ownObjectKey(
+      SIGNATURE_BUCKET,
+      ctx.accountId,
+      settings.signature_image_path
+    );
+    if (key) {
+      await supabaseAdmin().storage.from(SIGNATURE_BUCKET).remove([key]);
     }
 
     return NextResponse.json({ data });

@@ -87,3 +87,33 @@ export function storageObjectPath(
   if (v.startsWith('data:') || v.startsWith('blob:')) return null;
   return v.split('?')[0].replace(/^\/+/, '') || null;
 }
+
+/** The object a request for this path reaches. The storage client puts
+ *  the path in a URL unescaped, where `..` climbs into another folder
+ *  or bucket. */
+export function requestedObject(path: string): string {
+  return new URL(`https://storage/${path}`).pathname.slice(1);
+}
+
+/**
+ * The key of an object inside `folder` of `bucket`, or null for any other
+ * path. Every service-role read, link or delete of a path a member can
+ * write goes through it: a path on a row, or in a request, is not proof
+ * of whose file it names.
+ */
+export function ownObjectKey(
+  bucket: string,
+  folder: string | null | undefined,
+  path: string | null | undefined
+): string | null {
+  const objectPath = storageObjectPath(path);
+  const prefix = `${bucket}/${folder}/`;
+  if (
+    !folder ||
+    !objectPath?.startsWith(prefix) ||
+    !requestedObject(objectPath).startsWith(prefix)
+  ) {
+    return null;
+  }
+  return objectPath.slice(bucket.length + 1);
+}

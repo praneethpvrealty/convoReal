@@ -19,6 +19,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { ownDealDocumentKey } from '@/lib/storage/deal-documents';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -92,17 +93,21 @@ export async function GET(
       await logShareAccess(admin, link, 'document_denied', request, docId);
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    if (!doc.storage_path?.startsWith(`${DEAL_DOCUMENT_BUCKET}/`)) {
+    const key = ownDealDocumentKey(
+      link.account_id,
+      doc.deal_id,
+      doc.storage_path
+    );
+    if (!key) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const objectPath = doc.storage_path.slice(DEAL_DOCUMENT_BUCKET.length + 1);
     const mime = (doc.mime_type ?? '').toLowerCase();
 
     if (IMAGE_TYPES.includes(mime)) {
       const { data: file } = await admin.storage
         .from(DEAL_DOCUMENT_BUCKET)
-        .download(objectPath);
+        .download(key);
       if (!file) {
         return NextResponse.json(
           { error: 'Document unavailable' },
@@ -126,7 +131,7 @@ export async function GET(
       });
     }
 
-    const url = await signedUrlFor(DEAL_DOCUMENT_BUCKET, doc.storage_path, 60);
+    const url = await signedUrlFor(DEAL_DOCUMENT_BUCKET, key, 60);
     if (!url) {
       return NextResponse.json(
         { error: 'Document unavailable' },

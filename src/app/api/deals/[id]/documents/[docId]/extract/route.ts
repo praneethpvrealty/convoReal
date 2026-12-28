@@ -19,6 +19,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { ownDealDocumentKey } from '@/lib/storage/deal-documents';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const FEATURE = 'deal_document_extract';
@@ -67,7 +68,8 @@ export async function POST(
         { status: 415 }
       );
     }
-    if (!doc.storage_path?.startsWith(`${DEAL_DOCUMENT_BUCKET}/`)) {
+    const key = ownDealDocumentKey(ctx.accountId, dealId, doc.storage_path);
+    if (!key) {
       return NextResponse.json(
         { error: 'Document unavailable' },
         { status: 404 }
@@ -105,7 +107,7 @@ export async function POST(
     try {
       const { data: file, error: downloadError } = await supabaseAdmin()
         .storage.from(DEAL_DOCUMENT_BUCKET)
-        .download(doc.storage_path.slice(DEAL_DOCUMENT_BUCKET.length + 1));
+        .download(key);
 
       if (downloadError || !file) {
         throw new Error(

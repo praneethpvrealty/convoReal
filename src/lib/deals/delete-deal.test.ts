@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { foreignStoragePaths } from '@/test/foreign-storage-paths';
+
 let lookup: { data: { property_id: string | null } | null; error: unknown };
 let deletes: string[];
+let docs: { storage_path: string }[];
+let removed: string[][];
 let refusal: { code: string; message: string } | null;
 let invoices: { data: unknown; error: unknown };
 let invoiceFilters: unknown[][];
@@ -9,7 +13,14 @@ let invoiceFilters: unknown[][];
 vi.mock('@/lib/invoices/server', () => ({ DEAL_DOCUMENT_BUCKET: 'deal-docs' }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
-    storage: { from: () => ({ remove: async () => ({ error: null }) }) },
+    storage: {
+      from: () => ({
+        remove: async (keys: string[]) => {
+          removed.push(keys);
+          return { error: null };
+        },
+      }),
+    },
   }),
 }));
 
@@ -37,7 +48,10 @@ function fakeDb() {
           Promise.resolve(
             refusal && table === 'deals'
               ? { data: null, error: refusal }
-              : { data: [{ id: 'deal-1' }], error: null }
+              : {
+                  data: table === 'deal_documents' ? docs : [{ id: 'deal-1' }],
+                  error: null,
+                }
           ).then(resolve as (v: unknown) => unknown),
       };
       return builder;
@@ -50,6 +64,8 @@ const { deleteDealWithCleanup } = await import('./delete-deal');
 beforeEach(() => {
   lookup = { data: { property_id: null }, error: null };
   deletes = [];
+  docs = [];
+  removed = [];
   refusal = null;
   invoices = { data: [], error: null };
   invoiceFilters = [];
@@ -85,6 +101,22 @@ describe('[JRN-011] deleteDealWithCleanup', () => {
     );
     expect(result).toEqual({ ok: true });
     expect(deletes).toEqual(['deals']);
+  });
+
+  it("[ACC-044] removes only the files in the deal's own folder", async () => {
+    docs = [
+      { storage_path: 'deal-docs/acc-1/deal-1/1-deed..pdf' },
+      ...foreignStoragePaths('deal-docs', 'acc-1/deal-1').map(([, path]) => ({
+        storage_path: path,
+      })),
+      { storage_path: 'deal-docs/acc-1/deal-2/1-deed.pdf' },
+    ];
+    const result = await deleteDealWithCleanup(
+      { supabase: fakeDb() as never, accountId: 'acc-1' },
+      'deal-1'
+    );
+    expect(result).toEqual({ ok: true });
+    expect(removed).toEqual([['acc-1/deal-1/1-deed..pdf']]);
   });
 });
 

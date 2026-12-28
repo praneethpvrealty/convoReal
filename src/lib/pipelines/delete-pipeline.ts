@@ -1,10 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { loadAllPages } from '@/lib/calendar/calendar-data';
-import {
-  dealDocumentObject,
-  removeDealDocumentObjects,
-} from '@/lib/deals/delete-deal';
+import { removeDealDocumentObjects } from '@/lib/deals/delete-deal';
 import {
   DEAL_HAS_INVOICE,
   PIPELINE_HAS_INVOICE_MESSAGE,
@@ -14,6 +11,7 @@ import {
   propertyStatusForPipelineStage,
   type StageInput,
 } from '@/lib/pipelines/stage-semantics';
+import { ownDealDocumentKey } from '@/lib/storage/deal-documents';
 
 const PAGE_SIZE = 1000;
 const ID_CHUNK = 100;
@@ -97,7 +95,7 @@ export async function deletePipelineWithCleanup(
     deals = dealRows;
     objects = documentRows
       .map((row) =>
-        dealDocumentObject(accountId, row.deal_id, row.storage_path)
+        ownDealDocumentKey(accountId, row.deal_id, row.storage_path)
       )
       .filter((path): path is string => path !== null);
   } catch (err) {

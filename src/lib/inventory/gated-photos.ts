@@ -29,7 +29,11 @@
 
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { storageObjectPath } from '@/lib/storage/url';
+import {
+  ownObjectKey,
+  requestedObject,
+  storageObjectPath,
+} from '@/lib/storage/url';
 import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
 
 export const PUBLIC_BUCKET = 'property-images';
@@ -69,12 +73,6 @@ const has = (arr: string[], path: string): boolean => {
   return target !== '' && arr.some((v) => objPath(v) === target);
 };
 
-/** The object a request for this path reaches. The storage client puts
- *  the path in a URL unescaped, where `..` climbs into another folder
- *  or bucket. */
-const requestedObject = (path: string): string =>
-  new URL(`https://storage/${path}`).pathname.slice(1);
-
 /**
  * The key of a photo in this workspace's own folder of `bucket`, or null
  * for any other path. Every service-role read of a stored photo path goes
@@ -85,16 +83,7 @@ export function ownPhotoKey(
   bucket: string,
   path: string | null | undefined
 ): string | null {
-  const objectPath = objPath(path);
-  const folder = `${bucket}/${accountId}/`;
-  if (
-    !accountId ||
-    !objectPath.startsWith(folder) ||
-    !requestedObject(objectPath).startsWith(folder)
-  ) {
-    return null;
-  }
-  return objectPath.slice(bucket.length + 1);
+  return ownObjectKey(bucket, accountId, path);
 }
 
 /** Named after the listing as well as the photo, so two listings showing

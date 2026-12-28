@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { ownObjectKey } from '@/lib/storage/url';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 import { financialYearFor } from './financial-year';
@@ -120,21 +121,20 @@ export async function allocateInvoiceNumber(
  * teaching it PNG colour types and alpha channels.
  *
  * A missing or unreadable signature is not an error — the invoice still
- * renders, just without the image over the signatory line.
+ * renders, just without the image over the signatory line. Neither is a
+ * path outside the account's own folder, which is never read.
  */
 export async function loadSignatureImage(
+  accountId: string,
   storagePath: string | null | undefined
 ): Promise<JpegImage | null> {
-  if (!storagePath) return null;
-
-  const relative = storagePath.startsWith(`${SIGNATURE_BUCKET}/`)
-    ? storagePath.slice(SIGNATURE_BUCKET.length + 1)
-    : storagePath;
+  const key = ownObjectKey(SIGNATURE_BUCKET, accountId, storagePath);
+  if (!key) return null;
 
   try {
     const { data, error } = await supabaseAdmin()
       .storage.from(SIGNATURE_BUCKET)
-      .download(relative);
+      .download(key);
     if (error || !data) return null;
 
     const sharp = (await import('sharp')).default;
@@ -181,7 +181,10 @@ export async function renderInvoice(
     options.signatureImage !== undefined
       ? options.signatureImage
       : mode === 'image'
-        ? await loadSignatureImage(invoice.signature?.image_path)
+        ? await loadSignatureImage(
+            invoice.account_id,
+            invoice.signature?.image_path
+          )
         : null;
 
   const pdf = renderInvoicePdf(invoice, {
@@ -210,7 +213,7 @@ export async function resolveSignatureImage(
   invoice: Invoice
 ): Promise<JpegImage | null> {
   if (invoice.signature?.mode !== 'image') return null;
-  return loadSignatureImage(invoice.signature?.image_path);
+  return loadSignatureImage(invoice.account_id, invoice.signature?.image_path);
 }
 
 /** Store a rendered copy so a delivery channel has something to link. */

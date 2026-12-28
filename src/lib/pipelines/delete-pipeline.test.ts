@@ -10,6 +10,8 @@ vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({ storage: { from: () => ({ remove }) } }),
 }));
 
+import { foreignStoragePaths } from '@/test/foreign-storage-paths';
+
 import { deletePipelineWithCleanup } from './delete-pipeline';
 
 type Row = Record<string, unknown>;
@@ -119,6 +121,17 @@ describe('[PIPE-009] deletePipelineWithCleanup', () => {
     expect(remove.mock.calls).toEqual([
       [['acc-1/d1/agreement.pdf', 'acc-1/d2/id.pdf']],
     ]);
+  });
+
+  it("[ACC-044] removes only files in each deal's own folder", async () => {
+    rows.deal_documents = [
+      doc('d1', 'deal-documents/acc-1/d1/1-deed..pdf'),
+      ...foreignStoragePaths('deal-documents', 'acc-1/d1').map(([, path]) =>
+        doc('d1', path)
+      ),
+    ];
+    await run();
+    expect(remove.mock.calls).toEqual([[['acc-1/d1/1-deed..pdf']]]);
   });
 
   it('reads every file past the 1,000-row cap and removes them in batches', async () => {
