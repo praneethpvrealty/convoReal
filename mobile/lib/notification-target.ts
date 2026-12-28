@@ -36,6 +36,9 @@ export function notificationTarget(n: NotificationTargetRow): Href | null {
   if (n.entity_type === 'property' && n.entity_id) {
     return `/(app)/property/${n.entity_id}`;
   }
+  if (n.entity_type === 'broadcast' && n.entity_id) {
+    return `/(app)/broadcast/${n.entity_id}`;
+  }
   if (n.link?.startsWith('/calendar') || n.type.startsWith('appointment_')) {
     return '/(app)/(tabs)/calendar';
   }

@@ -32,9 +32,14 @@ import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
 import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
-import { LIVE_FOLLOW_UP_START } from '@/lib/copilot/live/follow-up';
+import {
+  LIVE_FOLLOW_UP_NOBODY,
+  LIVE_FOLLOW_UP_START,
+} from '@/lib/copilot/live/follow-up';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
+  LIVE_SHARE_ANYWAY,
+  LIVE_SHARE_CANCEL,
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_NOT_RECORDED,
   liveResultToShareText,
@@ -42,6 +47,7 @@ import {
   liveShareFailure,
   liveShareListingIds,
   liveShareNothing,
+  liveSharePeopleWarning,
   liveShareReady,
   liveShareRecordBatches,
   readLiveShareLinks,
@@ -154,6 +160,12 @@ export function CopilotLive() {
   const [sharing, setSharing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
+  const shareWarning =
+    entry != null && warnedFor === entry
+      ? liveSharePeopleWarning(entry.result)
+      : null;
+  const [tucked, setTucked] = useState(false);
   const [following, setFollowing] = useState(false);
   const stepping = following && !!result?.followUp;
   const [muted, setMuted] = useState(false);
@@ -216,6 +228,7 @@ export function CopilotLive() {
   useEffect(() => {
     if (pathnameRef.current === pathname) return;
     pathnameRef.current = pathname;
+    queueMicrotask(() => setTucked(true));
     if (!turnActiveRef.current) queueMicrotask(stopListening);
   }, [pathname, stopListening]);
 
@@ -309,7 +322,10 @@ export function CopilotLive() {
       queueRef.current = Promise.resolve();
       window.speechSynthesis?.cancel();
       stopListening();
-      setShown(null);
+      setShareFor(null);
+      setWarnedFor(null);
+      setFollowing(false);
+      setTucked(false);
       setAside(false);
       setError(null);
       setTask(message);
@@ -440,6 +456,7 @@ export function CopilotLive() {
 
   const startListening = useCallback(async () => {
     if (turnActiveRef.current) return;
+    setTucked(false);
     stopListening();
     window.speechSynthesis?.cancel();
     const capture = captureRef.current;
@@ -576,13 +593,14 @@ export function CopilotLive() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (choosing) setShareFor(null);
+      else if (shareWarning) setWarnedFor(null);
       else if (stepping) setFollowing(false);
       else if (result) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choosing, stepping, result, stopLive]);
+  }, [choosing, shareWarning, stepping, result, stopLive]);
 
   const toggleMuted = () => {
     const next = !muted;
@@ -595,6 +613,8 @@ export function CopilotLive() {
   };
 
   const working = phase === 'working';
+  const small =
+    tucked && phase === 'idle' && !typing && !result && !error && !caption;
   const micOpen = phase === 'listening' || phase === 'hearing';
   const waving = micOpen || phase === 'understanding';
   const label = working
@@ -674,6 +694,7 @@ export function CopilotLive() {
         if (outcome === 'copied') setCopied(true);
       }
       setShareFor(null);
+      setWarnedFor(null);
       if (links?.recipient) {
         setCaption(liveShareReady(links));
         if (!(await recordShare(links))) setError(LIVE_SHARE_NOT_RECORDED);
@@ -688,6 +709,7 @@ export function CopilotLive() {
   const startShare = () => {
     if (!result) return;
     if (liveShareListingIds(result).length) setShareFor(entry);
+    else if (liveSharePeopleWarning(result)) setWarnedFor(entry);
     else void shareResult();
   };
   const reviewBroadcast = () => {
@@ -907,6 +929,33 @@ export function CopilotLive() {
               onSkip={() => void shareResult()}
               onClose={() => setShareFor(null)}
             />
+          ) : shareWarning ? (
+            <div
+              role="group"
+              aria-label="Before you share"
+              className="border-t border-slate-800/80 bg-slate-950 px-5 py-4"
+            >
+              <p className="text-xs leading-relaxed text-amber-200">
+                {shareWarning}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWarnedFor(null)}
+                  className="bg-primary text-primary-foreground flex h-9 items-center rounded-md px-3 text-xs font-bold hover:opacity-90"
+                >
+                  {LIVE_SHARE_CANCEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void shareResult()}
+                  disabled={sharing}
+                  className="flex h-9 items-center rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {LIVE_SHARE_ANYWAY}
+                </button>
+              </div>
+            </div>
           ) : stepping && result.followUp ? (
             <LiveFollowUp
               result={result}
@@ -955,7 +1004,7 @@ export function CopilotLive() {
                   className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  {LIVE_FOLLOW_UP_START}
+                  {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
                 </button>
               )}
               <button
@@ -988,11 +1037,26 @@ export function CopilotLive() {
         </div>
       )}
 
+      {small && (
+        <button
+          type="button"
+          onClick={() => setTucked(false)}
+          aria-label="Show Helper Live"
+          className={cn(
+            'border-primary/40 text-primary fixed right-4 bottom-28 flex h-11 w-11 items-center justify-center rounded-full border bg-slate-950/95 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800',
+            aside ? 'z-40' : 'z-[70]'
+          )}
+        >
+          <Mic className="h-5 w-5" />
+        </button>
+      )}
+
       <div
         onPointerDownCapture={() => setAside(false)}
         className={cn(
           'fixed inset-x-3 bottom-5 mx-auto flex max-w-md flex-col items-stretch gap-2',
-          aside ? 'z-40' : 'z-[70]'
+          aside ? 'z-40' : 'z-[70]',
+          small && 'hidden'
         )}
       >
         {error && (

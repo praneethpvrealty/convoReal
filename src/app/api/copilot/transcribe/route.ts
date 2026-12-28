@@ -25,14 +25,18 @@ export async function POST(request: Request) {
     );
     if (!accountLimit.success) return rateLimitResponse(accountLimit);
 
-    if (!(await hasGeminiKey())) {
+    const [configured, body, vocabulary] = await Promise.all([
+      hasGeminiKey(),
+      request.json().catch(() => null),
+      loadVoiceVocabulary(ctx),
+    ]);
+    if (!configured) {
       return NextResponse.json(
         { error: 'Voice input is not configured on this server.' },
         { status: 503 }
       );
     }
 
-    const body = await request.json().catch(() => null);
     const parsed = readCopilotVoiceRequest(body);
     if ('error' in parsed) {
       return NextResponse.json(
@@ -44,7 +48,7 @@ export async function POST(request: Request) {
     const voice = await transcribeCopilotVoice(
       parsed.audio,
       parsed.mimeType,
-      await loadVoiceVocabulary(ctx)
+      vocabulary
     );
     if (!voice) {
       return NextResponse.json(

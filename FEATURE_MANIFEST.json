@@ -8221,7 +8221,7 @@
         },
         {
           "id": "CPL-020",
-          "rule": "Helper Live carries out a spoken or typed task by reading the member's own records and operating the app's screens. It reads contacts, listings, deals, calendar events, to-dos, WhatsApp chats, broadcasts, liaisons and automations through one catalogue, always scoped to the account and under the member's own row-level access, and never selects a phone number or an email address. While it works it shows the task name with an always-visible Stop, opens the screen it is reading (web moves a pointer to the sidebar first; mobile opens the native screen) and ends with a result card: a headline, tappable records, the full count when more matched than are listed, and plain caveats. Every name and link on the card comes from a record a tool returned in that turn; the model only points at rows by handle. It opens only pages in the Helper's page catalogue with that page's known filters. A turn makes at most three rounds of reads, is rate-limited per member and per account per day, and Stop ends it at once.",
+          "rule": "Helper Live carries out a spoken or typed task by reading the member's own records and operating the app's screens. It reads contacts, listings, deals, calendar events, to-dos, WhatsApp chats, broadcasts, liaisons and automations through one catalogue, always scoped to the account and under the member's own row-level access, and never selects a phone number or an email address. While it works it shows the task name with an always-visible Stop, stays on the screen the member is on while it reads, opening a page only when the task is to open one (web moves a pointer to the sidebar first; mobile opens the native screen), and ends with a result card: a headline, tappable records, the full count when more matched than are listed, and plain caveats. Every name and link on the card comes from a record a tool returned in that turn; the model only points at rows by handle. It opens only pages in the Helper's page catalogue with that page's known filters. A turn makes at most three rounds of reads, is rate-limited per member and per account per day, and Stop ends it at once.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8277,7 +8277,7 @@
         },
         {
           "id": "CPL-022",
-          "rule": "Helper Live listens after one tap: an utterance starts after sustained speech, ends after a pause of about 1.3 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. The result's summary is read aloud unless muted, and the choice is remembered. Closing Live releases the microphone.",
+          "rule": "Helper Live listens after one tap: an utterance starts after sustained speech, ends after a pause of about 2.2 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. The result's summary is read aloud unless muted, and the choice is remembered. Closing Live releases the microphone.",
           "tests": [
             {
               "file": "src/lib/copilot/live/client.test.ts",
@@ -8377,7 +8377,7 @@
         },
         {
           "id": "CPL-027",
-          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped; when only the rows on screen could be checked the card says so. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A result can be copied, sent to the Helper chat and, on mobile, shared.",
+          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped; when only the rows on screen could be checked the card says so. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A task that asks for the member's own WhatsApp never opens a chat of the business inbox (CPL-046). A result can be copied, sent to the Helper chat and, on mobile, shared.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8432,7 +8432,7 @@
         },
         {
           "id": "CPL-029",
-          "rule": "Helper Live prepares a broadcast and never sends one. A request to send one message to many people goes to the model even when it starts with send or share. Everyone behind the interest answer is considered, re-read on the server up to 500 people through an account-scoped function; a list from another read includes only the rows read and the card says so. The audience is the people ticked on the card (CPL-043). The card shows the count, the draft and that nothing has been sent. Review and send hands the name, message and contact ids to the New Broadcast composer on web and mobile, in memory for that one navigation, where they are validated as record ids, shown as an audience the member can change, counted by the server and sent only by the member's own Send. A cut-off model reply still produces the broadcast with a default draft.",
+          "rule": "Helper Live prepares a broadcast and never sends one. A request to send one message to many people goes to the model even when it starts with send or share. Everyone behind the interest answer is considered, re-read on the server up to 500 people through an account-scoped function; a list from another read includes only the rows read and the card says so. The audience is the people ticked on the card (CPL-043). A draft about one listing ends with that listing's own facts and public page (CPL-047). The card shows the count, the draft and that nothing has been sent. Review and send hands the name, message and contact ids to the New Broadcast composer on web and mobile, in memory for that one navigation, where they are validated as record ids, shown as an audience the member can change, counted by the server and sent only by the member's own Send. A cut-off model reply still produces the broadcast with a default draft.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8654,7 +8654,7 @@
         },
         {
           "id": "CPL-037",
-          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them. The server words each listing from its own record (title, code, status, price in the account's currency, project or locality) by the rules of the other share messages: a confidential listing (showcase_visibility 'teaser') goes out as its neutral headline and price band, and a guarded location stays at its locality. Nothing the card says is used, neither its title, headings and rows, which can name a client or say what they viewed or dropped, nor its notes; the message opens with the number of listings instead. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. A listing without a public page (unpublished, sold or otherwise off the showcase) is left out of the message entirely, as are people and any other rows on the card; when none of the listings has a public page nothing is shared and the member is told why. A result with no listings is shared as it reads on the card. Web and mobile behave the same.",
+          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them. The server words each listing from its own record (title, code, status, price in the account's currency, project or locality) by the rules of the other share messages: a confidential listing (showcase_visibility 'teaser') goes out as its neutral headline and price band, and a guarded location stays at its locality. Nothing the card says is used, neither its title, headings and rows, which can name a client or say what they viewed or dropped, nor its notes; the message opens with the number of listings instead. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. A listing without a public page (unpublished, sold or otherwise off the showcase) is left out of the message entirely, as are people and any other rows on the card; when none of the listings has a public page nothing is shared and the member is told why. A result with no listings is shared as it reads on the card, after a warning when it names clients (CPL-048). Web and mobile behave the same.",
           "tests": [
             {
               "file": "src/lib/copilot/live/share-text.test.ts",
@@ -8699,7 +8699,7 @@
         },
         {
           "id": "CPL-038",
-          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar.",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar. On another screen it shrinks to a button (CPL-048).",
           "tests": [
             {
               "file": "src/lib/copilot/live/voice-activity.test.ts",
@@ -8824,7 +8824,7 @@
         },
         {
           "id": "CPL-043",
-          "rule": "A Helper Live broadcast lists everyone before it is sent, with their role and the reason they were picked, on web and mobile. Anyone marked Do not contact, who asked to stop, who turned updates off, who turned down the listing the message is about, who is closed or archived, or who has no phone number is left out with the reason and cannot be ticked. Weaker matches start unticked. The broadcast goes to exactly the people ticked, the count follows the ticks, and a later task about these people sees only the ticked ones.",
+          "rule": "A Helper Live broadcast lists everyone before it is sent, with their role and the reason they were picked, on web and mobile. Anyone marked Do not contact, who asked to stop, who turned updates off, who turned down the listing the message is about, who is closed or archived, or who has no phone number is left out with the reason and cannot be ticked. Weaker matches, and people under WhatsApp's marketing limit, start unticked. The broadcast goes to exactly the people ticked, the count follows the ticks, and a later task about these people sees only the ticked ones.",
           "tests": [
             {
               "file": "src/lib/copilot/live/people.test.ts",
@@ -8921,7 +8921,7 @@
         },
         {
           "id": "CPL-045",
-          "rule": "A personal WhatsApp follow-up is never offered for someone WhatsApp is limiting messages to, because a second number must not be used to get around a WhatsApp limit. That covers a recipient whose message Meta dropped under a marketing limit (131049 or 130472, as a code or as the stored wording), a recipient the business number was rate limited on (130429, 131056, or a row still waiting for its automatic retry), any recipient whose contact has a standing marketing pause, whatever made the message fail, and any failed recipient with no known reason (nothing stored, or only the fallback wording), because older broadcasts hold marketing-limit failures with no reason on the recipient. The card lists them as left out with the reason and no tick, even when the member names them, and the server refuses their chat with 409, mints no link and writes nothing. Opening a chat writes nothing for anyone and leaves an automatic retry alone, and skipping one makes no request: a send is recorded only by the PATCH the client makes after the chat was opened and the member says it went.",
+          "rule": "A personal WhatsApp follow-up treats the kinds of WhatsApp limit differently. Someone Meta is holding marketing messages from (131049 or 130472, as a code or as the stored wording, or a standing marketing pause on the contact) can be messaged from the member's own number only by the member's own choice: they are listed under their own heading, never start ticked, even when the member names them, and carry a warning, shown again before their chat opens, to write only to someone expecting it. No chat is offered for a recipient the business number was rate limited on (130429, 131056, or a row still waiting for its automatic retry, whatever else applies) or for a failed recipient with no known reason (nothing stored, or only the fallback wording): the card lists them as left out with the reason and no tick, and the server refuses their chat with 409, mints no link and writes nothing. A stop, Do not contact or a dead number always blocks. Opening a chat writes nothing for anyone and leaves an automatic retry alone, and skipping one makes no request: a send is recorded only by the PATCH the client makes after the chat was opened and the member says it went.",
           "tests": [
             {
               "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
@@ -8964,6 +8964,116 @@
             "src/lib/copilot/live/agent.ts",
             "src/components/copilot/live-follow-up.tsx",
             "mobile/components/live-follow-up.tsx"
+          ]
+        },
+        {
+          "id": "CPL-046",
+          "rule": "Asking Helper Live to send from the member's own WhatsApp stays on their own WhatsApp. When a sent broadcast is open or on the card, or its failures were the last thing the member asked about, the request is taken as a follow-up of that broadcast (CPL-044), without needing to say who missed it. A broadcast that was only drafted does not count, and a request that names a listing or a person is still an ordinary share. In every other case the card gives the words and opens each person's contact, and never a chat in the business inbox. When nobody can be ticked at once the card says why first, and offers to open the broadcast to retry.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent-people.test.ts",
+              "case": "[CPL-046]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/results.ts",
+            "src/lib/copilot/live/follow-up.ts"
+          ]
+        },
+        {
+          "id": "CPL-047",
+          "rule": "Before a Helper Live broadcast the card says who may not get it or already had one: people under WhatsApp's marketing limit are listed apart and not ticked, and the summary counts those ticked who missed the last broadcast and those already sent a broadcast about the same listing or project. What was sent before is read from the account's own newest broadcasts by name and message, so the Helper does not say nothing was sent without looking, and says when it could not read them all. A broadcast about one listing ends with that listing's price and details and its public page, taken from its own record by the showcase rules, so a confidential listing gives neither its price nor its project; with no public page for these people the card says the message has no link.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/broadcast-history.test.ts",
+              "case": "[CPL-047]"
+            },
+            {
+              "file": "src/lib/copilot/live/listing-offer.test.ts",
+              "case": "[CPL-047]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent-people.test.ts",
+              "case": "[CPL-047]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/broadcast-history.ts",
+            "src/lib/copilot/live/listing-offer.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/app/api/copilot/live/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-048",
+          "rule": "The Helper Live bar keeps out of the way and keeps its place on web and mobile. When another screen opens and nothing is being said, typed, shown or run, the bar shrinks to a small button clear of a composer or a Send button, and a tap brings it back. The card stays while the next task runs, until the new one replaces it. Sharing a result that names clients and lists no listings first says how many client records it holds and that anyone who gets it can read and forward it; nothing is shared until the member confirms.",
+          "tests": [
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "src/lib/copilot/live/share-text.test.ts",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-048]"
+            }
+          ],
+          "guards": [
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "src/lib/copilot/live/share-text.ts",
+            "mobile/lib/copilot-live.ts"
+          ]
+        },
+        {
+          "id": "CPL-049",
+          "rule": "A Helper Live card lists a record once. A record found by more than one list stays in the first and names the other list there, the later list and its count leave it out, and a role is said once on a row.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-049]"
+            },
+            {
+              "file": "src/lib/copilot/live/people.test.ts",
+              "case": "[CPL-049]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/people.ts"
+          ]
+        },
+        {
+          "id": "CPL-050",
+          "rule": "When a broadcast finishes sending, whoever sent it is told once, in the app and by push, how many went out and how many failed so far, and the notice opens the broadcast. The broadcast's own screen says the same when it finishes while open. A recipient's failure reason is shown in full on web and mobile.",
+          "tests": [
+            {
+              "file": "src/lib/broadcast-status.test.ts",
+              "case": "[CPL-050]"
+            },
+            {
+              "file": "src/lib/broadcasts/dispatch-lease.test.ts",
+              "case": "[CPL-050]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-050]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcast-status.ts",
+            "src/lib/broadcasts/sender.ts",
+            "src/app/(dashboard)/broadcasts/[id]/page.tsx",
+            "mobile/app/(app)/broadcast/[id].tsx",
+            "mobile/lib/notification-target.ts"
           ]
         }
       ]

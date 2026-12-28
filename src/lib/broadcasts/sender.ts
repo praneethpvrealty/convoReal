@@ -1,3 +1,8 @@
+import {
+  BROADCAST_FINISHED_TITLE,
+  broadcastFinishedSummary,
+} from '@/lib/broadcast-status';
+import { createNotification } from '@/lib/notifications/create';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { truncateParametersToBudget } from '@/lib/whatsapp/template-send-builder';
@@ -503,6 +508,7 @@ const DISPATCH_LEASE_SECONDS = 120;
 
 async function dispatchClaimedRecipients(
   broadcast: {
+    name?: string | null;
     template_name: string;
     template_language?: string | null;
     template_variables?: Record<string, VariableMapping> | null;
@@ -599,13 +605,29 @@ async function dispatchClaimedRecipients(
         summary &&
         summary.length > 0 &&
         summary.every((r) => r.status === 'failed');
-      await supabase
+      const { data: finished } = await supabase
         .from('broadcasts')
         .update({
           status: allFailed ? 'failed' : 'sent',
           updated_at: new Date().toISOString(),
         })
-        .eq('id', broadcastId);
+        .eq('id', broadcastId)
+        .eq('status', 'sending')
+        .select('sent_count, failed_count')
+        .maybeSingle();
+      if (finished && summary?.length) {
+        await createNotification({
+          accountId,
+          userId,
+          type: 'broadcast_finished',
+          title: BROADCAST_FINISHED_TITLE,
+          body: `${broadcast.name?.trim() || 'Untitled broadcast'}: ${broadcastFinishedSummary(finished)}`,
+          entityType: 'broadcast',
+          entityId: broadcastId,
+          link: `/broadcasts/${broadcastId}`,
+          channels: { inApp: true, push: true, whatsapp: false },
+        });
+      }
     }
     return NO_DISPATCH;
   }

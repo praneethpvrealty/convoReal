@@ -129,6 +129,15 @@ export function LiveFollowUp({
       </View>
       {person ? (
         <>
+          {person.warning ? (
+            <View
+              style={[styles.warning, { backgroundColor: colors.warningSoft }]}
+            >
+              <Text style={[type.caption, { color: colors.warning }]}>
+                {person.warning}
+              </Text>
+            </View>
+          ) : null}
           <ScrollView
             style={[styles.message, { backgroundColor: colors.surfaceSunken }]}
           >
@@ -243,6 +252,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.md,
   },
+  warning: { borderRadius: radius.md, padding: spacing.sm },
   message: { maxHeight: 130, borderRadius: radius.md },
   words: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   primary: {

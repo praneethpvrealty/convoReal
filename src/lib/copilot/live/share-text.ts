@@ -55,6 +55,22 @@ export function readLiveShareListingIds(raw: unknown): string[] {
   );
 }
 
+const NAMES_PEOPLE = ['contacts', 'conversations', 'deals', 'events'];
+
+/** Asked before a result that names people leaves the app; null when none. */
+export function liveSharePeopleWarning(result: LiveResult): string | null {
+  const count = result.groups
+    .flatMap((group) => group.items)
+    .filter(
+      (item) => item.ref && NAMES_PEOPLE.includes(item.ref.entity)
+    ).length;
+  if (!count) return null;
+  return `This list has ${count} client ${count === 1 ? 'record' : 'records'} with names and private details such as budget or lead status. Anyone you share it with can read and forward it.`;
+}
+
+export const LIVE_SHARE_ANYWAY = 'Share client details';
+export const LIVE_SHARE_CANCEL = 'Do not share';
+
 /** The listings in a result, in the order the card shows them. */
 export function liveShareListingIds(result: LiveResult): string[] {
   return readLiveShareListingIds(
