@@ -5558,6 +5558,24 @@ describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', ()
   });
 });
 
+describe('[PLS-021] mobile Showcase Pulse rows never cover the content above them', () => {
+  const enterRow = mobileSource('components/motion.tsx')
+    .split('export function EnterRow(')[1]
+    .split('\n}\n')[0];
+
+  it('fades rows without a layout animation, which can strand them on Android', () => {
+    expect(enterRow).toContain('useAnimatedStyle(');
+    expect(enterRow).toContain('<Animated.View style={style}>');
+    expect(enterRow).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+
+  it('wraps every Pulse row in that fade and adds no layout animation', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('<EnterRow index={index}>');
+    expect(screen).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+});
+
 function interfaceFields(source: string, name: string): string[] {
   const match = source.match(
     new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`)
