@@ -1,5 +1,9 @@
 import * as Sentry from '@sentry/react-native';
-import { sanitizeSentryEvent } from './sentry-sanitize';
+import {
+  sanitizeSentryBreadcrumb,
+  sanitizeSentryEvent,
+  sanitizeSentryTransaction,
+} from './sentry-sanitize';
 
 const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
 const environment =
@@ -12,7 +16,9 @@ Sentry.init({
   environment,
   sendDefaultPii: false,
   tracesSampleRate: environment === 'production' ? 0.1 : 0,
+  beforeBreadcrumb: sanitizeSentryBreadcrumb,
   beforeSend: sanitizeSentryEvent,
+  beforeSendTransaction: sanitizeSentryTransaction,
 });
 
 export { Sentry };
