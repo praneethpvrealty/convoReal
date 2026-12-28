@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { create } from 'zustand';
 
+import { endSession } from '@shared/lib/auth/end-session';
 import {
   SESSION_PROFILE_PATH,
   parseSessionProfileResponse,
@@ -200,7 +201,7 @@ export async function signOut(reason?: SignOutReason): Promise<void> {
     signOutReason: reason ?? null,
   });
   try {
-    await supabase.auth.signOut();
+    await endSession(supabase.auth);
   } finally {
     queryClient.clear();
     clearComposerDrafts();

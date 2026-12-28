@@ -779,7 +779,9 @@ export async function PUT(
         try {
           const custodyUpdate = await applyGatingCustody(
             supabaseAdmin(),
+            ctx.accountId,
             existing as {
+              id: string;
               images?: string[] | null;
               private_images?: string[] | null;
               gated_locked_images?: string[] | null;
