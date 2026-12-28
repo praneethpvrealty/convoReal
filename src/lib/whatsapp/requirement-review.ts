@@ -14,14 +14,21 @@ import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatche
 import { sendPropertyTypePrompt } from '@/lib/whatsapp/property-type-prompt';
 import { sendBudgetBandPrompt } from '@/lib/whatsapp/budget-band';
 import { isPlaceholderLeadName } from '@/lib/contacts/lead-placeholder';
-import { accountShowcaseBrowseUrl } from '@/lib/showcase/account-showcase-url';
+import {
+  accountPropertyShowcaseUrl,
+  accountShowcaseBrowseUrl,
+} from '@/lib/showcase/account-showcase-url';
+import { buildPropertyAlertParams } from '@/lib/whatsapp/property-alert-template';
+import { MATCH_FEED_FLOOR, statedTypeSignature } from '@/lib/matching';
 import { resolveRequirementSource } from '@/lib/requirements/profiles';
 import { areaNearMissLine } from '@/lib/buyer/area-near-misses';
-import type { Contact } from '@/types';
+import type { Contact, Property } from '@/types';
 import { formatInrCompact } from '@/lib/format/currency';
 
 /** Every id this module owns starts with this. */
 export const REQUIREMENT_TWEAK_ID_PREFIX = 'tw_';
+
+const MAX_STANDING_LISTINGS = 2;
 
 function budgetLabel(contact: Contact): string | null {
   contact = resolveRequirementSource(contact);
@@ -125,6 +132,42 @@ export function requirementReviewAlreadyShown(
   return shown?.trim() === `📌 ${summary}`;
 }
 
+function standingOpening(
+  contactName: string | null | undefined,
+  count: number
+): string {
+  const fits =
+    count === 1
+      ? 'the one I already shared still fits'
+      : `the ${count} I already shared still fit`;
+  return `Thanks ${firstName(contactName)} — nothing new to add right now, but ${fits} 👇`;
+}
+
+async function standingListingLines(args: {
+  db: SupabaseClient;
+  accountId: string;
+  contact: Contact;
+  contactId: string;
+  listings: Property[];
+}): Promise<string> {
+  const blocks = await Promise.all(
+    args.listings.map(async (property) => {
+      const [, , title, specs, location] = buildPropertyAlertParams(
+        args.contact.name,
+        property
+      );
+      const url = await accountPropertyShowcaseUrl(
+        args.db,
+        args.accountId,
+        property,
+        args.contactId
+      );
+      return [`*${title}*`, specs, `📍 ${location}`, url].join('\n');
+    })
+  );
+  return blocks.join('\n\n');
+}
+
 /**
  * The playback card: the saved brief in the body, each field a tap
  * away from correction. Returns false when there is nothing on file
@@ -139,11 +182,33 @@ export async function sendRequirementReview(args: {
   contact: Contact;
   opening?: string;
   closing?: string;
+  standingMatches?: { property: Property; score: number }[];
 }): Promise<boolean> {
   const summary = buildRequirementSummary(args.contact);
   if (!summary) return false;
 
   try {
+    const standing = (args.standingMatches ?? [])
+      .filter((match) => match.score >= MATCH_FEED_FLOOR)
+      .slice(0, MAX_STANDING_LISTINGS)
+      .map((match) => match.property);
+    if (standing.length > 0) {
+      return await sendReviewCard(
+        args,
+        [
+          standingOpening(args.contact.name, standing.length),
+          '',
+          await standingListingLines({ ...args, listings: standing }),
+          '',
+          "Want photos or a site visit? Just say the word and I'll set it up.",
+          '',
+          `📌 ${summary}`,
+          '',
+          "You'll hear from us the moment another match arrives. Spot something off? Tweak it below.",
+        ].join('\n')
+      );
+    }
+
     const source = resolveRequirementSource(args.contact);
     const nearMiss = await areaNearMissLine({
       db: args.db,
@@ -157,20 +222,15 @@ export async function sendRequirementReview(args: {
         listingTypes: source.pref_listing_types ?? [],
         budgetMin: source.pref_budget_min ?? source.min_budget ?? null,
         budgetMax: source.pref_budget_max ?? source.max_budget ?? null,
+        typeGroups: statedTypeSignature(args.contact)?.groups,
       },
     });
     const showcaseUrl = nearMiss
       ? null
       : await accountShowcaseBrowseUrl(args.db, args.accountId, args.contactId);
-    const result = await sendWhatsAppMessageAndPersist({
-      accountId: args.accountId,
-      userId: args.userId,
-      contactId: args.contactId,
-      conversationId: args.conversationId,
-      kind: 'interactive',
-      senderType: 'bot',
-      interactiveType: 'list',
-      interactiveBody: [
+    return await sendReviewCard(
+      args,
+      [
         args.opening ??
           `Thanks ${firstName(args.contact.name)} — nothing live fits this yet, but our engine is watching. Here's what I'm matching against:`,
         '',
@@ -185,30 +245,52 @@ export async function sendRequirementReview(args: {
               '🔎 Meanwhile, explore all our live properties yourself:',
               showcaseUrl,
             ]),
-      ].join('\n'),
-      interactiveButtonLabel: 'Review / tweak',
-      interactiveSections: [
-        {
-          rows: [
-            { id: 'tw_ok', title: 'All correct 👍' },
-            { id: 'tw_type', title: 'Change property type' },
-            { id: 'tw_budget', title: 'Change budget' },
-            { id: 'tw_area', title: 'Change areas' },
-            {
-              id: 'lfb_form',
-              title: 'Update full form',
-              description: 'Everything in one place',
-            },
-          ],
-        },
-      ],
-      customDbClient: args.db,
-    });
-    return result.success;
+      ].join('\n')
+    );
   } catch (err) {
     console.error('[requirement-review] send failed:', err);
     return false;
   }
+}
+
+async function sendReviewCard(
+  args: {
+    db: SupabaseClient;
+    accountId: string;
+    userId: string;
+    contactId: string;
+    conversationId: string | null | undefined;
+  },
+  interactiveBody: string
+): Promise<boolean> {
+  const result = await sendWhatsAppMessageAndPersist({
+    accountId: args.accountId,
+    userId: args.userId,
+    contactId: args.contactId,
+    conversationId: args.conversationId,
+    kind: 'interactive',
+    senderType: 'bot',
+    interactiveType: 'list',
+    interactiveBody,
+    interactiveButtonLabel: 'Review / tweak',
+    interactiveSections: [
+      {
+        rows: [
+          { id: 'tw_ok', title: 'All correct 👍' },
+          { id: 'tw_type', title: 'Change property type' },
+          { id: 'tw_budget', title: 'Change budget' },
+          { id: 'tw_area', title: 'Change areas' },
+          {
+            id: 'lfb_form',
+            title: 'Update full form',
+            description: 'Everything in one place',
+          },
+        ],
+      },
+    ],
+    customDbClient: args.db,
+  });
+  return result.success;
 }
 
 /**
