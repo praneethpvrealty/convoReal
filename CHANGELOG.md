@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
   invoice that was no longer a draft was linked to them, and cancelling the
