@@ -19,18 +19,41 @@
 -- SECURITY DEFINER so the answer never depends on whether the caller
 -- can see the deal or the accounts row through RLS.
 --
+-- Three of the four are built on 20261227100200, which lets a deleted
+-- author be cleared from these records. That is safe only with the
+-- trigger the same file puts on auth.users, which hands a person's
+-- deals to the workspace owner and keeps the login of a workspace
+-- owner. Without it, deleting a login would take the records along, so
+-- this file refuses to run first.
+--
 -- Not additive: it replaces four live functions. The triggers stay
 -- attached. Safe to run more than once.
 -- ============================================================
 
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'auth.users'::regclass
+      AND tgname = 'hand_over_workspace_rows'
+  ) THEN
+    RAISE EXCEPTION 'Apply 20261227100200_login_delete_keeps_workspace_rows.sql first';
+  END IF;
+END $$;
+
 CREATE OR REPLACE FUNCTION public.deal_events_immutable()
-RETURNS TRIGGER
+RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
+    IF OLD.actor_id IS NOT NULL AND NEW.actor_id IS NULL
+       AND to_jsonb(NEW) - 'actor_id' = to_jsonb(OLD) - 'actor_id'
+       AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = OLD.actor_id) THEN
+      RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'deal_events are immutable'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -46,13 +69,18 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.deal_updates_immutable()
-RETURNS TRIGGER
+RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
   IF TG_OP = 'UPDATE' THEN
+    IF OLD.published_by IS NOT NULL AND NEW.published_by IS NULL
+       AND to_jsonb(NEW) - 'published_by' = to_jsonb(OLD) - 'published_by'
+       AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = OLD.published_by) THEN
+      RETURN NEW;
+    END IF;
     RAISE EXCEPTION 'deal_updates are immutable'
       USING ERRCODE = 'integrity_constraint_violation';
   END IF;
@@ -66,7 +94,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.enforce_deal_document_lifecycle()
-RETURNS TRIGGER
+RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -86,6 +114,13 @@ BEGIN
         USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     RETURN OLD;
+  END IF;
+
+  -- The profile that uploaded it is gone: ON DELETE SET NULL, nothing else.
+  IF OLD.uploaded_by IS NOT NULL AND NEW.uploaded_by IS NULL
+     AND to_jsonb(NEW) - 'uploaded_by' = to_jsonb(OLD) - 'uploaded_by'
+     AND NOT EXISTS (SELECT 1 FROM profiles p WHERE p.id = OLD.uploaded_by) THEN
+    RETURN NEW;
   END IF;
 
   IF OLD.superseded_by IS NOT NULL THEN

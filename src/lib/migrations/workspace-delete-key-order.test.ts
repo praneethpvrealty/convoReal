@@ -14,11 +14,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const DIR = join(process.cwd(), 'supabase/migrations');
 const MIGRATION = '20261228093500_deal_guards_allow_workspace_delete.sql';
+const BUILT_ON = '20261227100200_login_delete_keeps_workspace_rows.sql';
 const PREVIOUS = {
-  deal_events_immutable: '20260918010000_transaction_workspace.sql',
-  deal_updates_immutable: '20260918050000_transaction_workspace_updates.sql',
-  enforce_deal_document_lifecycle:
-    '20260918010100_transaction_workspace_stage_events.sql',
+  deal_events_immutable: BUILT_ON,
+  deal_updates_immutable: BUILT_ON,
+  enforce_deal_document_lifecycle: BUILT_ON,
   deal_co_broker_payouts_guard: '20260928054500_deal_co_broking_hardening.sql',
 } as const;
 type Guard = keyof typeof PREVIOUS;
@@ -76,15 +76,14 @@ describe('[ACC-030] the guards on a deal’s kept records, as written', () => {
     const body = functionIn(migration, name)!;
     expect(body.match(ASKS_FOR_THE_WORKSPACE)).toHaveLength(1);
     expect(body).toContain('SECURITY DEFINER\nSET search_path = public');
-    const words = (sql: string) => sql.split(/\s+/);
-    expect(
-      words(
-        body
-          .replace(ASKS_FOR_THE_WORKSPACE, '')
-          .replace('SECURITY DEFINER', '')
-          .replace('FUNCTION public.', 'FUNCTION ')
-      )
-    ).toEqual(words(functionIn(read(PREVIOUS[name]), name)!));
+    const words = (sql: string) =>
+      sql
+        .replace('SECURITY DEFINER', '')
+        .replace('FUNCTION public.', 'FUNCTION ')
+        .split(/\s+/);
+    expect(words(body.replace(ASKS_FOR_THE_WORKSPACE, ''))).toEqual(
+      words(functionIn(read(PREVIOUS[name]), name)!)
+    );
     expect(migration).toContain(
       `REVOKE ALL ON FUNCTION public.${name}() FROM PUBLIC, anon, authenticated;`
     );
@@ -106,6 +105,12 @@ describe('[ACC-030] the guards on a deal’s kept records, as written', () => {
           !latestFunction(guard).match(ASKS_FOR_THE_WORKSPACE)
       )
     ).toEqual([]);
+  });
+
+  it('does not run before the migration it is built on', () => {
+    expect(migration.replace(/\s+/g, ' ').trim()).toMatch(
+      /^DO \$\$ BEGIN IF NOT EXISTS \( SELECT 1 FROM pg_trigger WHERE tgrelid = 'auth\.users'::regclass AND tgname = 'hand_over_workspace_rows' \) THEN RAISE EXCEPTION 'Apply 20261227100200_login_delete_keeps_workspace_rows\.sql first'; END IF; END \$\$;/
+    );
   });
 
   it('can be applied by the Supabase connector, which holds some statements', () => {
