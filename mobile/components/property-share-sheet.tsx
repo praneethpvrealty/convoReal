@@ -20,6 +20,8 @@ import {
   type UnavailableSharePrompt,
 } from '@shared/lib/inventory/listing-availability';
 import {
+  PERSONAL_CHAT_OPEN_ANYWAY,
+  PERSONAL_CHAT_WARNING_TITLE,
   PERSONAL_SHARE_HINT,
   PERSONAL_SHARE_NOT_SENT,
   PERSONAL_SHARE_SENT,
@@ -473,7 +475,7 @@ export function PropertyShareSheet({
   // External WhatsApp: address the deep link to the picked contact and tag
   // the showcase link so their activity is attributed in Pulse. The sheet
   // stays open to ask whether it was sent, which is what logs the share.
-  async function shareExternalWithContact(contact: Contact) {
+  async function shareExternalWithContact(contact: Contact, confirmed = false) {
     if (openingChat) return;
     setPicker(null);
     setOpeningChat(true);
@@ -492,12 +494,36 @@ export function PropertyShareSheet({
       ? message.split(url).join(trackedUrl)
       : `${message}\n\n📸 Photos & full details:\n${trackedUrl}`;
     const text = addRecipientGreeting(linked, contact.name);
-    const refusal = await openPersonalChat(
+    const { refusal, warning } = await openPersonalChat(
       contact.id,
       `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,
-      (chatUrl) => Linking.openURL(chatUrl)
+      (chatUrl) => Linking.openURL(chatUrl),
+      confirmed
     );
     setOpeningChat(false);
+    if (warning) {
+      haptic.warn();
+      setDialog({
+        title: PERSONAL_CHAT_WARNING_TITLE,
+        message: warning,
+        actions: [
+          {
+            label: 'Cancel',
+            variant: 'muted',
+            onPress: () => setDialog(null),
+          },
+          {
+            label: PERSONAL_CHAT_OPEN_ANYWAY,
+            variant: 'primary',
+            onPress: () => {
+              setDialog(null);
+              void shareExternalWithContact(contact, true);
+            },
+          },
+        ],
+      });
+      return;
+    }
     if (refusal) {
       haptic.warn();
       setDialog({
@@ -1428,7 +1454,7 @@ export function PropertyShareSheet({
       <ContactPickerSheet
         visible={picker === 'external'}
         onClose={() => setPicker(null)}
-        onSelect={shareExternalWithContact}
+        onSelect={(contact) => void shareExternalWithContact(contact)}
         title="Share on WhatsApp"
         recentWhenEmpty
         hint="Pick a contact to open WhatsApp addressed to them, then press Sent here to log the share on their timeline. WhatsApp opens one chat at a time — to reach several people at once, use Send via ConvoReal WhatsApp above."

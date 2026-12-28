@@ -217,32 +217,65 @@ describe('[PRP-103] a personal WhatsApp share from the listing share dialog', ()
     expect(screen.getByText('Did you send it to Asha Rao?')).toBeTruthy();
   });
 
-  it('opens no chat while WhatsApp is limiting messages to them', async () => {
+  it('warns while WhatsApp is limiting messages to them, and opens the chat once confirmed', async () => {
     chatCheck = {
-      status: 409,
-      body: { error: PAUSED, code: 'MARKETING_PAUSED' },
+      status: 200,
+      body: { data: { allowed: true, warning: PAUSED } },
     };
     renderDialog();
     fireEvent.click(await screen.findByRole('button', { name: /Exact locat/ }));
     await openChatWith('Asha Rao');
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(PAUSED));
+    await screen.findByText(PAUSED);
+    const grants = () =>
+      calls('/share-grants').filter(([, init]) => init?.method === 'POST');
     expect(tab?.close).toHaveBeenCalled();
     expect(tab?.location.href).toBe('');
     expect(screen.queryByText(/Did you send it/)).toBeNull();
+    expect(grants()).toHaveLength(0);
+
+    tab!.closed = false;
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { token: 'tok' } }),
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open WhatsApp' }));
+    await screen.findByText('Did you send it to Asha Rao?');
+    expect(tab?.location.href).toContain('https://wa.me/919800000001?text=');
+    expect(calls('/personal-chat')).toHaveLength(1);
+    expect(grants()).toHaveLength(1);
     expect(calls('/share-log')).toHaveLength(0);
-    expect(
-      calls('/share-grants').filter(([, init]) => init?.method === 'POST')
-    ).toHaveLength(0);
   });
 
-  it('opens no chat when the limit could not be checked', async () => {
+  it('opens no chat when the warning is cancelled', async () => {
+    chatCheck = {
+      status: 200,
+      body: { data: { allowed: true, warning: PAUSED } },
+    };
+    renderDialog();
+    await openChatWith('Asha Rao');
+    await screen.findByText(PAUSED);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByText(PAUSED)).toBeNull());
+    expect(openMock).toHaveBeenCalledTimes(1);
+    expect(tab?.location.href).toBe('');
+    expect(screen.queryByText(/Did you send it/)).toBeNull();
+  });
+
+  it('opens the chat when the limit could not be checked', async () => {
     chatCheck = new Error('offline');
     renderDialog();
     await openChatWith('Asha Rao');
+    await screen.findByText('Did you send it to Asha Rao?');
+    expect(tab?.location.href).toContain('https://wa.me/919800000001?text=');
+  });
+
+  it('opens no chat when the server refuses it', async () => {
+    chatCheck = { status: 404, body: { error: 'Contact not found' } };
+    renderDialog();
+    await openChatWith('Asha Rao');
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.stringContaining('the chat was not opened')
-      )
+      expect(toast.error).toHaveBeenCalledWith('Contact not found')
     );
     expect(tab?.location.href).toBe('');
     expect(screen.queryByText(/Did you send it/)).toBeNull();
