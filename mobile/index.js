@@ -1,3 +1,4 @@
+import { startNewTrace } from '@sentry/core';
 import { registerRootComponent } from 'expo';
 import { Component, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -45,8 +46,9 @@ async function seed() {
 }
 
 async function traces() {
+  let sampled = 0;
   for (let i = 0; i < 90; i += 1) {
-    await Sentry.startNewTrace(() =>
+    await startNewTrace(() =>
       Sentry.startSpan(
         {
           name: `CANARY_TRACE /deal/${token('DEAL')}?search=SYNTHSEARCH`,
@@ -54,7 +56,8 @@ async function traces() {
           forceTransaction: true,
           attributes: { 'route.path': `/i/${token('I')}`, 'link.url': WA },
         },
-        async () => {
+        async (span) => {
+          if (span.isRecording()) sampled += 1;
           await get(SEARCH);
           await get(PLACE);
           await get(`${API}/api/invitations/${token('INVITE')}/peek`);
@@ -62,6 +65,7 @@ async function traces() {
       )
     );
   }
+  Sentry.captureMessage(`DIAG traces: ${sampled} of 90 sampled`);
 }
 
 const touch = { seen: false, supply: false };
