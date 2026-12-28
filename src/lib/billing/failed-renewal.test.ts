@@ -72,6 +72,7 @@ describe('[BIL-007] recording a failed renewal', () => {
   it('keeps the plan until a service credit runs out', async () => {
     tables.account_plan_limits[0].effective_period_end = iso(3);
     expect(await record()).toBe('grace_period');
+    expect(row().plan).toBe('team');
 
     tables.account_plan_limits[0].effective_period_end = iso(-2);
     expect(await record()).toBe('past_due');
@@ -93,12 +94,41 @@ describe('[BIL-007] recording a failed renewal', () => {
     expect(row().status).toBe(expected);
   });
 
+  it('ends the plan of an account with no recorded period too', async () => {
+    row().current_period_end = null;
+    tables.account_plan_limits[0].effective_period_end = null;
+    expect(await record()).toBe('past_due');
+    expect(row()).toMatchObject({ plan: 'starter', status: 'past_due' });
+  });
+
+  it('keeps a plan an admin set on an account with no recorded period', async () => {
+    row().current_period_end = null;
+    tables.account_plan_limits[0].effective_period_end = null;
+    tables.subscription_events = [
+      {
+        account_id: 'acc-1',
+        event_type: 'admin_override',
+        created_at: iso(-20),
+      },
+    ];
+    expect(await record()).toBe('active');
+    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
+  });
+
   it('changes nothing when the payment lands while Razorpay is being asked', async () => {
     const seen = structuredClone(row()) as unknown as RenewingSubscription;
     row().current_period_end = iso(28);
     expect(await recordFailedRenewal(admin(), seen)).toBe('active');
     expect(row().status).toBe('active');
     expect(tables.subscription_events).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('keeps a plan an admin sets while Razorpay is being asked', async () => {
+    const seen = structuredClone(row()) as unknown as RenewingSubscription;
+    row().plan = 'agency';
+    expect(await recordFailedRenewal(admin(), seen)).toBe('active');
+    expect(row()).toMatchObject({ plan: 'agency', status: 'active' });
     expect(notify).not.toHaveBeenCalled();
   });
 
@@ -158,6 +188,23 @@ describe('[BIL-007] a failure Razorpay never told us about', () => {
       'active',
       'canceled',
     ]);
+  });
+
+  it('is found however many newer plans never change', async () => {
+    const newer = Array.from({ length: 45 }, (_, i) =>
+      subscription(i + 1, { updated_at: iso(-3), current_period_end: iso(-2) })
+    );
+    statuses = Object.fromEntries(
+      newer.map((s) => [s.razorpay_subscription_id, 'active'])
+    );
+    statuses.sub_99 = 'halted';
+    tables.subscriptions = [
+      ...newer,
+      subscription(99, { updated_at: iso(-3), current_period_end: iso(-60) }),
+    ];
+    connect();
+    for (let run = 0; run < 3; run++) await checkOverdueRenewals(admin());
+    expect(row(45).status).toBe('past_due');
   });
 
   it('reports one it could not check and still does the others', async () => {

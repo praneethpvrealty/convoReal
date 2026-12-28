@@ -8,7 +8,6 @@ import { memorySupabase } from '@/test/memory-supabase';
 
 // Stateful on purpose: a redelivery finds the rows the first delivery wrote.
 type Row = Record<string, unknown>;
-let beforeWrite: (() => void) | null = null;
 let failTable: string | null = null;
 let accountGone = false;
 let store: {
@@ -33,16 +32,6 @@ vi.mock('@/lib/supabase/admin', () => ({
       ...db,
       from(table: string) {
         const builder = db.from(table);
-        if (beforeWrite && table === 'subscriptions') {
-          const act = beforeWrite;
-          return {
-            ...builder,
-            update(values: Row) {
-              act();
-              return builder.update(values);
-            },
-          };
-        }
         if (accountGone && table === 'subscriptions') {
           return {
             ...builder,
@@ -158,7 +147,6 @@ beforeEach(() => {
   resetStore();
   failTable = null;
   accountGone = false;
-  beforeWrite = null;
   grantMock.mockClear();
   referralMock.mockClear();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -499,14 +487,6 @@ describe('[BIL-007] a renewal payment that fails', () => {
           : {}),
       },
     });
-  /** What reconcile_subscriptions() does every five minutes. */
-  const reconcile = () => {
-    const end = Date.parse(String(row().current_period_end));
-    if (row().status === 'past_due' && end <= Date.now() - DAY / 2) {
-      row().plan = 'starter';
-    }
-  };
-
   beforeEach(() => {
     vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team');
     stubRazorpayKeys();
@@ -540,7 +520,6 @@ describe('[BIL-007] a renewal payment that fails', () => {
   it('keeps the plan while Razorpay retries and tells the owner once', async () => {
     for (let day = 0; day < 4; day++) {
       expect((await send('pending', 'pending')).status).toBe(200);
-      reconcile();
     }
     expect(row()).toMatchObject({ plan: 'team', status: 'grace_period' });
     expect(events()).toEqual(['payment_failed']);
@@ -569,7 +548,6 @@ describe('[BIL-007] a renewal payment that fails', () => {
   it('ends the plan once Razorpay gives up, and says so', async () => {
     await send('pending', 'pending');
     await send('halted', 'halted');
-    reconcile();
     expect(row()).toMatchObject({ plan: 'starter', status: 'past_due' });
     expect(events()).toEqual(['payment_failed', 'payment_failed']);
     expect(notifyMock).toHaveBeenCalledTimes(2);
@@ -580,11 +558,9 @@ describe('[BIL-007] a renewal payment that fails', () => {
 
   it('gives the plan back when the payment is made after all', async () => {
     await send('halted', 'halted');
-    reconcile();
     expect(row().plan).toBe('starter');
 
     await send('charged', 'active');
-    reconcile();
     expect(row()).toMatchObject({ plan: 'team', status: 'active' });
     expect(grantMock).toHaveBeenCalledTimes(1);
     expect(grantMock).toHaveBeenCalledWith(
@@ -595,18 +571,8 @@ describe('[BIL-007] a renewal payment that fails', () => {
     );
   });
 
-  it('gives the plan back even if it is taken away while the payment is recorded', async () => {
-    await send('halted', 'halted');
-    beforeWrite = () => {
-      row().plan = 'starter';
-    };
-    await send('charged', 'active');
-    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
-  });
-
   it('gives nothing for a card changed with no payment', async () => {
     await send('halted', 'halted');
-    reconcile();
     const before = structuredClone(row());
     await send('activated', 'active');
     expect(row()).toEqual(before);
@@ -614,9 +580,22 @@ describe('[BIL-007] a renewal payment that fails', () => {
     expect(events()).not.toContain('payment_succeeded');
   });
 
+  it('gives nothing for a card changed on an account with no recorded period', async () => {
+    row().current_period_end = null;
+    store.account_plan_limits[0].effective_period_end = null;
+    await send('halted', 'halted');
+    const before = structuredClone(row());
+    expect(before).toMatchObject({ plan: 'starter', status: 'past_due' });
+    await send('activated', 'active');
+    expect(row()).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+
+    await send('charged', 'active');
+    expect(row()).toMatchObject({ plan: 'team', status: 'active' });
+  });
+
   it('says which plan to restore by hand when Razorpay names one we do not know', async () => {
     await send('halted', 'halted');
-    reconcile();
     vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team_new');
     await send('charged', 'active');
     expect(console.error).toHaveBeenCalledWith(

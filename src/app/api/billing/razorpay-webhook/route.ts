@@ -17,6 +17,7 @@ import {
   recordPaidPeriod,
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
+import { isPaymentDue } from '@/lib/billing/plan-config';
 import { creditPurchase } from '@/lib/credits/grant';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
@@ -361,10 +362,10 @@ export async function POST(request: NextRequest) {
 
   switch (eventType) {
     case 'subscription.activated': {
-      // Once a subscription has paid, this only says it is active again. A card
-      // changed after Razorpay gave up sends it with nothing charged, and what
-      // is charged arrives as subscription.charged.
-      if (ourSub.current_period_end) break;
+      // Once a subscription has paid, or failed to, this only says it is active
+      // again. A card changed after Razorpay gave up sends it with nothing
+      // charged, and what is charged arrives as subscription.charged.
+      if (ourSub.current_period_end || isPaymentDue(ourSub.status)) break;
       const newPlan =
         planFromRazorpayPlanId(subscription.planId) ?? currentPlan;
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
@@ -415,8 +416,7 @@ export async function POST(request: NextRequest) {
           ourSub,
           subscription.currentEnd
         ));
-      // The failed payment takes the plan away, perhaps while this runs, and
-      // this one brings it back.
+      // A failed payment took the plan away, and this one brings it back.
       const lapsed = ourSub.status === 'past_due';
       if (lapsed && !paidPlan) {
         console.error(

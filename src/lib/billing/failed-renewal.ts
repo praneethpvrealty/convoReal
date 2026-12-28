@@ -23,14 +23,16 @@ async function setByAdminSince(
   admin: SupabaseClient,
   sub: RenewingSubscription
 ): Promise<boolean> {
-  if (!sub.current_period_end) return false;
-  const { data, error } = await admin
+  const overrides = admin
     .from('subscription_events')
     .select('id')
     .eq('account_id', sub.account_id)
-    .eq('event_type', 'admin_override')
-    .gt('created_at', sub.current_period_end)
-    .limit(1);
+    .eq('event_type', 'admin_override');
+  const { data, error } = await (
+    sub.current_period_end
+      ? overrides.gt('created_at', sub.current_period_end)
+      : overrides
+  ).limit(1);
   if (error) throw new Error(`[setByAdminSince] ${error.message}`);
   return !!data?.length;
 }
@@ -74,7 +76,7 @@ async function notifyOwner(
     ...(status === 'past_due'
       ? {
           title: `Your ${name} plan has ended`,
-          body: 'Your renewal payment did not go through, so your workspace moves to Starter. You can start a plan again in Billing.',
+          body: 'Your renewal payment did not go through, so your workspace is now on Starter. You can start a plan again in Billing.',
         }
       : {
           title: 'Your renewal payment did not go through',
@@ -87,9 +89,8 @@ async function notifyOwner(
 
 /** Razorpay can report these late, twice or out of order, so its own status
  *  decides and not the event. While it retries (`pending`) the account keeps
- *  its plan; once it gives up (`halted`) the plan ends, and
- *  reconcile_subscriptions() moves the account to Starter. Only a charge
- *  brings it back. */
+ *  its plan; once it gives up (`halted`) the account moves to Starter. Only a
+ *  charge brings the plan back. */
 export async function recordFailedRenewal(
   admin: SupabaseClient,
   sub: RenewingSubscription
@@ -111,11 +112,13 @@ export async function recordFailedRenewal(
       : 'grace_period';
   if (status === sub.status) return status;
 
+  const plan = status === 'past_due' ? 'starter' : sub.plan;
   const update = admin
     .from('subscriptions')
-    .update({ status })
+    .update({ status, plan })
     .eq('account_id', sub.account_id)
     .eq('razorpay_subscription_id', sub.razorpay_subscription_id)
+    .eq('plan', sub.plan)
     .eq('status', sub.status);
   const { data, error } = await (
     sub.current_period_end
@@ -129,7 +132,7 @@ export async function recordFailedRenewal(
     account_id: sub.account_id,
     event_type: 'payment_failed',
     from_plan: sub.plan,
-    to_plan: status === 'past_due' ? 'starter' : sub.plan,
+    to_plan: plan,
     metadata: {
       razorpay_status: live.status,
       razorpay_subscription_id: sub.razorpay_subscription_id,
@@ -155,13 +158,27 @@ export async function checkOverdueRenewals(
     .not('razorpay_subscription_id', 'is', null)
     .not('razorpay_subscription_id', 'like', 'sub_mock_%')
     .lt('current_period_end', subDays(new Date(), 1).toISOString())
-    .order('current_period_end', { ascending: false })
+    .order('updated_at', { ascending: true })
     .limit(BATCH_SIZE);
   if (error) throw new Error(`[checkOverdueRenewals] ${error.message}`);
 
   const overdue = ((data ?? []) as RenewingSubscription[]).filter((sub) =>
     isRazorpaySubscriptionId(sub.razorpay_subscription_id)
   );
+  if (overdue.length === 0) return { checked: 0, changed: 0, failed: 0 };
+
+  // To the back of the line, so plans that never change cannot hide another.
+  const { error: turnError } = await admin
+    .from('subscriptions')
+    .update({ updated_at: new Date().toISOString() })
+    .in(
+      'account_id',
+      overdue.map((sub) => sub.account_id)
+    );
+  if (turnError) {
+    throw new Error(`[checkOverdueRenewals] ${turnError.message}`);
+  }
+
   const results = await Promise.all(
     overdue.map((sub) =>
       recordFailedRenewal(admin, sub).then(
