@@ -9,18 +9,21 @@
 // Three shapes, all terminal — none ever tells the user to email
 // support:
 //
-//   Owner    — the workspace is theirs, so it goes with them. Its
-//              Razorpay subscription is cancelled before anything
-//              else changes, and the deletion stops there if that
-//              fails: the id needed to cancel is deleted too. Any
-//              teammates are then relocated to fresh personal
-//              accounts via remove_account_member (they keep their
-//              login and their own empty workspace, exactly as if
-//              they had been removed), then the accounts row is
-//              deleted and every child table CASCADEs. Once it is
-//              gone, account_lifecycle_log records that its owner
-//              deleted it (ACC-030), without any email address: a
-//              workspace named after one is logged with no name.
+//   Owner    — the workspace is theirs, so it goes with them. The
+//              deletion stops before anything changes if Razorpay
+//              can't be asked about its subscription. Any teammates
+//              are then relocated to fresh personal accounts via
+//              remove_account_member (they keep their login and
+//              their own empty workspace, exactly as if they had
+//              been removed), then the accounts row is deleted and
+//              every child table CASCADEs. That delete queues the
+//              subscription in its own transaction, and it is
+//              cancelled only afterwards: a cancellation can't be
+//              undone, and the delete can still be refused (BIL-006).
+//              Once the workspace is gone, account_lifecycle_log
+//              records that its owner deleted it (ACC-030), without
+//              any email address: a workspace named after one is
+//              logged with no name.
 //   Member   — only their login goes, and what is personal to them
 //              with it, profile included. The workspace and its data
 //              belong to the account, not to them: a trigger on
@@ -43,7 +46,7 @@
 // again.
 // ============================================================
 
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 
 import {
   getCurrentAccount,
@@ -56,7 +59,10 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
-import { cancelSubscriptionsBeforeDeletion } from '@/lib/billing/cancel-before-deletion';
+import {
+  assertSubscriptionsCanBeCancelled,
+  cancelQueuedSubscriptions,
+} from '@/lib/billing/deleted-workspace-subscriptions';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
@@ -142,7 +148,7 @@ export async function DELETE(request: Request) {
         );
       }
 
-      await cancelSubscriptionsBeforeDeletion(admin, ctx.accountId);
+      await assertSubscriptionsCanBeCancelled(admin, ctx.accountId);
 
       const { data: members, error: membersError } = await admin
         .from('profiles')
@@ -185,6 +191,8 @@ export async function DELETE(request: Request) {
           { status: 500 }
         );
       }
+
+      after(() => cancelQueuedSubscriptions(admin, ctx.accountId));
 
       await logLifecycleEvent(ctx.accountId, ctx.userId, 'deleted', {
         name: /\S@\S/.test(ctx.account.name) ? null : ctx.account.name,

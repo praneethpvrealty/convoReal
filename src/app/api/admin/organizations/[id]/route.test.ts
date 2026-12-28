@@ -4,11 +4,18 @@ import {
   fakeRazorpaySubscriptions,
   stubRazorpayKeys,
 } from '@/test/fake-razorpay-subscriptions';
-import { memorySupabase } from '@/test/memory-supabase';
+import { workspaceDeletionDatabase } from '@/test/workspace-deletion-database';
 
 const state = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   deletedLogins: [] as string[],
+  refusal: null as { code: string; message: string } | null,
+  deferred: [] as (() => unknown)[],
+}));
+
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => state.deferred.push(task),
 }));
 
 vi.mock('@/lib/auth/platform-admin', () => ({
@@ -19,7 +26,7 @@ vi.mock('@/lib/contacts/photo-storage', () => ({
 }));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
-    ...memorySupabase(state.tables),
+    ...workspaceDeletionDatabase(state.tables, { refusal: state.refusal }),
     auth: {
       admin: {
         deleteUser: async (id: string) => {
@@ -49,6 +56,8 @@ beforeEach(() => {
     account_lifecycle_log: [],
   };
   state.deletedLogins = [];
+  state.refusal = null;
+  state.deferred = [];
   stubRazorpayKeys();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -60,8 +69,8 @@ afterEach(() => {
 });
 
 describe('DELETE /api/admin/organizations/[id]', () => {
-  it('[BIL-006] cancels the subscription while the workspace still exists', async () => {
-    let accountsAtCancel = 0;
+  it('[BIL-006] cancels the subscription only once the workspace is gone', async () => {
+    let accountsAtCancel = -1;
     const { fetchMock, cancelled } = fakeRazorpaySubscriptions({
       statuses: { sub_1: 'active' },
       onCancel: () => (accountsAtCancel = state.tables.accounts.length),
@@ -71,10 +80,35 @@ describe('DELETE /api/admin/organizations/[id]', () => {
     const res = await remove();
 
     expect(res.status).toBe(200);
-    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
-    expect(accountsAtCancel).toBe(1);
     expect(state.tables.accounts).toEqual([]);
     expect(state.deletedLogins).toEqual(['user-1']);
+    expect(cancelled).toEqual([]);
+
+    for (const task of state.deferred) await task();
+    expect(cancelled).toEqual([{ id: 'sub_1', atCycleEnd: false }]);
+    expect(accountsAtCancel).toBe(0);
+    expect(state.tables.subscription_cancellations).toEqual([]);
+  });
+
+  it('[BIL-006] leaves the subscription live when the database refuses the delete', async () => {
+    state.refusal = {
+      code: '23503',
+      message:
+        'violates foreign key constraint "credit_transactions_related_account_id_fkey"',
+    };
+    const { fetchMock, cancelled } = fakeRazorpaySubscriptions({
+      statuses: { sub_1: 'active' },
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    expect((await remove()).status).toBe(500);
+    for (const task of state.deferred) await task();
+
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.tables.subscriptions).toHaveLength(1);
+    expect(state.tables.subscription_cancellations ?? []).toEqual([]);
+    expect(cancelled).toEqual([]);
+    expect(state.deletedLogins).toEqual([]);
   });
 
   it('[ACC-030] records the admin and every member in the audit log', async () => {
@@ -98,11 +132,11 @@ describe('DELETE /api/admin/organizations/[id]', () => {
   });
 
   it.each(['unreachable', 'refused'] as const)(
-    '[BIL-006] deletes and logs nothing when the cancel is %s',
+    '[BIL-006] deletes and logs nothing when Razorpay is %s before the deletion',
     async (fault) => {
       const { fetchMock } = fakeRazorpaySubscriptions({
         statuses: { sub_1: 'active' },
-        faults: { POST: fault },
+        faults: { GET: fault },
       });
       vi.stubGlobal('fetch', fetchMock);
 
