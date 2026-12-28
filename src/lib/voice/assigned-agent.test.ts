@@ -12,8 +12,13 @@ function admin(fullName: string | null) {
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({
-            data: fullName === null ? null : { full_name: fullName },
+          eq: (_column: string, accountId: string) => ({
+            maybeSingle: async () => ({
+              data:
+                fullName === null || accountId !== 'acc'
+                  ? null
+                  : { full_name: fullName },
+            }),
           }),
         }),
       }),
@@ -50,6 +55,11 @@ describe('resolveAssignedAgent', () => {
   it('is null when there is neither a name nor a number to give', async () => {
     resolveOwner.mockResolvedValue(null);
     expect(await resolveAssignedAgent(admin(null), 'acc', 'u1')).toBe(null);
+  });
+
+  it('[ACC-036] does not name somebody who is not in the workspace', async () => {
+    resolveOwner.mockResolvedValue(null);
+    expect(await resolveAssignedAgent(admin('Rahul'), 'left', 'u1')).toBe(null);
   });
 
   it('trims a padded name rather than speaking the padding', async () => {

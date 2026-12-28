@@ -107,6 +107,11 @@ function attendeesOf(
     );
 }
 
+const memberKey = (accountId: string, userId: string) =>
+  `${accountId}:${userId}`;
+
+/** Keyed by account as well as person: an event or to-do can still name
+ *  somebody who has left the workspace it belongs to (ACC-036). */
 async function loadAssigneePhones(
   userIds: string[]
 ): Promise<Map<string, { phone: string; full_name: string | null }>> {
@@ -114,13 +119,16 @@ async function loadAssigneePhones(
   if (userIds.length === 0) return map;
   const { data: profiles } = await supabaseAdmin()
     .from('profiles')
-    .select('user_id, phone, full_name')
+    .select('user_id, account_id, phone, full_name')
     .in('user_id', userIds);
   for (const p of profiles || []) {
     if (!p.phone) continue;
     const sanitized = sanitizePhoneForMeta(p.phone);
     if (!isValidE164(sanitized)) continue;
-    map.set(p.user_id, { phone: p.phone, full_name: p.full_name });
+    map.set(memberKey(p.account_id, p.user_id), {
+      phone: p.phone,
+      full_name: p.full_name,
+    });
   }
   return map;
 }
@@ -180,7 +188,7 @@ export async function sendAgentEventReminders(
     const emoji = EVENT_TYPE_EMOJI[appt.event_type || 'other'] || '🗓';
     const attendees = attendeesOf(appt, contactById);
     for (const assigneeId of reminderMemberIds(appt)) {
-      const assignee = assignees.get(assigneeId);
+      const assignee = assignees.get(memberKey(appt.account_id, assigneeId));
       if (!assignee) continue;
       const canMessageContacts =
         assigneeId === (appt.assigned_to || appt.user_id);
@@ -373,7 +381,7 @@ export async function sendDailyScheduleDigests(
     }
   >();
   const bucket = (accountId: string, userId: string) => {
-    const key = `${accountId}:${userId}`;
+    const key = memberKey(accountId, userId);
     let entry = byAccountUser.get(key);
     if (!entry) {
       entry = { accountId, userId, events: [], todos: [] };
@@ -398,7 +406,7 @@ export async function sendDailyScheduleDigests(
   const digestDate = startIso.substring(0, 10);
 
   for (const entry of byAccountUser.values()) {
-    const assignee = assignees.get(entry.userId);
+    const assignee = assignees.get(memberKey(entry.accountId, entry.userId));
     if (!assignee) continue;
 
     const { error: claimErr } = await admin.from('agent_digest_log').insert({
@@ -523,7 +531,7 @@ export async function sendOverdueNudges(now: Date = new Date()): Promise<void> {
       .update({ overdue_nudge_sent: true })
       .eq('id', appt.id);
     for (const assigneeId of reminderMemberIds(appt)) {
-      const assignee = assignees.get(assigneeId);
+      const assignee = assignees.get(memberKey(appt.account_id, assigneeId));
       if (!assignee) continue;
 
       const emoji = EVENT_TYPE_EMOJI[appt.event_type || 'other'] || '🗓';

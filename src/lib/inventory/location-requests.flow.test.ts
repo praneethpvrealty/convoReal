@@ -63,6 +63,7 @@ import {
   sweepConsentReminders,
   reaskStalledConsent,
   resolveNextIntermediary,
+  resolveOwnerWhatsAppContact,
   fileChatLocationRequest,
   CONSENT_APPROVE_PREFIX,
   CONSENT_DECLINE_PREFIX,
@@ -841,6 +842,22 @@ describe('multi-hop consent flow, end to end', () => {
     expect(redirect?.text).toContain(
       'speak with the person who shared you the property details'
     );
+  });
+});
+
+describe('[ACC-036] resolveOwnerWhatsAppContact', () => {
+  it('finds a member, and nobody who has left the workspace', async () => {
+    const tables = freshTables();
+    const admin = fakeAdmin(tables);
+
+    expect(
+      await resolveOwnerWhatsAppContact(admin, ACCOUNT, OWNER_USER)
+    ).toEqual({ contactId: 'contact-owner', phone: '+919800000000' });
+
+    tables.profiles[0].account_id = 'acct-of-their-own';
+    expect(
+      await resolveOwnerWhatsAppContact(admin, ACCOUNT, OWNER_USER)
+    ).toBeNull();
   });
 });
 

@@ -19,6 +19,16 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Somebody removed from a workspace is no longer alerted about it.** A
+  removed member who had connected WhatsApp, or who had appointments, to-dos or
+  deals in their name, went on getting its alerts, with client names and
+  numbers. Their appointments, to-dos and open deals now pass to the workspace
+  owner, or to the teammate already handling them, and so do their flows,
+  automations and the WhatsApp connection. Won deals stay credited to the
+  person who won them. Any alert that still names somebody outside the
+  workspace goes to the owner.
+  **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
 - **Alerts about a listing no longer go to someone you removed from the team.**
   If they had added the listing, they could still get alerts about its buyers:
   hot viewers, dropped or sold enquiries, and document and location requests.

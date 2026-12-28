@@ -87,7 +87,13 @@ beforeEach(() => {
       },
       { id: 'own-contact', account_id: VICTIM, email: 'agent@victim.com' },
     ],
-    profiles: [{ email: 'agent@victim.com', user_id: 'user-victim-agent' }],
+    profiles: [
+      {
+        email: 'agent@victim.com',
+        user_id: 'user-victim-agent',
+        account_id: VICTIM,
+      },
+    ],
     conversations: [],
   };
   inserts = {};
@@ -115,6 +121,17 @@ describe('POST /api/public/requirements — cross-tenant user_id scoping', () =>
     });
 
     expect(inserts.contacts?.[0].user_id).toBe('user-victim-agent');
+  });
+
+  it('[ACC-036] files under the owner when the referring agent has left the workspace', async () => {
+    fixtures.profiles[0].account_id = 'acc-other';
+    await post({
+      accountId: VICTIM,
+      phone: '9900277111',
+      referrerContactId: 'own-contact',
+    });
+
+    expect(inserts.contacts?.[0].user_id).toBe(OWNER_USER);
   });
 
   it('[INB-055] files the requirements form in the thread as a private note, never as a WhatsApp message from the lead', async () => {

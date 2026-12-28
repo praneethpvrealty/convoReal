@@ -266,6 +266,7 @@ Approved WhatsApp message templates.
 WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who connected it, and the last fallback recipient of most agent alerts. It passes to the account owner when that member leaves or deletes their login (ACC-036, ACC-027).
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
 - `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
@@ -383,6 +384,8 @@ Calendar bookings and site viewings.
 
 - `id` (UUID, PK).
 - `account_id` (UUID, FK -> `accounts`).
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who created it; passes to the account owner when that person moves to another account (`hand_over_departed_member_rows` trigger on `profiles`) or their login is deleted (ACC-036, ACC-027).
+- `assigned_to` (UUID, FK -> `auth.users`, SET NULL): the member who runs it, or null for the creator. The same trigger clears it when that member leaves and sets `remind_creator` (BOOLEAN, migration 20261117141810) so that whoever runs the event next is reminded of it.
 - `title` (TEXT) / `description` (TEXT).
 - `start_time` / `end_time` (TIMESTAMPTZ).
 - `location` (TEXT).
@@ -415,6 +418,7 @@ Tasks list with reference linkages.
 - `id` (UUID, PK).
 - `account_id` (UUID, FK -> `accounts`).
 - `title` (TEXT).
+- `user_id` (UUID, NOT NULL) / `assigned_to` (UUID, SET NULL): creator and assignee, handled as on `appointments` when a member leaves.
 - `is_completed` (BOOLEAN).
 - `priority` (TEXT): `'low'`, `'medium'`, `'high'`.
 - `contact_id` (UUID, FK -> `contacts`).
@@ -451,6 +455,7 @@ Used by `chatbot-engine.ts` to store half-parsed details from conversations whil
 Engine sale opportunities.
 
 - `id`, `account_id`, `contact_id`, `stage_id`, `title`, `amount` (NUMERIC), `brokerage_percent` / `brokerage_amount`, `brokerage_paid_at`, `property_id` (UUID, FK -> `properties`).
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who created it. It passes to the account owner when that member leaves, unless the deal is won: `team_analytics` credits won deals by it. `assigned_to` (UUID, FK -> `profiles.id`, SET NULL) is cleared (ACC-036).
 - Co-broking (migration `20260928042711`): `deal_position` (`direct` / `buyer_side` / `seller_side` / `intermediary`) and `co_broker_payout_total` (trigger-kept sum of payouts). `brokerage_amount` is what the brokerage collects; its own share is `brokerage_amount - co_broker_payout_total`, which every dashboard function counts.
 - `deal_co_broker_payouts`: one row per broker the brokerage pays — `payee_name`, optional `stakeholder_id` (→ `deal_stakeholders`, same deal), `side`, `share_percent`, `amount`, `paid_at`, `paid_amount`, `instrument_ref`, `notes`, `position`. Guards: a paid payout is never removed, at most 20 per deal, account must match the deal's. Internal only.
 
