@@ -3,11 +3,12 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
+  sanitizeTraceName,
 } from './sentry-sanitize';
 
-const { init } = vi.hoisted(() => ({ init: vi.fn() }));
+const { init, on } = vi.hoisted(() => ({ init: vi.fn(), on: vi.fn() }));
 
-vi.mock('@sentry/react-native', () => ({ init }));
+vi.mock('@sentry/react-native', () => ({ init, getClient: () => ({ on }) }));
 
 describe('mobile Sentry setup', () => {
   it('cleans breadcrumbs, errors and sampled traces before they are sent', async () => {
@@ -21,5 +22,6 @@ describe('mobile Sentry setup', () => {
       beforeSend: sanitizeSentryEvent,
       beforeSendTransaction: sanitizeSentryTransaction,
     });
+    expect(on).toHaveBeenCalledWith('createDsc', sanitizeTraceName);
   });
 });
