@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Alerts about a listing no longer go to someone you removed from the team.**
+  If they had added the listing, they could still get alerts about its buyers:
+  hot viewers, dropped or sold enquiries, and document and location requests.
+  Those alerts now go to the workspace's default person instead. The listing no
+  longer records who added it, and its last-edited date does not change.
+  **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
+
 - **A contact named on an old deal document or an invoice can be deleted.**
   Deleting a contact failed if a replaced deal document, or any invoice that
   was no longer a draft, was linked to them, and cancelling the invoice did not

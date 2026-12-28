@@ -175,6 +175,7 @@ Real estate inventory catalog.
 - `id` (UUID, PK).
 - `property_code` (TEXT, UNIQUE): Human-readable code (e.g., `PROP-1002`).
 - `account_id` (UUID, FK -> `accounts`).
+- `user_id` (UUID, FK -> `auth.users`, SET NULL): the member who added the listing, or NULL. The key clears it when their login is deleted, and a trigger on `profiles` (`clear_departed_listing_creator`) when they move to another account (ACC-035).
 - `title` (TEXT) / `description` (TEXT).
 - `price` (NUMERIC): List price.
 - `location` (TEXT): Full physical address.
