@@ -309,7 +309,6 @@ export function QuotedMessage({
       <View style={{ flexGrow: 1, flexShrink: 1, gap: 1 }}>
         <Text
           style={{ fontSize: 11, fontFamily: f.bold, color: colors.primary }}
-          numberOfLines={1}
         >
           {messageAuthorLabel(message, contactName)}
         </Text>

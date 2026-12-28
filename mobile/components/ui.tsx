@@ -360,10 +360,24 @@ export const listCard: ViewStyle = {
 };
 
 /**
- * Wrapper for a name_tag sitting beside a name. Both shrink, and shrink
- * is weighted by width, so a long tag ("Ex Purva vantage Ph 2") takes
- * most of the row and leaves the name as two letters. Capped, the tag
- * truncates first and the name keeps at least half the line.
+ * A row led by a contact's name. The name is never cut: it wraps when it
+ * is longer than the row, and whatever does not fit beside it moves to
+ * the next line.
+ */
+export const nameRow: ViewStyle = {
+  flexDirection: 'row',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  columnGap: 6,
+  rowGap: 3,
+};
+
+/** The name inside a nameRow. */
+export const fullName: TextStyle = { flexShrink: 1, maxWidth: '100%' };
+
+/**
+ * Wrapper for a name_tag in a nameRow. Capped, so a long tag ("Ex Purva
+ * vantage Ph 2") truncates rather than taking a whole line.
  */
 export const nameTagCap: ViewStyle = { flexShrink: 1, maxWidth: '50%' };
 

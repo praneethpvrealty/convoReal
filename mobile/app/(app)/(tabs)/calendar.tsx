@@ -48,6 +48,8 @@ import {
   EmptyState,
   FilterChip,
   Tag,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { useUndoBar, type UndoBarHandle } from '@/components/undo-bar';
@@ -1629,7 +1631,7 @@ function TodoRow({ todo, now }: { todo: Todo; now: Date }) {
                       fontFamily: f.semibold,
                       color: colors.primary,
                     }}
-                    numberOfLines={1}
+                    numberOfLines={link.key === 'contact' ? undefined : 1}
                   >
                     {link.label}
                   </Text>
@@ -2907,14 +2909,13 @@ function AppointmentDetail({
                   color={colors.primary}
                 />
                 <View style={{ flex: 1, gap: 3 }}>
-                  <View style={styles.participantNameRow}>
+                  <View style={nameRow}>
                     <Text
                       style={{
-                        flexShrink: 1,
+                        ...fullName,
                         fontSize: 14,
                         color: colors.text,
                       }}
-                      numberOfLines={1}
                     >
                       {contact.name || contact.phone}
                     </Text>
@@ -3003,14 +3004,13 @@ function AppointmentDetail({
                         color={colors.primary}
                       />
                       <View style={{ flex: 1, gap: 3 }}>
-                        <View style={styles.participantNameRow}>
+                        <View style={nameRow}>
                           <Text
                             style={{
-                              flexShrink: 1,
+                              ...fullName,
                               fontSize: 14,
                               color: colors.text,
                             }}
-                            numberOfLines={1}
                           >
                             {label}
                           </Text>
@@ -3664,7 +3664,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: fonts.regular,
   },
-  participantNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   participantMeta: {
     flexDirection: 'row',
     alignItems: 'center',
