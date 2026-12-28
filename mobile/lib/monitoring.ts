@@ -3,6 +3,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
+  sanitizeTraceName,
 } from './sentry-sanitize';
 
 const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
@@ -20,5 +21,6 @@ Sentry.init({
   beforeSend: sanitizeSentryEvent,
   beforeSendTransaction: sanitizeSentryTransaction,
 });
+Sentry.getClient()?.on('createDsc', sanitizeTraceName);
 
 export { Sentry };

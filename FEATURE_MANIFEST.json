@@ -9301,6 +9301,34 @@
           ]
         },
         {
+          "id": "ACC-035",
+          "rule": "A person who leaves a workspace is no longer the creator of its listings. properties.user_id is the member who added the listing, and it is who an alert goes to when the contact has no agent (hot viewers, showcase check-in replies, dropped, sold and reviewed enquiries, listing feedback, preference next steps), and who showcase enquiries, questions, document requests, location requests and reshare links are filed under. Its foreign key clears it when the login is deleted; a trigger on profiles clears it in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id). It becomes NULL, never another member: every reader of properties.user_id must accept NULL, which listings added from the owner portal already have, and fall back to the workspace's own default, the member whose WhatsApp connection it is or the account owner. GET /api/properties/[id]/imports leaves an empty importer out of its profile lookup, because a null in that filter is not a uuid and failed the request. properties.updated_at does not move, as it does not when a login is deleted (ACC-027): the sitemap and the listing page give it to search engines and top listings are ranked by it. A role, team or name change inside the account clears nothing, and somebody who joins again does not get their listings back. Before this, a person removed from the team kept getting push and WhatsApp alerts, with client names and numbers, about every listing they had added. The regression case runs the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/clear-departed-listing-creator.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/imports/route.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/showcase/hot-viewers.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/whatsapp/enquiry-close.test.ts",
+              "case": "[ACC-035]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114700_clear_departed_listing_creator.sql",
+            "src/app/api/properties/[id]/imports/route.ts",
+            "src/lib/showcase/hot-viewers.ts",
+            "src/lib/whatsapp/enquiry-close.ts"
+          ]
+        },
+        {
           "id": "ACC-007",
           "rule": "A read-only member (profiles.is_read_only) cannot manage the team, whatever account_role or org_role they hold. PATCH and DELETE /api/account/members/[userId] use requireWriteRole('admin'), POST /api/account/transfer-ownership uses requireWriteRole('owner'), PATCH /api/account/members/[userId]/org-role and /team refuse ctx.isReadOnly after their org-role check, and DELETE /api/account/delete refuses a read-only owner before relocating teammates; each answers 403 before calling the database. The SECURITY DEFINER functions behind them refuse on their own, so the member's own JWT cannot run them through PostgREST RPC either: set_member_role, set_member_org_role, set_member_team, remove_account_member and transfer_account_ownership check is_account_writer(<caller's account>, 'agent') right after resolving the caller's profile and raise 42501 before any write. Every other check in them (role thresholds, same-account target, the owner and Manager carve-outs, the Leader team rules) is unchanged. mark_bot_instructions_fired, which already did nothing unless auth.role() is service_role, is executable by service_role only.",
           "tests": [
@@ -9843,7 +9871,7 @@
         },
         {
           "id": "BIL-006",
-          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again. When Razorpay refuses the cancel and does not say that no plan change is scheduled, the scheduled change is withdrawn and the cancel sent once more in the same attempt, whether or not the withdrawal was confirmed; nothing is put back, because no workspace is left to have that plan. An attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again. When Razorpay refuses the cancel and does not say that no plan change is scheduled, the scheduled change is withdrawn and the cancel sent once more in the same attempt, whether or not the withdrawal was confirmed; nothing is put back, because no workspace is left to have that plan. An attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person, and the privacy page says so and when a row is erased. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
           "tests": [
             {
               "file": "src/lib/billing/deleted-workspace-subscriptions.test.ts",
@@ -9872,6 +9900,10 @@
             {
               "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
               "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-006]"
             }
           ],
           "guards": [
@@ -9881,6 +9913,7 @@
             "src/app/api/admin/organizations/[id]/route.ts",
             "src/app/api/cron/subscription-cancellations/route.ts",
             "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/privacy/page.tsx",
             "supabase/migrations/20261227113851_subscription_cancellation_queue.sql"
           ]
         },

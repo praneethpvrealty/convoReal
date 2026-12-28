@@ -222,6 +222,16 @@ describe('[PLS-008] hot viewer alerts', () => {
     );
   });
 
+  it('[ACC-035] falls back to the workspace when the listing manager has left', async () => {
+    const rows = tables(null);
+    rows.properties[0].user_id = null;
+    const { db } = fakeDb({ candidates: [candidate], tables: rows });
+    await processHotViewerAlerts(db);
+    expect(h.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'owner-user' })
+    );
+  });
+
   it('releases the claim and alerts nobody when the listing stopped being Available', async () => {
     const t = tables();
     t.properties[0] = { ...t.properties[0], status: 'Sold' };
