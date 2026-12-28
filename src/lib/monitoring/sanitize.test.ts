@@ -580,3 +580,42 @@ describe('trace name in the upload header', () => {
     expect(headerAfter({ sample_rate: '0.1' })).toEqual({ sample_rate: '0.1' });
   });
 });
+
+describe('place IDs in plain text', () => {
+  const PLACE = 'ChIJSynthetic_Place-0001';
+
+  it.each([
+    [`Place ${PLACE} is no longer valid.`, 'Place [place] is no longer valid.'],
+    ['Not found: GhIJSynthetic_Place-0002', 'Not found: [place]'],
+    [`{"place_id":"${PLACE}"}`, '{"place_id":"[place]"}'],
+    ['Invalid placeId=EicSyntheticAddress01', 'Invalid placeId=[place]'],
+    ['Place ID: EhNoDigitsHere_abcdefgh', 'Place ID: [place]'],
+    ['PLACE_ID=EhNoDigitsHere_abcdefgh', 'PLACE_ID=[place]'],
+    [
+      String.raw`{\"place_id\":\"EicSyntheticAddress01\"}`,
+      String.raw`{\"place_id\":\"[place]\"}`,
+    ],
+  ])('masks %s in messages and errors', (raw, clean) => {
+    const event = sanitizeSentryEvent({
+      type: undefined,
+      message: raw,
+      exception: { values: [{ type: 'Error', value: raw }] },
+      breadcrumbs: [{ message: raw, data: { detail: raw } }],
+    } as ErrorEvent);
+
+    expect(event.message).toBe(clean);
+    expect(event.exception?.values?.[0].value).toBe(clean);
+    expect(event.breadcrumbs?.[0].message).toBe(clean);
+    expect(event.breadcrumbs?.[0].data).toEqual({ detail: clean });
+  });
+
+  it.each([
+    'place_id is required',
+    'Place details failed: 404',
+    'place_id: unknown_locality',
+    'Place ID: Unavailable',
+    'Place details response missing coordinates',
+  ])('keeps ordinary text: %s', (text) => {
+    expect(redactSensitiveText(text)).toBe(text);
+  });
+});

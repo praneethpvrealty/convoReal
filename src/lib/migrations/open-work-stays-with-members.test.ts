@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { reminderMemberIds } from '../calendar/reminder-members';
 import {
   AUTH_SCHEMA,
   canRunPostgres,
@@ -437,6 +438,128 @@ describe.skipIf(!canRunPostgres)(
            WHERE title = 'given by them';`
         )
       ).toBe('their own, finished');
+    });
+
+    describe('an appointment whose creator turned their own reminder off', () => {
+      const booked = (creator: Person, assignee: Person | null) =>
+        `INSERT INTO appointments
+           (title, account_id, user_id, assigned_to, remind_creator)
+         VALUES ('quiet', ${key('ours')}, ${key(creator)}, ${key(assignee)}, false);`;
+
+      const reminded = (change: string) =>
+        JSON.parse(
+          sql(
+            'postgres',
+            `BEGIN;
+             ${change}
+             SELECT row_to_json(t) FROM (
+               SELECT user_id, assigned_to, remind_creator
+               FROM appointments WHERE title = 'quiet'
+             ) t;
+             ROLLBACK;`
+          ),
+          (field, value) =>
+            field === 'user_id' || field === 'assigned_to'
+              ? (names[value] ?? null)
+              : value
+        );
+      const remindedNames = (change: string) =>
+        reminderMemberIds(reminded(change));
+
+      let names: Record<string, string>;
+      beforeAll(() => {
+        names = JSON.parse(
+          sql(
+            'postgres',
+            'SELECT json_object_agg(user_id, full_name) FROM profiles;'
+          )
+        );
+      });
+
+      it.each(Object.entries(LEAVE))(
+        'reminds the creator once the assignee %s',
+        (_how, leave) => {
+          const before = booked('teammate', 'agent');
+          expect(remindedNames(before)).toEqual(['agent']);
+          expect(remindedNames(before + leave)).toEqual(['teammate']);
+        }
+      );
+
+      it('reminds the creator once the login of the assignee is deleted', () => {
+        expect(
+          remindedNames(
+            `${booked('teammate', 'agent')}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['teammate']);
+      });
+
+      it('reminds the owner when the person who left had booked it too', () => {
+        expect(remindedNames(booked('agent', 'agent') + REMOVED)).toEqual([
+          'owner',
+        ]);
+        expect(
+          remindedNames(
+            `${booked('agent', 'agent')}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['owner']);
+      });
+
+      it('reminds the owner of an unassigned one whose creator leaves', () => {
+        const before = booked('agent', null);
+        expect(remindedNames(before)).toEqual([]);
+        expect(remindedNames(before + REMOVED)).toEqual(['owner']);
+        expect(
+          remindedNames(
+            `${before}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['owner']);
+      });
+
+      it('leaves it with the assignee when only the creator leaves', () => {
+        expect(
+          remindedNames(
+            `${booked('agent', 'teammate')}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['teammate']);
+      });
+
+      it('reminds the creator when it is booked for somebody who has left', () => {
+        expect(remindedNames(REMOVED + booked('teammate', 'agent'))).toEqual([
+          'teammate',
+        ]);
+      });
+
+      it('keeps the reminder off when nobody has left', () => {
+        const unassign = `UPDATE appointments SET assigned_to = NULL
+          WHERE title = 'quiet';`;
+        expect(remindedNames(booked('teammate', null))).toEqual([]);
+        expect(remindedNames(booked('teammate', null) + REMOVED)).toEqual([]);
+        expect(remindedNames(booked('teammate', 'agent') + unassign)).toEqual(
+          []
+        );
+        expect(remindedNames(booked('teammate', 'owner') + REMOVED)).toEqual([
+          'owner',
+        ]);
+      });
+
+      it('lets the creator turn it off again', () => {
+        expect(
+          remindedNames(
+            `${booked('teammate', 'agent')}
+             ${REMOVED}
+             UPDATE appointments SET remind_creator = false
+             WHERE title = 'quiet';`
+          )
+        ).toEqual([]);
+      });
     });
 
     it('leaves updated_at working for the rest of the transaction', () => {
