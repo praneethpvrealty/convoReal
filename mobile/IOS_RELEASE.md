@@ -55,7 +55,8 @@ account too.
 - `DELETE /api/den/account` — Den. Deletes the auth user, and `den_users`
   with its links CASCADEs off it. When the same login also belongs to a
   workspace or the buyer portal, only the `den_users` row goes and the
-  login stays (ACC-031). WhatsApp digest consent is revoked on the linked
+  login stays (ACC-031). Someone with a workspace then stays signed in
+  and lands in it; anyone else is signed out. WhatsApp digest consent is revoked on the linked
   contacts either way. The agency's `contacts` rows stay — they are the
   agency's CRM records.
 - `components/delete-account-row.tsx` — two-prompt destructive

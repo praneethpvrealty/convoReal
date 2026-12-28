@@ -191,13 +191,14 @@ CREATE SCHEMA auth;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE TABLE profiles (id uuid PRIMARY KEY);
 CREATE TABLE accounts (id uuid PRIMARY KEY, name text);
+CREATE TABLE contacts (id uuid PRIMARY KEY);
 CREATE TABLE deals (id uuid PRIMARY KEY, account_id uuid);
 CREATE TABLE deal_stakeholders (id uuid, deal_id uuid, role text);
 CREATE TABLE deal_events (account_id uuid, deal_id uuid, name text, actor_id uuid);
 CREATE TABLE deal_updates (account_id uuid, deal_id uuid, name text, published_by uuid);
 CREATE TABLE deal_documents (
   account_id uuid, deal_id uuid, name text, status text, superseded_by uuid,
-  uploaded_by uuid, id uuid DEFAULT gen_random_uuid()
+  uploaded_by uuid, contact_id uuid, id uuid DEFAULT gen_random_uuid()
 );
 CREATE TABLE deal_co_broker_payouts (
   account_id uuid, deal_id uuid, name text, stakeholder_id uuid, paid_at date, paid_amount numeric

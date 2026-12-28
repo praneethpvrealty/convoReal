@@ -7,8 +7,14 @@ import type {
 } from '@/lib/credits/types';
 import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
-import { isUpgrade } from './plan-config';
-import type { BillingCycle, Plan, Subscription } from './types';
+import { isPaymentDue, isUpgrade } from './plan-config';
+import { isRazorpaySubscriptionId } from './subscription-id';
+import type {
+  BillingCycle,
+  Plan,
+  Subscription,
+  SubscriptionStatus,
+} from './types';
 
 const CHECKOUT_LOOKBACK_DAYS = 30;
 const CHECKOUTS_CHECKED = 5;
@@ -45,7 +51,7 @@ export interface CheckoutActivation {
 
 interface SubscriptionHold {
   plan: Plan;
-  status: string;
+  status: SubscriptionStatus;
   razorpay_subscription_id: string | null;
 }
 
@@ -200,6 +206,25 @@ async function claimForCheckout(
   return !!data?.length;
 }
 
+/** A subscription whose payments failed starts charging again as soon as its
+ *  card is changed, so one that was replaced has to be cancelled. */
+async function cancelReplacedSubscription(
+  admin: SupabaseClient,
+  accountId: string,
+  subscriptionId: string
+): Promise<void> {
+  const { error } = await admin.from('subscription_cancellations').insert({
+    account_id: accountId,
+    razorpay_subscription_id: subscriptionId,
+  });
+  if (error && error.code !== '23505') {
+    console.error(
+      `[billing] ${logText(subscriptionId)} of account ${accountId} was replaced after its payments failed and could not be queued; cancel it in Razorpay:`,
+      error
+    );
+  }
+}
+
 export async function grantPaidPeriodCredits(
   accountId: string,
   plan: SubscriptionPlanForCredits,
@@ -289,6 +314,9 @@ export async function activateCheckout(
     );
     if (!claimed) continue;
 
+    if (isPaymentDue(seen.status) && isRazorpaySubscriptionId(heldBy)) {
+      await cancelReplacedSubscription(admin, accountId, heldBy);
+    }
     await grantPaidPeriodCredits(
       accountId,
       plan,
