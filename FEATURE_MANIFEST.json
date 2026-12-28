@@ -10673,6 +10673,29 @@
             "src/app/docs/[token]/page.tsx",
             "src/app/api/public/documents/verify/route.ts"
           ]
+        },
+        {
+          "id": "DOC-005",
+          "rule": "A document request is created only by the server: the showcase request form and an agent's own document link both go through their API routes, which check the listing and choose the status and the link. A visitor or a signed-in member can never insert one directly in the database.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/document-requests-server-only.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/document-request/route.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/document-requests/route.test.ts",
+              "case": "[DOC-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228112500_document_requests_server_only.sql",
+            "src/app/api/public/properties/[id]/document-request/route.ts",
+            "src/app/api/properties/[id]/document-requests/route.ts"
+          ]
         }
       ],
       "files": [

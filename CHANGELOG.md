@@ -116,7 +116,8 @@ than a written entry. Newest first.
   owns them.** Every time a private photo is opened, sent through a share link,
   or locked or unlocked, and every time a shared document link is opened,
   ConvoReal now confirms that everything involved belongs to the same workspace.
-  Links you have already sent keep working.
+  Document requests are created only by the showcase form and your own share
+  button. Links you have already sent keep working.
 - **You can delete your account when your workspace is archived.** Delete my
   account in the mobile app was refused with a message to contact support. An
   owner can now delete their account and the archived workspace with it, and a
