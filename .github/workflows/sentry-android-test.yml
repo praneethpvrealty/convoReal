@@ -57,7 +57,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/apk
-          restore-keys: ${{ matrix.variant == 'old-main' && 'sentry-android-test-1-main-0f1f507774441103' || matrix.variant == 'old-pr' && 'OLDPR' || 'none' }}
+          restore-keys: ${{ matrix.variant == 'old-main' && 'sentry-android-test-1-main-0f1f507774441103' || matrix.variant == 'old-pr' && 'sentry-android-test-1-pr-2e34e68f301d5bc3' || 'none' }}
           key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts', 'src/lib/monitoring/trace-ids.ts') }}
 
       - uses: actions/setup-node@v7
