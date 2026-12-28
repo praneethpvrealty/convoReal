@@ -648,7 +648,6 @@ function Subject({ event }: { event: MatchEvent }) {
         <View style={{ flex: 1, gap: 1 }}>
           <Text
             style={{ fontSize: 14.5, fontFamily: f.bold, color: colors.text }}
-            numberOfLines={1}
           >
             {c.name || c.phone}
           </Text>

@@ -26,17 +26,25 @@ than a written entry. Newest first.
   choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
   checked, such as on a weak connection. Following up a whole broadcast from
   your own number still leaves out the people under a limit. On web and mobile.
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
 
 #### 27 December 2026
 
+- **Contact names are shown in full across the mobile app.** A name next to a
+  name tag, call button or time was cut, sometimes to a few letters ("B…").
+  The name now takes the room it needs, and the rest moves to the line below
+  when it doesn't fit: on Contacts, Agents, Inbox, Calendar, Deals, Journey,
+  Focus, Pulse, Match Radar, Requirements, the contact pickers and the
+  approval lists. In a chat's title bar a long name takes two smaller lines.
 - **Showcase Pulse no longer draws visitors over the listings.** On Android the
   visitor activity cards could appear on top of the viewed listings, leaving
   both unreadable. They now stay below. The same fix covers the other mobile
   lists that fade in, such as Contacts, Properties, Deals and Match Radar.
-- **Contact names are shown in full on the mobile app.** On the Contacts tab
-  and in the Agents list, a name next to a name tag, call button and time was
-  cut to a few letters ("B…"). The name now takes the room it needs, and the
-  rest moves to the line below when it doesn't fit.
 - **A viewer made a Leader in Teams can now make changes.** Settings → Teams
   showed the new role but the person stayed read-only, even after being changed
   back to Agent. A promotion there now works like one in Settings → Members.

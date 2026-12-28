@@ -180,7 +180,6 @@ export function GateRequestsSheet({
                           fontFamily: f.bold,
                           color: colors.text,
                         }}
-                        numberOfLines={1}
                       >
                         {g.contact?.name ||
                           g.contact?.phone ||
@@ -262,7 +261,6 @@ export function GateRequestsSheet({
                           fontFamily: f.bold,
                           color: colors.text,
                         }}
-                        numberOfLines={1}
                       >
                         {r.requester_name}
                       </Text>

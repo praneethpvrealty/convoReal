@@ -30,6 +30,8 @@ import {
   PrimaryButton,
   Tag,
   TextField,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
@@ -734,21 +736,22 @@ function DealForm({
                     size={30}
                     contact={c}
                   />
-                  <Text
-                    style={{
-                      flexShrink: 1,
-                      fontSize: 14.5,
-                      color: colors.text,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {c.name || c.phone}
-                  </Text>
-                  {c.name_tag ? (
-                    <View style={nameTagCap}>
-                      <Tag label={c.name_tag} />
-                    </View>
-                  ) : null}
+                  <View style={[nameRow, { flex: 1 }]}>
+                    <Text
+                      style={{
+                        ...fullName,
+                        fontSize: 14.5,
+                        color: colors.text,
+                      }}
+                    >
+                      {c.name || c.phone}
+                    </Text>
+                    {c.name_tag ? (
+                      <View style={nameTagCap}>
+                        <Tag label={c.name_tag} />
+                      </View>
+                    ) : null}
+                  </View>
                 </Pressable>
               ))}
           </View>
@@ -1066,12 +1069,24 @@ function SelectedRow({
         <Ionicons name={icon} size={17} color={colors.primary} />
       ) : null}
       <View style={{ flex: 1, gap: 1 }}>
-        <Text
-          style={{ fontSize: 14.5, fontFamily: f.semibold, color: colors.text }}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
+        <View style={nameRow}>
+          <Text
+            style={{
+              ...fullName,
+              fontSize: 14.5,
+              fontFamily: f.semibold,
+              color: colors.text,
+            }}
+            numberOfLines={avatarOf ? undefined : 1}
+          >
+            {label}
+          </Text>
+          {nameTag ? (
+            <View style={nameTagCap}>
+              <Tag label={nameTag} />
+            </View>
+          ) : null}
+        </View>
         {detail ? (
           <Text
             style={{ fontSize: 12, color: colors.textFaint }}
@@ -1081,7 +1096,6 @@ function SelectedRow({
           </Text>
         ) : null}
       </View>
-      {nameTag ? <Tag label={nameTag} /> : null}
       <Pressable
         onPress={onClear}
         hitSlop={10}
