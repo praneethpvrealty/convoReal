@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Creating a team needs a plan with teams on the server too.** The app already
+  asked a Starter or Solo Pro workspace to upgrade first, but the database
+  accepted a new team from its owner or a leader on any plan. It now refuses
+  one unless the plan includes teams (Team and Agency). Teams a workspace
+  already has can still be opened, renamed and deleted after a downgrade.
+  **Migration required:** `20261228110600_team_insert_requires_plan.sql`.
+
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
   document, a deal timeline, a published update or a paid co-broker payout,
