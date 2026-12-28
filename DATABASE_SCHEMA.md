@@ -266,6 +266,7 @@ Approved WhatsApp message templates.
 WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who connected it, and the last fallback recipient of most agent alerts. It passes to the account owner when that member moves to another account (`hand_over_departed_member_rows` trigger on `profiles`, ACC-037) or deletes their login (ACC-027).
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
 - `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
@@ -644,6 +645,22 @@ are written only by the service role.
   failed queues the old one here too. `/privacy` says what a row holds and when
   it is erased, so change it with this table. RLS on, no policies: service role
   only.
+
+### Group N: Payment refunds (migration 20261228121500)
+
+- `payment_refunds`: one row per Razorpay refund, written by the webhook
+  (`razorpay_refund_id` unique, `razorpay_payment_id`, `razorpay_order_id`,
+  `kind`, `status` with the time Razorpay reported it in `status_at`, `amount`
+  and `payment_amount` in paise, `refunded_at`, `credits_removed` with who and
+  when). `account_id` is **nullable**: a refund of a payment no workspace here
+  is known for has kind `unmatched`. `/privacy` says what is kept when that is
+  because the workspace was deleted, so change it with this table. RLS on, no
+  policies: service role only.
+- `refund_unused_credits(refund)` returns what is left of the credits the
+  refunded payment bought, per bucket, counting the oldest credits as used
+  first. `remove_refunded_credits(refund, admin)` takes exactly those back and
+  writes `refund` rows with a negative amount to `credit_transactions`.
+  `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
 
 ---
 

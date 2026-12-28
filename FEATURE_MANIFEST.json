@@ -9098,6 +9098,49 @@
           ]
         },
         {
+          "id": "ACC-037",
+          "rule": "A person who leaves a workspace gets no in-app, push or WhatsApp alert about it. When the profile moves to another account, a trigger on profiles calls hand_over_departed_member for the account being left. It gives the account owner whatsapp_config.user_id, which is the last fallback recipient of most agent alerts, flows.user_id, automations.user_id and the user_id of flow runs still active, and it clears property_portal_listings.user_id, where the expiry reminder falls back to the owner. A finished run is a record and keeps its user. updated_at does not move, except on portal listings, where nothing reads it as activity. Whatever still names somebody outside the account is caught where it is sent. createNotification looks the recipient up in the account on every call: somebody who is not a member is replaced by the account owner on every channel, a daily digest is not sent to anyone else, and if the lookup fails nobody is alerted. An alert held for quiet hours is checked again when it is delivered. Code that sends to a member's own WhatsApp without createNotification (the event brief, the morning digest and the overdue nudge in agent-reminders, the reschedule and confirmation ping in reminder-reply, resolveOwnerWhatsAppContact and resolveAssignedAgent) reads the profile by account as well as by user, and the public requirements form files a lead under a referring agent only while they are in the account. Before this, a removed admin who had connected WhatsApp went on receiving alerts with client names and numbers, and a removed agent was still briefed on appointments. Who holds the open to-dos, appointments and deals of somebody who left is ACC-036, their conversations and contacts ACC-030, their listings ACC-035, and a deleted login ACC-027. The regression cases run the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/hand-over-departed-member-rows.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/notifications/create.recipient.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminders.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/reminder-reply.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/inventory/location-requests.flow.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/voice/assigned-agent.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/app/api/public/requirements/tenant-scoping.test.ts",
+              "case": "[ACC-037]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228123000_hand_over_departed_member_rows.sql",
+            "src/lib/notifications/create.ts",
+            "src/lib/calendar/agent-reminders.ts",
+            "src/lib/whatsapp/inbound/reminder-reply.ts",
+            "src/lib/inventory/location-requests.ts",
+            "src/lib/voice/assigned-agent.ts",
+            "src/app/api/public/requirements/route.ts"
+          ]
+        },
+        {
           "id": "ACC-026",
           "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone within two seconds (plus the time the phone's own storage takes), even when Supabase cannot revoke it, does not answer, or answers late, and nothing that settles afterwards restores it or signs out the next person. No path runs supabase-js's own signOut(): after a hung revoke or refresh it removes, and can revoke, whatever session is stored by the time it settles, and from 2.120 a failed global sign-out keeps the session. src/lib/auth/session-teardown.ts, shared by both apps, instead revokes with auth.admin.signOut(token, scope), which never touches storage: global first, which also ends the person's other sessions, then this session alone unless Supabase already reports it gone (401, 403, 404). It then calls the auth client's private _removeSession, which also undoes a refresh being stored at that moment and tells other tabs; the tests run it on the real auth client of both lockfiles, so an upgrade that renames it fails. On the web, endSession in src/lib/auth/end-session.ts revokes and then removes, because the SIGNED_OUT event reloads the page and would cancel the request. Before that it writes the ended session's id to the convoreal-ended-session cookie, and src/proxy.ts drops any session cookie carrying that id from the request and the response before reading it, so a refresh made by the server that answers late cannot sign the browser back in. On the phone, endPhoneSession in mobile/lib/phone-sign-out.ts removes the session at once from memory and storage while the revoke runs, using the token already in memory, so a failed storage read cannot stop it. Storage refuses to write a signed-out session again (mobile/lib/ended-session.ts), the screens and api.ts ignore it, every sign-in waits for every sign-out still running (several requests refused together each start one), and the global revoke is aborted after two seconds so it is not left running when someone signs in again. Removing succeeds once either the encrypted session or its keychain key is deleted, since one half alone is unreadable; if both fail, signOut rejects. If the stored session cannot be read at launch, the app opens on the login screen instead of staying on the splash screen. Sign out of all devices in Settings does not use any of this: it reports the error, because its purpose is the revoke itself. Not covered: the server may keep the refresh token valid when the two seconds run out, when leaving the web page cancels the request, or when a phone's access token had already expired; a global revoke that reached Supabase before it was aborted can still end a newer session of the same person; the web marker remembers only the last session signed out of; and a late server refresh that overwrites the cookie of a newer sign-in makes that person sign in again.",
           "tests": [
@@ -10075,6 +10118,45 @@
           "guards": [
             "supabase/migrations/20261228110600_team_insert_requires_plan.sql",
             "src/app/api/account/teams/route.ts"
+          ]
+        },
+        {
+          "id": "BIL-009",
+          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/lib/migrations/payment-refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/refunds/[id]/remove-credits/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/billing-analytics/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/billing-tab.test.tsx",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228121500_payment_refunds.sql",
+            "src/lib/billing/payment-refunds.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
+            "src/app/api/admin/billing-analytics/route.ts",
+            "src/app/(dashboard)/admin/refunds-card.tsx",
+            "src/app/privacy/page.tsx"
           ]
         }
       ]

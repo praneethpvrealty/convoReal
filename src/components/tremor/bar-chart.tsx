@@ -1,7 +1,7 @@
 // ============================================================
 // Tremor BarChart [v1.0.0] — vendored from tremorlabs/tremor.
 //
-// Two local adaptations vs the upstream file:
+// Three local adaptations vs the upstream file:
 //   1. `cx` (Tremor's `clsx`+`twMerge` helper) is replaced with
 //      our own `cn` from `@/lib/utils`. Aliased locally so the
 //      diff against upstream stays scoped to this `import` line.
@@ -9,6 +9,8 @@
 //      `RiArrowRightSLine` from `@remixicon/react`) are swapped
 //      for `ChevronLeft` / `ChevronRight` from `lucide-react`,
 //      which is already in the project's deps.
+//   3. Stacked bars use `stackOffset="sign"`, so a negative value
+//      (refunds on the billing chart) hangs below the axis.
 //
 // Everything else — the chart logic, accessibility behaviour,
 // tooltip / legend / slider implementation — is unchanged from
@@ -679,7 +681,13 @@ const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(
               right: yAxisLabel ? 5 : undefined,
               top: 5,
             }}
-            stackOffset={type === 'percent' ? 'expand' : undefined}
+            stackOffset={
+              type === 'percent'
+                ? 'expand'
+                : type === 'stacked'
+                  ? 'sign'
+                  : undefined
+            }
             layout={layout}
             barCategoryGap={barCategoryGap}
           >
