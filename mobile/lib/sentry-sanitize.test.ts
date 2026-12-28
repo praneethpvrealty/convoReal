@@ -5,6 +5,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
+  sanitizeTraceName,
 } from './sentry-sanitize';
 
 const API = 'https://www.example.com/api/properties';
@@ -444,6 +445,28 @@ describe('sensitive values in URL paths', () => {
     expect(redactSensitiveText('GET https://wa.me/919800000000 404')).toBe(
       'GET https://wa.me/[phone] 404'
     );
+  });
+});
+
+describe('the trace name sent alongside a trace', () => {
+  const ids = {
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    public_key: '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
+    sampled: 'true',
+  };
+
+  it('is cleaned like the trace itself, leaving the ids alone', () => {
+    const context = { ...ids, transaction: `/deal/${TOKEN}?search=lake+view` };
+    sanitizeTraceName(context);
+
+    expect(context).toEqual({ ...ids, transaction: '/deal/[token]' });
+  });
+
+  it('is left out when the trace has no name', () => {
+    const context: typeof ids & { transaction?: string } = { ...ids };
+    sanitizeTraceName(context);
+
+    expect(context).toEqual(ids);
   });
 });
 

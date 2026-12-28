@@ -160,6 +160,10 @@ function stripEventUrls(event: ErrorEvent | TransactionEvent): void {
   event.extra = stripUrlValues(event.extra, 5) as ErrorEvent['extra'];
 }
 
+export function sanitizeTraceName(context: { transaction?: string }): void {
+  if (context.transaction) context.transaction = cleanUrls(context.transaction);
+}
+
 export function sanitizeSentryTransaction(
   event: TransactionEvent
 ): TransactionEvent {
