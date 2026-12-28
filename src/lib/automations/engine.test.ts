@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
     automations: [] as Record<string, unknown>[],
     steps: [] as Record<string, unknown>[],
     messages: [] as Record<string, unknown>[],
+    profiles: {} as Record<string, { account_id: string; team_id: null }>,
     fromCalls: [] as string[],
     updateCalls: [] as {
       table: string;
@@ -53,6 +54,14 @@ vi.mock('@/lib/supabase/admin', () => {
       return { data: { steps_executed: [], status: 'success' }, error: null };
     }
     if (table === 'messages') return { data: state.messages, error: null };
+    if (table === 'profiles') {
+      const userId = ops.filters.find(([, k]) => k === 'user_id')?.[2];
+      return { data: state.profiles[String(userId)] ?? null, error: null };
+    }
+    if (table === 'conversations' && type === 'update') {
+      state.updateCalls.push({ table, filters: ops.filters });
+      return { data: null, error: null };
+    }
     if (table === 'automation_steps') return { data: state.steps, error: null };
     if (table === 'automation_pending_executions' && type === 'update') {
       state.updateCalls.push({ table, filters: ops.filters });
@@ -122,6 +131,7 @@ beforeEach(() => {
   h.state.automations = [];
   h.state.steps = [];
   h.state.messages = [];
+  h.state.profiles = {};
   vi.mocked(engineSendText).mockClear();
   h.state.fromCalls = [];
   h.state.updateCalls = [];
@@ -359,5 +369,48 @@ describe('[INB-069] send_message skip_if_waiting', () => {
     h.state.steps[0].step_config = { text: 'We are closed today.' };
     await resume();
     expect(engineSendText).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('[ACC-030] assign_conversation to a specific agent', () => {
+  beforeEach(() => {
+    h.state.owned = { id: 'c1' };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [
+      {
+        id: 's1',
+        automation_id: 'a1',
+        step_type: 'assign_conversation',
+        position: 0,
+        parent_step_id: null,
+        step_config: { mode: 'specific', agent_id: 'agent-1' },
+      },
+    ];
+  });
+
+  const run = () =>
+    runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: 'new_message_received',
+      contactId: 'c1',
+      context: {},
+    });
+  const assignments = () =>
+    h.state.updateCalls.filter((c) => c.table === 'conversations');
+
+  it('assigns the conversation to a member of the workspace', async () => {
+    h.state.profiles = { 'agent-1': { account_id: ACCOUNT, team_id: null } };
+    await run();
+    expect(assignments()).toHaveLength(1);
+  });
+
+  it.each([
+    ['moved to another workspace', { account_id: 'acct-2', team_id: null }],
+    ['deleted their login', undefined],
+  ])('leaves it alone when the agent %s', async (_reason, profile) => {
+    h.state.profiles = profile ? { 'agent-1': profile } : {};
+    await run();
+    expect(h.state.fromCalls).toContain('profiles');
+    expect(assignments()).toHaveLength(0);
   });
 });

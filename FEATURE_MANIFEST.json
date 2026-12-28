@@ -8977,6 +8977,30 @@
           ]
         },
         {
+          "id": "ACC-030",
+          "rule": "A person who leaves a workspace leaves none of its conversations assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. assigned_team_id stays, as it does on contacts: a conversation with no team becomes one any leader of the account can read and update, and one held by a team stays in that team's queue, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. No writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations were hidden from leaders until a manager or coordinator reassigned them, new messages in them were not routed again, and alerts about them went to the person who had left. The regression case runs the migration, remove_account_member and the row policies in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/unassign-departed-agent-conversations.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/automations/engine.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/flows/handoff-assignee.test.ts",
+              "case": "[ACC-030]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228093500_unassign_departed_agent_conversations.sql",
+            "src/lib/whatsapp/routing-engine.ts",
+            "src/lib/automations/engine.ts",
+            "src/lib/flows/engine.ts"
+          ]
+        },
+        {
           "id": "ACC-026",
           "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone within two seconds (plus the time the phone's own storage takes), even when Supabase cannot revoke it, does not answer, or answers late, and nothing that settles afterwards restores it or signs out the next person. No path runs supabase-js's own signOut(): after a hung revoke or refresh it removes, and can revoke, whatever session is stored by the time it settles, and from 2.120 a failed global sign-out keeps the session. src/lib/auth/session-teardown.ts, shared by both apps, instead revokes with auth.admin.signOut(token, scope), which never touches storage: global first, which also ends the person's other sessions, then this session alone unless Supabase already reports it gone (401, 403, 404). It then calls the auth client's private _removeSession, which also undoes a refresh being stored at that moment and tells other tabs; the tests run it on the real auth client of both lockfiles, so an upgrade that renames it fails. On the web, endSession in src/lib/auth/end-session.ts revokes and then removes, because the SIGNED_OUT event reloads the page and would cancel the request. Before that it writes the ended session's id to the convoreal-ended-session cookie, and src/proxy.ts drops any session cookie carrying that id from the request and the response before reading it, so a refresh made by the server that answers late cannot sign the browser back in. On the phone, endPhoneSession in mobile/lib/phone-sign-out.ts removes the session at once from memory and storage while the revoke runs, using the token already in memory, so a failed storage read cannot stop it. Storage refuses to write a signed-out session again (mobile/lib/ended-session.ts), the screens and api.ts ignore it, every sign-in waits for every sign-out still running (several requests refused together each start one), and the global revoke is aborted after two seconds so it is not left running when someone signs in again. Removing succeeds once either the encrypted session or its keychain key is deleted, since one half alone is unreadable; if both fail, signOut rejects. If the stored session cannot be read at launch, the app opens on the login screen instead of staying on the splash screen. Sign out of all devices in Settings does not use any of this: it reports the error, because its purpose is the revoke itself. Not covered: the server may keep the refresh token valid when the two seconds run out, when leaving the web page cancels the request, or when a phone's access token had already expired; a global revoke that reached Supabase before it was aborted can still end a newer session of the same person; the web marker remembers only the last session signed out of; and a late server refresh that overwrites the cookie of a newer sign-in makes that person sign in again.",
           "tests": [

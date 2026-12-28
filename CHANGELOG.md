@@ -91,6 +91,14 @@ than a written entry. Newest first.
   choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
   checked, such as on a weak connection. Following up a whole broadcast from
   your own number still leaves out the people under a limit. On web and mobile.
+- **A teammate who leaves no longer keeps their chats.** When someone was
+  removed from the team or deleted their login, their conversations stayed
+  assigned to them. Team leaders could not see those chats, new messages in
+  them were not routed to anyone else, and alerts still went to the person who
+  had left. The chats now become unassigned; one that belongs to a team stays
+  with that team. An automation or flow that names someone who has left no
+  longer assigns chats to them. **Migration required:**
+  `20261228093500_unassign_departed_agent_conversations.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you

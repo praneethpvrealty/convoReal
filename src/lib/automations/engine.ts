@@ -22,6 +22,7 @@ import {
   isLanguageFallback,
   warnLanguageFallback,
 } from '@/lib/whatsapp/template-language';
+import { resolveTeamForAgent } from '@/lib/whatsapp/routing-engine';
 import type { MessageTemplate } from '@/types';
 
 const WEBHOOK_TIMEOUT_MS = 10_000;
@@ -498,6 +499,12 @@ async function runStep(
         agentId = profiles?.[0]?.user_id;
       }
       if (!agentId) return 'no agent resolved';
+      const { valid } = await resolveTeamForAgent(
+        db,
+        args.automation.account_id,
+        agentId
+      );
+      if (!valid) return `agent ${agentId} is no longer in this workspace`;
       await db
         .from('conversations')
         .update({ assigned_agent_id: agentId })
