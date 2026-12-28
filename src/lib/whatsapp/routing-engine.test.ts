@@ -230,6 +230,65 @@ describe('resolveRouting', () => {
     });
   });
 
+  it.each([
+    ['has no agent since their login was deleted', null],
+    ['names an agent who left the workspace', 'agent-gone'],
+  ])(
+    '[ACC-027] rule 4: passes over a source rule that %s and uses the next one',
+    async (_why, targetAgentId) => {
+      resolver = (info) => {
+        if (info.table === 'routing_rules') {
+          return {
+            data: [
+              {
+                id: 'r1',
+                rule_type: 'source_match',
+                match_value: 'MagicBricks',
+                target_team_id: null,
+                target_agent_id: targetAgentId,
+                priority: 10,
+              },
+              {
+                id: 'r2',
+                rule_type: 'source_match',
+                match_value: 'MagicBricks',
+                target_team_id: null,
+                target_agent_id: 'agent-5',
+                priority: 20,
+              },
+            ],
+            error: null,
+          };
+        }
+        if (info.table === 'profiles' && info.filters.user_id) {
+          return {
+            data:
+              info.filters.user_id === 'agent-5'
+                ? { account_id: 'acc-1', team_id: 'team-5' }
+                : { account_id: 'other-acc', team_id: null },
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      };
+
+      const result = await resolveRouting({
+        accountId: 'acc-1',
+        phone: '911234567890',
+        messageText: 'no locality keywords',
+        contactId: 'contact-1',
+        source: 'MagicBricks',
+      });
+
+      expect(result).toEqual({
+        agentId: 'agent-5',
+        teamId: 'team-5',
+        ruleUsed: 'source',
+        requiresManualAssignment: false,
+      });
+    }
+  );
+
   it('rule 5: round-robins to the least-loaded available agent in the fallback team', async () => {
     resolver = (info) => {
       if (info.table === 'routing_rules') {

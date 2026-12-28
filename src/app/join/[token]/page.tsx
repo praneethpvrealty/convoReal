@@ -55,6 +55,7 @@ import { createClient } from '@/lib/supabase/client';
 import { ConvoRealLoader } from '@/components/ui/convoreal-loader';
 import { reloadTo } from '@/lib/navigation';
 import { markDeliberateSignOut } from '@/lib/auth/deliberate-sign-out';
+import { endSession } from '@/lib/auth/end-session';
 
 interface PeekOk {
   ok: true;
@@ -210,7 +211,7 @@ export default function JoinPage() {
     setSigningOut(true);
     try {
       markDeliberateSignOut();
-      await createClient().auth.signOut();
+      await endSession(createClient().auth);
       // Hard reload so the new auth state propagates everywhere
       // (middleware, AuthProvider). Preserves the invite token in
       // the URL so the rebuilt page renders the signed-out CTA path.
