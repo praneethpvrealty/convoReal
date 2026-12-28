@@ -636,7 +636,8 @@ are written only by the service role.
   `account_id` is **not a foreign key**, because the row outlives the
   workspace. The app and `/api/cron/subscription-cancellations` delete a row
   only once Razorpay reports the subscription ended, so any row still here may
-  still charge someone. RLS on, no policies: service role only.
+  still charge someone. A checkout that replaces a subscription whose payments
+  failed queues the old one here too. RLS on, no policies: service role only.
 
 ---
 

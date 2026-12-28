@@ -19,12 +19,17 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **A teammate you remove no longer keeps their contacts.** Contacts assigned
-  to someone removed from the team stayed assigned to them, so team leaders
-  could not see those contacts and alerts about them still went to the person
-  who had left. They now become unassigned; one that belongs to a team stays
-  with that team. Chats already worked this way. **Migration required:**
-  `20261228110410_unassign_departed_agent_contacts.sql`.
+- **A renewal payment that fails is now noticed.** Before, the workspace kept
+  its paid plan with no payment and nobody was told. Now the plan stays while
+  Razorpay tries again, for about three days, and the owner gets a notice in
+  the app. If every try fails, the workspace moves to Starter, and nothing in
+  it is deleted. A later payment brings the plan back. Billing says what
+  happened and what to do. Starting a plan again with a new checkout cancels
+  the old subscription, so it cannot charge as well.
+  **Self-hosters:** tick `subscription.pending` and `subscription.halted` on
+  the Razorpay webhook (Razorpay Dashboard → Settings → Webhooks). Without them
+  a failure is noticed about a day later, by the new hourly
+  `/api/cron/failed-renewals`. No migration.
 
 - **A workspace with recorded client payments can be deleted.** Deleting your
   account failed if any deal's payment schedule had money received against it,
@@ -138,6 +143,12 @@ than a written entry. Newest first.
   with that team. An automation or flow that names someone who has left no
   longer assigns chats to them. **Migration required:**
   `20261228093500_unassign_departed_agent_conversations.sql`.
+- **A teammate you remove no longer keeps their contacts.** Contacts assigned
+  to someone removed from the team stayed assigned to them, so team leaders
+  could not see those contacts and alerts about them still went to the person
+  who had left. They now become unassigned; one that belongs to a team stays
+  with that team. Chats already worked this way. **Migration required:**
+  `20261228110410_unassign_departed_agent_contacts.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you

@@ -172,3 +172,41 @@ describe('[BIL-005] billing tab with a change scheduled', () => {
     expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
   });
 });
+
+describe('[BIL-007] billing tab after a renewal payment failed', () => {
+  const failed = (status: string) => ({
+    status,
+    razorpay_subscription_id: 'sub_live',
+    current_period_end: '2026-12-01T00:00:00.000Z',
+  });
+
+  it('says the plan stays while Razorpay retries, and how to fix it', () => {
+    state.plan = 'team';
+    state.subscription = failed('grace_period');
+    renderTab();
+    expect(
+      screen.getByText(/keep your Team plan while Razorpay tries again/)
+        .textContent
+    ).toMatch(/pay or change your card/);
+    expect(screen.getByText('Payment due')).toBeTruthy();
+    expect(screen.queryByText(/^Renews/)).toBeNull();
+  });
+
+  it('says the plan has ended and lets the owner start one again', () => {
+    state.subscription = failed('past_due');
+    renderTab();
+    expect(screen.getByText(/your paid plan has ended/)).toBeTruthy();
+    expect(screen.getByText('Payment failed')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Upgrade to Team' })
+    ).toBeTruthy();
+  });
+
+  it('says nothing about payments on a plan that is paid', () => {
+    state.plan = 'team';
+    state.subscription = failed('active');
+    renderTab();
+    expect(screen.queryByText(/did not go through/)).toBeNull();
+    expect(screen.getByText(/^Renews/)).toBeTruthy();
+  });
+});
