@@ -24,10 +24,9 @@ const PREVIOUS = {
 type Guard = keyof typeof PREVIOUS;
 const guards = Object.keys(PREVIOUS) as Guard[];
 
-const NOT_COVERED_HERE = [
-  'deal_payment_tranches_guard',
-  'guard_pipeline_stage_delete',
-];
+const TRANCHES = 'deal_payment_tranches_guard';
+const TRANCHES_BEFORE = '20260924150100_deal_payment_tranches_guards.sql';
+const NOT_COVERED_HERE = ['guard_pipeline_stage_delete'];
 
 const prefix = (name: string) => Number(name.slice(0, name.indexOf('_')));
 const read = (name: string) =>
@@ -124,6 +123,7 @@ const TABLES = [
   'deal_events',
   'deal_updates',
   'deal_co_broker_payouts',
+  'deal_payment_tranches',
 ] as const;
 const ORDERS = {
   'built by the migrations': TABLES,
@@ -134,6 +134,7 @@ const orders = Object.keys(ORDERS) as Order[];
 
 const LOCKED =
   'An approved, executed or superseded document is superseded, not deleted';
+const RECEIVED = 'A tranche with money received cannot be removed';
 const KEPT = {
   'timeline event': ['deal_events', 'deal_events are immutable'],
   'published update': ['deal_updates', 'deal_updates are immutable'],
@@ -144,11 +145,14 @@ const KEPT = {
     'deal_co_broker_payouts',
     'A payout that has been paid cannot be removed',
   ],
+  'received tranche': ['deal_payment_tranches', RECEIVED],
+  'part-received tranche': ['deal_payment_tranches', RECEIVED],
 } as const;
 const LOOSE = {
   'draft document': 'deal_documents',
   'unlabelled document': 'deal_documents',
   'unpaid payout': 'deal_co_broker_payouts',
+  'scheduled tranche': 'deal_payment_tranches',
 } as const;
 const records = [...Object.keys(KEPT), ...Object.keys(LOOSE)].sort();
 const recordsOf = (workspace: string) =>
@@ -157,9 +161,12 @@ const recordsOf = (workspace: string) =>
 const id = (name: string) => `md5('${name}')::uuid`;
 const seed = (workspace: string) => {
   const owner = `${id(workspace)}, ${id(`${workspace} deal`)}`;
+  const paying = `${id(workspace)}, ${id(`${workspace} paying deal`)}`;
   return `
 INSERT INTO accounts VALUES (${id(workspace)}, '${workspace}');
-INSERT INTO deals VALUES (${id(`${workspace} deal`)}, ${id(workspace)});
+INSERT INTO deals VALUES
+  (${id(`${workspace} deal`)}, ${id(workspace)}),
+  (${id(`${workspace} paying deal`)}, ${id(workspace)});
 INSERT INTO deal_events VALUES (${owner}, 'timeline event');
 INSERT INTO deal_updates VALUES (${owner}, 'published update');
 INSERT INTO deal_documents (account_id, deal_id, name, status, superseded_by) VALUES
@@ -170,7 +177,11 @@ INSERT INTO deal_documents (account_id, deal_id, name, status, superseded_by) VA
   (${owner}, 'unlabelled document', NULL, NULL);
 INSERT INTO deal_co_broker_payouts (account_id, deal_id, name, paid_at, paid_amount) VALUES
   (${owner}, 'paid payout', current_date, 5),
-  (${owner}, 'unpaid payout', NULL, NULL);`;
+  (${owner}, 'unpaid payout', NULL, NULL);
+INSERT INTO deal_payment_tranches VALUES
+  (${paying}, 'received tranche', current_date, NULL),
+  (${paying}, 'part-received tranche', NULL, 5),
+  (${paying}, 'scheduled tranche', NULL, NULL);`;
 };
 
 const schema = `
@@ -191,6 +202,9 @@ CREATE TABLE deal_documents (
 CREATE TABLE deal_co_broker_payouts (
   account_id uuid, deal_id uuid, name text, stakeholder_id uuid, paid_at date, paid_amount numeric
 );
+CREATE TABLE deal_payment_tranches (
+  account_id uuid, deal_id uuid, name text, received_at date, received_amount numeric
+);
 CREATE VIEW records AS SELECT a.name || ': ' || r.name AS record FROM (
   ${TABLES.slice(1)
     .map((table) => `SELECT account_id, name FROM ${table}`)
@@ -204,7 +218,7 @@ ${seed('theirs')}
 `;
 
 const guardTriggers = triggers
-  .filter(({ guard }) => guards.includes(guard as Guard))
+  .filter(({ guard }) => [...guards, TRANCHES].includes(guard))
   .map(({ statement }) => statement)
   .join('\n');
 
@@ -313,9 +327,13 @@ describe.skipIf(!canRunPostgres)(
         'previous',
         guards
           .map((name) => functionIn(read(PREVIOUS[name]), name))
+          .concat(latestFunction(TRANCHES))
           .join('\n') + guardTriggers
       );
-      sql('postgres', guards.map(latestFunction).join('\n') + guardTriggers);
+      sql(
+        'postgres',
+        [...guards, TRANCHES].map(latestFunction).join('\n') + guardTriggers
+      );
     }, 60_000);
 
     afterAll(() => {
@@ -334,6 +352,17 @@ describe.skipIf(!canRunPostgres)(
         attempt('restored from pg_dump', deleteWorkspace, previous)
       ).toEqual({ refusal: KEPT['paid payout'][1], left: everything });
     });
+
+    it.each(orders)(
+      'was refused for a received tranche whatever the order, here %s',
+      (order) => {
+        const before = functionIn(read(TRANCHES_BEFORE), TRANCHES)!;
+        expect(attempt(order, `${before} ${deleteWorkspace}`)).toEqual({
+          refusal: RECEIVED,
+          left: everything,
+        });
+      }
+    );
 
     it.each(orders)(
       'takes the workspace’s records and no other’s when %s',
@@ -378,7 +407,25 @@ describe.skipIf(!canRunPostgres)(
       (order) => {
         expect(
           attempt(order, `DELETE FROM deals WHERE id = ${id('ours deal')}`)
-        ).toEqual({ refusal: null, left: recordsOf('theirs') });
+        ).toEqual({
+          refusal: null,
+          left: everything.filter(
+            (record) =>
+              record.startsWith('theirs: ') || record.endsWith(' tranche')
+          ),
+        });
+      }
+    );
+
+    it.each(orders)(
+      'still refuses to delete a deal that has received money, %s',
+      (order) => {
+        expect(
+          attempt(
+            order,
+            `DELETE FROM deals WHERE id = ${id('ours paying deal')}`
+          )
+        ).toEqual({ refusal: RECEIVED, left: everything });
       }
     );
 

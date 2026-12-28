@@ -2,9 +2,11 @@
 // Buyer portal — server-side auth context.
 //
 // The buyer mirror of src/lib/den/auth.ts, for the property-buyer
-// persona. A buyer user is an auth.users row with NO profiles row
-// (migration 160) — every Engine RLS policy denies them by construction.
-// Their data access happens exclusively through /api/buyer/* handlers,
+// persona. A buyer signup is an auth.users row with NO profiles row
+// (migration 160), so every Engine RLS policy denies it. That is not
+// enforced: phone sign-in resolves to whichever login already holds the
+// number, so a staff member can be a buyer on the same login (ACC-031).
+// Buyer data access happens exclusively through /api/buyer/* handlers,
 // which resolve a BuyerContext here and then query with the
 // service-role client under EXPLICIT scoping:
 //

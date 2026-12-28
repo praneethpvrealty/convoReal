@@ -57,7 +57,7 @@ beforeEach(() => {
   state.inserted = [];
 });
 
-describe('[BIL-007] POST /api/account/teams', () => {
+describe('[BIL-008] POST /api/account/teams', () => {
   it.each(['org_manager', 'org_leader'])(
     'creates a team for an %s whose plan has teams',
     async (role) => {

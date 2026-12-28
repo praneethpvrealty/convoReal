@@ -1,5 +1,6 @@
 import { after, NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { logLifecycleEvent } from '@/lib/auth/lifecycle-log';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import {
   assertSubscriptionsCanBeCancelled,
@@ -12,30 +13,6 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-
-/** Best-effort audit row — never blocks the action it's recording. */
-async function logLifecycleEvent(
-  accountId: string,
-  actorUserId: string,
-  action: 'archived' | 'reactivated' | 'deleted',
-  snapshot: Record<string, unknown>
-) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabaseAdmin() as any)
-    .from('account_lifecycle_log')
-    .insert({
-      account_id: accountId,
-      actor_user_id: actorUserId,
-      action,
-      snapshot,
-    });
-  if (error) {
-    console.error(
-      `[admin/organizations] audit log insert failed (${action}):`,
-      error
-    );
-  }
-}
 
 /**
  * PATCH /api/admin/organizations/[id]

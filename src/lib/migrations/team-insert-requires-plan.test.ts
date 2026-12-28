@@ -16,7 +16,7 @@ import {
 
 const PREVIOUS = '20261005083357_workspace_write_read_only_rls.sql';
 
-describe('[BIL-007] teams_insert, as written', () => {
+describe('[BIL-008] teams_insert, as written', () => {
   it('asks for a writable owner or leader and a plan with teams', () => {
     const policy = latestAlteredPolicy('teams', 'teams_insert');
     expect(policy).toContain("is_account_writer(account_id, 'admin')");
@@ -163,7 +163,7 @@ interface Attempt {
 }
 
 describe.skipIf(!canRunPostgres)(
-  '[BIL-007] teams, created directly by signed-in people',
+  '[BIL-008] teams, created directly by signed-in people',
   () => {
     const { start, stop, sql } = scratchPostgres('team-insert');
     let before: Attempt[] = [];
