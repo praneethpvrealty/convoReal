@@ -8935,7 +8935,7 @@
         },
         {
           "id": "CPL-046",
-          "rule": "Asking Helper Live to send from the member's own WhatsApp stays on their own WhatsApp. When a broadcast is open, was just shown or was just discussed, the request is taken as a follow-up of that broadcast (CPL-044), without needing to say who missed it; a request that names a listing or a person is still an ordinary share. In every other case the card gives the words and opens each person's contact, and never a chat in the business inbox. When nobody can be ticked at once the card says why first, and offers to open the broadcast to retry.",
+          "rule": "Asking Helper Live to send from the member's own WhatsApp stays on their own WhatsApp. When a sent broadcast is open or on the card, or its failures were the last thing the member asked about, the request is taken as a follow-up of that broadcast (CPL-044), without needing to say who missed it. A broadcast that was only drafted does not count, and a request that names a listing or a person is still an ordinary share. In every other case the card gives the words and opens each person's contact, and never a chat in the business inbox. When nobody can be ticked at once the card says why first, and offers to open the broadcast to retry.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent-people.test.ts",

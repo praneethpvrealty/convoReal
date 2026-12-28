@@ -161,8 +161,8 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   failed recipient with no known reason is `unknown` and blocked too, because
   older rows hold marketing-limit failures without one.
 - **“From my personal WhatsApp” (CPL-046).** `isLiveFollowUpHere` takes it as
-  a follow-up when a broadcast is open, on the card (`result.about`) or in the
-  recent history. Otherwise `buildOwnWhatsAppResult` gives the words and the
+  a follow-up when a broadcast is open, on the card (`result.about`) or its
+  failures were asked about just before. Otherwise `buildOwnWhatsAppResult` gives the words and the
   contacts; the business inbox is never opened.
 - **What was sent before (CPL-047).** `broadcast-history.ts` reads the newest
   broadcasts: `findLiveDelivery` for limits and missed messages on the

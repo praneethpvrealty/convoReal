@@ -618,6 +618,57 @@ describe('Helper Live personal WhatsApp follow-up', () => {
     }
   });
 
+  it.each([
+    [
+      'the broadcast was only drafted',
+      {
+        message: OWN_ASK,
+        history: [
+          {
+            role: 'user' as const,
+            text: 'Broadcast the Meridian plot to all buyers',
+          },
+        ],
+        screen: [{ entity: 'contacts', ids: ['Asha'] }],
+      },
+    ],
+    [
+      'the member names somebody',
+      {
+        message: 'Message Ravi personally',
+        history: [
+          { role: 'user' as const, text: 'Why did the last broadcast fail?' },
+        ],
+      },
+    ],
+    [
+      'it is for one person',
+      {
+        message: 'Send it to Ravi from my personal WhatsApp',
+        screen: [{ entity: 'broadcasts', ids: [SENT] }],
+      },
+    ],
+    [
+      'the member tagged a contact',
+      {
+        message: 'Send it from my personal WhatsApp',
+        open: { entity: 'broadcasts', id: SENT },
+        entities: [{ kind: 'contact' as const, id: 'Asha', label: 'Asha' }],
+      },
+    ],
+  ])('[CPL-046] follows up no broadcast when %s', async (_, over) => {
+    const { model, input } = await run([{ final: { title: 'x' } }], {
+      records: finder([SENT]),
+      unreached: vi.fn(async () => missed),
+      people,
+      ...over,
+    });
+    expect(input.unreached).not.toHaveBeenCalled();
+    for (const [prompt] of model.mock.calls as unknown as string[][]) {
+      expect(prompt).not.toContain('Finish with "followUp"');
+    }
+  });
+
   it('[CPL-046] still shares a listing the member names, with a broadcast on screen', async () => {
     const { input } = await run([{ helper: true }], {
       message: 'Send this property to Kabir from my personal WhatsApp',

@@ -222,31 +222,40 @@ const NAMES_A_LISTING =
   /\b(?:propert(?:y|ies)|listings?|villas?|plots?|flats?|apartments?|house|site|brochure|photos?|details|location|floor\s?plan)\b/i;
 const NAMES_THE_MESSAGE = /\b(?:messages?|broadcasts?)\b/i;
 
+const REFERS_BACK =
+  /\b(?:it|this|that|them|these|those|same|the\s+(?:messages?|broadcasts?|rest|others|ones))\b/i;
+const TO_ONE_PERSON =
+  /\b(?:it|this|that)\s+to\s+(?!(?:the|them|those|these|all|every\w*|each|people|buyers|agents|owners|who\w*|\d+)\b)\w/i;
+
 /**
- * "Send it from my personal WhatsApp", with a broadcast on the card, open on
- * screen or just talked about, is about the people that broadcast missed.
+ * "Send it from my personal WhatsApp" is about the people a broadcast missed
+ * when that broadcast was sent and is on the card, open on screen, or its
+ * failures were the last thing asked about.
  */
 function isLiveFollowUpHere(input: LiveAgentInput): boolean {
   if (isLiveFollowUp(input.message)) return true;
-  if (!asksOwnWhatsApp(input.message)) return false;
   if (
-    input.entities.some(({ kind }) => kind === 'property') ||
-    (NAMES_A_LISTING.test(input.message) &&
-      !NAMES_THE_MESSAGE.test(input.message))
+    !asksOwnWhatsApp(input.message) ||
+    !REFERS_BACK.test(input.message) ||
+    TO_ONE_PERSON.test(input.message) ||
+    input.entities.some(({ kind }) => kind === 'property' || kind === 'contact')
   ) {
     return false;
   }
+  if (
+    NAMES_A_LISTING.test(input.message) &&
+    !NAMES_THE_MESSAGE.test(input.message)
+  ) {
+    return false;
+  }
+  const before =
+    input.history.filter(({ role }) => role === 'user').at(-1)?.text ?? '';
   return (
     input.open?.entity === 'broadcasts' ||
     input.picked?.entity === 'broadcasts' ||
     !!input.screen?.some(({ entity }) => entity === 'broadcasts') ||
-    input.history
-      .slice(-4)
-      .some(
-        ({ role, text }) =>
-          role === 'user' &&
-          (isLiveFollowUp(text) || /\bbroadcasts?\b/i.test(text))
-      )
+    isLiveFollowUp(before) ||
+    (/\bbroadcasts?\b/i.test(before) && NOT_REACHED.test(before))
   );
 }
 
