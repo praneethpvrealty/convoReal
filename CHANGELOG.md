@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A leader without a team can no longer change other teams.** A leader who
+  was in no team, such as one who had just joined, could put any agent of the
+  workspace in any team, and any leader could take agents out of teams that
+  were not theirs or name themselves as another team's leader. The app did not
+  offer this, but the server accepted it. A leader now changes only the team
+  they lead or are in. The owner can still change every team. **Migration
+  required:** `20261228093249_leader_manages_only_own_team.sql`.
+
 - **The bot no longer says "nothing fits" when a listing it already shared
   does.** A buyer who restated their areas was told nothing live fits, although
   the plot sent the day before still matched. The reply now names that listing

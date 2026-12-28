@@ -9068,6 +9068,24 @@
           ]
         },
         {
+          "id": "ACC-030",
+          "rule": "A leader changes the members of their own team only. set_member_team is SECURITY DEFINER, so its own checks are the boundary: an owner (org_manager) puts anyone in the account in any of its teams or in none; a leader (org_leader) moves only agents, only into a team that is theirs, and takes an agent out only of a team that is theirs. A team is a leader's own when it names them in teams.leader_id, which is what Settings > Teams goes by, or when they are in it (profiles.team_id). Setting a leader does not put them in the team, so neither test is enough alone. No team is not a team: a leader who is in no team and leads none is refused every team, and a NULL team_id must never make the comparison pass. teams_update lets only the owner and the leader a team names edit that team, so a leader cannot name themselves on another team to get past this; a leader can still hand their own team to somebody else. The refusal is raised in the function (42501), so a direct PostgREST RPC call is refused as well, and PATCH /api/account/members/[userId]/team answers it with a 403 and the reason. The regression case calls the function and edits teams as signed-in people of every role in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/leader-own-team.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/app/api/account/members/[userId]/route.test.ts",
+              "case": "[ACC-030]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228093249_leader_manages_only_own_team.sql",
+            "src/app/api/account/members/[userId]/team/route.ts"
+          ]
+        },
+        {
           "id": "ACC-007",
           "rule": "A read-only member (profiles.is_read_only) cannot manage the team, whatever account_role or org_role they hold. PATCH and DELETE /api/account/members/[userId] use requireWriteRole('admin'), POST /api/account/transfer-ownership uses requireWriteRole('owner'), PATCH /api/account/members/[userId]/org-role and /team refuse ctx.isReadOnly after their org-role check, and DELETE /api/account/delete refuses a read-only owner before relocating teammates; each answers 403 before calling the database. The SECURITY DEFINER functions behind them refuse on their own, so the member's own JWT cannot run them through PostgREST RPC either: set_member_role, set_member_org_role, set_member_team, remove_account_member and transfer_account_ownership check is_account_writer(<caller's account>, 'agent') right after resolving the caller's profile and raise 42501 before any write. Every other check in them (role thresholds, same-account target, the owner and Manager carve-outs, the Leader team rules) is unchanged. mark_bot_instructions_fired, which already did nothing unless auth.role() is service_role, is executable by service_role only.",
           "tests": [
