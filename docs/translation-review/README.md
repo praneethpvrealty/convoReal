@@ -9,10 +9,10 @@ current translation with a blank column for corrections:
 
 | Language           | Sheet              |
 | ------------------ | ------------------ |
-| हिन्दी (Hindi)     | [`hi.md`](./hi.md) |
-| ಕನ್ನಡ (Kannada)    | [`kn.md`](./kn.md) |
-| தமிழ் (Tamil)      | [`ta.md`](./ta.md) |
-| తెలుగు (Telugu)    | [`te.md`](./te.md) |
+| हिन्दी (Hindi)      | [`hi.md`](./hi.md) |
+| ಕನ್ನಡ (Kannada)     | [`kn.md`](./kn.md) |
+| தமிழ் (Tamil)       | [`ta.md`](./ta.md) |
+| తెలుగు (Telugu)     | [`te.md`](./te.md) |
 | മലയാളം (Malayalam) | [`ml.md`](./ml.md) |
 | मराठी (Marathi)    | [`mr.md`](./mr.md) |
 

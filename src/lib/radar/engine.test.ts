@@ -279,6 +279,83 @@ describe('[CNV-002] rankPropertiesForContact strictArea', () => {
   });
 });
 
+describe('[INB-073] rankPropertiesForContact on an already shared listing', () => {
+  const account = 'acc-1';
+  const plot = {
+    id: 'p-duo',
+    account_id: account,
+    title: '1200 sqft east facing residential plot in Duo South County Layout',
+    type: 'Residential Land/ Plot',
+    listing_type: 'Sale',
+    status: 'Available',
+    is_published: true,
+    sublocality: 'Electronic City',
+    location: 'Duo South County Layout, Electronic City, Bengaluru',
+    city: 'Bengaluru',
+    price: 14900000,
+    land_area: 1200,
+    land_area_unit: 'Sq.Ft.',
+    latitude: 12.869684,
+    longitude: 77.6394282,
+  };
+  const buyer = {
+    id: 'c-1',
+    account_id: account,
+    name: 'Sanjay',
+    classification: 'Buyer',
+    property_interests: ['Vacant plot'],
+    pref_property_types: ['Vacant plot'],
+    pref_areas: ['Electronic City', 'Hosa Road', 'Basapur', 'AECS Layout'],
+    pref_budget_max: 14900000,
+    pref_budget_anchor: 14900000,
+    pref_listing_types: ['Sale'],
+    last_inquired_property_id: 'p-duo',
+  };
+  const db = (rejected: boolean) =>
+    ({
+      ...memorySupabase({
+        contacts: [{ ...buyer }],
+        properties: [{ ...plot }],
+        listing_feedback: rejected
+          ? [
+              {
+                account_id: account,
+                contact_id: 'c-1',
+                property_id: 'p-duo',
+                verdict: 'rejected',
+              },
+            ]
+          : [],
+        property_shares: [
+          { account_id: account, contact_id: 'c-1', property_id: 'p-duo' },
+        ],
+      }),
+      rpc: async () => ({ data: [], error: null }),
+    }) as never;
+
+  it('is empty for new listings yet still ranks the shared one as a fit', async () => {
+    expect(
+      await rankPropertiesForContact(db(false), account, 'c-1', {
+        strictArea: true,
+        excludeAlreadySent: true,
+      })
+    ).toHaveLength(0);
+    const standing = await rankPropertiesForContact(db(false), account, 'c-1', {
+      strictArea: true,
+    });
+    expect(standing.map((m) => m.property.id)).toEqual(['p-duo']);
+    expect(standing[0].score).toBeGreaterThanOrEqual(60);
+  });
+
+  it('never brings back a shared listing the lead rejected', async () => {
+    expect(
+      await rankPropertiesForContact(db(true), account, 'c-1', {
+        strictArea: true,
+      })
+    ).toHaveLength(0);
+  });
+});
+
 describe('[RDR-002] generateMatchEventForProperty', () => {
   const plot = {
     id: 'p-2nd',

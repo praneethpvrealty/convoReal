@@ -57,7 +57,7 @@ export function PublicPageShell({ children }: PublicPageShellProps) {
               href="/signup"
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
             >
-              Start Free Trial <ArrowRight className="size-3.5" />
+              Start free <ArrowRight className="size-3.5" />
             </Link>
           </div>
         </div>

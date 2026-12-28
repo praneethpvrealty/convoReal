@@ -476,6 +476,63 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
+  it('[PRP-103] records a personal share only on Sent, after the server is asked about the chat, on web and mobile', () => {
+    const web = webSource('components/inventory/property-share-dialog.tsx');
+    const mobile = mobileSource('components/property-share-sheet.tsx');
+    const body = (source: string, from: string, to: string) => {
+      const start = source.indexOf(from);
+      const end = source.indexOf(to, start);
+      expect(start, from).toBeGreaterThan(-1);
+      expect(end, to).toBeGreaterThan(start);
+      return source.slice(start, end);
+    };
+
+    const webOpen = body(
+      web,
+      'const handleWhatsAppPersonal =',
+      'const answerOpenedChat ='
+    );
+    expect(webOpen).not.toContain('captureSharesToJourney(');
+    const checked = webOpen.indexOf('fetchPersonalChatCheck(contact.id)');
+    expect(checked).toBeGreaterThan(-1);
+    expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
+    expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
+
+    const mobileOpen = body(
+      mobile,
+      'async function shareExternalWithContact(',
+      'function answerOpenedChat('
+    );
+    expect(mobileOpen).toContain('await openPersonalChat(');
+    expect(mobileOpen).not.toContain('logExternalShare(');
+    expect(mobileOpen).not.toContain('onShared');
+    expect(mobileOpen).not.toContain('onClose()');
+    const mobileAnswer = body(
+      mobile,
+      'function answerOpenedChat(',
+      'async function sendViaConvoReal('
+    );
+    expect(mobileAnswer.indexOf('if (!sent)')).toBeLessThan(
+      mobileAnswer.indexOf('logExternalShare(contact, property)')
+    );
+
+    for (const [source, path] of [
+      [webSource('lib/inventory/share-log.ts'), '/personal-chat`'],
+      [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
+    ]) {
+      expect(source).toContain(path);
+      expect(source).toContain('personalChatAllowed(');
+      expect(source).toContain('personalChatFailed(');
+    }
+    for (const source of [web, mobile]) {
+      expect(source).toContain('PERSONAL_CHAT_WARNING_TITLE');
+      expect(source).toContain('PERSONAL_CHAT_OPEN_ANYWAY');
+      expect(source).toContain('personalShareQuestion(');
+      expect(source).toContain('PERSONAL_SHARE_SENT');
+      expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
+    }
+  });
+
   it('[PRP-012] previews the listing template and lets the agent lead with a saved photo on both surfaces', () => {
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const mobileActions = mobileSource('lib/property-share-actions.ts');
@@ -5504,6 +5561,24 @@ describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', ()
   });
 });
 
+describe('[PLS-021] mobile Showcase Pulse rows never cover the content above them', () => {
+  const enterRow = mobileSource('components/motion.tsx')
+    .split('export function EnterRow(')[1]
+    .split('\n}\n')[0];
+
+  it('fades rows without a layout animation, which can strand them on Android', () => {
+    expect(enterRow).toContain('useAnimatedStyle(');
+    expect(enterRow).toContain('<Animated.View style={style}>');
+    expect(enterRow).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+
+  it('wraps every Pulse row in that fade and adds no layout animation', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('<EnterRow index={index}>');
+    expect(screen).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+});
+
 function interfaceFields(source: string, name: string): string[] {
   const match = source.match(
     new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`)
@@ -6005,6 +6080,17 @@ describe('[CTM-022] both contact lists load their rows through contacts_listable
         `GRANT EXECUTE ON FUNCTION public.${signature} TO authenticated;`
       );
     }
+  });
+});
+
+describe('[CTM-028] the web contacts list shows names in full', () => {
+  it('puts no truncation on the name', () => {
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    const end = screen.indexOf('{contactFullName(contact) || (');
+    const cell = screen.slice(screen.lastIndexOf('<TableCell', end), end);
+    expect(end).toBeGreaterThan(-1);
+    expect(cell).toContain('whitespace-nowrap');
+    expect(cell).not.toMatch(/truncate|line-clamp|text-ellipsis|max-w-/);
   });
 });
 
@@ -7045,6 +7131,14 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
   });
 });
 
+describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
+  it('[ACC-031] takes its wording from the shared text', () => {
+    expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(
+      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deleteDenAccount\}/
+    );
+  });
+});
+
 describe('[UIX-009] mobile lists page, failed loads retry and edits are not lost', () => {
   const thread = mobileSource('app/(app)/conversation/[id].tsx');
   const inbox = mobileSource('app/(app)/(tabs)/index.tsx');
@@ -7310,7 +7404,7 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
     };
     expect(pkg.dependencies['@react-native-community/netinfo']).toBeUndefined();
     expect(mobileSource('lib/supabase.ts')).toContain(
-      'global: { fetch: trackedFetch }'
+      'global: { fetch: limitGlobalRevoke(trackedFetch) }'
     );
     expect(mobileSource('lib/api.ts')).toContain(
       'await trackedFetch(url, { ...init, signal: controller.signal })'
@@ -7385,16 +7479,18 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     );
     expect(auth).not.toContain('if (currentUser) clearDeliberateSignOut();');
     for (const path of [
-      'components/settings/sessions-card.tsx',
       'app/profile-setup/page.tsx',
       'components/buyer/buyer-provider.tsx',
       'components/den/den-provider.tsx',
       'app/join/[token]/page.tsx',
     ]) {
       expect(webSource(path)).toMatch(
-        /markDeliberateSignOut\(\);\s*(?:const \{ error \} = )?await (?:supabase|createClient\(\))\.auth\.signOut\(/
+        /markDeliberateSignOut\(\);\s*await endSession\(/
       );
     }
+    expect(webSource('components/settings/sessions-card.tsx')).toMatch(
+      /markDeliberateSignOut\(\);\s*const \{ error \} = await supabase\.auth\.signOut\(/
+    );
     expect(auth).toContain('SIGN_OUT_REASON_STORAGE_KEY');
     const login = webSource('app/(auth)/login/page.tsx');
     expect(login).toContain('SIGN_OUT_REASON_NOTICES[signOutReason]');
@@ -7432,6 +7528,60 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     expect(webSource('lib/auth/sign-out-reason.ts')).toContain(
       "expired: 'Your session expired — sign in again.'"
     );
+  });
+});
+
+describe('[ACC-026] signing out ends the session on this device on both surfaces', () => {
+  it('[ACC-026] every sign-out that leaves for the login page goes through endSession', () => {
+    for (const path of [
+      'hooks/useAuth.tsx',
+      'app/profile-setup/page.tsx',
+      'components/buyer/buyer-provider.tsx',
+      'components/den/den-provider.tsx',
+      'app/join/[token]/page.tsx',
+    ]) {
+      const source = webSource(path);
+      expect(source).toMatch(
+        /endSession\((?:supabase|createClient\(\))\.auth\)/
+      );
+      expect(source).not.toContain('.auth.signOut(');
+    }
+    const store = mobileSource('lib/auth-store.ts');
+    expect(store).toContain(
+      'await endPhoneSession(supabase.auth, accessToken);'
+    );
+    expect(store).not.toContain('.auth.signOut(');
+  });
+
+  it('[ACC-026] every phone sign-in waits for the last sign-out', () => {
+    const screens = ['app/(auth)/login.tsx', 'app/(auth)/den-login.tsx'];
+    const signIns = screens.flatMap((path) =>
+      mobileSource(path)
+        .split(/supabase\.auth\.(?:verifyOtp|signInWithPassword)\(/)
+        .slice(0, -1)
+    );
+    expect(signIns).toHaveLength(3);
+    for (const before of signIns) {
+      expect(before).toMatch(
+        /await signOutSettled\(\);\n    const \{ error: \w+ \} = await $/
+      );
+    }
+  });
+
+  it('[ACC-026] the phone client refuses a signed-out session and bounds its global revoke', () => {
+    const client = mobileSource('lib/supabase.ts');
+    expect(client).toContain(
+      'storage: refuseEndedSessions(new LargeSecureStore()),'
+    );
+    expect(client).toContain('fetch: limitGlobalRevoke(trackedFetch)');
+  });
+
+  it('[ACC-026] Sign out of all devices reports a failed revoke instead', () => {
+    const card = webSource('components/settings/sessions-card.tsx');
+    expect(card).toContain(
+      "const { error } = await supabase.auth.signOut({ scope: 'global' });"
+    );
+    expect(card).toContain('toast.error(`Sign-out failed: ${error.message}`);');
   });
 });
 

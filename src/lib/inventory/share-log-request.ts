@@ -38,6 +38,56 @@ function isRefusal(err: unknown): boolean {
   );
 }
 
+export const PERSONAL_SHARE_SENT = 'Sent';
+export const PERSONAL_SHARE_NOT_SENT = 'I did not send it';
+export const PERSONAL_SHARE_HINT =
+  'Opening the chat records nothing. The share is recorded when you press Sent.';
+export const PERSONAL_CHAT_REFUSED =
+  'The WhatsApp chat was not opened. Please try again.';
+export const PERSONAL_CHAT_WARNING_TITLE = 'Message them yourself?';
+export const PERSONAL_CHAT_OPEN_ANYWAY = 'Open WhatsApp';
+export const PERSONAL_CHAT_BLOCKED =
+  'The WhatsApp chat could not be opened, so nothing was recorded. Please try again.';
+
+export function personalShareQuestion(name: string): string {
+  return `Did you send it to ${name}?`;
+}
+
+export interface PersonalChatCheck {
+  refusal: string | null;
+  warning: string | null;
+}
+
+export interface PersonalChatResponse {
+  data?: { warning?: unknown };
+}
+
+export function personalChatAllowed(
+  body: PersonalChatResponse | null | undefined
+): PersonalChatCheck {
+  const warning = body?.data?.warning;
+  return {
+    refusal: null,
+    warning: typeof warning === 'string' && warning ? warning : null,
+  };
+}
+
+/**
+ * GET /api/contacts/[id]/personal-chat did not answer. Only a definite no
+ * keeps the chat shut: a check that failed must not stop the member.
+ */
+export function personalChatFailed(
+  status: number | undefined,
+  message: unknown
+): PersonalChatCheck {
+  if (!isRefusal({ status })) return { refusal: null, warning: null };
+  return {
+    refusal:
+      typeof message === 'string' && message ? message : PERSONAL_CHAT_REFUSED,
+    warning: null,
+  };
+}
+
 export async function postShareLog(
   post: (body: string) => Promise<ShareLogResponse | null | undefined>,
   payload: ShareLogPayload

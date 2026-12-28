@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: December 27, 2026
+              Last updated: December 28, 2026
             </p>
           </div>
 
@@ -238,8 +238,9 @@ export default function PrivacyPage() {
               <p className="text-slate-300">
                 <strong className="text-slate-200">In the app:</strong> open
                 More (or Settings in the owner portal) and tap Delete my
-                account. Your login is deleted at once. What else is deleted
-                depends on your account:
+                account. Your login is deleted at once, unless you delete from
+                the owner portal and also use that login for a workspace or as a
+                buyer. What else is deleted depends on your account:
               </p>
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
                 <li>
@@ -251,6 +252,10 @@ export default function PrivacyPage() {
                 <li>
                   if you are a member of someone else&apos;s workspace, the
                   workspace and its data stay with that organisation;
+                </li>
+                <li>
+                  in either case, if you also use the owner or buyer portal with
+                  that login, your portal account is deleted too;
                 </li>
                 <li>
                   in the owner portal, your links to agencies are deleted. The
@@ -341,12 +346,16 @@ export default function PrivacyPage() {
                 whether the workspace paid us. When our team archives,
                 reactivates or deletes a workspace, for example after an email
                 request, we log the action, its date, the administrator who took
-                it, and the workspace&apos;s name and internal ID. For a
-                deletion, the log also holds the user ID, role and email address
-                of every member. Deleting your workspace yourself in the app
-                does not add an entry, but any earlier entries stay. The log is
-                kept after the workspace is deleted and has no set erasure date;
-                the provisional period above does not apply to it.
+                it, and the workspace&apos;s name and internal ID. When our team
+                deletes a workspace, the log also holds the user ID, role and
+                email address of every member. When you delete your workspace
+                yourself in the app, we add one entry: that you deleted it, its
+                name and internal ID, your user ID, how many members it had, and
+                the date. That entry holds no email address, so a workspace
+                named after one is logged without its name. Any earlier entries
+                stay too. The log is kept after the workspace is deleted and has
+                no set erasure date; the provisional period above does not apply
+                to it.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if

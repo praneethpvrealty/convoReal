@@ -6,6 +6,7 @@ import {
   storageErrorMessage,
 } from './attachments';
 import { signOut } from './auth-store';
+import { isSessionEnded } from './ended-session';
 import { ENV } from './env';
 import { isDefinitiveAuthFailure } from './session-expiry';
 import { trackedFetch } from './tracked-fetch';
@@ -200,7 +201,7 @@ export async function apiResponse(
   // refresh mints a valid token — retry once with it.
   let token = session.access_token;
   let refreshDied = false;
-  if (res.status === 401) {
+  if (res.status === 401 && !isSessionEnded(session)) {
     const { data, error: refreshError } = await supabase.auth.refreshSession();
     if (data.session) {
       token = data.session.access_token;
@@ -268,7 +269,8 @@ export async function authHeaders(): Promise<Record<string, string>> {
 /**
  * Permanently delete the caller's login. An owner also takes the
  * workspace and all of its data; teammates are moved to their own
- * fresh workspaces first. Irreversible — always confirm before calling.
+ * fresh workspaces first. A Portfolio on the same login goes with it.
+ * Irreversible — always confirm before calling.
  */
 export function deleteAccount() {
   return apiFetch<{ ok: boolean; workspaceDeleted: boolean }>(

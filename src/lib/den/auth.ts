@@ -2,9 +2,12 @@
 // Owners Den — server-side auth context.
 //
 // The Den mirror of src/lib/auth/account.ts, for the property-owner
-// persona. A Den user is an auth.users row with NO profiles row
-// (migration 132) — every Engine RLS policy denies them by construction.
-// Their data access happens exclusively through /api/den/* handlers,
+// persona. A Den signup is an auth.users row with NO profiles row
+// (migration 132), so every Engine RLS policy denies it. That is not
+// enforced: phone sign-in resolves to whichever login already holds the
+// number, so a staff member can be a Den user on the same login. Never
+// read "has a den_users row" as "has no profile" (ACC-031).
+// Den data access happens exclusively through /api/den/* handlers,
 // which resolve a DenContext here and then query with the
 // service-role client under EXPLICIT owner scoping:
 //

@@ -76,10 +76,11 @@ const UNASSIGNED_QUEUE: RoutingResult = {
 
 /**
  * Verifies a candidate agent/team still belongs to this account before
- * trusting a routing_rules row — guards against a stale rule pointing at
- * a removed member or deleted team.
+ * trusting a routing_rules row, an automation step or a flow node —
+ * guards against a stale rule pointing at a removed member or deleted
+ * team.
  */
-async function resolveTeamForAgent(
+export async function resolveTeamForAgent(
   db: SupabaseClient,
   accountId: string,
   agentId: string
@@ -186,30 +187,30 @@ export async function resolveRouting(
 
   // Rule 4: lead source match.
   if (ctx.source) {
-    const sourceRule = activeRules.find(
+    const sourceRules = activeRules.filter(
       (r) =>
         r.rule_type === 'source_match' &&
         r.match_value?.toLowerCase() === ctx.source!.toLowerCase()
     );
-    if (sourceRule) {
-      if (sourceRule.target_agent_id) {
+    for (const rule of sourceRules) {
+      if (rule.target_agent_id) {
         const { valid, teamId } = await resolveTeamForAgent(
           db,
           ctx.accountId,
-          sourceRule.target_agent_id
+          rule.target_agent_id
         );
         if (valid) {
           return {
-            agentId: sourceRule.target_agent_id,
+            agentId: rule.target_agent_id,
             teamId,
             ruleUsed: 'source',
             requiresManualAssignment: false,
           };
         }
-      } else if (sourceRule.target_team_id) {
+      } else if (rule.target_team_id) {
         return {
           agentId: null,
-          teamId: sourceRule.target_team_id,
+          teamId: rule.target_team_id,
           ruleUsed: 'source',
           requiresManualAssignment: false,
         };

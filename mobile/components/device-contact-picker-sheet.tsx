@@ -121,7 +121,6 @@ function DeviceContactList({
             />
             <View style={{ flex: 1 }}>
               <Text
-                numberOfLines={1}
                 style={{
                   fontSize: 14,
                   fontFamily: f.semibold,

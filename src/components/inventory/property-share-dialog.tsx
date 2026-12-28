@@ -61,6 +61,13 @@ import { fetchListingMatchFeedback } from '@/lib/inventory/match-feedback-reques
 import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import {
   SHARE_UNRECORDED_NOTICE,
+  fetchPersonalChatCheck,
+  PERSONAL_CHAT_OPEN_ANYWAY,
+  PERSONAL_CHAT_WARNING_TITLE,
+  PERSONAL_SHARE_HINT,
+  PERSONAL_SHARE_NOT_SENT,
+  PERSONAL_SHARE_SENT,
+  personalShareQuestion,
   recordPropertyShares,
 } from '@/lib/inventory/share-log';
 import { useShareLinkGrant } from '@/hooks/useShareLinkGrant';
@@ -656,6 +663,19 @@ export function PropertyShareDialog({
   // Anonymous Guest (`v=` only attributes events, never filters).
   const [personalSearch, setPersonalSearch] = useState('');
   const [copiedPersonalId, setCopiedPersonalId] = useState<string | null>(null);
+  const [openingChatId, setOpeningChatId] = useState<string | null>(null);
+  const [chatWarning, setChatWarning] = useState<{
+    contact: Contact;
+    message: string;
+  } | null>(null);
+  // Chats opened in the agent's own WhatsApp and not answered for yet. The
+  // app cannot see whether they pressed send there, so only they can say.
+  const [openedChats, setOpenedChats] = useState<
+    { propertyId: string; contact: Contact }[]
+  >([]);
+  const unansweredChats = openedChats.filter(
+    (chat) => chat.propertyId === property?.id
+  );
   const [inventorySharingContactId, setInventorySharingContactId] = useState<
     string | null
   >(null);
@@ -747,22 +767,62 @@ export function PropertyShareDialog({
     );
   };
 
-  const handleWhatsAppPersonal = (contact: Contact) => {
-    const pending = claimTab(unmasked);
+  const handleWhatsAppPersonal = (contact: Contact, confirmed = false) => {
+    if (!property || openingChatId) return;
+    const propertyId = property.id;
+    // Claimed before the check: a tab opened after it is blocked as a pop-up.
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      toast.error(
+        'Your browser blocked the WhatsApp tab. Allow pop-ups for this site and try again.'
+      );
+      return;
+    }
+    tab.opener = null;
+    setOpeningChatId(contact.id);
     void (async () => {
       try {
+        if (!confirmed) {
+          const check = await fetchPersonalChatCheck(contact.id);
+          if (check.refusal) {
+            tab.close();
+            toast.error(check.refusal);
+            return;
+          }
+          if (check.warning) {
+            tab.close();
+            setChatWarning({ contact, message: check.warning });
+            return;
+          }
+        }
         const token = await ensureContactGrant(contact.id);
         const message = buildPersonalMessage(contact, token);
         const phone = (contact.phone ?? '').replace(/\D/g, '');
-        openInTab(
-          `https://wa.me/${phone}?text=${encodeURIComponent(message)}`,
-          pending
-        );
-        captureSharesToJourney([contact.id], true);
+        if (tab.closed) return;
+        tab.location.href = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+        setOpenedChats((chats) => [
+          ...chats.filter(
+            (chat) =>
+              chat.propertyId !== propertyId || chat.contact.id !== contact.id
+          ),
+          { propertyId, contact },
+        ]);
       } catch (err) {
-        unmaskFailed(err, pending);
+        unmaskFailed(err, tab);
+      } finally {
+        setOpeningChatId(null);
       }
     })();
+  };
+
+  const answerOpenedChat = (contactId: string, sent: boolean) => {
+    setOpenedChats((chats) =>
+      chats.filter(
+        (chat) =>
+          chat.propertyId !== property?.id || chat.contact.id !== contactId
+      )
+    );
+    if (sent) captureSharesToJourney([contactId], true);
   };
 
   const handleCopyPersonal = async (contact: Contact) => {
@@ -2959,10 +3019,15 @@ export function PropertyShareDialog({
                               )}
                             <Button
                               size="sm"
+                              disabled={openingChatId !== null}
                               onClick={() => handleWhatsAppPersonal(contact)}
                               className="flex h-7 items-center gap-1 bg-emerald-600 px-2.5 text-xs font-bold text-white hover:bg-emerald-500"
                             >
-                              <Smartphone className="size-3" />
+                              {openingChatId === contact.id ? (
+                                <Loader2 className="size-3 animate-spin" />
+                              ) : (
+                                <Smartphone className="size-3" />
+                              )}
                               WhatsApp
                             </Button>
                             <Button
@@ -3231,6 +3296,52 @@ export function PropertyShareDialog({
                 data-testid="share-send-bar"
                 className="sticky bottom-0 z-10 -mx-4 space-y-2 border-t border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur"
               >
+                {unansweredChats.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="Chats opened in your WhatsApp"
+                    className="space-y-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5"
+                  >
+                    <div className="max-h-32 space-y-2 overflow-y-auto">
+                      {unansweredChats.map(({ contact }) => (
+                        <div
+                          key={contact.id}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <p className="min-w-0 flex-1 text-xs font-bold text-white">
+                            {personalShareQuestion(
+                              hasRealName(contact)
+                                ? (contact.name ?? '')
+                                : (contact.phone ?? 'them')
+                            )}
+                          </p>
+                          <div className="flex shrink-0 gap-1.5">
+                            <Button
+                              size="sm"
+                              onClick={() => answerOpenedChat(contact.id, true)}
+                              className="h-7 bg-emerald-600 px-2.5 text-xs font-bold text-white hover:bg-emerald-500"
+                            >
+                              {PERSONAL_SHARE_SENT}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                answerOpenedChat(contact.id, false)
+                              }
+                              className="h-7 border-slate-700 px-2.5 text-xs text-slate-300 hover:bg-slate-800"
+                            >
+                              {PERSONAL_SHARE_NOT_SENT}
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      {PERSONAL_SHARE_HINT}
+                    </p>
+                  </div>
+                )}
                 {(grantBusy || unmasked) && (
                   <p
                     className={`flex items-center gap-1.5 text-xs font-medium ${
@@ -3293,6 +3404,7 @@ export function PropertyShareDialog({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
+                    disabled={openingChatId !== null}
                     onClick={() => {
                       const preselected = contacts.find(
                         (contact) => contact.id === preSelectedContactId
@@ -4274,6 +4386,42 @@ export function PropertyShareDialog({
             </div>
           </div>
         )}
+        <Dialog
+          open={chatWarning !== null}
+          onOpenChange={(next) => {
+            if (!next) setChatWarning(null);
+          }}
+        >
+          <DialogContent className="border-slate-800 bg-slate-900 text-white sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>{PERSONAL_CHAT_WARNING_TITLE}</DialogTitle>
+              <DialogDescription className="text-slate-400">
+                {chatWarning?.message}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setChatWarning(null)}
+                className="border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  if (!chatWarning) return;
+                  setChatWarning(null);
+                  handleWhatsAppPersonal(chatWarning.contact, true);
+                }}
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                {PERSONAL_CHAT_OPEN_ANYWAY}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </DialogContent>
     </Dialog>
   );

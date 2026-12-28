@@ -103,7 +103,7 @@ describe('cleanup-images disabled short-circuit', () => {
     expect(sweepExpiredLookups).toHaveBeenCalledTimes(1);
   });
 
-  it('[BIL-005] erases expired payment records daily, even when the other sweep fails', async () => {
+  it('[BIL-010] erases expired payment records daily, even when the other sweep fails', async () => {
     process.env.AUTOMATION_CRON_SECRET = 'sekret';
     sweepExpiredLookups.mockRejectedValueOnce(new Error('down'));
     const res = await GET(

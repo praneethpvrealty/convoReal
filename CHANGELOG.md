@@ -17,8 +17,240 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 28 December 2026
+
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to.
+  **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
+- **Deleting a workspace no longer fails on a database restored from a
+  backup.** If the workspace held an approved, executed or replaced deal
+  document, a deal timeline, a published update or a paid co-broker payout,
+  the deletion stopped after the teammates had already been moved out. It now
+  goes through. These records are still protected while the workspace is in
+  use.
+  **Migration required:** `20261228105000_deal_guards_allow_workspace_delete.sql`,
+  after `20261227100200_login_delete_keeps_workspace_rows.sql`.
+
+- **Only the owner can delete a team.** The app already offered this to the
+  owner alone, but the server also accepted it from a leader, for any team in
+  the workspace. Deleting a team leaves its members, contacts and conversations
+  without one and deletes the routing rules that send to it. **Migration
+  required:** `20261228095026_team_delete_owner_only.sql`.
+
+- **A leader without a team can no longer change other teams.** A leader who
+  was in no team, such as one who had just joined, could put any agent of the
+  workspace in any team, and any leader could take agents out of teams that
+  were not theirs or name themselves as another team's leader. A leader now
+  changes only the team they lead or are in. In Settings → Teams, "Add member"
+  offers a leader the agents who are in no team, and no longer those of another
+  leader's team. The owner can still move anyone to any team. **Migration
+  required:** `20261228093249_leader_manages_only_own_team.sql`.
+
+- **A teammate who deletes their own login no longer takes the workspace's data
+  with them.** The app said the workspace and its data stay, but the contacts,
+  deals, conversations, pipelines, templates and other records that person had
+  created were deleted too. They now pass to the workspace owner, along with
+  the person's appointments and to-dos. Only what is personal goes: their
+  profile, notifications, digest settings and calendar connections. Someone who
+  had moved a deal, raised an invoice or added a client to the journey could
+  not delete their login at all, and one failed attempt left a login with no
+  workspace; both are fixed.
+  A routing rule that named them stays without an agent; when several rules
+  match one lead source, routing now uses the next one instead of stopping
+  there. To use the emptied rule again, delete it and add it with a new agent.
+  A login that owns a workspace can no longer be deleted ahead of it. An owner
+  who deleted their Portfolio account with the same login could lose the whole
+  workspace; that is now refused.
+  **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
+- **The bot no longer says "nothing fits" when a listing it already shared
+  does.** A buyer who restated their areas was told nothing live fits, although
+  the plot sent the day before still matched. The reply now names that listing
+  again, with its price and link, and offers photos or a site visit. Listings
+  the buyer rejected are never brought back.
+
+- **Making an imported listing confidential no longer breaks the original.**
+  Turning on the confidential switch for a listing imported from another
+  workspace took the photos out of that workspace's storage, so its own listing
+  showed broken images. The importing workspace now gets its own private copies
+  and the original keeps its photos. Making your own listing confidential works
+  as before: its photos also disappear from any workspace that imported it.
+- **A photo added along with the confidential switch is no longer lost.**
+  Adding a photo and turning the switch on or off in the same save dropped the
+  new photo from the listing, and a photo removed in that save came back. The
+  listing now keeps exactly the photos you saved, and turning the switch on
+  makes all of them private. On web and mobile.
+- **You can delete your account when your workspace is archived.** Delete my
+  account in the mobile app was refused with a message to contact support. An
+  owner can now delete their account and the archived workspace with it, and a
+  member can delete their own login. Everything else in an archived workspace
+  stays blocked.
+- **Workspaces their owner deletes are now in the audit log.** Only deletions by
+  a platform admin were recorded. When an owner deletes their account, the log
+  now keeps the workspace's name and ID, the owner's user ID, the number of
+  members and the date, and no email address. The privacy policy says so.
+- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
+  line per payment stays for tax, accounting and refunds: the date, amount and
+  currency, what was bought, the payment provider's reference numbers and the
+  workspace's internal ID. It holds no names or contact details and nothing
+  from the workspace itself, but it can still be matched to the payment
+  provider's records and to the separate administrator log. Each record is
+  due to be erased eight years after the end of the financial year of the
+  payment, a provisional period that may change after professional advice. A
+  workspace that never paid leaves no payment record. **Migration required:**
+  `20261227080000_deleted_workspace_payments.sql`.
+- **The privacy page and the delete prompt now say what a deletion leaves
+  behind.** Deleting a workspace deletes its records and its contact photos.
+  Other files stay in storage, some of them open to anyone with the link, and
+  so do beta invitations, which can hold a phone number or email. Both places
+  used to suggest everything went. They also say what the administrator log
+  keeps when you delete your workspace, and the privacy page says when a login
+  you also use for a workspace or as a buyer stays. What is deleted has not
+  changed.
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
+- **Paid Marketplace flows are now actually paid.** The price typed when an item
+  was created was dropped, so it was published free, and a paid flow could be
+  turned on from the Flows page without buying it. The price and currency are
+  now saved before any workspace gets a copy, and an unpaid copy cannot be
+  turned on from anywhere. A workspace now gets a paid flow only when it buys
+  it: until then it sees the name, description and price, not a draft on the
+  Flows page. Flows that are already on keep running, no draft is removed, and
+  a workspace that turned a flow on while it was free keeps it. A buyer who
+  deletes their copy is no longer asked to pay again when it is re-created, and
+  the admin screen no longer goes blank after publishing or refreshing an item.
+  Items already saved with the wrong price need their price set by hand.
+  Built-in templates can no longer be given a price, because every workspace
+  can already copy them free; to sell a flow, publish one you built.
+  **Migration required, after the deployment is live:**
+  `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
+  change ignores a payment from a workspace that has no copy yet.
+- **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
+  Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
+  while WhatsApp was limiting marketing messages to that person. That limit is
+  on your business number, so the app now tells you about it and lets you
+  choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
+  checked, such as on a weak connection. Following up a whole broadcast from
+  your own number still leaves out the people under a limit. On web and mobile.
+- **A teammate who leaves no longer keeps their chats.** When someone was
+  removed from the team or deleted their login, their conversations stayed
+  assigned to them. Team leaders could not see those chats, new messages in
+  them were not routed to anyone else, and alerts still went to the person who
+  had left. The chats now become unassigned; one that belongs to a team stays
+  with that team. An automation or flow that names someone who has left no
+  longer assigns chats to them. **Migration required:**
+  `20261228093500_unassign_departed_agent_conversations.sql`.
+
+- **Clear warning before you move a number off WhatsApp.** The guided setup
+  and the "Do it for me" form used to say your phone chats were safe when you
+  connected a number already on WhatsApp. They are not: the number's WhatsApp
+  account has to be deleted first, which erases its chats. Both now say so and
+  suggest a separate number. The two WhatsApp pages of the quick-start guide
+  are rewritten too: they no longer say the WhatsApp Business app can stay on a
+  connected number.
+
+- **WhatsApp connects through Meta's sign-up window, not your own Meta app.**
+  The guided setup used to walk you through creating a Meta app and pasting its
+  access token. A number connected that way could send messages but never
+  receive replies, while "Verify with Meta" said it was live. The setup page now
+  offers Connect with Meta and Do it for me. An access token from another Meta
+  app is refused with an explanation, and "Verify with Meta" says live only when
+  ConvoReal's own app is receiving the messages. Self-hosters: keep
+  `META_APP_SECRET` set to the secret of the app that issued your token.
+
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
+
 #### 27 December 2026
 
+- **Signing out no longer waits for our sign-in service to answer.** When the
+  service was too slow, the website went to the login page with the sign-in
+  still in the browser, and could open the dashboard again. Signing out now
+  removes it from the browser or phone within about two seconds, including when
+  the sign-in had already expired. Other devices stay signed in when the
+  service did not answer.
+- **A slow answer after signing out no longer changes who is signed in.** An
+  answer that arrived after someone else had signed in on the same phone could
+  sign them out, and one that arrived late could bring back the sign-in that
+  had just been removed. Both are now ignored, on the website and in the app.
+- **The app signs out even when the phone won't read its saved sign-in.** It
+  used to stop with an error and keep it. If the phone won't read it when the
+  app opens, the app now shows the login page instead of staying on the
+  opening screen.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
+- **Contact names are shown in full across the mobile app.** A name next to a
+  name tag, call button or time was cut, sometimes to a few letters ("B…").
+  The name now takes the room it needs, and the rest moves to the line below
+  when it doesn't fit: on Contacts, Agents, Inbox, Calendar, Deals, Journey,
+  Focus, Pulse, Match Radar, Requirements, the contact pickers and the
+  approval lists. In a chat's title bar a long name takes two smaller lines.
+- **Showcase Pulse no longer draws visitors over the listings.** On Android the
+  visitor activity cards could appear on top of the viewed listings, leaving
+  both unreadable. They now stay below. The same fix covers the other mobile
+  lists that fade in, such as Contacts, Properties, Deals and Match Radar.
+- **A viewer made a Leader in Teams can now make changes.** Settings → Teams
+  showed the new role but the person stayed read-only, even after being changed
+  back to Agent. A promotion there now works like one in Settings → Members.
+  **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
+- **A workspace that can't be deleted keeps its subscription.** The Razorpay
+  subscription was cancelled before the workspace was deleted, and a cancelled
+  subscription can't be restarted. When the deletion then failed, as it still
+  does for a workspace that has recorded a client payment, the workspace stayed
+  and its subscription was gone. The workspace is now deleted first and the
+  subscription cancelled right after. If Razorpay doesn't confirm it, the
+  cancellation is retried until it does. If Razorpay can't be reached
+  beforehand, nothing is deleted, as before. **Migration required:**
+  `20261227113851_subscription_cancellation_queue.sql`, applied before this
+  version. Until then this version refuses to delete workspaces.
+- **Deleting a workspace now cancels its Razorpay subscription.** The
+  subscription used to stay live with Razorpay, which could keep charging for
+  a workspace that no longer existed. It is now cancelled at once, whether the
+  owner deletes their account or a platform admin deletes the workspace. If
+  Razorpay can't be reached beforehand, nothing is deleted and the message says
+  so. Cancelling a plan also no longer shows it
+  as cancelled when Razorpay did not take the cancellation.
+- **Downgrading a plan now changes what is charged.** Choosing a lower plan
+  only changed our own records, so Razorpay kept charging the old price, even
+  after a move to Starter. The change is now scheduled in Razorpay for the end
+  of the billing cycle, and is shown only once Razorpay has accepted it. "Cancel
+  change", which always failed, now works for a move between paid plans. A move
+  to Starter ends the autopay and can't be undone, and the screen says so before
+  you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
+  plan; the screen now explains that and what to do instead. It also says so
+  when a payment is due, since the plan can't change until that is cleared. If
+  Razorpay doesn't answer, we check whether the change was made before saying
+  so, and a renewal charged on the old plan keeps that plan. Only one plan
+  change runs at a time: a second one, from another tab for example, waits until
+  the first is settled, or five minutes when Razorpay didn't answer. An upgrade
+  or cancellation we couldn't save no longer says it worked, a refusal no longer
+  promises that your plan stays the same, and a plan that was started without
+  Razorpay no longer warns that a move to Starter can't be undone. Deleting a
+  workspace also withdraws its scheduled change if Razorpay won't cancel the
+  subscription around it.
+- **The website now describes the plans we actually sell.** Paid plans no
+  longer offer a free trial that didn't exist, their prices say "+ 18% GST",
+  and the custom domain answer no longer names plans we don't have or promises
+  a customer's own domain. The website's chat assistant gives the same answers.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its
@@ -33,6 +265,21 @@ than a written entry. Newest first.
   anything of their own in it, such as a contact, a listing, a to-do, an edited
   template, a paid plan or a teammate, is still refused and left as it was.
   **Migration required:** `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A removed viewer can use their own workspace.** Removing a viewer from a
+  team gives them a workspace of their own, but they stayed read-only and could
+  not change anything in it, and they were still read-only after joining another
+  team as an agent or admin. They can now write in their own workspace, and
+  accepting an invitation gives them exactly the access of the role they were
+  invited as. **Migration required:**
+  `20261227063020_read_only_status_on_account_move.sql`, after
+  `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A person who changes workspace no longer keeps their old team.** Someone
+  removed from a team in one workspace stayed linked to it after joining
+  another, so Settings → Teams there showed them neither in a team nor as
+  unassigned, and chats routed to them were filed under the old team. They now
+  arrive with no team and appear as unassigned. **Migration required:**
+  `20261227092144_team_cleared_on_account_move.sql`, after
+  `20261227063020_read_only_status_on_account_move.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
@@ -43,6 +290,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **An admin with no team can only hand off contacts they can see.** Handing
+  off a contact treated "no team" as a team, so an admin who was in no team
+  could take a contact assigned to a colleague who had none either, although
+  the contact was hidden from them. They can now hand off their own contacts
+  and the unassigned ones. An owner or a coordinator can still reassign any
+  contact, such as those of someone who has left. **Migration required:**
+  `20261227121741_handoff_only_visible_contacts.sql`.
 - **You can delete your account before verifying your phone.** The mobile app
   keeps you on the phone verification screen until your WhatsApp number is
   confirmed, and that screen only let you sign out. It now also has Delete my
@@ -60,6 +314,11 @@ than a written entry. Newest first.
   Merging keeps the surviving contact's photo, or takes the duplicate's when
   it has none. **Migration required:**
   `20261227054338_contact_photos_bucket.sql`.
+- **Reading a sale deed schedule now works on mobile.** Uploading a PDF or
+  photo on the Guidance value screen failed on the phone before anything was
+  sent, and had since the screen shipped in September. No credits were taken
+  for those attempts. A missing or empty file, or one over 4 MB, is now refused
+  with a clear message before it is read.
 - **A paid plan now starts when the payment goes through.** Opening the
   Razorpay checkout used to switch the workspace to the paid plan straight
   away, and it stayed there even if nobody paid. The workspace now keeps its
@@ -70,33 +329,42 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
-- **A workspace with recorded client payments can be deleted.** Deleting your
-  account failed if any deal's payment schedule had money received against it,
-  after your teammates had already been moved out. It now goes through. The
-  payment records are deleted with the workspace and cannot be recovered, so
-  keep your own copy of anything you must retain. In a workspace that is
-  still in use nothing changes: a received payment cannot be removed, and
-  neither can the deal it belongs to. **Migration required:**
-  `20261227070500_tranche_guard_allows_account_delete.sql`.
-- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
-  line per payment stays for tax, accounting and refunds: the date, amount and
-  currency, what was bought, the payment provider's reference numbers and the
-  workspace's internal ID. It holds no names or contact details and nothing
-  from the workspace itself, but it can still be matched to the payment
-  provider's records and to the separate administrator log. Each record is
-  due to be erased eight years after the end of the financial year of the
-  payment, a provisional period that may change after professional advice. A
-  workspace that never paid leaves no payment record. **Migration required:**
-  `20261227080000_deleted_workspace_payments.sql`.
-- **The privacy page and the delete prompt now say what a deletion leaves
-  behind.** Deleting a workspace deletes its records and its contact photos.
-  Other files stay in storage, some of them open to anyone with the link, and
-  so do beta invitations, which can hold a phone number or email. Both places
-  used to suggest everything went. What is deleted has not changed.
+- **A workspace that signed up through a referral can now be deleted.**
+  Deleting it from the app would fail with "Could not delete your workspace",
+  after its teammates had already been moved out, because the referrer's credit
+  history still pointed at it. The deletion now goes through. Deleting the
+  referrer's workspace works too, also when the referred workspace's credit
+  history points at it. The workspace that stays keeps its credit history and
+  the credits it can spend. If the referred workspace goes before its 7-day
+  activation, the referrer's pending reward is cancelled with a line in the
+  credit history, instead of showing as pending for ever.
+  **Migration required:**
+  `20261227063000_credit_tx_related_account_set_null.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
   link instead. Signing in works as before.
+- **A listing shared from your own WhatsApp is recorded only once you say it
+  was sent.** The listing share screen used to mark the listing as shared the
+  moment WhatsApp opened, even if you closed the chat without sending. It now
+  stays open and asks "Did you send it to …?". Sent records the share; I did
+  not send it records nothing. The chat also stays closed while WhatsApp is
+  limiting marketing messages to that person, because Meta warns against
+  using another number to get around its limits. On web and mobile.
+- **A promoted viewer can use their new role.** Changing a viewer to agent or
+  admin in Settings → Members showed the new role, but they stayed read-only and
+  every change they made was refused. The same happened to a viewer who was
+  given ownership of the workspace. Both now get the access their role allows.
+  **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
+- **Referral credits can now be paid, but are not switched on yet.** A balance
+  check in the database would have refused the welcome bonus for signing up
+  through a referral link, the bonus when that workspace moves to a paid plan
+  and the monthly earnings after it, and the app would have recorded them as
+  given. Each one is now recorded and credited together, once, and a failed one
+  is reported instead of marked as paid. Nobody receives any yet: the two jobs
+  that record referral sign-ups and pay the monthly earnings are not scheduled.
+  **Migration required:** `20261227071500_referral_grants_atomic.sql`, applied
+  straight after this version is merged.
 
 #### 26 December 2026
 

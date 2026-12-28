@@ -48,6 +48,18 @@ Extends default Auth users with workspace attributes.
 - `account_id` (UUID, FK -> `accounts`): Links the profile to their active tenant workspace.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
+- `team_id` (UUID, FK -> `teams`): The team the member is in, or NULL. Changed only through `set_member_team(p_user_id, p_team_id)`. An owner can use any team of the account; for a leader, both the team an agent joins and the one they leave must name the leader in `teams.leader_id` or be the leader's own `team_id`. The `teams_update` policy lets only the owner and the named leader edit a team (ACC-032), and `teams_delete` lets only the owner delete one (ACC-033).
+
+**When a login is deleted** (migration 20261227100200, ACC-027): the
+`hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
+rows that person created to the owner of the account each row is in, whichever
+way the login is deleted. Personal rows (`profiles`, notifications and devices,
+digest settings and logs, calendar tokens, OAuth grants, `journey_compartments`,
+`whatsapp_reply_bridges`, `den_users`, `buyer_users`) go with the login. Columns
+that are `ON DELETE SET NULL` lose the author and keep the row. The trigger
+refuses a login that still owns a workspace: production has
+`accounts.owner_user_id` as `ON DELETE CASCADE`, not the `RESTRICT` that
+migration 017 declares, so delete the `accounts` row first.
 
 #### 3. `account_invitations`
 
@@ -59,7 +71,7 @@ Pending team member invitations.
 - `role` (account_role_enum): Assigned role.
 - `expires_at` / `accepted_at` (TIMESTAMPTZ).
 
-`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021).
+`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023). Both also clear `profiles.team_id`, which names a team of the account being left (ACC-025).
 
 ---
 
@@ -216,6 +228,8 @@ Metadata tracking active chat threads.
 - `contact_phone` (TEXT): Normalized recipient phone.
 - `last_message_text` (TEXT) / `last_message_at` (TIMESTAMPTZ).
 - `unread_count` (INTEGER).
+- `assigned_agent_id` (UUID, no foreign key): the member who holds the thread. A trigger on `profiles` (`unassign_departed_agent_conversations`) clears it when that person moves to another account or their login is deleted (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`): the team it is scoped to; kept when the agent leaves.
 - `bot_paused_at` (TIMESTAMPTZ): set while an agent has switched the bot off for this thread; every automated bot message to it is held back.
 - `bot_paused_until` (TIMESTAMPTZ): a timed hold set for four hours whenever a person replies from the inbox or the reply bridge; the bot stays quiet until it passes.
 
@@ -472,7 +486,10 @@ The Owners Den is the authenticated portal for property owners — a parallel
 identity class to staff. A Den user is an `auth.users` row with **no
 `profiles` row**, so every `is_account_member()`-based RLS policy denies
 them by construction; their data access happens through `/api/den/*`
-(service role + explicit owner scoping via `src/lib/den/auth.ts`).
+(service role + explicit owner scoping via `src/lib/den/auth.ts`). Nothing in
+the schema enforces the missing profile: a staff member who signs in to the
+Den with their own number gets a `den_users` row on their staff login.
+Deleting the Den identity then removes that row and keeps the login (ACC-031).
 
 - `den_users`: One row per Den login. `auth_user_id` (unique, → auth.users),
   verified WhatsApp `phone` + `phone_normalized` (last-10 digits), display
@@ -605,7 +622,21 @@ are written only by the service role.
 - `oauth_tokens`: access and refresh token pairs under a grant. A refresh
   stamps `rotated_at` on the old row and inserts a new one. No policies.
 
-### Group M: Payment records (migration 20261227080000)
+### Group M: Billing after a workspace is deleted (migration 20261227113851)
+
+- `subscription_cancellations`: the Razorpay subscriptions a deleted workspace
+  leaves to be cancelled (`account_id`, `razorpay_subscription_id`, `ends_at`
+  for a plan already due to end, `attempts`, `next_attempt_at`, `last_error`,
+  `stuck` once it needs a person).
+  A `BEFORE DELETE` trigger on `accounts` writes the rows inside the delete's
+  own transaction, from `workspace_razorpay_subscriptions()`, so a refused
+  delete leaves none.
+  `account_id` is **not a foreign key**, because the row outlives the
+  workspace. The app and `/api/cron/subscription-cancellations` delete a row
+  only once Razorpay reports the subscription ended, so any row still here may
+  still charge someone. RLS on, no policies: service role only.
+
+### Group N: Payment records after a workspace is deleted (migration 20261227080000)
 
 - `deleted_workspace_payments`: what a deleted workspace had paid
   ConvoReal, one row per payment (`account_id`, `kind`, `product`,
@@ -618,10 +649,11 @@ are written only by the service role.
   the daily `cleanup-images` cron erases rows past it. RLS on with no
   policies; the service role can only read and delete. The row holds no name
   but is not anonymous: its references match the gateway's records, and
-  `account_id` matches `account_lifecycle_log`, the separate admin log that
-  keeps names and emails with no erasure date. `/privacy` describes both, so
-  change it with them. The eight years are provisional until an adviser
-  confirms them.
+  `account_id` matches `account_lifecycle_log`, the separate admin log that has
+  an entry for every deletion by an owner or a platform admin and no erasure
+  date; it keeps the workspace name, and the members' emails when a platform
+  admin deleted it. `/privacy` describes both, so change it with them. The
+  eight years are provisional until an adviser confirms them.
 
 ---
 

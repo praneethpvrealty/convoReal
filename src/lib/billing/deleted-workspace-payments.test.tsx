@@ -49,7 +49,7 @@ const columns = [
     .matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|BIGINT|TIMESTAMPTZ|DATE)\b/gm),
 ].map((match) => match[1]);
 
-describe('[BIL-005] what is kept when a workspace is deleted', () => {
+describe('[BIL-010] what is kept when a workspace is deleted', () => {
   it('keeps only the payment itself, never a name or a contact detail', () => {
     expect(columns).toEqual([
       'id',
@@ -117,7 +117,7 @@ describe('[BIL-005] what is kept when a workspace is deleted', () => {
   });
 });
 
-describe('[BIL-005] erasing records past their date', () => {
+describe('[BIL-010] erasing records past their date', () => {
   beforeEach(() => {
     calls.length = 0;
     result.value = { data: [{ id: 'a' }, { id: 'b' }], error: null };
@@ -144,7 +144,7 @@ describe('[BIL-005] erasing records past their date', () => {
   });
 });
 
-describe('[BIL-005] what the privacy page says is kept', () => {
+describe('[BIL-010] what the privacy page says is kept', () => {
   const html = renderToStaticMarkup(<PrivacyPage />);
 
   it.each([
@@ -185,7 +185,7 @@ describe('[BIL-005] what the privacy page says is kept', () => {
     expect(log).toContain(
       'the user ID, role and email address of every member'
     );
-    expect(log).toContain('any earlier entries stay');
+    expect(log).toContain('Any earlier entries stay too');
     expect(log).toContain(
       'has no set erasure date; the provisional period above does not apply to it'
     );
@@ -196,6 +196,25 @@ describe('[BIL-005] what the privacy page says is kept', () => {
     );
     expect(route).toMatch(
       /'deleted', \{\s+name: accountRow\.name,\s+member_count: members\.length,\s+members: members\.map\(\(m\) => \(\{\s+user_id: m\.user_id,\s+role: m\.account_role,\s+email: m\.email,\s+\}\)\),\s+\}\);/
+    );
+  });
+
+  it("says what an owner's own deletion adds to that log", () => {
+    const log = html.slice(html.indexOf('id="administrator-log"'));
+    expect(log).toContain(
+      'When you delete your workspace yourself in the app, we add one entry: that you deleted it, its name and internal ID, your user ID, how many members it had, and the date.'
+    );
+    expect(log).toContain(
+      'That entry holds no email address, so a workspace named after one is logged without its name.'
+    );
+    expect(log).not.toContain('does not add an entry');
+
+    const route = readFileSync(
+      join(process.cwd(), 'src/app/api/account/delete/route.ts'),
+      'utf8'
+    );
+    expect(route).toMatch(
+      /logLifecycleEvent\(ctx\.accountId, ctx\.userId, 'deleted', \{\s+name: \/\\S@\\S\/\.test\(ctx\.account\.name\) \? null : ctx\.account\.name,\s+member_count: \(members \?\? \[\]\)\.length \+ 1,\s+owner_user_id: ctx\.userId,\s+deleted_by: 'owner',\s+\}\);/
     );
   });
 });

@@ -14,9 +14,9 @@
 -- the payment and deletion times. Nothing names a person or a business,
 -- and nothing from the brokerage's own records is copied. The row is not
 -- anonymous: the references match the gateway's records, and the
--- workspace id matches account_lifecycle_log when a platform admin
--- acted on the workspace. /privacy lists the same fields and says so;
--- change both together.
+-- workspace id matches account_lifecycle_log, which has an entry for
+-- every deletion by an owner or a platform admin. /privacy lists the
+-- same fields and says so; change both together.
 --
 -- Razorpay announces one subscription payment twice, as activated and as
 -- charged. The bare activation is copied only when no charge for the
@@ -37,7 +37,7 @@
 -- Service role only: RLS on, no policies.
 --
 -- Not additive: it changes what deleting an account does. Apply it
--- after the merge, together with 20261227070500. Idempotent.
+-- after the merge. Idempotent.
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS deleted_workspace_payments (

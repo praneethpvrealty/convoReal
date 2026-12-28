@@ -106,6 +106,26 @@ const RATE_LIMIT = /130429|131056|rate limit|too many requests/i;
 const UNEXPLAINED =
   /^(?:unknown error|delivery failed|whatsapp could not deliver this message\.?)?$/i;
 
+function limitEnd(until: Date): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(until);
+}
+
+/** What to tell a member before they message a paused contact themselves. */
+export function marketingPauseWarning(
+  suppressedUntil: string | null | undefined,
+  now: Date = new Date()
+): string | null {
+  const until = suppressedUntil ? new Date(suppressedUntil) : null;
+  if (!until || !(until > now)) return null;
+  return `WhatsApp is limiting marketing messages to them from your business number until ${limitEnd(until)}. You can still message them yourself, but only if they are expecting it: people who do not want a message can block or report your number.`;
+}
+
 /**
  * Why a broadcast message did not arrive, in words a member can act on.
  * `limit` is WhatsApp holding the message back: a marketing cap on the
@@ -140,13 +160,7 @@ export function undeliveredReason(
   if (marketing || until) {
     return {
       reason: until
-        ? `WhatsApp marketing limit until ${new Intl.DateTimeFormat('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            day: 'numeric',
-            month: 'short',
-            hour: 'numeric',
-            minute: '2-digit',
-          }).format(until)}`
+        ? `WhatsApp marketing limit until ${limitEnd(until)}`
         : 'WhatsApp marketing limit',
       blocked: 'limit',
     };

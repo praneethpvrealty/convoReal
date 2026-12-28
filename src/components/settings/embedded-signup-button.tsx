@@ -283,6 +283,17 @@ export function EmbeddedSignupButton({
   );
 }
 
+export function ConnectOwnerNote() {
+  const { isOwner } = useAuth();
+  if (isOwner || !embeddedSignupClientConfig()) return null;
+  return (
+    <p className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs leading-relaxed text-slate-400">
+      Only the account owner can connect a number through Meta. Ask them to open
+      this page, or ask us to set it up with you.
+    </p>
+  );
+}
+
 export function EmbeddedSignupCard({
   onConnected,
   liveNumber,

@@ -14,6 +14,7 @@ const {
   areaNearMissLine,
   buildAreaNearMissLine,
   findAreaNearMiss,
+  wantedTypeFirst,
 } = await import('./area-near-misses');
 const { MAX_NEAR_MISS_AREAS, nearMissAreas } =
   await import('./area-near-misses');
@@ -39,6 +40,24 @@ const suryaCityRental = {
   listing_type: 'Rent' as const,
   location: 'Surya City, Chandapura',
 };
+
+describe('wantedTypeFirst', () => {
+  const office = { id: 'office', type: 'Commercial Office Space' };
+  const plot = { id: 'plot', type: 'Residential Plot' };
+  const site = { id: 'site', type: 'Residential Land/ Plot' };
+
+  it('[INB-015] puts the property type the lead asked for first in the link', () => {
+    expect(
+      wantedTypeFirst([office, plot, site] as never[], [
+        'residential-plot',
+      ]).map((row: { id: string }) => row.id)
+    ).toEqual(['plot', 'site', 'office']);
+  });
+
+  it('keeps the order when the lead stated no type', () => {
+    expect(wantedTypeFirst([office, plot] as never[])).toEqual([office, plot]);
+  });
+});
 
 describe('findAreaNearMiss', () => {
   it("[INB-015] finds the lead's own locality at any price, cheapest first, same deal type only", () => {

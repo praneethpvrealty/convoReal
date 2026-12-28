@@ -1,6 +1,11 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { logLifecycleEvent } from '@/lib/auth/lifecycle-log';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
+import {
+  assertSubscriptionsCanBeCancelled,
+  cancelQueuedSubscriptions,
+} from '@/lib/billing/deleted-workspace-subscriptions';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
 import {
   checkRateLimit,
@@ -8,30 +13,6 @@ import {
   RATE_LIMITS,
 } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-
-/** Best-effort audit row — never blocks the action it's recording. */
-async function logLifecycleEvent(
-  accountId: string,
-  actorUserId: string,
-  action: 'archived' | 'reactivated' | 'deleted',
-  snapshot: Record<string, unknown>
-) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabaseAdmin() as any)
-    .from('account_lifecycle_log')
-    .insert({
-      account_id: accountId,
-      actor_user_id: actorUserId,
-      action,
-      snapshot,
-    });
-  if (error) {
-    console.error(
-      `[admin/organizations] audit log insert failed (${action}):`,
-      error
-    );
-  }
-}
 
 /**
  * PATCH /api/admin/organizations/[id]
@@ -133,7 +114,8 @@ export async function PATCH(
  *
  * Permanently delete an account and all its data via CASCADE.
  * This is IRREVERSIBLE. Requires the account to be archived first as a
- * safety check.
+ * safety check, and stops if Razorpay can't be asked about its subscription,
+ * which is cancelled only once the account is gone (BIL-006).
  * Protected by super_admin role.
  */
 export async function DELETE(
@@ -173,6 +155,12 @@ export async function DELETE(
         { error: 'Account must be archived before it can be deleted' },
         { status: 422 }
       );
+    }
+
+    try {
+      await assertSubscriptionsCanBeCancelled(supabaseAdmin(), id);
+    } catch (err) {
+      return toErrorResponse(err);
     }
 
     // Collect EVERY member's auth user id BEFORE the destructive delete —
@@ -217,6 +205,8 @@ export async function DELETE(
         { status: 500 }
       );
     }
+
+    after(() => cancelQueuedSubscriptions(supabaseAdmin(), id));
 
     await removeAccountContactPhotos(id);
 

@@ -8,6 +8,7 @@ import {
   findCheckout,
   grantPaidPeriodCredits,
   isPaidPlan,
+  missedScheduledChange,
   recordPaidPeriod,
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
@@ -42,18 +43,40 @@ async function handleMarketplacePayment(
   orderId: string,
   paymentId: string
 ): Promise<NextResponse> {
-  const { data: accountItem } = await admin
+  const { data: accountItem, error: lookupError } = await admin
     .from('account_marketplace_items')
-    .select('id, flow_id')
+    .select(
+      'id, account_id, marketplace_item_id, status, flow_id, razorpay_payment_id'
+    )
     .eq('razorpay_order_id', orderId)
     .maybeSingle();
+  if (lookupError) {
+    console.error('[razorpay-webhook] marketplace lookup failed:', lookupError);
+    return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
+  }
 
-  if (!accountItem || !accountItem.flow_id) {
+  if (!accountItem) {
     console.warn('[razorpay-webhook] Unknown marketplace order:', orderId);
     return NextResponse.json({ received: true });
   }
 
-  await admin
+  // Razorpay sends both payment.captured and order.paid, and may redeliver
+  // either. The buyer may have paused or deleted the flow since.
+  if (
+    accountItem.status === 'enabled' &&
+    accountItem.razorpay_payment_id === paymentId
+  ) {
+    return NextResponse.json({ received: true });
+  }
+
+  // Every step can run again, so a failure answers 500 for Razorpay to retry.
+  // Once the purchase is saved the buyer can also press Enable themselves.
+  const failed = (step: string, error: unknown) => {
+    console.error(`[razorpay-webhook] marketplace ${step} failed:`, error);
+    return NextResponse.json({ error: 'Activation failed' }, { status: 500 });
+  };
+
+  const { error: purchaseError } = await admin
     .from('account_marketplace_items')
     .update({
       status: 'purchased',
@@ -61,17 +84,40 @@ async function handleMarketplacePayment(
       razorpay_payment_id: paymentId,
     })
     .eq('id', accountItem.id);
+  if (purchaseError) return failed('purchase', purchaseError);
+
+  // The workspace gets the flow only now that it is paid for.
+  let flowId = accountItem.flow_id;
+  if (!flowId) {
+    const { error: copyError } = await admin.rpc(
+      'provision_marketplace_item_for_account',
+      {
+        p_marketplace_item_id: accountItem.marketplace_item_id,
+        p_account_id: accountItem.account_id,
+      }
+    );
+    if (copyError) return failed('copy', copyError);
+    const { data: copied, error: copiedError } = await admin
+      .from('account_marketplace_items')
+      .select('flow_id')
+      .eq('id', accountItem.id)
+      .maybeSingle();
+    flowId = copied?.flow_id ?? null;
+    if (!flowId) return failed('copy', copiedError ?? 'no flow was made');
+  }
 
   // Auto-activate the flow copy so the user doesn't need a second click.
-  await admin
+  const { error: flowError } = await admin
     .from('flows')
     .update({ status: 'active' })
-    .eq('id', accountItem.flow_id);
+    .eq('id', flowId);
+  if (flowError) return failed('activation', flowError);
 
-  await admin
+  const { error: enabledError } = await admin
     .from('account_marketplace_items')
     .update({ status: 'enabled' })
     .eq('id', accountItem.id);
+  if (enabledError) return failed('status', enabledError);
 
   console.log(
     '[razorpay-webhook] Marketplace item enabled for order:',
@@ -246,7 +292,9 @@ export async function POST(request: NextRequest) {
   // Look up our account by the Razorpay subscription ID
   const { data: ourSub, error: subError } = await admin
     .from('subscriptions')
-    .select('account_id, plan')
+    .select(
+      'account_id, plan, razorpay_plan_id, pending_plan, pending_plan_effective_at'
+    )
     .eq('razorpay_subscription_id', rzSubId)
     .maybeSingle();
   if (subError) {
@@ -260,10 +308,18 @@ export async function POST(request: NextRequest) {
     try {
       const checkout = await findCheckout(admin, rzSubId);
       if (!checkout) {
-        console.warn(
-          '[razorpay-webhook] Unknown subscription:',
-          logText(rzSubId)
-        );
+        // Usually a workspace deleted since: there is nothing to update, and
+        // an error would only have Razorpay send the event again.
+        if (eventType === 'subscription.charged') {
+          console.error(
+            `[razorpay-webhook] payment ${logText(paymentId)} on ${logText(rzSubId)} belongs to no workspace; refund it in Razorpay and check the subscription is cancelled`
+          );
+        } else {
+          console.warn(
+            '[razorpay-webhook] Unknown subscription:',
+            logText(rzSubId)
+          );
+        }
         return NextResponse.json({ received: true });
       }
       const charged =
@@ -335,26 +391,55 @@ export async function POST(request: NextRequest) {
     }
 
     case 'subscription.charged': {
+      // A plan change scheduled for the cycle end arrives as the first charge
+      // on another Razorpay plan. Only a later period may move the plan: a
+      // charge delivered late still names the plan it was made on. One still
+      // on the old plan means the change was never made there, so the account
+      // keeps the plan it paid for.
+      const paidPlan = planFromRazorpayPlanId(subscription.planId);
+      const missed =
+        paidPlan !== null &&
+        subscription.planId === ourSub.razorpay_plan_id &&
+        (await missedScheduledChange(
+          admin,
+          account_id,
+          ourSub,
+          subscription.currentEnd
+        ));
+      const chargedPlan =
+        missed || subscription.planId !== ourSub.razorpay_plan_id
+          ? paidPlan
+          : null;
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
         admin,
         account_id,
         subscription,
-        {}
+        {},
+        chargedPlan
+          ? {
+              plan: chargedPlan,
+              razorpay_plan_id: subscription.planId,
+              pending_plan: null,
+              pending_plan_effective_at: null,
+              ...(missed ? { canceled_at: null } : {}),
+            }
+          : {}
       );
+      const plan: Plan = isNewPeriod && chargedPlan ? chargedPlan : currentPlan;
 
       await admin.from('subscription_events').insert({
         account_id,
         event_type: 'payment_succeeded',
         from_plan: currentPlan,
-        to_plan: currentPlan,
+        to_plan: plan,
         razorpay_event_id: auditRef,
         metadata: { amount: payment?.amount, razorpay_event: eventType },
       });
 
-      if (isPaidPlan(currentPlan) && isNewPeriod) {
+      if (isPaidPlan(plan) && isNewPeriod) {
         await grantPaidPeriodCredits(
           account_id,
-          currentPlan,
+          plan,
           cycleFromRazorpayPlanId(subscription.planId),
           periodEnd
         );

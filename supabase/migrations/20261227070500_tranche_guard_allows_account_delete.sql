@@ -11,14 +11,11 @@
 -- A received tranche may now go only when its workspace is already
 -- gone, which is true only inside the delete of that accounts row.
 -- While the workspace exists nothing changes: removing the tranche,
--- its deal, its pipeline or the login that created the deal is still
--- refused.
+-- its deal or its pipeline is still refused.
 --
 -- The test is the account and not the deal, unlike the guards on
--- co-broker payouts, documents and events. deals.user_id goes with the
--- login that created the deal, so testing the deal would let one
--- teammate's own account deletion erase payments that belong to a
--- workspace still in use.
+-- co-broker payouts, documents, updates and events, which also let a
+-- row go with its deal. A deal that has received money is kept.
 --
 -- SECURITY DEFINER so the answer never depends on whether the caller
 -- can see the accounts row through RLS. The insert limit is unchanged.

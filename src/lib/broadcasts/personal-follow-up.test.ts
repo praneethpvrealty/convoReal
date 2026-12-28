@@ -11,6 +11,7 @@ import {
   FOLLOW_UP_MESSAGE_MAX,
   FOLLOW_UP_NAME,
   limitFollowUp,
+  marketingPauseWarning,
   namedFollowUp,
   personalFollowUpText,
   undeliveredReason,
@@ -263,5 +264,21 @@ describe('undeliveredReason', () => {
         now
       ).blocked
     ).toBe('number');
+  });
+});
+
+describe('marketingPauseWarning', () => {
+  const now = new Date('2026-12-27T06:00:00.000Z');
+
+  it('[PRP-103] warns until the pause ends, in India time', () => {
+    const warning = marketingPauseWarning('2026-12-28T10:30:00.000Z', now);
+    expect(warning).toMatch(/until 28 Dec, 4:00\s?pm/i);
+    expect(warning).toContain('You can still message them yourself');
+  });
+
+  it('[PRP-103] has nothing to say with no pause or a past one', () => {
+    expect(marketingPauseWarning(null, now)).toBeNull();
+    expect(marketingPauseWarning(undefined, now)).toBeNull();
+    expect(marketingPauseWarning('2026-12-27T06:00:00.000Z', now)).toBeNull();
   });
 });

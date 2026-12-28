@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { deleteAccountConsequence } from './account-deletion';
+import {
+  deleteAccountConsequence,
+  PORTFOLIO_DELETE_CONSEQUENCE,
+} from './account-deletion';
 
 describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it('[ACC-020] tells an owner the workspace goes with them', () => {
@@ -14,7 +17,7 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it.each(['admin', 'agent', 'viewer'])(
     '[ACC-020] tells an %s the workspace stays',
     (role) => {
-      expect(deleteAccountConsequence(role)).toBe(
+      expect(deleteAccountConsequence(role)).toContain(
         'Your login is deleted permanently. The workspace and its data stay with your organisation.'
       );
     }
@@ -33,21 +36,21 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
   );
 
   it.each(['owner', undefined])(
-    '[BIL-005] tells the payment record and the administrator log apart when the role is %s',
+    '[BIL-010] tells the payment record and the administrator log apart when the role is %s',
     (role) => {
       const text = deleteAccountConsequence(role);
       expect(text).toContain(
         'If the workspace paid ConvoReal, a record of each payment. It has no names or contact details, but it can be matched to other records'
       );
       expect(text).toContain(
-        'That log is separate from the payment records, and deleting here adds nothing to it.'
+        'An entry in ConvoReal’s administrator log that you deleted the workspace, with its name, your user ID and the number of members, and any earlier entries. That log is separate from the payment records.'
       );
       expect(text).not.toMatch(/eight|year/);
     }
   );
 
   it.each(['owner', undefined])(
-    '[ACC-022] says files and invitations stay when the role is %s',
+    '[ACC-042] says files and invitations stay when the role is %s',
     (role) => {
       const text = deleteAccountConsequence(role);
       expect(text).toContain('Most uploaded files');
@@ -59,16 +62,36 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
     }
   );
 
-  it('[ACC-022] leaves the list out for a member, whose workspace stays', () => {
+  it('[ACC-042] leaves the list out for a member, whose workspace stays', () => {
     expect(deleteAccountConsequence('agent')).not.toContain('Some things stay');
   });
 
-  it('[ACC-022] never claims in the last prompt that all data is deleted', () => {
+  it('[ACC-042] never claims in the last prompt that all data is deleted', () => {
     const row = readFileSync(
       new URL('../components/delete-account-row.tsx', import.meta.url),
       'utf8'
     );
     expect(row).toContain("'There is no way to restore what is deleted.'");
     expect(row).not.toContain('Your account and its data are deleted');
+  });
+});
+
+describe('[ACC-031] what each delete prompt says about the other side', () => {
+  it.each(['owner', 'admin', 'agent', 'viewer', undefined])(
+    '[ACC-031] tells staff (%s) that a Portfolio goes with the login',
+    (role) => {
+      expect(deleteAccountConsequence(role)).toContain(
+        'If you also use Portfolio with this login, that is deleted too.'
+      );
+      expect(
+        deleteAccountConsequence(role).split('Some things stay')[0]
+      ).toContain('Portfolio');
+    }
+  );
+
+  it('[ACC-031] tells an owner when their login stays', () => {
+    expect(PORTFOLIO_DELETE_CONSEQUENCE).toContain(
+      'Your login is deleted with it, unless you also use it for a ConvoReal workspace or as a buyer'
+    );
   });
 });

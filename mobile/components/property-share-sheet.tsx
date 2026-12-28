@@ -19,7 +19,15 @@ import {
   type UnavailableShareChoice,
   type UnavailableSharePrompt,
 } from '@shared/lib/inventory/listing-availability';
-import { SHARE_UNRECORDED_NOTICE } from '@shared/lib/inventory/share-log-request';
+import {
+  PERSONAL_CHAT_OPEN_ANYWAY,
+  PERSONAL_CHAT_WARNING_TITLE,
+  PERSONAL_SHARE_HINT,
+  PERSONAL_SHARE_NOT_SENT,
+  PERSONAL_SHARE_SENT,
+  personalShareQuestion,
+  SHARE_UNRECORDED_NOTICE,
+} from '@shared/lib/inventory/share-log-request';
 import {
   broadcastSuggestions,
   mergeListingSuggestions,
@@ -67,6 +75,7 @@ import {
   type ShareFanoutProgress,
   type SharePropertyPreview,
 } from '@/lib/property-share-actions';
+import { openPersonalChat } from '@/lib/personal-share';
 import { propertyShareUrl } from '@/lib/property-share-link';
 import {
   fetchPropertyMatches,
@@ -172,6 +181,15 @@ export function PropertyShareSheet({
     'external' | 'engine' | 'inventory' | null
   >(null);
   const [engineSending, setEngineSending] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  // Chats opened in the agent's own WhatsApp and not answered for yet. The
+  // app cannot see whether they pressed send there, so only they can say.
+  const [openedChats, setOpenedChats] = useState<
+    { property: Property; contact: Contact }[]
+  >([]);
+  const unansweredChats = openedChats.filter(
+    (chat) => chat.property.id === property.id
+  );
   // The same ranked list the listing's Matching Contacts section shows,
   // read from the shared cache, so the broadcast picker opens on the
   // buyers this listing suits rather than whoever was messaged last.
@@ -454,19 +472,14 @@ export function PropertyShareSheet({
     setTimeout(() => setCopied(null), 1500);
   }
 
-  // External WhatsApp: address the deep link to the picked contact, tag the
-  // showcase link so their activity is attributed in Pulse, and log the
-  // share on their Engine timeline.
-  async function shareExternalWithContact(contact: Contact) {
+  // External WhatsApp: address the deep link to the picked contact and tag
+  // the showcase link so their activity is attributed in Pulse. The sheet
+  // stays open to ask whether it was sent, which is what logs the share.
+  async function shareExternalWithContact(contact: Contact, confirmed = false) {
+    if (openingChat) return;
     setPicker(null);
+    setOpeningChat(true);
     haptic.send();
-    void logExternalShare(contact, property).then((recorded) => {
-      if (!recorded)
-        showAppDialog({
-          title: 'Not recorded',
-          message: SHARE_UNRECORDED_NOTICE,
-        });
-    });
     const phone = (contact.phone ?? '').replace(/\D/g, '');
     const trackedUrl = propertyShareUrl({
       siteUrl: ENV.apiBaseUrl,
@@ -481,9 +494,69 @@ export function PropertyShareSheet({
       ? message.split(url).join(trackedUrl)
       : `${message}\n\n📸 Photos & full details:\n${trackedUrl}`;
     const text = addRecipientGreeting(linked, contact.name);
-    Linking.openURL(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`);
-    onShared?.([contact.id]);
-    onClose();
+    const { refusal, warning } = await openPersonalChat(
+      contact.id,
+      `https://wa.me/${phone}?text=${encodeURIComponent(text)}`,
+      (chatUrl) => Linking.openURL(chatUrl),
+      confirmed
+    );
+    setOpeningChat(false);
+    if (warning) {
+      haptic.warn();
+      setDialog({
+        title: PERSONAL_CHAT_WARNING_TITLE,
+        message: warning,
+        actions: [
+          {
+            label: 'Cancel',
+            variant: 'muted',
+            onPress: () => setDialog(null),
+          },
+          {
+            label: PERSONAL_CHAT_OPEN_ANYWAY,
+            variant: 'primary',
+            onPress: () => {
+              setDialog(null);
+              void shareExternalWithContact(contact, true);
+            },
+          },
+        ],
+      });
+      return;
+    }
+    if (refusal) {
+      haptic.warn();
+      setDialog({
+        title: 'Chat not opened',
+        message: refusal,
+        actions: [
+          { label: 'OK', variant: 'primary', onPress: () => setDialog(null) },
+        ],
+      });
+      return;
+    }
+    setOpenedChats((chats) => [
+      ...withoutChat(chats, property.id, contact.id),
+      { property, contact },
+    ]);
+  }
+
+  function answerOpenedChat(contact: Contact, sent: boolean) {
+    setOpenedChats((chats) => withoutChat(chats, property.id, contact.id));
+    if (!sent) {
+      haptic.tap();
+      return;
+    }
+    haptic.success();
+    void logExternalShare(contact, property).then((recorded) => {
+      if (!recorded)
+        showAppDialog({
+          title: 'Not recorded',
+          message: SHARE_UNRECORDED_NOTICE,
+        });
+      onShared?.([contact.id]);
+    });
+    if (unansweredChats.length <= 1) onClose();
   }
 
   // ConvoReal WhatsApp: send from the account's business number so the
@@ -938,6 +1011,72 @@ export function PropertyShareSheet({
           onCancel={onClose}
         />
       ) : null}
+      {unansweredChats.length > 0 ? (
+        <View
+          testID="share-opened-chats"
+          style={[
+            styles.openedChats,
+            {
+              borderColor: colors.success,
+              backgroundColor: colors.surfaceRaised,
+            },
+          ]}
+        >
+          <ScrollView style={{ maxHeight: 180, flexGrow: 0 }}>
+            {unansweredChats.map(({ contact: opened }) => (
+              <View key={opened.id} style={{ gap: spacing.sm }}>
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontFamily: f.bold,
+                    color: colors.text,
+                  }}
+                >
+                  {personalShareQuestion(opened.name || contactHandle(opened))}
+                </Text>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: spacing.sm,
+                    paddingBottom: spacing.sm,
+                  }}
+                >
+                  {[true, false].map((sent) => (
+                    <Pressable
+                      key={String(sent)}
+                      onPress={() => answerOpenedChat(opened, sent)}
+                      accessibilityRole="button"
+                      style={[
+                        styles.channel,
+                        {
+                          backgroundColor: sent
+                            ? colors.primary
+                            : colors.surfaceSunken,
+                          borderColor: sent ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontFamily: f.semibold,
+                          color: sent ? colors.onPrimary : colors.text,
+                        }}
+                      >
+                        {sent ? PERSONAL_SHARE_SENT : PERSONAL_SHARE_NOT_SENT}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+          <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+            {PERSONAL_SHARE_HINT}
+          </Text>
+        </View>
+      ) : null}
       <ScrollView
         style={[
           sheetScrollArea,
@@ -1269,8 +1408,12 @@ export function PropertyShareSheet({
             <Pressable
               key={c.key}
               onPress={c.onPress}
+              disabled={c.key === 'whatsapp' && openingChat}
               accessibilityRole="button"
               accessibilityLabel={c.label}
+              accessibilityState={{
+                busy: c.key === 'whatsapp' && openingChat,
+              }}
               style={[
                 styles.channel,
                 {
@@ -1303,18 +1446,18 @@ export function PropertyShareSheet({
           {recipients.length > 1
             ? `Send from ConvoReal reaches all ${recipients.length} from your business number, each with their own greeting and their own 24-hour-window check. WhatsApp opens one chat at a time, so it asks who first.`
             : recipientName
-              ? `Both send to ${recipientName}. ConvoReal WhatsApp delivers from your business number and is tracked in the conversation thread; WhatsApp opens your own app and logs the share on their timeline.`
-              : 'Sending via ConvoReal WhatsApp delivers from your business number and is tracked in the conversation thread. Pick a contact on WhatsApp to log the share on their timeline too.'}
+              ? `Both send to ${recipientName}. ConvoReal WhatsApp delivers from your business number and is tracked in the conversation thread; WhatsApp opens your own app and logs the share on their timeline once you press Sent.`
+              : 'Sending via ConvoReal WhatsApp delivers from your business number and is tracked in the conversation thread. Pick a contact on WhatsApp to send it from your own app; press Sent afterwards to log the share on their timeline.'}
         </Text>
       </ScrollView>
 
       <ContactPickerSheet
         visible={picker === 'external'}
         onClose={() => setPicker(null)}
-        onSelect={shareExternalWithContact}
+        onSelect={(contact) => void shareExternalWithContact(contact)}
         title="Share on WhatsApp"
         recentWhenEmpty
-        hint="Pick a contact to open WhatsApp addressed to them and log the share on their timeline. WhatsApp opens one chat at a time — to reach several people at once, use Send via ConvoReal WhatsApp above."
+        hint="Pick a contact to open WhatsApp addressed to them, then press Sent here to log the share on their timeline. WhatsApp opens one chat at a time — to reach several people at once, use Send via ConvoReal WhatsApp above."
         // Keep the property draft in this sheet and switch directly to
         // the multi-recipient Engine picker.
         nudge={{
@@ -1372,6 +1515,16 @@ export function PropertyShareSheet({
         actions={dialog?.actions ?? []}
       />
     </BottomSheet>
+  );
+}
+
+function withoutChat(
+  chats: { property: Property; contact: Contact }[],
+  propertyId: string,
+  contactId: string
+) {
+  return chats.filter(
+    (chat) => chat.property.id !== propertyId || chat.contact.id !== contactId
   );
 }
 
@@ -1669,6 +1822,14 @@ function AudienceCard({
 }
 
 const styles = StyleSheet.create({
+  openedChats: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    gap: 4,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+  },
   notice: {
     flexDirection: 'row',
     alignItems: 'flex-start',

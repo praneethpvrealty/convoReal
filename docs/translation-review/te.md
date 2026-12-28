@@ -17,31 +17,31 @@ Write your correction in the last column / block. Leave it blank if the current 
 
 The tappable options underneath a message.
 
-| #   | English               | తెలుగు (current)        | Length | Your correction |
-| --- | --------------------- | ----------------------- | ------ | --------------- |
-| 1   | Send more details     | మరిన్ని వివరాలు         | 15/25  |                 |
-| 2   | Send full list        | పూర్తి జాబితా           | 13/25  |                 |
+| #   | English               | తెలుగు (current)   | Length | Your correction |
+| --- | --------------------- | ----------------- | ------ | --------------- |
+| 1   | Send more details     | మరిన్ని వివరాలు        | 15/25  |                 |
+| 2   | Send full list        | పూర్తి జాబితా          | 13/25  |                 |
 | 3   | Book a site visit     | సైట్ విజిట్ బుక్        | 16/25  |                 |
 | 4   | Update my preferences | ప్రాధాన్యత మార్చు       | 17/25  |                 |
-| 5   | Close my enquiry      | విచారణ మూసివేయి         | 15/25  |                 |
-| 6   | Still considering it  | ఇంకా పరిశీలిస్తున్నా    | 20/25  |                 |
-| 7   | Today itself          | ఈరోజే                   | 5/25   |                 |
-| 8   | In 2 days             | 2 రోజుల్లో              | 10/25  |                 |
-| 9   | Yes, send them        | అవును, పంపండి           | 13/25  |                 |
+| 5   | Close my enquiry      | విచారణ మూసివేయి        | 15/25  |                 |
+| 6   | Still considering it  | ఇంకా పరిశీలిస్తున్నా     | 20/25  |                 |
+| 7   | Today itself          | ఈరోజే               | 5/25   |                 |
+| 8   | In 2 days             | 2 రోజుల్లో           | 10/25  |                 |
+| 9   | Yes, send them        | అవును, పంపండి      | 13/25  |                 |
 | 10  | Paperwork on track    | పత్రాల పని సవ్యంగా ఉంది | 23/25  |                 |
 | 11  | Something is pending  | ఏదో పెండింగ్‌లో ఉంది    | 20/25  |                 |
-| 12  | Approve request       | అభ్యర్థన ఆమోదించండి     | 19/25  |                 |
-| 13  | Decline request       | అభ్యర్థన తిరస్కరించు    | 20/25  |                 |
-| 14  | Approve access        | యాక్సెస్ ఆమోదించండి     | 19/25  |                 |
-| 15  | It's perfect          | ఇది ఖచ్చితమైనది         | 15/25  |                 |
-| 16  | Not interested        | ఆసక్తి లేదు             | 11/25  |                 |
-| 17  | Reject access         | యాక్సెస్ తిరస్కరించు    | 20/25  |                 |
-| 18  | Can't say yet         | ఇప్పుడే చెప్పలేను       | 17/25  |                 |
-| 19  | View full details     | పూర్తి వివరాలు చూడు     | 19/25  |                 |
-| 20  | View location         | స్థానం చూడండి           | 13/25  |                 |
-| 21  | Browse showcase       | కేటలాగ్ చూడండి          | 14/25  |                 |
-| 22  | Sign in to Portfolio  | Portfolio సైన్ ఇన్      | 18/25  |                 |
-| 23  | Noted, thanks         | సరే, ధన్యవాదాలు         | 15/25  |                 |
+| 12  | Approve request       | అభ్యర్థన ఆమోదించండి    | 19/25  |                 |
+| 13  | Decline request       | అభ్యర్థన తిరస్కరించు   | 20/25  |                 |
+| 14  | Approve access        | యాక్సెస్ ఆమోదించండి      | 19/25  |                 |
+| 15  | It's perfect          | ఇది ఖచ్చితమైనది        | 15/25  |                 |
+| 16  | Not interested        | ఆసక్తి లేదు          | 11/25  |                 |
+| 17  | Reject access         | యాక్సెస్ తిరస్కరించు     | 20/25  |                 |
+| 18  | Can't say yet         | ఇప్పుడే చెప్పలేను      | 17/25  |                 |
+| 19  | View full details     | పూర్తి వివరాలు చూడు   | 19/25  |                 |
+| 20  | View location         | స్థానం చూడండి        | 13/25  |                 |
+| 21  | Browse showcase       | కేటలాగ్ చూడండి        | 14/25  |                 |
+| 22  | Sign in to Portfolio  | Portfolio సైన్ ఇన్   | 18/25  |                 |
+| 23  | Noted, thanks         | సరే, ధన్యవాదాలు       | 15/25  |                 |
 
 ---
 
