@@ -136,7 +136,7 @@ async function processCancellation(
   admin: SupabaseClient,
   row: QueuedCancellation
 ): Promise<'ended' | 'pending' | 'taken' | 'unrecorded'> {
-  const label = `${logText(row.razorpay_subscription_id)} of deleted account ${row.account_id}`;
+  const label = `${logText(row.razorpay_subscription_id)} of account ${row.account_id}`;
   try {
     if (!(await claim(admin, row))) return 'taken';
   } catch (err) {
@@ -189,10 +189,11 @@ async function processCancellation(
   return 'ended';
 }
 
-/** Cancels the subscriptions deleted workspaces left behind: one workspace's
- *  right after its deletion, or every one that is due. A row stays queued, and
- *  is tried at least once a day, until Razorpay reports it ended. `stuck` is
- *  every row in the queue that needs a person, tried in this run or not. */
+/** Cancels the subscriptions left behind by a deleted workspace, or by a plan
+ *  bought again after its payments failed: one workspace's right after its
+ *  deletion, or every one that is due. A row stays queued, and is tried at
+ *  least once a day, until Razorpay reports it ended. `stuck` is every row in
+ *  the queue that needs a person, tried in this run or not. */
 export async function cancelQueuedSubscriptions(
   admin: SupabaseClient,
   accountId?: string

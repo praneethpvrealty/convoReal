@@ -3,6 +3,11 @@ import crypto from 'crypto';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { Plan } from '@/lib/billing/types';
 import {
+  recordFailedRenewal,
+  RENEWAL_COLUMNS,
+  type RenewingSubscription,
+} from '@/lib/billing/failed-renewal';
+import {
   activateCheckout,
   convertReferral,
   findCheckout,
@@ -12,6 +17,7 @@ import {
   recordPaidPeriod,
   toRazorpaySubscription,
 } from '@/lib/billing/paid-subscription';
+import { isPaymentDue } from '@/lib/billing/plan-config';
 import { creditPurchase } from '@/lib/credits/grant';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
@@ -293,7 +299,7 @@ export async function POST(request: NextRequest) {
   const { data: ourSub, error: subError } = await admin
     .from('subscriptions')
     .select(
-      'account_id, plan, razorpay_plan_id, pending_plan, pending_plan_effective_at'
+      `${RENEWAL_COLUMNS}, razorpay_plan_id, pending_plan, pending_plan_effective_at`
     )
     .eq('razorpay_subscription_id', rzSubId)
     .maybeSingle();
@@ -356,6 +362,10 @@ export async function POST(request: NextRequest) {
 
   switch (eventType) {
     case 'subscription.activated': {
+      // Once a subscription has paid, or failed to, this only says it is active
+      // again. A card changed after Razorpay gave up sends it with nothing
+      // charged, and what is charged arrives as subscription.charged.
+      if (ourSub.current_period_end || isPaymentDue(ourSub.status)) break;
       const newPlan =
         planFromRazorpayPlanId(subscription.planId) ?? currentPlan;
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
@@ -406,8 +416,15 @@ export async function POST(request: NextRequest) {
           ourSub,
           subscription.currentEnd
         ));
+      // A failed payment took the plan away, and this one brings it back.
+      const lapsed = ourSub.status === 'past_due';
+      if (lapsed && !paidPlan) {
+        console.error(
+          `[razorpay-webhook] account ${account_id} paid on ${logText(rzSubId)} after its plan lapsed, but ${logText(subscription.planId)} is not one of our plans; set its plan by hand`
+        );
+      }
       const chargedPlan =
-        missed || subscription.planId !== ourSub.razorpay_plan_id
+        missed || lapsed || subscription.planId !== ourSub.razorpay_plan_id
           ? paidPlan
           : null;
       const { isNewPeriod, periodEnd } = await recordPaidPeriod(
@@ -447,20 +464,17 @@ export async function POST(request: NextRequest) {
       break;
     }
 
-    case 'subscription.payment_failed': {
-      await admin
-        .from('subscriptions')
-        .update({ status: 'past_due' })
-        .eq('account_id', account_id);
-
-      await admin.from('subscription_events').insert({
-        account_id,
-        event_type: 'payment_failed',
-        from_plan: currentPlan,
-        to_plan: currentPlan,
-        razorpay_event_id: auditRef,
-        metadata: { razorpay_event: eventType },
-      });
+    case 'subscription.pending':
+    case 'subscription.halted': {
+      try {
+        await recordFailedRenewal(admin, ourSub as RenewingSubscription);
+      } catch (err) {
+        console.error('[razorpay-webhook] failed payment not recorded:', err);
+        return NextResponse.json(
+          { error: 'Failed payment not recorded' },
+          { status: 500 }
+        );
+      }
       break;
     }
 
