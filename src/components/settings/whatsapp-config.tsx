@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
@@ -42,6 +43,7 @@ import { WhatsAppNumberProfiles } from '@/components/settings/whatsapp-number-pr
 import { WhatsAppNumberChangeCard } from '@/components/settings/whatsapp-number-change-card';
 import { LoadError } from '@/components/ui/load-error';
 import {
+  ConnectOwnerNote,
   EmbeddedSignupCard,
   connectedNumberLabel,
 } from '@/components/settings/embedded-signup-button';
@@ -53,6 +55,25 @@ type ConnectionStatus = 'connected' | 'disconnected' | 'unknown';
 const CONNECTION_CHECK_FAILED =
   "Couldn't check the connection with Meta right now. Use Test Connection to try again.";
 type ResetReason = 'token_corrupted' | 'meta_api_error' | null;
+
+const OFFICIAL_SETUP_STEPS = [
+  {
+    title: 'Pick a number',
+    body: 'Use a new SIM or an unused number. Moving a number that is already on WhatsApp means deleting its WhatsApp account first, which permanently erases its chats.',
+  },
+  {
+    title: 'Connect with Meta',
+    body: 'The account owner chooses Connect with Meta on this page, logs in with the Facebook account that manages the business, and verifies the number with the code Meta sends.',
+  },
+  {
+    title: 'Add a payment method',
+    body: 'Meta bills you directly for messages. Add a card in Meta’s Billing Hub.',
+  },
+  {
+    title: 'Check that replies arrive',
+    body: 'Click Verify with Meta and check it says live. Then message the number from another phone and answer it from your Inbox.',
+  },
+];
 
 export function WhatsAppConfig() {
   const router = useRouter();
@@ -93,6 +114,7 @@ export function WhatsAppConfig() {
 
   // Migration state
   const [showMigrationModal, setShowMigrationModal] = useState(false);
+  const [issuedTokenOpen, setIssuedTokenOpen] = useState(false);
   const [migrating, setMigrating] = useState(false);
   const [migrationPin, setMigrationPin] = useState('');
   const [migrationToken, setMigrationToken] = useState('');
@@ -105,6 +127,9 @@ export function WhatsAppConfig() {
   // Meta will silently drop every inbound event — that's the
   // multi-number bug that prompted this work.
   const isRegistered = Boolean(config?.registered_at);
+  const showCredentials =
+    issuedTokenOpen ||
+    (config !== null && config.integration_type !== 'sandbox');
   const lastRegistrationError = config?.last_registration_error ?? null;
 
   const [verifyingRegistration, setVerifyingRegistration] = useState(false);
@@ -626,102 +651,37 @@ export function WhatsAppConfig() {
             Setup Instructions
           </CardTitle>
           <CardDescription className="text-slate-400">
-            Follow these steps to connect your WhatsApp Business API.
+            Follow these steps to connect your WhatsApp Business number.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Accordion>
-            <AccordionItem className="border-slate-700">
-              <AccordionTrigger className="text-slate-300 hover:text-white hover:no-underline">
-                <span className="flex items-center gap-2">
-                  <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                    1
-                  </span>
-                  Create a Meta App
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="text-slate-400">
-                <ol className="list-inside list-decimal space-y-1 text-sm">
-                  <li>
-                    Go to{' '}
-                    <span className="text-primary">
-                      developers.facebook.com
+            {OFFICIAL_SETUP_STEPS.map((item, i) => (
+              <AccordionItem key={item.title} className="border-slate-700">
+                <AccordionTrigger className="text-slate-300 hover:text-white hover:no-underline">
+                  <span className="flex items-center gap-2">
+                    <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
+                      {i + 1}
                     </span>
-                  </li>
-                  <li>
-                    Click &quot;My Apps&quot; and then &quot;Create App&quot;
-                  </li>
-                  <li>Select &quot;Business&quot; as the app type</li>
-                  <li>Fill in app details and create</li>
-                </ol>
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem className="border-slate-700">
-              <AccordionTrigger className="text-slate-300 hover:text-white hover:no-underline">
-                <span className="flex items-center gap-2">
-                  <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                    2
+                    {item.title}
                   </span>
-                  Add WhatsApp Product
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="text-slate-400">
-                <ol className="list-inside list-decimal space-y-1 text-sm">
-                  <li>In your app dashboard, click &quot;Add Product&quot;</li>
-                  <li>
-                    Find &quot;WhatsApp&quot; and click &quot;Set Up&quot;
-                  </li>
-                  <li>Follow the setup wizard to link your business</li>
-                </ol>
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem className="border-slate-700">
-              <AccordionTrigger className="text-slate-300 hover:text-white hover:no-underline">
-                <span className="flex items-center gap-2">
-                  <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                    3
-                  </span>
-                  Get API Credentials
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="text-slate-400">
-                <p className="text-sm">
-                  Copy the Phone Number ID and Permanent Access Token, then
-                  paste them into the credentials form on this page.
-                </p>
-              </AccordionContent>
-            </AccordionItem>
-
-            <AccordionItem className="border-slate-700">
-              <AccordionTrigger className="text-slate-300 hover:text-white hover:no-underline">
-                <span className="flex items-center gap-2">
-                  <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs font-bold">
-                    4
-                  </span>
-                  Configure Webhooks
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="text-slate-400">
-                <p className="text-sm">
-                  In WhatsApp Configuration, paste the Webhook URL and verify
-                  token from this page, and subscribe to the{' '}
-                  <code>messages</code> webhook event.
-                </p>
-              </AccordionContent>
-            </AccordionItem>
+                </AccordionTrigger>
+                <AccordionContent className="text-slate-400">
+                  <p className="text-sm">{item.body}</p>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
           </Accordion>
 
           <div className="mt-4 border-t border-slate-700 pt-4">
             <a
-              href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
+              href="/help/whatsapp-business-waba"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary hover:text-primary/80 inline-flex items-center gap-1.5 text-sm transition-colors"
             >
               <ExternalLink className="size-3.5" />
-              Meta WhatsApp API Documentation
+              Full WhatsApp setup handbook
             </a>
           </div>
         </CardContent>
@@ -765,12 +725,11 @@ export function WhatsAppConfig() {
                 <Compass className="text-primary mt-0.5 size-5 shrink-0" />
                 <div>
                   <AlertTitle className="mb-1 text-white">
-                    New to Meta and WhatsApp Business?
+                    Connect your WhatsApp Business number
                   </AlertTitle>
                   <AlertDescription className="text-sm text-slate-300">
-                    Use the guided setup — it walks you through every Meta
-                    screen step by step, or our team can do the whole thing for
-                    you.
+                    Use the guided setup to connect in Meta&apos;s own sign-up
+                    window, or have our team do the whole thing with you.
                   </AlertDescription>
                 </div>
               </div>
@@ -869,7 +828,7 @@ export function WhatsAppConfig() {
               {connectionStatus === 'connected'
                 ? 'Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.'
                 : statusMessage ||
-                  'Configure your Meta API credentials below to connect your WhatsApp Business account.'}
+                  'Connect your number with Meta, or ask us to set it up for you.'}
             </AlertDescription>
           </Alert>
         )}
@@ -1089,13 +1048,27 @@ export function WhatsAppConfig() {
           />
         )}
 
-        {/* API Credentials (Only shown for Official API) */}
-        {integrationType === 'official_api' && (
+        {integrationType === 'official_api' && <ConnectOwnerNote />}
+
+        {integrationType === 'official_api' && !showCredentials && (
+          <button
+            type="button"
+            onClick={() => setIssuedTokenOpen(true)}
+            className="text-xs text-slate-500 underline-offset-2 transition-colors hover:text-slate-300 hover:underline"
+          >
+            ConvoReal gave me an access token
+          </button>
+        )}
+
+        {/* API Credentials: only for a token issued by ConvoReal's own app */}
+        {integrationType === 'official_api' && showCredentials && (
           <Card className="border-slate-700 bg-slate-900 ring-0 ring-transparent">
             <CardHeader>
               <CardTitle className="text-white">API Credentials</CardTitle>
               <CardDescription className="text-slate-400">
-                Enter your Meta WhatsApp Business API credentials.
+                Only for an access token ConvoReal issued to you. A token from
+                your own Meta app is refused, because replies would never reach
+                your inbox.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1449,8 +1422,8 @@ export function WhatsAppConfig() {
           </Card>
         )}
 
-        {/* Webhook URL — only for Official API */}
-        {integrationType === 'official_api' && (
+        {/* Webhook URL — only alongside the credentials form */}
+        {integrationType === 'official_api' && showCredentials && (
           <Card className="border-slate-700 bg-slate-900 ring-0 ring-transparent">
             <CardHeader>
               <CardTitle className="text-white">
@@ -1485,20 +1458,22 @@ export function WhatsAppConfig() {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-3">
-          <Button
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-primary hover:bg-primary/90 text-primary-foreground"
-          >
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              'Save Configuration'
-            )}
-          </Button>
+          {(integrationType !== 'official_api' || showCredentials) && (
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-primary-foreground"
+            >
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                'Save Configuration'
+              )}
+            </Button>
+          )}
           {integrationType === 'official_api' && (
             <Button
               variant="outline"
@@ -1596,100 +1571,134 @@ export function WhatsAppConfig() {
               <Alert className="border-amber-700/50 bg-amber-950/30">
                 <AlertTriangle className="size-4 text-amber-400" />
                 <AlertDescription className="text-xs text-amber-200/80">
-                  Your leads will need to message your new number. We can
-                  optionally notify your active conversations about the change.
+                  Your leads will need to message your new number.
                 </AlertDescription>
               </Alert>
 
-              {/* Migration Form */}
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-slate-300">
-                    Phone Number ID <span className="text-red-400">*</span>
-                  </Label>
-                  <Input
-                    placeholder="e.g. 100234567890123"
-                    value={migrationPhoneId}
-                    onChange={(e) => setMigrationPhoneId(e.target.value)}
-                    className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
-                  />
-                </div>
+              <EmbeddedSignupCard
+                onConnected={() => {
+                  setShowMigrationModal(false);
+                  return accountId ? fetchConfig(accountId) : undefined;
+                }}
+              />
+              <ConnectOwnerNote />
 
-                <div className="space-y-2">
-                  <Label className="text-slate-300">
-                    WhatsApp Business Account ID
-                  </Label>
-                  <Input
-                    placeholder="e.g. 100234567890456"
-                    value={migrationWabaId}
-                    onChange={(e) => setMigrationWabaId(e.target.value)}
-                    className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
-                  />
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                <Link
+                  href="/settings/whatsapp-setup"
+                  className="text-primary hover:text-primary/80 font-semibold"
+                >
+                  Have our team do it with you
+                </Link>
+                {!issuedTokenOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setIssuedTokenOpen(true)}
+                    className="text-slate-500 underline-offset-2 transition-colors hover:text-slate-300 hover:underline"
+                  >
+                    ConvoReal gave me an access token
+                  </button>
+                )}
+              </div>
 
-                <div className="space-y-2">
-                  <Label className="text-slate-300">
-                    Permanent Access Token{' '}
-                    <span className="text-red-400">*</span>
-                  </Label>
-                  <div className="relative">
+              {/* Migration form: only for a token issued by ConvoReal's own app */}
+              {issuedTokenOpen && (
+                <div className="space-y-4">
+                  <p className="text-xs leading-relaxed text-slate-400">
+                    Only for an access token ConvoReal issued to you. A token
+                    from your own Meta app is refused, because replies would
+                    never reach your inbox.
+                  </p>
+                  <div className="space-y-2">
+                    <Label className="text-slate-300">
+                      Phone Number ID <span className="text-red-400">*</span>
+                    </Label>
                     <Input
-                      clearable={false}
-                      type={showToken ? 'text' : 'password'}
-                      placeholder="Enter your access token"
-                      value={migrationToken}
-                      onChange={(e) => setMigrationToken(e.target.value)}
-                      className="border-slate-700 bg-slate-800 pr-10 text-white placeholder:text-slate-500"
+                      placeholder="e.g. 100234567890123"
+                      value={migrationPhoneId}
+                      onChange={(e) => setMigrationPhoneId(e.target.value)}
+                      className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowToken(!showToken)}
-                      className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-400 transition-colors hover:text-white"
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-300">
+                      WhatsApp Business Account ID
+                    </Label>
+                    <Input
+                      placeholder="e.g. 100234567890456"
+                      value={migrationWabaId}
+                      onChange={(e) => setMigrationWabaId(e.target.value)}
+                      className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-300">
+                      Permanent Access Token{' '}
+                      <span className="text-red-400">*</span>
+                    </Label>
+                    <div className="relative">
+                      <Input
+                        clearable={false}
+                        type={showToken ? 'text' : 'password'}
+                        placeholder="Enter your access token"
+                        value={migrationToken}
+                        onChange={(e) => setMigrationToken(e.target.value)}
+                        className="border-slate-700 bg-slate-800 pr-10 text-white placeholder:text-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowToken(!showToken)}
+                        className="absolute top-1/2 right-2 -translate-y-1/2 text-slate-400 transition-colors hover:text-white"
+                      >
+                        {showToken ? (
+                          <EyeOff className="size-4" />
+                        ) : (
+                          <Eye className="size-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-slate-300">
+                      Two-step verification PIN
+                    </Label>
+                    <Input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="6-digit PIN from Meta"
+                      value={migrationPin}
+                      onChange={(e) =>
+                        setMigrationPin(
+                          e.target.value.replace(/\D/g, '').slice(0, 6)
+                        )
+                      }
+                      className="border-slate-700 bg-slate-800 tracking-widest text-white placeholder:text-slate-500"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2">
+                    <input
+                      type="checkbox"
+                      id="notify-leads"
+                      checked={migrationNotifyLeads}
+                      onChange={(e) =>
+                        setMigrationNotifyLeads(e.target.checked)
+                      }
+                      className="text-primary h-4 w-4 cursor-pointer rounded border-slate-700 bg-slate-800 focus:ring-0 focus:ring-offset-0"
+                    />
+                    <Label
+                      htmlFor="notify-leads"
+                      className="cursor-pointer text-sm text-slate-300 select-none"
                     >
-                      {showToken ? (
-                        <EyeOff className="size-4" />
-                      ) : (
-                        <Eye className="size-4" />
-                      )}
-                    </button>
+                      Notify active leads about my new number
+                    </Label>
                   </div>
                 </div>
-
-                <div className="space-y-2">
-                  <Label className="text-slate-300">
-                    Two-step verification PIN
-                  </Label>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    placeholder="6-digit PIN from Meta"
-                    value={migrationPin}
-                    onChange={(e) =>
-                      setMigrationPin(
-                        e.target.value.replace(/\D/g, '').slice(0, 6)
-                      )
-                    }
-                    className="border-slate-700 bg-slate-800 tracking-widest text-white placeholder:text-slate-500"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="notify-leads"
-                    checked={migrationNotifyLeads}
-                    onChange={(e) => setMigrationNotifyLeads(e.target.checked)}
-                    className="text-primary h-4 w-4 cursor-pointer rounded border-slate-700 bg-slate-800 focus:ring-0 focus:ring-offset-0"
-                  />
-                  <Label
-                    htmlFor="notify-leads"
-                    className="cursor-pointer text-sm text-slate-300 select-none"
-                  >
-                    Notify active leads about my new number
-                  </Label>
-                </div>
-              </div>
+              )}
 
               {/* Action Buttons */}
               <div className="flex gap-3 pt-2">
@@ -1700,27 +1709,29 @@ export function WhatsAppConfig() {
                 >
                   Cancel
                 </Button>
-                <Button
-                  onClick={handleMigrateToOfficial}
-                  disabled={
-                    migrating ||
-                    !migrationPhoneId.trim() ||
-                    !migrationToken.trim()
-                  }
-                  className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
-                >
-                  {migrating ? (
-                    <>
-                      <Loader2 className="mr-2 size-4 animate-spin" />
-                      Upgrading...
-                    </>
-                  ) : (
-                    <>
-                      <ArrowUpRight className="mr-2 size-4" />
-                      Upgrade Now
-                    </>
-                  )}
-                </Button>
+                {issuedTokenOpen && (
+                  <Button
+                    onClick={handleMigrateToOfficial}
+                    disabled={
+                      migrating ||
+                      !migrationPhoneId.trim() ||
+                      !migrationToken.trim()
+                    }
+                    className="flex-1 bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    {migrating ? (
+                      <>
+                        <Loader2 className="mr-2 size-4 animate-spin" />
+                        Upgrading...
+                      </>
+                    ) : (
+                      <>
+                        <ArrowUpRight className="mr-2 size-4" />
+                        Upgrade Now
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
           </div>

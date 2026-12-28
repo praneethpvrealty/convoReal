@@ -463,19 +463,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     markDeliberateSignOut();
     const supabase = createClient();
     try {
-      // Fire-and-forget/timeout the network call to avoid blocking the user redirect
-      // if Supabase is having an outage.
-      await Promise.race([
-        endSession(supabase.auth),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Signout timeout')), 2000)
-        ),
-      ]);
+      await endSession(supabase.auth);
     } catch (err) {
-      console.warn(
-        '[signOut] Supabase network signout failed or timed out:',
-        err
-      );
+      console.warn('[signOut] could not end the session cleanly:', err);
     }
     bindQueryCache(null);
     queryClient.clear();

@@ -6,6 +6,11 @@ import {
   assessRegistration,
   fetchPhoneRegistrationState,
 } from '@/lib/whatsapp/registration-state';
+import {
+  FOREIGN_APP_ERROR,
+  UNKNOWN_APP_ERROR,
+  identifyTokenApp,
+} from '@/lib/whatsapp/token-app';
 
 /**
  * GET /api/whatsapp/config/verify-registration
@@ -19,8 +24,8 @@ import {
  * passes and which fails:
  *
  *   1. phone_info  — GET /{phone_number_id} succeeds
- *   2. waba_subscription — our app appears in
- *                    GET /{waba_id}/subscribed_apps
+ *   2. waba_subscription — the token comes from our app, and that
+ *                    app appears in GET /{waba_id}/subscribed_apps
  *   3. registered_at — local timestamp set by POST /config when
  *                    /register last succeeded; NULL means the
  *                    number was saved but never actually subscribed
@@ -91,6 +96,7 @@ export async function GET() {
     phone_metadata_ok: boolean;
     registered_on_meta: boolean | null;
     display_name_approved: boolean | null;
+    token_from_convoreal_app: boolean | null;
     waba_subscribed_to_app: boolean | null;
     locally_marked_registered: boolean;
   } = {
@@ -99,6 +105,7 @@ export async function GET() {
     phone_metadata_ok: false,
     registered_on_meta: null,
     display_name_approved: null,
+    token_from_convoreal_app: null,
     waba_subscribed_to_app: null,
     locally_marked_registered: config.registered_at != null,
   };
@@ -186,20 +193,30 @@ export async function GET() {
   }
 
   // 2. WABA subscription — only meaningful if we have a waba_id
-  if (config.waba_id) {
+  const tokenApp = await identifyTokenApp(accessToken);
+  if (tokenApp.owner === 'foreign') {
+    checks.token_from_convoreal_app = false;
+    errors.push(FOREIGN_APP_ERROR);
+  } else if (tokenApp.owner === 'unknown') {
+    errors.push(UNKNOWN_APP_ERROR);
+  } else {
+    checks.token_from_convoreal_app = true;
+  }
+
+  if (config.waba_id && tokenApp.owner === 'ours') {
     try {
       const subs = await getSubscribedApps({
         wabaId: config.waba_id,
         accessToken,
       });
-      // Meta returns the apps subscribed to this WABA. If the list
-      // is non-empty, OUR app is in there (the access_token we used
-      // belongs to our app — Meta wouldn't return data for an app
-      // the token can't see). Treat any entry as success.
-      checks.waba_subscribed_to_app = subs.length > 0;
+      // The list can hold any app the owner has ever connected, so only
+      // our own app id counts: another app's events never reach us.
+      checks.waba_subscribed_to_app = subs.some(
+        (sub) => sub.whatsapp_business_api_data?.id === tokenApp.appId
+      );
       if (!checks.waba_subscribed_to_app) {
         errors.push(
-          'WABA has no subscribed apps. Re-save the configuration to subscribe.'
+          'ConvoReal is not subscribed to this WhatsApp Business Account, so replies will not arrive. Connect the number again to subscribe it.'
         );
       }
     } catch (err) {
@@ -207,7 +224,7 @@ export async function GET() {
         `WABA subscription check failed: ${err instanceof Error ? err.message : String(err)}`
       );
     }
-  } else {
+  } else if (!config.waba_id) {
     errors.push(
       "No WABA ID on file — webhooks can't be wired without it. Add it in the form and re-save."
     );
@@ -215,6 +232,7 @@ export async function GET() {
 
   const live =
     checks.phone_metadata_ok &&
+    (checks.token_from_convoreal_app ?? false) &&
     (checks.waba_subscribed_to_app ?? false) &&
     checks.locally_marked_registered &&
     checks.registered_on_meta !== false;

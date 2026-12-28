@@ -83,6 +83,18 @@ export async function POST(
       }
     }
 
+    const { error: statusErr } = await admin
+      .from('account_marketplace_items')
+      .update({ status: 'enabled' })
+      .eq('id', accountItem.id);
+    if (statusErr) {
+      console.error(
+        '[marketplace/items/[id]/activate] status update error:',
+        statusErr
+      );
+      return NextResponse.json({ error: statusErr.message }, { status: 500 });
+    }
+
     const { error: updateErr } = await admin
       .from('flows')
       .update({ status: 'active' })
@@ -94,18 +106,6 @@ export async function POST(
         updateErr
       );
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
-    }
-
-    const { error: statusErr } = await admin
-      .from('account_marketplace_items')
-      .update({ status: 'enabled' })
-      .eq('id', accountItem.id);
-    if (statusErr) {
-      console.error(
-        '[marketplace/items/[id]/activate] status update error:',
-        statusErr
-      );
-      return NextResponse.json({ error: statusErr.message }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, flow_id: flowId });

@@ -277,6 +277,12 @@ export function TeamsTab() {
   const assignableMembers = members.filter(
     (m) => m.org_role && m.org_role !== 'org_manager'
   );
+  const myTeamId = members.find((m) => m.user_id === user?.id)?.team_id;
+  const leaderCanMove = (m: AccountMember) =>
+    m.org_role === 'org_agent' &&
+    (!m.team_id ||
+      m.team_id === myTeamId ||
+      teams.some((t) => t.id === m.team_id && t.leader_id === user?.id));
 
   return (
     <div className="mt-4 space-y-6">
@@ -474,7 +480,7 @@ export function TeamsTab() {
                             .filter(
                               (m) =>
                                 m.team_id !== team.id &&
-                                (isOrgManager || m.org_role === 'org_agent')
+                                (isOrgManager || leaderCanMove(m))
                             )
                             .map((m) => (
                               <SelectItem key={m.user_id} value={m.user_id}>

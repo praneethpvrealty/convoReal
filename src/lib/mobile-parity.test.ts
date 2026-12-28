@@ -7426,7 +7426,7 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
     };
     expect(pkg.dependencies['@react-native-community/netinfo']).toBeUndefined();
     expect(mobileSource('lib/supabase.ts')).toContain(
-      'global: { fetch: trackedFetch }'
+      'global: { fetch: limitGlobalRevoke(trackedFetch) }'
     );
     expect(mobileSource('lib/api.ts')).toContain(
       'await trackedFetch(url, { ...init, signal: controller.signal })'
@@ -7569,8 +7569,33 @@ describe('[ACC-026] signing out ends the session on this device on both surfaces
       expect(source).not.toContain('.auth.signOut(');
     }
     const store = mobileSource('lib/auth-store.ts');
-    expect(store).toContain('await endSession(supabase.auth);');
+    expect(store).toContain(
+      'await endPhoneSession(supabase.auth, accessToken);'
+    );
     expect(store).not.toContain('.auth.signOut(');
+  });
+
+  it('[ACC-026] every phone sign-in waits for the last sign-out', () => {
+    const screens = ['app/(auth)/login.tsx', 'app/(auth)/den-login.tsx'];
+    const signIns = screens.flatMap((path) =>
+      mobileSource(path)
+        .split(/supabase\.auth\.(?:verifyOtp|signInWithPassword)\(/)
+        .slice(0, -1)
+    );
+    expect(signIns).toHaveLength(3);
+    for (const before of signIns) {
+      expect(before).toMatch(
+        /await signOutSettled\(\);\n    const \{ error: \w+ \} = await $/
+      );
+    }
+  });
+
+  it('[ACC-026] the phone client refuses a signed-out session and bounds its global revoke', () => {
+    const client = mobileSource('lib/supabase.ts');
+    expect(client).toContain(
+      'storage: refuseEndedSessions(new LargeSecureStore()),'
+    );
+    expect(client).toContain('fetch: limitGlobalRevoke(trackedFetch)');
   });
 
   it('[ACC-026] Sign out of all devices reports a failed revoke instead', () => {
