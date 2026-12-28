@@ -337,7 +337,7 @@
         },
         {
           "id": "INB-015",
-          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable) and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
+          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable), the playback card orders the linked listings with the property type the lead asked for first, and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
           "tests": [
             {
               "file": "src/lib/buyer/area-near-misses.test.ts",
@@ -1338,6 +1338,25 @@
             {
               "file": "mobile/lib/swipe-row.test.ts",
               "case": "[INB-072]"
+            }
+          ]
+        },
+        {
+          "id": "INB-073",
+          "rule": "The requirement playback card never says nothing fits while a live listing the lead was already sent still does. When a typed requirement or a submitted preference form turns up no new match, the shared listings are ranked again against the brief under the same strict area; those that score as a match and were not rejected by the lead are named (two at most) with price, area and attributed link, as already shared and still fitting, with an offer of photos or a site visit, the brief and its one-tap corrections, and no near-miss line. Only when none still fits does the card say nothing live fits.",
+          "tests": [
+            { "file": "src/lib/radar/engine.test.ts", "case": "[INB-073]" },
+            {
+              "file": "src/lib/whatsapp/requirement-review.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/whatsapp/preference-match-followup.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/ai/buyer-qualification.process.test.ts",
+              "case": "[INB-073]"
             }
           ]
         }
@@ -4645,7 +4664,7 @@
         },
         {
           "id": "PRP-103",
-          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and answers 409 while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because Meta warns against using a second number to get around its limits; the chat stays shut then, and also when the check itself fails, and no unmasked key is minted for that contact.",
+          "rule": "Opening a contact's chat in the agent's own WhatsApp from the listing share screen, on web or mobile, records nothing. The screen stays open and asks, for each chat opened, whether it was sent: Sent records that one share through the share-log endpoint, and I did not send it, or leaving the question unanswered, records none. An unanswered chat is asked about only on the listing it was opened for. A chat that did not open (a blocked pop-up, a tab closed before it loaded, WhatsApp failing to open) is never asked about. Before the chat opens, GET /api/contacts/[id]/personal-chat reads the contact again and returns a warning while Meta is holding marketing messages back from them (whatsapp_marketing_suppressed_until), because that limit is on what the business number sends and a member writing to one person by hand decides for themselves. The warning says until when and asks to confirm: Open WhatsApp opens the chat, Cancel opens nothing and mints no unmasked key. A check that fails (offline, timeout, rate limit, server error) opens the chat without a warning; a definite refusal (contact not found, no permission) keeps it shut and says why. Broadcast follow-ups stay refused under CPL-045.",
           "tests": [
             {
               "file": "src/app/api/contacts/[id]/personal-chat/route.test.ts",
@@ -8874,6 +8893,22 @@
           ],
           "guards": [
             "supabase/migrations/20261227063020_read_only_status_on_account_move.sql",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/invitations/[token]/redeem/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-025",
+          "rule": "A person's team (profiles.team_id) belongs to their membership and does not follow them to another account. remove_account_member clears it as it gives the removed person a workspace of their own, and redeem_invitation clears it as the person joins the inviting account, so they arrive in no team and are listed as unassigned until someone there puts them in one. These are the only functions that move a person between accounts; another one must clear the team too. Within an account the team changes only through set_member_team or when the team is deleted: a role change or an ownership transfer keeps it. Before this, a removed member kept pointing at a team of the old account: in the next account the Teams tab listed them neither in a team nor as unassigned, and routing stamped the old account's team on the conversations it assigned to them. No data crossed accounts, because the row policies compare the account as well as the team.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/team-cleared-on-account-move.test.ts",
+              "case": "[ACC-025]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227092144_team_cleared_on_account_move.sql",
             "src/app/api/account/members/[userId]/route.ts",
             "src/app/api/account/delete/route.ts",
             "src/app/api/invitations/[token]/redeem/route.ts"

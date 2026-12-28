@@ -151,6 +151,12 @@ export async function sendPreferenceMatchFollowUp(args: {
         contactId,
         conversationId,
         contact: contact as Contact,
+        standingMatches: await rankPropertiesForContact(
+          db,
+          accountId,
+          contactId,
+          { strictArea: true }
+        ),
       });
       if (reviewed) {
         await sendBuyerConsentNudge({

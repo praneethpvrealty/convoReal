@@ -20,12 +20,17 @@
 
 import { createClient } from '@/lib/supabase/client';
 import {
-  personalChatRefusal,
+  personalChatAllowed,
+  personalChatFailed,
   postShareLog,
+  type PersonalChatCheck,
+  type PersonalChatResponse,
   type ShareLogResponse,
 } from '@/lib/inventory/share-log-request';
 
 export {
+  PERSONAL_CHAT_OPEN_ANYWAY,
+  PERSONAL_CHAT_WARNING_TITLE,
   PERSONAL_SHARE_HINT,
   PERSONAL_SHARE_NOT_SENT,
   PERSONAL_SHARE_SENT,
@@ -65,19 +70,19 @@ export interface RecordPropertySharesInput {
   journeyVisible?: boolean;
 }
 
-/** Why this contact's own WhatsApp chat may not be opened, or null. */
-export async function fetchPersonalChatRefusal(
+/** Whether this contact's own WhatsApp chat may be opened, and any warning. */
+export async function fetchPersonalChatCheck(
   contactId: string
-): Promise<string | null> {
+): Promise<PersonalChatCheck> {
   try {
     const res = await fetch(`/api/contacts/${contactId}/personal-chat`);
-    if (res.ok) return null;
-    const body = (await res.json().catch(() => null)) as {
-      error?: unknown;
-    } | null;
-    return personalChatRefusal(res.status, body?.error);
+    const body = (await res.json().catch(() => null)) as
+      (PersonalChatResponse & { error?: unknown }) | null;
+    return res.ok
+      ? personalChatAllowed(body)
+      : personalChatFailed(res.status, body?.error);
   } catch {
-    return personalChatRefusal(undefined, null);
+    return personalChatFailed(undefined, null);
   }
 }
 
