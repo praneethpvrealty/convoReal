@@ -9572,6 +9572,44 @@
           ]
         },
         {
+          "id": "ACC-029",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; the web has no delete button.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-029]"
+            },
+            {
+              "file": "src/lib/auth/account.test.ts",
+              "case": "[ACC-029]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/account.ts"
+          ]
+        },
+        {
+          "id": "ACC-040",
+          "rule": "Deleting a workspace leaves a 'deleted' row in account_lifecycle_log, whoever deletes it. When an owner deletes their own account, DELETE /api/account/delete writes the row through logLifecycleEvent straight after the accounts row is gone, so a refused or failed deletion leaves none. The one gap is a delete that went through while its answer was lost: it is reported as failed, and no row is written. Its snapshot holds the workspace name, member_count (the owner included), owner_user_id and deleted_by 'owner', and never an email address: a workspace named after one, the default for a person with no name, is logged with no name. actor_user_id is blanked when the owner's login goes, which is why the snapshot names them. A platform admin's deletion writes its row just before deleting and lists the members. The write is best-effort: a failed insert is logged and never stops the deletion. A member who deletes only their own login writes no row, and neither does accepting a team invitation, which removes a workspace that holds only seeded rows. The privacy page says what the owner's row keeps. The table is service-role only.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-040]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[ACC-040]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/lib/auth/lifecycle-log.ts",
+            "src/app/privacy/page.tsx"
+          ]
+        },
+        {
           "id": "ACC-021",
           "rule": "A signed-up person whose own workspace holds only rows the system put there can accept a team invitation, whether or not they signed up with its token. redeem_invitation decides this through account_holds_user_data, which ignores the reminder templates created with the account, marketplace flow drafts, the default pipeline and its journey stages, a Starter subscription, a wallet without purchased credits, and the logs, notifications and device registrations the system writes; each of the seeded rows counts as the person's own once it is edited. A row in any other table whose rows are deleted with the account counts as user data, including a table added later, because the tables are read from the foreign keys to accounts and not from a list. Accepting deletes the old workspace, so one with user data, a paid plan, purchased credits or another member is refused with SQLSTATE 23505 (409 on the join page), and nothing changes: the workspace stays, and the invitation stays unspent. The old account is locked from before the check until the delete, so nothing can be added to it in between. The person's registered phones move to the new team before the delete, so push notifications keep reaching them without an app restart. Before this, the seeded templates made every email sign-up count as a workspace with data, and no invitation could be accepted. Invitation acceptance is a browser-bound surface: no mobile counterpart.",
           "tests": [
