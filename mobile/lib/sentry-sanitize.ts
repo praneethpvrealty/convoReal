@@ -1,4 +1,5 @@
 import type { ErrorEvent, init } from '@sentry/react-native';
+import { restoreTraceIds } from '@shared/lib/monitoring/trace-ids';
 
 type InitOptions = Parameters<typeof init>[0];
 type Breadcrumb = Parameters<NonNullable<InitOptions['beforeBreadcrumb']>>[0];
@@ -113,15 +114,6 @@ export function redactSensitiveText(value: string): string {
     .replace(/\b(?:[A-F0-9]{32,}|[A-Za-z0-9_-]{40,})\b/gi, '[token]');
 }
 
-const TRACE_ID_KEY = /^(?:trace|span|parent_span)_id$/;
-const TRACE_ID = /^(?:[\da-f]{16}){1,2}$/;
-
-function isTraceId(key: string, value: unknown): boolean {
-  return (
-    typeof value === 'string' && TRACE_ID_KEY.test(key) && TRACE_ID.test(value)
-  );
-}
-
 function sanitizeValue(value: unknown, depth = 0): unknown {
   if (depth > 5) return '[truncated]';
   if (typeof value === 'string') return redactSensitiveText(value);
@@ -133,10 +125,7 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
     Object.entries(value as Record<string, unknown>)
       .filter(([key]) => !SENSITIVE_KEY.test(key))
       .slice(0, 50)
-      .map(([key, child]) => [
-        key,
-        isTraceId(key, child) ? child : sanitizeValue(child, depth + 1),
-      ])
+      .map(([key, child]) => [key, sanitizeValue(child, depth + 1)])
   );
 }
 
@@ -197,7 +186,10 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
     breadcrumb.data = sanitizeValue(breadcrumb.data) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(event.contexts) as ErrorEvent['contexts'];
+  event.contexts = restoreTraceIds(
+    sanitizeValue(event.contexts) as ErrorEvent['contexts'],
+    event.contexts
+  );
   event.extra = sanitizeValue(event.extra) as ErrorEvent['extra'];
   return event;
 }

@@ -7,12 +7,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: sentry-android-test
-  cancel-in-progress: true
-
 env:
-  MAIN_SHA: 18770a69d15e5065ee83af7b63983a40b178c7fd
+  MAIN_SHA: 56de9e667cc5e98ccb87e41ef57d24c3923a0091
   EXPO_PUBLIC_SENTRY_DSN: http://synthetic@10.0.2.2:9999/2
   EXPO_PUBLIC_SENTRY_ENVIRONMENT: production
   EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:9998
@@ -22,6 +18,7 @@ env:
   EXPO_OFFLINE: 1
   SENTRY_DISABLE_AUTO_UPLOAD: true
   SENTRYCLI_SKIP_DOWNLOAD: 1
+  ANDROID_AVD_HOME: /home/runner/avd
 
 jobs:
   test:
@@ -31,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [main, pr]
+        variant: ${{ fromJSON(contains(github.event.head_commit.message, 'saved builds') && '["old-main","old-pr"]' || '["main","pr"]') }}
     defaults:
       run:
         working-directory: mobile
@@ -53,31 +50,32 @@ jobs:
         if: matrix.variant == 'main'
         run: |
           git fetch --depth=1 https://github.com/${{ github.repository }} "$MAIN_SHA"
-          git checkout "$MAIN_SHA" -- lib/monitoring.ts lib/sentry-sanitize.ts
+          git checkout "$MAIN_SHA" -- lib/monitoring.ts lib/sentry-sanitize.ts ../src/lib/monitoring/trace-ids.ts
           git diff --stat HEAD
 
       - id: apk
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/apk
-          key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts') }}
+          restore-keys: ${{ matrix.variant == 'old-main' && 'sentry-android-test-1-main-0f1f507774441103' || matrix.variant == 'old-pr' && 'OLDPR' || 'none' }}
+          key: sentry-android-test-1-${{ matrix.variant }}-${{ hashFiles('mobile/index.js', 'mobile/app.json', 'mobile/package-lock.json', 'mobile/lib/monitoring.ts', 'mobile/lib/sentry-sanitize.ts', 'src/lib/monitoring/trace-ids.ts') }}
 
       - uses: actions/setup-node@v7
         with:
           node-version: 22
 
       - name: Install locked packages
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.cache-hit != 'true' && !startsWith(matrix.variant, 'old-')
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Show how the SDK records a tap
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.cache-hit != 'true' && !startsWith(matrix.variant, 'old-')
         run: |
           grep -m1 '"version"' node_modules/@sentry/react-native/package.json
           sed -n '/_onTouchStart(/,/^}/p' node_modules/@sentry/react-native/dist/js/touchevents.js | head -190
 
       - name: Build the app
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.cache-hit != 'true' && !startsWith(matrix.variant, 'old-')
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           npx expo prebuild --platform android --no-install
@@ -94,7 +92,7 @@ jobs:
           ls -l "$RUNNER_TEMP/apk"
 
       - uses: actions/cache/save@v6
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.apk.outputs.cache-hit != 'true' && !startsWith(matrix.variant, 'old-')
         with:
           path: ${{ runner.temp }}/apk
           key: ${{ steps.apk.outputs.cache-primary-key }}
@@ -109,6 +107,7 @@ jobs:
           done
           echo "image: ${image:?no usable image}"
           yes | sdkmanager --install emulator platform-tools "$image" > "$RUNNER_TEMP/sdk.log" 2>&1 || { tail -20 "$RUNNER_TEMP/sdk.log"; exit 1; }
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force --name sentrytest --package "$image" --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -accel-check
           echo "IMAGE=$image" >> "$GITHUB_ENV"
@@ -117,6 +116,6 @@ jobs:
         run: |
           here="$PWD/sentry-android-test"
           sudo unshare -n -- bash -c 'ip link set lo up; exec sudo -u "$0" env -i "$@"' "$USER" \
-            HOME="$HOME" USER="$USER" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" \
+            HOME="$HOME" USER="$USER" ANDROID_HOME="$ANDROID_HOME" ANDROID_SDK_ROOT="$ANDROID_HOME" ANDROID_AVD_HOME="$ANDROID_AVD_HOME" \
             PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$(dirname "$(which node)"):/usr/bin:/bin" \
-            timeout 1500 "$here/run.sh" "$here" "$RUNNER_TEMP/apk/app.apk" "$RUNNER_TEMP/out" "${{ matrix.variant }}" "$IMAGE"
+            timeout 1200 "$here/run.sh" "$here" "$RUNNER_TEMP/apk/app.apk" "$RUNNER_TEMP/out" "${{ matrix.variant }}" "$IMAGE"
