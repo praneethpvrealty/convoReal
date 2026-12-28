@@ -91,6 +91,7 @@ vi.mock('@/lib/billing/gates', async (original) => ({
 }));
 
 let audienceCalls: Array<{ optedInOnly?: boolean } | undefined>;
+let matched: number;
 let afterCallbacks: Array<() => unknown>;
 let dispatched: string[];
 
@@ -102,15 +103,18 @@ vi.mock('next/server', async (importOriginal) => ({
 }));
 
 vi.mock('@/lib/broadcasts/sender', () => ({
+  countAudienceOnServer: async () => matched,
   resolveAudienceOnServer: async (
     _db: unknown,
     _account: string,
     _user: string,
     _audience: unknown,
-    options?: { optedInOnly?: boolean }
+    options?: { optedInOnly?: boolean; skipLimited?: boolean }
   ) => {
     audienceCalls.push(options);
-    return options?.optedInOnly ? [] : [{ id: 'c-1' }, { id: 'c-2' }];
+    return options?.optedInOnly || options?.skipLimited
+      ? []
+      : [{ id: 'c-1' }, { id: 'c-2' }];
   },
   dispatchBroadcast: async (broadcastId: string) => {
     dispatched.push(broadcastId);
@@ -225,6 +229,27 @@ describe('POST /api/broadcasts with a composed message', () => {
     expect(audienceCalls).toEqual([{ optedInOnly: true, skipLimited: false }]);
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/explicitly opted in/);
+    expect(inserted).toHaveLength(0);
+  });
+
+  it('[BRC-005] says so when the WhatsApp limit leaves nobody to send to', async () => {
+    const send = async () => {
+      const res = await POST(
+        request({
+          name: 'Limited',
+          message: 'Hello',
+          audience: { type: 'all' },
+          optedInOnly: true,
+          skipLimited: true,
+        })
+      );
+      expect(res.status).toBe(400);
+      return (await res.json()).error;
+    };
+    matched = 3;
+    expect(await send()).toMatch(/under WhatsApp’s marketing limit/);
+    matched = 0;
+    expect(await send()).toMatch(/explicitly opted in/);
     expect(inserted).toHaveLength(0);
   });
 

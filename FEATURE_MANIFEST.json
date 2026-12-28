@@ -11498,8 +11498,12 @@
         },
         {
           "id": "BRC-005",
-          "rule": "The broadcast composer warns about its audience before sending, on web and mobile, however the broadcast was started, as a Helper Live broadcast does (CPL-047). It counts the people under WhatsApp's marketing limit, the others who missed the last broadcast that included them, and those already sent a broadcast mentioning a project the message names, all read from the account's own records. People under the limit are left out unless the agent unticks that; the recipient count, the confirmation, the send list, where they are marked Under WhatsApp limit, and the send all follow the choice, which the server applies only when the client asks for it, so an older app build sends as before. Send waits for the check, but a check that fails says so and never blocks sending.",
+          "rule": "The broadcast composer warns about its audience before sending, on web and mobile, however the broadcast was started, as a Helper Live broadcast does (CPL-047). It counts the people under WhatsApp's marketing limit, the others who missed the last broadcast that included them, and those already sent a broadcast mentioning a project the message names, all read from the account's own records. People under the limit are left out unless the agent unticks that; the recipient count, the confirmation, the send list, where they are marked Under WhatsApp limit, and the send all follow the choice, which the server applies only when the client asks for it, so an older app build sends as before. A send the limit leaves with nobody is refused with that reason. Send waits for the check, but a check that fails says so and never blocks sending.",
           "tests": [
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BRC-005]"
+            },
             {
               "file": "src/lib/broadcasts/audience-warnings.test.ts",
               "case": "[BRC-005]"
