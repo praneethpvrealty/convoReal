@@ -50,8 +50,9 @@ import {
   SectionLabel,
   Tag,
   TextField,
+  fullName,
   listCard,
-  nameTagCap,
+  nameRow,
 } from '@/components/ui';
 import { UnmappedPortalAds } from '@/components/unmapped-portal-ads';
 import { apiFetch, ApiError, isCancelled, isTimeout } from '@/lib/api';
@@ -1549,47 +1550,44 @@ function ContactRow({
     >
       <Avatar name={name} size={42} contact={contact} />
       <View style={styles.rowBody}>
-        <View style={styles.nameRow}>
+        <View style={nameRow}>
           <Text
             style={[
               styles.name,
               { color: colors.text, fontFamily: f.extrabold },
             ]}
-            numberOfLines={1}
           >
             {name}
           </Text>
-          {contact.name_tag ? (
-            <View style={nameTagCap}>
-              <Tag label={contact.name_tag} />
-            </View>
-          ) : null}
-          {hasPhone(contact) ? (
-            <Pressable
-              hitSlop={10}
-              onPress={onCall}
-              accessibilityRole="button"
-              accessibilityLabel={`Call ${name}`}
-              style={[
-                styles.inlineCall,
-                { backgroundColor: colors.primarySoft },
-              ]}
+          <View style={styles.nameMeta}>
+            {contact.name_tag ? <Tag label={contact.name_tag} /> : null}
+            {hasPhone(contact) ? (
+              <Pressable
+                hitSlop={10}
+                onPress={onCall}
+                accessibilityRole="button"
+                accessibilityLabel={`Call ${name}`}
+                style={[
+                  styles.inlineCall,
+                  { backgroundColor: colors.primarySoft },
+                ]}
+              >
+                <Ionicons name="call" size={13} color={colors.primary} />
+              </Pressable>
+            ) : null}
+            <Text
+              style={{
+                fontSize: 11,
+                color: colors.textFaint,
+                marginLeft: 'auto',
+                flexShrink: 0,
+              }}
             >
-              <Ionicons name="call" size={13} color={colors.primary} />
-            </Pressable>
-          ) : null}
-          <Text
-            style={{
-              fontSize: 11,
-              color: colors.textFaint,
-              marginLeft: 'auto',
-              flexShrink: 0,
-            }}
-          >
-            {contact.last_contacted_at
-              ? chatListTime(contact.last_contacted_at)
-              : 'Never'}
-          </Text>
+              {contact.last_contacted_at
+                ? chatListTime(contact.last_contacted_at)
+                : 'Never'}
+            </Text>
+          </View>
         </View>
         <View style={styles.metaRow}>
           {contact.classification ? (
@@ -1954,7 +1952,6 @@ function DeviceImportSheet({
                       fontFamily: f.semibold,
                       color: colors.text,
                     }}
-                    numberOfLines={1}
                   >
                     {r.name || r.phone}
                   </Text>
@@ -2063,12 +2060,20 @@ const styles = StyleSheet.create({
   // Clipped: a row that still runs long after its children have shrunk
   // must not paint over the favourite/approve/WhatsApp cluster beside it.
   rowBody: { flex: 1, gap: 3, overflow: 'hidden' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // One group, so the tag, call button and time move below a long name
+  // together.
+  nameMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexGrow: 1,
+    flexShrink: 1,
+  },
   name: {
     fontSize: 16.5,
     fontFamily: fonts.extrabold,
     letterSpacing: -0.2,
-    flexShrink: 1,
+    ...fullName,
   },
   // Wraps like the other chip rows (properties specRow,
   // contact-picker metaRow): a classification plus two tags plus the

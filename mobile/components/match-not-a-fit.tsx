@@ -370,7 +370,6 @@ export function HiddenMatches({
               >
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text
-                    numberOfLines={1}
                     style={{
                       fontSize: 13,
                       fontFamily: f.semibold,

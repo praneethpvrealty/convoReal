@@ -1387,8 +1387,7 @@ function DealCard({
           <Pressable style={styles.linkRow}>
             <Avatar name={contactName} size={22} contact={deal.contact} />
             <Text
-              style={{ fontSize: 13.5, color: colors.textMuted }}
-              numberOfLines={1}
+              style={{ flexShrink: 1, fontSize: 13.5, color: colors.textMuted }}
             >
               {contactName}
             </Text>
