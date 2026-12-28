@@ -6111,16 +6111,21 @@
         },
         {
           "id": "TXW-021",
-          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
+          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed: removing it, its deal or its pipeline is refused while the workspace exists, the deals of a teammate whose login is deleted stay with their payments (ACC-027), and only deleting the whole workspace takes it, along with everything else the workspace holds. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
           "tests": [
             { "file": "src/lib/deals/tranches.test.ts", "case": "[TXW-021]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[TXW-021]" },
-            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" }
+            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" },
+            {
+              "file": "src/lib/migrations/tranche-guard-account-delete.test.ts",
+              "case": "[TXW-021]"
+            }
           ],
           "guards": [
             "supabase/migrations/20260924140000_deal_payment_tranches.sql",
             "supabase/migrations/20260924140100_deal_deadlines_payment_tranches.sql",
-            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql"
+            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql"
           ]
         },
         {
@@ -9249,7 +9254,7 @@
         },
         {
           "id": "ACC-034",
-          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal. Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
+          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, deal_payment_tranches_guard tests that alone, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal, and a tranche with money received does not go even then (TXW-021). Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
           "tests": [
             {
               "file": "src/lib/migrations/workspace-delete-key-order.test.ts",
@@ -9259,6 +9264,7 @@
           "guards": [
             "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
             "supabase/migrations/20261228105000_deal_guards_allow_workspace_delete.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts"
           ]
