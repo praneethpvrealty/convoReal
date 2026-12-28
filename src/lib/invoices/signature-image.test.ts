@@ -53,7 +53,7 @@ describe('resolveSignatureImage', () => {
   });
 
   it.each(foreignStoragePaths('signatures', 'acc-1'))(
-    '[ACC-043] leaves the invoice unsigned for an image %s',
+    '[ACC-044] leaves the invoice unsigned for an image %s',
     async (_, path) => {
       expect(await resolveSignatureImage(invoice(path))).toBeNull();
       expect(downloads).toEqual([]);

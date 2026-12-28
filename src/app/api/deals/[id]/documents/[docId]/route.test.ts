@@ -111,7 +111,7 @@ describe('GET /api/deals/[id]/documents/[docId]', () => {
     expect(signed).toEqual([]);
   });
 
-  it.each(foreign)('[ACC-043] signs nothing for a file %s', async (_, path) => {
+  it.each(foreign)('[ACC-044] signs nothing for a file %s', async (_, path) => {
     doc = row(path);
     expect((await get()).status).toBe(404);
     expect((await get('?format=json')).status).toBe(404);
@@ -127,7 +127,7 @@ describe('DELETE /api/deals/[id]/documents/[docId]', () => {
   });
 
   it.each(foreign)(
-    '[ACC-043] removes the row but not a file %s',
+    '[ACC-044] removes the row but not a file %s',
     async (_, path) => {
       doc = row(path);
       expect((await remove()).status).toBe(200);

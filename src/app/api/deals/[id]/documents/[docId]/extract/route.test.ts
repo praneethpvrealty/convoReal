@@ -87,7 +87,7 @@ describe('POST /api/deals/[id]/documents/[docId]/extract', () => {
     ...foreignStoragePaths('deal-documents', 'acc-1/deal-1'),
     ['in another deal', 'deal-documents/acc-1/deal-2/1-id.pdf'],
   ])(
-    '[ACC-043] neither reads a file %s nor charges for it',
+    '[ACC-044] neither reads a file %s nor charges for it',
     async (_, path) => {
       doc = row(path);
       expect((await read()).status).toBe(404);

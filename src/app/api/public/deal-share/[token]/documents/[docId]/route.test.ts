@@ -128,7 +128,7 @@ describe('GET /api/public/deal-share/[token]/documents/[docId]', () => {
   it.each([
     ...foreignStoragePaths('deal-documents', 'acc-1/deal-1'),
     ['in another deal', 'deal-documents/acc-1/deal-3/1-deed.pdf'],
-  ])('[ACC-043] serves nothing for a file %s', async (_, path) => {
+  ])('[ACC-044] serves nothing for a file %s', async (_, path) => {
     for (const mime of ['application/pdf', 'image/jpeg']) {
       doc = row(path, mime);
       expect((await open()).status).toBe(404);

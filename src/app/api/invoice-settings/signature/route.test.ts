@@ -81,7 +81,7 @@ describe('/api/invoice-settings/signature', () => {
   });
 
   it.each(foreignStoragePaths('signatures', 'acc-1'))(
-    '[ACC-043] neither previews nor removes a file %s',
+    '[ACC-044] neither previews nor removes a file %s',
     async (_, path) => {
       settings = { signature_image_path: path };
       expect(await (await GET()).json()).toEqual({ data: { url: null } });

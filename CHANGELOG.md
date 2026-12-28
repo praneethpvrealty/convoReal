@@ -261,6 +261,15 @@ than a written entry. Newest first.
   signs them out. The login goes too, unless it is also used for a ConvoReal
   workspace or as a property owner. Agencies keep their own contact record.
 
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
+
 - **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
   was recorded nowhere here, so revenue still counted the money and the
   customer kept every credit it had bought. Each refund is now listed with its

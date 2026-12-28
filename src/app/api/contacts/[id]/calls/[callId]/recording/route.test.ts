@@ -66,7 +66,7 @@ describe('GET /api/contacts/[id]/calls/[callId]/recording', () => {
   });
 
   it.each(foreignStoragePaths('call-recordings', 'acc-1'))(
-    '[ACC-043] signs nothing for a recording %s',
+    '[ACC-044] signs nothing for a recording %s',
     async (_, path) => {
       call = { recording_url: path };
       expect((await play()).status).toBe(404);

@@ -85,7 +85,7 @@ describe('[JRN-011] deleteDealWithCleanup', () => {
     expect(deletes).toEqual(['deals']);
   });
 
-  it("[ACC-043] removes only the files in the deal's own folder", async () => {
+  it("[ACC-044] removes only the files in the deal's own folder", async () => {
     docs = [
       { storage_path: 'deal-docs/acc-1/deal-1/1-deed..pdf' },
       ...foreignStoragePaths('deal-docs', 'acc-1/deal-1').map(([, path]) => ({

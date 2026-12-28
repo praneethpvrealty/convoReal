@@ -86,7 +86,7 @@ describe('storageObjectPath', () => {
   });
 });
 
-describe('[ACC-043] ownObjectKey', () => {
+describe('[ACC-044] ownObjectKey', () => {
   it("returns the key of an object in the caller's own folder", () => {
     expect(ownObjectKey('papers', 'acc-1', 'papers/acc-1/deed.pdf')).toBe(
       'acc-1/deed.pdf'

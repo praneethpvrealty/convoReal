@@ -9701,14 +9701,14 @@
         },
         {
           "id": "ACC-020",
-          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. Mobile only: the web gate has no delete button.",
+          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. The web gate offers the same delete (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
               "case": "[ACC-020]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-020]"
             },
             {
@@ -9719,13 +9719,13 @@
           "guards": [
             "mobile/app/(app)/verify-phone.tsx",
             "mobile/components/delete-account-row.tsx",
-            "mobile/lib/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
             "src/app/api/account/delete/route.ts"
           ]
         },
         {
           "id": "ACC-029",
-          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; the web has no delete button.",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; on the web the archived notice covers Settings, so it carries Delete my account itself, beside Sign Out (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
@@ -9777,6 +9777,66 @@
           ]
         },
         {
+          "id": "ACC-044",
+          "rule": "A stored file path is not proof of whose file it names. Where the server reads, links to or removes a file with the service role by a path that a member can write, on a row or in a request, it first resolves the path through ownObjectKey and touches only an object in the workspace's own folder of the expected bucket, as it would be once the path is part of a storage address. A deal document must also be in its own deal's folder, for the agent, for a stakeholder's share link, for the AI read and when the document or the deal is deleted. Any other path is answered as not found, or as an upload that must be made first, before storage is touched and before a credit is spent. A signature image outside the workspace's folder leaves the invoice unsigned. Deleting a row whose path is not the workspace's own deletes the row and leaves the file.",
+          "tests": [
+            {
+              "file": "src/lib/storage/url.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/extract/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/public/deal-share/[token]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/signature/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/invoices/signature-image.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/calls/[callId]/recording/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/images/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/e-khata/route.test.ts",
+              "case": "[ACC-044]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/url.ts",
+            "src/lib/storage/deal-documents.ts",
+            "src/lib/inventory/gated-photos.ts",
+            "src/lib/invoices/server.ts",
+            "src/lib/deals/delete-deal.ts",
+            "src/app/api/deals/[id]/documents/[docId]/route.ts",
+            "src/app/api/deals/[id]/documents/[docId]/extract/route.ts",
+            "src/app/api/public/deal-share/[token]/documents/[docId]/route.ts",
+            "src/app/api/invoice-settings/signature/route.ts",
+            "src/app/api/contacts/[id]/calls/[callId]/recording/route.ts",
+            "src/app/api/properties/images/route.ts",
+            "src/app/api/properties/e-khata/route.ts"
+          ]
+        },
+        {
           "id": "ACC-027",
           "rule": "Deleting a login never deletes a row that belongs to a workspace. A BEFORE DELETE trigger on auth.users hands every row the person created that would cascade with the login (contacts, deals, conversations, pipelines, appointments, to-dos, automations, flows, broadcasts, templates, tags, notes, call logs, the WhatsApp connection, voice campaigns and the rest) to the owner of the workspace the row is in, in the transaction that deletes the login, so a refused delete moves nothing. The owner comes from the row's own account, so it holds for a member deleting their own login, a teammate moved out earlier, a platform admin deleting an organisation and an owner-portal login alike. A template the owner already holds under the same name and language passes to a teammate who does not; the copy Meta knows replaces the owner's unsent draft; a copy everyone holds already goes. A requirement shared with the person passes to the owner of the workspace it was sent to, listings offered back included, and a routing rule that named them stays without an agent, which routing passes over to the next matching rule. Only what is personal goes with the login: the profile, notifications and devices, their digest settings and logs, calendar feed and Google Calendar connection, connected apps, their own journey split, reply bridges, and owner or buyer portal identity. Where the author is only recorded (deal events, deal updates, issued invoices, deal documents, an agent's not-a-fit mark) it is cleared and nothing else on the row changes, and those records still refuse every other edit. The handover does not move updated_at on tables stamped by update_updated_at_column or on journey items, so old wins are not reported as this month's and a quiet journey is still nudged. Supabase Auth deletes a login with a search_path of auth only, so a trigger function that a login delete fires on a workspace table sets its own search_path; without it the login of anyone who had created a journey item could not be deleted. A login that still owns a workspace is refused by the trigger itself, before anything moves, because production's accounts.owner_user_id key is ON DELETE CASCADE and would delete the workspace with its owner's login; the workspace is always deleted first. A new key that cascades from auth.users fails the regression test until it is declared personal or the workspace's. DELETE /api/account/delete never deletes a member's profile on its own, so a failed delete leaves them able to sign in and try again.",
           "tests": [
@@ -9803,7 +9863,7 @@
         },
         {
           "id": "ACC-031",
-          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. When a person deletes their owner portal or their own staff login, the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is not changed by either; only a buyer deleting the buyer portal changes it (ACC-041). The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. When a person deletes their owner portal or their own staff login, the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is not changed by either; only a buyer deleting the buyer portal changes it (ACC-041). The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The website offers both deletes too, and always signs out afterwards (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
@@ -9818,7 +9878,7 @@
               "case": "[ACC-031]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-031]"
             },
             {
@@ -9832,7 +9892,7 @@
             "src/app/api/admin/organizations/[id]/route.ts",
             "src/lib/auth/login-uses.ts",
             "src/lib/den/account-deletion.ts",
-            "mobile/lib/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
             "mobile/components/delete-account-row.tsx",
             "mobile/app/(den)/den/settings.tsx"
           ]
@@ -9854,68 +9914,45 @@
             "src/app/api/buyer/account/route.ts",
             "src/lib/auth/login-uses.ts",
             "src/lib/buyer/account-deletion.ts",
+            "src/components/auth/delete-account-button.tsx",
             "src/components/buyer/delete-account-card.tsx",
             "src/components/buyer/settings-content.tsx"
           ]
         },
         {
           "id": "ACC-043",
-          "rule": "A stored file path is not proof of whose file it names. Where the server reads, links to or removes a file with the service role by a path that a member can write, on a row or in a request, it first resolves the path through ownObjectKey and touches only an object in the workspace's own folder of the expected bucket, as it would be once the path is part of a storage address. A deal document must also be in its own deal's folder, for the agent, for a stakeholder's share link, for the AI read and when the document or the deal is deleted. Any other path is answered as not found, or as an upload that must be made first, before storage is touched and before a credit is spent. A signature image outside the workspace's folder leaves the invoice unsigned. Deleting a row whose path is not the workspace's own deletes the row and leaves the file.",
+          "rule": "Staff and property owners can delete their own account on the website as well as in the app, through the same routes: DELETE /api/account/delete for staff and DELETE /api/den/account for the owner portal. Staff find Delete my account at the end of Settings, Profile, whatever their role, and on each screen that can hold a signed-in staff user before they reach Settings: phone verification, profile setup and the archived workspace notice. The AI Assistant button is hidden on that notice, where it would cover the delete on a phone and could not answer. Property owners find it in Settings in the owner portal. Every one of them, and the buyer portal (ACC-041), opens the same dialog: it says what goes and what stays, and nothing is sent until DELETE is typed. What a staff member or a property owner loses is worded once, in src/lib/auth/account-deletion-text.ts, for the website and the app, so an owner is told the workspace goes, a member that it stays, and both outcomes are stated while the role is not known. Anyone who may own the workspace is also told that its subscription is cancelled at once (BIL-006). The website always signs out once the delete has succeeded, also when the login stays: opening the owner portal with a live session creates the portal identity again, and a browser can go back to it, which the app cannot. A delete that is refused or never reaches the server shows the server's reason and leaves the person signed in and able to try again.",
           "tests": [
             {
-              "file": "src/lib/storage/url.test.ts",
+              "file": "src/components/auth/delete-account-button.test.tsx",
               "case": "[ACC-043]"
             },
             {
-              "file": "src/app/api/deals/[id]/documents/[docId]/route.test.ts",
+              "file": "src/components/auth/delete-staff-account-button.test.tsx",
               "case": "[ACC-043]"
             },
             {
-              "file": "src/app/api/deals/[id]/documents/[docId]/extract/route.test.ts",
+              "file": "src/components/den/delete-account-card.test.tsx",
               "case": "[ACC-043]"
             },
             {
-              "file": "src/app/api/public/deal-share/[token]/documents/[docId]/route.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/lib/deals/delete-deal.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/app/api/invoice-settings/signature/route.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/lib/invoices/signature-image.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/app/api/contacts/[id]/calls/[callId]/recording/route.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/app/api/properties/images/route.test.ts",
-              "case": "[ACC-043]"
-            },
-            {
-              "file": "src/app/api/properties/e-khata/route.test.ts",
+              "file": "src/lib/mobile-parity.test.ts",
               "case": "[ACC-043]"
             }
           ],
           "guards": [
-            "src/lib/storage/url.ts",
-            "src/lib/storage/deal-documents.ts",
-            "src/lib/inventory/gated-photos.ts",
-            "src/lib/invoices/server.ts",
-            "src/lib/deals/delete-deal.ts",
-            "src/app/api/deals/[id]/documents/[docId]/route.ts",
-            "src/app/api/deals/[id]/documents/[docId]/extract/route.ts",
-            "src/app/api/public/deal-share/[token]/documents/[docId]/route.ts",
-            "src/app/api/invoice-settings/signature/route.ts",
-            "src/app/api/contacts/[id]/calls/[callId]/recording/route.ts",
-            "src/app/api/properties/images/route.ts",
-            "src/app/api/properties/e-khata/route.ts"
+            "src/components/auth/delete-account-button.tsx",
+            "src/components/auth/delete-staff-account-button.tsx",
+            "src/components/settings/delete-account-card.tsx",
+            "src/components/den/delete-account-card.tsx",
+            "src/lib/auth/account-deletion-text.ts",
+            "src/app/(dashboard)/settings/page.tsx",
+            "src/app/(dashboard)/dashboard-shell.tsx",
+            "src/app/verify-phone/page.tsx",
+            "src/app/profile-setup/page.tsx",
+            "src/components/den/settings-content.tsx",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/den/account/route.ts"
           ]
         }
       ]

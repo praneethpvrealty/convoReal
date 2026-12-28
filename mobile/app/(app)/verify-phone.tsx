@@ -16,7 +16,7 @@ import { GlassCard } from '@/components/glass-card';
 import { HelpCentreLink } from '@/components/help-centre-link';
 import { OtpInput } from '@/components/otp-input';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
-import { deleteAccountConsequence } from '@/lib/account-deletion';
+import { deleteAccountConsequence } from '@shared/lib/auth/account-deletion-text';
 import { deleteAccount } from '@/lib/api';
 import { signOut, useAuthStore } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';

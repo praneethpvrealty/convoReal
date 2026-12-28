@@ -53,6 +53,7 @@ import { DefaultLanguageCard } from '@/components/settings/default-language-card
 import { LanguageUsageCard } from '@/components/settings/language-usage-card';
 import { PasswordForm } from '@/components/settings/password-form';
 import { SessionsCard } from '@/components/settings/sessions-card';
+import { DeleteAccountCard } from '@/components/settings/delete-account-card';
 import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { MembersTab } from '@/components/settings/members-tab';
 import { TeamsTab } from '@/components/settings/teams-tab';
@@ -539,6 +540,7 @@ export default function SettingsPage() {
             <LanguageUsageCard />
             <PasswordForm />
             <SessionsCard />
+            <DeleteAccountCard />
           </TabsContent>
 
           <TabsContent

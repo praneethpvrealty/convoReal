@@ -95,7 +95,7 @@ describe('POST /api/properties/images', () => {
   });
 
   it.each(foreignStoragePaths('property-images', 'acc-1'))(
-    '[ACC-043] neither reads nor removes a photo %s',
+    '[ACC-044] neither reads nor removes a photo %s',
     async (_, path) => {
       expect((await POST(request(path))).status).toBe(400);
       expect(downloads).toEqual([]);

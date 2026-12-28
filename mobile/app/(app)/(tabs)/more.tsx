@@ -20,7 +20,7 @@ import { ProfileEditSheet } from '@/components/profile-edit-sheet';
 import { SubscriptionCard } from '@/components/subscription-card';
 import { UpdateStatus } from '@/components/update-status';
 import { Avatar, SectionLabel } from '@/components/ui';
-import { deleteAccountConsequence } from '@/lib/account-deletion';
+import { deleteAccountConsequence } from '@shared/lib/auth/account-deletion-text';
 import { deleteAccount } from '@/lib/api';
 import { authenticate, biometricsAvailable, useAppLock } from '@/lib/app-lock';
 import { signOut, useAuthStore } from '@/lib/auth-store';
