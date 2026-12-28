@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   tables: {} as Record<string, Record<string, unknown>[]>,
   deletedLogins: [] as string[],
   refusal: null as { code: string; message: string } | null,
+  failingTable: null as string | null,
+  refusedLogin: null as string | null,
   deferred: [] as (() => unknown)[],
 }));
 
@@ -25,17 +27,34 @@ vi.mock('@/lib/contacts/photo-storage', () => ({
   removeAccountContactPhotos: async () => undefined,
 }));
 vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => ({
-    ...workspaceDeletionDatabase(state.tables, { refusal: state.refusal }),
-    auth: {
-      admin: {
-        deleteUser: async (id: string) => {
-          state.deletedLogins.push(id);
-          return { error: null };
+  supabaseAdmin: () => {
+    const db = workspaceDeletionDatabase(state.tables, {
+      refusal: state.refusal,
+    });
+    return {
+      ...db,
+      from: (table: string) => {
+        if (table !== state.failingTable) return db.from(table);
+        const failing = {
+          select: () => failing,
+          eq: () => failing,
+          limit: async () => ({ data: null, error: { message: 'down' } }),
+        };
+        return failing;
+      },
+      auth: {
+        admin: {
+          deleteUser: async (id: string) => {
+            if (id === state.refusedLogin) {
+              return { error: { message: 'Database error deleting user' } };
+            }
+            state.deletedLogins.push(id);
+            return { error: null };
+          },
         },
       },
-    },
-  }),
+    };
+  },
 }));
 
 import { DELETE } from './route';
@@ -57,6 +76,8 @@ beforeEach(() => {
   };
   state.deletedLogins = [];
   state.refusal = null;
+  state.failingTable = null;
+  state.refusedLogin = null;
   state.deferred = [];
   stubRazorpayKeys();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -159,5 +180,91 @@ describe('DELETE /api/admin/organizations/[id]', () => {
 
     expect((await remove()).status).toBe(422);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('[ACC-031] a member whose login has another use', () => {
+  const member = (userId: string) => ({
+    user_id: userId,
+    account_id: 'acct-a',
+    email: null,
+  });
+
+  beforeEach(() => {
+    state.tables.subscriptions = [];
+    state.tables.accounts[0].owner_user_id = 'owner-of-a';
+    state.tables.profiles = [member('owner-of-a'), member('user-1')];
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+
+  it('[ACC-031] deletes the login of every member who has none', async () => {
+    const res = await remove();
+
+    expect(await res.json()).toMatchObject({
+      membersRemoved: 2,
+      loginsDeleted: 2,
+    });
+    expect(state.deletedLogins).toEqual(['owner-of-a', 'user-1']);
+  });
+
+  it.each([
+    ['an owner portal user', 'den_users', { auth_user_id: 'user-1' }],
+    ['a buyer', 'buyer_users', { auth_user_id: 'user-1' }],
+    ['the owner of another workspace', 'accounts', { owner_user_id: 'user-1' }],
+    [
+      'already in another workspace',
+      'profiles',
+      { user_id: 'user-1', account_id: 'acct-b' },
+    ],
+  ])('[ACC-031] keeps the login of %s', async (_who, table, use) => {
+    const row = { id: 'other-use', ...use };
+    (state.tables[table] ??= []).push(row);
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      membersRemoved: 2,
+      loginsDeleted: 1,
+    });
+    expect(state.tables.accounts.some((a) => a.id === 'acct-a')).toBe(false);
+    expect(state.deletedLogins).toEqual(['owner-of-a']);
+    expect(state.tables[table]).toEqual([row]);
+  });
+
+  it("[ACC-031] keeps the workspace owner's login too", async () => {
+    state.tables.buyer_users = [{ id: 'b', auth_user_id: 'owner-of-a' }];
+
+    expect((await remove()).status).toBe(200);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it.each(['den_users', 'buyer_users'])(
+    '[ACC-031] keeps every login when %s cannot be read',
+    async (table) => {
+      state.failingTable = table;
+
+      const res = await remove();
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        membersRemoved: 2,
+        loginsDeleted: 0,
+      });
+      expect(state.tables.accounts).toEqual([]);
+      expect(state.deletedLogins).toEqual([]);
+    }
+  );
+
+  it('[ACC-031] goes on to the next member when a login cannot be deleted', async () => {
+    state.refusedLogin = 'owner-of-a';
+
+    const res = await remove();
+
+    expect(await res.json()).toMatchObject({
+      membersRemoved: 2,
+      loginsDeleted: 1,
+    });
+    expect(state.deletedLogins).toEqual(['user-1']);
   });
 });

@@ -193,6 +193,12 @@ than a written entry. Newest first.
   it included; the app now says so first, and that owner's WhatsApp updates
   stop.
 
+- **Deleting a workspace from the admin screen keeps logins people still use.**
+  It deleted the login of every member, so someone who also used Portfolio, as
+  an owner or a buyer, lost that too. A login that is also used for Portfolio or
+  another workspace now stays, and the admin screen says so before the deletion
+  and how many were not deleted after it.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the
