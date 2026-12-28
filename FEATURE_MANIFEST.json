@@ -2721,6 +2721,40 @@
             }
           ],
           "guards": ["src/app/api/properties/[id]/route.ts"]
+        },
+        {
+          "id": "MED-010",
+          "rule": "A private listing photo is served, signed, locked or unlocked only when its file is in the private folder of the workspace that owns the listing; any other path on the listing is answered as not found (or refused, for a lock or unlock) before storage is touched, including one that would leave the folder once it is part of a storage address. A share key or an approved location link opens only a listing of the workspace that issued it: its photos, and the address page behind a location link, are answered as an invalid link for any other listing.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/private-images/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/private-images/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/share-grant/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/reveal/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[MED-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/private-images/[index]/route.ts",
+            "src/app/api/properties/[id]/private-images/route.ts",
+            "src/app/api/public/share-grant/[token]/image/[index]/route.ts",
+            "src/app/api/public/reveal/[token]/image/[index]/route.ts",
+            "src/app/reveal/[token]/page.tsx"
+          ]
         }
       ]
     },

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { ownPhotoKey, PRIVATE_BUCKET } from '@/lib/inventory/gated-photos';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
-import { storageObjectPath } from '@/lib/storage/url';
 import { maskPhone } from '@/lib/inventory/location-guard';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
 
-const PRIVATE_BUCKET = 'property-images-private';
 const REVEAL_IMAGE_LIMIT = { limit: 60, windowMs: 60_000 };
 
 // GET /api/public/reveal/[token]/image/[index]
@@ -33,7 +32,7 @@ export async function GET(
     const { data: locRequest } = await admin
       .from('property_location_requests')
       .select(
-        'id, status, share_token_expires_at, requester_phone, property:properties(private_images)'
+        'id, account_id, status, share_token_expires_at, requester_phone, property:properties(account_id, private_images)'
       )
       .eq('share_token', token)
       .maybeSingle();
@@ -52,16 +51,18 @@ export async function GET(
       Array.isArray(locRequest.property)
         ? locRequest.property[0]
         : locRequest.property
-    ) as { private_images?: string[] } | null;
+    ) as { account_id: string; private_images?: string[] | null } | null;
+    if (property?.account_id !== locRequest.account_id) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const list = Array.isArray(property?.private_images)
       ? property.private_images
       : [];
-    const objectPath = storageObjectPath(list[i]);
-    if (!objectPath || !objectPath.startsWith(`${PRIVATE_BUCKET}/`)) {
+    const key = ownPhotoKey(property?.account_id, PRIVATE_BUCKET, list[i]);
+    if (!key) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const key = objectPath.slice(PRIVATE_BUCKET.length + 1);
     const { data: file, error: downloadError } = await admin.storage
       .from(PRIVATE_BUCKET)
       .download(key);

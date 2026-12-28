@@ -64,7 +64,7 @@ export default async function RevealPage({ params }: PageProps) {
   const { data: locRequest, error } = await admin
     .from('property_location_requests')
     .select(
-      '*, property:properties(id, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
+      '*, property:properties(id, account_id, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
     )
     .eq('share_token', token)
     .maybeSingle();
@@ -85,7 +85,7 @@ export default async function RevealPage({ params }: PageProps) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const property = locRequest.property as any;
-  if (!property) {
+  if (!property || property.account_id !== locRequest.account_id) {
     return <ErrorState reason="invalid" />;
   }
 

@@ -1,13 +1,17 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { ownPhotoKey, PRIVATE_BUCKET } from '@/lib/inventory/gated-photos';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
-import { storageObjectPath } from '@/lib/storage/url';
 import { isGrantLive, type ShareGrant } from '@/lib/inventory/share-grants';
 import { maskPhone } from '@/lib/inventory/location-guard';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
 
-const PRIVATE_BUCKET = 'property-images-private';
 const GRANT_IMAGE_LIMIT = { limit: 60, windowMs: 60_000 };
+
+interface GrantedListing {
+  account_id: string;
+  private_images?: string[] | null;
+}
 
 // GET /api/public/share-grant/[token]/image/[index]
 // Streams one guarded photo to the holder of a live share grant that
@@ -37,7 +41,9 @@ export async function GET(
     const admin = supabaseAdmin();
     const { data } = await admin
       .from('property_share_grants')
-      .select('*, property:properties(private_images), contact:contacts(phone)')
+      .select(
+        '*, property:properties(account_id, private_images), contact:contacts(phone)'
+      )
       .eq('token', token)
       .maybeSingle();
 
@@ -46,8 +52,7 @@ export async function GET(
     }
 
     const grant = data as unknown as ShareGrant & {
-      property:
-        { private_images?: string[] } | { private_images?: string[] }[] | null;
+      property: GrantedListing | GrantedListing[] | null;
       contact: { phone?: string } | { phone?: string }[] | null;
     };
 
@@ -58,18 +63,20 @@ export async function GET(
       return NextResponse.json({ error: 'Link expired' }, { status: 410 });
     }
 
-    const property = (
-      Array.isArray(grant.property) ? grant.property[0] : grant.property
-    ) as { private_images?: string[] } | null;
+    const property = Array.isArray(grant.property)
+      ? grant.property[0]
+      : grant.property;
+    if (property?.account_id !== grant.account_id) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
     const list = Array.isArray(property?.private_images)
       ? property.private_images
       : [];
-    const objectPath = storageObjectPath(list[i]);
-    if (!objectPath || !objectPath.startsWith(`${PRIVATE_BUCKET}/`)) {
+    const key = ownPhotoKey(property?.account_id, PRIVATE_BUCKET, list[i]);
+    if (!key) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    const key = objectPath.slice(PRIVATE_BUCKET.length + 1);
     const { data: file, error: downloadError } = await admin.storage
       .from(PRIVATE_BUCKET)
       .download(key);
