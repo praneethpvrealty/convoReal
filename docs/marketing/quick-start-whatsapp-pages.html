@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <title>ConvoReal Quick Start Guide: WhatsApp pages 14 and 15</title>
+    <style>
+      @page {
+        size: 595.276pt 841.89pt;
+        margin: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      body {
+        margin: 0;
+        color: #a9b1c4;
+        font:
+          9pt/1.5 'DejaVu Sans',
+          sans-serif;
+      }
+      .page {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 17pt;
+        width: 595.276pt;
+        height: 841.89pt;
+        padding: 43pt 51pt 62pt;
+        overflow: hidden;
+        background:
+          radial-gradient(
+            circle at 537pt -7pt,
+            #1b1239 117.8pt,
+            transparent 118.2pt
+          ),
+          radial-gradient(
+            circle at -7pt 847pt,
+            #072434 84.8pt,
+            transparent 85.2pt
+          ),
+          #050a17;
+        break-after: page;
+      }
+      .page:last-child {
+        break-after: auto;
+      }
+      h1,
+      h2,
+      p,
+      ul,
+      ol {
+        margin: 0;
+      }
+      h1 {
+        margin: 14pt 0 8pt;
+        color: #fff;
+        font-size: 21pt;
+        line-height: 1.2;
+        text-wrap: balance;
+      }
+      h2 {
+        color: #fff;
+        font-size: 11.5pt;
+        line-height: 1.3;
+      }
+      .eyebrow {
+        color: #21d4e8;
+        font-size: 8pt;
+        font-weight: 700;
+      }
+      .sub {
+        font-size: 9.6pt;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18pt;
+      }
+      .card {
+        padding: 13pt 13pt 14pt;
+        border: 0.8pt solid #22304a;
+        border-radius: 8pt;
+        background: #121b2d;
+      }
+      .card h2 {
+        margin-bottom: 5pt;
+      }
+      .tag {
+        display: inline-block;
+        margin-bottom: 9pt;
+        padding: 2.6pt 8pt;
+        border-radius: 9pt;
+        background: #21d4e8;
+        color: #050a17;
+        font-size: 7pt;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tag.new {
+        background: #9b5cff;
+      }
+      ul {
+        margin-top: 7pt;
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        text-wrap: pretty;
+      }
+      ul li {
+        position: relative;
+        margin-bottom: 4.5pt;
+        padding-left: 10pt;
+      }
+      ul li:last-child {
+        margin-bottom: 0;
+      }
+      ul li::before {
+        position: absolute;
+        left: 0;
+        color: #21d4e8;
+        content: '•';
+      }
+      b {
+        color: #fff;
+      }
+      a {
+        white-space: nowrap;
+        color: #21d4e8;
+        text-decoration: none;
+      }
+      .bar {
+        padding: 10pt 11pt 11pt 14pt;
+        border: 0.8pt solid #1d5a69;
+        border-left: 3pt solid #21d4e8;
+        border-radius: 0 8pt 8pt 0;
+        background: #0c2230;
+      }
+      .bar h2 {
+        margin-bottom: 2pt;
+        color: #21d4e8;
+        font-size: 9.4pt;
+      }
+      .bar.warn {
+        border-color: #6b5320;
+        border-left-color: #fbbf24;
+        background: #1f1a10;
+      }
+      .bar.warn h2 {
+        color: #fbbf24;
+      }
+      ol {
+        display: grid;
+        gap: 12pt;
+        padding: 0;
+        list-style: none;
+        counter-reset: s;
+      }
+      ol li {
+        position: relative;
+        padding-left: 29pt;
+        counter-increment: s;
+      }
+      ol li::before {
+        position: absolute;
+        top: 1pt;
+        left: 0;
+        width: 20pt;
+        height: 20pt;
+        border-radius: 50%;
+        background: #9b5cff;
+        color: #fff;
+        content: counter(s);
+        font-size: 8.4pt;
+        font-weight: 700;
+        line-height: 20pt;
+        text-align: center;
+      }
+      ol h2 {
+        font-size: 9.8pt;
+      }
+      .foot {
+        position: absolute;
+        right: 51pt;
+        bottom: 14pt;
+        left: 51pt;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        color: #5b6479;
+        font-size: 6.6pt;
+        line-height: 1.75;
+      }
+      .foot b {
+        display: block;
+        color: #21d4e8;
+        font-size: 7pt;
+      }
+    </style>
+  </head>
+  <body>
+    <section class="page">
+      <header>
+        <p class="eyebrow">WHATSAPP BUSINESS SETUP</p>
+        <h1>Connect your WhatsApp Business number</h1>
+        <p class="sub">
+          You connect through a window that Meta hosts. Use a number that is not
+          on WhatsApp today.
+        </p>
+      </header>
+      <div class="cards">
+        <div class="card">
+          <span class="tag new">RECOMMENDED</span>
+          <h2>Use a separate number</h2>
+          <p>A new SIM, an unused number or an office landline.</p>
+          <ul>
+            <li>It must be able to receive an SMS or a voice call.</li>
+            <li>Your current WhatsApp, chats and groups stay as they are.</li>
+            <li>Your team answers from one shared inbox in ConvoReal.</li>
+            <li>
+              You read and reply in ConvoReal. The number cannot be used in the
+              WhatsApp app as well.
+            </li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="tag">ALREADY ON WHATSAPP</span>
+          <h2>Move your existing number</h2>
+          <p>
+            Meta refuses a number that is active in the WhatsApp or WhatsApp
+            Business app.
+          </p>
+          <ul>
+            <li>Its WhatsApp account has to be deleted first.</li>
+            <li>
+              Nothing carries over to ConvoReal, so export chats you need.
+            </li>
+            <li>
+              Keeping the app on the same number (Meta’s Coexistence) is not
+              supported yet.
+            </li>
+            <li>
+              Ask us before you start:
+              <a href="mailto:support@convoreal.com">support@convoreal.com</a>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="bar warn">
+        <h2>Deleting a WhatsApp account cannot be undone</h2>
+        <p>
+          It permanently erases the number’s chats and removes it from every
+          group. If you are not sure, connect a separate number instead.
+        </p>
+      </div>
+      <div class="card">
+        <h2>Before you start</h2>
+        <ul>
+          <li>
+            You are the account owner in ConvoReal, on a computer browser.
+          </li>
+          <li>
+            A Facebook login with full control of your Meta business portfolio.
+            You can create a portfolio on the way if you have none.
+          </li>
+          <li>
+            Your business name, email, country, website and WhatsApp display
+            name.
+          </li>
+          <li>The phone beside you, ready for an SMS or a call.</li>
+          <li>A payment card for Meta’s message charges.</li>
+        </ul>
+      </div>
+      <div class="bar">
+        <h2>Security</h2>
+        <p>
+          Enter your Facebook password and the verification code only in Meta’s
+          window. Never send them to ConvoReal support, an agent or a teammate.
+        </p>
+      </div>
+      <div class="foot">
+        <span><b>CONVOREAL</b>CONVOREAL QUICK START</span><span>14</span>
+      </div>
+    </section>
+    <section class="page">
+      <header>
+        <p class="eyebrow">META HOSTED FLOW</p>
+        <h1>Connect in six steps</h1>
+        <p class="sub">
+          Meta changes its screens from time to time, so the wording may differ.
+          Stay in Meta’s window until it says you are finished.
+        </p>
+      </header>
+      <ol>
+        <li>
+          <h2>Open WhatsApp settings</h2>
+          <p>
+            In ConvoReal, open Settings &gt; WhatsApp &gt; Connection and choose
+            Connect with Meta. If you do not see it, choose Do it for me in the
+            guided setup.
+          </p>
+        </li>
+        <li>
+          <h2>Log in to Meta</h2>
+          <p>
+            Use the Facebook login that manages the business, then review the
+            access ConvoReal asks for.
+          </p>
+        </li>
+        <li>
+          <h2>Enter and verify the number</h2>
+          <p>
+            Type the number with its country code, then enter the code Meta
+            sends by SMS or voice call.
+          </p>
+        </li>
+        <li>
+          <h2>Select the business</h2>
+          <p>
+            Choose your business portfolio and WhatsApp account, or create them.
+            If Meta asks for a currency, choose INR for an Indian business. It
+            cannot be changed later.
+          </p>
+        </li>
+        <li>
+          <h2>Approve the permissions</h2>
+          <p>ConvoReal needs them to send, receive and manage templates.</p>
+        </li>
+        <li>
+          <h2>Finish and return</h2>
+          <p>
+            Continue to the last screen, then wait for ConvoReal to say WhatsApp
+            connected.
+          </p>
+        </li>
+      </ol>
+      <div class="card">
+        <h2>The same day</h2>
+        <ul>
+          <li>
+            Add a payment method in
+            <a
+              href="https://business.facebook.com/latest/billing_hub/payment_methods/"
+              >Meta’s Billing Hub</a
+            >. Meta bills you directly for messages.
+          </li>
+          <li>
+            In Settings &gt; WhatsApp &gt; Connection, click Verify with Meta
+            and check it says live.
+          </li>
+          <li>Message the new number from another phone, then reply to it.</li>
+          <li>
+            Submit the ready-made templates in Settings &gt; WhatsApp &gt;
+            Templates.
+          </li>
+        </ul>
+      </div>
+      <div class="bar">
+        <h2>Full setup handbook</h2>
+        <p>
+          Every screen, Meta’s charges, message limits and error codes:
+          <a href="https://www.convoreal.com/help/whatsapp-business-waba"
+            >www.convoreal.com/help/whatsapp-business-waba</a
+          >
+        </p>
+      </div>
+      <div class="foot">
+        <span><b>CONVOREAL</b>CONVOREAL QUICK START</span><span>15</span>
+      </div>
+    </section>
+  </body>
+</html>

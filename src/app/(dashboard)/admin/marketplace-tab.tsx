@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ITEM_PRICE_ERROR, parseItemPrice } from '@/lib/marketplace/price';
 import { cn } from '@/lib/utils';
 
 interface MarketplaceItem {
@@ -62,6 +63,18 @@ interface TemplateSource {
   node_count: number;
 }
 
+interface MarketplaceCatalog {
+  items?: MarketplaceItem[];
+  templateSources?: TemplateSource[];
+}
+
+async function fetchCatalog(): Promise<MarketplaceCatalog> {
+  const res = await fetch('/api/admin/marketplace/items');
+  if (!res.ok)
+    throw new Error(`Failed to load marketplace items: ${res.status}`);
+  return (await res.json()) as MarketplaceCatalog;
+}
+
 export default function MarketplaceTab() {
   const [items, setItems] = useState<MarketplaceItem[]>([]);
   const [templateSources, setTemplateSources] = useState<TemplateSource[]>([]);
@@ -82,13 +95,7 @@ export default function MarketplaceTab() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/admin/marketplace/items');
-        if (!res.ok)
-          throw new Error(`Failed to load marketplace items: ${res.status}`);
-        const data = (await res.json()) as {
-          items: MarketplaceItem[];
-          templateSources: TemplateSource[];
-        };
+        const data = await fetchCatalog();
         if (!cancelled) {
           setItems(data.items ?? []);
           setTemplateSources(data.templateSources ?? []);
@@ -105,6 +112,18 @@ export default function MarketplaceTab() {
     };
   }, []);
 
+  async function reloadItems() {
+    try {
+      const data = await fetchCatalog();
+      setItems(data.items ?? []);
+    } catch (err) {
+      console.error(err);
+      toast.error(
+        'Saved, but the list could not be reloaded. Refresh the page.'
+      );
+    }
+  }
+
   function resetForm() {
     setSourceType('template');
     setSourceId('');
@@ -117,9 +136,9 @@ export default function MarketplaceTab() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const price = Number(priceCents);
-    if (Number.isNaN(price) || price < 0) {
-      toast.error('Price must be a non-negative number.');
+    const price = sourceType === 'template' ? 0 : parseItemPrice(priceCents);
+    if (price === null) {
+      toast.error(ITEM_PRICE_ERROR);
       return;
     }
     if (!sourceId.trim()) {
@@ -146,15 +165,10 @@ export default function MarketplaceTab() {
           published: publishNow,
         }),
       });
-      const json = (await res.json()) as {
-        item?: MarketplaceItem;
-        error?: string;
-      };
+      const json = (await res.json()) as { error?: string };
       if (!res.ok)
         throw new Error(json.error ?? `Create failed: ${res.status}`);
-      if (json.item) {
-        setItems((prev) => [json.item!, ...prev]);
-      }
+      await reloadItems();
       setCreateOpen(false);
       resetForm();
       toast.success(
@@ -199,9 +213,9 @@ export default function MarketplaceTab() {
       String(item.price_cents)
     );
     if (input === null) return;
-    const price = Number(input);
-    if (Number.isNaN(price) || price < 0) {
-      toast.error('Invalid price.');
+    const price = parseItemPrice(input);
+    if (price === null) {
+      toast.error(ITEM_PRICE_ERROR);
       return;
     }
     try {
@@ -239,16 +253,9 @@ export default function MarketplaceTab() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refresh_snapshot: true }),
       });
-      const json = (await res.json()) as {
-        item?: MarketplaceItem;
-        error?: string;
-      };
+      const json = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(json.error ?? 'Refresh failed');
-      if (json.item) {
-        setItems((prev) =>
-          prev.map((i) => (i.id === item.id ? json.item! : i))
-        );
-      }
+      await reloadItems();
       toast.success('Snapshot refreshed.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Refresh failed';
@@ -339,8 +346,8 @@ export default function MarketplaceTab() {
               No marketplace items yet
             </h3>
             <p className="mt-1 max-w-md text-sm text-slate-400">
-              Publish a template or an existing admin flow to push a disabled
-              copy into every account.
+              Publish a template or an existing admin flow to offer it to every
+              account.
             </p>
             <Button onClick={() => setCreateOpen(true)} className="mt-5">
               <Plus className="h-4 w-4" />
@@ -399,7 +406,7 @@ export default function MarketplaceTab() {
                     </div>
                   </div>
                   <div className="rounded-lg border border-slate-800 bg-slate-950/40 p-2">
-                    <span className="text-slate-500">Copies</span>
+                    <span className="text-slate-500">Active / accounts</span>
                     <div className="font-medium text-slate-200">
                       {item.stats.enabled} /{' '}
                       {item.stats.provisioned +
@@ -587,10 +594,17 @@ export default function MarketplaceTab() {
                   <Input
                     type="number"
                     min={0}
-                    value={priceCents}
+                    value={sourceType === 'template' ? '0' : priceCents}
                     onChange={(e) => setPriceCents(e.target.value)}
+                    disabled={sourceType === 'template'}
                     className="border-slate-700 bg-slate-800"
                   />
+                  {sourceType === 'template' && (
+                    <p className="text-xs text-slate-500">
+                      Built-in templates are always free. Choose Existing flow
+                      to set a price.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <label className="text-sm font-semibold text-slate-300">
@@ -613,7 +627,8 @@ export default function MarketplaceTab() {
                     Publish immediately
                   </div>
                   <p className="text-xs text-slate-500">
-                    Distribute a disabled copy to every account now.
+                    Offer it to every account now. A free item is copied in,
+                    turned off. A priced one is copied only once it is bought.
                   </p>
                 </div>
                 <input
