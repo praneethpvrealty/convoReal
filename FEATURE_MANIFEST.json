@@ -2710,6 +2710,17 @@
             "src/lib/inventory/gated-photos.ts",
             "src/app/api/properties/[id]/route.ts"
           ]
+        },
+        {
+          "id": "MED-009",
+          "rule": "When the confidential switch changes in the same save as the photos, the photo list the save sends decides which photos the switch moves; the stored list is used only when the save sends none. Turning it on makes every photo in that list private, a newly added one and a listing's first one included, and does not bring back a photo removed in that save. Turning it off keeps a newly added photo beside the ones it restores.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/route.custody.test.ts",
+              "case": "[MED-009]"
+            }
+          ],
+          "guards": ["src/app/api/properties/[id]/route.ts"]
         }
       ]
     },
