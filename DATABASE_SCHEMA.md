@@ -48,7 +48,7 @@ Extends default Auth users with workspace attributes.
 - `account_id` (UUID, FK -> `accounts`): Links the profile to their active tenant workspace.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
-- `team_id` (UUID, FK -> `teams`): The team the member is in, or NULL. Changed only through `set_member_team(p_user_id, p_team_id)`. An owner can use any team of the account; for a leader, both the team an agent joins and the one they leave must name the leader in `teams.leader_id` or be the leader's own `team_id`. The `teams_update` policy lets only the owner and the named leader edit a team (ACC-032), and `teams_delete` lets only the owner delete one (ACC-033).
+- `team_id` (UUID, FK -> `teams`): The team the member is in, or NULL. Changed only through `set_member_team(p_user_id, p_team_id)`. An owner can use any team of the account; for a leader, both the team an agent joins and the one they leave must name the leader in `teams.leader_id` or be the leader's own `team_id`. The `teams_update` policy lets only the owner and the named leader edit a team (ACC-032), and `teams_delete` lets only the owner delete one (ACC-033). `teams_insert` lets an owner or a leader create one only while `account_plan_limits.has_teams` is true for the account (Team and Agency); teams that exist are not affected by a downgrade (BIL-008).
 
 **When a login is deleted** (migration 20261227100200, ACC-027): the
 `hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
@@ -91,6 +91,8 @@ The Engine address book.
 - `status` (TEXT): CHECK constraint `('active', 'pending_review')` (Default: `'active'`).
 - `source` (TEXT): Lead source (e.g. `'MagicBricks'`, `'WhatsApp'`).
 - `lead_temperature` (TEXT): CHECK constraint `('hot', 'warm', 'cold')`.
+- `assigned_agent_id` (UUID, FK -> `profiles.user_id`, SET NULL): the member who holds the contact. The key clears it when their login is deleted, and a trigger on `profiles` (`unassign_departed_agent_contacts`) when they move to another account (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`, SET NULL): the team it is scoped to; kept when the agent leaves.
 - `last_contacted_at` (TIMESTAMPTZ).
 - `whatsapp_marketing_suppressed_until` (TIMESTAMPTZ): Per-recipient Marketing-template cooldown after Meta error 131049. Utility templates are unaffected; any new inbound message clears the value.
 - `whatsapp_marketing_suppression_code` (INTEGER): The Meta code that caused the active cooldown (currently 131049).

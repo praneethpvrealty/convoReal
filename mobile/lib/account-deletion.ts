@@ -22,6 +22,24 @@ export const PORTFOLIO_DELETE_CONSEQUENCE =
   'Your Portfolio is deleted permanently and unlinked from every agency you are connected to. You stop receiving WhatsApp updates about your properties. Your login is deleted with it, unless you also use it for a ConvoReal workspace or as a buyer: then your login and the rest of what it opens stay.';
 
 /**
+ * Whether the app stays signed in after a Portfolio delete. The server can
+ * also keep a login that is only a buyer's, and this app has no buyer side
+ * to show them, so it takes a workspace profile as well.
+ */
+export function staysSignedInAfterPortfolioDelete(
+  loginDeleted: boolean | undefined,
+  hasWorkspaceProfile: boolean
+): boolean {
+  return loginDeleted === false && hasWorkspaceProfile;
+}
+
+export const PORTFOLIO_DELETED_STILL_SIGNED_IN = {
+  title: 'Portfolio deleted',
+  message:
+    'You are still signed in, because you use the same login for your ConvoReal workspace. To delete that login too, open More and choose Delete my account.',
+};
+
+/**
  * What the staff delete prompt says this user loses. The server decides
  * from its own read of the role, so a profile that has not loaded must not
  * be described as a member's: an owner would be told their data stays.

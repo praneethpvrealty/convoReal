@@ -7134,8 +7134,48 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
 describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
   it('[ACC-031] takes its wording from the shared text', () => {
     expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(
-      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deleteDenAccount\}/
+      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deletePortfolio\}\s+onDeleted=\{handleDeleted\}/
     );
+  });
+});
+
+describe('[ACC-031] a Portfolio delete that keeps the login does not sign staff out', () => {
+  const settings = mobileSource('app/(den)/den/settings.tsx');
+  const row = mobileSource('components/delete-account-row.tsx');
+  const between = (from: string, to: string) => {
+    const start = settings.indexOf(from);
+    return settings.slice(start, settings.indexOf(to, start));
+  };
+  const inOrder = (source: string, steps: string[]) => {
+    const at = steps.map((step) => source.indexOf(step));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+  };
+
+  it('[ACC-031] signs out unless the delete says to stay', () => {
+    inOrder(row, [
+      'const { staySignedIn = false } = await onDelete();',
+      'if (!staySignedIn) await signOut();',
+      'onDeleted?.(staySignedIn);',
+    ]);
+  });
+
+  it('[ACC-031] looks for the workspace profile once the delete has gone through', () => {
+    inOrder(between('async function deletePortfolio', '\n  }\n'), [
+      'await deleteDenAccount()',
+      'loginDeleted ? null : await ensureProfile()',
+      'staysSignedInAfterPortfolioDelete(',
+    ]);
+  });
+
+  it('[ACC-031] opens the workspace and drops the cached Portfolio data', () => {
+    inOrder(between('function handleDeleted', '\n  }\n'), [
+      "setSurface('staff');",
+      'if (!staySignedIn) return;',
+      "router.replace('/(app)/(tabs)');",
+      "startsWith('den-')",
+      'showAppDialog(PORTFOLIO_DELETED_STILL_SIGNED_IN);',
+    ]);
   });
 });
 
