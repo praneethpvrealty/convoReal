@@ -119,6 +119,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 import {
   sendAgentEventReminders,
   sendDailyScheduleDigests,
+  sendOverdueNudges,
 } from './agent-reminders';
 
 const NOW = new Date('2026-10-11T04:00:00Z'); // 09:30 IST — inside the morning window
@@ -129,7 +130,12 @@ beforeEach(() => {
   appointments = [];
   todos = [];
   profiles = [
-    { user_id: 'agent-1', phone: '+919876543210', full_name: 'Pranav' },
+    {
+      user_id: 'agent-1',
+      account_id: 'acc',
+      phone: '+919876543210',
+      full_name: 'Pranav',
+    },
   ];
   sendWhatsAppMessageAndPersist.mockReset().mockResolvedValue({
     success: true,
@@ -221,8 +227,18 @@ describe('sendDailyScheduleDigests', () => {
 
 describe('[CAL-019] reminders reach the creator as well as the assignee', () => {
   const twoMembers = [
-    { user_id: 'agent-1', phone: '+919876543210', full_name: 'Pranav' },
-    { user_id: 'creator-1', phone: '+919812345678', full_name: 'Asha' },
+    {
+      user_id: 'agent-1',
+      account_id: 'acc',
+      phone: '+919876543210',
+      full_name: 'Pranav',
+    },
+    {
+      user_id: 'creator-1',
+      account_id: 'acc',
+      phone: '+919812345678',
+      full_name: 'Asha',
+    },
   ];
   const upcoming = (extra: Record<string, unknown>) => ({
     id: 'appt-1',
@@ -309,5 +325,92 @@ describe('[CAL-019] reminders reach the creator as well as the assignee', () => 
         .map((row) => row.user_id)
         .sort()
     ).toEqual(['agent-1', 'creator-1']);
+  });
+});
+
+describe('[ACC-037] an event only alerts members of its workspace', () => {
+  const event = (extra: Record<string, unknown> = {}) => ({
+    id: 'appt-1',
+    account_id: 'acc',
+    user_id: 'creator-1',
+    assigned_to: 'departed',
+    remind_creator: true,
+    title: 'Site visit',
+    event_type: 'site_visit',
+    status: 'scheduled',
+    agent_reminder_sent: false,
+    overdue_nudge_sent: false,
+    start_time: '2026-10-11T04:30:00Z',
+    end_time: '2026-10-11T05:30:00Z',
+    location: null,
+    contact: null,
+    property: null,
+    ...extra,
+  });
+  const alerted = () => ({
+    whatsapp: sendWhatsAppMessageAndPersist.mock.calls.map(
+      ([arg]) => (arg as { userId: string }).userId
+    ),
+    notified: createNotification.mock.calls.map(
+      ([arg]) => (arg as { userId: string }).userId
+    ),
+  });
+
+  beforeEach(() => {
+    profiles = [
+      {
+        user_id: 'departed',
+        account_id: 'their own',
+        phone: '+919876543210',
+        full_name: 'Pranav',
+      },
+      {
+        user_id: 'creator-1',
+        account_id: 'acc',
+        phone: '+919812345678',
+        full_name: 'Asha',
+      },
+    ];
+  });
+
+  it.each([
+    ['the brief before it', sendAgentEventReminders, {}],
+    ['the morning digest', sendDailyScheduleDigests, {}],
+    [
+      'the overdue nudge',
+      sendOverdueNudges,
+      {
+        start_time: '2026-10-10T20:00:00Z',
+        end_time: '2026-10-10T21:00:00Z',
+      },
+    ],
+  ])('leaves a departed assignee out of %s', async (_what, run, extra) => {
+    appointments = [event(extra)];
+
+    await run(NOW);
+
+    expect(alerted()).toEqual({
+      whatsapp: ['creator-1'],
+      notified: ['creator-1'],
+    });
+  });
+
+  it("sends no digest for a departed member's to-do", async () => {
+    todos = [
+      {
+        account_id: 'acc',
+        user_id: 'departed',
+        assigned_to: 'departed',
+        title: 'Follow up with buyer',
+        priority: 'high',
+        due_date: '2026-10-11T05:00:00Z',
+        completed: false,
+      },
+    ];
+
+    await sendDailyScheduleDigests(NOW);
+
+    expect(alerted()).toEqual({ whatsapp: [], notified: [] });
+    expect(inserts).toEqual([]);
   });
 });

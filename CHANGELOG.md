@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Somebody removed from a workspace is no longer alerted about it.** If they
+  had connected WhatsApp, they went on getting many of its alerts, with client
+  names and numbers. The WhatsApp connection, and the flows and automations
+  they made, now pass to the workspace owner. Any alert that still names
+  somebody outside the workspace goes to the owner, and appointment reminders
+  leave them out.
+  **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
   invoice that was no longer a draft was linked to them, and cancelling the

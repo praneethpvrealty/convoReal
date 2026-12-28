@@ -33,6 +33,7 @@ export async function resolveAssignedAgent(
     .from('profiles')
     .select('full_name')
     .eq('user_id', userId)
+    .eq('account_id', accountId)
     .maybeSingle();
 
   const whatsapp = await resolveOwnerWhatsAppContact(admin, accountId, userId);

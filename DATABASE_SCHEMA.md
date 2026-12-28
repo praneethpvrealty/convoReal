@@ -266,6 +266,7 @@ Approved WhatsApp message templates.
 WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who connected it, and the last fallback recipient of most agent alerts. It passes to the account owner when that member moves to another account (`hand_over_departed_member_rows` trigger on `profiles`, ACC-037) or deletes their login (ACC-027).
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
 - `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
