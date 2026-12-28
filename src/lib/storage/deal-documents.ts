@@ -14,6 +14,7 @@
 // ============================================================
 
 import { DEAL_DOCUMENT_BUCKET } from '@/lib/invoices/server';
+import { ownObjectKey } from '@/lib/storage/url';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export interface SignedDealDocumentUpload {
@@ -42,6 +43,20 @@ export function dealDocumentObjectPath(
     .replace(/[^a-zA-Z0-9.\-_]/g, '_')
     .slice(-80);
   return `${accountId}/${dealId}/${Date.now()}-${safeName}`;
+}
+
+/** The key of a document in this deal's own folder, or null when the
+ *  path names anything else. */
+export function ownDealDocumentKey(
+  accountId: string,
+  dealId: string,
+  storagePath: string | null | undefined
+): string | null {
+  return ownObjectKey(
+    DEAL_DOCUMENT_BUCKET,
+    `${accountId}/${dealId}`,
+    storagePath
+  );
 }
 
 /**

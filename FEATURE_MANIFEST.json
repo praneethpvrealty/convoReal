@@ -4816,6 +4816,16 @@
             "mobile/components/property-share-sheet.tsx",
             "mobile/lib/personal-share.ts"
           ]
+        },
+        {
+          "id": "PRP-104",
+          "rule": "The tag suggestions on the property form, the Edit property screen and the bulk tag bar, on web and mobile, offer a tag once however it was capitalised: GET /api/properties/tags adds the uses of every spelling together and shows the most-used one. The tags saved on the listings are not rewritten, and inventory search already ignores capitals.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/tag-suggestions.test.ts",
+              "case": "[PRP-104]"
+            }
+          ]
         }
       ]
     },
@@ -9846,6 +9856,71 @@
             "supabase/migrations/20261227061616_redeem_invitation_ignores_seeded_rows.sql",
             "src/app/api/invitations/[token]/redeem/route.ts",
             "src/lib/pipelines/default-stages.ts"
+          ]
+        },
+        {
+          "id": "ACC-044",
+          "rule": "A stored file path is not proof of whose file it names. Where the server reads, links to or removes a file with the service role by a path that a member can write, on a row or in a request, it first resolves the path through ownObjectKey and touches only an object in the workspace's own folder of the expected bucket, as it would be once the path is part of a storage address. A deal document must also be in its own deal's folder, for the agent, for a stakeholder's share link, for the AI read and when the document, the deal or its pipeline is deleted. Any other path is answered as not found, or as an upload that must be made first, before storage is touched and before a credit is spent. A signature image outside the workspace's folder leaves the invoice unsigned. Deleting a row whose path is not the workspace's own deletes the row and leaves the file.",
+          "tests": [
+            {
+              "file": "src/lib/storage/url.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/extract/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/public/deal-share/[token]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/signature/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/invoices/signature-image.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/calls/[callId]/recording/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/images/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/e-khata/route.test.ts",
+              "case": "[ACC-044]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/url.ts",
+            "src/lib/storage/deal-documents.ts",
+            "src/lib/inventory/gated-photos.ts",
+            "src/lib/invoices/server.ts",
+            "src/lib/deals/delete-deal.ts",
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/deals/[id]/documents/[docId]/route.ts",
+            "src/app/api/deals/[id]/documents/[docId]/extract/route.ts",
+            "src/app/api/public/deal-share/[token]/documents/[docId]/route.ts",
+            "src/app/api/invoice-settings/signature/route.ts",
+            "src/app/api/contacts/[id]/calls/[callId]/recording/route.ts",
+            "src/app/api/properties/images/route.ts",
+            "src/app/api/properties/e-khata/route.ts"
           ]
         },
         {

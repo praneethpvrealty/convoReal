@@ -100,9 +100,9 @@ describe('deal documents are never reachable by URL alone', () => {
     expect(route).toContain("requireRole('agent')");
     expect(route).toContain('signedUrlFor');
     expect(route).toContain('NextResponse.redirect');
-    // A row whose path points outside the private bucket is refused
+    // A row whose path points outside the deal's own folder is refused
     // rather than signed, whatever wrote it.
-    expect(route).toContain('startsWith(`${DEAL_DOCUMENT_BUCKET}/`)');
+    expect(route).toContain('ownDealDocumentKey(ctx.accountId, dealId');
     // A public URL would defeat the whole arrangement.
     expect(route).not.toContain('storagePublicUrl');
   });

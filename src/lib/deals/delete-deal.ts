@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { DEAL_DOCUMENT_BUCKET } from '@/lib/invoices/server';
+import { ownDealDocumentKey } from '@/lib/storage/deal-documents';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   DEAL_HAS_INVOICE,
@@ -16,20 +17,6 @@ export type DeleteDealResult =
       error: string;
       code?: typeof DEAL_HAS_INVOICE;
     };
-
-/** A document's object in the deal-documents bucket, or null when its
- *  path is not one of this deal's own. */
-export function dealDocumentObject(
-  accountId: string,
-  dealId: string,
-  storagePath: unknown
-): string | null {
-  return typeof storagePath === 'string' &&
-    !storagePath.includes('..') &&
-    storagePath.startsWith(`${DEAL_DOCUMENT_BUCKET}/${accountId}/${dealId}/`)
-    ? storagePath.slice(DEAL_DOCUMENT_BUCKET.length + 1)
-    : null;
-}
 
 export async function removeDealDocumentObjects(
   objects: string[]
@@ -122,7 +109,7 @@ export async function deleteDealWithCleanup(
   }
 
   const orphaned = (docs ?? [])
-    .map((doc) => dealDocumentObject(ctx.accountId, dealId, doc.storage_path))
+    .map((doc) => ownDealDocumentKey(ctx.accountId, dealId, doc.storage_path))
     .filter((path): path is string => path !== null);
   if (orphaned.length > 0 && !(await removeDealDocumentObjects(orphaned))) {
     console.warn('[deals/delete] Deal document objects not removed:', dealId);
