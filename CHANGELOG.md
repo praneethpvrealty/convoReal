@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 27 December 2026
 
+- **Contact names are shown in full on the mobile app.** On the Contacts tab
+  and in the Agents list, a name next to a name tag, call button and time was
+  cut to a few letters ("B…"). The name now takes the room it needs, and the
+  rest moves to the line below when it doesn't fit.
+- **A viewer made a Leader in Teams can now make changes.** Settings → Teams
+  showed the new role but the person stayed read-only, even after being changed
+  back to Agent. A promotion there now works like one in Settings → Members.
+  **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before

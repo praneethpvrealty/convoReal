@@ -259,7 +259,6 @@ function AgentRow({
               styles.name,
               { color: colors.text, fontFamily: f.extrabold },
             ]}
-            numberOfLines={1}
           >
             {name}
           </Text>
@@ -303,11 +302,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: 6,
+    rowGap: 3,
+  },
   name: {
     fontSize: 16.5,
     fontFamily: fonts.extrabold,
     letterSpacing: -0.2,
     flexShrink: 1,
+    maxWidth: '100%',
   },
 });
