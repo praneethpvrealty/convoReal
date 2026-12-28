@@ -845,7 +845,7 @@ describe('multi-hop consent flow, end to end', () => {
   });
 });
 
-describe('[ACC-036] resolveOwnerWhatsAppContact', () => {
+describe('[ACC-037] resolveOwnerWhatsAppContact', () => {
   it('finds a member, and nobody who has left the workspace', async () => {
     const tables = freshTables();
     const admin = fakeAdmin(tables);

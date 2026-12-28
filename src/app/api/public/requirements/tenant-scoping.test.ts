@@ -123,7 +123,7 @@ describe('POST /api/public/requirements — cross-tenant user_id scoping', () =>
     expect(inserts.contacts?.[0].user_id).toBe('user-victim-agent');
   });
 
-  it('[ACC-036] files under the owner when the referring agent has left the workspace', async () => {
+  it('[ACC-037] files under the owner when the referring agent has left the workspace', async () => {
     fixtures.profiles[0].account_id = 'acc-other';
     await post({
       accountId: VICTIM,

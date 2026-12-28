@@ -141,7 +141,7 @@ beforeEach(() => {
   };
 });
 
-describe('[ACC-036] an alert only reaches a member of its workspace', () => {
+describe('[ACC-037] an alert only reaches a member of its workspace', () => {
   it('reaches the person it names while they are a member', async () => {
     await createNotification({ ...alert, userId: 'agent' });
     expect(reached()).toEqual(only(AGENT));
@@ -198,7 +198,7 @@ describe('[ACC-036] an alert only reaches a member of its workspace', () => {
   });
 });
 
-describe('[ACC-036] an alert held for quiet hours is checked again when it is sent', () => {
+describe('[ACC-037] an alert held for quiet hours is checked again when it is sent', () => {
   const held = (row: Row = {}) => {
     tables.deferred_notification_deliveries = [
       {

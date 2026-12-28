@@ -111,7 +111,7 @@ const memberKey = (accountId: string, userId: string) =>
   `${accountId}:${userId}`;
 
 /** Keyed by account as well as person: an event or to-do can still name
- *  somebody who has left the workspace it belongs to (ACC-036). */
+ *  somebody who has left the workspace it belongs to (ACC-037). */
 async function loadAssigneePhones(
   userIds: string[]
 ): Promise<Map<string, { phone: string; full_name: string | null }>> {

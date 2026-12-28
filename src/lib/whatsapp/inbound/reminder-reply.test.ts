@@ -226,7 +226,7 @@ describe('handleReminderButtonReply', () => {
     expect(send.mock.calls.at(-1)?.[0].toPhone).toBe('919822222222');
   });
 
-  it('[ACC-036] does not ping an assignee who has left the workspace', async () => {
+  it('[ACC-037] does not ping an assignee who has left the workspace', async () => {
     state.profiles[0].account_id = 'their own';
 
     await handleReminderButtonReply(

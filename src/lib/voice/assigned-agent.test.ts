@@ -57,7 +57,7 @@ describe('resolveAssignedAgent', () => {
     expect(await resolveAssignedAgent(admin(null), 'acc', 'u1')).toBe(null);
   });
 
-  it('[ACC-036] does not name somebody who is not in the workspace', async () => {
+  it('[ACC-037] does not name somebody who is not in the workspace', async () => {
     resolveOwner.mockResolvedValue(null);
     expect(await resolveAssignedAgent(admin('Rahul'), 'left', 'u1')).toBe(null);
   });

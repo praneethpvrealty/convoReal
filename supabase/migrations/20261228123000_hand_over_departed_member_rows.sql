@@ -1,5 +1,6 @@
 -- ============================================================
--- A person who leaves a workspace leaves their work in it to its owner.
+-- A person who leaves a workspace leaves its WhatsApp connection,
+-- flows and automations to its owner.
 --
 -- Deleting a login hands the workspace's rows to the account owner
 -- (hand_over_workspace_rows, 20261227100200) and lets SET NULL keys
@@ -12,39 +13,22 @@
 --
 --   whatsapp_config.user_id   to the owner. The last fallback recipient
 --                             of most agent alerts.
---   appointments.user_id,
---   todos.user_id             to the owner.
---   appointments.assigned_to,
---   todos.assigned_to         cleared. Every reader takes the creator
---                             when nobody is assigned, and that is now a
---                             member: the owner if they created it too.
---   appointments
---     .remind_creator         on for an event the departed person was to
---                             attend, so somebody is reminded of it. Off
---                             for one they created for a teammate, so the
---                             owner does not get every teammate's
---                             reminders; the teammate still gets them.
 --   property_portal_listings
 --     .user_id                cleared. The expiry reminder falls back to
 --                             the owner.
---   deals.assigned_to         cleared. It references profiles(id), which
---                             a move keeps.
---   deals.user_id             to the owner, except a won deal: the team
---                             report credits the sale to this person.
 --   flows.user_id,
 --   automations.user_id       to the owner. New runs, deals and handoffs
 --                             take the author's id.
 --   flow_runs.user_id         to the owner while the run is active. A
 --                             finished run is a record.
 --
--- Left alone, because no alert is read from them: deal milestones'
--- owner_id, finished runs, logs, notes and who created a contact.
+-- Not here: to-dos, appointments and deals, which have their own rule
+-- in 20261228122000.
 --
--- updated_at stays: closed deals are reported by it and the calendar
--- feed gives it as the date an event was edited. app.deleting_login is
--- the switch update_updated_at_column() reads for that; it is put back
--- afterwards. property_portal_listings has its own trigger, and nothing
--- reads that date as activity.
+-- updated_at stays, as it does when a login is deleted. The
+-- app.deleting_login setting is the switch update_updated_at_column()
+-- reads for that; it is put back afterwards. property_portal_listings
+-- has its own trigger, and nothing reads that date as activity.
 --
 -- The last block repairs rows that already name somebody outside their
 -- account. It rewrites data, so this is not additive: apply after the
@@ -76,40 +60,9 @@ BEGIN
   SET user_id = v_owner
   WHERE account_id = p_account_id AND user_id = p_user_id;
 
-  UPDATE appointments
-  SET remind_creator =
-        COALESCE(assigned_to, p_user_id) IN (p_user_id, v_owner),
-      user_id = v_owner,
-      assigned_to = NULLIF(assigned_to, p_user_id)
-  WHERE account_id = p_account_id AND user_id = p_user_id;
-
-  UPDATE appointments
-  SET remind_creator = true,
-      assigned_to = NULL
-  WHERE account_id = p_account_id AND assigned_to = p_user_id;
-
-  UPDATE todos
-  SET user_id = v_owner
-  WHERE account_id = p_account_id AND user_id = p_user_id;
-
-  UPDATE todos
-  SET assigned_to = NULL
-  WHERE account_id = p_account_id AND assigned_to = p_user_id;
-
   UPDATE property_portal_listings
   SET user_id = NULL
   WHERE account_id = p_account_id AND user_id = p_user_id;
-
-  UPDATE deals
-  SET assigned_to = NULL
-  WHERE account_id = p_account_id
-    AND assigned_to IN (SELECT id FROM profiles WHERE user_id = p_user_id);
-
-  UPDATE deals
-  SET user_id = v_owner
-  WHERE account_id = p_account_id
-    AND user_id = p_user_id
-    AND status IS DISTINCT FROM 'won';
 
   UPDATE flows
   SET user_id = v_owner
@@ -162,15 +115,7 @@ BEGIN
     SELECT named.account_id, named.user_id
     FROM (
       SELECT account_id, user_id FROM whatsapp_config
-      UNION SELECT account_id, user_id FROM appointments
-      UNION SELECT account_id, assigned_to FROM appointments
-      UNION SELECT account_id, user_id FROM todos
-      UNION SELECT account_id, assigned_to FROM todos
       UNION SELECT account_id, user_id FROM property_portal_listings
-      UNION SELECT account_id, user_id FROM deals
-        WHERE status IS DISTINCT FROM 'won'
-      UNION SELECT d.account_id, p.user_id
-        FROM deals d JOIN profiles p ON p.id = d.assigned_to
       UNION SELECT account_id, user_id FROM flows
       UNION SELECT account_id, user_id FROM automations
       UNION SELECT account_id, user_id FROM flow_runs

@@ -328,7 +328,7 @@ describe('[CAL-019] reminders reach the creator as well as the assignee', () => 
   });
 });
 
-describe('[ACC-036] an event only alerts members of its workspace', () => {
+describe('[ACC-037] an event only alerts members of its workspace', () => {
   const event = (extra: Record<string, unknown> = {}) => ({
     id: 'appt-1',
     account_id: 'acc',

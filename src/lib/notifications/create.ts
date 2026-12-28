@@ -15,7 +15,7 @@
 //
 // The recipient has to belong to the account. Push and WhatsApp reach
 // a login wherever it is, so an alert that still names somebody who
-// left the workspace goes to the account owner instead (ACC-036).
+// left the workspace goes to the account owner instead (ACC-037).
 //
 // Every channel is best-effort and independent: a failure in one
 // never blocks the others, and the whole call never throws. Callers

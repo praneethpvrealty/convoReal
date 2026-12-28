@@ -669,7 +669,7 @@ export async function requestConsentFromContact(
  * that case and the dispatcher resolves (or creates) the contact from
  * the number, exactly as it does for any other outbound send.
  *
- * Null for somebody who is not a member of the account (ACC-036).
+ * Null for somebody who is not a member of the account (ACC-037).
  */
 export async function resolveOwnerWhatsAppContact(
   admin: SupabaseClient,
