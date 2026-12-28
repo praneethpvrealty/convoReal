@@ -9,6 +9,7 @@ import {
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
+  liveTuckedBottom,
   meteringLevel,
   scrollMark,
 } from './copilot-live';
@@ -64,6 +65,13 @@ describe('mobile Helper Live', () => {
     }
     expect(liveDockBottom('/property/p1', 34)).toBe(50);
     expect(liveDockBottom('/deals', 0)).toBe(16);
+  });
+
+  it('[CPL-048] shrinks to a button above a composer on a screen opened from it', () => {
+    expect(liveTuckedBottom('/conversation/v1', 34)).toBe(138);
+    expect(liveTuckedBottom('/contacts', 34)).toBe(
+      liveDockBottom('/contacts', 34)
+    );
   });
 
   it('[CPL-038] keeps a result card clear of the bar wherever the bar sits', () => {

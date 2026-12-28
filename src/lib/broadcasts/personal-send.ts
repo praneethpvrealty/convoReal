@@ -86,10 +86,10 @@ async function loadRecipient(ctx: SendContext, send: PersonalSend) {
 }
 
 /**
- * The chat for one person a broadcast did not reach. Nobody WhatsApp is
- * limiting gets one, whether Meta dropped the marketing message or the
- * business number is rate limited and retrying, and neither does anyone
- * whose failure has no known reason. Opening a chat records nothing: only
+ * The chat for one person a broadcast did not reach. Someone under Meta's
+ * marketing limit gets one, with a warning the member reads first. Nobody
+ * gets one while the business number is rate limited and retrying, or when
+ * the failure has no known reason. Opening a chat records nothing: only
  * `recordPersonalSend` writes that a message went.
  */
 export async function preparePersonalSend(
