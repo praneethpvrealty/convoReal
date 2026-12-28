@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   AUTH_SCHEMA,
@@ -132,6 +132,8 @@ const TABLES = {
 
 type Table = keyof typeof TABLES;
 
+const tables = Object.keys(TABLES) as Table[];
+
 const createTable = (table: Table) => {
   const { columns, assignee, state, states, open, finished } = TABLES[table];
   return `
@@ -182,7 +184,7 @@ ${[
 ]
   .map(latestFunction)
   .join('\n')}
-${(Object.keys(TABLES) as Table[]).map(createTable).join('\n')}
+${tables.map(createTable).join('\n')}
 `;
 
 const signIn = (name: string) =>
@@ -194,7 +196,7 @@ const REMOVED = `
   SELECT remove_account_member(${key('agent')}) \\g /dev/null
   RESET ROLE;`;
 
-const handedOver = (Object.keys(TABLES) as Table[])
+const handedOver = tables
   .map(
     (table) =>
       `UPDATE ${table} SET user_id = ${key('owner')} WHERE user_id = ${key('agent')};`
@@ -213,7 +215,7 @@ type Row = [assignee: string | null, holder: string, moved: boolean];
 describe.skipIf(!canRunPostgres)(
   '[ACC-036] open work stays with members, in Postgres',
   () => {
-    const { start, stop, sql } = scratchPostgres('open-work');
+    const { start, stop, sql, session } = scratchPostgres('open-work');
 
     const held = (database: string, table: Table, change: string) =>
       JSON.parse(
@@ -241,7 +243,7 @@ describe.skipIf(!canRunPostgres)(
 
     afterAll(stop);
 
-    describe.each(Object.keys(TABLES) as Table[])('%s', (table) => {
+    describe.each(tables)('%s', (table) => {
       const { assignee, state, open, finished } = TABLES[table];
 
       it('repairs an open row that already names somebody outside the account', () => {
@@ -370,6 +372,48 @@ describe.skipIf(!canRunPostgres)(
           'given to them': ['agent', 'agent', false],
         });
       });
+    });
+
+    it.each([
+      ['a row is saved while they are being removed', true],
+      ['they are removed while a row is being saved', false],
+    ])('leaves nothing with them when %s', async (_order, removalFirst) => {
+      const database = `race_${removalFirst}`;
+      sql('postgres', `CREATE DATABASE ${database} TEMPLATE postgres;`);
+
+      const save = tables.map(
+        (table) =>
+          `INSERT INTO ${table} (title, account_id, user_id, assigned_to)
+           VALUES ('at the same moment', ${key('ours')}, ${key('teammate')}, ${TABLES[table].assignee('agent')});`
+      );
+      const [first, then] = removalFirst
+        ? [REMOVED, save]
+        : [save.join('\n'), [REMOVED]];
+
+      const holding = session(
+        database,
+        `BEGIN; ${first} SELECT pg_sleep(0.5) \\g /dev/null
+         COMMIT;`
+      );
+      await vi.waitUntil(
+        () =>
+          sql(
+            'postgres',
+            `SELECT count(*) FROM pg_stat_activity
+             WHERE datname = '${database}' AND wait_event = 'PgSleep';`
+          ) === '1',
+        { timeout: 5_000, interval: 20 }
+      );
+      await Promise.all([
+        holding,
+        ...then.map((change) => session(database, `BEGIN; ${change} COMMIT;`)),
+      ]);
+
+      for (const table of tables) {
+        expect(
+          held(database, table, '')['at the same moment'].slice(0, 2)
+        ).toEqual([null, 'teammate']);
+      }
     });
 
     it('stops reminding a creator who has left about an open appointment', () => {

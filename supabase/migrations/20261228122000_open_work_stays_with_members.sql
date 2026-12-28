@@ -42,23 +42,27 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_creator_left BOOLEAN := NOT EXISTS (
-    SELECT 1 FROM profiles p
-    WHERE p.user_id = NEW.user_id
-      AND p.account_id = NEW.account_id
-  );
+  v_creator_left BOOLEAN;
 BEGIN
+  -- FOR SHARE: a write waits for a removal that is under way, and a
+  -- removal for the write, so neither can miss the other.
+  PERFORM 1 FROM profiles p
+  WHERE p.user_id = NEW.user_id
+    AND p.account_id = NEW.account_id
+  FOR SHARE;
+  v_creator_left := NOT FOUND;
+
   IF TG_TABLE_NAME = 'appointments' AND v_creator_left THEN
     NEW.remind_creator := FALSE;
   END IF;
 
   -- deals.assigned_to holds profiles.id, the other two the login's id.
-  IF EXISTS (
-    SELECT 1 FROM profiles p
-    WHERE p.account_id = NEW.account_id
-      AND NEW.assigned_to =
-        CASE TG_TABLE_NAME WHEN 'deals' THEN p.id ELSE p.user_id END
-  ) THEN
+  PERFORM 1 FROM profiles p
+  WHERE p.account_id = NEW.account_id
+    AND NEW.assigned_to =
+      CASE TG_TABLE_NAME WHEN 'deals' THEN p.id ELSE p.user_id END
+  FOR SHARE;
+  IF FOUND THEN
     RETURN NEW;
   END IF;
 
