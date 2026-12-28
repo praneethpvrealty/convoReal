@@ -31,10 +31,11 @@
 // None of them needs a verified phone: the mobile app offers deletion
 // on its phone-verification screen, before the number is confirmed.
 //
-// Ordering matters: accounts.owner_user_id is ON DELETE RESTRICT, so
-// the accounts row must die before the auth user. A member's profile
-// is never deleted on its own: it cascades from the auth user, so a
-// refused delete leaves them able to sign in and try again.
+// Ordering matters: that trigger refuses a login that still owns a
+// workspace, so the accounts row must die before the auth user. A
+// member's profile is never deleted on its own: it cascades from the
+// auth user, so a refused delete leaves them able to sign in and try
+// again.
 // ============================================================
 
 import { NextResponse } from 'next/server';

@@ -40,6 +40,14 @@
 --    sets its search_path, and leaves updated_at alone like the function
 --    above: closing nudges read it as the last activity on the item.
 --
+-- 6. A login that still owns a workspace is not deleted. Migration 017
+--    declares accounts.owner_user_id ON DELETE RESTRICT, but production
+--    has it as ON DELETE CASCADE, so deleting an owner's login from the
+--    owner portal deleted the whole workspace. Until now the records in
+--    2 stopped that for some workspaces by accident. The trigger refuses
+--    it whatever the key says; the supported ways to delete a workspace
+--    delete the accounts row first.
+--
 -- Not additive: it replaces live functions. It works with the code
 -- before and after this change.
 -- ============================================================
@@ -101,6 +109,11 @@ AS $$
 DECLARE
   v_ref RECORD;
 BEGIN
+  IF EXISTS (SELECT 1 FROM accounts WHERE owner_user_id = OLD.id) THEN
+    RAISE EXCEPTION 'This login still owns a workspace'
+      USING ERRCODE = 'foreign_key_violation';
+  END IF;
+
   PERFORM set_config('app.deleting_login', 'on', true);
 
   FOR v_ref IN

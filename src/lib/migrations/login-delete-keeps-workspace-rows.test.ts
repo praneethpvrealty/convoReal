@@ -153,6 +153,12 @@ describe('[ACC-027] deleting a login keeps the rows of the workspace', () => {
     );
   });
 
+  it('refuses a login that still owns a workspace, before it moves anything', () => {
+    expect(latestBody('hand_over_workspace_rows')).toContain(
+      "BEGIN IF EXISTS (SELECT 1 FROM accounts WHERE owner_user_id = OLD.id) THEN RAISE EXCEPTION 'This login still owns a workspace' USING ERRCODE = 'foreign_key_violation'; END IF; PERFORM set_config("
+    );
+  });
+
   it.each([
     ['deal_events_immutable', 'actor_id', 'auth.users u WHERE u.id'],
     ['deal_updates_immutable', 'published_by', 'auth.users u WHERE u.id'],

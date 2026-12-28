@@ -55,7 +55,10 @@ rows that person created to the owner of the account each row is in, whichever
 way the login is deleted. Personal rows (`profiles`, notifications and devices,
 digest settings and logs, calendar tokens, OAuth grants, `journey_compartments`,
 `whatsapp_reply_bridges`, `den_users`, `buyer_users`) go with the login. Columns
-that are `ON DELETE SET NULL` lose the author and keep the row.
+that are `ON DELETE SET NULL` lose the author and keep the row. The trigger
+refuses a login that still owns a workspace: production has
+`accounts.owner_user_id` as `ON DELETE CASCADE`, not the `RESTRICT` that
+migration 017 declares, so delete the `accounts` row first.
 
 #### 3. `account_invitations`
 

@@ -31,6 +31,9 @@ than a written entry. Newest first.
   A routing rule that named them stays without an agent; when several rules
   match one lead source, routing now uses the next one instead of stopping
   there. To use the emptied rule again, delete it and add it with a new agent.
+  A login that owns a workspace can no longer be deleted ahead of it. An owner
+  who deleted their Portfolio account with the same login could lose the whole
+  workspace; that is now refused.
   **Migration required:** `20261227100200_login_delete_keeps_workspace_rows.sql`.
 - **The bot no longer says "nothing fits" when a listing it already shared
   does.** A buyer who restated their areas was told nothing live fits, although
