@@ -188,14 +188,18 @@ export default function PrivacyPage() {
                   is never read in the background or uploaded whole.
                 </li>
                 <li>
-                  <strong className="text-slate-300">Location:</strong> used
-                  while the app is open to show listings near you. It is not
-                  tracked in the background.
+                  <strong className="text-slate-300">Location:</strong> read
+                  once each time you tap Near me, to show listings around you,
+                  and not tracked in the background. Current Android versions
+                  ask only for your approximate location.
                 </li>
                 <li>
                   <strong className="text-slate-300">Microphone:</strong> used
-                  only while you hold the record button, to send a voice note or
-                  schedule an appointment by voice.
+                  to send a voice note, schedule an appointment by voice or
+                  speak to the Helper. It records after you start a recording.
+                  The live Helper also starts listening when you open it, and
+                  stops when you finish speaking or say nothing for a few
+                  seconds.
                 </li>
                 <li>
                   <strong className="text-slate-300">Camera and photos:</strong>{' '}
@@ -216,6 +220,95 @@ export default function PrivacyPage() {
               <p>
                 All data is encrypted in transit. The app shows no ads and
                 shares no data with advertising networks.
+              </p>
+            </section>
+
+            <section id="search-and-ai" className="space-y-2">
+              <h3 className="text-base font-bold text-white">
+                7. Search, the Helper and AI Features
+              </h3>
+              <p>
+                This applies to our website and the mobile app. Google handles
+                some of it for us:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  <strong className="text-slate-300">
+                    Searches in your workspace:
+                  </strong>{' '}
+                  what you type to search your contacts and properties is used
+                  to find the results. We do not keep a history of these
+                  searches.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Visits to an agency&apos;s public listing pages:
+                  </strong>{' '}
+                  we save what visitors search for and which listings they open,
+                  shortlist or ask about, and show it to that agency. If you
+                  open a link the agency sent to you personally, this is linked
+                  to your contact record there, including earlier visits from
+                  the same device.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Places and maps:</strong>{' '}
+                  when you search for a place or address, Google receives the
+                  text you type and the place you pick. Maps are drawn by Google
+                  Maps, so Google also receives the area you view, including the
+                  area around you if you open the map from Near me.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Near me:</strong> your
+                  position is sent to our servers to find listings around it. We
+                  do not save it in our database, but it is part of the web
+                  address requested, as search text is, so it can appear in our
+                  hosting providers&apos; technical logs.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Questions to the Helper:
+                  </strong>{' '}
+                  most questions are answered by Google&apos;s Gemini AI, which
+                  receives your question, the recent conversation and the
+                  records needed to answer it. We save some questions: ones
+                  asking for something we do not offer, and general questions
+                  with their answers, which are reused for other users who ask
+                  the same thing. A question containing an email address or a
+                  long number is not reused.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Speaking to the Helper:
+                  </strong>{' '}
+                  Google Gemini turns your recording into text. To recognise
+                  names, it also receives names of recent contacts, projects and
+                  listings in your workspace. We do not keep the recording. We
+                  save the text of what you said, and its English translation,
+                  with your user ID.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Other AI features:</strong>{' '}
+                  AI replies, conversation reviews and tools that read listings,
+                  contacts, appointments and documents also send Google Gemini
+                  the messages, text, images or recordings they work on. This
+                  can include messages people send to a business that uses{' '}
+                  {BRANDING.name}.
+                </li>
+              </ul>
+              <p id="ai-request-log">
+                We keep a log of AI requests to measure their cost and check and
+                improve the answers. An entry can hold up to the first 500
+                characters of the text sent and of the reply, which can include
+                names, phone numbers and messages. It does not record which
+                workspace or user made the request.
+              </p>
+              <p id="ai-records-kept">
+                Saved Helper transcripts, requests for something we do not offer
+                and visits to listing pages are deleted with the workspace. If
+                only your login is deleted, the transcripts stay with the
+                workspace without your user ID. Reusable questions and the AI
+                request log are not linked to a workspace, so they stay after it
+                is deleted. None of these records has a set erasure date yet.
               </p>
             </section>
 

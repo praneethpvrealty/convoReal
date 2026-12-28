@@ -110,3 +110,46 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
     );
   });
 });
+
+describe('[ACC-045] what the privacy page says about search, the Helper and AI', () => {
+  const start = html.indexOf('id="search-and-ai"');
+  const ai = html
+    .slice(start, html.indexOf('</section>', start))
+    .replace(/<!-- -->/g, '');
+
+  it.each([
+    'We do not keep a history of these searches',
+    'we save what visitors search for and which listings they open, shortlist or ask about, and show it to that agency',
+    'visits to listing pages are deleted with the workspace',
+    'Google receives the text you type and the place you pick',
+    'We do not save it in our database',
+    'answered by Google&#x27;s Gemini AI',
+    'receives names of recent contacts, projects and listings in your workspace',
+    'We do not keep the recording. We save the text of what you said',
+    'up to the first 500 characters of the text sent and of the reply',
+    'It does not record which workspace or user made the request',
+    'they stay after it is deleted',
+  ])('says: %s', (phrase) => {
+    expect(ai).toContain(phrase);
+  });
+
+  it('matches how much of an AI request is logged, and that it names no workspace', () => {
+    expect(read('src/lib/ai/call-log.ts')).toContain(
+      'const PREVIEW_CHARS = 500;'
+    );
+    const sql = read('supabase/migrations/123_ai_call_log.sql');
+    expect(sql).not.toMatch(/account_id|user_id/);
+  });
+
+  it('matches what is saved of a Helper recording', () => {
+    const code = read('src/lib/copilot/voice-log.ts');
+    expect(code).toContain('heard: input.voice.heard');
+    expect(code).toContain('english: input.voice.transcript');
+    expect(code).not.toContain('audio');
+    expect(
+      read('supabase/migrations/20261218040139_copilot_voice_transcripts.sql')
+    ).toContain(
+      'account_id UUID NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE'
+    );
+  });
+});

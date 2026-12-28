@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The privacy policy now covers search, the Helper and AI.** It says what
+  Google receives, which Helper questions, voice transcripts and visits to
+  public listing pages are saved, and that a log of AI requests is kept after a
+  workspace is deleted. It also corrects when the app uses your location and
+  microphone.
+
 - **The Android app asks only for your approximate location.** "Near me" no
   longer requests your precise position. It needs a new Android build, so it
   does not reach phones as an app update.
