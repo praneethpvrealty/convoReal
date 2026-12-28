@@ -111,7 +111,7 @@ describe('DELETE /api/admin/organizations/[id]', () => {
     expect(state.deletedLogins).toEqual([]);
   });
 
-  it('[ACC-034] records the admin and every member in the audit log', async () => {
+  it('[ACC-040] records the admin and every member in the audit log', async () => {
     state.tables.subscriptions = [];
     state.tables.profiles[0].account_role = 'owner';
 

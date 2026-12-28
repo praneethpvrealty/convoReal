@@ -9557,16 +9557,16 @@
           ]
         },
         {
-          "id": "ACC-034",
+          "id": "ACC-040",
           "rule": "Deleting a workspace leaves a 'deleted' row in account_lifecycle_log, whoever deletes it. When an owner deletes their own account, DELETE /api/account/delete writes the row through logLifecycleEvent straight after the accounts row is gone, so a refused or failed deletion leaves none. The one gap is a delete that went through while its answer was lost: it is reported as failed, and no row is written. Its snapshot holds the workspace name, member_count (the owner included), owner_user_id and deleted_by 'owner', and never an email address: a workspace named after one, the default for a person with no name, is logged with no name. actor_user_id is blanked when the owner's login goes, which is why the snapshot names them. A platform admin's deletion writes its row just before deleting and lists the members. The write is best-effort: a failed insert is logged and never stops the deletion. A member who deletes only their own login writes no row, and neither does accepting a team invitation, which removes a workspace that holds only seeded rows. The privacy page says what the owner's row keeps. The table is service-role only.",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
-              "case": "[ACC-034]"
+              "case": "[ACC-040]"
             },
             {
               "file": "src/app/api/admin/organizations/[id]/route.test.ts",
-              "case": "[ACC-034]"
+              "case": "[ACC-040]"
             }
           ],
           "guards": [
