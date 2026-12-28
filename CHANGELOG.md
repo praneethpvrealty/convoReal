@@ -404,6 +404,22 @@ than a written entry. Newest first.
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
   a customer's own domain. The website's chat assistant gives the same answers.
+- **Deleting a workspace, a login or a listing now deletes its files too.**
+  Until now only the records went; photos, videos, documents, chat media,
+  recordings and invoices stayed in storage. They are now deleted in the
+  background, usually within 15 minutes. If another agency added a shared
+  listing to its own inventory, it gets its own copy of the photos and video
+  first, so its listing, and the chats and adverts made from it, do not change.
+  Private photos are never copied. A photo you still use in a chat or another
+  listing is kept. Replacing a listing's video no longer breaks it for
+  an agency that had imported the listing. A photo, video or document in a
+  flow published to the marketplace also stays while the marketplace, another
+  workspace's flow or a chat uses it, so flows people already have, and ones
+  they buy later, keep working after the author's workspace is deleted. Files
+  left behind by earlier deletions are not removed by this change.
+  **Migration required:**
+  `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
+  the files stay, as before.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its

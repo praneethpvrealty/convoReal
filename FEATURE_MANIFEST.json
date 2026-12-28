@@ -2754,6 +2754,39 @@
           ]
         },
         {
+          "id": "MED-007",
+          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and a public one another workspace still shows is copied there first, exactly as ACC-024 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. The clean-up's purge saves the job first and marks the listing purged only after that, so a listing whose job could not be saved stays restorable and is tried again on the next run. Deleting a listing whose photos the clean-up has already taken off it queues them from the clean-up's log, and refuses the deletion if that log cannot be read.",
+          "tests": [
+            {
+              "file": "src/lib/storage/stored-file-deletion.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/lib/storage/image-cleanup.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/route.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/video-upload/route.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/generate-video/route.test.ts",
+              "case": "[MED-007]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/stored-file-deletion.ts",
+            "src/lib/storage/image-cleanup.ts",
+            "src/app/api/properties/[id]/route.ts",
+            "src/app/api/properties/[id]/video-upload/route.ts",
+            "src/app/api/properties/[id]/generate-video/route.ts"
+          ]
+        },
+        {
           "id": "MED-008",
           "rule": "The confidential switch moves or deletes only files in the workspace's own folder. An imported listing shows the original workspace's photos by path, so turning the switch on copies each of them into the importing workspace's own folder in the private bucket and points the listing at that copy, and the original stays public and untouched; turning it off moves that copy into the importing workspace's own public folder and never goes back to the original's address. A photo that could not be copied stays listed as public and is never recorded as confidential. Another workspace's private photo is never copied or published, and a path that would leave its folder once it is part of a storage address is ignored. A workspace gating its own listing still moves the photos away from everyone: a workspace that imported it and shows them by path loses them until the switch is turned off, on purpose, because a copy left public would undo the confidentiality the owner asked for. The exception is a workspace that gated its own import earlier and so already holds its own copies, which the original's switch cannot recall.",
           "tests": [
@@ -9857,6 +9890,31 @@
             "supabase/migrations/20261227061616_redeem_invitation_ignores_seeded_rows.sql",
             "src/app/api/invitations/[token]/redeem/route.ts",
             "src/lib/pipelines/default-stages.ts"
+          ]
+        },
+        {
+          "id": "ACC-024",
+          "rule": "Deleting a workspace deletes its stored files too, and deleting a login deletes its profile photos. The deletion's own transaction queues the job (AFTER DELETE triggers on accounts and profiles into storage_deletion_jobs), so every way of deleting is covered (self-service, platform admin, joining another workspace by invitation) and a deletion that rolls back queues nothing. /api/cron/storage-deletions works through the queue every 15 minutes and keeps a job open, with its attempts and last error, until the workspace's folder is empty in every bucket, nested folders included, except for that flow media; it deletes nothing while the workspace, or a profile for that login, still exists. A photo or video that another workspace still shows is found by its path in every workspace, never by source_property_id, which the deletion itself nulls: in a listing, or in a chat, broadcast, template, advert, article, greeting or brand card made from one, even after that workspace has deleted its imported listing. It is copied into that workspace's own folder, those records are pointed at the copy, and only a second look that finds nobody showing the original lets it be deleted: a failed copy, repoint or lookup leaves the original for the next run. Only the public property-images and property-videos are ever copied. A flow photo, video or document that a marketplace item, any flow or a chat still uses is neither copied nor deleted: publishing a flow puts the author's file address into every workspace's copy, so the one file stays where it is, for existing and new buyers alike, the job completes without it and files_kept counts it. A private photo is deleted with its owner's record and never handed to a workspace that names its path, because sharing a listing never shares its private photos; documents, deal files, chats, recordings, invoices, signatures and contact photos are always deleted. Contact photos are also removed at once by the two deletion routes (CTM-027); the job is their retry. A new storage bucket must be added to ACCOUNT_BUCKETS or USER_BUCKETS, or the coverage test fails. storage_deletion_jobs is open to the service role only and keeps counts, not file names, once a job is done. Server-side only: web and mobile call the same deletion routes.",
+          "tests": [
+            {
+              "file": "src/lib/storage/stored-file-deletion.test.ts",
+              "case": "[ACC-024]"
+            },
+            {
+              "file": "src/lib/migrations/storage-deletion-jobs.test.ts",
+              "case": "[ACC-024]"
+            },
+            {
+              "file": "src/app/api/cron/storage-deletions/route.test.ts",
+              "case": "[ACC-024]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/stored-file-deletion.ts",
+            "supabase/migrations/20261227064500_storage_deletion_jobs.sql",
+            "src/app/api/cron/storage-deletions/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts"
           ]
         },
         {

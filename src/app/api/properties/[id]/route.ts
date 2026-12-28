@@ -36,6 +36,11 @@ import {
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { dereferencedImages } from '@/lib/storage/image-cleanup';
+import {
+  listingFiles,
+  queueFileDeletion,
+} from '@/lib/storage/stored-file-deletion';
 import type { Property } from '@/types';
 import { toRoomCount } from '@/lib/inventory/room-count';
 
@@ -1073,7 +1078,9 @@ export async function DELETE(
     // Verify it exists in this account before deleting (defensive check)
     const { data: existing, error: findError } = await ctx.supabase
       .from('properties')
-      .select('id')
+      .select(
+        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies, images_cleanup_state'
+      )
       .eq('id', id)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -1090,6 +1097,17 @@ export async function DELETE(
       return NextResponse.json(
         { error: 'Property not found or access denied' },
         { status: 404 }
+      );
+    }
+
+    const cleanedUpImages =
+      existing.images_cleanup_state === 'dereferenced'
+        ? await dereferencedImages(supabaseAdmin(), ctx.accountId, id)
+        : [];
+    if (!cleanedUpImages) {
+      return NextResponse.json(
+        { error: 'Failed to delete property' },
+        { status: 500 }
       );
     }
 
@@ -1114,6 +1132,11 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await queueFileDeletion(supabaseAdmin(), ctx.accountId, [
+      ...listingFiles(existing),
+      ...cleanedUpImages,
+    ]);
 
     return new NextResponse(null, { status: 204 });
   } catch (err) {
