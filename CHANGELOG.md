@@ -19,14 +19,9 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **Deal documents, invoice signatures and call recordings open only for the
-  workspace that owns the file.** The server now checks that the file is in the
-  workspace's own folder before it opens, reads, prints or removes it. A deal
-  document must also be in its own deal's folder, including when someone opens
-  it from a share link. Photo uploads and e-Khata reads use the same check.
-  Nothing changes for files added through the app. Deleting a deal now also
-  removes a document whose file name has two dots in a row, which used to stay
-  in storage.
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
 
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
@@ -35,6 +30,15 @@ than a written entry. Newest first.
   somebody outside the workspace goes to the owner, and appointment reminders
   leave them out.
   **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
+- **Deal documents, invoice signatures and call recordings open only for the
+  workspace that owns the file.** The server now checks that the file is in the
+  workspace's own folder before it opens, reads, prints or removes it. A deal
+  document must also be in its own deal's folder, including when someone opens
+  it from a share link. Photo uploads and e-Khata reads use the same check.
+  Nothing changes for files added through the app. Deleting a deal now also
+  removes a document whose file name has two dots in a row, which used to stay
+  in storage.
 
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any

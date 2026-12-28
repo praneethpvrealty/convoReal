@@ -57,6 +57,11 @@ const SENSITIVE_PATHS: Array<[string, string]> = [
     'https://www.google.com/maps/search/12.9876,+77.1234',
     'https://www.google.com/maps/search/[location]',
   ],
+  [
+    'https://places.googleapis.com/v1/places/ChIJSynthetic_Place-0001?sessionToken=abc',
+    'https://places.googleapis.com/v1/places/[place]',
+  ],
+  ['/v1/places/ChIJSynthetic_Place-0001', '/v1/places/[place]'],
   ['https://maps.app.goo.gl/AbCdEf123', 'https://maps.app.goo.gl/[location]'],
   [
     'https://maps.example.com/12.9876,77.1234',
@@ -72,6 +77,7 @@ const USEFUL_PATHS = [
   '/property/3-bhk-apartment-in-whitefield-bengaluru-prop-1784',
   '/api/maps/place-details',
   'https://maps.googleapis.com/maps/api/geocode/json',
+  'https://places.googleapis.com/v1/places:autocomplete',
   'https://graph.facebook.com/v21.0/123456789012345/messages',
   '/_next/static/chunks/app/docs/page-0a1b2c3d4e5f6a7b.js',
   '/_next/static/chunks/app/deal/%5Btoken%5D/page-0a1b2c3d4e5f6a7b.js',

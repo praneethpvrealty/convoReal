@@ -11391,6 +11391,16 @@
               "case": "[UIX-057]"
             }
           ]
+        },
+        {
+          "id": "UIX-058",
+          "rule": "The mobile app's aurora background covers the whole screen at any width, including an unfolded foldable or a tablet. The bundled image is 720 dp wide and React Native gives a bundled image its own size unless the style names one, so the image names a width and height of 100% rather than relying on absolute edges, which left a plain strip with a visible seam on the right of wider screens.",
+          "tests": [
+            {
+              "file": "mobile/lib/aurora-background.test.ts",
+              "case": "[UIX-058]"
+            }
+          ]
         }
       ]
     },
