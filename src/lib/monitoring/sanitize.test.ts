@@ -114,6 +114,38 @@ describe('sanitizeSentryEvent', () => {
   });
 });
 
+describe('trace ids on an error', () => {
+  const trace = {
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    span_id: '88648b9412345678',
+    parent_span_id: '1234567890123456',
+  };
+  const clean = (contexts: object) =>
+    sanitizeSentryEvent({ type: undefined, contexts } as ErrorEvent).contexts;
+
+  it('keeps the ids that link the error to its trace', () => {
+    const links = [
+      { trace_id: '9c8395ce12345678cb8f190876aa0b41', span_id: trace.span_id },
+    ];
+
+    expect(clean({ trace: { ...trace, links } })).toEqual({
+      trace: { ...trace, links },
+    });
+  });
+
+  it('still masks anything else that looks like a token or phone', () => {
+    expect(
+      clean({
+        trace: { trace_id: TOKEN, span_id: '+91 98000 00000' },
+        job: { run: HEX_TOKEN, reference: '919800000000' },
+      })
+    ).toEqual({
+      trace: { trace_id: '[token]', span_id: '[phone]' },
+      job: { run: '[token]', reference: '[phone]' },
+    });
+  });
+});
+
 describe('sentryDataCollection', () => {
   it('opts out of every customer-data category Sentry 11 collects by default', () => {
     expect(sentryDataCollection).toMatchObject({
@@ -334,6 +366,58 @@ describe('sensitive values in URL paths', () => {
       request: { url: `${SITE}/join/${TOKEN}?from=wa` },
     } as ErrorEvent);
     expect(event.request).toEqual({ url: `${SITE}/join/[token]` });
+  });
+
+  it('drops the Next.js routing header, which spells out the page token', () => {
+    const tree = JSON.stringify([
+      '',
+      { children: ['i', { children: [['token', TOKEN, 'd', null], {}] }] },
+    ]);
+    const span = sanitizeSentrySpan({
+      name: 'GET /i/[token]',
+      attributes: {
+        'http.request.header.next-router-state-tree': [
+          encodeURIComponent(tree),
+        ],
+        'http.request.header.next-url': [`/i/${TOKEN}`],
+        'http.request.header.rsc': ['1'],
+      },
+    });
+
+    expect(span.attributes).toEqual({
+      'http.request.header.next-url': ['/i/[token]'],
+      'http.request.header.rsc': ['1'],
+    });
+  });
+
+  it.each([
+    ['maps.app.goo.gl', '/AbCdEf123', '/[location]'],
+    ['goo.gl', '/maps/AbCdEf123', '/maps/[location]'],
+    ['wa.me', '/919800000000', '/[phone]'],
+    ['www.google.com', '/maps/place/Lake+View', '/maps/place/[location]'],
+    ['www.example.com', '/api/properties', '/api/properties'],
+    ['db.example.com', '/rest/v1/contacts', '/rest/v1/contacts'],
+  ])('cleans a path recorded apart from its host: %s%s', (host, raw, path) => {
+    const attributes = {
+      'url.full': `https://${host}${raw}`,
+      'url.path': raw,
+      'server.address': host,
+    };
+    const cleaned = {
+      'url.full': `https://${host}${path}`,
+      'url.path': path,
+      'server.address': host,
+    };
+
+    expect(sanitizeSentrySpan({ name: 'GET', attributes }).attributes).toEqual(
+      cleaned
+    );
+    expect(
+      sanitizeSentrySpan({
+        name: 'GET',
+        attributes: { 'url.domain': host, 'url.path': raw },
+      }).attributes
+    ).toEqual({ 'url.domain': host, 'url.path': path });
   });
 
   it.each(USEFUL_PATHS)('keeps ordinary route information: %s', (path) => {

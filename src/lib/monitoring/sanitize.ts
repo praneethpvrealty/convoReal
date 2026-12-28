@@ -37,6 +37,15 @@ export function redactSensitiveText(value: string): string {
   );
 }
 
+const TRACE_ID_KEY = /^(?:trace|span|parent_span)_id$/;
+const TRACE_ID = /^(?:[\da-f]{16}){1,2}$/;
+
+function isTraceId(key: string, value: unknown): boolean {
+  return (
+    typeof value === 'string' && TRACE_ID_KEY.test(key) && TRACE_ID.test(value)
+  );
+}
+
 function sanitizeValue(value: unknown, depth = 0): unknown {
   if (depth > 5) return '[truncated]';
   if (typeof value === 'string') return redactSensitiveText(value);
@@ -48,13 +57,17 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
     Object.entries(value as Record<string, unknown>)
       .filter(([key]) => !SENSITIVE_KEY.test(key))
       .slice(0, 50)
-      .map(([key, child]) => [key, sanitizeValue(child, depth + 1)])
+      .map(([key, child]) => [
+        key,
+        isTraceId(key, child) ? child : sanitizeValue(child, depth + 1),
+      ])
   );
 }
 
 const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
 const URL_QUERY_KEY =
   /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
+const ROUTER_STATE_KEY = /next[-_]router[-_]state[-_]tree$/i;
 
 const CLOSING: Record<string, string | undefined> = {
   '"': '"',
@@ -137,7 +150,9 @@ function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
 
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !URL_QUERY_KEY.test(key))
+      .filter(
+        ([key]) => !URL_QUERY_KEY.test(key) && !ROUTER_STATE_KEY.test(key)
+      )
       .map(([key, child]) => [
         key,
         typeof child === 'string' && URL_KEY.test(key)
@@ -202,10 +217,27 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
   return event;
 }
 
+function maskBarePath(attributes: unknown): unknown {
+  if (!attributes || typeof attributes !== 'object') return attributes;
+  const {
+    'server.address': address,
+    'url.domain': host = address,
+    'url.path': path,
+  } = attributes as Record<string, unknown>;
+  if (typeof host !== 'string' || typeof path !== 'string') return attributes;
+
+  return {
+    ...attributes,
+    'url.path': maskPathValues(host + path).slice(host.length),
+  };
+}
+
 export function sanitizeSentrySpan<
   T extends { name: string; attributes?: object },
 >(span: T): T {
   span.name = cleanUrls(span.name);
-  span.attributes = stripUrlValues(span.attributes, 5) as T['attributes'];
+  span.attributes = maskBarePath(
+    stripUrlValues(span.attributes, 5)
+  ) as T['attributes'];
   return span;
 }

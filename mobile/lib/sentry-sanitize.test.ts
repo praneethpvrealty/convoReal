@@ -95,6 +95,38 @@ describe('sanitizeSentryEvent', () => {
   });
 });
 
+describe('trace ids on an error', () => {
+  const trace = {
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    span_id: '88648b9412345678',
+    parent_span_id: '1234567890123456',
+  };
+  const clean = (contexts: object) =>
+    sanitizeSentryEvent({ type: undefined, contexts } as ErrorEvent).contexts;
+
+  it('keeps the ids that link the error to its trace', () => {
+    const links = [
+      { trace_id: '9c8395ce12345678cb8f190876aa0b41', span_id: trace.span_id },
+    ];
+
+    expect(clean({ trace: { ...trace, links } })).toEqual({
+      trace: { ...trace, links },
+    });
+  });
+
+  it('still masks anything else that looks like a token or phone', () => {
+    expect(
+      clean({
+        trace: { trace_id: TOKEN, span_id: '+91 98000 00000' },
+        job: { run: HEX_TOKEN, reference: '919800000000' },
+      })
+    ).toEqual({
+      trace: { trace_id: '[token]', span_id: '[phone]' },
+      job: { run: '[token]', reference: '[phone]' },
+    });
+  });
+});
+
 describe('search text and location in captured URLs', () => {
   it('removes the query from a request breadcrumb and keeps the endpoint', () => {
     const breadcrumb = sanitizeSentryBreadcrumb({
