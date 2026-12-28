@@ -22,9 +22,10 @@ than a written entry. Newest first.
 - **A leader without a team can no longer change other teams.** A leader who
   was in no team, such as one who had just joined, could put any agent of the
   workspace in any team, and any leader could take agents out of teams that
-  were not theirs or name themselves as another team's leader. The app did not
-  offer this, but the server accepted it. A leader now changes only the team
-  they lead or are in. The owner can still change every team. **Migration
+  were not theirs or name themselves as another team's leader. A leader now
+  changes only the team they lead or are in. In Settings → Teams, "Add member"
+  offers a leader the agents who are in no team, and no longer those of another
+  leader's team. The owner can still move anyone to any team. **Migration
   required:** `20261228093249_leader_manages_only_own_team.sql`.
 
 - **A teammate who deletes their own login no longer takes the workspace's data

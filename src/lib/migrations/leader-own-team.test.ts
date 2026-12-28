@@ -18,11 +18,11 @@ const PREVIOUS_FUNCTION = '20261007081838_member_management_read_only.sql';
 const PREVIOUS_POLICY = '20261005083357_workspace_write_read_only_rls.sql';
 const GUARDED = /^\d{14}_leader_manages_only_own_team\.sql$/;
 const REFUSAL = 'Leaders can only change the members of their own team';
-const GUARD = `    IF COALESCE(p_team_id, v_target_team_id) IS NOT NULL
-       AND NOT EXISTS (
+const GUARD = `    IF EXISTS (
          SELECT 1 FROM teams
-         WHERE id = COALESCE(p_team_id, v_target_team_id)
-           AND (id = v_caller_team_id OR leader_id = v_caller_id)
+         WHERE id IN (p_team_id, v_target_team_id)
+           AND id IS DISTINCT FROM v_caller_team_id
+           AND leader_id IS DISTINCT FROM v_caller_id
        ) THEN
       RAISE EXCEPTION '${REFUSAL}'
         USING ERRCODE = '42501';
@@ -99,6 +99,12 @@ const ours = people.filter((name) => PEOPLE[name][0] === 'ours');
 const ourAgents = ours.filter((name) => PEOPLE[name][1] === 'org_agent');
 const ourTeams = teams.filter((name) => TEAMS[name][0] === 'ours');
 const leaders = Object.keys(OWN_TEAMS) as Person[];
+
+const movableBy = (leader: Person) =>
+  ourAgents.filter((name) => {
+    const team = PEOPLE[name][2];
+    return team === null || OWN_TEAMS[leader]!.includes(team);
+  });
 
 const schema = () => `${AUTH_SCHEMA}
 CREATE TABLE teams (id uuid PRIMARY KEY, name text, account_id uuid, leader_id uuid);
@@ -279,16 +285,21 @@ describe.skipIf(!canRunPostgres)(
 
     it.each(leaders)('keeps the %s to their own teams', (leader) => {
       const own = OWN_TEAMS[leader]!;
-      const removable = ourAgents.filter((name) => {
-        const team = PEOPLE[name][2];
-        return team === null || own.includes(team);
-      });
       expect(moved(after, leader)).toEqual(
-        [
-          ...every(leader, ourAgents, own),
-          ...every(leader, removable, [NO_TEAM]),
-        ].sort()
+        every(leader, movableBy(leader), [...own, NO_TEAM])
       );
+    });
+
+    it('refuses a leader an agent of another team, who could be taken before', () => {
+      const take = every(
+        'North leader',
+        ['South agent', 'West agent'],
+        ['North']
+      );
+      expect(moved(before)).toEqual(expect.arrayContaining(take));
+      expect(
+        after.filter((move) => take.includes(id(move))).map((m) => m.outcome)
+      ).toEqual([REFUSAL, REFUSAL]);
     });
 
     it('lets the owner put anyone in the workspace in any team', () => {
@@ -320,7 +331,9 @@ describe.skipIf(!canRunPostgres)(
     it('allows nothing new except a leader’s second team', () => {
       const could = new Set(moved(before));
       expect(moved(after).filter((move) => !could.has(move))).toEqual(
-        every('East leader in North', ourAgents, ['East'])
+        every('East leader in North', movableBy('East leader in North'), [
+          'East',
+        ])
       );
     });
 

@@ -11,8 +11,9 @@
 -- (teams.leader_id), which is what the Teams tab goes by, or the team
 -- they are in. "Set leader" does not put the leader in the team, so
 -- checking profiles.team_id alone would refuse a leader the agents the
--- Teams tab offers them. The same check covers adding an agent to a
--- team and taking one out.
+-- Teams tab offers them. The check covers both the team an agent joins
+-- and the one they leave, so a leader cannot take an agent from another
+-- team either; the owner moves people between teams.
 --
 -- teams_update let every leader edit every team, so a leader could have
 -- named themselves on any team and passed that check. Now only the
@@ -96,11 +97,11 @@ BEGIN
       RAISE EXCEPTION 'Leaders can only manage Org Agent team membership'
         USING ERRCODE = '42501';
     END IF;
-    IF COALESCE(p_team_id, v_target_team_id) IS NOT NULL
-       AND NOT EXISTS (
+    IF EXISTS (
          SELECT 1 FROM teams
-         WHERE id = COALESCE(p_team_id, v_target_team_id)
-           AND (id = v_caller_team_id OR leader_id = v_caller_id)
+         WHERE id IN (p_team_id, v_target_team_id)
+           AND id IS DISTINCT FROM v_caller_team_id
+           AND leader_id IS DISTINCT FROM v_caller_id
        ) THEN
       RAISE EXCEPTION 'Leaders can only change the members of their own team'
         USING ERRCODE = '42501';
