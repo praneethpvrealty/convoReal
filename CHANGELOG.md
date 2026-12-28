@@ -17,6 +17,15 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 28 December 2026
+
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
+
 #### 27 December 2026
 
 - **Contact names are shown in full across the mobile app.** A name next to a
