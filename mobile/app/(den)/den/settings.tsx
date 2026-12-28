@@ -19,6 +19,7 @@ import {
   SectionLabel,
   TextField,
 } from '@/components/ui';
+import { PORTFOLIO_DELETE_CONSEQUENCE } from '@/lib/account-deletion';
 import { ApiError } from '@/lib/api';
 import { signOut } from '@/lib/auth-store';
 import { deleteDenAccount, fetchDenMe, updateDenSettings } from '@/lib/den-api';
@@ -173,7 +174,7 @@ export default function DenSettingsScreen() {
       </Pressable>
 
       <DeleteAccountRow
-        consequence="Your Owners Den login is deleted permanently and unlinked from every agency you are connected to. You stop receiving WhatsApp updates about your properties."
+        consequence={PORTFOLIO_DELETE_CONSEQUENCE}
         onDelete={deleteDenAccount}
         onDeleted={() => setSurface('staff')}
       />

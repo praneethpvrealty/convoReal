@@ -34,6 +34,11 @@
 //              once it is confirmed to own nothing and to belong to
 //              no Den or buyer portal.
 //
+// An owner or buyer portal identity on the same login goes with it, and
+// the prompt says so: this deletes the login, not one use of it. The
+// WhatsApp digests of a linked owner stop, as they do when the portal
+// itself is deleted (ACC-031).
+//
 // None of them needs a verified phone: the mobile app offers deletion
 // on its phone-verification screen, before the number is confirmed.
 // Nor an active workspace: this is the one route that still serves an
@@ -59,37 +64,27 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { loginIsUsedFor } from '@/lib/auth/login-uses';
 import {
   assertSubscriptionsCanBeCancelled,
   cancelQueuedSubscriptions,
 } from '@/lib/billing/deleted-workspace-subscriptions';
 import { removeAccountContactPhotos } from '@/lib/contacts/photo-storage';
+import {
+  linkedOwnerContactIds,
+  stopOwnerDigests,
+} from '@/lib/den/account-deletion';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-
-const LOGIN_REFERENCES = [
-  ['profiles', 'user_id'],
-  ['accounts', 'owner_user_id'],
-  ['den_users', 'auth_user_id'],
-  ['buyer_users', 'auth_user_id'],
-] as const;
 
 async function deleteLoginWithoutProfile(caller: ProfileNotLinkedError) {
   const admin = supabaseAdmin();
-  for (const [table, column] of LOGIN_REFERENCES) {
-    const { data, error } = await admin
-      .from(table)
-      .select('id')
-      .eq(column, caller.userId)
-      .limit(1);
-    if (error) {
-      console.error(`[account/delete] ${table} lookup failed:`, error);
-      return NextResponse.json(
-        { error: 'Could not delete your account' },
-        { status: 500 }
-      );
-    }
-    if (data.length > 0) throw caller;
-  }
+  const inUse = await loginIsUsedFor(admin, caller.userId, [
+    'profiles',
+    'accounts',
+    'den_users',
+    'buyer_users',
+  ]);
+  if (inUse) throw caller;
 
   const { error: authError } = await admin.auth.admin.deleteUser(caller.userId);
   if (authError) {
@@ -139,6 +134,7 @@ export async function DELETE(request: Request) {
 
     const ctx = caller;
     const admin = supabaseAdmin();
+    const ownerContactIds = await linkedOwnerContactIds(admin, ctx.userId);
 
     if (ctx.role === 'owner') {
       if (ctx.isReadOnly) {
@@ -212,6 +208,8 @@ export async function DELETE(request: Request) {
         { status: 500 }
       );
     }
+
+    await stopOwnerDigests(admin, ownerContactIds);
 
     console.log(
       `[account/delete] user ${ctx.userId} (${ctx.role}) deleted; account ${ctx.accountId} ${

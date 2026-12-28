@@ -63,8 +63,7 @@ export function DeleteAccountRow({
           onPress: () =>
             show({
               title: 'This cannot be undone',
-              message:
-                'Your account and its data are deleted permanently. There is no way to restore them.',
+              message: 'There is no way to restore what is deleted.',
               actions: [
                 { label: 'Cancel', variant: 'muted', onPress: close },
                 {

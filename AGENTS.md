@@ -601,7 +601,7 @@ Plus:
 
 ### 8.3 Non-staff personas (Owners Den, Buyer portal)
 
-Den and buyer users are `auth.users` rows with **no `profiles` row**, so every Engine RLS policy denies them by construction. Their data reaches them only through `/api/den/*` and `/api/buyer/*` handlers, which:
+Den and buyer signups are `auth.users` rows with **no `profiles` row**, so every Engine RLS policy denies them. Nothing enforces that: phone sign-in resolves to whichever login already holds the number, so a workspace member or owner can also be a Den or buyer user on the same login. Check with `loginIsUsedFor()` (`src/lib/auth/login-uses.ts`) before deleting a login or treating a portal user as portal-only (ACC-031). Portal data reaches them only through `/api/den/*` and `/api/buyer/*` handlers, which:
 
 1. Resolve a `DenContext` / `BuyerContext` via `withDenAuth()` (`src/lib/den/auth.ts`) or `withBuyerAuth()` (`src/lib/buyer/auth.ts`).
 2. Query with the service-role client under **explicit** owner/buyer scoping (`ctx.links`, `resolveOwnerPropertyIds(ctx)`, shortlist rows).
