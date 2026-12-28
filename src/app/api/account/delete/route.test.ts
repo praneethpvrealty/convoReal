@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   deletedLogins: [] as string[],
   relocated: [] as unknown[],
   failingTable: null as string | null,
+  loginDeleteError: null as { message: string } | null,
 }));
 const removeAccountContactPhotos = vi.hoisted(() => vi.fn());
 
@@ -55,7 +56,13 @@ vi.mock('@/lib/supabase/admin', () => ({
       auth: {
         admin: {
           deleteUser: async (id: string) => {
+            if (state.loginDeleteError) {
+              return { error: state.loginDeleteError };
+            }
             state.deletedLogins.push(id);
+            state.tables.profiles = state.tables.profiles.filter(
+              (row) => row.user_id !== id
+            );
             return { error: null };
           },
         },
@@ -103,6 +110,7 @@ beforeEach(() => {
   state.deletedLogins = [];
   state.relocated = [];
   state.failingTable = null;
+  state.loginDeleteError = null;
   removeAccountContactPhotos.mockClear();
 });
 
@@ -195,6 +203,31 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     state.claims = null;
     expect((await remove()).status).toBe(401);
     expect(state.deletedLogins).toEqual([]);
+  });
+});
+
+describe('[ACC-027] a member whose login cannot be deleted', () => {
+  it('[ACC-027] keeps their profile, so they are not left without a workspace', async () => {
+    state.tables.profiles = [
+      profile('user-1', 'agent'),
+      profile('owner-of-a', 'owner'),
+    ];
+    state.loginDeleteError = { message: 'Database error deleting user' };
+
+    const res = await remove();
+
+    expect(res.status).toBe(500);
+    expect(state.deletedLogins).toEqual([]);
+    expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
+      'user-1',
+      'owner-of-a',
+    ]);
+
+    state.loginDeleteError = null;
+    expect((await remove()).status).toBe(200);
+    expect(state.tables.profiles.map((row) => row.user_id)).toEqual([
+      'owner-of-a',
+    ]);
   });
 });
 
