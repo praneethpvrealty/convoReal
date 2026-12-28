@@ -248,6 +248,61 @@ describe('[BIL-006] cancelling a workspace’s subscriptions before deletion', (
 
     const CANCEL_REFUSED = { on: 'POST /cancel', kind: 'refused' as const };
     const WITHDRAW = 'POST /cancel_scheduled_changes';
+    const CLAIM = {
+      account_id: 'acc-1',
+      event_type: 'plan_change_unconfirmed',
+      razorpay_event_id: 'plan-change:acc-1',
+    };
+    const claimedAt = (secondsAgo: number) => ({
+      ...CLAIM,
+      created_at: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+    });
+
+    it('leaves it alone while another plan change is unresolved', async () => {
+      const { nextCharge, subscription } = scheduled();
+      tables.subscription_events = [claimedAt(60)];
+      await expect(run()).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringMatching(
+          /in progress.*nothing was deleted.*five minutes/
+        ),
+      });
+      expect(nextCharge()).toBe('plan_solo');
+      expect(tables.subscriptions[0].pending_plan).toBe('solo_pro');
+      expect(tables.subscription_events).toMatchObject([CLAIM]);
+
+      tables.subscription_events = [claimedAt(301)];
+      await expect(run()).resolves.toBeUndefined();
+      expect(subscription.status).toBe('cancelled');
+    });
+
+    it('is not held up when Razorpay cancels without a withdrawal', async () => {
+      const { subscription } = scheduled({ scheduledPlanId: null });
+      tables.subscription_events = [claimedAt(60)];
+      await expect(run()).resolves.toBeUndefined();
+      expect(subscription.status).toBe('cancelled');
+    });
+
+    it('lets other plan changes in again after a failure it could undo', async () => {
+      scheduled({ faults: [CANCEL_REFUSED, CANCEL_REFUSED] });
+      await expect(run()).rejects.toMatchObject({ status: 502 });
+      expect(tables.subscription_events).toEqual([]);
+    });
+
+    it('stops when the plan moved to a new subscription meanwhile', async () => {
+      const { fetchMock, nextCharge } = scheduled();
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        if (url.endsWith('/cancel')) {
+          tables.subscriptions[0].razorpay_subscription_id = 'sub_new';
+        }
+        return fetchMock(url, init);
+      });
+      await expect(run()).rejects.toMatchObject({
+        status: 502,
+        message: expect.stringMatching(/did not cancel\. Nothing was deleted/),
+      });
+      expect(nextCharge()).toBe('plan_solo');
+    });
 
     it('says it was withdrawn when it cannot be put back', async () => {
       const { nextCharge } = scheduled({
@@ -279,16 +334,17 @@ describe('[BIL-006] cancelling a workspace’s subscriptions before deletion', (
         'solo_pro',
       ],
     ])(
-      'says it may have been withdrawn when %s',
+      'says it may have been withdrawn, and holds other changes, when %s',
       async (_label, faults, pendingPlan) => {
         scheduled({ faults });
         await expect(run()).rejects.toMatchObject({
           status: 502,
           message: expect.stringMatching(
-            /nothing was deleted.*may have been withdrawn/
+            /nothing was deleted.*may have been withdrawn.*five minutes/
           ),
         });
         expect(tables.subscriptions[0].pending_plan).toBe(pendingPlan);
+        expect(tables.subscription_events).toMatchObject([CLAIM]);
       }
     );
 

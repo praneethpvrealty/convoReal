@@ -79,7 +79,8 @@ than a written entry. Newest first.
   promises that your plan stays the same, and a plan that was started without
   Razorpay no longer warns that a move to Starter can't be undone. If deleting
   a workspace fails after its scheduled plan change was withdrawn, the message
-  now says so.
+  now says so, and a deletion no longer undoes a plan change made at the same
+  moment.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

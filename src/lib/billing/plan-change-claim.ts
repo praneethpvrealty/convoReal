@@ -7,6 +7,16 @@ import type { Plan } from './types';
 /** Longer than a request can run, so a claim that expired has no owner. */
 const CLAIM_MINUTES = 5;
 
+export class PlanChangeInProgressError extends UserFacingError {
+  constructor() {
+    super(
+      'Another plan change is in progress or still being confirmed with Razorpay. Please wait about five minutes, then check your plan before trying again.',
+      409
+    );
+    this.name = 'PlanChangeInProgressError';
+  }
+}
+
 /** The unique razorpay_event_id lets one change per account in at a time. */
 async function claimPlanChange(
   admin: SupabaseClient,
@@ -29,12 +39,7 @@ async function claimPlanChange(
     })
     .select('id')
     .single();
-  if (error?.code === '23505') {
-    throw new UserFacingError(
-      'Another plan change is in progress or still being confirmed with Razorpay. Please wait about five minutes, then check your plan before trying again.',
-      409
-    );
-  }
+  if (error?.code === '23505') throw new PlanChangeInProgressError();
   if (error || !data) {
     console.error('[billing] plan change not started:', error ?? expiryError);
     throw new UserFacingError(

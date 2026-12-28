@@ -3,6 +3,10 @@ import { UserFacingError } from '@/lib/auth/account';
 import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 import {
+  PlanChangeInProgressError,
+  withPlanChangeClaim,
+} from './plan-change-claim';
+import {
   SUBSCRIPTION_CHANGE_COLUMNS,
   cancelNow,
   readRazorpaySubscription,
@@ -11,7 +15,6 @@ import {
   RazorpayUnreachableError,
   replaceScheduledChange,
   type ChangeableSubscription,
-  type LiveSubscription,
 } from './razorpay-subscription';
 import { isRazorpaySubscriptionId } from './subscription-id';
 
@@ -20,12 +23,12 @@ const ENDED_STATUSES = ['cancelled', 'completed', 'expired'];
 /** The scheduled plan change made way for a cancellation that then failed. */
 class ScheduledChangeLostError extends UserFacingError {
   constructor(cause: unknown) {
-    const withdrawn =
+    const outcome =
       cause instanceof RazorpayUnconfirmedError
-        ? 'may have been withdrawn'
-        : 'was withdrawn and could not be put back';
+        ? 'may have been withdrawn. Please wait about five minutes, then check'
+        : 'was withdrawn and could not be put back. Please check';
     super(
-      `Razorpay did not confirm that this workspace's subscription was cancelled, so nothing was deleted. Its scheduled plan change ${withdrawn}. Please check the plan in Settings before trying again, or contact us to check what will be charged.`,
+      `Razorpay did not confirm that this workspace's subscription was cancelled, so nothing was deleted. Its scheduled plan change ${outcome} the plan in Settings before trying again, or contact us to check what will be charged.`,
       502
     );
     this.name = 'ScheduledChangeLostError';
@@ -33,19 +36,30 @@ class ScheduledChangeLostError extends UserFacingError {
   }
 }
 
-/** Withdraws the change Razorpay will not cancel around, then cancels. */
+/** Withdraws the change Razorpay will not cancel around, then cancels. The
+ *  plan is read again once the account is claimed: a change that finished
+ *  just before would otherwise be overwritten with the one it replaced. */
 async function cancelInPlaceOfChange(
   admin: SupabaseClient,
   accountId: string,
-  held: ChangeableSubscription,
-  live: LiveSubscription
+  id: string
 ): Promise<void> {
+  let withdrawing = false;
   try {
-    await replaceScheduledChange(admin, accountId, held, live, () =>
-      cancelNow(live.id)
-    );
+    await withPlanChangeClaim(admin, accountId, null, async () => {
+      const { held } = await readSubscriptions(admin, accountId);
+      if (held?.razorpay_subscription_id !== id) {
+        throw new Error('The plan moved to another subscription meanwhile');
+      }
+      const live = await readRazorpaySubscription(id);
+      withdrawing = true;
+      await replaceScheduledChange(admin, accountId, held, live, () =>
+        cancelNow(id)
+      );
+    });
   } catch (err) {
     const changeIsStillScheduled =
+      !withdrawing ||
       err instanceof RazorpayRefusedError ||
       (err instanceof RazorpayUnreachableError &&
         !(err instanceof RazorpayUnconfirmedError));
@@ -142,7 +156,7 @@ export async function cancelSubscriptionsBeforeDeletion(
                 live.hasScheduledChanges &&
                 held?.razorpay_subscription_id === id;
               if (!planChangeInTheWay) throw err;
-              return cancelInPlaceOfChange(admin, accountId, held, live);
+              return cancelInPlaceOfChange(admin, accountId, id);
             });
             console.log(
               `[billing] ${logText(id)} cancelled, account ${accountId} is being deleted`
@@ -161,6 +175,12 @@ export async function cancelSubscriptionsBeforeDeletion(
       throw new UserFacingError(
         'This workspace has a subscription, and Razorpay could not be reached to cancel it. Nothing was deleted. Please try again in a few minutes.',
         502
+      );
+    }
+    if (err instanceof PlanChangeInProgressError) {
+      throw new UserFacingError(
+        'A plan change for this workspace is in progress or still being confirmed with Razorpay, so nothing was deleted. Please try again in about five minutes.',
+        409
       );
     }
     console.error(
