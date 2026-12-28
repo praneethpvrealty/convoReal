@@ -129,6 +129,23 @@ function cleanUrls(text: string): string {
   return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
 
+interface TraceHeaderClient {
+  on(
+    hook: 'createDsc',
+    callback: (header: { transaction?: string }) => void
+  ): unknown;
+}
+
+export const sentryTraceHeaderCleaner = {
+  name: 'TraceHeaderCleaner',
+  setup(client: TraceHeaderClient): void {
+    client.on('createDsc', (header) => {
+      if (header.transaction)
+        header.transaction = cleanUrls(header.transaction);
+    });
+  },
+};
+
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
   if (typeof value === 'string') return cleanUrls(value);
   if (!value || typeof value !== 'object') return value;

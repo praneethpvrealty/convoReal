@@ -72,6 +72,8 @@ CREATE TABLE accounts (id uuid PRIMARY KEY);
 CREATE TABLE profiles (id uuid PRIMARY KEY);
 CREATE TABLE deals (id uuid PRIMARY KEY);
 CREATE TABLE contacts (id uuid PRIMARY KEY, name text);
+CREATE TABLE properties (id uuid PRIMARY KEY);
+CREATE TABLE contact_parties (id uuid PRIMARY KEY);
 CREATE TABLE deal_documents (
   id uuid PRIMARY KEY, name text, account_id uuid, deal_id uuid, status text,
   contact_id uuid REFERENCES contacts ON DELETE SET NULL,

@@ -75,6 +75,28 @@ const has = (arr: string[], path: string): boolean => {
 const requestedObject = (path: string): string =>
   new URL(`https://storage/${path}`).pathname.slice(1);
 
+/**
+ * The key of a photo in this workspace's own folder of `bucket`, or null
+ * for any other path. Every service-role read of a stored photo path goes
+ * through it: a path on the row is not proof of whose photo it names.
+ */
+export function ownPhotoKey(
+  accountId: string | null | undefined,
+  bucket: string,
+  path: string | null | undefined
+): string | null {
+  const objectPath = objPath(path);
+  const folder = `${bucket}/${accountId}/`;
+  if (
+    !accountId ||
+    !objectPath.startsWith(folder) ||
+    !requestedObject(objectPath).startsWith(folder)
+  ) {
+    return null;
+  }
+  return objectPath.slice(bucket.length + 1);
+}
+
 /** Named after the listing as well as the photo, so two listings showing
  *  the same photo never share a copy, and a retry overwrites its own. */
 function copyKey(accountId: string, listingId: string, path: string): string {

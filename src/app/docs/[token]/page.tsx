@@ -39,12 +39,14 @@ export default async function DocumentsPage({ params }: PageProps) {
   const { data: docRequest, error } = await admin
     .from('property_document_requests')
     .select(
-      '*, property:properties(id, title, property_code, documents, type, floor_plans)'
+      '*, property:properties(id, account_id, title, property_code, documents, type, floor_plans)'
     )
     .eq('share_token', token)
     .maybeSingle();
 
-  if (error || !docRequest) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const property = docRequest?.property as any;
+  if (error || !docRequest || property?.account_id !== docRequest.account_id) {
     return <ErrorState reason="invalid" />;
   }
 
@@ -56,14 +58,11 @@ export default async function DocumentsPage({ params }: PageProps) {
   const expiresAt = docRequest.share_token_expires_at
     ? new Date(docRequest.share_token_expires_at)
     : null;
-  const isExpired = expiresAt ? new Date() > expiresAt : false;
+  const isExpired = !expiresAt || new Date() > expiresAt;
 
   if (isExpired) {
     return <ErrorState reason="expired" />;
   }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const property = docRequest.property as any;
 
   const formattedExpiry = expiresAt
     ? expiresAt.toLocaleString('en-IN', {

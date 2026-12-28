@@ -3,6 +3,7 @@ import {
   sanitizeSentryEvent,
   sanitizeSentrySpan,
   sentryDataCollection,
+  sentryTraceHeaderCleaner,
 } from '@/lib/monitoring/sanitize';
 
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
@@ -16,6 +17,7 @@ Sentry.init({
   release: process.env.NEXT_PUBLIC_SENTRY_RELEASE,
   dataCollection: sentryDataCollection,
   tracesSampleRate: environment === 'production' ? 0.1 : 0,
+  integrations: [sentryTraceHeaderCleaner],
   beforeSend: sanitizeSentryEvent,
   beforeSendSpan: sanitizeSentrySpan,
 });

@@ -11,11 +11,13 @@ import {
 } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { canViewExactLocation } from '@/lib/inventory/location-guard';
+import {
+  ownPhotoKey,
+  PRIVATE_BUCKET,
+  PUBLIC_BUCKET,
+} from '@/lib/inventory/gated-photos';
 import { storageObjectPath } from '@/lib/storage/url';
 import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
-
-const PUBLIC_BUCKET = 'property-images';
-const PRIVATE_BUCKET = 'property-images-private';
 
 // POST /api/properties/[id]/private-images
 // Locks a photo (moves it from the public bucket into the non-public
@@ -95,8 +97,8 @@ export async function POST(
         { status: 400 }
       );
     }
-    const key = objectPath.slice(sourceBucket.length + 1);
-    if (!key.startsWith(`${ctx.accountId}/`)) {
+    const key = ownPhotoKey(ctx.accountId, sourceBucket, objectPath);
+    if (!key) {
       return NextResponse.json(
         { error: 'Path outside your account' },
         { status: 403 }
