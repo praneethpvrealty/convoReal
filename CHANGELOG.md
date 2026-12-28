@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Only the owner can delete a team.** The app already offered this to the
+  owner alone, but the server also accepted it from a leader, for any team in
+  the workspace. Deleting a team leaves its members, contacts and conversations
+  without one and deletes the routing rules that send to it. **Migration
+  required:** `20261228095026_team_delete_owner_only.sql`.
+
 - **A leader without a team can no longer change other teams.** A leader who
   was in no team, such as one who had just joined, could put any agent of the
   workspace in any team, and any leader could take agents out of teams that
