@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
-  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -79,10 +78,10 @@ export function PressScale({
 /**
  * Staggered list entrance — wrap a row, pass its index.
  *
- * Opacity-only on purpose: translate-based entering animations
- * (FadeInDown etc.) can leave rows stuck mid-transform on Android's
- * new architecture in Expo Go, visually displacing content inside
- * list cells. Fade never touches layout, so it cannot.
+ * Fades through an animated style, never Reanimated's `entering` prop.
+ * While an `entering` animation is queued, Reanimated holds back any move
+ * of the row and then records it as done, so on Android a row stays where
+ * it mounted when the content above it grows, drawn over that content.
  */
 export function EnterRow({
   index,
@@ -91,13 +90,18 @@ export function EnterRow({
   index: number;
   children: React.ReactNode;
 }) {
+  const opacity = useSharedValue(0);
   // Cap the stagger so deep scroll positions don't wait forever.
   const delay = Math.min(index, 10) * 26;
-  return (
-    <Animated.View entering={FadeIn.duration(200).delay(delay)}>
-      {children}
-    </Animated.View>
-  );
+
+  useEffect(() => {
+    opacity.value = withDelay(delay, withTiming(1, { duration: 200 }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const style = useAnimatedStyle(() => ({ opacity: opacity.value }));
+
+  return <Animated.View style={style}>{children}</Animated.View>;
 }
 
 /**
