@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   caller: null as { accountRole: string; isReadOnly: boolean } | null,
   rpc: [] as unknown[][],
+  refusal: null as { code: string; message: string } | null,
 }));
 
 vi.mock('@/lib/supabase/server', () => ({
@@ -16,7 +17,7 @@ vi.mock('@/lib/supabase/server', () => ({
     },
     rpc: async (...args: unknown[]) => {
       state.rpc.push(args);
-      return { data: null, error: null };
+      return { data: null, error: state.refusal };
     },
     from: () => {
       const builder = {
@@ -59,6 +60,7 @@ const handoff = () =>
 beforeEach(() => {
   state.caller = null;
   state.rpc = [];
+  state.refusal = null;
 });
 
 describe('[ACC-006] POST /api/contacts/[id]/handoff', () => {
@@ -88,5 +90,17 @@ describe('[ACC-006] POST /api/contacts/[id]/handoff', () => {
         { p_contact_id: 'contact-1', p_new_agent_id: 'user-2' },
       ],
     ]);
+  });
+});
+
+describe('[ACC-028] POST /api/contacts/[id]/handoff', () => {
+  it('answers 403 with the reason when the database refuses the contact', async () => {
+    const message =
+      'Leaders without a team can only hand off their own or unassigned contacts';
+    state.caller = { accountRole: 'admin', isReadOnly: false };
+    state.refusal = { code: '42501', message };
+    const res = await handoff();
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: message });
   });
 });

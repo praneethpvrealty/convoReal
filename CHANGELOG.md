@@ -74,6 +74,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **An admin with no team can only hand off contacts they can see.** Handing
+  off a contact treated "no team" as a team, so an admin who was in no team
+  could take a contact assigned to a colleague who had none either, although
+  the contact was hidden from them. They can now hand off their own contacts
+  and the unassigned ones. An owner or a coordinator can still reassign any
+  contact, such as those of someone who has left. **Migration required:**
+  `20261227121741_handoff_only_visible_contacts.sql`.
 - **You can delete your account before verifying your phone.** The mobile app
   keeps you on the phone verification screen until your WhatsApp number is
   confirmed, and that screen only let you sign out. It now also has Delete my
