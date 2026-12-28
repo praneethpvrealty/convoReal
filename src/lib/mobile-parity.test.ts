@@ -476,7 +476,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
-  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+  it('[PRP-103] records a personal share only on Sent, after the server is asked about the chat, on web and mobile', () => {
     const web = webSource('components/inventory/property-share-dialog.tsx');
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const body = (source: string, from: string, to: string) => {
@@ -493,7 +493,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       'const answerOpenedChat ='
     );
     expect(webOpen).not.toContain('captureSharesToJourney(');
-    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    const checked = webOpen.indexOf('fetchPersonalChatCheck(contact.id)');
     expect(checked).toBeGreaterThan(-1);
     expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
     expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
@@ -521,9 +521,12 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
     ]) {
       expect(source).toContain(path);
-      expect(source).toContain('personalChatRefusal(');
+      expect(source).toContain('personalChatAllowed(');
+      expect(source).toContain('personalChatFailed(');
     }
     for (const source of [web, mobile]) {
+      expect(source).toContain('PERSONAL_CHAT_WARNING_TITLE');
+      expect(source).toContain('PERSONAL_CHAT_OPEN_ANYWAY');
       expect(source).toContain('personalShareQuestion(');
       expect(source).toContain('PERSONAL_SHARE_SENT');
       expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
