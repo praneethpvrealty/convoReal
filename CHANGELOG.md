@@ -308,6 +308,12 @@ than a written entry. Newest first.
   and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
   Settings → Webhooks).
 
+- **An appointment still reminds somebody when the person running it leaves.**
+  If you booked it for a teammate with your own reminder off, and they were then
+  removed from the team, nobody was reminded. Your reminder is now turned back
+  on, and you can turn it off again.
+  **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the
