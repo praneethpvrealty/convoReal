@@ -23,6 +23,14 @@ than a written entry. Newest first.
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
 
+- **Somebody removed from a workspace is no longer alerted about it.** If they
+  had connected WhatsApp, they went on getting many of its alerts, with client
+  names and numbers. The WhatsApp connection, and the flows and automations
+  they made, now pass to the workspace owner. Any alert that still names
+  somebody outside the workspace goes to the owner, and appointment reminders
+  leave them out.
+  **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
   invoice that was no longer a draft was linked to them, and cancelling the
@@ -243,6 +251,21 @@ than a written entry. Newest first.
   stops WhatsApp property alerts from the agencies the buyer was linked to and
   signs them out. The login goes too, unless it is also used for a ConvoReal
   workspace or as a property owner. Agencies keep their own contact record.
+
+- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
+  was recorded nowhere here, so revenue still counted the money and the
+  customer kept every credit it had bought. Each refund is now listed with its
+  workspace, amount and status, and is taken off the month's revenue. Platform
+  admins get a notice when one completes, and a WhatsApp message as well when
+  one fails. A button takes back the credits that payment bought and the
+  customer has not used, after a confirmation. A refund never ends a plan by
+  itself, because it may be for a payment made twice.
+  Refunds made before this update are not listed, nor are Stripe ones.
+  **Migration required, before the app update:**
+  `20261228121500_payment_refunds.sql`.
+  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
+  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
+  Settings → Webhooks).
 
 #### 27 December 2026
 

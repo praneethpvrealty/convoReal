@@ -260,6 +260,17 @@ export default function PrivacyPage() {
                 Razorpay&apos;s own records. We erase it as soon as Razorpay
                 confirms, and check at least once a day until then.
               </p>
+              <p id="refunds-after-deletion" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Refunds after a deletion:
+                </strong>{' '}
+                our record of a refund to a workspace is deleted with the
+                workspace. If Razorpay reports a refund after that, we keep a
+                record of it: Razorpay&apos;s refund, payment and order IDs, the
+                amounts, the date and whether it went through. This record holds
+                no name or contact details and does not say which workspace
+                paid, but the IDs can be matched to Razorpay&apos;s own records.
+              </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">In the buyer portal:</strong>{' '}
                 open Settings on our website and choose Delete my account. Your
