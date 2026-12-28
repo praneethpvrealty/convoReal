@@ -19,6 +19,18 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The bot no longer says "nothing fits" when a listing it already shared
+  does.** A buyer who restated their areas was told nothing live fits, although
+  the plot sent the day before still matched. The reply now names that listing
+  again, with its price and link, and offers photos or a site visit. Listings
+  the buyer rejected are never brought back.
+
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
 - **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
   Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
   while WhatsApp was limiting marketing messages to that person. That limit is
@@ -26,12 +38,6 @@ than a written entry. Newest first.
   choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
   checked, such as on a weak connection. Following up a whole broadcast from
   your own number still leaves out the people under a limit. On web and mobile.
-- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
-  Business" guide in the Help Centre is now a 16-page handbook: choosing a
-  number, each screen of Meta's sign-up window, billing (including rupee
-  billing for Indian businesses), templates, message limits, changing numbers,
-  error codes and a checklist to print. It no longer says the WhatsApp Business
-  app can stay on a connected number, which ConvoReal does not support yet.
 
 #### 27 December 2026
 
