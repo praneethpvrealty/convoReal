@@ -21,6 +21,16 @@ reach the agent only as text (every listing is still recorded as a Pulse
 WhatsApp tap, and a known visitor's shortlist files an enquiry per listing
 from the beacon). Multi-listing resolution in the inbound chain is open.
 
+### Known gap: the web app still shortens some contact names
+
+_A §2.8 gap, stated rather than silent._
+
+The mobile app shows every contact name in full (CTM-028). On web only the
+Contacts list does: the Inbox list and chat header, contact pickers, share
+dialogs, Pulse enquiries, Today and the approval panels still cut a long name
+with an ellipsis. Closing it means dropping `truncate` from the name in each and
+letting its row wrap.
+
 ### Milestone 1: Expected Yield Matching & Location-Agnostic Profiling (DONE)
 
 _Provide flexibility for investors who prioritize yields over location coordinates._

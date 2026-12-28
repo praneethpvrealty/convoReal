@@ -96,7 +96,6 @@ export function LivePeopleGroup({
             >
               <View style={styles.flex}>
                 <Text
-                  numberOfLines={1}
                   style={{
                     color: colors.text,
                     fontFamily: f.semibold,

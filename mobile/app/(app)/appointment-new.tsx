@@ -37,6 +37,8 @@ import {
   PrimaryButton,
   Tag,
   TextField,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { VoiceScheduler } from '@/components/voice-scheduler';
@@ -668,23 +670,23 @@ export default function NewAppointmentScreen() {
                 size={30}
                 contact={attached}
               />
-              <Text
-                style={{
-                  flexShrink: 1,
-                  fontSize: 14.5,
-                  fontFamily: f.semibold,
-                  color: colors.text,
-                }}
-                numberOfLines={1}
-              >
-                {attached.name || contactHandle(attached)}
-              </Text>
-              {attached.id === property?.owner_contact_id ? (
-                <View style={nameTagCap}>
-                  <Tag label="Owner" />
-                </View>
-              ) : null}
-              <View style={{ flex: 1 }} />
+              <View style={[nameRow, { flex: 1 }]}>
+                <Text
+                  style={{
+                    ...fullName,
+                    fontSize: 14.5,
+                    fontFamily: f.semibold,
+                    color: colors.text,
+                  }}
+                >
+                  {attached.name || contactHandle(attached)}
+                </Text>
+                {attached.id === property?.owner_contact_id ? (
+                  <View style={nameTagCap}>
+                    <Tag label="Owner" />
+                  </View>
+                ) : null}
+              </View>
               <Pressable
                 onPress={() => removeContact(attached.id)}
                 hitSlop={10}
@@ -728,17 +730,18 @@ export default function NewAppointmentScreen() {
                   size={30}
                   contact={c}
                 />
-                <Text
-                  style={{ flexShrink: 1, fontSize: 14.5, color: colors.text }}
-                  numberOfLines={1}
-                >
-                  {c.name || c.phone}
-                </Text>
-                {c.name_tag ? (
-                  <View style={nameTagCap}>
-                    <Tag label={c.name_tag} />
-                  </View>
-                ) : null}
+                <View style={[nameRow, { flex: 1 }]}>
+                  <Text
+                    style={{ ...fullName, fontSize: 14.5, color: colors.text }}
+                  >
+                    {c.name || c.phone}
+                  </Text>
+                  {c.name_tag ? (
+                    <View style={nameTagCap}>
+                      <Tag label={c.name_tag} />
+                    </View>
+                  ) : null}
+                </View>
               </Pressable>
             ))}
         </View>

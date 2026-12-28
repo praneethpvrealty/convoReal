@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Tag } from '@/components/ui';
+import { Tag, fullName, nameRow } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
@@ -149,14 +149,13 @@ export function MatchTargetRow({
         accessibilityLabel={`Select ${name}`}
         style={{ flex: 1, gap: 4 }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={nameRow}>
           <Text
-            numberOfLines={1}
             style={{
+              ...fullName,
               fontSize: 14.5,
               fontFamily: f.bold,
               color: colors.text,
-              flexShrink: 1,
             }}
           >
             {name}
