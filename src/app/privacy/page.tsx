@@ -244,6 +244,22 @@ export default function PrivacyPage() {
                 saying the workspace was deleted: its name and internal ID, your
                 user ID, how many members it had, and the date.
               </p>
+              <p id="subscriptions-being-cancelled" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Subscriptions being cancelled:
+                </strong>{' '}
+                if a workspace ever started a {BRANDING.name} subscription
+                through Razorpay, even one that was never paid for, we make sure
+                it is cancelled once the workspace is deleted, whoever deleted
+                it, so that it cannot charge you again. Until Razorpay confirms
+                that it has ended, we keep the Razorpay subscription ID, the
+                workspace&apos;s internal ID, the date the plan was due to end
+                if you had already cancelled it, and when and how often we
+                tried, with any error. This entry holds no name or contact
+                details, but the subscription ID can be matched to
+                Razorpay&apos;s own records. We erase it as soon as Razorpay
+                confirms, and check at least once a day until then.
+              </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if
                 you want to delete your account, your activities, or request
