@@ -50,14 +50,14 @@ than a written entry. Newest first.
   **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
 - **A workspace that can't be deleted keeps its subscription.** The Razorpay
   subscription was cancelled before the workspace was deleted, and a cancelled
-  subscription can't be restarted. When the deletion then failed, as it does for
-  a workspace that joined through a referral or has recorded a client payment,
-  the workspace stayed and its subscription was gone. The workspace is now
-  deleted first and the subscription cancelled right after. If Razorpay doesn't
-  confirm it, the cancellation is retried until it does. If Razorpay can't be
-  reached beforehand, nothing is deleted, as before. **Migration required:**
-  `20261227113851_subscription_cancellation_queue.sql`, applied before this version. Until
-  then this version refuses to delete workspaces.
+  subscription can't be restarted. When the deletion then failed, as it still
+  does for a workspace that has recorded a client payment, the workspace stayed
+  and its subscription was gone. The workspace is now deleted first and the
+  subscription cancelled right after. If Razorpay doesn't confirm it, the
+  cancellation is retried until it does. If Razorpay can't be reached
+  beforehand, nothing is deleted, as before. **Migration required:**
+  `20261227113851_subscription_cancellation_queue.sql`, applied before this
+  version. Until then this version refuses to delete workspaces.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, whether the
