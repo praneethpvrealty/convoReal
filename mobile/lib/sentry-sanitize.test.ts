@@ -5,6 +5,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
+  sentryTraceHeaderCleaner,
 } from './sentry-sanitize';
 
 const API = 'https://www.example.com/api/properties';
@@ -514,5 +515,31 @@ describe('sanitizeSentryEvent trace ids', () => {
     expect(
       sanitizeSentryEvent({ type: undefined } as ErrorEvent).contexts
     ).toBeUndefined();
+  });
+});
+
+describe('trace name in the upload header', () => {
+  function headerAfter(header: { transaction?: string; sample_rate?: string }) {
+    sentryTraceHeaderCleaner.setup({
+      on: (_hook, callback) => callback(header),
+    });
+    return header;
+  }
+
+  it.each([
+    [`GET /deal/${TOKEN}?search=lake`, 'GET /deal/[token]'],
+    ['open https://wa.me/919876543210?text=hi', 'open https://wa.me/[phone]'],
+    ['open geo:12.9716,77.5946?q=home', 'open geo:[location]'],
+    ['GET /inventory/[id]', 'GET /inventory/[id]'],
+    ['App Start', 'App Start'],
+  ])('sends %s as %s', (transaction, cleaned) => {
+    expect(headerAfter({ transaction, sample_rate: '0.1' })).toEqual({
+      transaction: cleaned,
+      sample_rate: '0.1',
+    });
+  });
+
+  it('adds no name to a header without one', () => {
+    expect(headerAfter({ sample_rate: '0.1' })).toEqual({ sample_rate: '0.1' });
   });
 });

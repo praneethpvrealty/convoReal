@@ -3,6 +3,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
+  sentryTraceHeaderCleaner,
 } from './sentry-sanitize';
 
 const { init } = vi.hoisted(() => ({ init: vi.fn() }));
@@ -17,6 +18,7 @@ describe('mobile Sentry setup', () => {
     expect(init).toHaveBeenCalledTimes(1);
     expect(init.mock.calls[0][0]).toMatchObject({
       sendDefaultPii: false,
+      integrations: [sentryTraceHeaderCleaner],
       beforeBreadcrumb: sanitizeSentryBreadcrumb,
       beforeSend: sanitizeSentryEvent,
       beforeSendTransaction: sanitizeSentryTransaction,
