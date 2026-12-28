@@ -113,6 +113,32 @@ describe('apiFetch timeouts', () => {
     expect(signal?.aborted).toBe(true);
   });
 
+  it.each([
+    ['a read', 200, 'GET'],
+    ['a refusal', 409, 'PUT'],
+  ])(
+    '[UIX-059] says to try again when %s is cut off',
+    async (_what, status, method) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+          ...response({ status }),
+          json: () => new Promise(() => {}),
+        }))
+      );
+      const { apiFetch, isTimeout } = await freshClient();
+
+      const pending = apiFetch('/api/properties/p1', { method }).catch(
+        (err) => err
+      );
+      await vi.advanceTimersByTimeAsync(20_001);
+      const err = await pending;
+
+      expect(isTimeout(err)).toBe(true);
+      expect((err as Error).message).toMatch(/did not respond.*try again/i);
+    }
+  );
+
   it('[UIX-059] confirms a save without waiting for the reply body', async () => {
     vi.stubGlobal(
       'fetch',
