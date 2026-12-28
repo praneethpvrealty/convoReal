@@ -6313,7 +6313,7 @@
       "invariants": [
         {
           "id": "WAN-001",
-          "rule": "Every successful Official API save (settings form, guided setup, sandbox upgrade) records the number as a saved profile keyed by phone_number_id with its encrypted token and registration state; a re-save refreshes the same profile; a phone number saved by another account, live or not, cannot be claimed.",
+          "rule": "Every successful Official API save (settings form, sandbox upgrade) records the number as a saved profile keyed by phone_number_id with its encrypted token and registration state; a re-save refreshes the same profile; a phone number saved by another account, live or not, cannot be claimed.",
           "tests": [
             {
               "file": "src/lib/whatsapp/number-profiles.test.ts",
@@ -6460,7 +6460,7 @@
         },
         {
           "id": "WAN-009",
-          "rule": "Setup copy never suggests that a number's phone chats survive the move to ConvoReal, or that the WhatsApp app can stay on a connected number. The number step of the guided setup and the Do it for me form both recommend a separate number and say that moving one already on WhatsApp means deleting its WhatsApp account, which permanently erases its chats.",
+          "rule": "Setup copy never suggests that a number's phone chats survive the move to ConvoReal, or that the WhatsApp app can stay on a connected number. The guided setup page and the Do it for me form both recommend a separate number and say that moving one already on WhatsApp means deleting its WhatsApp account, which permanently erases its chats.",
           "tests": [
             {
               "file": "src/components/settings/whatsapp-setup-wizard.test.tsx",
@@ -6471,6 +6471,35 @@
             "src/components/settings/whatsapp-setup-wizard.tsx",
             "src/components/settings/whatsapp-concierge-form.tsx",
             "docs/marketing/quick-start-whatsapp-pages.html"
+          ]
+        },
+        {
+          "id": "WAN-010",
+          "rule": "A WhatsApp number works only through ConvoReal's own Meta app, because Meta signs each webhook with the secret of the app that sends it and the receivers accept META_APP_SECRET alone. Every route that saves a pasted access token (the settings save, the sandbox upgrade and the admin sandbox upgrade) asks Meta, with a proof made from META_APP_SECRET, which app the token belongs to before registering, subscribing or saving anything: a token from another app is refused with 400 and the way forward, and no clear answer from Meta is refused with 502, never guessed. Verify with Meta reports live only when the token comes from our app and that app's own id is among the account's subscribed apps; another app being subscribed never counts. No screen walks a customer through creating a Meta app: the guided setup offers Connect with Meta and Do it for me, a member who is not the owner is told who can connect, and the token form in Settings stays closed until someone says ConvoReal issued them a token, or a number is already saved.",
+          "tests": [
+            {
+              "file": "src/lib/whatsapp/token-app.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/app/api/whatsapp/config/foreign-app.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/app/api/whatsapp/config/verify-registration/route.test.ts",
+              "case": "[WAN-010]"
+            },
+            {
+              "file": "src/components/settings/whatsapp-setup-wizard.test.tsx",
+              "case": "[WAN-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/whatsapp/token-app.ts",
+            "src/lib/whatsapp/webhook-signature.ts",
+            "go-ingress/main.go",
+            "src/components/settings/whatsapp-setup-wizard.tsx",
+            "src/components/settings/whatsapp-config.tsx"
           ]
         }
       ]

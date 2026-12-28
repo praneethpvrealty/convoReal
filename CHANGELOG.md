@@ -34,6 +34,15 @@ than a written entry. Newest first.
   are rewritten too: they no longer say the WhatsApp Business app can stay on a
   connected number.
 
+- **WhatsApp connects through Meta's sign-up window, not your own Meta app.**
+  The guided setup used to walk you through creating a Meta app and pasting its
+  access token. A number connected that way could send messages but never
+  receive replies, while "Verify with Meta" said it was live. The setup page now
+  offers Connect with Meta and Do it for me. An access token from another Meta
+  app is refused with an explanation, and "Verify with Meta" says live only when
+  ConvoReal's own app is receiving the messages. Self-hosters: keep
+  `META_APP_SECRET` set to the secret of the app that issued your token.
+
 #### 27 December 2026
 
 - **Contact names are shown in full across the mobile app.** A name next to a

@@ -4,6 +4,8 @@
 
 This guide outlines the end-to-end steps required to set up a new WhatsApp Business API connection with Meta Catalog integration. You can use this document as a reference script or checklist to record your educational walkthrough videos for your application users.
 
+> **Not for ConvoReal customers.** This guide is for running your own copy of ConvoReal on your own Meta app, where `META_APP_SECRET` is that app's secret. An agency using convoreal.com connects with **Connect with Meta** or **Do it for me** under Settings > WhatsApp. ConvoReal refuses an access token from any other Meta app, because replies would never arrive (WAN-010).
+
 ---
 
 ## Overview of the Meta Ecosystem

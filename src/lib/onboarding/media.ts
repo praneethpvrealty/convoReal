@@ -21,12 +21,6 @@ export type OnboardingMediaSlug =
   | 'engine-share-seats'
   | 'wa-setup-overview'
   | 'wa-setup-concierge'
-  | 'wa-setup-portfolio'
-  | 'wa-setup-app'
-  | 'wa-setup-number'
-  | 'wa-setup-token'
-  | 'wa-setup-credentials'
-  | 'wa-setup-webhook'
   | 'den-welcome'
   | 'buyer-welcome';
 
@@ -88,31 +82,6 @@ export const ONBOARDING_MEDIA: Record<OnboardingMediaSlug, OnboardingMedia> = {
   'wa-setup-concierge': {
     videoUrl: null,
     caption: 'What our team sets up for you, and what we need from you first.',
-  },
-  'wa-setup-portfolio': {
-    videoUrl: null,
-    caption: 'The three details Meta asks for.',
-  },
-  'wa-setup-app': {
-    videoUrl: null,
-    caption: 'The choices that create your app and tie it to the portfolio.',
-  },
-  'wa-setup-number': {
-    videoUrl: null,
-    caption: 'Your number, and the two IDs you copy in step 5.',
-  },
-  'wa-setup-token': {
-    videoUrl: null,
-    caption: 'The settings that make the token permanent.',
-  },
-  'wa-setup-credentials': {
-    videoUrl: null,
-    caption: 'Where each value sits in Meta, and which box it belongs in here.',
-  },
-  'wa-setup-webhook': {
-    videoUrl: null,
-    caption:
-      'Checking that Meta is really delivering messages, and what to do if it is not.',
   },
   'den-welcome': {
     videoUrl: null,

@@ -115,13 +115,13 @@ the same number. This is the sanctioned version of the thing we are being underc
 
 ### 1.4 Product decision
 
-Offer **two** onboarding paths and retire nothing:
+Offer **two** onboarding paths:
 
-| Path                                  | For                                                                                          | Result                                                                      |
-| ------------------------------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| **Coexistence** (recommended default) | A brokerage already running their business from the WhatsApp Business app                    | Same number, keeps the app, history + contacts import, Cloud API automation |
-| **Embedded Signup (new number)**      | A brokerage starting fresh, or one that wants a dedicated line                               | Clean WABA, API-only number, full throughput                                |
-| Manual credentials (existing)         | Self-hosters, Meta-savvy customers, anyone we cannot onboard under our own Tech Provider app | Unchanged — do not remove                                                   |
+| Path                                  | For                                                                       | Result                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Coexistence** (recommended default) | A brokerage already running their business from the WhatsApp Business app | Same number, keeps the app, history + contacts import, Cloud API automation                      |
+| **Embedded Signup (new number)**      | A brokerage starting fresh, or one that wants a dedicated line            | Clean WABA, API-only number, full throughput                                                     |
+| Manual credentials (existing)         | Self-hosters, and tokens issued by ConvoReal's own Meta app               | Kept behind a link in Settings. Closed to customers' own Meta apps on 28 December 2026 (WAN-010) |
 
 Sandbox (`integration_type = 'sandbox'`) is unaffected and stays as the pre-signup trial.
 

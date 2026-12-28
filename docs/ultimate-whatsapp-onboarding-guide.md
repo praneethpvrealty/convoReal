@@ -2,7 +2,9 @@
 
 ### The Comprehensive Step-by-Step Guide for Setting Up and Connecting New Client WABA Accounts
 
-This document outlines the end-to-end setup process required to integrate a new client's WhatsApp Business API account with **ConvoReal**. Use this as the canonical checklist and reference sheet when onboarding new agencies or configuring developer instances.
+This document outlines the end-to-end setup process required to integrate a new client's WhatsApp Business API account with **ConvoReal**. Use this as the canonical checklist and reference sheet when configuring developer instances.
+
+> **Not for ConvoReal customers.** This guide is for running your own copy of ConvoReal on your own Meta app, where `META_APP_SECRET` is that app's secret. An agency using convoreal.com connects with **Connect with Meta** or **Do it for me** under Settings > WhatsApp. ConvoReal refuses an access token from any other Meta app, because replies would never arrive (WAN-010).
 
 ---
 
