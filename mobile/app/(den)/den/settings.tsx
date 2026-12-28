@@ -10,7 +10,11 @@ import {
   View,
 } from 'react-native';
 
-import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import {
+  AppDialog,
+  showAppDialog,
+  useAppDialog,
+} from '@/components/app-dialog';
 import { DeleteAccountRow } from '@/components/delete-account-row';
 import {
   ChoiceChip,
@@ -19,9 +23,13 @@ import {
   SectionLabel,
   TextField,
 } from '@/components/ui';
-import { PORTFOLIO_DELETE_CONSEQUENCE } from '@/lib/account-deletion';
+import {
+  PORTFOLIO_DELETE_CONSEQUENCE,
+  PORTFOLIO_DELETED_STILL_SIGNED_IN,
+  staysSignedInAfterPortfolioDelete,
+} from '@/lib/account-deletion';
 import { ApiError } from '@/lib/api';
-import { signOut } from '@/lib/auth-store';
+import { ensureProfile, signOut } from '@/lib/auth-store';
 import { deleteDenAccount, fetchDenMe, updateDenSettings } from '@/lib/den-api';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
@@ -77,6 +85,28 @@ export default function DenSettingsScreen() {
   async function handleSignOut() {
     await signOut();
     setSurface('staff');
+  }
+
+  async function deletePortfolio() {
+    const { ok, loginDeleted } = await deleteDenAccount();
+    const profile = loginDeleted ? null : await ensureProfile();
+    return {
+      ok,
+      staySignedIn: staysSignedInAfterPortfolioDelete(
+        loginDeleted,
+        profile !== null
+      ),
+    };
+  }
+
+  function handleDeleted(staySignedIn: boolean) {
+    setSurface('staff');
+    if (!staySignedIn) return;
+    router.replace('/(app)/(tabs)');
+    queryClient.removeQueries({
+      predicate: ({ queryKey }) => String(queryKey[0]).startsWith('den-'),
+    });
+    showAppDialog(PORTFOLIO_DELETED_STILL_SIGNED_IN);
   }
 
   return (
@@ -175,8 +205,8 @@ export default function DenSettingsScreen() {
 
       <DeleteAccountRow
         consequence={PORTFOLIO_DELETE_CONSEQUENCE}
-        onDelete={deleteDenAccount}
-        onDeleted={() => setSurface('staff')}
+        onDelete={deletePortfolio}
+        onDeleted={handleDeleted}
       />
 
       <Text
