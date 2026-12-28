@@ -84,6 +84,11 @@ than a written entry. Newest first.
   admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
   is deleted and the message says so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
