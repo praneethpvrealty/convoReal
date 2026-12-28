@@ -4,6 +4,7 @@ import {
   fakeRazorpaySubscriptions,
   stubRazorpayKeys,
 } from '@/test/fake-razorpay-subscriptions';
+import { fakeRazorpay, type Fault } from '@/test/fake-razorpay';
 import { memorySupabase } from '@/test/memory-supabase';
 import { workspaceDeletionDatabase } from '@/test/workspace-deletion-database';
 import {
@@ -466,6 +467,126 @@ describe('[BIL-006] cancelling what a deleted workspace left behind', () => {
     await expect(
       cancelQueuedSubscriptions({ from: () => failing } as never)
     ).rejects.toThrow('down');
+  });
+});
+
+describe('[BIL-006] a deleted workspace that had a plan change scheduled', () => {
+  const CANCEL = 'POST /cancel';
+  const WITHDRAW = 'POST /cancel_scheduled_changes';
+
+  function scheduled(overrides: Parameters<typeof fakeRazorpay>[0] = {}) {
+    tables.subscription_cancellations = [queued('sub_live')];
+    const fake = fakeRazorpay({ scheduledPlanId: 'plan_solo', ...overrides });
+    vi.stubGlobal('fetch', fake.fetchMock);
+    const sent = (action: string) =>
+      fake.fetchMock.mock.calls.filter(([url]) => url.endsWith(action)).length;
+    return { ...fake, sent };
+  }
+
+  it.each([true, false])(
+    'withdraws the change and cancels in the same attempt (Razorpay reports it: %s)',
+    async (reportsScheduledChanges) => {
+      const { nextCharge, sent } = scheduled({ reportsScheduledChanges });
+
+      await expect(run('acc-1')).resolves.toMatchObject({
+        ended: 1,
+        pending: 0,
+      });
+
+      expect(nextCharge()).toBeNull();
+      expect(queue()).toEqual([]);
+      expect(sent('/cancel')).toBe(2);
+      expect(sent('/cancel_scheduled_changes')).toBe(1);
+    }
+  );
+
+  it('cancels at once when the change is not in the way', async () => {
+    const { nextCharge, sent } = scheduled({ scheduledPlanId: null });
+
+    await run('acc-1');
+
+    expect(nextCharge()).toBeNull();
+    expect(sent('/cancel')).toBe(1);
+    expect(sent('/cancel_scheduled_changes')).toBe(0);
+  });
+
+  it('withdraws nothing when a cancel is refused and no change is scheduled', async () => {
+    const { sent } = scheduled({
+      scheduledPlanId: null,
+      faults: [{ on: CANCEL, kind: 'refused' }],
+    });
+
+    await expect(run('acc-1')).resolves.toMatchObject({ pending: 1 });
+
+    expect(sent('/cancel')).toBe(1);
+    expect(sent('/cancel_scheduled_changes')).toBe(0);
+  });
+
+  it('cancels even when the withdrawal worked and its answer was lost', async () => {
+    const { nextCharge } = scheduled({
+      faults: [{ on: WITHDRAW, applied: true }],
+    });
+
+    await expect(run('acc-1')).resolves.toMatchObject({ ended: 1 });
+
+    expect(nextCharge()).toBeNull();
+  });
+
+  it.each<[string, Fault[], string]>([
+    [
+      'the withdrawal is refused',
+      [{ on: WITHDRAW, kind: 'refused' }],
+      'plan_solo',
+    ],
+    ['the withdrawal gets no answer', [{ on: WITHDRAW }], 'plan_solo'],
+    [
+      'the cancel is refused again',
+      [
+        { on: CANCEL, kind: 'refused' },
+        { on: CANCEL, kind: 'refused' },
+      ],
+      'plan_team',
+    ],
+    [
+      'the second cancel gets no answer',
+      [{ on: CANCEL, kind: 'refused' }, { on: CANCEL }],
+      'plan_team',
+    ],
+  ])(
+    'stays queued and is cancelled ten minutes later when %s',
+    async (_label, faults, meanwhile) => {
+      const { nextCharge } = scheduled({ faults });
+
+      await expect(run('acc-1')).resolves.toMatchObject({
+        ended: 0,
+        pending: 1,
+      });
+      expect(nextCharge()).toBe(meanwhile);
+      expect(queue()).toHaveLength(1);
+
+      minutesLater(10);
+      await expect(run()).resolves.toMatchObject({ ended: 1, pending: 0 });
+      expect(nextCharge()).toBeNull();
+      expect(queue()).toEqual([]);
+    }
+  );
+
+  it('catches a change the owner scheduled just as the cancel was sent', async () => {
+    const fake = scheduled({ scheduledPlanId: null });
+    let landed = false;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url.endsWith('/cancel') && !landed) {
+        landed = true;
+        fake.subscription.scheduledPlanId = 'plan_solo';
+      }
+      return fake.fetchMock(url, init);
+    });
+
+    await expect(run('acc-1')).resolves.toMatchObject({ pending: 1 });
+    minutesLater(10);
+    await expect(run()).resolves.toMatchObject({ ended: 1 });
+
+    expect(fake.nextCharge()).toBeNull();
   });
 });
 

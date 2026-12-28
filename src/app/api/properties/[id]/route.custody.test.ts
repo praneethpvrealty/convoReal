@@ -98,11 +98,14 @@ vi.mock('@/lib/whatsapp/catalog-sync-helper', () => ({
 import { buildSharedPropertyCopy } from '@/lib/inventory/shared-property-copy';
 import { PUT } from './route';
 
-const setVisibility = (showcase_visibility: string | null) =>
+const setVisibility = (
+  showcase_visibility: string | null,
+  images: unknown = row.images
+) =>
   PUT(
     new Request('http://localhost/api/properties/p1', {
       method: 'PUT',
-      body: JSON.stringify({ images: row.images, showcase_visibility }),
+      body: JSON.stringify({ images, showcase_visibility }),
     }),
     { params: Promise.resolve({ id: 'p1' }) }
   );
@@ -160,5 +163,70 @@ describe('[MED-008] PUT /api/properties/[id] confidential switch on an imported 
       `property-images-private/${ACCOUNT}/own.jpg`,
     ]);
     expect(removed).toEqual([own]);
+  });
+});
+
+describe('[MED-009] PUT /api/properties/[id] photos changed in the same save as the confidential switch', () => {
+  const open = (name: string) => `property-images/${ACCOUNT}/${name}`;
+  const locked = (name: string) => `property-images-private/${ACCOUNT}/${name}`;
+
+  beforeEach(() => {
+    store = new Map([
+      [open('a.jpg'), 'photo a'],
+      [open('b.jpg'), 'photo b'],
+      [open('new.jpg'), 'new photo'],
+    ]);
+    row.images = [open('a.jpg'), open('b.jpg')];
+  });
+
+  it('keeps a photo added while turning it on, and makes it private too', async () => {
+    const sent = [open('new.jpg'), open('a.jpg'), open('b.jpg')];
+    expect((await setVisibility('teaser', sent)).status).toBe(200);
+
+    expect(row.images).toEqual([]);
+    expect(row.private_images).toEqual([
+      locked('new.jpg'),
+      locked('a.jpg'),
+      locked('b.jpg'),
+    ]);
+    expect(row.gated_locked_images).toEqual(row.private_images);
+    expect(store.get(locked('new.jpg'))).toBe('new photo');
+    expect(store.has(open('new.jpg'))).toBe(false);
+  });
+
+  it('makes the first photo of a listing private when it arrives with the switch', async () => {
+    row.images = [];
+    await setVisibility('teaser', [open('new.jpg')]);
+    expect(row.images).toEqual([]);
+    expect(row.private_images).toEqual([locked('new.jpg')]);
+    expect(store.has(open('new.jpg'))).toBe(false);
+  });
+
+  it('does not bring back a photo removed while turning it on', async () => {
+    await setVisibility('teaser', [open('a.jpg')]);
+    expect(row.images).toEqual([]);
+    expect(row.private_images).toEqual([locked('a.jpg')]);
+  });
+
+  it('keeps a photo added while turning it off, beside the ones restored', async () => {
+    await setVisibility('teaser', [open('a.jpg'), open('b.jpg')]);
+    await setVisibility(null, [open('new.jpg')]);
+    expect(row.images).toEqual([open('new.jpg'), open('a.jpg'), open('b.jpg')]);
+    expect(row.private_images).toEqual([]);
+    expect(row.gated_locked_images).toEqual([]);
+    expect(store.get(open('new.jpg'))).toBe('new photo');
+  });
+
+  it('moves the stored photos when the save sends no photo list', async () => {
+    const res = await PUT(
+      new Request('http://localhost/api/properties/p1', {
+        method: 'PUT',
+        body: JSON.stringify({ showcase_visibility: 'teaser' }),
+      }),
+      { params: Promise.resolve({ id: 'p1' }) }
+    );
+    expect(res.status).toBe(200);
+    expect(row.images).toEqual([]);
+    expect(row.private_images).toEqual([locked('a.jpg'), locked('b.jpg')]);
   });
 });

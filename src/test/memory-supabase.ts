@@ -73,6 +73,11 @@ function parseClause(clause: string): Filter {
   }
 }
 
+/** The partial unique index of migration 091. */
+const UNIQUE_COLUMNS: Record<string, string> = {
+  subscription_events: 'razorpay_event_id',
+};
+
 let nextId = 1;
 
 export function memorySupabase(
@@ -84,6 +89,7 @@ export function memorySupabase(
     let patch: Row | null = null;
     let removing = false;
     let inserted: Row[] | null = null;
+    let conflict: { message: string; code: string } | null = null;
     let head = false;
     const orderBy: { column: string; ascending: boolean }[] = [];
     let window: { from: number; to: number } | null = null;
@@ -113,6 +119,13 @@ export function memorySupabase(
       return out;
     };
     const store = (values: Row | Row[]) => {
+      const unique = UNIQUE_COLUMNS[table];
+      const taken = (row: Row) =>
+        !!row[unique] && rows().some((other) => other[unique] === row[unique]);
+      if (unique && (Array.isArray(values) ? values : [values]).some(taken)) {
+        conflict = { message: 'duplicate key value', code: '23505' };
+        return builder;
+      }
       inserted = (Array.isArray(values) ? values : [values]).map((row) => {
         const stored = {
           id: `${table}-${nextId++}`,
@@ -208,9 +221,11 @@ export function memorySupabase(
         return builder;
       },
       async maybeSingle() {
+        if (conflict) return { data: null, error: conflict };
         return { data: run()[0] ?? null, error: null };
       },
       async single() {
+        if (conflict) return { data: null, error: conflict };
         const row = run()[0] ?? null;
         return row
           ? { data: row, error: null }
@@ -220,10 +235,15 @@ export function memorySupabase(
         resolve: (value: {
           data: Row[] | null;
           count: number;
-          error: null;
+          error: { message: string; code: string } | null;
         }) => T,
         reject?: (reason: unknown) => T
       ) {
+        if (conflict) {
+          return Promise.resolve(
+            resolve({ data: null, count: 0, error: conflict })
+          );
+        }
         try {
           const data = run();
           return Promise.resolve(
