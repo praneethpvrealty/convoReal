@@ -17,8 +17,44 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 28 December 2026
+
+- **The bot no longer says "nothing fits" when a listing it already shared
+  does.** A buyer who restated their areas was told nothing live fits, although
+  the plot sent the day before still matched. The reply now names that listing
+  again, with its price and link, and offers photos or a site visit. Listings
+  the buyer rejected are never brought back.
+
+- **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
+  Business" guide in the Help Centre is now a 16-page handbook: choosing a
+  number, each screen of Meta's sign-up window, billing (including rupee
+  billing for Indian businesses), templates, message limits, changing numbers,
+  error codes and a checklist to print. It no longer says the WhatsApp Business
+  app can stay on a connected number, which ConvoReal does not support yet.
+- **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
+  Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
+  while WhatsApp was limiting marketing messages to that person. That limit is
+  on your business number, so the app now tells you about it and lets you
+  choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
+  checked, such as on a weak connection. Following up a whole broadcast from
+  your own number still leaves out the people under a limit. On web and mobile.
+
 #### 27 December 2026
 
+- **Contact names are shown in full across the mobile app.** A name next to a
+  name tag, call button or time was cut, sometimes to a few letters ("B…").
+  The name now takes the room it needs, and the rest moves to the line below
+  when it doesn't fit: on Contacts, Agents, Inbox, Calendar, Deals, Journey,
+  Focus, Pulse, Match Radar, Requirements, the contact pickers and the
+  approval lists. In a chat's title bar a long name takes two smaller lines.
+- **Showcase Pulse no longer draws visitors over the listings.** On Android the
+  visitor activity cards could appear on top of the viewed listings, leaving
+  both unreadable. They now stay below. The same fix covers the other mobile
+  lists that fade in, such as Contacts, Properties, Deals and Match Radar.
+- **A viewer made a Leader in Teams can now make changes.** Settings → Teams
+  showed the new role but the person stayed read-only, even after being changed
+  back to Agent. A promotion there now works like one in Settings → Members.
+  **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
   a workspace that no longer existed. It is now cancelled at once, before
@@ -52,6 +88,13 @@ than a written entry. Newest first.
   invited as. **Migration required:**
   `20261227063020_read_only_status_on_account_move.sql`, after
   `20261227061616_redeem_invitation_ignores_seeded_rows.sql`.
+- **A person who changes workspace no longer keeps their old team.** Someone
+  removed from a team in one workspace stayed linked to it after joining
+  another, so Settings → Teams there showed them neither in a team nor as
+  unassigned, and chats routed to them were filed under the old team. They now
+  arrive with no team and appear as unassigned. **Migration required:**
+  `20261227092144_team_cleared_on_account_move.sql`, after
+  `20261227063020_read_only_status_on_account_move.sql`.
 - **Broadcast limits now apply.** Each plan is sold with a monthly number of
   broadcast messages (500 on Solo Pro, 2,000 on Team, 5,000 on Agency, none on
   Starter), but nothing checked it. The composer, occasion greetings and Retry
@@ -62,6 +105,13 @@ than a written entry. Newest first.
   a listing from its share sheet is not counted. **Migration required:**
   `20261227062000_agency_broadcast_cap.sql`, which puts the Agency limit back to
   5,000.
+- **An admin with no team can only hand off contacts they can see.** Handing
+  off a contact treated "no team" as a team, so an admin who was in no team
+  could take a contact assigned to a colleague who had none either, although
+  the contact was hidden from them. They can now hand off their own contacts
+  and the unassigned ones. An owner or a coordinator can still reassign any
+  contact, such as those of someone who has left. **Migration required:**
+  `20261227121741_handoff_only_visible_contacts.sql`.
 - **You can delete your account before verifying your phone.** The mobile app
   keeps you on the phone verification screen until your WhatsApp number is
   confirmed, and that screen only let you sign out. It now also has Delete my
@@ -94,6 +144,17 @@ than a written entry. Newest first.
   `20261227045243_subscriptions_server_writes_only.sql`, which stops an owner
   from changing their own plan directly in the database. The Razorpay webhook
   needs the `subscription.activated` and `subscription.charged` events.
+- **A workspace that signed up through a referral can now be deleted.**
+  Deleting it from the app would fail with "Could not delete your workspace",
+  after its teammates had already been moved out, because the referrer's credit
+  history still pointed at it. The deletion now goes through. Deleting the
+  referrer's workspace works too, also when the referred workspace's credit
+  history points at it. The workspace that stays keeps its credit history and
+  the credits it can spend. If the referred workspace goes before its 7-day
+  activation, the referrer's pending reward is cancelled with a line in the
+  credit history, instead of showing as pending for ever.
+  **Migration required:**
+  `20261227063000_credit_tx_related_account_set_null.sql`.
 - **The mobile login now links to sign-up.** Under the sign-in card, "New team
   member? Sign up on the web" opens the web sign-up page in the in-app
   browser. Anyone with an invite link from their team is told to open that
@@ -105,6 +166,20 @@ than a written entry. Newest first.
   not send it records nothing. The chat also stays closed while WhatsApp is
   limiting marketing messages to that person, because Meta warns against
   using another number to get around its limits. On web and mobile.
+- **A promoted viewer can use their new role.** Changing a viewer to agent or
+  admin in Settings → Members showed the new role, but they stayed read-only and
+  every change they made was refused. The same happened to a viewer who was
+  given ownership of the workspace. Both now get the access their role allows.
+  **Migration required:** `20261227064048_promoted_viewer_can_write.sql`.
+- **Referral credits can now be paid, but are not switched on yet.** A balance
+  check in the database would have refused the welcome bonus for signing up
+  through a referral link, the bonus when that workspace moves to a paid plan
+  and the monthly earnings after it, and the app would have recorded them as
+  given. Each one is now recorded and credited together, once, and a failed one
+  is reported instead of marked as paid. Nobody receives any yet: the two jobs
+  that record referral sign-ups and pay the monthly earnings are not scheduled.
+  **Migration required:** `20261227071500_referral_grants_atomic.sql`, applied
+  straight after this version is merged.
 
 #### 26 December 2026
 

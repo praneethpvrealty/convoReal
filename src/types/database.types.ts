@@ -4004,6 +4004,20 @@ export type Database = {
             referencedRelation: 'accounts';
             referencedColumns: ['id'];
           },
+          {
+            foreignKeyName: 'credit_transactions_related_account_set_null_fkey';
+            columns: ['related_account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'credit_transactions_related_account_set_null_fkey';
+            columns: ['related_account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
         ];
       };
       credit_wallets: {
@@ -14036,6 +14050,18 @@ export type Database = {
           message_count: number;
         }[];
       };
+      convert_referral_tx: {
+        Args: {
+          p_amount: number;
+          p_paid_count: number;
+          p_passive_until: string;
+          p_plan: string;
+          p_referral_id: string;
+          p_signup_amount: number;
+          p_tier: string;
+        };
+        Returns: string;
+      };
       copilot_usage_summary: {
         Args: { p_since: string };
         Returns: {
@@ -14622,6 +14648,10 @@ export type Database = {
         Args: { stage_name: string };
         Returns: string;
       };
+      pay_referral_passive_tx: {
+        Args: { p_amount: number; p_month: number; p_referral_id: string };
+        Returns: boolean;
+      };
       portal_listing_drift: {
         Args: { target_account_id: string };
         Returns: {
@@ -14941,6 +14971,15 @@ export type Database = {
           sent_count: number;
         }[];
       };
+      record_referral_signup_tx: {
+        Args: {
+          p_amount: number;
+          p_phone_verified: boolean;
+          p_referee_account_id: string;
+          p_referrer_account_id: string;
+        };
+        Returns: boolean;
+      };
       refund_burn_tx: {
         Args: { p_account_id: string; p_burn_key: string; p_feature: string };
         Returns: {
@@ -15095,6 +15134,14 @@ export type Database = {
       set_member_team: {
         Args: { p_team_id: string; p_user_id: string };
         Returns: undefined;
+      };
+      settle_pending_referral_tx: {
+        Args: {
+          p_amount: number;
+          p_referral_id: string;
+          p_void_reason?: string;
+        };
+        Returns: boolean;
       };
       sync_contact_budget_band: {
         Args: { p_contact_id: string };

@@ -28,6 +28,8 @@ import {
   FilterChip,
   SectionLabel,
   Tag,
+  fullName,
+  nameRow,
   nameTagCap,
 } from '@/components/ui';
 import { retryAnalyticsRequest } from '@/lib/analytics-request';
@@ -936,7 +938,9 @@ function VisitorActivityCard({
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
           <View style={styles.eventHead}>
-            <View style={styles.visitorName}>
+            <View
+              style={[styles.visitorName, event.contact && { columnGap: 6 }]}
+            >
               {whoParts.before ? (
                 <Text
                   style={{
@@ -946,7 +950,6 @@ function VisitorActivityCard({
                     flexShrink: 1,
                     marginRight: 4,
                   }}
-                  numberOfLines={1}
                 >
                   {whoParts.before.trimEnd()}
                 </Text>
@@ -965,17 +968,16 @@ function VisitorActivityCard({
                     color: colors.text,
                     flexShrink: 1,
                   }}
-                  numberOfLines={1}
                 >
                   {whoParts.after}
                 </Text>
               ) : null}
+              {event.contact?.name_tag ? (
+                <View style={nameTagCap}>
+                  <Tag label={event.contact.name_tag} />
+                </View>
+              ) : null}
             </View>
-            {event.contact?.name_tag ? (
-              <View style={nameTagCap}>
-                <Tag label={event.contact.name_tag} />
-              </View>
-            ) : null}
             <View
               style={[
                 styles.activityCount,
@@ -1074,8 +1076,12 @@ function ContactCapsule({
     >
       <Ionicons name="person" size={11} color={colors.primary} />
       <Text
-        style={{ fontSize: 13, fontFamily: f.bold, color: colors.primary }}
-        numberOfLines={1}
+        style={{
+          flexShrink: 1,
+          fontSize: 13,
+          fontFamily: f.bold,
+          color: colors.primary,
+        }}
       >
         {label}
       </Text>
@@ -1102,11 +1108,10 @@ function EnquiryRow({ row }: { row: PulseEnquiryRow }) {
         style={{ marginTop: 2 }}
       />
       <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={nameRow}>
           <Text
-            numberOfLines={1}
             style={{
-              flexShrink: 1,
+              ...fullName,
               fontSize: 13.5,
               fontFamily: f.bold,
               color: colors.text,

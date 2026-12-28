@@ -180,7 +180,6 @@ export function PropertyViewersSheet({
                           fontFamily: f.semibold,
                           color: colors.text,
                         }}
-                        numberOfLines={1}
                       >
                         {label}
                       </Text>
