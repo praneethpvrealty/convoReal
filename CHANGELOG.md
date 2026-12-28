@@ -199,6 +199,12 @@ than a written entry. Newest first.
   another workspace now stays, and the admin screen says so before the deletion
   and how many were not deleted after it.
 
+- **Buyers can delete their Portfolio account.** Settings in the buyer portal
+  now has Delete my account. It deletes the Portfolio and shortlist for good,
+  stops WhatsApp property alerts from the agencies the buyer was linked to and
+  signs them out. The login goes too, unless it is also used for a ConvoReal
+  workspace or as a property owner. Agencies keep their own contact record.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the

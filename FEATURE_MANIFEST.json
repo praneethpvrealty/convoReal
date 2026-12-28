@@ -9669,7 +9669,7 @@
         },
         {
           "id": "ACC-031",
-          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. In the two self-service routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. When a person deletes their owner portal or their own staff login, the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is not changed by either; only a buyer deleting the buyer portal changes it (ACC-041). The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
@@ -9701,6 +9701,27 @@
             "mobile/lib/account-deletion.ts",
             "mobile/components/delete-account-row.tsx",
             "mobile/app/(den)/den/settings.tsx"
+          ]
+        },
+        {
+          "id": "ACC-041",
+          "rule": "A buyer can delete their own account from Settings in the buyer portal (DELETE /api/buyer/account), after typing DELETE. As with the owner portal (ACC-031), the login goes only when nothing else uses it: with a workspace profile, an owned workspace or an owner portal identity on it, only the buyer_users row is deleted, with its agency links and shortlist, and the login and everything else on it stays; with none, the auth user is deleted and the buyer identity cascades, so a refused delete leaves the buyer able to sign in and try again. When one of those checks, or the buyer's agency links, cannot be read, it answers 500 and deletes nothing. Once the delete has succeeded, never before, WhatsApp alert consent becomes declined on the contacts the buyer was actively linked to, the same as turning alerts off in the portal, because that switch is gone; the contacts themselves are the agencies' records and stay. The screen says all of this before the delete, and afterwards always signs the buyer out, even when the login stays, because opening the portal with a live session creates the buyer identity again. A failed delete leaves them signed in and says so. The buyer portal is web only, so the app has no counterpart.",
+          "tests": [
+            {
+              "file": "src/app/api/buyer/account/route.test.ts",
+              "case": "[ACC-041]"
+            },
+            {
+              "file": "src/components/buyer/delete-account-card.test.tsx",
+              "case": "[ACC-041]"
+            }
+          ],
+          "guards": [
+            "src/app/api/buyer/account/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/buyer/account-deletion.ts",
+            "src/components/buyer/delete-account-card.tsx",
+            "src/components/buyer/settings-content.tsx"
           ]
         }
       ]
