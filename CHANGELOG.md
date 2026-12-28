@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A contact named on an old deal document or an invoice can be deleted.**
+  Deleting a contact failed if a replaced deal document, or any invoice that
+  was no longer a draft, was linked to them, and cancelling the invoice did not
+  help. The contact now goes. The document and the invoice stay exactly as they
+  were, without the link to the contact, and the invoice still prints the
+  customer's details.
+  **Migration required:** `20261228114212_contact_delete_clears_deal_papers.sql`.
+
 - **A renewal payment that fails is now noticed.** Before, the workspace kept
   its paid plan with no payment and nobody was told. Now the plan stays while
   Razorpay tries again, for about three days, and the owner gets a notice in
