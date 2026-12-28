@@ -57,7 +57,8 @@ export type NotificationType =
   | 'portal_listing_expiry'
   | 'requirement_shared'
   | 'requirement_response'
-  | 'ai_key_alert';
+  | 'ai_key_alert'
+  | 'broadcast_finished';
 
 export interface NotificationChannels {
   inApp?: boolean;

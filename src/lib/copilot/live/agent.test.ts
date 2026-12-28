@@ -107,6 +107,9 @@ function setup(replies: string[], overrides: Partial<LiveAgentInput> = {}) {
     audience: vi.fn(async () => ({ properties: [], matches: [], total: 0 })),
     people: knownAs({}),
     unreached: vi.fn(async () => null),
+    delivery: vi.fn(async () => new Map()),
+    sent: vi.fn(async () => ({ broadcasts: [], people: [], partial: false })),
+    offer: vi.fn(async () => null),
     chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...overrides,
@@ -751,6 +754,41 @@ describe('Helper Live agent', () => {
     expect(isLiveDelegated('Schedule a follow-up with Varun Somani', [])).toBe(
       true
     );
+  });
+
+  it('[CPL-049] lists a record once, and says which other list holds it', () => {
+    const { result } = buildLiveResult(
+      {
+        title: 'Buyers',
+        groups: [
+          { from: 'r1', heading: 'Showed interest' },
+          { from: 'r2', heading: 'Mention it in notes' },
+        ],
+      },
+      [
+        {
+          id: 'r1',
+          label: 'x',
+          entity: 'contacts',
+          rows: found(['Asha', 'Bala']).records,
+          total: 2,
+        },
+        {
+          id: 'r2',
+          label: 'y',
+          entity: 'contacts',
+          rows: found(['Asha', 'Bala', 'Charu']).records,
+          total: 40,
+        },
+      ]
+    );
+    expect(
+      result.groups.map((group) => group.items.map((item) => item.label))
+    ).toEqual([['Asha', 'Bala'], ['Charu']]);
+    expect(result.groups[0].items[0].subtitle).toBe(
+      'Buyer · Also: Mention it in notes'
+    );
+    expect(result.groups[1].total).toBe(38);
   });
 
   it('[CPL-020] opens one row by its handle', () => {

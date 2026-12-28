@@ -126,6 +126,9 @@ export interface LivePersonSource {
   text?: string;
   /** Set when the message cannot reach them whatever their record says. */
   blocked?: UndeliveredBlock;
+  /** Read before writing to someone under WhatsApp's marketing limit, who
+   *  is never ticked for the member. */
+  warning?: string;
 }
 
 type LeftOut =
@@ -152,7 +155,7 @@ const LEFT_OUT_WORDS: Record<Exclude<LeftOut, 'role'>, [string, string]> = {
     'WhatsApp cannot reach this number',
     'whose number WhatsApp cannot reach',
   ],
-  limit: ['Under a WhatsApp limit', 'under a WhatsApp limit'],
+  limit: ['Waiting for a WhatsApp retry', 'waiting for a WhatsApp retry'],
   unknown: [
     'WhatsApp gave no reason it did not arrive',
     'whose message failed with no reason given',
@@ -187,6 +190,8 @@ const SAYS_SO = ['requirement', 'project', 'tag'];
 export interface LiveSortedPeople {
   ticked: LiveResultItem[];
   unticked: LiveResultItem[];
+  /** Under WhatsApp's marketing limit: can be ticked, never ticked first. */
+  limited: LiveResultItem[];
   left: LiveResultItem[];
   /** "I left out 2 agents and 1 owner.", or empty. */
   leftOut: string;
@@ -273,6 +278,7 @@ export function sortLivePeople(input: {
   const byId = new Map(input.people.map((person) => [person.id, person]));
   const ticked: LiveResultItem[] = [];
   const unticked: LiveResultItem[] = [];
+  const limited: LiveResultItem[] = [];
   const left: LiveResultItem[] = [];
   const gone: Array<{ why: LeftOut; role: string | null }> = [];
   for (const [id, source] of sources) {
@@ -280,9 +286,10 @@ export function sortLivePeople(input: {
     if (!person) continue;
     const row = (reason: string): LiveResultItem => ({
       label: person.name,
-      subtitle: [person.role ?? 'No role set', reason]
-        .filter(Boolean)
-        .join(' · '),
+      subtitle: [
+        person.role ?? 'No role set',
+        ...reason.split(' · ').filter((part) => part && part !== person.role),
+      ].join(' · '),
       navigateTo: entityHref('contact', id),
       ref: { entity: 'contacts', id },
     });
@@ -297,6 +304,14 @@ export function sortLivePeople(input: {
             : LEFT_OUT_WORDS[why][0]
         )
       );
+      continue;
+    }
+    if (source.warning) {
+      limited.push({
+        ...row(source.reason),
+        tick: false,
+        warning: source.warning,
+      });
       continue;
     }
     let reason = source.reason;
@@ -314,11 +329,13 @@ export function sortLivePeople(input: {
     if (asked) clear = true;
     (clear ? ticked : unticked).push({ ...row(reason), tick: clear });
   }
-  return { ticked, unticked, left, leftOut: leftOutSentence(gone) };
+  return { ticked, unticked, limited, left, leftOut: leftOutSentence(gone) };
 }
 
 export const LIVE_TICKED_HEADING = 'Who gets it';
 export const LIVE_UNTICKED_HEADING = 'Weaker matches, not ticked';
+export const LIVE_LIMITED_HEADING =
+  'Under WhatsApp’s marketing limit, not ticked';
 export const LIVE_LEFT_HEADING = 'Left out';
 const MAX_LEFT_SHOWN = 100;
 
@@ -326,6 +343,7 @@ export function livePeopleGroups(sorted: LiveSortedPeople): LiveResultGroup[] {
   return [
     { heading: LIVE_TICKED_HEADING, items: sorted.ticked },
     { heading: LIVE_UNTICKED_HEADING, items: sorted.unticked },
+    { heading: LIVE_LIMITED_HEADING, items: sorted.limited },
     {
       heading: LIVE_LEFT_HEADING,
       items: sorted.left.slice(0, MAX_LEFT_SHOWN),

@@ -14,6 +14,7 @@ import {
   liveResultToShareText,
   liveShareListingIds,
   liveShareNothing,
+  liveSharePeopleWarning,
   liveShareReady,
   liveShareRecordBatches,
   readLiveShareContactId,
@@ -381,5 +382,18 @@ describe('[CPL-040] a share made for one person', () => {
     const ready = liveShareReady({ ...links, recipient: divya, withheld: 1 });
     expect(ready).toContain('Ready for Divya.');
     expect(ready).toContain('Left out 1 buyers-only listing');
+  });
+
+  it('[CPL-048] warns before a result that names clients is shared, and not for listings', () => {
+    const card = (entity: string) => ({
+      title: 'Buyers',
+      notes: [],
+      groups: [{ items: [{ label: 'Asha', ref: { entity, id: 'c1' } }] }],
+    });
+    expect(liveSharePeopleWarning(card('contacts'))).toContain(
+      '1 client record with names'
+    );
+    expect(liveSharePeopleWarning(card('deals'))).not.toBeNull();
+    expect(liveSharePeopleWarning(card('properties'))).toBeNull();
   });
 });

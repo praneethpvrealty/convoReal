@@ -26,6 +26,29 @@ than a written entry. Newest first.
   is fixed on the deal form and New appointment, and Discard now leaves the
   property, deal, appointment and contact screens as it should.
 
+- **The live Helper now understands “send it from my personal WhatsApp”.** After
+  a broadcast it treats that as following up the people it missed, and never
+  opens the business inbox instead. People under WhatsApp's marketing limit can
+  now be messaged from your own number: they start unticked with a warning to
+  write only to someone expecting it. If the business number is still retrying,
+  or WhatsApp gave no reason for the failure, there is still no personal chat.
+
+- **The live Helper warns you before a broadcast, not after.** People under
+  WhatsApp's marketing limit start unticked, and it tells you who missed the
+  last broadcast and who was already sent one about the same property. It also
+  checks past broadcasts before saying nobody was told. A message about one
+  listing now ends with its price, details and link.
+
+- **You are told when a broadcast finishes.** You get a notification with how
+  many were sent and how many failed, and the broadcast screen now shows each
+  failure reason in full.
+
+- **The live Helper gets in the way less.** Its bar shrinks to a small button
+  when you move to another screen, your last answer stays while the next one is
+  prepared, it no longer jumps between screens while it reads, and each person
+  is listed once. It waits longer when you pause while speaking, and warns you
+  before you share a list of clients.
+
 - **Deleting a pipeline no longer leaves its deals' files and properties behind.**
   The deals' uploaded documents stayed in storage, and properties they had put
   under contract or sold kept that status. The files are now removed and those

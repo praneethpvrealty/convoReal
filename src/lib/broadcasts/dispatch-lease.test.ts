@@ -25,6 +25,9 @@ vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: vi.fn(),
 }));
 
+const createNotification = vi.fn();
+vi.mock('@/lib/notifications/create', () => ({ createNotification }));
+
 const { sendBroadcastRecipients } = await import('./sender');
 
 /** The broadcast row lookup that runs before the claim. */
@@ -251,6 +254,58 @@ describe('broadcast recipient claim', () => {
       )?.[1]
     ).toEqual({ p_ids: ['r1'] });
   });
+
+  it.each([
+    ['this sender closed it', { sent_count: 14, failed_count: 9 }, 1],
+    ['another sender had already closed it', null, 0],
+  ])(
+    '[CPL-050] tells whoever sent it how it went when %s',
+    async (_, closed, times) => {
+      rpc.mockImplementation((fn: string) =>
+        Promise.resolve({
+          data:
+            fn === 'claim_broadcast_dispatch'
+              ? true
+              : fn === 'broadcast_outstanding_count'
+                ? 0
+                : [],
+          error: null,
+        })
+      );
+      const filters: unknown[][] = [];
+      from.mockImplementation((table: string) => {
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          eq: (...args: unknown[]) => {
+            filters.push(args);
+            return chain;
+          },
+          maybeSingle: async () => ({ data: closed, error: null }),
+          then: (r: (v: unknown) => unknown) =>
+            Promise.resolve(
+              r({ data: [{ status: 'sent' }, { status: 'failed' }] })
+            ),
+        };
+        return table === 'broadcasts'
+          ? { ...broadcastRow(), update: () => chain }
+          : chain;
+      });
+
+      await sendBroadcastRecipients('b1', 'a1', 'u1');
+
+      expect(filters).toContainEqual(['status', 'sending']);
+      expect(createNotification).toHaveBeenCalledTimes(times);
+      if (times)
+        expect(createNotification).toHaveBeenCalledWith(
+          expect.objectContaining({
+            accountId: 'a1',
+            userId: 'u1',
+            link: '/broadcasts/b1',
+            body: expect.stringContaining('14 sent, 9 failed so far.'),
+          })
+        );
+    }
+  );
 
   it('never reads pending recipients directly, which is what let a second sender in', async () => {
     // Work still outstanding, so the close-out path stays out of the way

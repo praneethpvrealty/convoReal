@@ -116,6 +116,12 @@ function limitEnd(until: Date): string {
   }).format(until);
 }
 
+export function marketingLimitReason(until: Date | undefined): string {
+  return until
+    ? `WhatsApp marketing limit until ${limitEnd(until)}`
+    : 'WhatsApp marketing limit';
+}
+
 /** What to tell a member before they message a paused contact themselves. */
 export function marketingPauseWarning(
   suppressedUntil: string | null | undefined,
@@ -126,18 +132,21 @@ export function marketingPauseWarning(
   return `WhatsApp is limiting marketing messages to them from your business number until ${limitEnd(until)}. You can still message them yourself, but only if they are expecting it: people who do not want a message can block or report your number.`;
 }
 
+const MARKETING_PAUSE_WARNING =
+  'WhatsApp held back this marketing message to them from your business number. You can still message them yourself, but only if they are expecting it: people who do not want a message can block or report your number.';
+
 /**
  * Why a broadcast message did not arrive, in words a member can act on.
- * `limit` is WhatsApp holding the message back: a marketing cap on the
- * person, or a rate limit on the business number. Meta warns against using
- * a second number to get around either, so such a person gets no chat.
- * `unknown` gets none either: broadcasts from before the reason was copied
- * to the recipient hold marketing caps with nothing stored.
+ * `warning` is a marketing cap on the person: the member may still write to
+ * them one at a time, as when sharing a listing, after reading it.
+ * `limit` is a rate limit on the business number, which retries by itself,
+ * so a personal message would reach them twice. `unknown` gets no chat
+ * either, because nothing says why the message was refused.
  */
 export function undeliveredReason(
   row: UndeliveredRow,
   now: Date = new Date()
-): { reason: string; blocked?: UndeliveredBlock } {
+): { reason: string; blocked?: UndeliveredBlock; warning?: string } {
   const error = row.error_message?.replace(/\s+/g, ' ').trim() ?? '';
   if (/opted out|stop alerts/i.test(error)) {
     return { reason: 'Asked to stop messages', blocked: 'stop' };
@@ -147,6 +156,15 @@ export function undeliveredReason(
       reason: 'WhatsApp cannot reach this number',
       blocked: 'number',
     };
+  }
+  if (row.status === 'rate_limited') {
+    return {
+      reason: 'WhatsApp rate limit, the business number is retrying',
+      blocked: 'limit',
+    };
+  }
+  if (RATE_LIMIT.test(error)) {
+    return { reason: 'WhatsApp rate limit', blocked: 'limit' };
   }
   const marketing = MARKETING_LIMIT.test(error);
   const contact = Array.isArray(row.contact) ? row.contact[0] : row.contact;
@@ -159,20 +177,11 @@ export function undeliveredReason(
     .sort((a, b) => b.getTime() - a.getTime())[0];
   if (marketing || until) {
     return {
-      reason: until
-        ? `WhatsApp marketing limit until ${limitEnd(until)}`
-        : 'WhatsApp marketing limit',
-      blocked: 'limit',
+      reason: marketingLimitReason(until),
+      warning:
+        marketingPauseWarning(until?.toISOString(), now) ??
+        MARKETING_PAUSE_WARNING,
     };
-  }
-  if (row.status === 'rate_limited') {
-    return {
-      reason: 'WhatsApp rate limit, the business number is retrying',
-      blocked: 'limit',
-    };
-  }
-  if (RATE_LIMIT.test(error)) {
-    return { reason: 'WhatsApp rate limit', blocked: 'limit' };
   }
   if (UNEXPLAINED.test(error)) {
     return {
@@ -184,10 +193,10 @@ export function undeliveredReason(
 }
 
 export const FOLLOW_UP_LIMIT_REFUSAL =
-  'WhatsApp is limiting messages to them, and another number must not be used to get around that. Use Retry failed on the broadcast once the limit lifts or they reply.';
+  'WhatsApp is limiting how fast your business number sends, and it tries them again by itself. A message from you as well would reach them twice. Use Retry failed on the broadcast if it still has not arrived.';
 
 export const FOLLOW_UP_UNEXPLAINED_REFUSAL =
-  'WhatsApp gave no reason this did not arrive, so it may be holding messages back and another number must not be used to get around that. Use Retry failed on the broadcast instead.';
+  'WhatsApp gave no reason this did not arrive, so it is not safe to send it again from another number. Use Retry failed on the broadcast instead.';
 
 export function personalFollowUpNote(
   broadcastName: string,

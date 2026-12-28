@@ -14,7 +14,7 @@ export type VoiceActivitySignal = 'none' | 'speech-start' | 'speech-end';
 export const VOICE_ACTIVITY_DEFAULTS = {
   threshold: 0.035,
   speechStartMs: 160,
-  silenceEndMs: 1300,
+  silenceEndMs: 2200,
   maxSpeechMs: 20_000,
 } as const;
 
