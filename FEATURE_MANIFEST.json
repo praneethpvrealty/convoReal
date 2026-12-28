@@ -11526,6 +11526,16 @@
               "case": "[UIX-058]"
             }
           ]
+        },
+        {
+          "id": "UIX-059",
+          "rule": "A mobile API call never waits forever. fetch settles when the reply's headers arrive, so apiFetch limits reading the body as well as waiting for the reply; a body that never finishes ends as a timeout. After an accepted change it asks the agent to check whether the change went through, because the server has already acted; after a read or a refusal it says to try again. Edit property uses nothing from the reply, so its save finishes as soon as the server confirms it.",
+          "tests": [
+            {
+              "file": "mobile/lib/api.test.ts",
+              "case": "[UIX-059]"
+            }
+          ]
         }
       ]
     },

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -86,6 +88,80 @@ describe('apiFetch timeouts', () => {
 
     expect(isTimeout(err)).toBe(true);
     expect((err as Error).message).toMatch(/did not respond/i);
+  });
+
+  it('[UIX-059] abandons a reply whose body never finishes', async () => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        signal = init?.signal;
+        return { ...response({}), json: () => new Promise(() => {}) };
+      })
+    );
+    const { apiFetch, isTimeout } = await freshClient();
+
+    const pending = apiFetch('/api/properties/p1', {
+      method: 'PUT',
+      body: '{}',
+    }).catch((err) => err);
+    await vi.advanceTimersByTimeAsync(20_001);
+    const err = await pending;
+
+    expect(isTimeout(err)).toBe(true);
+    expect((err as Error).message).toMatch(/check whether it went through/i);
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it.each([
+    ['a read', 200, 'GET'],
+    ['a refusal', 409, 'PUT'],
+  ])(
+    '[UIX-059] says to try again when %s is cut off',
+    async (_what, status, method) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({
+          ...response({ status }),
+          json: () => new Promise(() => {}),
+        }))
+      );
+      const { apiFetch, isTimeout } = await freshClient();
+
+      const pending = apiFetch('/api/properties/p1', { method }).catch(
+        (err) => err
+      );
+      await vi.advanceTimersByTimeAsync(20_001);
+      const err = await pending;
+
+      expect(isTimeout(err)).toBe(true);
+      expect((err as Error).message).toMatch(/did not respond.*try again/i);
+    }
+  );
+
+  it('[UIX-059] confirms a save without waiting for the reply body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ...response({}),
+        json: () => new Promise(() => {}),
+      }))
+    );
+    const { apiResponse } = await freshClient();
+
+    const res = await apiResponse('/api/properties/p1', {
+      method: 'PUT',
+      body: '{}',
+    });
+    expect(res.ok).toBe(true);
+
+    const editor = readFileSync(
+      new URL('../app/(app)/property-edit.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(editor).toMatch(
+      /await apiResponse\(`\/api\/properties\/\$\{property\.id\}`, \{\s*method: 'PUT'/
+    );
   });
 
   it('reports a caller cancellation apart from a timeout', async () => {

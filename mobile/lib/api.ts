@@ -64,6 +64,47 @@ const REQUEST_TIMEOUT_MS = 20_000;
  */
 const UPLOAD_TIMEOUT_MS = 180_000;
 
+const NO_RESPONSE =
+  'The server did not respond — check your connection and try again.';
+
+function isReadOnly(method: string | undefined): boolean {
+  return ['GET', 'HEAD'].includes((method ?? 'GET').toUpperCase());
+}
+
+const requestOf = new WeakMap<Response, AbortController>();
+
+/**
+ * Read a reply's body within the same limit as the request. fetch settles
+ * once the headers arrive, so a connection that dies after them leaves the
+ * read pending forever. When the server may already have changed something,
+ * the message asks for a check rather than a retry.
+ */
+async function readJson(
+  res: Response,
+  mayHaveSaved: boolean,
+  timeoutMs: number = REQUEST_TIMEOUT_MS
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new ApiError(
+          API_TIMEOUT_STATUS,
+          mayHaveSaved
+            ? 'The connection dropped before the reply finished — check whether it went through before trying again.'
+            : NO_RESPONSE
+        )
+      );
+      requestOf.get(res)?.abort();
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([res.json(), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -80,16 +121,15 @@ async function fetchWithTimeout(
   callerSignal?.addEventListener?.('abort', abortFromCaller);
 
   try {
-    return await trackedFetch(url, { ...init, signal: controller.signal });
+    const res = await trackedFetch(url, { ...init, signal: controller.signal });
+    requestOf.set(res, controller);
+    return res;
   } catch (err) {
     if (callerSignal?.aborted) {
       throw new ApiError(API_CANCELLED_STATUS, 'Cancelled');
     }
     if (controller.signal.aborted) {
-      throw new ApiError(
-        API_TIMEOUT_STATUS,
-        'The server did not respond — check your connection and try again.'
-      );
+      throw new ApiError(API_TIMEOUT_STATUS, NO_RESPONSE);
     }
     throw err;
   } finally {
@@ -136,7 +176,7 @@ export async function apiFetch<T>(
   // 204 No Content (e.g. DELETE /api/properties/[id]) has an empty body —
   // res.json() would throw and turn a successful call into an error dialog.
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  return (await readJson(res, !isReadOnly(init?.method), init?.timeoutMs)) as T;
 }
 
 export async function apiResponse(
@@ -144,9 +184,8 @@ export async function apiResponse(
   init?: ApiRequestInit
 ): Promise<Response> {
   const { signal: callerSignal, timeoutMs, ...rest } = init ?? {};
-  const method = (rest.method ?? 'GET').toUpperCase();
   // Replaying a body is only safe when the call has no side effect.
-  const isIdempotent = method === 'GET' || method === 'HEAD';
+  const isIdempotent = isReadOnly(rest.method);
 
   const {
     data: { session },
@@ -237,7 +276,10 @@ export async function apiResponse(
   }
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as {
+    const body = (await readJson(res, false, timeoutMs).catch((err) => {
+      if (isTimeout(err)) throw err;
+      return null;
+    })) as {
       error?: string;
       code?: string;
       data?: unknown;

@@ -42,6 +42,12 @@ than a written entry. Newest first.
   a screen wider than 720 dp the coloured background stopped short of the right
   edge, leaving a visible vertical seam. Mobile app only.
 
+- **Save no longer spins forever on a listing in the mobile app.** If the
+  connection dropped after the server had saved but before its reply finished,
+  the button kept spinning. The save now finishes as soon as the server confirms
+  it, and every other action in the app gives up on an unfinished reply after 20
+  seconds and says so.
+
 - **A property tag is suggested once, however it was capitalised.** "suryanagar"
   and "SURYANAGAR" were offered as two tags; they are now one, with their
   listings counted together, on web and mobile.
