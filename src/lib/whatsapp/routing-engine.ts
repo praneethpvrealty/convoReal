@@ -76,10 +76,11 @@ const UNASSIGNED_QUEUE: RoutingResult = {
 
 /**
  * Verifies a candidate agent/team still belongs to this account before
- * trusting a routing_rules row — guards against a stale rule pointing at
- * a removed member or deleted team.
+ * trusting a routing_rules row, an automation step or a flow node —
+ * guards against a stale rule pointing at a removed member or deleted
+ * team.
  */
-async function resolveTeamForAgent(
+export async function resolveTeamForAgent(
   db: SupabaseClient,
   accountId: string,
   agentId: string

@@ -8915,6 +8915,30 @@
           ]
         },
         {
+          "id": "ACC-030",
+          "rule": "A person who leaves a workspace leaves none of its conversations assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. assigned_team_id stays, as it does on contacts: a conversation with no team becomes one any leader of the account can read and update, and one held by a team stays in that team's queue, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. No writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations were hidden from leaders until a manager or coordinator reassigned them, new messages in them were not routed again, and alerts about them went to the person who had left. The regression case runs the migration, remove_account_member and the row policies in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/unassign-departed-agent-conversations.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/automations/engine.test.ts",
+              "case": "[ACC-030]"
+            },
+            {
+              "file": "src/lib/flows/handoff-assignee.test.ts",
+              "case": "[ACC-030]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228093500_unassign_departed_agent_conversations.sql",
+            "src/lib/whatsapp/routing-engine.ts",
+            "src/lib/automations/engine.ts",
+            "src/lib/flows/engine.ts"
+          ]
+        },
+        {
           "id": "ACC-002",
           "rule": "A read-only member (profiles.is_read_only, stored as an agent-level org_agent) cannot create, change, run or delete automations or flows, nor activate or buy a marketplace flow. Every mutating route for them (POST /api/automations, PATCH and DELETE /api/automations/[id], POST /api/automations/[id]/duplicate, POST /api/automations/engine, POST /api/flows, PUT and DELETE /api/flows/[id], POST /api/flows/[id]/activate, POST /api/marketplace/items/[id]/activate and /checkout, the last two tested together in the activate route test) uses requireWriteRole('agent') and answers 403 before writing, while their GET routes stay open to read-only members. The database refuses the same writes on its own: the write policies on flows, flow_nodes, automations and automation_steps use is_account_writer(), which is is_account_member() plus the read-only check, so a read-only member's own JWT cannot write them through PostgREST either. The web UI matches with useCan('make-changes') (canSendMessages && !isReadOnly): create, edit, delete and activate actions are hidden or disabled, and the flow editor opens read-only with every mutation a no-op and no media upload, while node disclosures and canvas navigation stay usable.",
           "tests": [

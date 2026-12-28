@@ -216,6 +216,8 @@ Metadata tracking active chat threads.
 - `contact_phone` (TEXT): Normalized recipient phone.
 - `last_message_text` (TEXT) / `last_message_at` (TIMESTAMPTZ).
 - `unread_count` (INTEGER).
+- `assigned_agent_id` (UUID, no foreign key): the member who holds the thread. A trigger on `profiles` (`unassign_departed_agent_conversations`) clears it when that person moves to another account or their login is deleted (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`): the team it is scoped to; kept when the agent leaves.
 - `bot_paused_at` (TIMESTAMPTZ): set while an agent has switched the bot off for this thread; every automated bot message to it is held back.
 - `bot_paused_until` (TIMESTAMPTZ): a timed hold set for four hours whenever a person replies from the inbox or the reply bridge; the bot stays quiet until it passes.
 
