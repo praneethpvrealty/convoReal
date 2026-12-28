@@ -10039,6 +10039,45 @@
             "supabase/migrations/20261228110600_team_insert_requires_plan.sql",
             "src/app/api/account/teams/route.ts"
           ]
+        },
+        {
+          "id": "BIL-009",
+          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it; one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/lib/migrations/payment-refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/refunds/[id]/remove-credits/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/billing-analytics/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/billing-tab.test.tsx",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228121500_payment_refunds.sql",
+            "src/lib/billing/payment-refunds.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
+            "src/app/api/admin/billing-analytics/route.ts",
+            "src/app/(dashboard)/admin/refunds-card.tsx",
+            "src/app/privacy/page.tsx"
+          ]
         }
       ]
     },

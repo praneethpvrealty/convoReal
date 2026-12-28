@@ -1,5 +1,12 @@
 import { PLAN_CONFIG, PLAN_ORDER } from './plan-config';
-import type { BillingCycle, Plan, SubscriptionStatus } from './types';
+import { formatInrPlain } from '@/lib/format/currency';
+import type {
+  BillingCycle,
+  Plan,
+  RefundKind,
+  RefundStatus,
+  SubscriptionStatus,
+} from './types';
 
 export interface PlanBreakdownRow {
   plan: Plan;
@@ -36,6 +43,32 @@ export interface BillingAnalyticsRaw {
   recent_events: RecentSubscriptionEvent[];
 }
 
+export interface PaymentRefundRow {
+  id: string;
+  razorpay_refund_id: string;
+  razorpay_payment_id: string;
+  kind: RefundKind;
+  status: RefundStatus;
+  amount: number;
+  payment_amount: number | null;
+  currency: string;
+  refunded_at: string;
+  credits_removed: number;
+  unused_credits: number;
+  account_name: string | null;
+  plan: Plan;
+}
+
+export interface MonthlyRefundRow {
+  month: string;
+  refunds_paise: number;
+}
+
+export interface PaymentRefundsRaw {
+  monthly: MonthlyRefundRow[];
+  recent: PaymentRefundRow[];
+}
+
 export interface MonthlyBillingPoint {
   month: string;
   newAccounts: number;
@@ -45,6 +78,7 @@ export interface MonthlyBillingPoint {
   payments: number;
   subscriptionRevenue: number;
   topupRevenue: number;
+  refunds: number;
   creditsPurchased: number;
   aiCreditsBurned: number;
 }
@@ -112,8 +146,10 @@ export function computeBillingSummary(
 }
 
 export function toMonthlyPoints(
-  monthly: MonthlyBillingRow[]
+  monthly: MonthlyBillingRow[],
+  refunds: MonthlyRefundRow[] = []
 ): MonthlyBillingPoint[] {
+  const refundedPaise = new Map(refunds.map((r) => [r.month, r.refunds_paise]));
   return monthly.map((row) => ({
     month: row.month,
     newAccounts: row.new_accounts,
@@ -123,7 +159,15 @@ export function toMonthlyPoints(
     payments: row.payments,
     subscriptionRevenue: Math.round(row.subscription_revenue_paise) / 100,
     topupRevenue: Math.round(row.topup_revenue_paise) / 100,
+    refunds: Math.round(refundedPaise.get(row.month) ?? 0) / 100,
     creditsPurchased: row.credits_purchased,
     aiCreditsBurned: row.ai_credits_burned,
   }));
+}
+
+/** `amount` is in the currency's smallest unit, as Razorpay sends it. */
+export function refundAmount(amount: number, currency: string): string {
+  return currency === 'INR'
+    ? formatInrPlain(amount / 100, 2)
+    : `${currency} ${(amount / 100).toLocaleString('en-IN')}`;
 }

@@ -73,8 +73,9 @@ function parseClause(clause: string): Filter {
   }
 }
 
-/** The partial unique index of migration 091. */
 const UNIQUE_COLUMNS: Record<string, string> = {
+  payment_refunds: 'razorpay_refund_id',
+  // The partial unique index of migration 091.
   subscription_events: 'razorpay_event_id',
 };
 
@@ -118,12 +119,13 @@ export function memorySupabase(
       if (window) out = out.slice(window.from, window.to + 1);
       return out;
     };
-    const store = (values: Row | Row[]) => {
+    const store = (values: Row | Row[], ignoreDuplicates = false) => {
       const unique = UNIQUE_COLUMNS[table];
       const taken = (row: Row) =>
         !!row[unique] && rows().some((other) => other[unique] === row[unique]);
       if (unique && (Array.isArray(values) ? values : [values]).some(taken)) {
-        conflict = { message: 'duplicate key value', code: '23505' };
+        if (ignoreDuplicates) inserted = [];
+        else conflict = { message: 'duplicate key value', code: '23505' };
         return builder;
       }
       inserted = (Array.isArray(values) ? values : [values]).map((row) => {
@@ -153,8 +155,8 @@ export function memorySupabase(
       insert(values: Row | Row[]) {
         return store(values);
       },
-      upsert(values: Row | Row[]) {
-        return store(values);
+      upsert(values: Row | Row[], options?: { ignoreDuplicates?: boolean }) {
+        return store(values, options?.ignoreDuplicates);
       },
       eq(column: string, value: unknown) {
         filters.push((row) => same(row[column] ?? null, value));

@@ -116,3 +116,7 @@ export interface BillingStatus {
     users: number;
   };
 }
+
+export type RefundKind =
+  'subscription' | 'credit_topup' | 'marketplace' | 'unmatched';
+export type RefundStatus = 'pending' | 'processed' | 'failed';
