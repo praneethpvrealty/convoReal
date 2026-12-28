@@ -21,8 +21,11 @@
 //              gone, account_lifecycle_log records that its owner
 //              deleted it (ACC-030), without any email address: a
 //              workspace named after one is logged with no name.
-//   Member   — only their profile and login go. The workspace and
-//              its data belong to the account, not to them.
+//   Member   — only their login goes, and what is personal to them
+//              with it, profile included. The workspace and its data
+//              belong to the account, not to them: a trigger on
+//              auth.users hands every workspace row they created to
+//              the account owner (hand_over_workspace_rows, ACC-027).
 //   No profile — a signup whose bootstrap failed. There is no
 //              workspace to resolve, so only the login goes, and only
 //              once it is confirmed to own nothing and to belong to
@@ -33,8 +36,11 @@
 // Nor an active workspace: this is the one route that still serves an
 // archived one.
 //
-// Ordering matters: accounts.owner_user_id is ON DELETE RESTRICT, so
-// the accounts row must die before the auth user.
+// Ordering matters: that trigger refuses a login that still owns a
+// workspace, so the accounts row must die before the auth user. A
+// member's profile is never deleted on its own: it cascades from the
+// auth user, so a refused delete leaves them able to sign in and try
+// again.
 // ============================================================
 
 import { NextResponse } from 'next/server';
@@ -188,19 +194,6 @@ export async function DELETE(request: Request) {
       });
 
       await removeAccountContactPhotos(ctx.accountId);
-    } else {
-      const { error: profileError } = await admin
-        .from('profiles')
-        .delete()
-        .eq('user_id', ctx.userId);
-
-      if (profileError) {
-        console.error('[account/delete] profile delete failed:', profileError);
-        return NextResponse.json(
-          { error: 'Could not delete your account' },
-          { status: 500 }
-        );
-      }
     }
 
     const { error: authError } = await admin.auth.admin.deleteUser(ctx.userId);
