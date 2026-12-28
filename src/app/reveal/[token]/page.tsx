@@ -64,12 +64,14 @@ export default async function RevealPage({ params }: PageProps) {
   const { data: locRequest, error } = await admin
     .from('property_location_requests')
     .select(
-      '*, property:properties(id, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
+      '*, property:properties(id, account_id, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
     )
     .eq('share_token', token)
     .maybeSingle();
 
-  if (error || !locRequest) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const property = locRequest?.property as any;
+  if (error || !locRequest || property?.account_id !== locRequest.account_id) {
     return <ErrorState reason="invalid" />;
   }
   if (locRequest.status !== 'approved') {
@@ -81,12 +83,6 @@ export default async function RevealPage({ params }: PageProps) {
     : null;
   if (expiresAt && new Date() > expiresAt) {
     return <ErrorState reason="expired" />;
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const property = locRequest.property as any;
-  if (!property) {
-    return <ErrorState reason="invalid" />;
   }
 
   await admin

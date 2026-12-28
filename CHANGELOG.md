@@ -27,6 +27,14 @@ than a written entry. Newest first.
   leave them out.
   **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
 
+- **A property on an issued invoice can be deleted, and so can a household.**
+  Deleting a property, or unlinking two people who buy together, failed if any
+  invoice that was no longer a draft was linked to them, and cancelling the
+  invoice did not help. Both now work. The invoice stays on its deal exactly as
+  it was, without that link. A deal with an issued invoice still cannot be
+  deleted, because its page is where the invoice is found.
+  **Migration required:** `20261228122139_property_household_delete_clears_invoices.sql`.
+
 - **Alerts about a listing no longer go to someone you removed from the team.**
   If they had added the listing, they could still get alerts about its buyers:
   hot viewers, dropped or sold enquiries, and document and location requests.
@@ -133,6 +141,12 @@ than a written entry. Newest first.
   new photo from the listing, and a photo removed in that save came back. The
   listing now keeps exactly the photos you saved, and turning the switch on
   makes all of them private. On web and mobile.
+- **Private photos and document links are checked against the workspace that
+  owns them.** Every time a private photo is opened, sent through a share link,
+  or locked or unlocked, and every time a shared document link is opened,
+  ConvoReal now confirms that everything involved belongs to the same workspace.
+  Document requests are created only by the showcase form and your own share
+  button. Links you have already sent keep working.
 - **You can delete your account when your workspace is archived.** Delete my
   account in the mobile app was refused with a message to contact support. An
   owner can now delete their account and the archived workspace with it, and a

@@ -2474,7 +2474,7 @@
         },
         {
           "id": "INV-002",
-          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact only clears the link to them; only a draft is editable.",
+          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact, property or household only clears that link; only a draft is editable.",
           "tests": [
             {
               "file": "src/lib/invoices/pdf.test.ts",
@@ -2594,6 +2594,19 @@
             "src/lib/storage/deal-documents.ts",
             "src/lib/deals/upload-document.ts",
             ".github/workflows/eas-update.yml"
+          ]
+        },
+        {
+          "id": "INV-009",
+          "rule": "Deleting a property, or removing a household, is never refused because an issued invoice names it. enforce_invoice_immutability accepts property_id or party_id being cleared when nothing else on the row changes and the property or household is really gone, which is true only inside its own delete; the invoice keeps its contents and stays on its deal. While it exists, unlinking it or pointing the invoice at another is refused, whether or not the caller can see it. An issued invoice does block deleting its deal: the deal is the only place the app lists its invoices, so without it the invoice could not be opened, cancelled or marked paid.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/property-household-delete-clears-invoices.test.ts",
+              "case": "[INV-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122139_property_household_delete_clears_invoices.sql"
           ]
         }
       ]
@@ -2734,6 +2747,40 @@
             }
           ],
           "guards": ["src/app/api/properties/[id]/route.ts"]
+        },
+        {
+          "id": "MED-010",
+          "rule": "A private listing photo is served, signed, locked or unlocked only when its file is in the private folder of the workspace that owns the listing; any other path on the listing is answered as not found (or refused, for a lock or unlock) before storage is touched, including one that would leave the folder once it is part of a storage address. A share key or an approved location link opens only a listing of the workspace that issued it: its photos, and the address page behind a location link, are answered as an invalid link for any other listing.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/private-images/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/private-images/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/share-grant/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/reveal/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[MED-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/private-images/[index]/route.ts",
+            "src/app/api/properties/[id]/private-images/route.ts",
+            "src/app/api/public/share-grant/[token]/image/[index]/route.ts",
+            "src/app/api/public/reveal/[token]/image/[index]/route.ts",
+            "src/app/reveal/[token]/page.tsx"
+          ]
         }
       ]
     },
@@ -10701,6 +10748,47 @@
               "file": "src/lib/inventory/document-requests.decide.test.ts",
               "case": "[DOC-003]"
             }
+          ]
+        },
+        {
+          "id": "DOC-004",
+          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, whatever its status or expiry, name nothing about the listing and record no view. A link with no expiry never opens.",
+          "tests": [
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[DOC-004]"
+            },
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-004]"
+            }
+          ],
+          "guards": [
+            "src/app/docs/[token]/page.tsx",
+            "src/app/api/public/documents/verify/route.ts"
+          ]
+        },
+        {
+          "id": "DOC-005",
+          "rule": "A document request is created only by the server: the showcase request form and an agent's own document link both go through their API routes, which check the listing and choose the status and the link. A visitor or a signed-in member can never insert one directly in the database.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/document-requests-server-only.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/document-request/route.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/document-requests/route.test.ts",
+              "case": "[DOC-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228112500_document_requests_server_only.sql",
+            "src/app/api/public/properties/[id]/document-request/route.ts",
+            "src/app/api/properties/[id]/document-requests/route.ts"
           ]
         }
       ],

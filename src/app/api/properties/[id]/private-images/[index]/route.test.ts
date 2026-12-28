@@ -97,3 +97,25 @@ describe('GET /api/properties/[id]/private-images/[index]', () => {
     expect(state.signed).toEqual([]);
   });
 });
+
+describe('[MED-010] private photos stay in the workspace that owns them', () => {
+  it.each([
+    ['in another workspace', 'property-images-private/account-2/a.jpg'],
+    ['behind ..', 'property-images-private/account-1/../account-2/a.jpg'],
+    ['behind %2e', 'property-images-private/account-1/%2e%2e/account-2/a.jpg'],
+    [
+      'behind a backslash',
+      'property-images-private/account-1/..\\account-2/a.jpg',
+    ],
+    [
+      'in a folder that only starts alike',
+      'property-images-private/account-10/a.jpg',
+    ],
+  ])('serves nothing for a photo %s', async (_, path) => {
+    state.property = { ...state.property, private_images: [path] };
+    expect((await call()).status).toBe(404);
+    expect((await call('?format=json')).status).toBe(404);
+    expect(state.downloads).toEqual([]);
+    expect(state.signed).toEqual([]);
+  });
+});
