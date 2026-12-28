@@ -286,7 +286,7 @@ describe('[ACC-029] deleting an account whose workspace is archived', () => {
   });
 });
 
-describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
+describe('[ACC-034] the audit log of a workspace its owner deletes', () => {
   beforeEach(() => {
     state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
     state.tables.profiles = [
@@ -300,7 +300,7 @@ describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
   });
 
   it.each(['active', 'archived'])(
-    '[ACC-030] records who deleted an %s workspace, and no email address',
+    '[ACC-034] records who deleted an %s workspace, and no email address',
     async (status) => {
       state.tables.profiles[0].account = {
         id: 'acct-a',
@@ -326,7 +326,7 @@ describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
     }
   );
 
-  it('[ACC-030] leaves out a workspace name that is an email address', async () => {
+  it('[ACC-034] leaves out a workspace name that is an email address', async () => {
     state.tables.profiles[0].account = {
       id: 'acct-a',
       name: 'owner@example.com',
@@ -340,7 +340,7 @@ describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
     expect(JSON.stringify(row)).not.toContain('@');
   });
 
-  it('[ACC-030] records nothing when the workspace could not be deleted', async () => {
+  it('[ACC-034] records nothing when the workspace could not be deleted', async () => {
     state.refusal = { code: '23503', message: 'still referenced' };
 
     expect((await remove()).status).toBe(500);
@@ -349,7 +349,7 @@ describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
     expect(state.deletedLogins).toEqual([]);
   });
 
-  it('[ACC-030] still deletes the account when the row cannot be written', async () => {
+  it('[ACC-034] still deletes the account when the row cannot be written', async () => {
     state.failingTable = 'account_lifecycle_log';
 
     expect((await remove()).status).toBe(200);
@@ -358,7 +358,7 @@ describe('[ACC-030] the audit log of a workspace its owner deletes', () => {
     expect(state.deletedLogins).toEqual(['user-1']);
   });
 
-  it('[ACC-030] records nothing when a member deletes only their login', async () => {
+  it('[ACC-034] records nothing when a member deletes only their login', async () => {
     state.tables.profiles = [profile('user-1', 'agent')];
 
     expect((await remove()).status).toBe(200);

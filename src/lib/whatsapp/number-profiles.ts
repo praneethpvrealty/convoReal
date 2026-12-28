@@ -456,7 +456,7 @@ export async function activateNumberProfile(
     accessToken = decrypt(profile.access_token);
   } catch {
     throw new UserFacingError(
-      'The token saved for this number cannot be decrypted. Re-enter its credentials in the form below and save to repair it.',
+      'The token saved for this number cannot be decrypted. Connect the number again below to repair it.',
       409
     );
   }
@@ -470,7 +470,7 @@ export async function activateNumberProfile(
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new UserFacingError(
-      `Meta rejected the saved credentials for this number: ${message}. Re-enter its token in the form below and save to refresh it.`,
+      `Meta rejected the saved credentials for this number: ${message}. Connect the number again below to refresh it.`,
       400
     );
   }

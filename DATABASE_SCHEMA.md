@@ -48,6 +48,7 @@ Extends default Auth users with workspace attributes.
 - `account_id` (UUID, FK -> `accounts`): Links the profile to their active tenant workspace.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
+- `team_id` (UUID, FK -> `teams`): The team the member is in, or NULL. Changed only through `set_member_team(p_user_id, p_team_id)`. An owner can use any team of the account; for a leader, both the team an agent joins and the one they leave must name the leader in `teams.leader_id` or be the leader's own `team_id`. The `teams_update` policy lets only the owner and the named leader edit a team (ACC-032), and `teams_delete` lets only the owner delete one (ACC-033).
 
 **When a login is deleted** (migration 20261227100200, ACC-027): the
 `hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
@@ -227,6 +228,8 @@ Metadata tracking active chat threads.
 - `contact_phone` (TEXT): Normalized recipient phone.
 - `last_message_text` (TEXT) / `last_message_at` (TIMESTAMPTZ).
 - `unread_count` (INTEGER).
+- `assigned_agent_id` (UUID, no foreign key): the member who holds the thread. A trigger on `profiles` (`unassign_departed_agent_conversations`) clears it when that person moves to another account or their login is deleted (ACC-030).
+- `assigned_team_id` (UUID, FK -> `teams`): the team it is scoped to; kept when the agent leaves.
 - `bot_paused_at` (TIMESTAMPTZ): set while an agent has switched the bot off for this thread; every automated bot message to it is held back.
 - `bot_paused_until` (TIMESTAMPTZ): a timed hold set for four hours whenever a person replies from the inbox or the reply bridge; the bot stays quiet until it passes.
 

@@ -21,7 +21,7 @@
 //              cancelled only afterwards: a cancellation can't be
 //              undone, and the delete can still be refused (BIL-006).
 //              Once the workspace is gone, account_lifecycle_log
-//              records that its owner deleted it (ACC-030), without
+//              records that its owner deleted it (ACC-034), without
 //              any email address: a workspace named after one is
 //              logged with no name.
 //   Member   — only their login goes, and what is personal to them

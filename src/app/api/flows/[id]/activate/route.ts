@@ -7,6 +7,8 @@ import {
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { validateFlowForActivation } from '@/lib/flows/validate';
 
+const PURCHASE_REQUIRED = 'PT402';
+
 /**
  * POST /api/flows/[id]/activate
  *
@@ -105,6 +107,12 @@ export async function POST(
     .eq('id', id)
     .select()
     .maybeSingle();
+  if (error?.code === PURCHASE_REQUIRED) {
+    return NextResponse.json(
+      { error: error.message, code: 'purchase_required' },
+      { status: 402 }
+    );
+  }
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

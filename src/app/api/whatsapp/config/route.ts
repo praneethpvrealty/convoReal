@@ -18,6 +18,7 @@ import {
   assessRegistration,
   fetchPhoneRegistrationState,
 } from '@/lib/whatsapp/registration-state';
+import { tokenAppProblem } from '@/lib/whatsapp/token-app';
 
 /**
  * Resolve the caller's account_id from their profile. Inlined here
@@ -106,7 +107,7 @@ export async function GET() {
           connected: false,
           reason: 'no_config',
           message:
-            'No WhatsApp configuration saved yet. Fill in the form and click Save Configuration.',
+            'No WhatsApp number is connected yet. Use Connect with Meta, or ask us to set it up for you.',
         },
         { status: 200 }
       );
@@ -310,6 +311,14 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: `Meta API error: ${message}` },
           { status: 400 }
+        );
+      }
+
+      const appProblem = await tokenAppProblem(access_token);
+      if (appProblem) {
+        return NextResponse.json(
+          { error: appProblem.error },
+          { status: appProblem.status }
         );
       }
 

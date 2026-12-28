@@ -9,6 +9,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { openRazorpayCheckout } from '@/lib/marketplace/checkout';
 import FlowsPage, { formatItemPrice, goLiveConsequence } from './flows-content';
 
 const push = vi.fn();
@@ -193,6 +194,43 @@ describe('FlowsPage', () => {
     expect(
       fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')?.[0]
     ).toBe('/api/marketplace/items/m1/activate');
+  });
+
+  it('[MKT-005] lists the flow a workspace gets by buying it', async () => {
+    let paid = false;
+    vi.mocked(openRazorpayCheckout).mockImplementationOnce(async () => {
+      paid = true;
+      return {
+        razorpay_payment_id: 'pay_1',
+        razorpay_order_id: 'o1',
+        razorpay_signature: 'sig',
+      };
+    });
+    renderFlows((url, init) => {
+      if (url === '/api/flows') {
+        return ok({
+          flows: paid ? [flow({ id: 'f7', name: 'Bought flow' })] : [],
+        });
+      }
+      if (url === '/api/marketplace/items') {
+        return ok({
+          items: [
+            item({
+              price_cents: 49900,
+              account_status: paid ? 'enabled' : 'provisioned',
+              account_flow_id: paid ? 'f7' : null,
+            }),
+          ],
+        });
+      }
+      if (init?.method === 'POST') return ok({ orderId: 'o1', keyId: 'k1' });
+      return ok({ templates: [] });
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Buy/ }));
+
+    await screen.findByText('Bought flow', {}, { timeout: 4000 });
+    expect(push).toHaveBeenCalledWith('/flows/f7');
   });
 
   it('creates only one blank flow on a double Enter', async () => {
