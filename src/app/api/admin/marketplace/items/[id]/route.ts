@@ -6,6 +6,13 @@ import {
   refreshMarketplaceItemSnapshot,
   setMarketplaceItemPublished,
 } from '@/lib/marketplace/admin';
+import {
+  ITEM_CURRENCY_ERROR,
+  ITEM_PRICE_ERROR,
+  TEMPLATE_PRICE_ERROR,
+  isItemCurrency,
+  isItemPrice,
+} from '@/lib/marketplace/price';
 
 /**
  * PATCH /api/admin/marketplace/items/[id]
@@ -39,10 +46,34 @@ export async function PATCH(
   if (!body) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
+  if (body.price_cents !== undefined && !isItemPrice(body.price_cents)) {
+    return NextResponse.json({ error: ITEM_PRICE_ERROR }, { status: 400 });
+  }
+  if (body.currency !== undefined && !isItemCurrency(body.currency)) {
+    return NextResponse.json({ error: ITEM_CURRENCY_ERROR }, { status: 400 });
+  }
 
   const admin = supabaseAdmin();
 
   try {
+    if (body.price_cents || body.published) {
+      const { data: current, error } = await admin
+        .from('marketplace_items')
+        .select('source_type, price_cents')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      if (
+        current?.source_type === 'template' &&
+        (body.price_cents ?? current.price_cents) > 0
+      ) {
+        return NextResponse.json(
+          { error: TEMPLATE_PRICE_ERROR },
+          { status: 400 }
+        );
+      }
+    }
+
     if (body.refresh_snapshot) {
       await refreshMarketplaceItemSnapshot(admin, id);
     }
@@ -51,20 +82,19 @@ export async function PATCH(
     if (body.name !== undefined) updates.name = body.name.trim();
     if (body.description !== undefined) updates.description = body.description;
     if (body.icon !== undefined) updates.icon = body.icon;
-    if (body.price_cents !== undefined)
-      updates.price_cents = Math.max(0, body.price_cents);
+    if (body.price_cents !== undefined) updates.price_cents = body.price_cents;
     if (body.currency !== undefined) updates.currency = body.currency;
 
-    const hasMetaUpdates = Object.keys(updates).length > 0;
-
-    if (body.published !== undefined) {
-      await setMarketplaceItemPublished(admin, id, body.published);
-    } else if (hasMetaUpdates) {
+    if (Object.keys(updates).length > 0) {
       const { error } = await admin
         .from('marketplace_items')
         .update(updates)
         .eq('id', id);
       if (error) throw error;
+    }
+
+    if (body.published !== undefined) {
+      await setMarketplaceItemPublished(admin, id, body.published);
     }
 
     const { data: item, error } = await admin

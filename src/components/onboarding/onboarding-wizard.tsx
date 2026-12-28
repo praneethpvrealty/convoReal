@@ -34,7 +34,6 @@ import {
   BookOpen,
   Compass,
   Copy,
-  KeyRound,
   Mail,
   Ticket,
   Upload,
@@ -185,9 +184,8 @@ function StepWhatsApp({
         <h2 className="mb-2 text-xl font-bold text-white">Connect WhatsApp</h2>
         <p className="text-sm leading-relaxed text-slate-400">
           This is the only technical step, and you don&apos;t have to do it
-          alone. Our guided setup walks you through Meta&apos;s screens one at a
-          time, with pictures of exactly what to click — or we can do the whole
-          thing for you.
+          alone. Connect your number in Meta&apos;s own sign-up window, or we
+          can do the whole thing with you.
         </p>
       </div>
 
@@ -209,13 +207,6 @@ function StepWhatsApp({
             onClick={() => window.open('/settings/whatsapp-setup', '_blank')}
           >
             <Compass className="h-4 w-4" /> Open the guided setup
-          </Button>
-          <Button
-            variant="outline"
-            className="w-full gap-2 border-slate-700 text-slate-300 hover:bg-slate-800 hover:text-white"
-            onClick={() => window.open('/settings?tab=whatsapp', '_blank')}
-          >
-            <KeyRound className="h-4 w-4" /> I already have my API credentials
           </Button>
           <Button
             variant="ghost"

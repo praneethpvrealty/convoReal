@@ -9,7 +9,7 @@ import { createRazorpayOrder } from '@/lib/marketplace/razorpay';
  * Creates a Razorpay order for a paid marketplace item. The client uses
  * the returned orderId + keyId to open Razorpay Checkout. On success
  * Razorpay posts `payment.captured` to /api/billing/razorpay-webhook,
- * which activates the provisioned flow.
+ * which copies the flow into the workspace and turns it on.
  */
 
 export async function POST(
@@ -62,26 +62,6 @@ export async function POST(
         { error: 'You have already purchased this item.' },
         { status: 409 }
       );
-    }
-
-    // Ensure a flow copy exists for the webhook to activate.
-    if (!accountItem.flow_id) {
-      const { data: reprovisioned, error: rpcErr } = await admin.rpc(
-        'provision_marketplace_item_for_account',
-        {
-          p_marketplace_item_id: id,
-          p_account_id: ctx.accountId,
-        }
-      );
-      if (rpcErr || !reprovisioned) {
-        console.error('[marketplace/checkout] re-provision failed:', rpcErr);
-        return NextResponse.json(
-          {
-            error: 'Could not prepare this item for purchase. Contact support.',
-          },
-          { status: 500 }
-        );
-      }
     }
 
     const order = await createRazorpayOrder({

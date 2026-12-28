@@ -1,5 +1,10 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import {
+  ENDED_SESSION_COOKIE,
+  SESSION_COOKIE,
+  storedSessionId,
+} from '@/lib/auth/ended-session-cookie';
 import { SIGN_OUT_REASON_PARAM } from '@/lib/auth/sign-out-reason';
 import { resolveVerifiedUser } from '@/lib/auth/verified-user';
 
@@ -25,6 +30,18 @@ function clearAuthCookies(res: NextResponse, req: NextRequest) {
   }
 }
 
+async function dropEndedSession(req: NextRequest): Promise<string[]> {
+  const ended = req.cookies.get(ENDED_SESSION_COOKIE)?.value;
+  if (!ended) return [];
+  const cookies = req.cookies.getAll();
+  if ((await storedSessionId(cookies)) !== ended) return [];
+  const names = cookies
+    .map(({ name }) => name)
+    .filter((name) => SESSION_COOKIE.test(name));
+  req.cookies.delete(names);
+  return names;
+}
+
 // A refresh token GoTrue no longer knows about — revoked, rotated past
 // the reuse window, or a truncated cookie chunk. The session is
 // unrecoverable, so the caller is signed out, not "auth is down".
@@ -40,6 +57,8 @@ function isStaleRefreshToken(
 }
 
 export async function proxy(request: NextRequest) {
+  const endedCookies = await dropEndedSession(request);
+
   // Create the response upfront so cookie mutations always target the same object.
   // Do NOT create a new NextResponse inside setAll — that drops cookies and causes
   // the auth session to appear missing on the next request, creating a refresh loop.
@@ -135,6 +154,9 @@ export async function proxy(request: NextRequest) {
   // does not inherit supabaseResponse's headers).
   const finalize = (res: NextResponse) => {
     if (staleSession) clearAuthCookies(res, request);
+    for (const name of endedCookies) {
+      res.cookies.set(name, '', { maxAge: 0, path: '/' });
+    }
     return res;
   };
 

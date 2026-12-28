@@ -1,4 +1,5 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/nextjs';
+import { restoreTraceIds } from './trace-ids';
 
 const NETWORK_IDENTITY_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
 
@@ -37,15 +38,6 @@ export function redactSensitiveText(value: string): string {
   );
 }
 
-const TRACE_ID_KEY = /^(?:trace|span|parent_span)_id$/;
-const TRACE_ID = /^(?:[\da-f]{16}){1,2}$/;
-
-function isTraceId(key: string, value: unknown): boolean {
-  return (
-    typeof value === 'string' && TRACE_ID_KEY.test(key) && TRACE_ID.test(value)
-  );
-}
-
 function sanitizeValue(value: unknown, depth = 0): unknown {
   if (depth > 5) return '[truncated]';
   if (typeof value === 'string') return redactSensitiveText(value);
@@ -57,10 +49,7 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
     Object.entries(value as Record<string, unknown>)
       .filter(([key]) => !SENSITIVE_KEY.test(key))
       .slice(0, 50)
-      .map(([key, child]) => [
-        key,
-        isTraceId(key, child) ? child : sanitizeValue(child, depth + 1),
-      ])
+      .map(([key, child]) => [key, sanitizeValue(child, depth + 1)])
   );
 }
 
@@ -206,9 +195,10 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
     breadcrumb.data = sanitizeValue(stripUrlValues(breadcrumb.data, 5)) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(
-    stripUrlValues(event.contexts, 5)
-  ) as ErrorEvent['contexts'];
+  event.contexts = restoreTraceIds(
+    sanitizeValue(stripUrlValues(event.contexts, 5)) as ErrorEvent['contexts'],
+    event.contexts
+  );
   event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
   event.extra = sanitizeValue(
     stripUrlValues(event.extra, 5)

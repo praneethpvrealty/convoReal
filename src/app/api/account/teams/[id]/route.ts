@@ -71,8 +71,8 @@ export async function PATCH(
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 
-    // RLS (teams_update) enforces the real authority check: admin+
-    // account-wide, or the team's own leader. A Leader trying to edit
+    // RLS (teams_update) enforces the real authority check: the Org
+    // Manager, or the team's own leader. A Leader trying to edit
     // another team simply gets zero rows updated below.
     const { data, error } = await ctx.supabase
       .from('teams')

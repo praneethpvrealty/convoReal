@@ -15,6 +15,7 @@ import {
   isPhoneNumberClaimedElsewhere,
   upsertNumberProfile,
 } from '@/lib/whatsapp/number-profiles';
+import { tokenAppProblem } from '@/lib/whatsapp/token-app';
 
 export async function POST(request: Request) {
   try {
@@ -111,6 +112,14 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: `Meta API verification failed: ${message}` },
         { status: 400 }
+      );
+    }
+
+    const appProblem = await tokenAppProblem(access_token.trim());
+    if (appProblem) {
+      return NextResponse.json(
+        { error: appProblem.error },
+        { status: appProblem.status }
       );
     }
 
