@@ -20,6 +20,10 @@
 //              subscription in its own transaction, and it is
 //              cancelled only afterwards: a cancellation can't be
 //              undone, and the delete can still be refused (BIL-006).
+//              Once the workspace is gone, account_lifecycle_log
+//              records that its owner deleted it (ACC-040), without
+//              any email address: a workspace named after one is
+//              logged with no name.
 //   Member   — only their login goes, and what is personal to them
 //              with it, profile included. The workspace and its data
 //              belong to the account, not to them: a trigger on
@@ -37,6 +41,8 @@
 //
 // None of them needs a verified phone: the mobile app offers deletion
 // on its phone-verification screen, before the number is confirmed.
+// Nor an active workspace: this is the one route that still serves an
+// archived one.
 //
 // Ordering matters: that trigger refuses a login that still owns a
 // workspace, so the accounts row must die before the auth user. A
@@ -52,6 +58,7 @@ import {
   ProfileNotLinkedError,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { logLifecycleEvent } from '@/lib/auth/lifecycle-log';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -96,10 +103,12 @@ async function deleteLoginWithoutProfile(caller: ProfileNotLinkedError) {
 
 export async function DELETE(request: Request) {
   try {
-    const caller = await getCurrentAccount().catch((err: unknown) => {
-      if (err instanceof ProfileNotLinkedError) return err;
-      throw err;
-    });
+    const caller = await getCurrentAccount({ allowArchived: true }).catch(
+      (err: unknown) => {
+        if (err instanceof ProfileNotLinkedError) return err;
+        throw err;
+      }
+    );
 
     const limit = await checkRateLimit(
       `account:delete:${caller.userId}`,
@@ -180,6 +189,13 @@ export async function DELETE(request: Request) {
       }
 
       after(() => cancelQueuedSubscriptions(admin, ctx.accountId));
+
+      await logLifecycleEvent(ctx.accountId, ctx.userId, 'deleted', {
+        name: /\S@\S/.test(ctx.account.name) ? null : ctx.account.name,
+        member_count: (members ?? []).length + 1,
+        owner_user_id: ctx.userId,
+        deleted_by: 'owner',
+      });
 
       await removeAccountContactPhotos(ctx.accountId);
     }

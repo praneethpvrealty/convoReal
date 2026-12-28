@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: October 29, 2026
+              Last updated: December 28, 2026
             </p>
           </div>
 
@@ -240,7 +240,9 @@ export default function PrivacyPage() {
                 More (or Settings in the owner portal) and tap Delete account.
                 Your login is deleted at once. If you own a workspace, every
                 contact, property, conversation and deal in it is deleted with
-                you; teammates keep their own logins.
+                you; teammates keep their own logins. We keep one log entry
+                saying the workspace was deleted: its name and internal ID, your
+                user ID, how many members it had, and the date.
               </p>
               <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if

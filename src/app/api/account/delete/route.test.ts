@@ -70,6 +70,7 @@ vi.mock('@/lib/supabase/admin', () => ({
           eq: () => failing,
           neq: async () => ({ data: null, error: { message: 'down' } }),
           limit: async () => ({ data: null, error: { message: 'down' } }),
+          insert: async () => ({ error: { message: 'down' } }),
         };
         return failing;
       },
@@ -125,6 +126,7 @@ beforeEach(() => {
     profiles: [],
     den_users: [],
     buyer_users: [],
+    account_lifecycle_log: [],
   };
   state.claims = UNVERIFIED;
   state.deletedLogins = [];
@@ -228,6 +230,140 @@ describe('[ACC-020] deleting a login whose phone was never verified', () => {
     state.claims = null;
     expect((await remove()).status).toBe(401);
     expect(state.deletedLogins).toEqual([]);
+  });
+});
+
+describe('[ACC-029] deleting an account whose workspace is archived', () => {
+  const archived = {
+    account: { id: 'acct-a', name: 'Test account', status: 'archived' },
+  };
+
+  it('[ACC-029] deletes an owner with their workspace and moves teammates out first', async () => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [
+      profile('user-1', 'owner', archived),
+      profile('user-2', 'agent', archived),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: true });
+    expect(state.relocated).toEqual(['user-2']);
+    expect(removeAccountContactPhotos).toHaveBeenCalledExactlyOnceWith(
+      'acct-a'
+    );
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-029] deletes only the login of a member and keeps the workspace', async () => {
+    state.tables.profiles = [
+      profile('user-1', 'agent', archived),
+      profile('owner-of-a', 'owner', archived),
+    ];
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, workspaceDeleted: false });
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.relocated).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-029] still needs the typed confirmation and a writable owner', async () => {
+    state.tables.profiles = [profile('user-1', 'owner', archived)];
+    expect((await remove({})).status).toBe(400);
+
+    state.tables.profiles = [
+      profile('user-1', 'owner', { ...archived, is_read_only: true }),
+    ];
+    expect((await remove()).status).toBe(403);
+
+    expect(state.tables.accounts).toHaveLength(1);
+    expect(state.deletedLogins).toEqual([]);
+  });
+});
+
+describe('[ACC-040] the audit log of a workspace its owner deletes', () => {
+  beforeEach(() => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [
+      profile('user-1', 'owner', { email: 'owner@example.com' }),
+      profile('user-2', 'agent', { email: 'agent@example.com' }),
+    ];
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['active', 'archived'])(
+    '[ACC-040] records who deleted an %s workspace, and no email address',
+    async (status) => {
+      state.tables.profiles[0].account = {
+        id: 'acct-a',
+        name: 'Test account',
+        status,
+      };
+
+      expect((await remove()).status).toBe(200);
+
+      expect(state.tables.account_lifecycle_log).toEqual([
+        expect.objectContaining({
+          account_id: 'acct-a',
+          actor_user_id: 'user-1',
+          action: 'deleted',
+          snapshot: {
+            name: 'Test account',
+            member_count: 2,
+            owner_user_id: 'user-1',
+            deleted_by: 'owner',
+          },
+        }),
+      ]);
+    }
+  );
+
+  it('[ACC-040] leaves out a workspace name that is an email address', async () => {
+    state.tables.profiles[0].account = {
+      id: 'acct-a',
+      name: 'owner@example.com',
+      status: 'active',
+    };
+
+    expect((await remove()).status).toBe(200);
+
+    const [row] = state.tables.account_lifecycle_log;
+    expect(row.snapshot).toMatchObject({ name: null });
+    expect(JSON.stringify(row)).not.toContain('@');
+  });
+
+  it('[ACC-040] records nothing when the workspace could not be deleted', async () => {
+    state.refusal = { code: '23503', message: 'still referenced' };
+
+    expect((await remove()).status).toBe(500);
+
+    expect(state.tables.account_lifecycle_log).toEqual([]);
+    expect(state.deletedLogins).toEqual([]);
+  });
+
+  it('[ACC-040] still deletes the account when the row cannot be written', async () => {
+    state.failingTable = 'account_lifecycle_log';
+
+    expect((await remove()).status).toBe(200);
+
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+  });
+
+  it('[ACC-040] records nothing when a member deletes only their login', async () => {
+    state.tables.profiles = [profile('user-1', 'agent')];
+
+    expect((await remove()).status).toBe(200);
+
+    expect(state.tables.account_lifecycle_log).toEqual([]);
   });
 });
 

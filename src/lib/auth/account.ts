@@ -178,10 +178,16 @@ export interface AccountContext {
  * against profile rows that pre-date the backfill or were
  * inserted by hand).
  *
+ * Throws `AccountArchivedError` for an archived workspace unless the
+ * caller passes `allowArchived`. Only DELETE /api/account/delete may:
+ * archiving stops someone using the workspace, not leaving it.
+ *
  * Use `requireRole(min)` instead when the route also needs a
  * minimum-role check — it's a thin wrapper over this.
  */
-export async function getCurrentAccount(): Promise<AccountContext> {
+export async function getCurrentAccount({
+  allowArchived = false,
+}: { allowArchived?: boolean } = {}): Promise<AccountContext> {
   const supabase = await createClient();
 
   const { userId } = await resolveVerifiedUser(supabase.auth);
@@ -237,7 +243,10 @@ export async function getCurrentAccount(): Promise<AccountContext> {
   // ingesting messages and burning credits indefinitely (see
   // processMessage() in webhook-handler.ts for the equivalent block on
   // that path, which doesn't go through getCurrentAccount at all).
-  if ((accountRow as { status?: string }).status === 'archived') {
+  if (
+    !allowArchived &&
+    (accountRow as { status?: string }).status === 'archived'
+  ) {
     throw new AccountArchivedError();
   }
 
