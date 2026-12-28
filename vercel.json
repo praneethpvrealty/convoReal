@@ -18,6 +18,10 @@
       "schedule": "13,28,43,58 * * * *"
     },
     {
+      "path": "/api/cron/failed-renewals",
+      "schedule": "35 * * * *"
+    },
+    {
       "path": "/api/cron/google-calendar-sync",
       "schedule": "2,17,32,47 * * * *"
     },

@@ -232,6 +232,55 @@ describe('[BIL-001] two checkouts paid at the same moment', () => {
     });
   });
 
+  it.each(['grace_period', 'past_due'])(
+    '[BIL-007] cancels the subscription it replaces when that one was %s',
+    async (status) => {
+      Object.assign(tables, { subscription_cancellations: [] });
+      tables.subscriptions[0] = {
+        account_id: 'acc-1',
+        plan: 'starter',
+        status,
+        razorpay_subscription_id: 'sub_old',
+      };
+      await pay('sub_a', 'team');
+      await pay('sub_a', 'team');
+      expect(tables.subscriptions[0]).toMatchObject({
+        plan: 'team',
+        status: 'active',
+        razorpay_subscription_id: 'sub_a',
+      });
+      expect(
+        (tables as Record<string, unknown[]>).subscription_cancellations
+      ).toEqual([
+        expect.objectContaining({
+          account_id: 'acc-1',
+          razorpay_subscription_id: 'sub_old',
+        }),
+      ]);
+    }
+  );
+
+  it.each([
+    ['a plan the owner cancelled', 'canceled', 'sub_old'],
+    ['a sandbox plan', 'past_due', 'sub_mock_old'],
+    ['no subscription', 'past_due', null],
+  ])(
+    '[BIL-007] cancels nothing when it replaces %s',
+    async (_name, status, id) => {
+      Object.assign(tables, { subscription_cancellations: [] });
+      tables.subscriptions[0] = {
+        account_id: 'acc-1',
+        plan: 'starter',
+        status,
+        razorpay_subscription_id: id,
+      };
+      await pay('sub_a', 'team');
+      expect(
+        (tables as Record<string, unknown[]>).subscription_cancellations
+      ).toEqual([]);
+    }
+  );
+
   it('never lets a late event of the replaced subscription take the row back', async () => {
     await pay('sub_b', 'team');
     const before = structuredClone(tables.subscriptions[0]);

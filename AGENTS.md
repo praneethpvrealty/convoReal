@@ -793,7 +793,8 @@ Defined in `vercel.json`:
 - `/api/cron/lead-sync-reconcile` — hourly at :10
 - `/api/cron/outreach-followups` — hourly at :25
 - `/api/cron/credit-refunds` — hourly at :17; retries the AI-credit refunds queued in `credit_refund_retries`
-- `/api/cron/subscription-cancellations` — every 15 minutes (:13, :28, :43, :58); cancels the Razorpay subscriptions deleted workspaces left in `subscription_cancellations`, retrying until Razorpay reports each one ended (BIL-006); every run answers 500 while one is stuck
+- `/api/cron/subscription-cancellations` — every 15 minutes (:13, :28, :43, :58); cancels the Razorpay subscriptions in `subscription_cancellations`, left by deleted workspaces or replaced after their payments failed, retrying until Razorpay reports each one ended (BIL-006); every run answers 500 while one is stuck
+- `/api/cron/failed-renewals` — hourly at :35; asks Razorpay about paid plans whose period ended over a day ago with no charge for the next one, and records a failed renewal its webhook never reported (BIL-007)
 - `/api/cron/google-calendar-sync` — every 15 minutes (:02, :17, :32, :47); pushes each connected member's appointments and dated open to-dos into the ConvoReal calendar in their Google account (CAL-015)
 - `/api/appointments/cron` — every 15 minutes
 - `/api/cron/voice-campaigns` — every 10 minutes
