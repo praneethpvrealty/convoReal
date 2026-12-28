@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **An appointment still reminds somebody when the person running it leaves.**
+  If you booked it for a teammate with your own reminder off, and they were then
+  removed from the team, nobody was reminded. Your reminder is now turned back
+  on, and you can turn it off again.
+  **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations
