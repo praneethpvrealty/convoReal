@@ -240,6 +240,15 @@ than a written entry. Newest first.
   signs them out. The login goes too, unless it is also used for a ConvoReal
   workspace or as a property owner. Agencies keep their own contact record.
 
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the

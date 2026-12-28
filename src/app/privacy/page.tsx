@@ -236,13 +236,18 @@ export default function PrivacyPage() {
                 stored within our application.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">In the app:</strong> open
-                More (or Settings in the owner portal) and tap Delete account.
-                Your login is deleted at once. If you own a workspace, every
-                contact, property, conversation and deal in it is deleted with
-                you; teammates keep their own logins. We keep one log entry
-                saying the workspace was deleted: its name and internal ID, your
-                user ID, how many members it had, and the date.
+                <strong className="text-slate-200">
+                  In the app or on our website:
+                </strong>{' '}
+                open More in the app, or Settings on our website (Settings in
+                the owner portal on both), and choose Delete my account. Your
+                login is deleted at once, unless you delete from the owner
+                portal and also use that login for a workspace or as a buyer. If
+                you own a workspace, every contact, property, conversation and
+                deal in it is deleted with you; teammates keep their own logins.
+                We keep one log entry saying the workspace was deleted: its name
+                and internal ID, your user ID, how many members it had, and the
+                date.
               </p>
               <p id="subscriptions-being-cancelled" className="text-slate-300">
                 <strong className="text-slate-200">
@@ -269,10 +274,10 @@ export default function PrivacyPage() {
                 with that agency.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">Without the app:</strong> if
-                you want to delete your account, your activities, or request
-                data erasure for your contact details, phone numbers, or
-                metadata, you can do so at any time by following these steps:
+                <strong className="text-slate-200">By email:</strong> if you
+                want to delete your account, your activities, or request data
+                erasure for your contact details, phone numbers, or metadata,
+                you can do so at any time by following these steps:
               </p>
               <ol className="list-inside list-decimal space-y-1.5 pl-2 text-slate-400">
                 <li>

@@ -5,7 +5,7 @@ import {
   PORTFOLIO_DELETE_CONSEQUENCE,
   PORTFOLIO_DELETED_STILL_SIGNED_IN,
   staysSignedInAfterPortfolioDelete,
-} from './account-deletion';
+} from './account-deletion-text';
 
 describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it('[ACC-020] tells an owner the workspace goes with them', () => {

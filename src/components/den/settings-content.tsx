@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 
+import { DeleteDenAccountCard } from './delete-account-card';
 import { useDen, type DenMe } from './den-provider';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,7 +33,12 @@ export function DenSettingsContent() {
   }
   // Keyed on the den user so the form state re-initializes if the
   // identity ever changes mid-session.
-  return <DenSettingsForm key={me.den_user_id} me={me} refresh={refresh} />;
+  return (
+    <div className="mx-auto flex max-w-xl flex-col gap-4">
+      <DenSettingsForm key={me.den_user_id} me={me} refresh={refresh} />
+      <DeleteDenAccountCard />
+    </div>
+  );
 }
 
 function DenSettingsForm({
@@ -74,10 +80,7 @@ function DenSettingsForm({
   };
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="mx-auto flex max-w-xl flex-col gap-4"
-    >
+    <form onSubmit={handleSave} className="flex flex-col gap-4">
       <div>
         <h1 className="text-xl font-black tracking-tight">Settings</h1>
         <p className="text-muted-foreground text-sm font-medium">
