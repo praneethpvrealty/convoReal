@@ -49,6 +49,25 @@ describe('[INB-043] a details request naming a shared listing is not a requireme
     }
   });
 
+  it('reads a bare request as a details request, though "send me" can state a search', () => {
+    for (const ask of [
+      'Send me details',
+      'Pls send me the details',
+      'Share details please',
+      'Yes, send me more details',
+      'I need full details sir',
+    ]) {
+      expect(asksDetailsOfDescribedListing(ask), ask).toBe(true);
+    }
+    for (const search of [
+      'Send me 2 BHK options in Whitefield with details',
+      'Send me villas under 2 Cr, details please',
+      'Share your details',
+    ]) {
+      expect(asksDetailsOfDescribedListing(search), search).toBe(false);
+    }
+  });
+
   it('never reads a thank-you, the lead’s own details or a search as a request', () => {
     for (const other of [
       'Thanks for the details',

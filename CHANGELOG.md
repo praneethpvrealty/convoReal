@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **An owner who replies to a broadcast about another property is answered about
+  that property.** An owner who answered a Hollywood Town broadcast with "Send me
+  details" was told about their own IT park, because the broadcast named the
+  listing in words rather than by code or title. The bot now reads the project
+  and size a broadcast mentions, and a quoted message always decides which
+  listing the reply is about.
+
 - **Deleting a pipeline no longer leaves its deals' files and properties behind.**
   The deals' uploaded documents stayed in storage, and properties they had put
   under contract or sold kept that status. The files are now removed and those

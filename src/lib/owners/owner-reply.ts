@@ -20,7 +20,9 @@ import {
 } from '@/lib/owners/owner-digest';
 import {
   decideSubjects,
+  lastPitchedAt,
   listingsReferencedIn,
+  quotedListings,
   shareEvents,
   type SubjectThread,
 } from '@/lib/learning/subject';
@@ -131,7 +133,10 @@ export const BUYER_CONTEXT_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
  * has none, stays with the owner reply. So does one written to as an
  * owner since that share: the digest or consent template, which name
  * "your 2 listings" rather than any one of them, or an agent naming
- * one of their listings.
+ * one of their listings. A listing an agent pitched in prose counts
+ * from that message: Dhruv, who owns an IT park, answered a broadcast
+ * about a Hollywood Town plot with "Send me details" and was told about
+ * the IT park. Quoting a message settles it whatever came since.
  */
 export function speaksAsBuyer(
   thread: SubjectThread,
@@ -139,16 +144,21 @@ export function speaksAsBuyer(
   now: number = Date.now(),
   ownerAddressedAt: number | null = null
 ): boolean {
+  const quoted = quotedListings(thread);
+  if (quoted.length > 0) return !quoted.some((id) => ownedIds.includes(id));
   const subjects = decideSubjects(thread);
   if (subjects.length === 0) return false;
   if (subjects.some((id) => ownedIds.includes(id))) return false;
-  const latest = shareEvents(thread)[0];
-  if (!latest || now - latest.at > BUYER_CONTEXT_WINDOW_MS) return false;
-  if (ownerAddressedAt !== null && ownerAddressedAt >= latest.at) return false;
+  const latestAt = Math.max(
+    shareEvents(thread)[0]?.at ?? Number.NEGATIVE_INFINITY,
+    lastPitchedAt(thread, subjects) ?? Number.NEGATIVE_INFINITY
+  );
+  if (now - latestAt > BUYER_CONTEXT_WINDOW_MS) return false;
+  if (ownerAddressedAt !== null && ownerAddressedAt >= latestAt) return false;
   return !thread.messages.some(
     (message) =>
       message.sender === 'agent' &&
-      Date.parse(message.at) > latest.at &&
+      Date.parse(message.at) > latestAt &&
       listingsReferencedIn(message.text, thread.candidates).some((id) =>
         ownedIds.includes(id)
       )
