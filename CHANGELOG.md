@@ -25,6 +25,10 @@ than a written entry. Newest first.
   on, and you can turn it off again.
   **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
 
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations
@@ -253,6 +257,15 @@ than a written entry. Newest first.
   stops WhatsApp property alerts from the agencies the buyer was linked to and
   signs them out. The login goes too, unless it is also used for a ConvoReal
   workspace or as a property owner. Agencies keep their own contact record.
+
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
 
 - **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
   was recorded nowhere here, so revenue still counted the money and the

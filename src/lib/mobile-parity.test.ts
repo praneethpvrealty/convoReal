@@ -7131,6 +7131,57 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
   });
 });
 
+describe('[ACC-043] web and mobile both offer account deletion', () => {
+  const SHARED_TEXT = 'lib/auth/account-deletion-text';
+
+  it('[ACC-043] takes what is lost from one text on both surfaces', () => {
+    for (const screen of [
+      'app/(app)/verify-phone.tsx',
+      'app/(app)/(tabs)/more.tsx',
+      'app/(den)/den/settings.tsx',
+    ]) {
+      expect(mobileSource(screen)).toContain(`from '@shared/${SHARED_TEXT}'`);
+    }
+    for (const component of [
+      'components/auth/delete-staff-account-button.tsx',
+      'components/den/delete-account-card.tsx',
+    ]) {
+      expect(webSource(component)).toContain(`from '@/${SHARED_TEXT}'`);
+    }
+  });
+
+  it('[ACC-043] offers it on every web screen that can hold a staff user', () => {
+    const profileTab = webSource('app/(dashboard)/settings/page.tsx')
+      .split('<TabsContent value="profile"')[1]
+      .split('</TabsContent>')[0];
+    expect(profileTab).toMatch(/^ *<DeleteAccountCard \/>$/m);
+    expect(webSource('components/settings/delete-account-card.tsx')).toContain(
+      '<DeleteStaffAccountButton />'
+    );
+
+    const archivedNotice = webSource('app/(dashboard)/dashboard-shell.tsx')
+      .split('{isAccountArchived && (')[1]
+      .split('{shouldShow && status && (')[0];
+    expect(archivedNotice).toContain('<DeleteStaffAccountButton');
+    expect(webSource('app/(dashboard)/dashboard-shell.tsx')).toContain(
+      '{!isAccountArchived && <CopilotWidget />}'
+    );
+
+    for (const gate of [
+      'app/verify-phone/page.tsx',
+      'app/profile-setup/page.tsx',
+    ]) {
+      expect(webSource(gate)).toContain('<DeleteStaffAccountButton');
+    }
+  });
+
+  it('[ACC-043] offers it in the owner portal settings', () => {
+    expect(webSource('components/den/settings-content.tsx')).toContain(
+      '<DeleteDenAccountCard />'
+    );
+  });
+});
+
 describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
   it('[ACC-031] takes its wording from the shared text', () => {
     expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(

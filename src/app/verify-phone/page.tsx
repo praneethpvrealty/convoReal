@@ -19,6 +19,7 @@ import { MessageSquare } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { WhatsappPhoneVerify } from '@/components/auth/whatsapp-phone-verify';
+import { DeleteStaffAccountButton } from '@/components/auth/delete-staff-account-button';
 import { HelpCentreLink } from '@/components/auth/help-centre-link';
 import {
   Card,
@@ -27,6 +28,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { AuthProvider } from '@/hooks/useAuth';
 import { reloadTo } from '@/lib/navigation';
 import { LoadError } from '@/components/ui/load-error';
 
@@ -122,6 +124,14 @@ export default function VerifyPhonePage() {
             </p>
           )}
           <HelpCentreLink className="mt-4" />
+          {(ready || loadFailed) && (
+            <AuthProvider>
+              <DeleteStaffAccountButton
+                appearance="link"
+                className="mt-4 w-full justify-center"
+              />
+            </AuthProvider>
+          )}
         </CardContent>
       </Card>
     </div>
