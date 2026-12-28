@@ -14,6 +14,8 @@ import {
 //   - Org Manager: any contact, to any agent in the account.
 //   - Org Leader: only within their own team (both the contact's
 //     current team and the target agent's team must match theirs).
+//     With no team: only their own or unassigned contacts, to someone
+//     who has no team either.
 //   - Org Agent: only a contact currently assigned to themselves,
 //     to a teammate in their own team.
 // This route only forwards the call and maps Postgres SQLSTATEs to

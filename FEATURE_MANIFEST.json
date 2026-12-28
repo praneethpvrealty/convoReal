@@ -337,7 +337,7 @@
         },
         {
           "id": "INB-015",
-          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable) and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
+          "rule": "When nothing fits a lead's brief but their own locality has live listings of the same deal type at another price or type, the no-match reply (the requirement playback card and the on-demand matches reply) names how many, their price band (monthly rent for rentals, as the matching engine prices them; one deal type per band, with untyped listings read as Sale) and, only when the lead's budget is on the same basis, whether it is above or below it, with a link scoped to those listings; when there are more than the link carries, the reply says the link shows the ones closest to the budget (or the most affordable), the playback card orders the linked listings with the property type the lead asked for first, and a scan that hits its bound is stated as \"N+\". Housing-board prefixes such as \"KHB\" never stop a locality from matching.",
           "tests": [
             {
               "file": "src/lib/buyer/area-near-misses.test.ts",
@@ -1340,6 +1340,25 @@
               "case": "[INB-072]"
             }
           ]
+        },
+        {
+          "id": "INB-073",
+          "rule": "The requirement playback card never says nothing fits while a live listing the lead was already sent still does. When a typed requirement or a submitted preference form turns up no new match, the shared listings are ranked again against the brief under the same strict area; those that score as a match and were not rejected by the lead are named (two at most) with price, area and attributed link, as already shared and still fitting, with an offer of photos or a site visit, the brief and its one-tap corrections, and no near-miss line. Only when none still fits does the card say nothing live fits.",
+          "tests": [
+            { "file": "src/lib/radar/engine.test.ts", "case": "[INB-073]" },
+            {
+              "file": "src/lib/whatsapp/requirement-review.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/whatsapp/preference-match-followup.test.ts",
+              "case": "[INB-073]"
+            },
+            {
+              "file": "src/lib/ai/buyer-qualification.process.test.ts",
+              "case": "[INB-073]"
+            }
+          ]
         }
       ]
     },
@@ -1954,6 +1973,21 @@
             {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[CTM-027]"
+            }
+          ],
+          "guards": [".github/workflows/eas-update.yml"]
+        },
+        {
+          "id": "CTM-028",
+          "rule": "A contact's name is always shown in full, never cut with an ellipsis, on the web Contacts list and across the mobile app: the Contacts tab, Agents, Inbox and its hot leads strip, Calendar, call-backs, event and deal forms, Deals, Journey, Focus, Pulse, Match Radar, Requirements, voice campaigns, contact pickers, share, match, viewer and approval lists, and quoted messages. On mobile the name takes the width it needs and wraps onto another line when it is longer than the row; whatever does not fit beside it (the name tag, and on the Contacts tab the call button and last-contacted time as one group) moves below it, and only the name tag may be shortened. The mobile chat header has a fixed height, so a long name there takes up to two smaller lines. In rows that also show listings, a listing's title keeps its one-line limit.",
+          "tests": [
+            {
+              "file": "mobile/lib/contact-name-row.test.ts",
+              "case": "[CTM-028]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CTM-028]"
             }
           ],
           "guards": [".github/workflows/eas-update.yml"]
@@ -7239,6 +7273,14 @@
           ]
         },
         {
+          "id": "PLS-021",
+          "rule": "On mobile, Showcase Pulse rows stay below the header content (viewed listings, filters, nudge) when that content grows after the rows appear. The shared EnterRow fade drives opacity through an animated style and never Reanimated's entering, exiting or layout props, which can leave a row at its old position on Android.",
+          "tests": [
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[PLS-021]" }
+          ],
+          "guards": ["mobile/components/motion.tsx"]
+        },
+        {
           "id": "PLS-011",
           "rule": "In the visitor activity feed on web and mobile, the property an activity row names (a view, gallery open, map pin tap, shortlist or WhatsApp tap) renders as a link that opens that property's details: the property screen on mobile, the inventory property page on web. Catalog opens, searches and rows whose property is unknown carry no property link.",
           "tests": [
@@ -8842,7 +8884,7 @@
         },
         {
           "id": "ACC-023",
-          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: an agent who is read-only (a viewer whose org role was changed through set_member_org_role) stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
+          "rule": "A person's read-only status (profiles.is_read_only) belongs to their membership and does not follow them to another account. remove_account_member clears it as it makes the removed person the owner of a new personal workspace, so they can write there; deleting an account moves its teammates out through the same function. redeem_invitation sets it from the invited role, TRUE for a viewer and FALSE for every other role, whatever the person's status was before. Within an account nothing changes: a member stored as a read-only agent stays read-only through name, team and same-role updates, because sync_legacy_account_role still sets the flag only for a viewer and clears it only for a coordinator. Before this, a removed viewer owned a workspace they could not write to, and stayed read-only after joining another team as an agent or admin.",
           "tests": [
             {
               "file": "src/lib/migrations/read-only-status-on-account-move.test.ts",
@@ -8992,6 +9034,24 @@
           ]
         },
         {
+          "id": "ACC-028",
+          "rule": "A contact handoff never reaches a contact the caller cannot read. handoff_contact is SECURITY DEFINER, so contacts_select does not apply inside it and its own checks have to keep to the same limits: an owner (org_manager) or a coordinator hands off any contact of the account to anyone in it; a leader in a team hands off that team's contacts to that team; a leader with no team hands off only their own contacts and the unassigned ones, to someone who has no team either; an agent hands off only their own contacts, to their own team. No team is not a team: a leader with no team is refused a contact held by somebody else, including one left without a team because the team was deleted, so an owner or a coordinator reassigns those. The refusal is raised in the function (42501), so a direct PostgREST RPC call is refused as well, and POST /api/contacts/[id]/handoff answers it with a 403 and the reason. The regression case calls the function as signed-in people of every role in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/handoff-visible-contacts.test.ts",
+              "case": "[ACC-028]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/handoff/route.test.ts",
+              "case": "[ACC-028]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227121741_handoff_only_visible_contacts.sql",
+            "src/app/api/contacts/[id]/handoff/route.ts"
+          ]
+        },
+        {
           "id": "ACC-007",
           "rule": "A read-only member (profiles.is_read_only) cannot manage the team, whatever account_role or org_role they hold. PATCH and DELETE /api/account/members/[userId] use requireWriteRole('admin'), POST /api/account/transfer-ownership uses requireWriteRole('owner'), PATCH /api/account/members/[userId]/org-role and /team refuse ctx.isReadOnly after their org-role check, and DELETE /api/account/delete refuses a read-only owner before relocating teammates; each answers 403 before calling the database. The SECURITY DEFINER functions behind them refuse on their own, so the member's own JWT cannot run them through PostgREST RPC either: set_member_role, set_member_org_role, set_member_team, remove_account_member and transfer_account_ownership check is_account_writer(<caller's account>, 'agent') right after resolving the caller's profile and raise 42501 before any write. Every other check in them (role thresholds, same-account target, the owner and Manager carve-outs, the Leader team rules) is unchanged. mark_bot_instructions_fired, which already did nothing unless auth.role() is service_role, is executable by service_role only.",
           "tests": [
@@ -9011,6 +9071,23 @@
             "src/app/api/account/members/[userId]/team/route.ts",
             "src/app/api/account/transfer-ownership/route.ts",
             "src/app/api/account/delete/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-022",
+          "rule": "A viewer who is promoted can write as far as their new role allows. set_member_role clears profiles.is_read_only when the member is a viewer and the new role is agent or admin (sync_legacy_account_role already did so for a coordinator), set_member_org_role, which the Teams tab uses, clears it when the member is a viewer and their org role changes, and transfer_account_ownership clears it for the new owner, because no other function can change an owner's role. A viewer is stored as org_agent, so asking set_member_org_role for org_agent changes nothing and they stay a viewer. Nobody else's flag changes: a member already stored as a read-only agent or admin stays read-only when set_member_role or set_member_org_role moves them between agent and admin, so a demotion never grants write access. Who may call these functions, and on whom, is unchanged: a read-only caller, a caller below admin (below owner for a transfer, or anyone but the Manager for an org role), a member of another account, a change to one's own role and a role change to or from owner are all still refused. Before this, a viewer changed to agent or admin in Settings, or made a Leader in Teams, showed the new role but every write was refused, and a viewer given ownership could not write in their own workspace.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/promoted-viewer-can-write.test.ts",
+              "case": "[ACC-022]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227064048_promoted_viewer_can_write.sql",
+            "supabase/migrations/20261227120257_viewer_promoted_in_teams_can_write.sql",
+            "src/app/api/account/members/[userId]/org-role/route.ts",
+            "src/app/api/account/members/[userId]/route.ts",
+            "src/app/api/account/transfer-ownership/route.ts"
           ]
         },
         {
@@ -9554,6 +9631,39 @@
             "src/lib/credits/monthly-reset.ts",
             "src/lib/credits/wallet.ts",
             "mobile/lib/use-credits.ts"
+          ]
+        },
+        {
+          "id": "CRD-008",
+          "rule": "A referral bonus reaches the wallet, once. Every credit function that changes a wallet bucket sets total_credits in the same UPDATE, because credit_wallets_check compares the two after every statement. A sign-up records the referral, the referee's welcome bonus and the referrer's pending reward in one transaction (record_referral_signup_tx); the pending reward is released after the 7-day window, or voided, in one with the referral's status and only while the referral is still pending (settle_pending_referral_tx), so the activation cron can never reopen one that converted while it ran; a conversion marks the referral converted, moves the referrer's paid count and tier, pays the bonus and, when the referral was still pending, releases the sign-up reward in one (convert_referral_tx), working the amount out again when the referrer's count moved meanwhile; a passive payout moves the referral's month and pays it in one (pay_referral_passive_tx). A failed step leaves nothing behind and is reported, never recorded as paid; a repeated one pays nothing; and one failing account or referral does not stop the rest of the sign-up or passive batch. The amounts and tier rules stay in src/lib/credits/types.ts, and only the service role can call these functions.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/credit-wallet-totals.test.ts",
+              "case": "[CRD-008]"
+            },
+            {
+              "file": "src/lib/credits/referral.test.ts",
+              "case": "[CRD-008]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227071500_referral_grants_atomic.sql",
+            "src/lib/credits/referral.ts"
+          ]
+        },
+        {
+          "id": "CRD-009",
+          "rule": "Deleting either side of a referral succeeds and leaves the other account whole. credit_transactions.related_account_id only names the counterparty, so when that account is deleted the surviving account's ledger row stays, with its amount, balance and description unchanged and the reference cleared, and its spendable balances do not move; the referrals row goes with either account. The one change to a surviving wallet is the referrer's sign-up reward while the referral is still pending: only the referrals row could release it, so a BEFORE DELETE trigger on accounts voids it first, for the amount the ledger shows, with its own ledger line (void_pending_referral_of_deleted_account). A reward the ledger already shows as released is kept, even while the referral still reads pending. This covers DELETE /api/account/delete and the platform-admin organisation delete; the invitation redeem, the other path that deletes an accounts row, refuses a workspace that has a referral (ACC-021). The key that clears the reference (credit_transactions_related_account_set_null_fkey, ON DELETE SET NULL) sits beside the original one, whose check is deferred to the end of the transaction so it runs after the reference is cleared; an insert naming an account that does not exist is still refused at once. Every foreign key to accounts(id) declares ON DELETE CASCADE, or SET NULL on a nullable column, so no later table can block a workspace deletion the same way.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/account-deletion-references.test.ts",
+              "case": "[CRD-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227063000_credit_tx_related_account_set_null.sql",
+            "src/app/api/account/delete/route.ts",
+            "src/lib/credits/referral.ts"
           ]
         }
       ]

@@ -5558,6 +5558,24 @@ describe('[PLS-020] mobile Showcase Pulse can hide viewed listings like web', ()
   });
 });
 
+describe('[PLS-021] mobile Showcase Pulse rows never cover the content above them', () => {
+  const enterRow = mobileSource('components/motion.tsx')
+    .split('export function EnterRow(')[1]
+    .split('\n}\n')[0];
+
+  it('fades rows without a layout animation, which can strand them on Android', () => {
+    expect(enterRow).toContain('useAnimatedStyle(');
+    expect(enterRow).toContain('<Animated.View style={style}>');
+    expect(enterRow).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+
+  it('wraps every Pulse row in that fade and adds no layout animation', () => {
+    const screen = mobileSource('app/(app)/pulse.tsx');
+    expect(screen).toContain('<EnterRow index={index}>');
+    expect(screen).not.toMatch(/\b(entering|exiting|layout)=/);
+  });
+});
+
 function interfaceFields(source: string, name: string): string[] {
   const match = source.match(
     new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`)
@@ -6059,6 +6077,17 @@ describe('[CTM-022] both contact lists load their rows through contacts_listable
         `GRANT EXECUTE ON FUNCTION public.${signature} TO authenticated;`
       );
     }
+  });
+});
+
+describe('[CTM-028] the web contacts list shows names in full', () => {
+  it('puts no truncation on the name', () => {
+    const screen = webSource('app/(dashboard)/contacts/contacts-content.tsx');
+    const end = screen.indexOf('{contactFullName(contact) || (');
+    const cell = screen.slice(screen.lastIndexOf('<TableCell', end), end);
+    expect(end).toBeGreaterThan(-1);
+    expect(cell).toContain('whitespace-nowrap');
+    expect(cell).not.toMatch(/truncate|line-clamp|text-ellipsis|max-w-/);
   });
 });
 

@@ -2205,6 +2205,13 @@ export async function processBuyerQualificationMessage(
         );
         return true;
       }
+      const standingMatches = await rankPropertiesForContact(
+        db,
+        accountId,
+        contact.id,
+        { strictArea: true }
+      );
+      if (await agentTookOver()) return false;
       const reviewed = await sendRequirementReview({
         db,
         accountId,
@@ -2212,6 +2219,7 @@ export async function processBuyerQualificationMessage(
         contactId: contact.id,
         conversationId: conversation.id,
         contact: reviewContact,
+        standingMatches,
       });
       if (reviewed) return true;
     }

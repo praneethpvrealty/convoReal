@@ -394,7 +394,6 @@ function RecipientRow({
       <View style={{ flex: 1, gap: 2 }}>
         <Text
           style={{ fontSize: 14, fontFamily: f.semibold, color: colors.text }}
-          numberOfLines={1}
         >
           {contact?.name || 'Unknown'}
         </Text>

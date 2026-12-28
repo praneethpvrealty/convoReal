@@ -12,7 +12,14 @@ import {
 
 import { QuickAddContact } from '@/components/quick-add-contact';
 import { BottomSheet, HiddenWhileTyping } from '@/components/sheet';
-import { Avatar, SearchBar, Tag, nameTagCap } from '@/components/ui';
+import {
+  Avatar,
+  SearchBar,
+  Tag,
+  fullName,
+  nameRow,
+  nameTagCap,
+} from '@/components/ui';
 import { chatListTime } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { scoreTone } from '@/lib/match-chips';
@@ -449,15 +456,14 @@ export function ContactPickerSheet({
         ) : null}
         <Avatar name={c.name || contactHandle(c)} size={34} contact={c} />
         <View style={{ flex: 1, gap: 2 }}>
-          <View style={styles.nameRow}>
+          <View style={nameRow}>
             <Text
               style={{
-                flexShrink: 1,
+                ...fullName,
                 fontSize: 14.5,
                 fontFamily: f.semibold,
                 color: colors.text,
               }}
-              numberOfLines={1}
             >
               {hasRealName(c) ? c.name : c.phone}
             </Text>
@@ -825,7 +831,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',

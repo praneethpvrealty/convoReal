@@ -16,6 +16,7 @@ import {
   RENT_PRICED_LISTING_TYPES,
   listingBudgetValue,
   resolveListingType,
+  resolvePropertyGroup,
   type ListingType,
 } from '@/lib/matching';
 import {
@@ -38,6 +39,7 @@ type NearMissProperty = Pick<
   Property,
   | 'id'
   | 'title'
+  | 'type'
   | 'price'
   | 'rent_per_month'
   | 'listing_type'
@@ -62,6 +64,19 @@ export interface NearMissBrief {
   listingTypes: string[];
   budgetMin: number | null;
   budgetMax: number | null;
+  typeGroups?: string[];
+}
+
+export function wantedTypeFirst<T extends Partial<Property>>(
+  listings: T[],
+  typeGroups: string[] = []
+): T[] {
+  const wanted = (row: T) =>
+    typeGroups.includes(resolvePropertyGroup(row) ?? '');
+  return [
+    ...listings.filter(wanted),
+    ...listings.filter((row) => !wanted(row)),
+  ];
 }
 
 export function nearMissListingTypes(listingTypes: string[]): ListingType[] {
@@ -205,7 +220,7 @@ async function fetchAreaCandidates(
   let query = db
     .from('properties')
     .select(
-      'id, title, price, rent_per_month, listing_type, property_code, location, sublocality, locality_canonical, project'
+      'id, title, type, price, rent_per_month, listing_type, property_code, location, sublocality, locality_canonical, project'
     )
     .eq('account_id', accountId)
     .eq('is_published', true)
@@ -324,12 +339,15 @@ export async function areaNearMissLine(args: {
         const url = await accountPropertiesShowcaseUrl(
           args.db,
           args.accountId,
-          await linkedListings(
-            args.db,
-            args.accountId,
-            nearMiss,
-            args.brief,
-            held
+          wantedTypeFirst(
+            await linkedListings(
+              args.db,
+              args.accountId,
+              nearMiss,
+              args.brief,
+              held
+            ),
+            args.brief.typeGroups
           ),
           args.contactId
         );
