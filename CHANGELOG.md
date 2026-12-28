@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **The Android app asks only for your approximate location.** "Near me" no
+  longer requests your precise position. It needs a new Android build, so it
+  does not reach phones as an app update.
+
 - **Deleting a pipeline no longer leaves its deals' files and properties behind.**
   The deals' uploaded documents stayed in storage, and properties they had put
   under contract or sold kept that status. The files are now removed and those

@@ -58,10 +58,13 @@ upgrade and the Pulse widget added nothing that needs a declaration. Removed:
   (`enableBackgroundPlayback: false`). A declared foreground-service
   type needs its own Play Console declaration and a demo video.
 - `SYSTEM_ALERT_WINDOW` (draw over other apps) — `blockedPermissions`.
+- `ACCESS_FINE_LOCATION`, added by `expo-location` — "Near me" only
+  needs an approximate position. This takes effect in the first build
+  made after the change; earlier builds still ask for precise location.
 - `WRITE_CONTACTS`, added by `expo-contacts` — the app only reads the
   contacts a user picks.
 
-What remains: internet and network state, coarse/fine location
+What remains: internet and network state, approximate location
 (foreground only), read contacts, record audio and audio settings,
 camera, biometrics, vibrate, notifications, start at boot (to restore
 scheduled notifications), and storage read/write capped at API 32 for
@@ -165,7 +168,7 @@ before submitting. The providers the app's search and location reach:
 | -------------------------------- | --------- | ------------------------------------- | -------- |
 | Name, email, phone number        | Yes       | Account management, app functionality | No       |
 | Contacts                         | Yes       | App functionality (picked contacts)   | Yes      |
-| Approximate and precise location | Yes       | App functionality (nearby listings)   | Yes      |
+| Approximate location             | Yes       | App functionality (nearby listings)   | Yes      |
 | In-app search history            | Yes       | App functionality                     | No       |
 | Photos and videos                | Yes       | App functionality                     | Yes      |
 | Files and documents              | Yes       | App functionality                     | Yes      |
@@ -179,8 +182,8 @@ None of these is "processed ephemerally":
 - **Search.** Every Helper voice transcript and some typed Helper
   questions are saved, with no scheduled deletion. Property search text
   is not saved as a history, but it travels in request URLs.
-- **Location.** "Near me" sends the unrounded position in the request
-  URL. The app's database does not store it, and it is only sent when the
+- **Location.** "Near me" sends the position the phone gives it in the
+  request URL. The app's database does not store it, and it is only sent when the
   user taps "Near me". Whether Vercel, Supabase or Cloudflare logs keep
   request URLs, and for how long, is not confirmed.
 
@@ -215,9 +218,10 @@ Limits:
 
 **Settle before submitting:**
 
-- Precise location: no reason for needing it over approximate is written
-  down. "Near me" searches within 2 km or more. Either write the reason
-  or ask for approximate only and drop "precise" from the table.
+- Approximate location: the table is right only for a build made without
+  `ACCESS_FINE_LOCATION`. Submit that build, check its permission list in
+  Play Console, and make sure no older build is still active on any track.
+  Try "Near me" and its map on a phone first.
 - `/privacy` does not mention search text, saved Helper questions or
   transcripts, or that Google handles searches. It has to match these
   answers.
