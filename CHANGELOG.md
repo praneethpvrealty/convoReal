@@ -174,6 +174,24 @@ than a written entry. Newest first.
   Razorpay can't be reached beforehand, nothing is deleted and the message says
   so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
+- **Downgrading a plan now changes what is charged.** Choosing a lower plan
+  only changed our own records, so Razorpay kept charging the old price, even
+  after a move to Starter. The change is now scheduled in Razorpay for the end
+  of the billing cycle, and is shown only once Razorpay has accepted it. "Cancel
+  change", which always failed, now works for a move between paid plans. A move
+  to Starter ends the autopay and can't be undone, and the screen says so before
+  you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
+  plan; the screen now explains that and what to do instead. It also says so
+  when a payment is due, since the plan can't change until that is cleared. If
+  Razorpay doesn't answer, we check whether the change was made before saying
+  so, and a renewal charged on the old plan keeps that plan. Only one plan
+  change runs at a time: a second one, from another tab for example, waits until
+  the first is settled, or five minutes when Razorpay didn't answer. An upgrade
+  or cancellation we couldn't save no longer says it worked, a refusal no longer
+  promises that your plan stays the same, and a plan that was started without
+  Razorpay no longer warns that a move to Starter can't be undone. Deleting a
+  workspace also withdraws its scheduled change if Razorpay won't cancel the
+  subscription around it.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

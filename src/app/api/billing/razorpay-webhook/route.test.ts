@@ -286,6 +286,159 @@ describe('[BIL-001] a checkout becomes a plan only when it is charged', () => {
   });
 });
 
+describe('[BIL-005] the first charge after a scheduled plan change', () => {
+  const renewal = (planId: string, currentEnd: number) => {
+    const event = chargedEvent(false, { paymentId: `pay_${currentEnd}` });
+    event.payload.subscription.entity.plan_id = planId;
+    event.payload.subscription.entity.current_end = currentEnd;
+    return event;
+  };
+  const PERIOD_END = 1_702_592_000;
+  const NEXT_END = PERIOD_END + 2_592_000;
+
+  beforeEach(() => {
+    vi.stubEnv('RAZORPAY_PLAN_SOLO_PRO_MONTHLY', 'plan_solo');
+    vi.stubEnv('RAZORPAY_PLAN_TEAM_MONTHLY', 'plan_team');
+    store.subscriptions = [
+      {
+        account_id: 'acc-1',
+        plan: 'team',
+        status: 'active',
+        razorpay_subscription_id: 'sub_1',
+        razorpay_plan_id: 'plan_team',
+        current_period_end: new Date(PERIOD_END * 1000).toISOString(),
+        pending_plan: 'solo_pro',
+        pending_plan_effective_at: new Date(PERIOD_END * 1000).toISOString(),
+      },
+    ];
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['before', 'team', 'solo_pro'],
+    ['after', 'solo_pro', null],
+  ])(
+    'moves to the plan that was charged %s our own switch',
+    async (_when, plan, pending) => {
+      Object.assign(store.subscriptions[0], { plan, pending_plan: pending });
+      await post(renewal('plan_solo', NEXT_END));
+      expect(store.subscriptions[0]).toMatchObject({
+        plan: 'solo_pro',
+        razorpay_plan_id: 'plan_solo',
+        pending_plan: null,
+        pending_plan_effective_at: null,
+      });
+      expect(grantMock).toHaveBeenCalledTimes(1);
+      expect(grantMock).toHaveBeenCalledWith(
+        'acc-1',
+        'solo_pro',
+        'monthly',
+        expect.anything()
+      );
+    }
+  );
+
+  it('ignores the plan on a charge that is not for a later period', async () => {
+    const before = structuredClone(store.subscriptions);
+    await post(renewal('plan_solo', PERIOD_END));
+    expect(store.subscriptions).toEqual(before);
+    expect(grantMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps a plan an admin set when the same Razorpay plan renews', async () => {
+    Object.assign(store.subscriptions[0], {
+      plan: 'agency',
+      pending_plan: null,
+      pending_plan_effective_at: null,
+    });
+    await post(renewal('plan_team', NEXT_END));
+    expect(store.subscriptions[0].plan).toBe('agency');
+  });
+
+  describe('when Razorpay did not make the change', () => {
+    const at = (end: number) => new Date(end * 1000).toISOString();
+    const chosen = (event_type: string, to_plan: string, day: number): Row => ({
+      account_id: 'acc-1',
+      event_type,
+      to_plan,
+      metadata: { effective_at: at(PERIOD_END) },
+      created_at: `2023-12-0${day}T00:00:00.000Z`,
+    });
+
+    it.each([
+      ['before', 'team', 'solo_pro'],
+      ['after', 'solo_pro', null],
+      ['after', 'starter', null],
+    ])(
+      'keeps the plan that was charged %s our own switch (%s)',
+      async (_when, plan, pending) => {
+        Object.assign(store.subscriptions[0], {
+          plan,
+          pending_plan: pending,
+          canceled_at: at(PERIOD_END),
+        });
+        store.subscription_events = [
+          chosen('downgrade_scheduled', pending ?? plan, 1),
+          { ...chosen('payment_succeeded', 'team', 2) },
+        ];
+        await post(renewal('plan_team', NEXT_END));
+        expect(store.subscriptions[0]).toMatchObject({
+          plan: 'team',
+          status: 'active',
+          razorpay_plan_id: 'plan_team',
+          pending_plan: null,
+          pending_plan_effective_at: null,
+          canceled_at: null,
+        });
+        expect(grantMock).toHaveBeenCalledTimes(1);
+        expect(grantMock).toHaveBeenCalledWith(
+          'acc-1',
+          'team',
+          'monthly',
+          expect.anything()
+        );
+      }
+    );
+
+    it('leaves a plan an admin set after the switch', async () => {
+      Object.assign(store.subscriptions[0], {
+        plan: 'solo_pro',
+        pending_plan: null,
+      });
+      store.subscription_events = [
+        chosen('downgrade_scheduled', 'solo_pro', 1),
+        chosen('admin_override', 'solo_pro', 2),
+      ];
+      await post(renewal('plan_team', NEXT_END));
+      expect(store.subscriptions[0].plan).toBe('solo_pro');
+    });
+
+    it.each([
+      ['still waiting', 'team', 'solo_pro'],
+      ['already made', 'solo_pro', null],
+    ])(
+      'does not undo a change %s for a late charge of the cycle before it',
+      async (_name, plan, pending) => {
+        Object.assign(store.subscriptions[0], {
+          plan,
+          pending_plan: pending,
+          pending_plan_effective_at: pending ? at(NEXT_END) : null,
+        });
+        store.subscription_events = [
+          {
+            ...chosen('downgrade_scheduled', 'solo_pro', 1),
+            metadata: { effective_at: at(NEXT_END) },
+          },
+        ];
+        await post(renewal('plan_team', NEXT_END));
+        expect(store.subscriptions[0]).toMatchObject({
+          plan,
+          pending_plan: pending,
+        });
+      }
+    );
+  });
+});
 describe('[BIL-006] events for a workspace that was deleted', () => {
   const empty = { subscriptions: [], subscription_events: [] };
 
