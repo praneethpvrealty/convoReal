@@ -268,7 +268,8 @@ export async function authHeaders(): Promise<Record<string, string>> {
 /**
  * Permanently delete the caller's login. An owner also takes the
  * workspace and all of its data; teammates are moved to their own
- * fresh workspaces first. Irreversible — always confirm before calling.
+ * fresh workspaces first. A Portfolio on the same login goes with it.
+ * Irreversible — always confirm before calling.
  */
 export function deleteAccount() {
   return apiFetch<{ ok: boolean; workspaceDeleted: boolean }>(

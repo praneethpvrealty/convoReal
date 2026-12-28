@@ -19,6 +19,15 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
 - **A teammate who deletes their own login no longer takes the workspace's data
   with them.** The app said the workspace and its data stay, but the contacts,
   deals, conversations, pipelines, templates and other records that person had
