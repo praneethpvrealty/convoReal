@@ -649,7 +649,9 @@ are written only by the service role.
   `kind`, `status` with the time Razorpay reported it in `status_at`, `amount`
   and `payment_amount` in paise, `refunded_at`, `credits_removed` with who and
   when). `account_id` is **nullable**: a refund of a payment no workspace here
-  is known for has kind `unmatched`. RLS on, no policies: service role only.
+  is known for has kind `unmatched`. `/privacy` says what is kept when that is
+  because the workspace was deleted, so change it with this table. RLS on, no
+  policies: service role only.
 - `refund_unused_credits(refund)` returns what is left of the credits the
   refunded payment bought, per bucket, counting the oldest credits as used
   first. `remove_refunded_credits(refund, admin)` takes exactly those back and
