@@ -1991,6 +1991,19 @@
             }
           ],
           "guards": [".github/workflows/eas-update.yml"]
+        },
+        {
+          "id": "CTM-029",
+          "rule": "Deleting a contact is never refused because a deal paper names them. A superseded deal document or an invoice past draft keeps everything it holds and loses only its contact link: enforce_deal_document_lifecycle and enforce_invoice_immutability accept that one change, with nothing else on the row touched and the contact really gone, which is true only inside the delete of that contact. While the contact exists, unlinking the paper or pointing it at someone else is refused as before, whether or not the caller can see the contact (the guards are SECURITY DEFINER). An invoice prints the customer from its own snapshot, so it reads the same afterwards.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/contact-delete-clears-deal-papers.test.ts",
+              "case": "[CTM-029]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114212_contact_delete_clears_deal_papers.sql"
+          ]
         }
       ]
     },
@@ -2461,7 +2474,7 @@
         },
         {
           "id": "INV-002",
-          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it; only a draft is editable.",
+          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact only clears the link to them; only a draft is editable.",
           "tests": [
             {
               "file": "src/lib/invoices/pdf.test.ts",
@@ -5865,7 +5878,7 @@
         },
         {
           "id": "TXW-007",
-          "rule": "A deal document's status only moves forward (draft → reviewed → approved → executed); approved and executed documents are superseded by a newer upload and kept, never deleted; a superseded document cannot change; all three rules hold at the API and by database trigger; expiry is a date the workspace surfaces. Both surfaces label statuses identically.",
+          "rule": "A deal document's status only moves forward (draft → reviewed → approved → executed); approved and executed documents are superseded by a newer upload and kept, never deleted; a superseded document cannot change, except to lose the link to an uploader or contact who has been deleted; all three rules hold at the API and by database trigger; expiry is a date the workspace surfaces. Both surfaces label statuses identically.",
           "tests": [
             {
               "file": "src/lib/deals/documents.test.ts",
@@ -9596,7 +9609,7 @@
         },
         {
           "id": "ACC-042",
-          "rule": "The deletion wording never claims more than the code deletes. Deleting a workspace deletes its database records and its contact photos; every other stored file stays with no erasure date, and those in public buckets (listing, project, chat, template, flow, greeting, announcement, profile and branding files) still open for anyone with the link. Beta invitations the workspace sent, and the one it came from, stay without a link to it and can hold a name or label, phone and email. The privacy page says all of this, that a member's workspace and an agency's own records stay, that a login deleted from the owner portal stays when it is also used for a workspace or as a buyer (ACC-031), that a portal on a login deleted from the staff app goes with it, what an owner's own deletion adds to the administrator log (ACC-040), and that a deletion by the platform team deletes every member's login. The mobile owner and unknown-role prompts list files, invitations, payment records and the admin log as staying, and the last prompt says only that what is deleted cannot be restored. A change to what the delete routes remove or to a bucket's visibility must update the wording.",
+          "rule": "The deletion wording never claims more than the code deletes. Deleting a workspace deletes its database records and its contact photos; every other stored file stays with no erasure date, and those in public buckets (listing, project, chat, template, flow, greeting, announcement, profile and branding files) still open for anyone with the link. Beta invitations the workspace sent, and the one it came from, stay without a link to it and can hold a name or label, phone and email. The privacy page says all of this, that a member's workspace and an agency's own records stay, that a login deleted from the owner portal stays when it is also used for a workspace or as a buyer (ACC-031), that a portal on a login deleted from the staff app goes with it, what an owner's own deletion adds to the administrator log (ACC-040), and that a deletion by the platform team deletes each member's login unless it is also used for a portal or another workspace (ACC-031). The mobile owner and unknown-role prompts list files, invitations, payment records and the admin log as staying, and the last prompt says only that what is deleted cannot be restored. A change to what the delete routes remove or to a bucket's visibility must update the wording.",
           "tests": [
             {
               "file": "src/app/privacy/page.test.tsx",
@@ -9677,7 +9690,7 @@
         },
         {
           "id": "ACC-031",
-          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). In both routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. In the two self-service routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
@@ -9685,6 +9698,10 @@
             },
             {
               "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
               "case": "[ACC-031]"
             },
             {
@@ -9699,6 +9716,7 @@
           "guards": [
             "src/app/api/den/account/route.ts",
             "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
             "src/lib/auth/login-uses.ts",
             "src/lib/den/account-deletion.ts",
             "mobile/lib/account-deletion.ts",

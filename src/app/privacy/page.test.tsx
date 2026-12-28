@@ -42,7 +42,7 @@ describe('[ACC-042] what the privacy page says a deletion leaves behind', () => 
     'profile pictures, and workspace logos and branding',
     'call recordings, deal documents, invoices and signature images',
     'Anyone who has the link to a file in the first three groups can still open it after the deletion',
-    'the logins of all its members are deleted too',
+    'its members&#x27; logins are deleted too, except a login that is also used for the owner or buyer portal or for another workspace',
     'Your login is deleted at once, unless you delete from the owner portal and also use that login for a workspace or as a buyer',
     'if you also use the owner or buyer portal with that login, your portal account is deleted too',
   ])('says: %s', (phrase) => {
@@ -70,6 +70,12 @@ describe('[ACC-042] what the privacy page says a deletion leaves behind', () => 
   it('matches the owner portal route, which keeps a login used elsewhere', () => {
     expect(read('src/app/api/den/account/route.ts')).toMatch(
       /loginIsUsedFor\(db, ctx\.userId, \[\s+'profiles',\s+'accounts',\s+'buyer_users',\s+\]\)/
+    );
+  });
+
+  it('matches the admin route, which keeps a login used elsewhere', () => {
+    expect(read('src/app/api/admin/organizations/[id]/route.ts')).toMatch(
+      /loginIsUsedFor\(supabaseAdmin\(\), member\.user_id, \[\s+'profiles',\s+'accounts',\s+'den_users',\s+'buyer_users',\s+\]\)/
     );
   });
 
@@ -117,12 +123,17 @@ describe('[BIL-006] what the privacy page says about a subscription being cancel
 
   it.each([
     'even one that was never paid for',
+    'once the workspace is deleted, whoever deleted it',
     'Until Razorpay confirms that it has ended, we keep the Razorpay subscription ID, the workspace&#x27;s internal ID, the date the plan was due to end if you had already cancelled it, and when and how often we tried, with any error',
     'holds no name or contact details, but the subscription ID can be matched to Razorpay&#x27;s own records',
     'We erase it as soon as Razorpay confirms, and check at least once a day until then',
     'its ID can also stay in the payment records above',
   ])('says: %s', (phrase) => {
     expect(entry).toContain(phrase);
+  });
+
+  it('says it once', () => {
+    expect(section.split('Subscriptions being cancelled')).toHaveLength(2);
   });
 
   it('says it is kept when our team deletes the workspace too', () => {

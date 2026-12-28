@@ -1,11 +1,112 @@
-import type { ErrorEvent } from '@sentry/react-native';
+import type { ErrorEvent, init } from '@sentry/react-native';
 import { restoreTraceIds } from '@shared/lib/monitoring/trace-ids';
+
+type InitOptions = Parameters<typeof init>[0];
+type Breadcrumb = Parameters<NonNullable<InitOptions['beforeBreadcrumb']>>[0];
+type TransactionEvent = Parameters<
+  NonNullable<InitOptions['beforeSendTransaction']>
+>[0];
 
 const SENSITIVE_KEY =
   /(?:authorization|cookie|token|secret|password|phone|email|message|body|payload|content|address|contact)/i;
 
+const URL_KEY = /(?:^|[._-])(?:url|uri|href|full|target|from|to)$/i;
+const URL_QUERY_KEY =
+  /(?:^|[._-])(?:query\w*|search\w*|fragment|params?|parameters?)(?:$|[._-])/i;
+
+const CLOSING: Record<string, string | undefined> = {
+  '"': '"',
+  "'": "'",
+  '`': '`',
+  '<': '>',
+  '(': ')',
+};
+
+function cutUrlQuery(url: string): string {
+  return url.split(/[?#]/, 1)[0];
+}
+
+function startsUrlQuery(token: string, bare: string): boolean {
+  return (
+    bare !== token &&
+    (bare.includes('://') ||
+      /^\(?\//.test(bare) ||
+      /^&?[^=&?#]+=/.test(token.slice(bare.length + 1)))
+  );
+}
+
+function stripLineQueries(line: string): string {
+  for (const { 0: token, index } of line.matchAll(/[^\s"'<>`]+/g)) {
+    const bare = cutUrlQuery(token);
+    if (!startsUrlQuery(token, bare)) continue;
+
+    const queryStart = index + bare.length;
+    const closer = CLOSING[token[0]] ?? CLOSING[line[index - 1]];
+    const urlEnd = closer ? line.lastIndexOf(closer) : -1;
+    return (
+      line.slice(0, queryStart) +
+      (urlEnd > queryStart ? stripLineQueries(line.slice(urlEnd)) : '')
+    );
+  }
+  return line;
+}
+
+const PATH_VALUES: Array<[RegExp, string]> = [
+  [
+    /(\/(?:agenda-pdf|beta-invites|calendar-feed|deal|deal-share|docs|i|invitations|join|req|reveal|share-grant)\/)(?![\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\w~%-]))[\w.~%-]{32,}/gi,
+    '$1[token]',
+  ],
+  [/\b(wa\.me\/)(?:\+|%2B)?\d{6,}/gi, '$1[phone]'],
+  [
+    /\b((?:tel|sms):)(?:\+|%2B|%20|\()*\d(?:(?:%20|[ ().-]){0,3}\d){5,}/gi,
+    '$1[phone]',
+  ],
+  [
+    /(\/maps\/(?:place\/|search\/|dir\/|(?=@)))[^\s"<>`]*[^\s"<>`'),.:;]/gi,
+    '$1[location]',
+  ],
+  [/\b(maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[\w-]+/gi, '$1[location]'],
+  [/\b(geo:)[+-]?[\d.]+(?:(?:,|%2C)[+-]?[\d.]+){1,2}/gi, '$1[location]'],
+  [
+    /([/@])[+-]?\d{1,3}\.\d+(?:,|%2C)(?:\+|%20| )?[+-]?\d{1,3}\.\d+/gi,
+    '$1[location]',
+  ],
+  [/!3d[+-]?[\d.]+!4d[+-]?[\d.]+/gi, '[location]'],
+];
+
+function maskPathValues(url: string): string {
+  return PATH_VALUES.reduce(
+    (masked, [pattern, replacement]) => masked.replace(pattern, replacement),
+    url
+  );
+}
+
+function cleanUrls(text: string): string {
+  return maskPathValues(text.replace(/.+/g, stripLineQueries));
+}
+
+function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
+  if (typeof value === 'string') return cleanUrls(value);
+  if (!value || typeof value !== 'object') return value;
+  if (value instanceof Error) return cleanUrls(String(value));
+  if (depth > maxDepth) return '[truncated]';
+  if (Array.isArray(value))
+    return value.map((item) => stripUrlValues(item, maxDepth, depth + 1));
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !URL_QUERY_KEY.test(key))
+      .map(([key, child]) => [
+        key,
+        typeof child === 'string' && URL_KEY.test(key)
+          ? maskPathValues(cutUrlQuery(child))
+          : stripUrlValues(child, maxDepth, depth + 1),
+      ])
+  );
+}
+
 export function redactSensitiveText(value: string): string {
-  return value
+  return cleanUrls(value)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
     .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [token]')
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[jwt]')
@@ -28,8 +129,54 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
   );
 }
 
-export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
+function componentsOnly(path: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(path)) return [];
+  return path.map(({ name, element, file }) => ({ name, element, file }));
+}
+
+export function sanitizeSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+  if (breadcrumb.category === 'touch' || Array.isArray(breadcrumb.data?.path)) {
+    const path = componentsOnly(breadcrumb.data?.path);
+    return {
+      ...breadcrumb,
+      message: `Touch event within element: ${path[0]?.name ?? 'unknown'}`,
+      data: { path },
+    };
+  }
+
+  return {
+    ...breadcrumb,
+    message: breadcrumb.message && cleanUrls(breadcrumb.message),
+    data: stripUrlValues(breadcrumb.data, 2) as Breadcrumb['data'],
+  };
+}
+
+function stripEventUrls(event: ErrorEvent | TransactionEvent): void {
   delete event.request;
+  if (event.transaction) event.transaction = cleanUrls(event.transaction);
+  event.breadcrumbs = event.breadcrumbs?.map(sanitizeSentryBreadcrumb);
+  event.contexts = stripUrlValues(event.contexts, 5) as ErrorEvent['contexts'];
+  event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
+  event.extra = stripUrlValues(event.extra, 5) as ErrorEvent['extra'];
+}
+
+export function sanitizeTraceName(context: { transaction?: string }): void {
+  if (context.transaction) context.transaction = cleanUrls(context.transaction);
+}
+
+export function sanitizeSentryTransaction(
+  event: TransactionEvent
+): TransactionEvent {
+  stripEventUrls(event);
+  event.spans?.forEach((span) => {
+    if (span.description) span.description = cleanUrls(span.description);
+    span.data = stripUrlValues(span.data, 5) as typeof span.data;
+  });
+  return event;
+}
+
+export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
+  stripEventUrls(event);
   event.user = event.user?.id ? { id: String(event.user.id) } : undefined;
   event.message = event.message
     ? redactSensitiveText(event.message)

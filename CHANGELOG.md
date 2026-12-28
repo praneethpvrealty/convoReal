@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A contact named on an old deal document or an invoice can be deleted.**
+  Deleting a contact failed if a replaced deal document, or any invoice that
+  was no longer a draft, was linked to them, and cancelling the invoice did not
+  help. The contact now goes. The document and the invoice stay exactly as they
+  were, without the link to the contact, and the invoice still prints the
+  customer's details.
+  **Migration required:** `20261228114212_contact_delete_clears_deal_papers.sql`.
+
 - **Creating a team needs a plan with teams on the server too.** The app already
   asked a Starter or Solo Pro workspace to upgrade first, but the database
   accepted a new team from its owner or a leader on any plan. It now refuses
@@ -46,6 +54,12 @@ than a written entry. Newest first.
   still in use nothing changes: a received payment cannot be removed, and
   neither can the deal it belongs to.
   **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
+- **The privacy page says what stays while a subscription is being cancelled.**
+  When a workspace is deleted, its Razorpay subscription ID is kept until
+  Razorpay confirms the subscription has ended, so that it cannot charge again.
+  The page now says what that entry holds and that it is then erased. What is
+  kept has not changed.
 
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
@@ -129,9 +143,8 @@ than a written entry. Newest first.
   so do beta invitations, which can hold a phone number or email. Both places
   used to suggest everything went. They also say what the administrator log
   keeps when you delete your workspace, and the privacy page says when a login
-  you also use for a workspace or as a buyer stays. It also says that the
-  Razorpay subscription ID is kept until Razorpay confirms the subscription has
-  ended. What is deleted has not changed.
+  you also use for a workspace or as a buyer stays. What is deleted has not
+  changed.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
@@ -203,6 +216,12 @@ than a written entry. Newest first.
   Deleting your ConvoReal account still deletes the whole login, a Portfolio on
   it included; the app now says so first, and that owner's WhatsApp updates
   stop.
+
+- **Deleting a workspace from the admin screen keeps logins people still use.**
+  It deleted the login of every member, so someone who also used Portfolio, as
+  an owner or a buyer, lost that too. A login that is also used for Portfolio or
+  another workspace now stays, and the admin screen says so before the deletion
+  and how many were not deleted after it.
 
 #### 27 December 2026
 

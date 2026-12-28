@@ -346,16 +346,17 @@ export default function PrivacyPage() {
                 </strong>{' '}
                 if a workspace ever started a {BRANDING.name} subscription
                 through Razorpay, even one that was never paid for, we make sure
-                it is cancelled once the workspace is deleted, so that it cannot
-                charge you again. Until Razorpay confirms that it has ended, we
-                keep the Razorpay subscription ID, the workspace&apos;s internal
-                ID, the date the plan was due to end if you had already
-                cancelled it, and when and how often we tried, with any error.
-                This entry holds no name or contact details, but the
-                subscription ID can be matched to Razorpay&apos;s own records.
-                We erase it as soon as Razorpay confirms, and check at least
-                once a day until then. If the subscription was paid for, its ID
-                can also stay in the payment records above.
+                it is cancelled once the workspace is deleted, whoever deleted
+                it, so that it cannot charge you again. Until Razorpay confirms
+                that it has ended, we keep the Razorpay subscription ID, the
+                workspace&apos;s internal ID, the date the plan was due to end
+                if you had already cancelled it, and when and how often we
+                tried, with any error. This entry holds no name or contact
+                details, but the subscription ID can be matched to
+                Razorpay&apos;s own records. We erase it as soon as Razorpay
+                confirms, and check at least once a day until then. If the
+                subscription was paid for, its ID can also stay in the payment
+                records above.
               </p>
               <p id="administrator-log" className="text-slate-300">
                 <strong className="text-slate-200">Administrator log:</strong>{' '}
@@ -399,10 +400,12 @@ export default function PrivacyPage() {
                 </li>
               </ol>
               <p className="text-slate-300">
-                If our team deletes a whole workspace, the logins of all its
-                members are deleted too. The files, invitations, payment
-                records, subscriptions being cancelled and administrator log
-                entries described above are kept in that case as well.
+                If our team deletes a whole workspace, its members&apos; logins
+                are deleted too, except a login that is also used for the owner
+                or buyer portal or for another workspace. The files,
+                invitations, payment records, subscriptions being cancelled and
+                administrator log entries described above are kept in that case
+                as well.
               </p>
             </section>
           </div>
