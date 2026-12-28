@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Deleting a workspace no longer fails on a database restored from a
+  backup.** If the workspace held an approved, executed or replaced deal
+  document, a deal timeline, a published update or a paid co-broker payout,
+  the deletion stopped after the teammates had already been moved out. It now
+  goes through. These records are still protected while the workspace is in
+  use.
+  **Migration required:** `20261228093500_deal_guards_allow_workspace_delete.sql`.
+
 - **The bot no longer says "nothing fits" when a listing it already shared
   does.** A buyer who restated their areas was told nothing live fits, although
   the plot sent the day before still matched. The reply now names that listing
