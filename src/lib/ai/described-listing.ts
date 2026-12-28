@@ -152,6 +152,10 @@ function parseMeasures(text: string): Measure[] {
   return measures;
 }
 
+export function statesMeasure(text: string): boolean {
+  return MEASURE.test(text);
+}
+
 function close(a: number, b: number): boolean {
   return Math.abs(a - b) <= Math.max(a, b) * RELATIVE_TOLERANCE;
 }

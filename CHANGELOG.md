@@ -19,12 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **Saving a property on the phone closes the form again.** After a save the Edit
-  property screen stayed open and could freeze until the app was restarted, and
-  saving a second time warned that someone else had changed the listing when it
-  was your own first save. The changes had been saved each time. The same fault
-  is fixed on the deal form and New appointment, and Discard now leaves the
-  property, deal, appointment and contact screens as it should.
+- **An owner who replies to a broadcast about another property is answered about
+  that property.** An owner who answered a Hollywood Town broadcast with "Send me
+  details" was told about their own IT park, because the broadcast named the
+  listing in words rather than by code or title. The bot now reads the project
+  and size a broadcast mentions, and a quoted message always decides which
+  listing the reply is about.
 
 - **The live Helper now understands “send it from my personal WhatsApp”.** After
   a broadcast it treats that as following up the people it missed, and never
@@ -359,6 +359,13 @@ than a written entry. Newest first.
   removed from the team, nobody was reminded. Your reminder is now turned back
   on, and you can turn it off again.
   **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
+
+- **Saving a property on the phone closes the form again.** After a save the Edit
+  property screen stayed open and could freeze until the app was restarted, and
+  saving a second time warned that someone else had changed the listing when it
+  was your own first save. The changes had been saved each time. The same fault
+  is fixed on the deal form and New appointment, and Discard now leaves the
+  property, deal, appointment and contact screens as it should.
 
 #### 27 December 2026
 
