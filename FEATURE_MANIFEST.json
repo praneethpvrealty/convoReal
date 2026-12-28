@@ -9270,6 +9270,34 @@
           ]
         },
         {
+          "id": "ACC-035",
+          "rule": "A person who leaves a workspace is no longer the creator of its listings. properties.user_id is the member who added the listing, and it is who an alert goes to when the contact has no agent (hot viewers, showcase check-in replies, dropped, sold and reviewed enquiries, listing feedback, preference next steps), and who showcase enquiries, questions, document requests, location requests and reshare links are filed under. Its foreign key clears it when the login is deleted; a trigger on profiles clears it in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id). It becomes NULL, never another member: every reader of properties.user_id must accept NULL, which listings added from the owner portal already have, and fall back to the workspace's own default, the member whose WhatsApp connection it is or the account owner. GET /api/properties/[id]/imports leaves an empty importer out of its profile lookup, because a null in that filter is not a uuid and failed the request. properties.updated_at does not move, as it does not when a login is deleted (ACC-027): the sitemap and the listing page give it to search engines and top listings are ranked by it. A role, team or name change inside the account clears nothing, and somebody who joins again does not get their listings back. Before this, a person removed from the team kept getting push and WhatsApp alerts, with client names and numbers, about every listing they had added. The regression case runs the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/clear-departed-listing-creator.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/imports/route.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/showcase/hot-viewers.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/whatsapp/enquiry-close.test.ts",
+              "case": "[ACC-035]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114700_clear_departed_listing_creator.sql",
+            "src/app/api/properties/[id]/imports/route.ts",
+            "src/lib/showcase/hot-viewers.ts",
+            "src/lib/whatsapp/enquiry-close.ts"
+          ]
+        },
+        {
           "id": "ACC-007",
           "rule": "A read-only member (profiles.is_read_only) cannot manage the team, whatever account_role or org_role they hold. PATCH and DELETE /api/account/members/[userId] use requireWriteRole('admin'), POST /api/account/transfer-ownership uses requireWriteRole('owner'), PATCH /api/account/members/[userId]/org-role and /team refuse ctx.isReadOnly after their org-role check, and DELETE /api/account/delete refuses a read-only owner before relocating teammates; each answers 403 before calling the database. The SECURITY DEFINER functions behind them refuse on their own, so the member's own JWT cannot run them through PostgREST RPC either: set_member_role, set_member_org_role, set_member_team, remove_account_member and transfer_account_ownership check is_account_writer(<caller's account>, 'agent') right after resolving the caller's profile and raise 42501 before any write. Every other check in them (role thresholds, same-account target, the owner and Manager carve-outs, the Leader team rules) is unchanged. mark_bot_instructions_fired, which already did nothing unless auth.role() is service_role, is executable by service_role only.",
           "tests": [

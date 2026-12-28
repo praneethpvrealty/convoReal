@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Alerts about a listing no longer go to someone you removed from the team.**
+  If they had added the listing, they could still get alerts about its buyers:
+  hot viewers, dropped or sold enquiries, and document and location requests.
+  Those alerts now go to the workspace's default person instead. The listing no
+  longer records who added it, and its last-edited date does not change.
+  **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
+
 - **A renewal payment that fails is now noticed.** Before, the workspace kept
   its paid plan with no payment and nobody was told. Now the plan stays while
   Razorpay tries again, for about three days, and the owner gets a notice in
