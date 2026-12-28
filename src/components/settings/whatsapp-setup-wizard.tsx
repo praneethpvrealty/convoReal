@@ -157,7 +157,7 @@ const GUIDE_STEPS: GuideStepDef[] = [
     title: 'Add and verify your number',
     time: '~10 min',
     intro:
-      'This is the number buyers will message. Important: the number must NOT be active in the WhatsApp app on any phone — Meta will refuse it. A fresh SIM works best; if your number is on the app today, either use a new number or delete the WhatsApp account on that phone first (your phone chats stay backed up).',
+      'This is the number buyers will message. Important: the number must NOT be active in the WhatsApp or WhatsApp Business app on any phone — Meta will refuse it. Use a new SIM or an unused number if you can. Moving a number that is on the app means deleting its WhatsApp account first, which permanently erases its chats and removes it from every group. Nothing carries over to ConvoReal, so export any chats you need before you delete it.',
     checklist: [
       <>
         In your app&apos;s dashboard, open <Strong>WhatsApp → API Setup</Strong>{' '}

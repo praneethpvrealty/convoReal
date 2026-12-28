@@ -26,6 +26,14 @@ than a written entry. Newest first.
   error codes and a checklist to print. It no longer says the WhatsApp Business
   app can stay on a connected number, which ConvoReal does not support yet.
 
+- **Clear warning before you move a number off WhatsApp.** The guided setup
+  and the "Do it for me" form used to say your phone chats were safe when you
+  connected a number already on WhatsApp. They are not: the number's WhatsApp
+  account has to be deleted first, which erases its chats. Both now say so and
+  suggest a separate number. The two WhatsApp pages of the quick-start guide
+  are rewritten too: they no longer say the WhatsApp Business app can stay on a
+  connected number.
+
 #### 27 December 2026
 
 - **Contact names are shown in full across the mobile app.** A name next to a

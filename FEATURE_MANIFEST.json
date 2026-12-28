@@ -6457,6 +6457,21 @@
             "src/app/api/whatsapp/embedded-signup/complete/route.ts",
             "src/components/settings/embedded-signup-button.tsx"
           ]
+        },
+        {
+          "id": "WAN-009",
+          "rule": "Setup copy never suggests that a number's phone chats survive the move to ConvoReal, or that the WhatsApp app can stay on a connected number. The number step of the guided setup and the Do it for me form both recommend a separate number and say that moving one already on WhatsApp means deleting its WhatsApp account, which permanently erases its chats.",
+          "tests": [
+            {
+              "file": "src/components/settings/whatsapp-setup-wizard.test.tsx",
+              "case": "[WAN-009]"
+            }
+          ],
+          "guards": [
+            "src/components/settings/whatsapp-setup-wizard.tsx",
+            "src/components/settings/whatsapp-concierge-form.tsx",
+            "docs/marketing/quick-start-whatsapp-pages.html"
+          ]
         }
       ]
     },

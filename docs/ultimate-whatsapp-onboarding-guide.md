@@ -66,7 +66,7 @@ Before starting, the client must have a verified Meta Business Portfolio.
    - **Description**: Optional brief description.
 4. **Enter Phone Number**:
    - Input the phone number (mobile or landline).
-   - **IMPORTANT**: This number **MUST NOT** be registered on a personal WhatsApp or WhatsApp Business mobile app. If it is, delete the account on the mobile app first.
+   - **IMPORTANT**: This number **MUST NOT** be registered on a personal WhatsApp or WhatsApp Business mobile app. If it is, use a different number where possible. Moving it means deleting its WhatsApp account first, which permanently erases its chats and removes it from every group, so export any chats worth keeping before you delete it.
 5. Choose verification method: **SMS** or **Phone Call**, verify the OTP, and click **Save**.
 
 ---
