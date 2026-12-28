@@ -13,7 +13,7 @@ import {
   asksWhoWeAre,
   buildOwnerIdentityReply,
 } from './owner-reply';
-import type { SubjectThread } from '@/lib/learning/subject';
+import { decideSubjects, type SubjectThread } from '@/lib/learning/subject';
 import type { OwnerDigest } from './owner-digest';
 
 function listing(overrides?: Partial<OwnedListing>): OwnedListing {
@@ -283,6 +283,96 @@ describe('[CNV-012] speaksAsBuyer', () => {
       at: '2026-10-28T04:50:00Z',
     });
     expect(speaksAsBuyer(thread, ['kor'], now)).toBe(false);
+  });
+
+  describe('a broadcast that pitches a listing in prose', () => {
+    const itPark = {
+      id: 'itpark',
+      title: 'IT Park for Sale in HAL Domlur',
+      property_code: 'PROP-2645',
+      status: 'Available',
+    };
+    const hollywood = {
+      id: 'hollywood',
+      title: '3710 Sqft corner plot in HOLLYWOOD TOWN, Devanahalli.',
+      project: 'HOLLYWOOD TOWN',
+      property_code: 'PROP-3151',
+      status: 'Available',
+      land_area: 3710,
+      land_area_unit: 'Sq.Ft.',
+    };
+    const broadcast =
+      'Hello Mr. Dhruv, here is an update from Aryavarta Ventures for you.\n\nWe have a new property listed in Hollywood Town measuring 3,710 sq ft. Please let us know if you would like more details or wish to arrange a site visit.\n\nReply to this message if you would like to know more, and we will get back to you.';
+    const askedAt = Date.parse('2026-12-28T14:42:08Z');
+    const digestAt = Date.parse('2026-12-22T04:30:39Z');
+    const thread = (overrides?: Partial<SubjectThread>): SubjectThread => ({
+      messages: [
+        {
+          sender: 'customer',
+          text: 'Send me details',
+          at: '2026-12-28T14:41:11Z',
+          messageId: 'in-1',
+        },
+        { sender: 'agent', text: broadcast, at: '2026-12-28T14:39:29Z' },
+      ],
+      shares: [{ propertyId: 'old-share', at: '2026-11-18T04:55:41Z' }],
+      candidates: [itPark, hollywood],
+      currentMessageId: 'in-1',
+      ...overrides,
+    });
+
+    it('answers an owner who replies to it as a buyer', () => {
+      expect(speaksAsBuyer(thread(), ['itpark'], askedAt, digestAt)).toBe(true);
+      expect(decideSubjects(thread())).toEqual(['hollywood']);
+    });
+
+    it('answers a quote of it as a buyer whatever was said since', () => {
+      const quoting = thread({ quotedText: broadcast });
+      quoting.messages.splice(1, 0, {
+        sender: 'agent',
+        text: 'Regarding your listing, IT Park for Sale in HAL Domlur (PROP-2645)',
+        at: '2026-12-28T14:41:35Z',
+      });
+      expect(speaksAsBuyer(quoting, ['itpark'], askedAt, askedAt)).toBe(true);
+      expect(decideSubjects(quoting)).toEqual(['hollywood']);
+    });
+
+    it('settles a project with several listings by the figure', () => {
+      const sibling = {
+        ...hollywood,
+        id: 'sibling',
+        title: '2400 Sqft plot in HOLLYWOOD TOWN',
+        property_code: 'PROP-3152',
+        land_area: 2400,
+      };
+      const candidates = [itPark, sibling, hollywood];
+      expect(decideSubjects(thread({ candidates }))).toEqual(['hollywood']);
+      expect(
+        decideSubjects(thread({ candidates, quotedText: broadcast }))
+      ).toEqual(['hollywood']);
+    });
+
+    it('never answers about their own listing when the quoted project is ambiguous', () => {
+      const candidates = [itPark, hollywood, { ...hollywood, id: 'twin' }];
+      const quoting = thread({ candidates, quotedText: broadcast });
+      expect(speaksAsBuyer(quoting, ['itpark'], askedAt, digestAt)).toBe(true);
+      expect(decideSubjects(quoting)).toEqual([]);
+    });
+
+    it('keeps the owner reply when it pitches their own listing or a digest followed it', () => {
+      expect(speaksAsBuyer(thread(), ['hollywood'], askedAt, digestAt)).toBe(
+        false
+      );
+      expect(
+        speaksAsBuyer(
+          thread({ quotedText: broadcast }),
+          ['hollywood'],
+          askedAt,
+          digestAt
+        )
+      ).toBe(false);
+      expect(speaksAsBuyer(thread(), ['itpark'], askedAt, askedAt)).toBe(false);
+    });
   });
 
   it('lets a buyer context lapse after the window', () => {

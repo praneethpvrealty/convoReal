@@ -23,6 +23,13 @@ than a written entry. Newest first.
   longer requests your precise position. It needs a new Android build, so it
   does not reach phones as an app update.
 
+- **An owner who replies to a broadcast about another property is answered about
+  that property.** An owner who answered a Hollywood Town broadcast with "Send me
+  details" was told about their own IT park, because the broadcast named the
+  listing in words rather than by code or title. The bot now reads the project
+  and size a broadcast mentions, and a quoted message always decides which
+  listing the reply is about.
+
 - **The live Helper now understands “send it from my personal WhatsApp”.** After
   a broadcast it treats that as following up the people it missed, and never
   opens the business inbox instead. People under WhatsApp's marketing limit can
