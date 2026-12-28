@@ -145,6 +145,11 @@ export function LiveFollowUp({
       </div>
       {person && (
         <>
+          {person.warning && (
+            <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+              {person.warning}
+            </p>
+          )}
           <p className="mt-2 max-h-28 overflow-y-auto rounded-lg bg-slate-900 px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-slate-200">
             {namedFollowUp(followUp.message, person.name)}
             {followUp.listing && (!chat || chat.linked) && (

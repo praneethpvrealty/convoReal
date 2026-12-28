@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BROADCAST_DELETE_CONFIRM,
+  broadcastFinishedSummary,
   broadcastStatusConfig,
   getBroadcastStatus,
   getRecipientStatus,
@@ -38,6 +39,17 @@ describe('getBroadcastStatus', () => {
       expect(v.classes).toMatch(/text-[a-z]+(-\d+)?/);
       expect(v.classes).toMatch(/border-[a-z]+(-\d+)?\/20/);
     }
+  });
+});
+
+describe('broadcastFinishedSummary', () => {
+  it('[CPL-050] says how many went out and how many failed', () => {
+    expect(
+      broadcastFinishedSummary({ sent_count: 14, failed_count: 9 })
+    ).toMatch(/^14 sent, 9 failed so far\. .*retry/);
+    expect(broadcastFinishedSummary({ sent_count: 4, failed_count: 0 })).toBe(
+      '4 sent, none failed so far.'
+    );
   });
 });
 

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ImageCleanupConfig } from './image-cleanup-config';
 import { notifyOwnerImageCleanup } from './image-cleanup-notify';
 import { storageObjectPath } from './url';
-import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
+import { queueFileDeletion } from './stored-file-deletion';
 
 /**
  * Property image cleanup engine — the reversible state machine behind the
@@ -13,7 +13,7 @@ import { purgeResizedPhotos } from '@/lib/storage/purge-resized-photos';
  * plus an escape hatch: a `warned` property whose owner re-activated it
  * (status no longer terminal) is reset to `active`. `dereference` keeps the
  * blobs and snapshots the URLs to image_cleanup_log; `purge` (opt-in) is the
- * only step that deletes blobs. Every phase honours `dry_run` (compute +
+ * only step that queues blobs for deletion. Every phase honours `dry_run` (compute +
  * report, mutate nothing) and `max_per_run` (blast-radius cap), and is
  * idempotent (guarded state transitions make re-runs safe).
  */
@@ -39,6 +39,32 @@ interface PropRow {
   images: string[] | null;
   images_cleanup_warned_at: string | null;
   images_dereferenced_at: string | null;
+}
+
+/**
+ * Photos the clean-up took off a listing, which only its log still names.
+ * Null when the log could not be read.
+ */
+export async function dereferencedImages(
+  admin: SupabaseClient,
+  accountId: string,
+  propertyId: string
+): Promise<string[] | null> {
+  const { data, error } = await admin
+    .from('image_cleanup_log')
+    .select('snapshot')
+    .eq('account_id', accountId)
+    .eq('property_id', propertyId)
+    .eq('phase', 'dereference')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error('[image-cleanup] snapshot read failed:', error.message);
+    return null;
+  }
+  const snapshot = data?.snapshot as { images?: string[] } | null | undefined;
+  return snapshot?.images ?? [];
 }
 
 /** Reverse a public URL to its bucket key (`<accountId>/img-...`). */
@@ -263,34 +289,20 @@ export async function runImageCleanup(
 
     for (const r of (derefRows ?? []) as { id: string; account_id: string }[]) {
       // Recover the original URLs from the dereference snapshot.
-      const { data: logRow } = await admin
-        .from('image_cleanup_log')
-        .select('snapshot')
-        .eq('property_id', r.id)
-        .eq('phase', 'dereference')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const urls: string[] =
-        (logRow as { snapshot?: { images?: string[] } } | null)?.snapshot
-          ?.images ?? [];
+      const urls = await dereferencedImages(admin, r.account_id, r.id);
+      if (!urls) {
+        summary.errors++;
+        continue;
+      }
       const paths = urls.map(extractStoragePath).filter(Boolean) as string[];
 
       if (config.dry_run) {
         summary.purged++;
         continue;
       }
-      if (paths.length > 0) {
-        const { error } = await admin.storage.from(BUCKET).remove(paths);
-        if (error) {
-          console.error(
-            `[image-cleanup] blob delete failed for ${r.id}:`,
-            error.message
-          );
-          summary.errors++;
-          continue;
-        }
-        await purgeResizedPhotos(paths.map((path) => `${BUCKET}/${path}`));
+      if (!(await queueFileDeletion(admin, r.account_id, urls))) {
+        summary.errors++;
+        continue;
       }
       const { error } = await admin
         .from('properties')

@@ -29,6 +29,11 @@ import {
   type LiveHelperSubject,
 } from '@/lib/copilot/live/agent';
 import {
+  findLiveDelivery,
+  findLiveSent,
+} from '@/lib/copilot/live/broadcast-history';
+import { findLiveListingOffer } from '@/lib/copilot/live/listing-offer';
+import {
   findLivePeople,
   findLiveUnreached,
 } from '@/lib/copilot/live/people-query';
@@ -152,6 +157,10 @@ export async function POST(req: NextRequest) {
               audience: (query) => findCopilotInterestAudience(ctx, query),
               people: (query) => findLivePeople(ctx, query),
               unreached: (broadcastId) => findLiveUnreached(ctx, broadcastId),
+              delivery: (contactIds) => findLiveDelivery(ctx, contactIds),
+              sent: (words) => findLiveSent(ctx, words),
+              offer: (listingId, toAgents) =>
+                findLiveListingOffer(ctx, listingId, toAgents),
               helper,
             });
           }
