@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **A property on an issued invoice can be deleted, and so can a household.**
+  Deleting a property, or unlinking two people who buy together, failed if any
+  invoice that was no longer a draft was linked to them, and cancelling the
+  invoice did not help. Both now work. The invoice stays on its deal exactly as
+  it was, without that link. A deal with an issued invoice still cannot be
+  deleted, because its page is where the invoice is found.
+  **Migration required:** `20261228122139_property_household_delete_clears_invoices.sql`.
+
 - **Alerts about a listing no longer go to someone you removed from the team.**
   If they had added the listing, they could still get alerts about its buyers:
   hot viewers, dropped or sold enquiries, and document and location requests.

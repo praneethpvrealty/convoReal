@@ -2474,7 +2474,7 @@
         },
         {
           "id": "INV-002",
-          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact only clears the link to them; only a draft is editable.",
+          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact, property or household only clears that link; only a draft is editable.",
           "tests": [
             {
               "file": "src/lib/invoices/pdf.test.ts",
@@ -2594,6 +2594,19 @@
             "src/lib/storage/deal-documents.ts",
             "src/lib/deals/upload-document.ts",
             ".github/workflows/eas-update.yml"
+          ]
+        },
+        {
+          "id": "INV-009",
+          "rule": "Deleting a property, or removing a household, is never refused because an issued invoice names it. enforce_invoice_immutability accepts property_id or party_id being cleared when nothing else on the row changes and the property or household is really gone, which is true only inside its own delete; the invoice keeps its contents and stays on its deal. While it exists, unlinking it or pointing the invoice at another is refused, whether or not the caller can see it. An issued invoice does block deleting its deal: the deal is the only place the app lists its invoices, so without it the invoice could not be opened, cancelled or marked paid.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/property-household-delete-clears-invoices.test.ts",
+              "case": "[INV-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122139_property_household_delete_clears_invoices.sql"
           ]
         }
       ]
