@@ -360,6 +360,13 @@ than a written entry. Newest first.
   on, and you can turn it off again.
   **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
 
+- **Saving a property on the phone closes the form again.** After a save the Edit
+  property screen stayed open and could freeze until the app was restarted, and
+  saving a second time warned that someone else had changed the listing when it
+  was your own first save. The changes had been saved each time. The same fault
+  is fixed on the deal form and New appointment, and Discard now leaves the
+  property, deal, appointment and contact screens as it should.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the
