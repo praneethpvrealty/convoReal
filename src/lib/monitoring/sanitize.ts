@@ -1,4 +1,5 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/nextjs';
+import { restoreTraceIds } from './trace-ids';
 
 const NETWORK_IDENTITY_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
 
@@ -95,7 +96,10 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
     breadcrumb.data = sanitizeValue(breadcrumb.data) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(event.contexts) as ErrorEvent['contexts'];
+  event.contexts = restoreTraceIds(
+    sanitizeValue(event.contexts) as ErrorEvent['contexts'],
+    event.contexts
+  );
   event.extra = sanitizeValue(event.extra) as ErrorEvent['extra'];
 
   return event;
