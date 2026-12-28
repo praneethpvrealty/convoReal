@@ -252,6 +252,51 @@ describe('[BIL-005] a downgrade changes what Razorpay charges next', () => {
         expect(row()).toMatchObject({ status: 'active', pending_plan: null });
       }
     );
+
+    describe('and the earlier one was never saved here', () => {
+      const unsaved = {
+        'the save failed': async (current: string) => {
+          connect({ planId: current });
+          h.savesFail = true;
+          expect((await downgrade.POST(request('solo_pro'))).status).toBe(500);
+          h.savesFail = false;
+        },
+        'Razorpay made it after we stopped waiting': async (
+          current: string
+        ) => {
+          connect({ planId: current, faults: [{ on: 'PATCH' }] });
+          expect((await downgrade.POST(request('solo_pro'))).status).toBe(502);
+          razorpay.subscription.scheduledPlanId = 'plan_solo';
+          waitFiveMinutes();
+        },
+      };
+
+      it.each(
+        Object.entries(unsaved).flatMap(([why, leaveUnsaved]) =>
+          Object.entries(attempts).map(
+            ([name, attempt]) => [why, name, leaveUnsaved, attempt] as const
+          )
+        )
+      )(
+        'says it was withdrawn (%s, then %s)',
+        async (_why, name, leaveUnsaved, attempt) => {
+          const plan = name === 'an upgrade' ? 'team' : 'agency';
+          subscribe({ plan, razorpay_plan_id: `plan_${plan}` });
+          await leaveUnsaved(`plan_${plan}`);
+          expect(razorpay.nextCharge()).toBe('plan_solo');
+          expect(row().pending_plan).toBeNull();
+
+          razorpay.subscription.faults = [
+            { on: failing(name), kind: 'refused' },
+          ];
+          const res = await attempt();
+          expect(res.status).toBe(502);
+          expect((await res.json()).error).toMatch(/was withdrawn.*choose/);
+          expect(razorpay.nextCharge()).toBe(`plan_${plan}`);
+          expect(row()).toMatchObject({ plan, pending_plan: null });
+        }
+      );
+    });
   });
 
   it('refuses a plan that has no Razorpay price before touching anything', async () => {

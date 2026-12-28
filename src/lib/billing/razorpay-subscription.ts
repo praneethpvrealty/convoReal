@@ -268,7 +268,9 @@ export async function withdrawScheduledChange(
   await clearPendingChange(admin, accountId);
 }
 
-/** Null when Razorpay did not confirm it either way. */
+/** Null when Razorpay did not confirm it either way. False, too, when the plan
+ *  we would put back is the one Razorpay is already on: the earlier change was
+ *  never saved here, so which plan it was for is not known. */
 async function restoreScheduledChange(
   sub: ChangeableSubscription,
   live: LiveSubscription
@@ -280,7 +282,7 @@ async function restoreScheduledChange(
         sub.billing_cycle ?? 'monthly'
       )
     ];
-  if (!planId) return false;
+  if (!planId || planId === live.planId) return false;
   try {
     await changeRazorpayPlan(live.id, planId, 'cycle_end');
     return true;
