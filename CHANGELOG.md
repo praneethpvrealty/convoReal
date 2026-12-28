@@ -26,6 +26,15 @@ than a written entry. Newest first.
   with that team. Chats already worked this way. **Migration required:**
   `20261228110410_unassign_departed_agent_contacts.sql`.
 
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to.
+  **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
   document, a deal timeline, a published update or a paid co-broker payout,
@@ -83,6 +92,15 @@ than a written entry. Newest first.
   new photo from the listing, and a photo removed in that save came back. The
   listing now keeps exactly the photos you saved, and turning the switch on
   makes all of them private. On web and mobile.
+- **You can delete your account when your workspace is archived.** Delete my
+  account in the mobile app was refused with a message to contact support. An
+  owner can now delete their account and the archived workspace with it, and a
+  member can delete their own login. Everything else in an archived workspace
+  stays blocked.
+- **Workspaces their owner deletes are now in the audit log.** Only deletions by
+  a platform admin were recorded. When an owner deletes their account, the log
+  now keeps the workspace's name and ID, the owner's user ID, the number of
+  members and the date, and no email address. The privacy policy says so.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
@@ -137,6 +155,16 @@ than a written entry. Newest first.
   app is refused with an explanation, and "Verify with Meta" says live only when
   ConvoReal's own app is receiving the messages. Self-hosters: keep
   `META_APP_SECRET` set to the secret of the app that issued your token.
+
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
 
 #### 27 December 2026
 
