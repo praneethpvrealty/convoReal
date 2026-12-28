@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **An appointment is no longer left without a reminder when its assignee
+  leaves.** It goes back to the person who created it, but if they had turned
+  their own reminders off, nobody was reminded. Their reminders for that
+  appointment now come back on. They can turn them off again.
+  **Migration required:** `20261228132633_departed_assignee_reminds_creator.sql`.
+
 - **Somebody removed from a workspace is no longer alerted about it.** If they
   had connected WhatsApp, they went on getting many of its alerts, with client
   names and numbers. The WhatsApp connection, and the flows and automations

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { reminderMemberIds } from '@/lib/calendar/reminder-members';
 import {
   AUTH_SCHEMA,
   canRunPostgres,
@@ -437,6 +438,79 @@ describe.skipIf(!canRunPostgres)(
            WHERE title = 'given by them';`
         )
       ).toBe('their own, finished');
+    });
+
+    describe('when creators had turned their own reminders off', () => {
+      const OFF = 'UPDATE appointments SET remind_creator = false;';
+
+      const reminded = (change: string) =>
+        Object.fromEntries(
+          Object.entries(
+            JSON.parse(
+              sql(
+                'postgres',
+                `BEGIN;
+                 ${change}
+                 SELECT json_object_agg(t.title, json_build_object(
+                   'user_id', c.full_name, 'assigned_to', p.full_name,
+                   'remind_creator', t.remind_creator
+                 )) FROM appointments t
+                 JOIN profiles c ON c.user_id = t.user_id
+                 LEFT JOIN profiles p ON p.user_id = t.assigned_to
+                 WHERE t.status = 'scheduled';
+                 ROLLBACK;`
+              )
+            ) as Record<string, Parameters<typeof reminderMemberIds>[0]>
+          ).map(([title, row]) => [title, reminderMemberIds(row)])
+        );
+
+      it.each([
+        ...Object.entries(LEAVE),
+        [
+          'deletes their login',
+          `${handedOver}
+           DELETE FROM auth.users WHERE id = ${key('agent')};`,
+        ],
+      ])(
+        'reminds whoever gets the appointments of an agent who %s',
+        (_how, leave) => {
+          expect(reminded(`${OFF} ${leave}`)).toEqual({
+            'their own': ['owner'],
+            'their own, unassigned': ['owner'],
+            'given to them': ['teammate'],
+            'given to them by someone who left': ['owner'],
+            'given by them': ['teammate'],
+            "a teammate's": [],
+            'already orphaned': ['owner'],
+            'in another workspace': [],
+          });
+        }
+      );
+
+      it('reminds the creator when an old form gives one to somebody who left', () => {
+        expect(
+          reminded(
+            `${REMOVED}
+             UPDATE appointments
+             SET assigned_to = ${key('agent')}, remind_creator = false
+             WHERE title = ${quote("a teammate's")};`
+          )["a teammate's"]
+        ).toEqual(['teammate']);
+      });
+
+      it('lets the creator turn them off again', () => {
+        expect(reminded(`${REMOVED} ${OFF}`)['given to them']).toEqual([]);
+      });
+
+      it('leaves them off when a member is taken off by hand', () => {
+        expect(
+          reminded(
+            `${OFF}
+             UPDATE appointments SET assigned_to = NULL
+             WHERE title = 'given to them';`
+          )['given to them']
+        ).toEqual([]);
+      });
     });
 
     it('leaves updated_at working for the rest of the transaction', () => {
