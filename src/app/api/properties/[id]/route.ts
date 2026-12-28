@@ -29,7 +29,10 @@ import {
   maskPropertyForViewer,
   type LocationViewer,
 } from '@/lib/inventory/location-guard';
-import { applyGatingCustody } from '@/lib/inventory/gated-photos';
+import {
+  applyGatingCustody,
+  type PhotoCustodyRow,
+} from '@/lib/inventory/gated-photos';
 import { rentalYieldPercent } from '@/lib/inventory/rental-yield';
 import { khataColumns } from '@/lib/inventory/e-khata-fields';
 import { supabaseAdmin } from '@/lib/supabase/admin';
@@ -768,7 +771,9 @@ export async function PUT(
     //
     // Runs before the write so the arrays and the objects land in one
     // update; a storage failure narrows the plan rather than failing the
-    // save, and re-saving retries the stragglers.
+    // save, and re-saving retries the stragglers. The photos moved are the
+    // ones this save leaves on the listing, so one added or removed along
+    // with the switch is honoured.
     let photosMoved = false;
     if (updateData.showcase_visibility !== undefined) {
       const wasGated =
@@ -776,15 +781,14 @@ export async function PUT(
           .showcase_visibility === 'teaser';
       const willGate = updateData.showcase_visibility === 'teaser';
       if (wasGated !== willGate) {
+        const photoRow = existing as PhotoCustodyRow;
         try {
           const custodyUpdate = await applyGatingCustody(
             supabaseAdmin(),
             ctx.accountId,
-            existing as {
-              id: string;
-              images?: string[] | null;
-              private_images?: string[] | null;
-              gated_locked_images?: string[] | null;
+            {
+              ...photoRow,
+              images: (updateData.images as string[]) ?? photoRow.images,
             },
             willGate ? 'lock' : 'unlock'
           );

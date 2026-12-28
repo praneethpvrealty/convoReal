@@ -10,11 +10,7 @@ import {
   View,
 } from 'react-native';
 
-import {
-  AppDialog,
-  showAppDialog,
-  useAppDialog,
-} from '@/components/app-dialog';
+import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { DeleteAccountRow } from '@/components/delete-account-row';
 import {
   ChoiceChip,
@@ -23,12 +19,9 @@ import {
   SectionLabel,
   TextField,
 } from '@/components/ui';
-import {
-  PORTFOLIO_DELETED_LOGIN_KEPT,
-  deletePortfolioConsequence,
-} from '@/lib/account-deletion';
+import { PORTFOLIO_DELETE_CONSEQUENCE } from '@/lib/account-deletion';
 import { ApiError } from '@/lib/api';
-import { signOut, useAuthStore } from '@/lib/auth-store';
+import { signOut } from '@/lib/auth-store';
 import { deleteDenAccount, fetchDenMe, updateDenSettings } from '@/lib/den-api';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
@@ -41,7 +34,6 @@ const DIGESTS = ['off', 'daily', 'weekly'] as const;
 export default function DenSettingsScreen() {
   const { colors, fonts: f } = useTheme();
   const setSurface = useSurface((s) => s.setSurface);
-  const hasStaffProfile = useAuthStore((s) => s.profile !== null);
   const me = useQuery({ queryKey: ['den-me'], queryFn: fetchDenMe });
 
   const [name, setName] = useState('');
@@ -85,16 +77,6 @@ export default function DenSettingsScreen() {
   async function handleSignOut() {
     await signOut();
     setSurface('staff');
-  }
-
-  function handleDeleted(loginKept: boolean) {
-    setSurface('staff');
-    if (!loginKept) return;
-    router.replace('/(app)/(tabs)');
-    queryClient.removeQueries({
-      predicate: ({ queryKey }) => String(queryKey[0]).startsWith('den-'),
-    });
-    showAppDialog(PORTFOLIO_DELETED_LOGIN_KEPT);
   }
 
   return (
@@ -192,9 +174,9 @@ export default function DenSettingsScreen() {
       </Pressable>
 
       <DeleteAccountRow
-        consequence={deletePortfolioConsequence(hasStaffProfile)}
+        consequence={PORTFOLIO_DELETE_CONSEQUENCE}
         onDelete={deleteDenAccount}
-        onDeleted={handleDeleted}
+        onDeleted={() => setSurface('staff')}
       />
 
       <Text

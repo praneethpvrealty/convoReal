@@ -1,29 +1,34 @@
 // ============================================================
 // DELETE /api/den/account
 //
-// Self-service deletion of an Owners Den login. Den signup happens
+// Self-service deletion of an Owners Den identity. Den signup happens
 // inside the mobile app (app/(auth)/den-login.tsx creates users), so
 // App Store Guideline 5.1.1(v) requires deleting one there too. The
 // staff counterpart is DELETE /api/account/delete.
 //
-// What goes: the auth user, and the den_users row with it
-// (den_contact_links CASCADE off that). What stays: the tenant-scoped
-// `contacts` rows the links pointed at — those are the agency's CRM
-// records, not the owner's account. Their WhatsApp digest consent is
-// revoked on the way out so a deleted owner stops receiving messages,
-// matching the lockstep the settings route keeps between the two
-// channels.
+// One login can hold more than the Den: phone sign-in resolves to
+// whichever auth user already has the verified number, which may be a
+// workspace member's or a buyer's (ACC-031). So there are two shapes:
 //
-// A login that is also staff (a profile, or a workspace it owns) is
-// not this route's to delete: signing in to the Den by WhatsApp code
-// reaches the same auth user. Only the den_users row goes, and
-// loginKept tells the app so (ACC-031). Deleting the login itself is
-// the staff route's job.
+//   Portal only — the auth user goes, and den_users with its
+//                 den_contact_links CASCADEs off it. One statement, so
+//                 a refused delete leaves the owner able to try again.
+//   Shared      — the login also has a profile, owns a workspace or is
+//                 a buyer. Only the den_users row goes; the login and
+//                 everything else on it stays.
+//
+// Either way the tenant-scoped `contacts` rows the links pointed at
+// stay — those are the agency's CRM records, not the owner's account.
+// Their WhatsApp digest consent is revoked on the way out so a deleted
+// owner stops receiving messages, matching the lockstep the settings
+// route keeps between the two channels.
 // ============================================================
 
 import { NextResponse } from 'next/server';
 
 import { UserFacingError } from '@/lib/auth/account';
+import { loginIsUsedFor } from '@/lib/auth/login-uses';
+import { stopOwnerDigests } from '@/lib/den/account-deletion';
 import { withDenAuth, denAdmin } from '@/lib/den/auth';
 
 export const DELETE = withDenAuth(async (ctx, req) => {
@@ -37,68 +42,34 @@ export const DELETE = withDenAuth(async (ctx, req) => {
   }
 
   const db = denAdmin();
-
-  const staffChecks = await Promise.all([
-    db.from('profiles').select('id').eq('user_id', ctx.userId).limit(1),
-    db.from('accounts').select('id').eq('owner_user_id', ctx.userId).limit(1),
+  const keepLogin = await loginIsUsedFor(db, ctx.userId, [
+    'profiles',
+    'accounts',
+    'buyer_users',
   ]);
-  const checkErr = staffChecks.find((check) => check.error)?.error;
-  if (checkErr) {
-    console.error('[den/account DELETE] staff login check failed:', checkErr);
+
+  const { error } = keepLogin
+    ? await db.from('den_users').delete().eq('id', ctx.denUserId)
+    : await db.auth.admin.deleteUser(ctx.userId);
+  if (error) {
+    console.error(
+      `[den/account DELETE] ${keepLogin ? 'den_users' : 'auth user'} delete failed:`,
+      error
+    );
     return NextResponse.json(
       { error: 'Could not delete your account' },
       { status: 500 }
     );
   }
-  const loginKept = staffChecks.some((check) => (check.data ?? []).length > 0);
 
-  if (ctx.links.length > 0) {
-    const { error: consentErr } = await db
-      .from('contacts')
-      .update({
-        owner_digest_consent: 'declined',
-        updated_at: new Date().toISOString(),
-      })
-      .in(
-        'id',
-        ctx.links.map((l) => l.contactId)
-      );
-    if (consentErr) {
-      console.error(
-        '[den/account DELETE] consent revoke failed (non-fatal):',
-        consentErr
-      );
-    }
-  }
-
-  if (loginKept) {
-    const { error: denErr } = await db
-      .from('den_users')
-      .delete()
-      .eq('id', ctx.denUserId);
-    if (denErr) {
-      console.error('[den/account DELETE] den_users delete failed:', denErr);
-      return NextResponse.json(
-        { error: 'Could not delete your account' },
-        { status: 500 }
-      );
-    }
-  } else {
-    const { error: authErr } = await db.auth.admin.deleteUser(ctx.userId);
-    if (authErr) {
-      console.error('[den/account DELETE] auth user delete failed:', authErr);
-      return NextResponse.json(
-        { error: 'Could not delete your login' },
-        { status: 500 }
-      );
-    }
-  }
-
-  console.log(
-    `[den/account DELETE] den user ${ctx.denUserId} deleted; login ${
-      loginKept ? 'kept for staff' : 'deleted'
-    }`
+  await stopOwnerDigests(
+    db,
+    ctx.links.map((l) => l.contactId)
   );
 
-  return NextResponse.json({ ok: true, loginKept });
+  console.log(
+    `[den/account DELETE] den user ${ctx.denUserId} deleted; login ${keepLogin ? 'kept' : 'deleted'}`
+  );
+
+  return NextResponse.json({ ok: true, loginDeleted: !keepLogin });
 });

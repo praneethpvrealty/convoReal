@@ -19,13 +19,23 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
-- **Deleting a Portfolio account no longer touches a login you also use for
-  ConvoReal.** An owner who used one login for both saw "Could not delete your
-  login" after their Portfolio side was already gone, and a teammate lost their
-  staff login with it. Now only the Portfolio account goes: the app says so
-  before you confirm, then takes you back to your workspace, still signed in.
-  An owner who uses the login only for Portfolio still has it deleted, and if
-  that fails nothing is removed, so they can try again.
+- **A workspace with recorded client payments can be deleted.** Deleting your
+  account failed if any deal's payment schedule had money received against it,
+  after your teammates had already been moved out. It now goes through. The
+  payment records are deleted with the workspace and cannot be recovered, so
+  keep your own copy of anything you must retain. In a workspace that is
+  still in use nothing changes: a received payment cannot be removed, and
+  neither can the deal it belongs to.
+  **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
+
+- **Deleting a workspace no longer fails on a database restored from a
+  backup.** If the workspace held an approved, executed or replaced deal
+  document, a deal timeline, a published update or a paid co-broker payout,
+  the deletion stopped after the teammates had already been moved out. It now
+  goes through. These records are still protected while the workspace is in
+  use.
+  **Migration required:** `20261228105000_deal_guards_allow_workspace_delete.sql`,
+  after `20261227100200_login_delete_keeps_workspace_rows.sql`.
 
 - **Only the owner can delete a team.** The app already offered this to the
   owner alone, but the server also accepted it from a leader, for any team in
@@ -70,6 +80,20 @@ than a written entry. Newest first.
   showed broken images. The importing workspace now gets its own private copies
   and the original keeps its photos. Making your own listing confidential works
   as before: its photos also disappear from any workspace that imported it.
+- **A photo added along with the confidential switch is no longer lost.**
+  Adding a photo and turning the switch on or off in the same save dropped the
+  new photo from the listing, and a photo removed in that save came back. The
+  listing now keeps exactly the photos you saved, and turning the switch on
+  makes all of them private. On web and mobile.
+- **You can delete your account when your workspace is archived.** Delete my
+  account in the mobile app was refused with a message to contact support. An
+  owner can now delete their account and the archived workspace with it, and a
+  member can delete their own login. Everything else in an archived workspace
+  stays blocked.
+- **Workspaces their owner deletes are now in the audit log.** Only deletions by
+  a platform admin were recorded. When an owner deletes their account, the log
+  now keeps the workspace's name and ID, the owner's user ID, the number of
+  members and the date, and no email address. The privacy policy says so.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
@@ -125,6 +149,16 @@ than a written entry. Newest first.
   ConvoReal's own app is receiving the messages. Self-hosters: keep
   `META_APP_SECRET` set to the secret of the app that issued your token.
 
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the
@@ -177,6 +211,24 @@ than a written entry. Newest first.
   Razorpay can't be reached beforehand, nothing is deleted and the message says
   so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
+- **Downgrading a plan now changes what is charged.** Choosing a lower plan
+  only changed our own records, so Razorpay kept charging the old price, even
+  after a move to Starter. The change is now scheduled in Razorpay for the end
+  of the billing cycle, and is shown only once Razorpay has accepted it. "Cancel
+  change", which always failed, now works for a move between paid plans. A move
+  to Starter ends the autopay and can't be undone, and the screen says so before
+  you confirm. Razorpay can't move a UPI or bank-mandate autopay to another
+  plan; the screen now explains that and what to do instead. It also says so
+  when a payment is due, since the plan can't change until that is cleared. If
+  Razorpay doesn't answer, we check whether the change was made before saying
+  so, and a renewal charged on the old plan keeps that plan. Only one plan
+  change runs at a time: a second one, from another tab for example, waits until
+  the first is settled, or five minutes when Razorpay didn't answer. An upgrade
+  or cancellation we couldn't save no longer says it worked, a refusal no longer
+  promises that your plan stays the same, and a plan that was started without
+  Razorpay no longer warns that a move to Starter can't be undone. Deleting a
+  workspace also withdraws its scheduled change if Razorpay won't cancel the
+  subscription around it.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

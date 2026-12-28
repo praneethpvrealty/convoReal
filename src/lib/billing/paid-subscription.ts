@@ -8,11 +8,19 @@ import type {
 import { getRazorpayCredentials } from '@/lib/marketplace/razorpay';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 import { isUpgrade } from './plan-config';
-import type { BillingCycle, Plan } from './types';
+import type { BillingCycle, Plan, Subscription } from './types';
 
 const CHECKOUT_LOOKBACK_DAYS = 30;
 const CHECKOUTS_CHECKED = 5;
 const CLAIM_ATTEMPTS = 4;
+const PLAN_CHOICE_EVENTS = [
+  'admin_override',
+  'canceled',
+  'downgrade_scheduled',
+  'downgrade_withdrawn',
+  'subscription_activated',
+  'upgraded',
+];
 
 export interface RazorpaySubscription {
   id: string;
@@ -116,12 +124,13 @@ export async function recordPaidPeriod(
   admin: SupabaseClient,
   accountId: string,
   subscription: RazorpaySubscription,
-  changes: Record<string, unknown>
+  changes: Record<string, unknown>,
+  newPeriodChanges: Record<string, unknown> = {}
 ): Promise<{ isNewPeriod: boolean; periodEnd: string }> {
   const periodEnd = toIso(subscription.currentEnd);
   const { data: moved, error: moveError } = await admin
     .from('subscriptions')
-    .update(paidPeriodRow(subscription, changes))
+    .update(paidPeriodRow(subscription, { ...changes, ...newPeriodChanges }))
     .eq('account_id', accountId)
     .eq('razorpay_subscription_id', subscription.id)
     .or(`current_period_end.is.null,current_period_end.lt."${periodEnd}"`)
@@ -136,6 +145,38 @@ export async function recordPaidPeriod(
     .eq('razorpay_subscription_id', subscription.id);
   if (error) throw new Error(`[recordPaidPeriod] ${error.message}`);
   return { isNewPeriod: false, periodEnd };
+}
+
+/** Our own switch happens on the date a change is due, whether or not Razorpay
+ *  made it. A charge for a period past that date, still on the plan being left,
+ *  shows it did not. */
+export async function missedScheduledChange(
+  admin: SupabaseClient,
+  accountId: string,
+  row: Pick<
+    Subscription,
+    'plan' | 'pending_plan' | 'pending_plan_effective_at'
+  >,
+  chargedUntil: number
+): Promise<boolean> {
+  const wasDue = (at: unknown) =>
+    typeof at === 'string' && Date.parse(at) < chargedUntil * 1000;
+  if (row.pending_plan) return wasDue(row.pending_plan_effective_at);
+
+  const { data, error } = await admin
+    .from('subscription_events')
+    .select('event_type, to_plan, metadata')
+    .eq('account_id', accountId)
+    .in('event_type', PLAN_CHOICE_EVENTS)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`[missedScheduledChange] ${error.message}`);
+  return (
+    data?.event_type === 'downgrade_scheduled' &&
+    data.to_plan === row.plan &&
+    wasDue((data.metadata as { effective_at?: unknown } | null)?.effective_at)
+  );
 }
 
 async function claimForCheckout(

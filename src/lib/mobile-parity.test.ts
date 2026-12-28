@@ -7131,33 +7131,11 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
   });
 });
 
-describe('[ACC-031] deleting a Portfolio account keeps a login that is also staff', () => {
-  const settings = mobileSource('app/(den)/den/settings.tsx');
-  const row = mobileSource('components/delete-account-row.tsx');
-
-  it('[ACC-031] signs out only when the server deleted the login', () => {
-    expect(row).toContain('const { loginKept = false } = await onDelete();');
-    expect(row).toContain('if (!loginKept) await signOut();');
-    expect(row).toContain('onDeleted?.(loginKept);');
-  });
-
-  it('[ACC-031] returns staff to their workspace and drops the Portfolio data', () => {
-    expect(settings).toMatch(
-      /consequence=\{deletePortfolioConsequence\(hasStaffProfile\)\}\s+onDelete=\{deleteDenAccount\}\s+onDeleted=\{handleDeleted\}/
+describe('[ACC-031] the Portfolio delete prompt says what stays', () => {
+  it('[ACC-031] takes its wording from the shared text', () => {
+    expect(mobileSource('app/(den)/den/settings.tsx')).toMatch(
+      /<DeleteAccountRow\s+consequence=\{PORTFOLIO_DELETE_CONSEQUENCE\}\s+onDelete=\{deleteDenAccount\}/
     );
-    const handler = settings.slice(
-      settings.indexOf('function handleDeleted'),
-      settings.indexOf('return (\n    <ScrollView')
-    );
-    expect(handler).toContain("setSurface('staff');");
-    expect(handler).toContain("router.replace('/(app)/(tabs)');");
-    expect(handler).toContain("startsWith('den-')");
-    expect(handler).toContain('showAppDialog(PORTFOLIO_DELETED_LOGIN_KEPT);');
-  });
-
-  it('[ACC-031] never says in the last prompt that all data is deleted', () => {
-    expect(row).toContain("'There is no way to restore what is deleted.'");
-    expect(row).not.toContain('Your account and its data are deleted');
   });
 });
 

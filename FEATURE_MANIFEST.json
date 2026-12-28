@@ -2710,6 +2710,17 @@
             "src/lib/inventory/gated-photos.ts",
             "src/app/api/properties/[id]/route.ts"
           ]
+        },
+        {
+          "id": "MED-009",
+          "rule": "When the confidential switch changes in the same save as the photos, the photo list the save sends decides which photos the switch moves; the stored list is used only when the save sends none. Turning it on makes every photo in that list private, a newly added one and a listing's first one included, and does not bring back a photo removed in that save. Turning it off keeps a newly added photo beside the ones it restores.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/route.custody.test.ts",
+              "case": "[MED-009]"
+            }
+          ],
+          "guards": ["src/app/api/properties/[id]/route.ts"]
         }
       ]
     },
@@ -5779,7 +5790,7 @@
         },
         {
           "id": "TXW-002",
-          "rule": "deal_events is insert-only: authenticated roles hold SELECT and INSERT alone, the INSERT policy pins actor_id to the caller, and a trigger refuses UPDATE and DELETE from every role except the cascade from a deleted deal. No client edits a timeline entry.",
+          "rule": "deal_events is insert-only: authenticated roles hold SELECT and INSERT alone, the INSERT policy pins actor_id to the caller, and a trigger refuses UPDATE and DELETE from every role except the cascade from a deleted deal or workspace. No client edits a timeline entry.",
           "tests": [
             {
               "file": "src/lib/deals/events.test.ts",
@@ -5964,7 +5975,7 @@
         },
         {
           "id": "TXW-013",
-          "rule": "A published update is a durable snapshot: deal_updates is insert-only (SELECT/INSERT grants, published_by pinned to the caller, UPDATE and DELETE refused by trigger except the cascade from a deleted deal), its audience is never internal, it quotes only milestones and timeline entries every reader may already see, and a correction is a new update naming supersedes_update_id while the original stays. Both surfaces compose over the same routes with the same quoting rule.",
+          "rule": "A published update is a durable snapshot: deal_updates is insert-only (SELECT/INSERT grants, published_by pinned to the caller, UPDATE and DELETE refused by trigger except the cascade from a deleted deal or workspace), its audience is never internal, it quotes only milestones and timeline entries every reader may already see, and a correction is a new update naming supersedes_update_id while the original stays. Both surfaces compose over the same routes with the same quoting rule.",
           "tests": [
             {
               "file": "src/lib/deals/updates.test.ts",
@@ -6100,16 +6111,21 @@
         },
         {
           "id": "TXW-021",
-          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
+          "rule": "A deal's payment schedule is one row per tranche in deal_payment_tranches, written only through /api/deals/[id]/tranches: a label and an amount are required, a receipt is a date and optionally a part amount, and a tranche with money against it is corrected, never removed: removing it, its deal or its pipeline is refused while the workspace exists, the deals of a teammate whose login is deleted stay with their payments (ACC-027), and only deleting the whole workspace takes it, along with everything else the workspace holds. The table is internal only like the other financials (never /api/v1, a public route or a stakeholder link) and amounts never ride a timeline event. Scheduled, received and outstanding are summed on the server and shown, not recomputed, on web and mobile; both label a tranche received, part received, overdue, due today or scheduled by the same rule; and an unpaid tranche's due date is a deal deadline through the same SQL rule as milestones.",
           "tests": [
             { "file": "src/lib/deals/tranches.test.ts", "case": "[TXW-021]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[TXW-021]" },
-            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" }
+            { "file": "mobile/lib/deal-tranches.test.ts", "case": "[TXW-021]" },
+            {
+              "file": "src/lib/migrations/tranche-guard-account-delete.test.ts",
+              "case": "[TXW-021]"
+            }
           ],
           "guards": [
             "supabase/migrations/20260924140000_deal_payment_tranches.sql",
             "supabase/migrations/20260924140100_deal_deadlines_payment_tranches.sql",
-            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql"
+            "supabase/migrations/20260924150100_deal_payment_tranches_guards.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql"
           ]
         },
         {
@@ -9237,6 +9253,23 @@
           ]
         },
         {
+          "id": "ACC-034",
+          "rule": "Deleting a workspace never fails because of the order its rows go in. Deleting an accounts row cascades straight to deals and to each deal's records, in the order the foreign keys were created: a database built from the migrations deletes deals first, and one restored from pg_dump deletes the records first. A trigger that refuses to delete a kept record therefore lets it go when the row's accounts row is gone, which is true only inside the delete of that workspace: deal_events_immutable, deal_updates_immutable, enforce_deal_document_lifecycle and deal_co_broker_payouts_guard test that as well as the deal, deal_payment_tranches_guard tests that alone, and a later guard that can refuse a delete must too. While the workspace exists every refusal stands, in either key order and whether or not the caller can see the accounts or deals row (the guards are SECURITY DEFINER): timeline events, published updates, approved, executed or superseded documents and paid payouts go only with their deal, and a tranche with money received does not go even then (TXW-021). Before this, DELETE /api/account/delete on a restored database moved the teammates out and then failed, leaving the owner with an emptied team and a workspace that could not be deleted. The migration refuses to run before the one that hands over a deleted login's rows (ACC-027), because the guards it carries are only safe with that trigger. The regression case deletes a workspace in both key orders in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/workspace-delete-key-order.test.ts",
+              "case": "[ACC-034]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227100200_login_delete_keeps_workspace_rows.sql",
+            "supabase/migrations/20261228105000_deal_guards_allow_workspace_delete.sql",
+            "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts"
+          ]
+        },
+        {
           "id": "ACC-007",
           "rule": "A read-only member (profiles.is_read_only) cannot manage the team, whatever account_role or org_role they hold. PATCH and DELETE /api/account/members/[userId] use requireWriteRole('admin'), POST /api/account/transfer-ownership uses requireWriteRole('owner'), PATCH /api/account/members/[userId]/org-role and /team refuse ctx.isReadOnly after their org-role check, and DELETE /api/account/delete refuses a read-only owner before relocating teammates; each answers 403 before calling the database. The SECURITY DEFINER functions behind them refuse on their own, so the member's own JWT cannot run them through PostgREST RPC either: set_member_role, set_member_org_role, set_member_team, remove_account_member and transfer_account_ownership check is_account_writer(<caller's account>, 'agent') right after resolving the caller's profile and raise 42501 before any write. Every other check in them (role thresholds, same-account target, the owner and Manager carve-outs, the Leader team rules) is unchanged. mark_bot_instructions_fired, which already did nothing unless auth.role() is service_role, is executable by service_role only.",
           "tests": [
@@ -9539,6 +9572,44 @@
           ]
         },
         {
+          "id": "ACC-029",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; the web has no delete button.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-029]"
+            },
+            {
+              "file": "src/lib/auth/account.test.ts",
+              "case": "[ACC-029]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/account.ts"
+          ]
+        },
+        {
+          "id": "ACC-040",
+          "rule": "Deleting a workspace leaves a 'deleted' row in account_lifecycle_log, whoever deletes it. When an owner deletes their own account, DELETE /api/account/delete writes the row through logLifecycleEvent straight after the accounts row is gone, so a refused or failed deletion leaves none. The one gap is a delete that went through while its answer was lost: it is reported as failed, and no row is written. Its snapshot holds the workspace name, member_count (the owner included), owner_user_id and deleted_by 'owner', and never an email address: a workspace named after one, the default for a person with no name, is logged with no name. actor_user_id is blanked when the owner's login goes, which is why the snapshot names them. A platform admin's deletion writes its row just before deleting and lists the members. The write is best-effort: a failed insert is logged and never stops the deletion. A member who deletes only their own login writes no row, and neither does accepting a team invitation, which removes a workspace that holds only seeded rows. The privacy page says what the owner's row keeps. The table is service-role only.",
+          "tests": [
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
+              "case": "[ACC-040]"
+            },
+            {
+              "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[ACC-040]"
+            }
+          ],
+          "guards": [
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts",
+            "src/lib/auth/lifecycle-log.ts",
+            "src/app/privacy/page.tsx"
+          ]
+        },
+        {
           "id": "ACC-021",
           "rule": "A signed-up person whose own workspace holds only rows the system put there can accept a team invitation, whether or not they signed up with its token. redeem_invitation decides this through account_holds_user_data, which ignores the reminder templates created with the account, marketplace flow drafts, the default pipeline and its journey stages, a Starter subscription, a wallet without purchased credits, and the logs, notifications and device registrations the system writes; each of the seeded rows counts as the person's own once it is edited. A row in any other table whose rows are deleted with the account counts as user data, including a table added later, because the tables are read from the foreign keys to accounts and not from a list. Accepting deletes the old workspace, so one with user data, a paid plan, purchased credits or another member is refused with SQLSTATE 23505 (409 on the join page), and nothing changes: the workspace stays, and the invitation stays unspent. The old account is locked from before the check until the delete, so nothing can be added to it in between. The person's registered phones move to the new team before the delete, so push notifications keep reaching them without an app restart. Before this, the seeded templates made every email sign-up count as a workspace with data, and no invitation could be accepted. Invitation acceptance is a browser-bound surface: no mobile counterpart.",
           "tests": [
@@ -9580,10 +9651,14 @@
         },
         {
           "id": "ACC-031",
-          "rule": "Deleting a Portfolio account never deletes a login that is also staff. Signing in to Portfolio by WhatsApp code reaches the same auth user as the staff login on that number, so DELETE /api/den/account first checks for a profile or a workspace owned by the login, and a check that cannot be read answers 500 and changes nothing. A staff login keeps its profile, workspace, role and session: only the den_users row and its agency links are deleted, and the answer says loginKept. A login with neither is deleted, and the den_users row goes with it in the same transaction, never before it, so a refused delete leaves the Portfolio account in place to try again. Digest consent is declined on the linked contacts either way. The mobile prompt tells staff that the workspace and its login stay, and states both outcomes while no staff profile is loaded; the shared last prompt never claims that all data is deleted. When the login is kept the app is not signed out: it opens the staff workspace, drops the cached Portfolio data and says where the login itself can be deleted. Mobile only: the web Portfolio has no delete button.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). In both routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. The web has no delete button for either.",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
+              "case": "[ACC-031]"
+            },
+            {
+              "file": "src/app/api/account/delete/route.test.ts",
               "case": "[ACC-031]"
             },
             {
@@ -9597,9 +9672,11 @@
           ],
           "guards": [
             "src/app/api/den/account/route.ts",
-            "mobile/app/(den)/den/settings.tsx",
-            "mobile/components/delete-account-row.tsx",
-            "mobile/lib/account-deletion.ts"
+            "src/app/api/account/delete/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/den/account-deletion.ts",
+            "mobile/lib/account-deletion.ts",
+            "mobile/app/(den)/den/settings.tsx"
           ]
         }
       ]
@@ -9699,8 +9776,37 @@
           ]
         },
         {
+          "id": "BIL-005",
+          "rule": "What Razorpay charges next is always the plan the account is told it will have. A move to a lower paid plan is scheduled in Razorpay for the end of the cycle, a move to Starter cancels the Razorpay subscription at the end of the cycle, and only after Razorpay accepts is the change saved and shown; if Razorpay refuses or cannot be reached nothing is saved and the owner sees why, including that an autopay on UPI or a bank mandate cannot change plan. A scheduled paid change can be withdrawn until it is due, and an upgrade drops it. A change that fails to replace one already scheduled leaves the earlier one scheduled, and if that cannot be put back the owner is told it was withdrawn. While a payment is due or the subscription is on hold, a move to another paid plan is refused before anything in Razorpay is touched, and the owner is told why; moving to Starter and cancelling are still sent. A cancellation Razorpay has accepted is recorded as such and cannot be undone there, so the billing screen says so before it is confirmed, offers no undo for it, and no other change is accepted until it ends. The first charge for a later period on another of our Razorpay plans moves the account to that plan and grants that plan's credits; a charge for a period already recorded never changes the plan. A charge for a period past the date a scheduled change was due, still on the plan being left, shows Razorpay never made that change, so the account keeps the plan it was charged for; a plan an admin set since is left alone. Every Razorpay call gives up after eight seconds. When a plan change gets no usable answer the subscription is read again: if the change shows there it is saved as usual, and otherwise nothing is saved and the owner is told it may or may not go through, because it can still be made a little later. One plan change runs at a time for an account: an upgrade, downgrade, cancellation or withdrawal claims the account before it reads anything (a subscription_events row whose razorpay_event_id is unique), a second one is refused with 409 and sends nothing, and a change Razorpay did not answer keeps the claim for five minutes. A refusal never says the plan stays as it is, since an earlier unanswered request may have gone through, and a change Razorpay made that could not be saved here is reported as unsaved, not as done. A withdrawal counts only once Razorpay says nothing is scheduled any more; until then the change stays on the screen. A cancellation at the cycle end cannot be read back, so one with no answer is not recorded and the owner is told the plan may still end. An account whose plan was set by hand, or started without Razorpay keys, has nothing to tell Razorpay and is scheduled in our database alone.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/downgrade/route.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/route.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/lib/billing/plan-change-claim.test.ts",
+              "case": "[BIL-005]"
+            },
+            {
+              "file": "src/components/settings/billing-tab.test.tsx",
+              "case": "[BIL-005]"
+            }
+          ],
+          "guards": [
+            "src/lib/billing/razorpay-subscription.ts",
+            "src/lib/billing/plan-change-claim.ts",
+            "src/app/api/billing/downgrade/route.ts",
+            "src/app/api/billing/upgrade/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts"
+          ]
+        },
+        {
           "id": "BIL-006",
-          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again, and an attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again. When Razorpay refuses the cancel and does not say that no plan change is scheduled, the scheduled change is withdrawn and the cancel sent once more in the same attempt, whether or not the withdrawal was confirmed; nothing is put back, because no workspace is left to have that plan. An attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
           "tests": [
             {
               "file": "src/lib/billing/deleted-workspace-subscriptions.test.ts",

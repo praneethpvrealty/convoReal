@@ -11,7 +11,11 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const state = vi.hoisted(() => ({ plan: 'starter', refresh: vi.fn() }));
+const state = vi.hoisted(() => ({
+  plan: 'starter',
+  subscription: null as Record<string, unknown> | null,
+  refresh: vi.fn(),
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
@@ -20,7 +24,7 @@ vi.mock('@/hooks/usePlan', () => ({
     plan: state.plan,
     limits: { plan: state.plan },
     usage: { contacts: 0, properties: 0, users: 1 },
-    subscription: null,
+    subscription: state.subscription,
     isLoading: false,
     refresh: state.refresh,
   }),
@@ -41,8 +45,10 @@ function renderTab() {
 
 beforeEach(() => {
   state.plan = 'starter';
+  state.subscription = null;
   state.refresh.mockReset().mockResolvedValue(undefined);
   toast.success.mockReset();
+  toast.error.mockReset();
   confirmReply = { plan: null };
   fetchMock = vi.fn(async () => new Response(JSON.stringify(confirmReply)));
   vi.stubGlobal('fetch', fetchMock);
@@ -85,5 +91,84 @@ describe('[BIL-001] billing tab after a checkout', () => {
     expect(
       await screen.findByText(/Your plan starts once the payment goes through/)
     ).toBeTruthy();
+  });
+});
+
+describe('[BIL-005] billing tab with a change scheduled', () => {
+  const scheduled = (pending_plan: string) => ({
+    pending_plan,
+    pending_plan_effective_at: '2027-01-27T00:00:00.000Z',
+    razorpay_subscription_id: 'sub_live',
+    status: 'active',
+  });
+
+  beforeEach(() => {
+    state.plan = 'team';
+    state.subscription = scheduled('solo_pro');
+  });
+
+  it('withdraws the change and says so', async () => {
+    renderTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel change' }));
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('You stay on Team.')
+    );
+    expect(fetchMock).toHaveBeenCalledWith('/api/billing/downgrade', {
+      method: 'DELETE',
+    });
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it('shows why a change could not be withdrawn', async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({ error: 'Already in effect.' }, { status: 409 })
+    );
+    renderTab();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel change' }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Already in effect.')
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(state.refresh).toHaveBeenCalled();
+  });
+
+  it('offers no undo for a cancellation Razorpay will carry out', () => {
+    state.subscription = {
+      ...scheduled('starter'),
+      canceled_at: '2026-12-27T00:00:00.000Z',
+    };
+    renderTab();
+    expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
+    expect(screen.getByText(/choose a plan again after that/)).toBeTruthy();
+  });
+
+  it('offers the undo while Razorpay has not been told', () => {
+    state.subscription = { ...scheduled('starter'), canceled_at: null };
+    renderTab();
+    expect(screen.getByRole('button', { name: 'Cancel change' })).toBeTruthy();
+  });
+
+  it.each([
+    ['sub_live', true],
+    ['sub_mock_ab12', false],
+    [null, false],
+  ])(
+    'warns that Starter cannot be undone only when Razorpay bills it (%s)',
+    (id, warned) => {
+      state.subscription = { status: 'active', razorpay_subscription_id: id };
+      renderTab();
+      fireEvent.click(
+        screen.getAllByRole('button', { name: /Downgrade|Switch/ })[0]
+      );
+      expect(screen.getByText(/Switch to the free plan/)).toBeTruthy();
+      expect(!!screen.queryByText(/can't be undone/)).toBe(warned);
+    }
+  );
+
+  it('announces no plan change once the subscription is cancelled', () => {
+    state.subscription = { ...scheduled('solo_pro'), status: 'canceled' };
+    renderTab();
+    expect(screen.queryByText(/Your plan will switch to/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel change' })).toBeNull();
   });
 });
