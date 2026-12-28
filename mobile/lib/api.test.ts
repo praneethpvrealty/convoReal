@@ -203,3 +203,38 @@ describe('journey event logging', () => {
     expect(payload).toEqual({ ok: true, duplicate: true, eventId: null });
   });
 });
+
+describe('[ACC-026] a request from a session that was signed out', () => {
+  const ended = `header.${Buffer.from(
+    JSON.stringify({ session_id: 'ended' })
+  ).toString('base64url')}.signature`;
+
+  it('neither signs anyone out nor is sent again when it is refused late', async () => {
+    vi.resetModules();
+    const { supabase } = await import('./supabase');
+    vi.spyOn(supabase.auth, 'getSession').mockResolvedValue({
+      data: { session: { access_token: ended } },
+    } as never);
+    const refresh = vi.spyOn(supabase.auth, 'refreshSession');
+    const signOut = vi.spyOn(await import('./auth-store'), 'signOut');
+    const { markSessionEnded } = await import('./ended-session');
+    const fetchMock = vi.fn(async () => {
+      markSessionEnded(ended);
+      return response({ url: 'https://api.test/api/contacts', status: 401 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { apiFetch, ApiError } = await import('./api');
+
+    await expect(
+      apiFetch('/api/contacts', { method: 'POST', body: '{}' })
+    ).rejects.toBeInstanceOf(ApiError);
+
+    expect(refresh).not.toHaveBeenCalled();
+    expect(signOut).not.toHaveBeenCalled();
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url]: unknown[]) => String(url) === 'https://api.test/api/contacts'
+      )
+    ).toHaveLength(1);
+  });
+});

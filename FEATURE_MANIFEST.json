@@ -8934,19 +8934,44 @@
         },
         {
           "id": "ACC-026",
-          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone even when Supabase cannot revoke it. endSession in src/lib/auth/end-session.ts asks for a global sign-out first, which also ends the person's other sessions, and when that returns an error (a 5xx, a rate limit, no connection) signs out this device alone. supabase-js up to 2.117 cleared the session itself in that case; from 2.120 a failed global sign-out keeps it, so without the second step the person lands back in the app, still signed in, on a browser they believe they left. The person's other sessions stay valid when the revoke failed. Sign out of all devices in Settings does not use it: it reports the error, because its purpose is the revoke itself. Not covered: a revoke that takes longer than two seconds from the web menu, which leaves for the login page with the session still stored, and on supabase-js 2.117 an expired access token that cannot be refreshed.",
+          "rule": "Signing out from the menu, profile setup, the Portfolio portals, the invitation page or the mobile app removes the session from that browser or phone within two seconds (plus the time the phone's own storage takes), even when Supabase cannot revoke it, does not answer, or answers late, and nothing that settles afterwards restores it or signs out the next person. No path runs supabase-js's own signOut(): after a hung revoke or refresh it removes, and can revoke, whatever session is stored by the time it settles, and from 2.120 a failed global sign-out keeps the session. src/lib/auth/session-teardown.ts, shared by both apps, instead revokes with auth.admin.signOut(token, scope), which never touches storage: global first, which also ends the person's other sessions, then this session alone unless Supabase already reports it gone (401, 403, 404). It then calls the auth client's private _removeSession, which also undoes a refresh being stored at that moment and tells other tabs; the tests run it on the real auth client of both lockfiles, so an upgrade that renames it fails. On the web, endSession in src/lib/auth/end-session.ts revokes and then removes, because the SIGNED_OUT event reloads the page and would cancel the request. Before that it writes the ended session's id to the convoreal-ended-session cookie, and src/proxy.ts drops any session cookie carrying that id from the request and the response before reading it, so a refresh made by the server that answers late cannot sign the browser back in. On the phone, endPhoneSession in mobile/lib/phone-sign-out.ts removes the session at once from memory and storage while the revoke runs, using the token already in memory, so a failed storage read cannot stop it. Storage refuses to write a signed-out session again (mobile/lib/ended-session.ts), the screens and api.ts ignore it, every sign-in waits for every sign-out still running (several requests refused together each start one), and the global revoke is aborted after two seconds so it is not left running when someone signs in again. Removing succeeds once either the encrypted session or its keychain key is deleted, since one half alone is unreadable; if both fail, signOut rejects. If the stored session cannot be read at launch, the app opens on the login screen instead of staying on the splash screen. Sign out of all devices in Settings does not use any of this: it reports the error, because its purpose is the revoke itself. Not covered: the server may keep the refresh token valid when the two seconds run out, when leaving the web page cancels the request, or when a phone's access token had already expired; a global revoke that reached Supabase before it was aborted can still end a newer session of the same person; the web marker remembers only the last session signed out of; and a late server refresh that overwrites the cookie of a newer sign-in makes that person sign in again.",
           "tests": [
             {
               "file": "src/lib/auth/end-session.test.ts",
               "case": "[ACC-026]"
             },
+            {
+              "file": "src/lib/supabase/client-sign-out.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/lib/auth/session-teardown.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "src/proxy-ended-session.test.ts",
+              "case": "[ACC-026]"
+            },
+            {
+              "file": "mobile/lib/phone-sign-out.test.ts",
+              "case": "[ACC-026]"
+            },
+            { "file": "mobile/lib/api.test.ts", "case": "[ACC-026]" },
             { "file": "src/hooks/useAuth.test.tsx", "case": "[ACC-026]" },
             { "file": "src/lib/mobile-parity.test.ts", "case": "[ACC-026]" }
           ],
           "guards": [
+            "src/lib/auth/session-teardown.ts",
             "src/lib/auth/end-session.ts",
+            "src/lib/auth/ended-session-cookie.ts",
             "src/hooks/useAuth.tsx",
-            "mobile/lib/auth-store.ts"
+            "src/proxy.ts",
+            "mobile/lib/phone-sign-out.ts",
+            "mobile/lib/ended-session.ts",
+            "mobile/lib/secure-store.ts",
+            "mobile/lib/supabase.ts",
+            "mobile/lib/auth-store.ts",
+            "mobile/lib/api.ts"
           ]
         },
         {
@@ -9560,10 +9585,10 @@
         },
         {
           "id": "BIL-006",
-          "rule": "A workspace is deleted only once no Razorpay subscription can charge for it. DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] first ask Razorpay about every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. Each one that is not already cancelled, completed or expired is cancelled at once, not at the end of the paid period: the workspace is gone the same moment and the ids go with its rows. No refund is made by the code. This happens before a teammate is moved, a row is deleted or the deletion is logged, and nothing is cancelled until the status of every one is known. If Razorpay cannot be reached, does not answer within eight seconds, refuses, or the lookup fails, the deletion stops, nothing is deleted and the message says so; trying again later picks up where it stopped. A server with no Razorpay keys stops it too, and says billing is not set up there. Two refusals do not stop it, because nothing is left to charge: a checkout nobody paid, and a plan whose cancellation at the cycle end Razorpay already took. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
+          "rule": "A workspace whose deletion fails keeps its Razorpay subscription, and one that is deleted leaves none that can charge for it. A cancelled Razorpay subscription cannot be restarted and the database can refuse to delete a workspace, so DELETE /api/account/delete by an owner and DELETE /api/admin/organizations/[id] cancel nothing until the accounts row is gone. Before anything changes they only read: they ask Razorpay for the status of every subscription the workspace ever opened, the plan's own and each recorded checkout, because an upgrade through a new checkout replaces the id on the plan and an unpaid checkout can still be paid from its link. If Razorpay cannot be reached, does not answer within eight seconds, does not know one, the server has no Razorpay keys, or the lookup fails, the deletion stops, nothing is deleted and the message says so. The delete itself writes those subscription ids to subscription_cancellations through a BEFORE DELETE trigger, in its own transaction: a delete that is refused, rolled back or interrupted queues nothing and leaves the subscription live, and one that commits cannot lose an id, whichever code or person deleted the workspace. After the commit each one is cancelled at once, not at the end of the paid period; no refund is made by the code. A row leaves the queue only when Razorpay's own status is cancelled, completed or expired, never because a cancel was accepted, refused or timed out. That includes a checkout nobody paid, whose link can still be paid. Every attempt reads that status first, so a cancel whose answer was lost is found done and not sent again, and an attempt claims its row before calling Razorpay, so the request and /api/cron/subscription-cancellations do not both send it and a process that dies is picked up again. Retries wait ten minutes, doubling to at most a day, and never stop. Each failure logs the subscription id as able to charge, and from the fifth every cron run answers 500 until it is settled, as does a run that cannot update the queue. An unpaid checkout, and the current plan if it was cancelled in the period it is in, until a day after that period ends, are followed without that alarm. The queue holds the workspace id, the subscription id, that due date and the state of the retries, nothing that names a person. A plan set by hand or activated without Razorpay keys never calls Razorpay, and a member deleting only their own login leaves the subscription alone. POST /api/billing/cancel uses the same Razorpay call, still at the cycle end, and records a cancellation only when Razorpay takes it. A Razorpay event that arrives after the workspace is gone is acknowledged with 200 and creates no subscription, event, credit or referral; a charge is logged as an error naming the payment to refund. When the workspace goes while its first charge is being recorded, that delivery answers 500 and the next one is acknowledged.",
           "tests": [
             {
-              "file": "src/lib/billing/cancel-before-deletion.test.ts",
+              "file": "src/lib/billing/deleted-workspace-subscriptions.test.ts",
               "case": "[BIL-006]"
             },
             {
@@ -9572,6 +9597,14 @@
             },
             {
               "file": "src/app/api/admin/organizations/[id]/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/app/api/cron/subscription-cancellations/route.test.ts",
+              "case": "[BIL-006]"
+            },
+            {
+              "file": "src/lib/migrations/subscription-cancellation-queue.test.ts",
               "case": "[BIL-006]"
             },
             {
@@ -9584,11 +9617,13 @@
             }
           ],
           "guards": [
-            "src/lib/billing/cancel-before-deletion.ts",
+            "src/lib/billing/deleted-workspace-subscriptions.ts",
             "src/lib/billing/razorpay-subscription.ts",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts",
-            "src/app/api/billing/razorpay-webhook/route.ts"
+            "src/app/api/cron/subscription-cancellations/route.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "supabase/migrations/20261227113851_subscription_cancellation_queue.sql"
           ]
         }
       ]
@@ -11380,6 +11415,113 @@
               "file": "src/app/api/contacts/merge/route.test.ts",
               "case": "[OLR-006]"
             }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "flow-marketplace",
+      "name": "Flow Marketplace — priced flows the platform admin sells to every workspace",
+      "surfaces": ["web"],
+      "invariants": [
+        {
+          "id": "MKT-001",
+          "rule": "The price and currency typed for a Marketplace item are saved with it, and before any workspace gets a copy, whether the item is published on creation or in an update that also changes its price. A price is a whole number of paise or cents from 0 up; a blank, fractional, negative or text price, or a currency other than INR or USD, is refused and changes nothing, never read as free.",
+          "tests": [
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-001]"
+            },
+            {
+              "file": "src/lib/marketplace/price.test.ts",
+              "case": "[MKT-001]"
+            }
+          ],
+          "guards": [
+            "src/lib/marketplace/admin.ts",
+            "src/lib/marketplace/price.ts"
+          ]
+        },
+        {
+          "id": "MKT-002",
+          "rule": "The admin Marketplace screen reloads its list from the server after an item is created or refreshed, so every card carries its price, its step count and how many accounts use it.",
+          "tests": [
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-002]"
+            }
+          ],
+          "guards": ["src/app/(dashboard)/admin/marketplace-tab.tsx"]
+        },
+        {
+          "id": "MKT-003",
+          "rule": "A workspace's copy of a priced item is turned on only after it is bought, from the Marketplace card, the Flows page or the member's own login alike: a trigger on flows refuses it and the route answers 402 purchase_required. A flow that is already on keeps running. Turning on a copy while the item is free records it as enabled, so pricing the item later does not lock that workspace out, even after its copy is deleted and re-created; free copies that were on, or had run, before this rule are recorded too.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/flows/[id]/activate/route.test.ts",
+              "case": "[MKT-003]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/activate/order.test.ts",
+              "case": "[MKT-003]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-004",
+          "rule": "A purchase survives its flow being deleted and re-created: the new copy is marked purchased, so the workspace turns it on without paying again.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-004]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
+          ]
+        },
+        {
+          "id": "MKT-005",
+          "rule": "A priced item's steps reach a workspace only once it has bought it. Until then the workspace is offered the item with no flow copy, and members cannot read the item's steps. The Razorpay webhook records the purchase first, then makes the copy and turns it on, once however often the payment is reported; a step that fails answers 500 so Razorpay retries, and the buyer can press Enable meanwhile. A flow is marked enabled only after it is on. An item unpublished between checkout and payment is still delivered. A built-in template cannot be priced, because every workspace can already copy it free from the template gallery. Copies already handed out while an item was free, or before this rule, are never deleted.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/marketplace-paid-flows.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/billing/razorpay-webhook/marketplace.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/marketplace/items/[id]/checkout/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/flows/flows-content.test.tsx",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/api/admin/marketplace/items/route.test.ts",
+              "case": "[MKT-005]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/marketplace-tab.test.tsx",
+              "case": "[MKT-005]"
+            }
+          ],
+          "guards": [
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/marketplace/items/route.ts",
+            "src/app/api/admin/marketplace/items/[id]/route.ts",
+            "src/app/api/marketplace/items/[id]/checkout/route.ts",
+            "supabase/migrations/20261227122254_marketplace_paid_flows.sql"
           ]
         }
       ]

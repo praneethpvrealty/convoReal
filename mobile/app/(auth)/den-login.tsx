@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { GlassCard } from '@/components/glass-card';
 import { OtpInput } from '@/components/otp-input';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
+import { signOutSettled } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { useSurface } from '@/lib/surface';
@@ -83,6 +84,7 @@ export default function DenLoginScreen() {
     if (!cleanPhone || busy) return;
     setError(null);
     setBusy(true);
+    await signOutSettled();
     const { error: verifyError } = await supabase.auth.verifyOtp({
       phone: cleanPhone,
       token: code,

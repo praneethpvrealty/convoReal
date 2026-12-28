@@ -20,7 +20,7 @@ import { HelpCentreLink } from '@/components/help-centre-link';
 import { Banner, PrimaryButton, TextField } from '@/components/ui';
 import { OtpInput } from '@/components/otp-input';
 import { WebSignupLink } from '@/components/web-signup-link';
-import { useAuthStore } from '@/lib/auth-store';
+import { signOutSettled, useAuthStore } from '@/lib/auth-store';
 import { cleanPhoneInput } from '@/lib/format';
 import { SIGN_OUT_REASON_NOTICES } from '@/lib/session-expiry';
 import { supabase } from '@/lib/supabase';
@@ -234,6 +234,7 @@ function WhatsappLogin() {
     if (!cleanPhone || busy) return;
     setError(null);
     setBusy(true);
+    await signOutSettled();
     const { error: verifyError } = await supabase.auth.verifyOtp({
       phone: cleanPhone,
       token: code,
@@ -359,6 +360,7 @@ function EmailLogin() {
   async function signIn() {
     setError(null);
     setBusy(true);
+    await signOutSettled();
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
