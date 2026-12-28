@@ -390,6 +390,7 @@ Calendar bookings and site viewings.
 - `contact_id` (UUID, FK -> `contacts`): Primary client attending (mirrors the first element of `contact_ids`, enforced by the `trg_sync_appointment_contacts` trigger).
 - `contact_ids` (UUID[], migration 127): Every contact attached to the event (buyer, partner agent, owner…). GIN-indexed.
 - `property_id` (UUID, FK -> `properties`): Listing being viewed.
+- `user_id` (UUID, FK -> `auth.users`): The member who created it. `assigned_to` (UUID, nullable, FK -> `auth.users`): The member who holds it; when it is empty the creator does. A trigger (`keep_open_work_with_members`, migration 20261228122000) keeps every scheduled appointment with a current member: an assignee outside the account is cleared, and if the creator has left as well it is assigned to the account owner. A creator who has left has `remind_creator` turned off. It runs again on the open work of a member who leaves (`hand_over_departed_member_work` on `profiles`).
 - `status` (TEXT): CHECK constraint `('scheduled', 'completed', 'cancelled')`.
 - `reminder_morning_sent` / `reminder_1h_sent` (BOOLEAN, migration 127): Client WhatsApp reminder flags — morning-of (~7 AM IST) and one-hour-before sends that go to every contact in `contact_ids`. Supersede the older `reminder_24h_sent` / `reminder_2h_sent` flags.
 - `reminders_rearmed_at` (TIMESTAMPTZ, migration 20260929103500): The appointment's reminder generation. The `trg_appointments_reminder_generation` trigger (migration 20260929134500) stamps it on the row itself for every writer, and `PUT /api/appointments/[id]` makes the same decision in code, whenever the reminders' premise changes — reopened or moved (with the two flags reset in the same write), moved or reopened into the past (flags set covered instead), or closed with Done / Cancel (flags untouched) — so a reminder fetched, queued or mid-send for the earlier state never goes out. A delivery claim in `appointment_reminder_log` made before this instant is superseded: the reminder cron takes it over and sends again, and a voice note still queued under it is dropped.
@@ -418,6 +419,7 @@ Tasks list with reference linkages.
 - `title` (TEXT).
 - `is_completed` (BOOLEAN).
 - `priority` (TEXT): `'low'`, `'medium'`, `'high'`.
+- `user_id` / `assigned_to`: As on `appointments`, for a to-do that is not completed.
 - `contact_id` (UUID, FK -> `contacts`).
 - `property_id` (UUID, FK -> `properties`).
 
@@ -452,6 +454,7 @@ Used by `chatbot-engine.ts` to store half-parsed details from conversations whil
 Engine sale opportunities.
 
 - `id`, `account_id`, `contact_id`, `stage_id`, `title`, `amount` (NUMERIC), `brokerage_percent` / `brokerage_amount`, `brokerage_paid_at`, `property_id` (UUID, FK -> `properties`).
+- `user_id` / `assigned_to`: As on `appointments`, for a deal that is neither won nor lost. `assigned_to` references `profiles.id` here, not the login.
 - Co-broking (migration `20260928042711`): `deal_position` (`direct` / `buyer_side` / `seller_side` / `intermediary`) and `co_broker_payout_total` (trigger-kept sum of payouts). `brokerage_amount` is what the brokerage collects; its own share is `brokerage_amount - co_broker_payout_total`, which every dashboard function counts.
 - `deal_co_broker_payouts`: one row per broker the brokerage pays — `payee_name`, optional `stakeholder_id` (→ `deal_stakeholders`, same deal), `side`, `share_percent`, `amount`, `paid_at`, `paid_amount`, `instrument_ref`, `notes`, `position`. Guards: a paid payout is never removed, at most 20 per deal, account must match the deal's. Internal only.
 
