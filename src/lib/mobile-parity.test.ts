@@ -1152,6 +1152,19 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(card).toContain("? 'Not recorded'");
   });
 
+  it('[INV-010] says why a deal with an invoice was not deleted, on web and mobile', () => {
+    const dealEdit = mobileSource('app/(app)/deal-edit.tsx');
+    expect(dealEdit).toMatch(
+      /title: 'Could not delete this deal',\s+message: err instanceof ApiError \? err\.message/
+    );
+    expect(screen.match(/res\.data\.failed_message \?\?/g)).toHaveLength(2);
+    for (const file of ['journey-section.tsx', 'journey-overview.tsx']) {
+      expect(webSource(`components/journey/${file}`)).toContain(
+        '${result.failedMessage}'
+      );
+    }
+  });
+
   it('[JRN-011] removes a branch and the deal opened from it through one route on web and mobile', () => {
     const mobileApi = mobileSource('lib/api.ts');
     const webRemove = webSource('lib/journey/remove.ts');

@@ -535,9 +535,10 @@ function DealForm({
       }
       router.back();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'Could not delete this deal.'
-      );
+      dialog.show({
+        title: 'Could not delete this deal',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
       setDeleting(false);
     }
   }

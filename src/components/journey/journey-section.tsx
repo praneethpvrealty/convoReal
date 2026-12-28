@@ -552,7 +552,10 @@ export function JourneySection({
         const result = await removeJourneyItems({ itemIds: [item.id] });
         if (result.failedDeals.length > 0) {
           toast.error(
-            'The branch was removed but its deal could not be deleted — delete it from the Board.'
+            result.failedMessage
+              ? `The branch was removed. ${result.failedMessage}`
+              : 'The branch was removed but its deal could not be deleted — delete it from the Board.',
+            { duration: 10000 }
           );
         } else if (result.deals > 0) {
           toast.success('Branch and its deal removed');
