@@ -6160,7 +6160,9 @@ describe('broadcast send list can be edited by name', () => {
     expect(webDialog).toContain("from '@/lib/broadcasts/send-list'");
     for (const list of [mobileSheet, webDialog]) {
       expect(list).toContain("'/api/broadcasts/audience-list'");
-      expect(list).toContain('JSON.stringify({ audience, optedInOnly })');
+      expect(list).toContain(
+        'JSON.stringify({ audience, optedInOnly, skipLimited })'
+      );
       expect(list).toContain('sendListSummary(loaded, edits)');
       expect(list).toContain('SEND_LIST_SKIP_LABELS[person.skip]');
       expect(list).toContain('onSave(summary.ids)');
@@ -6183,6 +6185,34 @@ describe('broadcast send list can be edited by name', () => {
       'const pickedIds = onEditedList ? editedIds : helperIds;'
     );
     expect(webPage).toContain('setEditedContactIds(contactIds)');
+  });
+
+  it('[BRC-005] both composers warn about the audience and leave limited people out by default', () => {
+    const mobile = mobileSource('app/(app)/broadcast-new.tsx');
+    const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');
+    const webStep = webSource('components/broadcasts/step4-schedule-send.tsx');
+    const webHook = webSource('hooks/useBroadcastSending.ts');
+    for (const composer of [mobile, webPage]) {
+      expect(composer).toContain(
+        'const [skipLimited, setSkipLimited] = useState(true);'
+      );
+    }
+    for (const client of [mobile, webHook]) {
+      expect(client).toContain("'/api/broadcasts/audience-warnings'");
+      expect(client).toContain(
+        'JSON.stringify({ audience, optedInOnly, skipLimited })'
+      );
+    }
+    expect(mobile).toContain('!checking &&');
+    expect(webStep).toContain('warningsQuery.isLoading ||');
+    for (const card of [
+      mobileSource('components/audience-warnings-card.tsx'),
+      webSource('components/broadcasts/audience-warnings-card.tsx'),
+    ]) {
+      expect(card).toContain('leaveOutLimitedLabel(warnings.limited)');
+      expect(card).toContain('audienceWarningLines(warnings).map(');
+      expect(card).toContain('audienceWarningsFailed(skipLimited)');
+    }
   });
 });
 
@@ -6237,10 +6267,12 @@ describe('broadcast composer asks for a message, never a template', () => {
     }
     expect(mobile).toContain("'/api/contacts/consent-counts'");
     expect(webPage).toContain("'/api/contacts/consent-counts'");
-    expect(mobile).toContain('JSON.stringify({ audience, optedInOnly })');
+    expect(mobile).toContain(
+      'JSON.stringify({ audience, optedInOnly, skipLimited })'
+    );
     expect(
       webSource('components/broadcasts/step4-schedule-send.tsx')
-    ).toContain('useAudienceCount(audience, { optedInOnly })');
+    ).toContain('useAudienceCount(audience, { optedInOnly, skipLimited })');
     expect(mobile).toContain('message: string;');
     expect(webHook).toContain('message: string;');
     expect(webPage).toContain("{ label: 'Message', key: 'message' }");

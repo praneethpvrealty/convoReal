@@ -83,6 +83,7 @@ export interface BroadcastDraft {
   message: string;
   audience: AudienceConfig | null;
   optedInOnly: boolean;
+  skipLimited: boolean;
 }
 
 /**
@@ -98,6 +99,7 @@ export function draftChanged(
     confirmed.name !== current.name ||
     confirmed.message !== current.message ||
     confirmed.audience !== current.audience ||
-    confirmed.optedInOnly !== current.optedInOnly
+    confirmed.optedInOnly !== current.optedInOnly ||
+    confirmed.skipLimited !== current.skipLimited
   );
 }

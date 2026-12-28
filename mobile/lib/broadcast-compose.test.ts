@@ -126,6 +126,7 @@ describe('draftChanged', () => {
     message: 'Site visits open.',
     audience,
     optedInOnly: false,
+    skipLimited: true,
   };
 
   it('is false when nothing was replaced', () => {
@@ -140,6 +141,10 @@ describe('draftChanged', () => {
 
   it('catches a flipped opt-in switch', () => {
     expect(draftChanged(draft, { ...draft, optedInOnly: true })).toBe(true);
+  });
+
+  it('[BRC-005] catches a change to who the WhatsApp limit leaves out', () => {
+    expect(draftChanged(draft, { ...draft, skipLimited: false })).toBe(true);
   });
 
   it('catches a renamed broadcast and a new audience', () => {

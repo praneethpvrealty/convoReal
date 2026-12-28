@@ -23,6 +23,12 @@ than a written entry. Newest first.
   longer requests your precise position. It needs a new Android build, so it
   does not reach phones as an app update.
 
+- **Every broadcast now warns you before you send, not just ones the Helper
+  prepares.** The New Broadcast screen tells you how many people are under
+  WhatsApp's marketing limit, who missed the last broadcast, and who was already
+  sent one about the same project. People under the limit are left out unless
+  you untick that, because the message would fail for them.
+
 - **An owner who replies to a broadcast about another property is answered about
   that property.** An owner who answered a Hollywood Town broadcast with "Send me
   details" was told about their own IT park, because the broadcast named the
