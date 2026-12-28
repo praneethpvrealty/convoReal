@@ -1,11 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Stack,
-  router,
-  useLocalSearchParams,
-  useNavigation,
-} from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -233,7 +228,6 @@ export default function ContactDetailScreen() {
   const { id, edit } = useLocalSearchParams<{ id: string; edit?: string }>();
   const [editing, setEditing] = useState(edit === '1');
   const [dirty, setDirty] = useState(false);
-  const navigation = useNavigation();
   const { show, close, dialogProps } = useAppDialog();
 
   function confirmDiscard(discard: () => void) {
@@ -273,9 +267,7 @@ export default function ContactDetailScreen() {
     finishEditing();
   }
 
-  usePreventRemove(editing && dirty, ({ data }) =>
-    confirmDiscard(() => navigation.dispatch(data.action))
-  );
+  usePreventRemove(editing && dirty, ({ repeat }) => confirmDiscard(repeat));
 
   const {
     data: contact,

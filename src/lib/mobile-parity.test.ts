@@ -6912,6 +6912,21 @@ describe('[UIX-011] property and deal screens never strand or silently drop work
     }
   });
 
+  it('[UIX-011] leaves a guarded screen by lifting the guard, never by dispatching the blocked action again', () => {
+    for (const file of [
+      'lib/use-discard-guard.ts',
+      'app/(app)/appointment-new.tsx',
+      'app/(app)/contact/[id].tsx',
+    ]) {
+      const source = mobileSource(file);
+      expect(source).toMatch(/usePreventRemove\([^)]*\(\{ repeat \}\) =>/);
+      expect(source).not.toContain('dispatch(data.action)');
+    }
+    expect(mobileSource('lib/use-discard-guard.ts')).toContain(
+      'return usePreventRemove(dirty,'
+    );
+  });
+
   it('[UIX-011] scrolls to a property form error, buzzes, and clears it on any field change', () => {
     const source = mobileSource('app/(app)/property-edit.tsx');
     expect(source).toContain(
@@ -7461,7 +7476,8 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
       "import { usePreventRemove } from 'expo-router/react-navigation';"
     );
     expect(create).toContain('usePreventRemove(dirty && !saving');
-    expect(create).toContain('navigation.dispatch(data.action)');
+    expect(create).toContain('repeat();');
+    expect(create).toContain('allowLeave();\n    router.back();');
   });
 
   it('[UIX-010] edits the current to-do and never saves one twice', () => {
