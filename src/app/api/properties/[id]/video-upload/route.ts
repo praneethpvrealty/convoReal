@@ -10,8 +10,8 @@ import {
 } from '@/lib/inventory/property-video';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { queueFileDeletion } from '@/lib/storage/stored-file-deletion';
 import { uploadPropertyVideo } from '@/lib/storage/upload';
-import { storageObjectPath } from '@/lib/storage/url';
 import { queueYouTubeUploadIfConnected } from '@/lib/youtube/upload';
 
 const VIDEO_BUCKET = 'property-videos';
@@ -25,15 +25,6 @@ type PropertyVideoState = {
   video_status: string | null;
   youtube_status: string | null;
 };
-
-async function removeOwnedVideo(accountId: string, value: string | null) {
-  const objectPath = storageObjectPath(value);
-  const prefix = `${VIDEO_BUCKET}/${accountId}/`;
-  if (!objectPath?.startsWith(prefix)) return;
-  await supabaseAdmin()
-    .storage.from(VIDEO_BUCKET)
-    .remove([objectPath.slice(`${VIDEO_BUCKET}/`.length)]);
-}
 
 async function loadProperty(
   ctx: Context,
@@ -122,7 +113,7 @@ async function finalizeVideo(
     .maybeSingle();
 
   if (updateError || !updated) {
-    await removeOwnedVideo(ctx.accountId, stored).catch(() => undefined);
+    await queueFileDeletion(supabaseAdmin(), ctx.accountId, [stored]);
     if (updateError) throw updateError;
     return NextResponse.json(
       { error: 'Property not found, or you cannot change it.' },
@@ -131,9 +122,9 @@ async function finalizeVideo(
   }
 
   if (property.video_url && property.video_url !== stored) {
-    await removeOwnedVideo(ctx.accountId, property.video_url).catch(
-      () => undefined
-    );
+    await queueFileDeletion(supabaseAdmin(), ctx.accountId, [
+      property.video_url,
+    ]);
   }
 
   await queueYouTubeUploadIfConnected(property.id, ctx.accountId);
@@ -296,7 +287,9 @@ export async function PATCH(
       limit.maxBytes
     );
     if (rejection) {
-      await supabaseAdmin().storage.from(VIDEO_BUCKET).remove([path]);
+      await queueFileDeletion(supabaseAdmin(), ctx.accountId, [
+        `${VIDEO_BUCKET}/${path}`,
+      ]);
       return NextResponse.json(
         { error: rejection.error, code: rejection.code },
         { status: rejection.status }

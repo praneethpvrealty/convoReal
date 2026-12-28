@@ -8,6 +8,8 @@ export interface LiveResultItem {
   ref?: { entity: string; id: string };
   /** The person can be ticked in or out; the value is where they stand. */
   tick?: boolean;
+  /** Read before this person is messaged from the member's own WhatsApp. */
+  warning?: string;
 }
 
 export interface LiveResultGroup {
@@ -69,6 +71,9 @@ export interface LiveResult {
   followUp?: LiveFollowUp;
   /** Opens the Share screen at once; nothing is sent from the card. */
   share?: LiveShare;
+  /** The broadcast the card is about, so "send it from my WhatsApp" is a
+   *  follow-up on it even when nobody on the card can be messaged. */
+  about?: LivePicked;
   /** The rows are choices: tapping one runs this task again about that row. */
   pick?: { task: string };
 }

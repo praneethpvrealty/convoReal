@@ -439,6 +439,43 @@ describe('CopilotLive', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
+  it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, 'share', {
+      value: share,
+      configurable: true,
+    });
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Two buyers',
+          groups: [{ items: PEOPLE.slice(0, 2) }],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Buyers');
+    await screen.findByText('Two buyers');
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.getByText(/This list has 2 client records/)).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }));
+    expect(screen.queryByText(/This list has 2 client records/)).toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Type a task' }));
+    typeTask('Which of them called');
+    expect(screen.getByText('Two buyers')).toBeTruthy();
+    Reflect.deleteProperty(navigator, 'share');
+  });
+
   it('[CPL-031] shows a written answer in the card and stays open', async () => {
     respondWith([
       {

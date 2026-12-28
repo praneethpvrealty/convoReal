@@ -220,7 +220,20 @@ describe('POST /api/broadcasts/[id]/personal', () => {
     ['Meta holds the number in an experiment', '(#130472) Experiment'],
     ['the stored frequency-cap wording', MARKETING_SUPPRESSION_MESSAGE],
     ['the stored experiment wording', EXPERIMENT_SUPPRESSION_MESSAGE],
+  ])(
+    '[CPL-045] opens the chat the member asked for when %s, and writes nothing',
+    async (_, error_message) => {
+      state.recipient = { id: 'r1', status: 'failed', error_message };
+      const response = await call(POST, ask);
+      expect(response.status).toBe(200);
+      expect((await response.json()).data.url).toContain('https://wa.me/');
+      expect(state.writes).toEqual([]);
+    }
+  );
+
+  it.each([
     ['a rate limit ended the retries', '[Error 131056] Pair rate limit hit'],
+    ['the number sent too fast', '[Error 130429] Rate limit hit'],
   ])(
     '[CPL-045] opens no chat when %s, and writes nothing',
     async (_, error_message) => {
@@ -242,7 +255,7 @@ describe('POST /api/broadcasts/[id]/personal', () => {
     expect(state.writes).toEqual([]);
   });
 
-  it('[CPL-045] opens no chat while Meta’s marketing pause on the contact stands, whatever failed', async () => {
+  it('[CPL-045] opens the chat while Meta’s marketing pause on the contact stands, unless the business number is retrying', async () => {
     const paused = (until: string) => ({
       id: 'r1',
       status: 'failed',
@@ -250,13 +263,13 @@ describe('POST /api/broadcasts/[id]/personal', () => {
       contact: { whatsapp_marketing_suppressed_until: until },
     });
     state.recipient = paused('2999-01-01T00:00:00Z');
-    const response = await call(POST, ask);
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: FOLLOW_UP_LIMIT_REFUSAL });
-    expect(mint).not.toHaveBeenCalled();
-
-    state.recipient = paused('2026-01-01T00:00:00Z');
     expect((await call(POST, ask)).status).toBe(200);
+
+    state.recipient = {
+      ...paused('2999-01-01T00:00:00Z'),
+      status: 'rate_limited',
+    };
+    expect((await call(POST, ask)).status).toBe(409);
     expect(state.writes).toEqual([]);
   });
 

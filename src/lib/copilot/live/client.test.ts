@@ -176,8 +176,8 @@ describe('Helper Live voice activity', () => {
     expect(activity.push(0.0, 400)).toBe('none');
     expect(activity.push(0.3, 900)).toBe('none');
     expect(activity.push(0.0, 1000)).toBe('none');
-    expect(activity.push(0.0, 2200)).toBe('none');
-    expect(activity.push(0.0, 2400)).toBe('speech-end');
+    expect(activity.push(0.0, 3100)).toBe('none');
+    expect(activity.push(0.0, 3200)).toBe('speech-end');
     expect(activity.speaking()).toBe(false);
   });
 

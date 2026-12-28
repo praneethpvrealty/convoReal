@@ -23,8 +23,8 @@ import { creditPurchase } from '@/lib/credits/grant';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 // POST /api/billing/razorpay-webhook
-// Receives Razorpay subscription and refund events and one-time marketplace
-// order payments. Updates our DB accordingly.
+// Receives Razorpay subscription and refund events and one-time payments for
+// marketplace items and credit top-ups. Updates our DB accordingly.
 // No auth — verified via HMAC-SHA256 signature.
 // Register this URL in Razorpay Dashboard → Settings → Webhooks.
 
@@ -49,7 +49,7 @@ async function handleMarketplacePayment(
   admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
   paymentId: string
-): Promise<NextResponse> {
+): Promise<NextResponse | null> {
   const { data: accountItem, error: lookupError } = await admin
     .from('account_marketplace_items')
     .select(
@@ -62,10 +62,7 @@ async function handleMarketplacePayment(
     return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
   }
 
-  if (!accountItem) {
-    console.warn('[razorpay-webhook] Unknown marketplace order:', orderId);
-    return NextResponse.json({ received: true });
-  }
+  if (!accountItem) return null;
 
   // Razorpay sends both payment.captured and order.paid, and may redeliver
   // either. The buyer may have paused or deleted the flow since.
@@ -133,26 +130,43 @@ async function handleMarketplacePayment(
   return NextResponse.json({ received: true });
 }
 
+/** Adds the credits, then marks the order paid, which is what Admin → Billing
+ *  counts as revenue. Both can run again, so a failure answers 500 for Razorpay
+ *  to retry. Null when the order is not a top-up. */
 async function handleCreditTopupPayment(
+  admin: ReturnType<typeof supabaseAdmin>,
   orderId: string,
-  paymentId: string,
-  accountId: string,
-  packageKey: string
-): Promise<NextResponse> {
+  paymentId: string
+): Promise<NextResponse | null> {
+  const { data: order, error: lookupError } = await admin
+    .from('razorpay_orders')
+    .select('account_id, package_key, currency')
+    .eq('order_id', orderId)
+    .maybeSingle();
+  if (lookupError) {
+    console.error('[razorpay-webhook] top-up lookup failed:', lookupError);
+    return NextResponse.json({ error: 'Lookup failed' }, { status: 500 });
+  }
+  if (!order) return null;
+
   try {
-    // creditPurchase() is idempotent on gateway_order_id — safe on
-    // webhook redelivery.
     const result = await creditPurchase({
-      accountId,
-      packageKey,
+      accountId: order.account_id,
+      packageKey: order.package_key,
       gateway: 'razorpay',
       gatewayOrderId: orderId,
       gatewayPaymentId: paymentId,
-      currency: 'INR',
+      currency: order.currency,
     });
+    const { error: paidError } = await admin
+      .from('razorpay_orders')
+      .update({ status: 'paid', payment_id: paymentId })
+      .eq('order_id', orderId);
+    if (paidError) throw new Error(`order not saved: ${paidError.message}`);
     console.log('[razorpay-webhook] credit top-up:', { orderId, ...result });
   } catch (err) {
-    console.error('[razorpay-webhook] credit top-up processing failed:', err);
+    console.error('[razorpay-webhook] credit top-up failed:', err);
+    return NextResponse.json({ error: 'Top-up failed' }, { status: 500 });
   }
   return NextResponse.json({ received: true });
 }
@@ -225,8 +239,7 @@ export async function POST(request: NextRequest) {
   const eventType: string = event.event;
   const payload = event.payload as Record<string, Record<string, unknown>>;
 
-  // Marketplace one-time payments are under payload.payment.entity and
-  // carry an order_id in their notes.
+  // One-time payments are under payload.payment.entity, with their order_id.
   const payment = payload?.payment?.entity as
     Record<string, unknown> | undefined;
   if (eventType.startsWith('refund.')) {
@@ -255,43 +268,29 @@ export async function POST(request: NextRequest) {
     payment &&
     (eventType === 'payment.captured' || eventType === 'order.paid')
   ) {
-    const notes = (payment.notes ?? {}) as Record<string, unknown>;
-    if (notes?.type === 'marketplace_purchase') {
-      const orderId = String(payment.order_id ?? '');
-      if (!orderId) {
-        console.warn('[razorpay-webhook] Marketplace payment without order_id');
-        return NextResponse.json({ received: true });
-      }
-      return await handleMarketplacePayment(
-        admin,
-        orderId,
-        String(payment.id ?? '')
+    // Our own order says what was bought: Razorpay does not promise to copy an
+    // order's notes to its payment.
+    const orderId = String(payment.order_id ?? '');
+    const paymentId = String(payment.id ?? '');
+    const handled =
+      orderId &&
+      ((await handleCreditTopupPayment(admin, orderId, paymentId)) ??
+        (await handleMarketplacePayment(admin, orderId, paymentId)));
+    if (handled) return handled;
+    // A subscription's charge has an invoice and arrives as its own event.
+    if (!payment.invoice_id) {
+      console.error(
+        `[razorpay-webhook] payment ${logText(paymentId)} is for no order here, perhaps of a workspace deleted since; check it in Razorpay and refund it if so`
       );
     }
-    if (notes?.type === 'credit_topup') {
-      const orderId = String(payment.order_id ?? '');
-      const accountId = String(notes.account_id ?? '');
-      const packageKey = String(notes.package_key ?? '');
-      if (!orderId || !accountId || !packageKey) {
-        console.warn(
-          '[razorpay-webhook] Credit top-up payment missing required fields'
-        );
-        return NextResponse.json({ received: true });
-      }
-      return await handleCreditTopupPayment(
-        orderId,
-        String(payment.id ?? ''),
-        accountId,
-        packageKey
-      );
-    }
+    return NextResponse.json({ received: true });
   }
 
   // Subscription events are under payload.subscription.entity.
   const sub = payload?.subscription?.entity as
     Record<string, unknown> | undefined;
   if (!sub) {
-    // Not a subscription event and not a marketplace payment — acknowledge.
+    // Not a subscription event and not a one-time payment — acknowledge.
     return NextResponse.json({ received: true });
   }
 

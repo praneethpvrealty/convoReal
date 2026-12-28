@@ -125,7 +125,7 @@ describe('findLiveUnreached', () => {
           contactId: 'c1',
           strength: 'strong',
           reason: 'WhatsApp marketing limit',
-          blocked: 'limit',
+          warning: expect.stringContaining('only if they are expecting it'),
         },
         {
           contactId: 'c2',
@@ -184,9 +184,15 @@ describe('findLiveUnreached', () => {
     );
     expect(missed?.people.map(({ blocked }) => blocked)).toEqual([
       'limit',
-      'limit',
+      undefined,
       undefined,
       'unknown',
+    ]);
+    expect(missed?.people.map(({ warning }) => !!warning)).toEqual([
+      false,
+      true,
+      false,
+      false,
     ]);
     expect(
       calls.find(

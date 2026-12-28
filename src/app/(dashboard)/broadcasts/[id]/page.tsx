@@ -43,6 +43,8 @@ import { ReengagementOutcome } from '@/components/reengagement/reengagement-outc
 import { isReengagementTemplate } from '@/lib/reengagement/funnel';
 import {
   BROADCAST_DELETE_CONFIRM,
+  BROADCAST_FINISHED_TITLE,
+  broadcastFinishedSummary,
   getBroadcastStatus,
   getRecipientStatus,
   hasRetryableRecipients,
@@ -193,12 +195,21 @@ export default function BroadcastDetailPage() {
     refetchInterval: isSending ? RECIPIENTS_POLL_INTERVAL_MS : false,
   });
 
+  const { refetch: refetchBroadcast } = broadcastQuery;
   const { refetch: refetchRecipients } = recipientsQuery;
   const wasSending = useRef(false);
   useEffect(() => {
-    if (wasSending.current && !isSending) void refetchRecipients();
+    if (wasSending.current && !isSending) {
+      void refetchRecipients();
+      void refetchBroadcast().then(({ data }) => {
+        if (!data) return;
+        toast(BROADCAST_FINISHED_TITLE, {
+          description: broadcastFinishedSummary(data),
+        });
+      });
+    }
     wasSending.current = isSending;
-  }, [isSending, refetchRecipients]);
+  }, [isSending, refetchBroadcast, refetchRecipients]);
 
   const broadcast = broadcastQuery.data ?? null;
   const recipients = useMemo(
@@ -630,7 +641,7 @@ export default function BroadcastDetailPage() {
                       </TableCell>
                       <TableCell
                         className={cn(
-                          'max-w-xs truncate text-xs',
+                          'max-w-xs min-w-48 text-xs break-words whitespace-normal',
                           recipient.personal_sent_at
                             ? 'text-slate-300'
                             : 'text-red-400'

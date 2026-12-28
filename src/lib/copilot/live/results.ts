@@ -33,18 +33,26 @@ export function liveResultPosition(index: number, count: number): string {
 
 export function liveScreenGroups(result: LiveResult): LiveScreenGroup[] {
   const groups: LiveScreenGroup[] = [];
+  const about: LiveScreenGroup[] = result.about
+    ? [
+        {
+          entity: result.about.entity,
+          ids: [result.about.id],
+          heading: 'What the card is about',
+        },
+      ]
+    : [];
   if (result.broadcast || result.followUp) {
     const ids = liveTickedPeople(result).map((person) => person.id);
-    return ids.length
-      ? [
-          {
-            entity: 'contacts',
-            ids,
-            heading: LIVE_TICKED_HEADING,
-            total: ids.length,
-          },
-        ]
-      : [];
+    if (ids.length) {
+      groups.push({
+        entity: 'contacts',
+        ids,
+        heading: LIVE_TICKED_HEADING,
+        total: ids.length,
+      });
+    }
+    return [...groups, ...about];
   }
   for (const group of result.groups) {
     const refs = group.items.flatMap((item) => (item.ref ? [item.ref] : []));

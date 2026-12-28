@@ -662,6 +662,15 @@ are written only by the service role.
   writes `refund` rows with a negative amount to `credit_transactions`.
   `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
 
+### Group O: Credit top-up orders (migrations 103, 20261228132040)
+
+- `razorpay_orders`: one row per Razorpay credit top-up, saved before the buyer
+  can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
+  paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
+  what was bought from it and sets `status` to `paid`, which is what
+  Admin → Billing counts as top-up revenue. Members can read their workspace's
+  rows; only the server writes them.
+
 ---
 
 ## 3. Database Indexes Strategy

@@ -124,6 +124,20 @@ export function hasRetryableRecipients(
   );
 }
 
+/** What a broadcast did, said once when it stops sending. WhatsApp reports
+ *  some failures a little later, so the count is as of now. */
+export function broadcastFinishedSummary(broadcast: {
+  sent_count: number;
+  failed_count: number;
+}): string {
+  const { sent_count: sent, failed_count: failed } = broadcast;
+  return failed
+    ? `${sent} sent, ${failed} failed so far. Open it to see why, and to retry.`
+    : `${sent} sent, none failed so far.`;
+}
+
+export const BROADCAST_FINISHED_TITLE = 'Broadcast finished sending';
+
 export interface RetryFailedResult {
   retried: number;
   succeeded?: number;

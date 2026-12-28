@@ -32,6 +32,8 @@ import type { Broadcast, BroadcastRecipient } from '@/lib/types';
 import { canSendMessages, isAccountRole } from '@shared/lib/auth/roles';
 import {
   BROADCAST_DELETE_CONFIRM,
+  BROADCAST_FINISHED_TITLE,
+  broadcastFinishedSummary,
   getRecipientStatus,
   hasRetryableRecipients,
   RECIPIENT_STATUS_FILTERS,
@@ -79,6 +81,7 @@ export default function BroadcastDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [filter, setFilter] = useState<StatusFilter>('all');
   const dialog = useAppDialog();
+  const showDialog = dialog.show;
   const profile = useAuthStore((s) => s.profile);
   const canManage = Boolean(
     profile &&
@@ -160,11 +163,24 @@ export default function BroadcastDetailScreen() {
   const wasSending = useRef(false);
   useEffect(() => {
     if (wasSending.current && !sending) {
+      void refetchBroadcast().then(({ data }) => {
+        if (!data) return;
+        showDialog({
+          title: BROADCAST_FINISHED_TITLE,
+          message: broadcastFinishedSummary(data),
+        });
+      });
       void refetchRecipients();
       void refetchRetryable();
     }
     wasSending.current = sending;
-  }, [sending, refetchRecipients, refetchRetryable]);
+  }, [
+    sending,
+    showDialog,
+    refetchBroadcast,
+    refetchRecipients,
+    refetchRetryable,
+  ]);
 
   const retryMutation = useMutation({
     mutationFn: () =>
@@ -378,10 +394,7 @@ export default function BroadcastDetailScreen() {
                       {PERSONAL_FOLLOW_UP_LABEL}
                     </Text>
                   ) : item.error_message ? (
-                    <Text
-                      style={{ fontSize: 12, color: colors.danger }}
-                      numberOfLines={1}
-                    >
+                    <Text style={{ fontSize: 12, color: colors.danger }}>
                       {item.error_message}
                     </Text>
                   ) : null}

@@ -23,6 +23,29 @@ than a written entry. Newest first.
   longer requests your precise position. It needs a new Android build, so it
   does not reach phones as an app update.
 
+- **The live Helper now understands “send it from my personal WhatsApp”.** After
+  a broadcast it treats that as following up the people it missed, and never
+  opens the business inbox instead. People under WhatsApp's marketing limit can
+  now be messaged from your own number: they start unticked with a warning to
+  write only to someone expecting it. If the business number is still retrying,
+  or WhatsApp gave no reason for the failure, there is still no personal chat.
+
+- **The live Helper warns you before a broadcast, not after.** People under
+  WhatsApp's marketing limit start unticked, and it tells you who missed the
+  last broadcast and who was already sent one about the same property. It also
+  checks past broadcasts before saying nobody was told. A message about one
+  listing now ends with its price, details and link.
+
+- **You are told when a broadcast finishes.** You get a notification with how
+  many were sent and how many failed, and the broadcast screen now shows each
+  failure reason in full.
+
+- **The live Helper gets in the way less.** Its bar shrinks to a small button
+  when you move to another screen, your last answer stays while the next one is
+  prepared, it no longer jumps between screens while it reads, and each person
+  is listed once. It waits longer when you pause while speaking, and warns you
+  before you share a list of clients.
+
 - **Deleting a pipeline no longer leaves its deals' files and properties behind.**
   The deals' uploaded documents stayed in storage, and properties they had put
   under contract or sold kept that status. The files are now removed and those
@@ -318,6 +341,16 @@ than a written entry. Newest first.
   and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
   Settings → Webhooks).
 
+- **A credit top-up is retried when something fails on our side.** If the
+  credits could not be added after a payment, Razorpay and Stripe were still
+  told it had worked, so they did not try again. They are now asked to report
+  the payment again, and its credits are only ever added once.
+  A paid Razorpay top-up is also marked paid straight away: before, it was
+  missing from revenue in Admin → Billing, and Verify Payments still listed it.
+  Past top-ups are corrected too.
+  **Migration required:** `20261228132040_topup_orders_server_writes.sql`. Apply
+  it after this version is live, not before.
+
 - **An appointment still reminds somebody when the person running it leaves.**
   If you booked it for a teammate with your own reminder off, and they were then
   removed from the team, nobody was reminded. Your reminder is now turned back
@@ -398,6 +431,22 @@ than a written entry. Newest first.
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
   a customer's own domain. The website's chat assistant gives the same answers.
+- **Deleting a workspace, a login or a listing now deletes its files too.**
+  Until now only the records went; photos, videos, documents, chat media,
+  recordings and invoices stayed in storage. They are now deleted in the
+  background, usually within 15 minutes. If another agency added a shared
+  listing to its own inventory, it gets its own copy of the photos and video
+  first, so its listing, and the chats and adverts made from it, do not change.
+  Private photos are never copied. A photo you still use in a chat or another
+  listing is kept. Replacing a listing's video no longer breaks it for
+  an agency that had imported the listing. A photo, video or document in a
+  flow published to the marketplace also stays while the marketplace, another
+  workspace's flow or a chat uses it, so flows people already have, and ones
+  they buy later, keep working after the author's workspace is deleted. Files
+  left behind by earlier deletions are not removed by this change.
+  **Migration required:**
+  `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
+  the files stay, as before.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its

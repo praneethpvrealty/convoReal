@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { createClient } from '@/lib/supabase/server';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { creditPurchase } from '@/lib/credits/grant';
 
 interface RazorpayPayment {
@@ -102,10 +103,11 @@ export async function POST(request: Request) {
     // The payment is captured and the credit already granted; if this
     // audit row does not move, say so in the log rather than telling the
     // buyer their paid top-up failed.
-    const { data: markedPaid } = await supabase
+    const { data: markedPaid } = await supabaseAdmin()
       .from('razorpay_orders')
       .update({ status: 'paid', payment_id: capturedPayment.id })
       .eq('id', order.id)
+      .eq('account_id', ctx.accountId)
       .select('id');
 
     if (!markedPaid?.length) {

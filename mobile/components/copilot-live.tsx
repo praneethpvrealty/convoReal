@@ -44,6 +44,7 @@ import {
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
+  liveTuckedBottom,
   meteringLevel,
 } from '@/lib/copilot-live';
 import {
@@ -61,8 +62,13 @@ import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
-import { LIVE_FOLLOW_UP_START } from '@shared/lib/copilot/live/follow-up';
 import {
+  LIVE_FOLLOW_UP_NOBODY,
+  LIVE_FOLLOW_UP_START,
+} from '@shared/lib/copilot/live/follow-up';
+import {
+  LIVE_SHARE_ANYWAY,
+  LIVE_SHARE_CANCEL,
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_NOT_RECORDED,
   LIVE_SHARE_SKIP,
@@ -72,6 +78,7 @@ import {
   liveShareChatUrl,
   liveShareListingIds,
   liveShareNothing,
+  liveSharePeopleWarning,
   liveShareReady,
 } from '@shared/lib/copilot/live/share-text';
 import {
@@ -101,6 +108,11 @@ import {
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
 const METER_INTERVAL_MS = 100;
+const SPEECH_RECORDING = {
+  sampleRate: 16_000,
+  numberOfChannels: 1,
+  bitRate: 32_000,
+};
 const SCREEN_SETTLE_MS = 700;
 const SHEET_CLOSE_MS = 400;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
@@ -132,6 +144,7 @@ export function CopilotLive({
   const pathname = usePathname();
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    ...SPEECH_RECORDING,
     isMeteringEnabled: true,
   });
   const recorderState = useAudioRecorderState(recorder, METER_INTERVAL_MS);
@@ -152,6 +165,12 @@ export function CopilotLive({
   const [sharing, setSharing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
+  const shareWarning =
+    entry != null && warnedFor === entry
+      ? liveSharePeopleWarning(entry.result)
+      : null;
+  const [tucked, setTucked] = useState(false);
   const [following, setFollowing] = useState(false);
   const stepping = following && !!result?.followUp;
 
@@ -204,6 +223,7 @@ export function CopilotLive({
 
   const startListening = useCallback(async () => {
     if (turnActiveRef.current) return;
+    setTucked(false);
     stopListening();
     stopSpeaking();
     const capture = captureRef.current;
@@ -253,6 +273,7 @@ export function CopilotLive({
   useEffect(() => {
     if (pathnameRef.current === pathname) return;
     pathnameRef.current = pathname;
+    queueMicrotask(() => setTucked(true));
     if (!turnActiveRef.current) queueMicrotask(stopListening);
   }, [pathname, stopListening]);
 
@@ -336,7 +357,10 @@ export function CopilotLive({
       queueRef.current = Promise.resolve();
       stopListening();
       stopSpeaking();
-      setShown(null);
+      setShareFor(null);
+      setWarnedFor(null);
+      setFollowing(false);
+      setTucked(false);
       setError(null);
       setTask(message);
       setCaption('Thinking');
@@ -507,6 +531,8 @@ export function CopilotLive({
   };
 
   const working = phase === 'working';
+  const small =
+    tucked && phase === 'idle' && !typing && !result && !error && !caption;
   const resultTop = insets.top + spacing.lg;
   const dockBottom = liveDockBottom(pathname, insets.bottom);
   const micOpen = phase === 'listening' || phase === 'hearing';
@@ -565,6 +591,7 @@ export function CopilotLive({
     haptic.tap();
     const ids = liveShareListingIds(result);
     setShareFor(null);
+    setWarnedFor(null);
     setError(null);
     setSharing(true);
     try {
@@ -606,7 +633,10 @@ export function CopilotLive({
   const startShare = () => {
     if (!result || sharing) return;
     if (!liveShareListingIds(result).length) {
-      void shareResult();
+      if (liveSharePeopleWarning(result)) {
+        haptic.warn();
+        setWarnedFor(entry);
+      } else void shareResult();
       return;
     }
     haptic.tap();
@@ -909,6 +939,54 @@ export function CopilotLive({
               }}
               onClose={() => setFollowing(false)}
             />
+          ) : shareWarning ? (
+            <View style={[styles.confirm, { borderTopColor: colors.border }]}>
+              <Text style={[type.bodySmall, { color: colors.warning }]}>
+                {shareWarning}
+              </Text>
+              <View style={styles.confirmRow}>
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    setWarnedFor(null);
+                  }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {LIVE_SHARE_CANCEL}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void shareResult()}
+                  disabled={sharing}
+                  accessibilityRole="button"
+                  style={[styles.action, { borderColor: colors.border }]}
+                >
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontFamily: f.semibold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {LIVE_SHARE_ANYWAY}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           ) : (
             <View style={[styles.actions, { borderTopColor: colors.border }]}>
               {result.share ? (
@@ -1001,7 +1079,7 @@ export function CopilotLive({
                       fontSize: 12.5,
                     }}
                   >
-                    {LIVE_FOLLOW_UP_START}
+                    {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
                   </Text>
                 </Pressable>
               ) : null}
@@ -1053,9 +1131,31 @@ export function CopilotLive({
         recentWhenEmpty
       />
 
+      {small ? (
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            setTucked(false);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Show Helper Live"
+          testID="copilot-live-tucked"
+          style={[
+            styles.tucked,
+            {
+              bottom: liveTuckedBottom(pathname, insets.bottom),
+              backgroundColor: colors.surfaceWell,
+              borderColor: colors.primary,
+            },
+          ]}
+        >
+          <Ionicons name="mic-outline" size={20} color={colors.primary} />
+        </Pressable>
+      ) : null}
       <View
         pointerEvents="box-none"
-        style={[styles.dock, { bottom: dockBottom }]}
+        style={[styles.dock, { bottom: dockBottom }, small && styles.hidden]}
       >
         {error ? (
           <Text
@@ -1310,6 +1410,19 @@ export function CopilotLive({
 const styles = StyleSheet.create({
   layer: { zIndex: 50, elevation: 50 },
   flex: { flex: 1, minWidth: 0 },
+  confirm: { borderTopWidth: 1, padding: spacing.md, gap: spacing.sm },
+  confirmRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tucked: {
+    position: 'absolute',
+    right: spacing.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 22,
+    elevation: 10,
+  },
   dock: {
     position: 'absolute',
     left: spacing.md,
