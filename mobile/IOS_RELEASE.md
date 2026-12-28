@@ -50,11 +50,14 @@ account too.
 - `DELETE /api/account/delete` — staff. An owner takes the workspace
   with them (teammates are first relocated to their own fresh accounts
   via `remove_account_member`, so nobody loses their login); a member
-  deletes only their own profile and login.
-- `DELETE /api/den/account` — Den. Deletes `den_users` (links CASCADE)
-  and the auth user, revoking WhatsApp digest consent on the linked
-  contacts on the way out. The agency's `contacts` rows stay — they are
-  the agency's CRM records.
+  deletes only their own profile and login. A Portfolio on the same login
+  goes with it, and the prompt says so.
+- `DELETE /api/den/account` — Den. Deletes the auth user, and `den_users`
+  with its links CASCADEs off it. When the same login also belongs to a
+  workspace or the buyer portal, only the `den_users` row goes and the
+  login stays (ACC-031). WhatsApp digest consent is revoked on the linked
+  contacts either way. The agency's `contacts` rows stay — they are the
+  agency's CRM records.
 - `components/delete-account-row.tsx` — two-prompt destructive
   confirmation, wired into the More tab, the phone-verification screen
   (the only one an unverified login can open) and Den settings.

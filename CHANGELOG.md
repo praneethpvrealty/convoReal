@@ -131,6 +131,16 @@ than a written entry. Newest first.
   ConvoReal's own app is receiving the messages. Self-hosters: keep
   `META_APP_SECRET` set to the secret of the app that issued your token.
 
+- **Deleting your Portfolio no longer touches your ConvoReal workspace.** If
+  you signed in to Portfolio with the number you use for your workspace,
+  deleting the Portfolio account also deleted your workspace login, and a
+  workspace owner got an error with the Portfolio already gone. Now only the
+  Portfolio goes, and a login you also use for a workspace or as a buyer stays.
+  If the login can't be deleted, nothing changes and you can try again.
+  Deleting your ConvoReal account still deletes the whole login, a Portfolio on
+  it included; the app now says so first, and that owner's WhatsApp updates
+  stop.
+
 #### 27 December 2026
 
 - **Signing out no longer waits for our sign-in service to answer.** When the

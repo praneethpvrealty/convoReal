@@ -256,6 +256,57 @@ describe('[ACC-027] a member whose login cannot be deleted', () => {
   });
 });
 
+describe('[ACC-031] a login that is also an owner portal user', () => {
+  const consents = () =>
+    state.tables.contacts.map((row) => [row.id, row.owner_digest_consent]);
+
+  beforeEach(() => {
+    state.tables.profiles = [
+      profile('user-1', 'agent'),
+      profile('owner-of-a', 'owner'),
+    ];
+    state.tables.den_users = [{ id: 'den-1', auth_user_id: 'user-1' }];
+    state.tables.den_contact_links = [
+      { den_user_id: 'den-1', contact_id: 'linked', status: 'active' },
+      { den_user_id: 'den-1', contact_id: 'revoked', status: 'revoked' },
+      { den_user_id: 'den-2', contact_id: 'other', status: 'active' },
+    ];
+    state.tables.contacts = ['linked', 'revoked', 'other'].map((id) => ({
+      id,
+      owner_digest_consent: 'granted',
+    }));
+  });
+
+  it('[ACC-031] deletes the login and stops the digests of the owner it was linked to', async () => {
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(state.deletedLogins).toEqual(['user-1']);
+    expect(consents()).toEqual([
+      ['linked', 'declined'],
+      ['revoked', 'granted'],
+      ['other', 'granted'],
+    ]);
+  });
+
+  it('[ACC-031] does the same for a workspace owner', async () => {
+    state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
+    state.tables.profiles = [profile('user-1', 'owner')];
+
+    expect((await remove()).status).toBe(200);
+    expect(state.tables.accounts).toEqual([]);
+    expect(state.deletedLogins).toEqual(['user-1']);
+    expect(consents()[0]).toEqual(['linked', 'declined']);
+  });
+
+  it('[ACC-031] leaves the digests on when the login is not deleted', async () => {
+    state.loginDeleteError = { message: 'Database error deleting user' };
+
+    expect((await remove()).status).toBe(500);
+    expect(consents()[0]).toEqual(['linked', 'granted']);
+  });
+});
+
 describe('[BIL-006] deleting a workspace that pays through Razorpay', () => {
   beforeEach(() => {
     state.tables.accounts = [{ id: 'acct-a', owner_user_id: 'user-1' }];
