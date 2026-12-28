@@ -159,6 +159,25 @@ describe('sendPreferenceMatchFollowUp', () => {
     expect(sendWhatsAppMessageAndPersist).not.toHaveBeenCalled();
   });
 
+  it('[INB-073] hands the playback card the shared listings that still fit', async () => {
+    rankPropertiesForContact
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([aMatch]);
+    sendRequirementReview.mockResolvedValue(true);
+
+    await sendPreferenceMatchFollowUp(args());
+
+    expect(rankPropertiesForContact).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'acct-1',
+      'contact-1',
+      { strictArea: true }
+    );
+    expect(sendRequirementReview).toHaveBeenCalledWith(
+      expect.objectContaining({ standingMatches: [aMatch] })
+    );
+  });
+
   it('still answers in plain text when there is nothing on file to review', async () => {
     // The confirmation summary already promised a match; silence would
     // read as the form having gone nowhere.
