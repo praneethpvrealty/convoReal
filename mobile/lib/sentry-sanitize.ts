@@ -1,5 +1,4 @@
 import type { ErrorEvent, init } from '@sentry/react-native';
-import { traceHeaderCleaner } from '@shared/lib/monitoring/trace-header';
 import { restoreTraceIds } from '@shared/lib/monitoring/trace-ids';
 
 type InitOptions = Parameters<typeof init>[0];
@@ -86,8 +85,6 @@ function cleanUrls(text: string): string {
   return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
 
-export const sentryTraceHeaderCleaner = traceHeaderCleaner(cleanUrls);
-
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
   if (typeof value === 'string') return cleanUrls(value);
   if (!value || typeof value !== 'object') return value;
@@ -161,6 +158,10 @@ function stripEventUrls(event: ErrorEvent | TransactionEvent): void {
   event.contexts = stripUrlValues(event.contexts, 5) as ErrorEvent['contexts'];
   event.tags = stripUrlValues(event.tags, 5) as ErrorEvent['tags'];
   event.extra = stripUrlValues(event.extra, 5) as ErrorEvent['extra'];
+}
+
+export function sanitizeTraceName(context: { transaction?: string }): void {
+  if (context.transaction) context.transaction = cleanUrls(context.transaction);
 }
 
 export function sanitizeSentryTransaction(

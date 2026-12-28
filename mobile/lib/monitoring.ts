@@ -3,7 +3,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
-  sentryTraceHeaderCleaner,
+  sanitizeTraceName,
 } from './sentry-sanitize';
 
 const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
@@ -17,10 +17,10 @@ Sentry.init({
   environment,
   sendDefaultPii: false,
   tracesSampleRate: environment === 'production' ? 0.1 : 0,
-  integrations: [sentryTraceHeaderCleaner],
   beforeBreadcrumb: sanitizeSentryBreadcrumb,
   beforeSend: sanitizeSentryEvent,
   beforeSendTransaction: sanitizeSentryTransaction,
 });
+Sentry.getClient()?.on('createDsc', sanitizeTraceName);
 
 export { Sentry };

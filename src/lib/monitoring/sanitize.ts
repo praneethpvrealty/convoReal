@@ -1,5 +1,4 @@
 import type { ErrorEvent, NodeOptions } from '@sentry/nextjs';
-import { traceHeaderCleaner } from './trace-header';
 import { restoreTraceIds } from './trace-ids';
 
 const NETWORK_IDENTITY_KEYS = ['forwarded', '-ip', 'remote-', 'via', '-user'];
@@ -130,7 +129,22 @@ function cleanUrls(text: string): string {
   return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
 
-export const sentryTraceHeaderCleaner = traceHeaderCleaner(cleanUrls);
+interface TraceHeaderClient {
+  on(
+    hook: 'createDsc',
+    callback: (header: { transaction?: string }) => void
+  ): unknown;
+}
+
+export const sentryTraceHeaderCleaner = {
+  name: 'TraceHeaderCleaner',
+  setup(client: TraceHeaderClient): void {
+    client.on('createDsc', (header) => {
+      if (header.transaction)
+        header.transaction = cleanUrls(header.transaction);
+    });
+  },
+};
 
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
   if (typeof value === 'string') return cleanUrls(value);

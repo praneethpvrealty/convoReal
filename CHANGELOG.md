@@ -55,6 +55,12 @@ than a written entry. Newest first.
   neither can the deal it belongs to.
   **Migration required:** `20261227070500_tranche_guard_allows_account_delete.sql`.
 
+- **The privacy page says what stays while a subscription is being cancelled.**
+  When a workspace is deleted, its Razorpay subscription ID is kept until
+  Razorpay confirms the subscription has ended, so that it cannot charge again.
+  The page now says what that entry holds and that it is then erased. What is
+  kept has not changed.
+
 - **Deleting a workspace no longer fails on a database restored from a
   backup.** If the workspace held an approved, executed or replaced deal
   document, a deal timeline, a published update or a paid co-broker payout,
@@ -192,6 +198,12 @@ than a written entry. Newest first.
   Deleting your ConvoReal account still deletes the whole login, a Portfolio on
   it included; the app now says so first, and that owner's WhatsApp updates
   stop.
+
+- **Deleting a workspace from the admin screen keeps logins people still use.**
+  It deleted the login of every member, so someone who also used Portfolio, as
+  an owner or a buyer, lost that too. A login that is also used for Portfolio or
+  another workspace now stays, and the admin screen says so before the deletion
+  and how many were not deleted after it.
 
 #### 27 December 2026
 

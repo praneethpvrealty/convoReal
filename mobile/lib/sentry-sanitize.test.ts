@@ -5,7 +5,7 @@ import {
   sanitizeSentryBreadcrumb,
   sanitizeSentryEvent,
   sanitizeSentryTransaction,
-  sentryTraceHeaderCleaner,
+  sanitizeTraceName,
 } from './sentry-sanitize';
 
 const API = 'https://www.example.com/api/properties';
@@ -448,6 +448,28 @@ describe('sensitive values in URL paths', () => {
   });
 });
 
+describe('the trace name sent alongside a trace', () => {
+  const ids = {
+    trace_id: '0af7651916cd43dd8448eb211c80319c',
+    public_key: '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
+    sampled: 'true',
+  };
+
+  it('is cleaned like the trace itself, leaving the ids alone', () => {
+    const context = { ...ids, transaction: `/deal/${TOKEN}?search=lake+view` };
+    sanitizeTraceName(context);
+
+    expect(context).toEqual({ ...ids, transaction: '/deal/[token]' });
+  });
+
+  it('is left out when the trace has no name', () => {
+    const context: typeof ids & { transaction?: string } = { ...ids };
+    sanitizeTraceName(context);
+
+    expect(context).toEqual(ids);
+  });
+});
+
 describe('sanitizeSentryEvent trace ids', () => {
   const ids = {
     trace_id: '0af7651916cd43dd8448eb211c80319c',
@@ -515,31 +537,5 @@ describe('sanitizeSentryEvent trace ids', () => {
     expect(
       sanitizeSentryEvent({ type: undefined } as ErrorEvent).contexts
     ).toBeUndefined();
-  });
-});
-
-describe('trace name in the upload header', () => {
-  function headerAfter(header: { transaction?: string; sample_rate?: string }) {
-    sentryTraceHeaderCleaner.setup({
-      on: (_hook, callback) => callback(header),
-    });
-    return header;
-  }
-
-  it.each([
-    [`GET /deal/${TOKEN}?search=lake`, 'GET /deal/[token]'],
-    ['open https://wa.me/919876543210?text=hi', 'open https://wa.me/[phone]'],
-    ['open geo:12.9716,77.5946?q=home', 'open geo:[location]'],
-    ['GET /inventory/[id]', 'GET /inventory/[id]'],
-    ['App Start', 'App Start'],
-  ])('sends %s as %s', (transaction, cleaned) => {
-    expect(headerAfter({ transaction, sample_rate: '0.1' })).toEqual({
-      transaction: cleaned,
-      sample_rate: '0.1',
-    });
-  });
-
-  it('adds no name to a header without one', () => {
-    expect(headerAfter({ sample_rate: '0.1' })).toEqual({ sample_rate: '0.1' });
   });
 });
