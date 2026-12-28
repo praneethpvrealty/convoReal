@@ -1,15 +1,18 @@
 #!/bin/bash
-cd node_modules
-R=@sentry/react-native/dist/js
-C=$(find . -path '*@sentry/core/package.json' -not -path '*/build/*' | head -3); grep -H -m1 '"version"' $C
-C=$(dirname "$(head -1 <<<"$C")")/build/cjs; [ -d "$C" ] || C=$(dirname "$(dirname "$C")")/build
-echo "core at $C"
-echo '##### touchevents'; sed -n '/^const getTouchCategory\|^const DEFAULT/,/_onTouchStart(/p' $R/touchevents.js | head -170
-echo '##### touched component info'; sed -n '/^function getTouchedComponentInfo/,/^}/p;/^function getComponentName/,/^}/p;/^function getSpanAttributes/,/^}/p;/^function getSentryLabel\|^function getLabelValue/,/^}/p' $R/touchevents.js
-echo '##### wrap'; sed -n '/^export function wrap/,/^}/p' $R/sdk.js
-echo '##### core sampling'; F=$(find "$C" -name 'trace.js' -path '*tracing*' | head -1); echo "$F"
-sed -n '/^function startSpan(/,/^}/p;/^function _startRootSpan/,/^}/p;/^function createChildOrRootSpan/,/^}/p;/^function startNewTrace\|^const startNewTrace/,/^}/p' "$F"
-echo '##### _targetInst in React Native'; grep -rnl '_targetInst' react-native/Libraries react-native/src 2>/dev/null | head -20
-grep -rnE '_targetInst' react-native/Libraries/Renderer/implementations/ReactFabric-prod.js react-native/src/private 2>/dev/null | head -40
-echo '##### rejection delay'; grep -rnE 'setTimeout|matchWhitelist|2000' promise/setimmediate/rejection-tracking.js | head; grep -rn 'enablePromiseRejectionTracker\|onUnhandled' $R/integrations/reactnativeerrorhandlers*.js | head
-echo '##### transaction drops'; grep -rnE "recordDroppedEvent|sampled = false|_sampled = false|isRootSpan|ignoreEmpty|dropped" $R/tracing/*.js | head -40
+show() {
+  echo "######## $1 core $(grep -m1 '"version"' "$1/package.json")"
+  cd "$1" || return
+  f=$(find build -name 'dynamicSamplingContext.js' -not -path '*/esm/*' | head -1); [ -n "$f" ] || f=$(find build -name 'dynamicSamplingContext.js' | head -1)
+  echo "## $f"; sed -n '/^function getDynamicSamplingContextFromSpan/,/^}/p;/^function getDynamicSamplingContextFromScope/,/^}/p' "$f"
+  echo '## where createDsc is used'; grep -rnE "createDsc" build --include='*.js' --include='*.d.ts' | grep -v '\.map' | cut -c1-220 | head -14
+  echo '## who builds envelope trace headers'; grep -rnE "trace: (dsc|dynamicSamplingContext)|dynamicSamplingContext" build --include='*.js' | grep -v '/esm/' | cut -c1-200 | head -20
+  echo '## Integration type'; f=$(find build -name 'integration.d.ts' -path '*types*' | grep -v 'types-ts3' | head -1); sed -n '/export interface Integration /,/^}/p' "$f" | grep -v '\*'
+  echo '## merging integrations'; f=$(find build -name 'integration.js' -not -path '*/esm/*' | head -1); sed -n '/^function getIntegrationsToSetup/,/^}/p' "$f"
+  cd - > /dev/null || return
+}
+show node_modules/@sentry/core
+show ../node_modules/@sentry/core
+echo '######## react native init'; grep -nE "integrations|safeFactory" node_modules/@sentry/react-native/dist/js/sdk.js | head
+grep -rnE "createDsc" node_modules/@sentry/react-native/dist/js --include='*.js' | head
+echo '######## next init'; for f in $(find ../node_modules/@sentry/nextjs/build/cjs -path '*server/index.js' -o -path '*client/index.js' -o -path '*edge/index.js' | head -4); do echo "## $f"; grep -nE "integrations|Integrations" "$f" | cut -c1-180 | head -12; done
+grep -nE '"(node|browser|edge-light|import|require|default)"' ../node_modules/@sentry/nextjs/package.json | head -20
