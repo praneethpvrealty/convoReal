@@ -127,11 +127,19 @@ tap((n) => [n.text, n.label].includes('SYNTHPLACE plain'));
 tap((n) => n.id === 'blank');
 press('capture');
 
+phase('2a taps with the internal field supplied');
+press('supply');
+tap((n) => n.id === 'case-call');
+tap((n) => [n.text, n.label].includes('SYNTHPLACE plain'));
+press('shaped');
+press('capture');
+
 phase('2 links nothing can open');
 for (const name of ['geo', 'tel', 'wa', 'caught']) press(name, 1500);
 
 phase('3 app errors');
-for (const name of ['message', 'reject']) press(name, 1500);
+press('message', 1500);
+press('reject', 4000);
 press('render', 2500);
 
 phase('4 opened by a link, network and screen changes');
@@ -161,9 +169,14 @@ console.log('  app closed:', !alive());
 launch();
 sleep(3000);
 
-const crash = (name, run) => {
+const LINK =
+  'convoreal://property/1?search=SYNTHSEARCH\\&near_lat=0.1234567\\&near_lng=0.7654321';
+const crash = (name, run, url) => {
   phase(name);
+  if (url) launch(url);
   press('seed', 3000);
+  press('shaped');
+  press('supply');
   tap((n) => n.id === 'case-call');
   run();
   sleep(5000);
@@ -172,11 +185,15 @@ const crash = (name, run) => {
   sleep(5000);
 };
 crash('7 native crash from the app', () => press('native', 1000));
-crash('8 crash forced by Android', () => adb(`am crash ${PKG}`));
+crash('8 crash forced by Android', () => adb(`am crash ${PKG}`), LINK);
 execFileSync('adb', ['root'], { stdio: 'ignore' });
 sleep(3000);
 execFileSync('adb', ['wait-for-device']);
-crash('9 C++ crash', () => adb(`kill -SEGV ${alive().split(' ')[0]}`));
+crash(
+  '9 C++ crash',
+  () => adb(`kill -SEGV ${alive().split(' ')[0]}`),
+  LINK
+);
 
 phase('10 flush');
 sleep(8000);

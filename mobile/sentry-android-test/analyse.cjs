@@ -36,6 +36,11 @@ const errors = [];
 const crumbs = {};
 const taps = new Set();
 let emptyTap = 0;
+let goodIds = 0;
+let links = 0;
+const tapsByPhase = {};
+const dropped = {};
+const diag = new Set();
 let transactions = 0;
 let spans = 0;
 
@@ -72,6 +77,12 @@ for (const record of records) {
         `${record.phase.split(' ')[0]} | ${body.platform} | ${first?.type ?? 'message'} | ${first?.mechanism?.type ?? '-'} | ${body.breadcrumbs?.length ?? 0} breadcrumbs`
       );
       const id = body.contexts?.trace?.trace_id;
+      const span = body.contexts?.trace?.span_id;
+      if (/^[\da-f]{32}$/.test(id ?? '') && /^[\da-f]{16}$/.test(span ?? ''))
+        goodIds += 1;
+      if (/IllegalArgument|ActivityNotFound/.test(first?.type ?? '')) links += 1;
+      const text = body.message?.message ?? body.message;
+      if (/^DIAG/.test(text ?? '')) diag.add(text);
       if (id && !/^[\da-f]{32}$/.test(id)) kinds['errors with a damaged trace id'] = (kinds['errors with a damaged trace id'] ?? 0) + 1;
     }
     if (h.type === 'transaction') {
@@ -79,12 +90,20 @@ for (const record of records) {
       spans += body.spans?.length ?? 0;
     }
     kinds[where] = (kinds[where] ?? 0) + 1;
+    if (h.type === 'client_report')
+      for (const d of body.discarded_events ?? []) {
+        const key = `${d.category} ${d.reason}`;
+        dropped[key] = (dropped[key] ?? 0) + d.quantity;
+      }
     for (const b of body?.breadcrumbs ?? []) {
       const key = `${where} ${b.category ?? b.type ?? '-'}`;
       (crumbs[key] ??= { n: 0, fields: new Set() }).n += 1;
       Object.keys(b.data ?? {}).forEach((k) => crumbs[key].fields.add(k));
       if (b.category === 'touch') {
         const path = b.data?.path;
+        const source = path?.[0]?.name === 'ShapedTap' ? 'shaped' : 'real';
+        const tapKey = `phase ${record.phase.split(' ')[0]} ${body.platform} ${source}`;
+        tapsByPhase[tapKey] = (tapsByPhase[tapKey] ?? 0) + 1;
         if (!Array.isArray(path)) taps.add(`path is ${typeof path}`);
         else {
           emptyTap += path.filter((p) => p === null || typeof p !== 'object').length;
@@ -98,6 +117,22 @@ for (const record of records) {
   }
 }
 
+const need = {
+  'event(javascript)':
+    'CAPTURE CONSOLE CONSOLE_ERROR EXTRA MESSAGE NAV REJECT RENDER THROW',
+  'event(java)': 'CONSOLE CONSOLE_ERROR NAV',
+  'event(native)': 'CONSOLE CONSOLE_ERROR NAV',
+  transaction: 'TRACE',
+};
+const missing = Object.entries(need).flatMap(([where, names]) =>
+  names
+    .split(' ')
+    .filter((n) => !canaries[where]?.has(`CANARY_${n}`))
+    .map((n) => `${where} ${n}`)
+);
+if (links < 4) missing.push(`link errors ${links}/4`);
+if (!Object.keys(tapsByPhase).length) missing.push('taps');
+
 const total = Object.values(hits).reduce((a, b) => a + b, 0);
 console.log(`\n## ${variant}: ${records.length} envelopes`);
 console.log('received:', JSON.stringify(kinds));
@@ -110,7 +145,12 @@ for (const [where, set] of Object.entries(canaries))
 console.log('history entries by kind:');
 for (const [key, { n, fields }] of Object.entries(crumbs).sort())
   console.log('  ', n, key, `[${[...fields].sort().join(',')}]`);
+console.log('dropped by the SDK:', JSON.stringify(dropped));
+console.log(`errors with intact trace and span ids: ${goodIds}/${errors.length}`);
+console.log([...diag].join('\n') || 'DIAG missing');
+console.log('taps in history:', JSON.stringify(tapsByPhase));
 console.log('taps:', [...taps].join(' ; ') || 'none', '| empty entries:', emptyTap);
+console.log('NOT EXERCISED:', missing.join(', ') || 'nothing');
 console.log(`RAW VALUES FOUND: ${total} in ${Object.keys(hits).length} places`);
 for (const [key, n] of Object.entries(hits).sort((a, b) => b[1] - a[1]).slice(0, 60))
   console.log('  ', n, key);

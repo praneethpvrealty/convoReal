@@ -46,24 +46,60 @@ async function seed() {
 
 async function traces() {
   for (let i = 0; i < 90; i += 1) {
-    await Sentry.startSpan(
-      {
-        name: `CANARY_TRACE /deal/${token('DEAL')}?search=SYNTHSEARCH`,
-        op: 'navigation',
-        forceTransaction: true,
-        attributes: { 'route.path': `/i/${token('I')}`, 'link.url': WA },
-      },
-      async () => {
-        await get(SEARCH);
-        await get(PLACE);
-        await get(`${API}/api/invitations/${token('INVITE')}/peek`);
-      }
+    await Sentry.startNewTrace(() =>
+      Sentry.startSpan(
+        {
+          name: `CANARY_TRACE /deal/${token('DEAL')}?search=SYNTHSEARCH`,
+          op: 'navigation',
+          forceTransaction: true,
+          attributes: { 'route.path': `/i/${token('I')}`, 'link.url': WA },
+        },
+        async () => {
+          await get(SEARCH);
+          await get(PLACE);
+          await get(`${API}/api/invitations/${token('INVITE')}/peek`);
+        }
+      )
     );
   }
 }
 
+const touch = { seen: false, supply: false };
+
+function onTouchStartCapture(event) {
+  if (!touch.seen) {
+    touch.seen = true;
+    Sentry.captureMessage(
+      `DIAG touch: internal field is ${typeof event._targetInst}, element handle is ${typeof event.target?.__internalInstanceHandle}`
+    );
+  }
+  if (touch.supply && !event._targetInst) {
+    event._targetInst = event.target?.__internalInstanceHandle;
+  }
+}
+
+function shaped() {
+  const label = `Call +${PHONE} SYNTHPLACE`;
+  Sentry.addBreadcrumb({
+    category: 'touch',
+    type: 'user',
+    level: 'info',
+    message: `Touch event within element: ${label}`,
+    data: {
+      path: [
+        { name: 'ShapedTap', element: 'Pressable', file: 'index.js', label },
+        { label: `/deal/${token('DEAL')}` },
+      ],
+    },
+  });
+}
+
 const CASES = {
   seed,
+  shaped,
+  supply: () => {
+    touch.supply = true;
+  },
   traces,
   geo: () => void Linking.openURL(GEO),
   tel: () => void Linking.openURL(`tel:+${PHONE}`),
@@ -118,7 +154,7 @@ function Screen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} onTouchStartCapture={onTouchStartCapture}>
       <Text testID="state">{done}</Text>
       <View style={styles.grid}>
         {Object.keys(CASES).map((name) => (
