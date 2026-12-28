@@ -17,7 +17,9 @@ CREATE ROLE service_role BYPASSRLS;
 GRANT USAGE ON SCHEMA auth TO service_role;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE TABLE accounts (id uuid PRIMARY KEY, name text);
-CREATE TABLE subscriptions (account_id uuid PRIMARY KEY, plan text);
+CREATE TABLE subscriptions (
+  account_id uuid PRIMARY KEY, plan text, current_period_end timestamptz
+);
 CREATE TABLE subscription_events (
   account_id uuid, event_type text, to_plan text, razorpay_event_id text,
   metadata jsonb, created_at timestamptz
@@ -33,7 +35,8 @@ CREATE TABLE credit_wallets (
   purchased_credits int NOT NULL DEFAULT 0 CHECK (purchased_credits >= 0),
   promo_credits int NOT NULL DEFAULT 0 CHECK (promo_credits >= 0),
   total_credits int NOT NULL DEFAULT 0 CHECK (total_credits =
-    monthly_credits + bonus_credits + referral_credits + purchased_credits + promo_credits)
+    monthly_credits + bonus_credits + referral_credits + purchased_credits + promo_credits),
+  monthly_reset_at timestamptz, updated_at timestamptz
 );
 CREATE TABLE credit_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid, type text,
@@ -44,6 +47,7 @@ CREATE TABLE credit_transactions (
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon, authenticated;
 ${latestFunction('update_updated_at_column')}
+${latestFunction('grant_subscription_credits_tx')}
 `;
 
 type Buckets = Partial<
@@ -62,6 +66,20 @@ INSERT INTO credit_wallets VALUES (${key(account)}, ${monthly}, ${bonus},
   ${referral}, ${purchased}, ${promo},
   ${monthly + bonus + referral + purchased + promo});`;
 }
+
+/** What a grant made `granted` minutes ago leaves behind, on a term that
+ *  ends `endsIn` minutes from now. */
+const term = (account: string, endsIn: number, granted = 3 * DAY) => `
+INSERT INTO subscriptions VALUES (${key(account)}, 'team', ${minutesAgo(-endsIn)});
+UPDATE credit_wallets w SET monthly_reset_at = LEAST(s.current_period_end,
+  ${minutesAgo(granted)} + INTERVAL '1 month')
+FROM subscriptions s
+WHERE s.account_id = w.account_id AND w.account_id = ${key(account)};`;
+
+/** The free refill src/lib/credits/wallet.ts makes on Starter. */
+const starterRefill = (account: string) =>
+  `SELECT grant_subscription_credits_tx(${key(account)}, 100, 0,
+     NOW() + INTERVAL '1 month');`;
 
 const event = (
   account: string,
@@ -258,6 +276,7 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
     it('gives back the monthly credits and the bonus of that term only', () => {
       const db = fresh(
         wallet('Acme', { monthly: 1500, bonus: 700, purchased: 90 }) +
+          term('Acme', 87 * DAY) +
           ledger('Acme', 'commitment_bonus', 'bonus', 600, 100 * DAY) +
           ledger('Acme', 'commitment_bonus', 'bonus', 500, 3 * DAY + 1) +
           ledger('Acme', 'admin_grant', 'bonus', 100, DAY) +
@@ -297,9 +316,15 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
           metadata: { direction: 'upgrade' },
         }),
       ],
+      [
+        "the workspace's own upgrade granted its own",
+        event('Acme', 'upgraded', DAY, { toPlan: 'agency' }),
+      ],
     ])('offers nothing once %s', (_, later) => {
       const db = fresh(
-        wallet('Acme', { monthly: 1500 }) +
+        wallet('Acme', { monthly: 1500, bonus: 50 }) +
+          ledger('Acme', 'commitment_bonus', 'bonus', 50, 3 * DAY) +
+          term('Acme', 27 * DAY) +
           paid() +
           later +
           refund('Acme', 'pay_p', 'subscription')
@@ -310,6 +335,7 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
     it('offers nothing for a duplicate payment, which granted none', () => {
       const db = fresh(
         wallet('Acme', { monthly: 1500 }) +
+          term('Acme', 25 * DAY, 5 * DAY) +
           event('Acme', 'payment_succeeded', 5 * DAY, { id: 'pay_o' }) +
           paid({ duplicate_subscription: 'sub_2' }) +
           refund('Acme', 'pay_p', 'subscription') +
@@ -319,20 +345,66 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
       expect(db.unused('pay_o')).toEqual({ monthly: 1500 });
     });
 
-    it('still offers them after a move to Starter, until Starter refills', () => {
+    it("offers what an upgrade's own charge bought, recorded just before it", () => {
       const db = fresh(
         wallet('Acme', { monthly: 1500 }) +
-          ledger('Acme', 'subscription_grant', 'monthly', 2000, 3 * DAY) +
+          term('Acme', 27 * DAY) +
           paid() +
-          event('Acme', 'admin_override', DAY, {
-            toPlan: 'starter',
-            metadata: { direction: 'downgrade' },
-          }) +
+          event('Acme', 'upgraded', 3 * DAY - 1, { toPlan: 'agency' }) +
           refund('Acme', 'pay_p', 'subscription')
       );
       expect(db.unused('pay_p')).toEqual({ monthly: 1500 });
-      db.run(ledger('Acme', 'subscription_grant', 'monthly', -1400, 1));
-      expect(db.unused('pay_p')).toEqual({});
+    });
+
+    const toStarter = (type: string, metadata = {}) =>
+      event('Acme', type, DAY, { toPlan: 'starter', metadata });
+    const byAdmin = toStarter('admin_override', { direction: 'downgrade' });
+
+    it.each([
+      ['a renewal failed', -2 * DAY, 33 * DAY, toStarter('payment_failed')],
+      ['a cancelled plan ran out, with no event', -2 * DAY, 33 * DAY, ''],
+      ['an admin moved it there', 27 * DAY, 3 * DAY, byAdmin],
+      ['an admin did so within a long term', 300 * DAY, 3 * DAY, byAdmin],
+    ])(
+      "offers them until Starter's free refill, when %s",
+      (_, endsIn, granted, moved) => {
+        for (const monthly of [1500, 100]) {
+          const db = fresh(
+            wallet('Acme', { monthly }) +
+              term('Acme', endsIn, granted) +
+              event('Acme', 'payment_succeeded', granted, { id: 'pay_p' }) +
+              moved +
+              refund('Acme', 'pay_p', 'subscription')
+          );
+          expect(db.unused('pay_p')).toEqual({ monthly });
+          db.asService(starterRefill('Acme'));
+          expect(db.wallet('Acme').monthly).toBe(100);
+          expect(db.unused('pay_p')).toEqual({});
+          expect(db.takeBack('pay_p')).toBe('0');
+        }
+      }
+    );
+
+    it('is not held back by a move to Starter before the payment', () => {
+      const db = fresh(
+        wallet('Acme', { monthly: 1500 }) +
+          term('Acme', 87 * DAY) +
+          event('Acme', 'admin_override', 40 * DAY, { toPlan: 'starter' }) +
+          paid() +
+          refund('Acme', 'pay_p', 'subscription')
+      );
+      expect(db.unused('pay_p')).toEqual({ monthly: 1500 });
+    });
+
+    it('still offers a refill made within the paid term, cancelled or not', () => {
+      const db = fresh(
+        wallet('Acme', { monthly: 1500 }) +
+          term('Acme', 300 * DAY, 5) +
+          event('Acme', 'payment_succeeded', 33 * DAY, { id: 'pay_p' }) +
+          toStarter('canceled') +
+          refund('Acme', 'pay_p', 'subscription')
+      );
+      expect(db.unused('pay_p')).toEqual({ monthly: 1500 });
     });
   });
 
@@ -352,7 +424,7 @@ describe.skipIf(!canRunPostgres)('[BIL-009] payment refunds, in SQL', () => {
     const lastMonth = "date_trunc('month', NOW()) - INTERVAL '1 day'";
     const db = fresh(
       wallet('Acme', { purchased: 30 }) +
-        `INSERT INTO subscriptions VALUES (${key('Acme')}, 'team');
+        `INSERT INTO subscriptions VALUES (${key('Acme')}, 'team', NOW());
          INSERT INTO razorpay_orders VALUES
            (${key('Acme')}, 'order_paid', 1, 'paid'),
            (${key('Acme')}, 'order_open', 1, 'created');` +

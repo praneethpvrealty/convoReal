@@ -59,7 +59,7 @@ CREATE OR REPLACE TRIGGER set_updated_at
 -- is never offered.
 -- A top-up: what that payment added, less what was already taken back.
 -- A plan: the monthly bucket, which each grant resets, and that term's
--- commitment bonus. Nothing is offered once a later payment or an admin
+-- commitment bonus. Nothing is offered once a later payment or an
 -- upgrade has granted credits of its own, nor for a duplicate payment,
 -- which granted none, and a Starter workspace keeps its free monthly
 -- credits.
@@ -71,9 +71,11 @@ SET search_path = public
 AS $$
   WITH refunded AS (
     SELECT r.account_id, r.razorpay_payment_id, r.kind,
-           w.monthly_credits, w.bonus_credits, w.purchased_credits
+           w.monthly_credits, w.bonus_credits, w.purchased_credits,
+           w.monthly_reset_at, s.current_period_end
     FROM payment_refunds r
     JOIN credit_wallets w ON w.account_id = r.account_id
+    LEFT JOIN subscriptions s ON s.account_id = r.account_id
     WHERE r.id = p_refund_id AND r.status = 'processed'
   ),
   top_ups AS (
@@ -104,6 +106,9 @@ AS $$
               AND NOT COALESCE(l.metadata ? 'duplicate_subscription', FALSE))
             OR (l.event_type = 'admin_override'
               AND l.metadata->>'direction' = 'upgrade')
+            -- An upgrade's own charge can be recorded just before it.
+            OR (l.event_type = 'upgraded'
+              AND l.created_at > e.created_at + INTERVAL '5 minutes')
           )
       )
   ),
@@ -115,18 +120,18 @@ AS $$
     FROM refunded p
     JOIN top_ups b ON b.gateway_payment_id = p.razorpay_payment_id
     UNION ALL
+    -- A plan's grants are due again within a month and never after the
+    -- paid term, so a later date is a free refill made on Starter.
     SELECT 'monthly', p.monthly_credits
     FROM plan_payment p
-    WHERE NOT EXISTS (
-      SELECT 1 FROM subscription_events s
-      JOIN credit_transactions t
-        ON t.account_id = s.account_id
-       AND t.type = 'subscription_grant'
-       AND t.created_at > s.created_at
-      WHERE s.account_id = p.account_id
-        AND s.event_type = 'admin_override'
-        AND s.to_plan = 'starter'
-        AND s.created_at > p.paid_at
+    WHERE p.monthly_reset_at <= LEAST(
+      p.current_period_end,
+      (SELECT MIN(o.created_at) + INTERVAL '1 month'
+         FROM subscription_events o
+        WHERE o.account_id = p.account_id
+          AND o.event_type = 'admin_override'
+          AND o.to_plan = 'starter'
+          AND o.created_at > p.paid_at)
     )
     UNION ALL
     -- The grant and the payment's own event are written moments apart,
