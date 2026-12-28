@@ -5,15 +5,14 @@ import { sentryTraceHeaderCleaner } from './sanitize';
 const SHARE_TOKEN = 'Synthetic-Share_Token'.padEnd(43, 'x');
 
 it('cleans the trace name in the header the Sentry SDK uploads', async () => {
-  const headers: Array<{ trace?: { transaction?: string; trace_id?: string } }> =
-    [];
+  const headers: object[] = [];
   Sentry.init({
     dsn: 'https://public@sentry.invalid/1',
     tracesSampleRate: 1,
     defaultIntegrations: false,
     integrations: [sentryTraceHeaderCleaner],
     transport: () => ({
-      send: async ([header]) => {
+      send: async ([header]: [object, ...unknown[]]) => {
         headers.push(header);
         return {};
       },
@@ -28,10 +27,14 @@ it('cleans the trace name in the header the Sentry SDK uploads', async () => {
   await Sentry.flush(2000);
   await Sentry.close(2000);
 
-  const traces = headers.flatMap(({ trace }) => (trace ? [trace] : []));
+  const traces = headers.flatMap((header) =>
+    'trace' in header ? [header.trace] : []
+  );
   expect(traces.length).toBeGreaterThan(0);
   traces.forEach((trace) => {
-    expect(trace.transaction).toBe('GET /deal/[token]');
-    expect(trace.trace_id).toMatch(/^[\da-f]{32}$/);
+    expect(trace).toMatchObject({
+      transaction: 'GET /deal/[token]',
+      trace_id: expect.stringMatching(/^[\da-f]{32}$/),
+    });
   });
 });

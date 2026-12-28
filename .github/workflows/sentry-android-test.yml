@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  MAIN_SHA: 56de9e667cc5e98ccb87e41ef57d24c3923a0091
+  MAIN_SHA: bf7a3c708886eb16ab1f1418611314988660271c
   EXPO_PUBLIC_SENTRY_DSN: http://synthetic@10.0.2.2:9999/2
   EXPO_PUBLIC_SENTRY_ENVIRONMENT: production
   EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:9998
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [pr, old-pr]
+        variant: [main]
     defaults:
       run:
         working-directory: mobile
