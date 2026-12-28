@@ -198,6 +198,14 @@ than a written entry. Newest first.
   who had left. They now become unassigned; one that belongs to a team stays
   with that team. Chats already worked this way. **Migration required:**
   `20261228110410_unassign_departed_agent_contacts.sql`.
+- **A teammate you remove no longer keeps their open to-dos, appointments and
+  deals.** They stayed with the person who had left, who went on getting the
+  reminders, with client names and numbers, while nobody still in the workspace
+  did. Open work now goes back to the teammate who gave it to them, or to the
+  workspace owner if they had created it themselves. Finished to-dos and
+  appointments and closed deals keep their name, so past wins still count as
+  theirs. A new one filed for somebody who has left goes to a current member
+  too. **Migration required:** `20261228122000_open_work_stays_with_members.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you
@@ -232,6 +240,12 @@ than a written entry. Newest first.
   an owner or a buyer, lost that too. A login that is also used for Portfolio or
   another workspace now stays, and the admin screen says so before the deletion
   and how many were not deleted after it.
+
+- **Buyers can delete their Portfolio account.** Settings in the buyer portal
+  now has Delete my account. It deletes the Portfolio and shortlist for good,
+  stops WhatsApp property alerts from the agencies the buyer was linked to and
+  signs them out. The login goes too, unless it is also used for a ConvoReal
+  workspace or as a property owner. Agencies keep their own contact record.
 
 #### 27 December 2026
 

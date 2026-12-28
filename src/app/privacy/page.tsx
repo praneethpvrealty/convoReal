@@ -261,6 +261,14 @@ export default function PrivacyPage() {
                 confirms, and check at least once a day until then.
               </p>
               <p className="text-slate-300">
+                <strong className="text-slate-200">In the buyer portal:</strong>{' '}
+                open Settings on our website and choose Delete my account. Your
+                portal account and shortlist are deleted at once, and so is your
+                login, unless you also use it for a workspace or the owner
+                portal. The contact record each agency holds about you stays
+                with that agency.
+              </p>
+              <p className="text-slate-300">
                 <strong className="text-slate-200">Without the app:</strong> if
                 you want to delete your account, your activities, or request
                 data erasure for your contact details, phone numbers, or

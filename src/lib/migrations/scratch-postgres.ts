@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import {
   chownSync,
   existsSync,
@@ -107,17 +107,26 @@ export function scratchPostgres(name: string) {
   let dir = '';
   let started = false;
 
+  const asServerUser = () => ({
+    cwd: dir,
+    encoding: 'utf8' as const,
+    ...(serverUser && {
+      uid: Number(serverUser[1]),
+      gid: Number(serverUser[2]),
+    }),
+  });
+
   const run = (command: string, args: string[], input = '') =>
     execFileSync(join(bin!, command), args, {
+      ...asServerUser(),
       input,
-      cwd: dir,
-      encoding: 'utf8',
       stdio: ['pipe', command === 'psql' ? 'pipe' : 'ignore', 'pipe'],
-      ...(serverUser && {
-        uid: Number(serverUser[1]),
-        gid: Number(serverUser[2]),
-      }),
     });
+
+  const psql = (database: string) => [
+    ...['-XqAt', '-v', 'ON_ERROR_STOP=1'],
+    ...['-h', dir, '-U', 'postgres', database],
+  ];
 
   return {
     start() {
@@ -140,13 +149,16 @@ export function scratchPostgres(name: string) {
       if (dir) rmSync(dir, { recursive: true, force: true });
     },
     sql: (database: string, input: string) =>
-      run(
-        'psql',
-        [
-          ...['-XqAt', '-v', 'ON_ERROR_STOP=1'],
-          ...['-h', dir, '-U', 'postgres', database],
-        ],
-        input
-      ).trim(),
+      run('psql', psql(database), input).trim(),
+    session: (database: string, input: string) =>
+      new Promise<string>((resolve, reject) => {
+        const { stdin } = execFile(
+          join(bin!, 'psql'),
+          psql(database),
+          asServerUser(),
+          (error, out) => (error ? reject(error) : resolve(out.trim()))
+        );
+        stdin!.end(input);
+      }),
   };
 }
