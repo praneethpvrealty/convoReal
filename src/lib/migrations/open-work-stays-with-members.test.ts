@@ -508,6 +508,29 @@ describe.skipIf(!canRunPostgres)(
         ).toEqual(['owner']);
       });
 
+      it('reminds the owner of an unassigned one whose creator leaves', () => {
+        const before = booked('agent', null);
+        expect(remindedNames(before)).toEqual([]);
+        expect(remindedNames(before + REMOVED)).toEqual(['owner']);
+        expect(
+          remindedNames(
+            `${before}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['owner']);
+      });
+
+      it('leaves it with the assignee when only the creator leaves', () => {
+        expect(
+          remindedNames(
+            `${booked('agent', 'teammate')}
+             ${handedOver}
+             DELETE FROM auth.users WHERE id = ${key('agent')};`
+          )
+        ).toEqual(['teammate']);
+      });
+
       it('reminds the creator when it is booked for somebody who has left', () => {
         expect(remindedNames(REMOVED + booked('teammate', 'agent'))).toEqual([
           'teammate',
