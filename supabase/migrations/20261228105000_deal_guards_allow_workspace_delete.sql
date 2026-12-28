@@ -1,5 +1,5 @@
 -- ============================================================
--- 20261228093500_deal_guards_allow_workspace_delete.sql
+-- 20261228105000_deal_guards_allow_workspace_delete.sql
 -- Lets a workspace be deleted whatever order its cascades fire in.
 --
 -- Four guards refuse to delete a deal's kept records and make one

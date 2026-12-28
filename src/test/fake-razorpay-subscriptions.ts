@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 
-type Fault = 'unreachable' | 'down' | 'refused';
+/** `lost`: the cancel is carried out and its answer never arrives.
+ *  `late`: the cancel is accepted and carried out some time afterwards. */
+type Fault = 'unreachable' | 'down' | 'refused' | 'lost' | 'late';
 
 interface FakeSubscriptions {
   /** Razorpay's own status for each subscription id. */
@@ -50,7 +52,10 @@ export function fakeRazorpaySubscriptions({
     }
     onCancel?.(id);
     cancelled.push({ id, atCycleEnd: !!atCycleEnd });
-    if (!atCycleEnd) statuses[id] = 'cancelled';
+    if (!atCycleEnd && fault !== 'late') statuses[id] = 'cancelled';
+    if (fault === 'lost') {
+      throw new DOMException('The operation timed out', 'TimeoutError');
+    }
     return Response.json({ id, status: statuses[id] });
   });
   return { fetchMock, cancelled, statuses };

@@ -135,7 +135,7 @@ export async function POST(request: NextRequest) {
       `• Workspace: ${ctx.account.name} (${ctx.accountId})`,
       businessName ? `• Business name: ${businessName}` : null,
       `• Number to connect: ${phone}`,
-      `• Number currently on the WhatsApp app: ${numberInUse ? 'yes — will need migration' : 'no'}`,
+      `• Number currently on the WhatsApp app: ${numberInUse ? 'yes — suggest a new number; moving this one erases its WhatsApp chats' : 'no'}`,
       city ? `• City: ${city}` : null,
       notes ? `• Notes: ${notes}` : null,
     ].filter(Boolean);

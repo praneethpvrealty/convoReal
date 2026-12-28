@@ -25,8 +25,24 @@ than a written entry. Newest first.
   the deletion stopped after the teammates had already been moved out. It now
   goes through. These records are still protected while the workspace is in
   use.
-  **Migration required:** `20261228093500_deal_guards_allow_workspace_delete.sql`,
+  **Migration required:** `20261228105000_deal_guards_allow_workspace_delete.sql`,
   after `20261227100200_login_delete_keeps_workspace_rows.sql`.
+
+- **Only the owner can delete a team.** The app already offered this to the
+  owner alone, but the server also accepted it from a leader, for any team in
+  the workspace. Deleting a team leaves its members, contacts and conversations
+  without one and deletes the routing rules that send to it. **Migration
+  required:** `20261228095026_team_delete_owner_only.sql`.
+
+- **A leader without a team can no longer change other teams.** A leader who
+  was in no team, such as one who had just joined, could put any agent of the
+  workspace in any team, and any leader could take agents out of teams that
+  were not theirs or name themselves as another team's leader. A leader now
+  changes only the team they lead or are in. In Settings → Teams, "Add member"
+  offers a leader the agents who are in no team, and no longer those of another
+  leader's team. The owner can still move anyone to any team. **Migration
+  required:** `20261228093249_leader_manages_only_own_team.sql`.
+
 - **A teammate who deletes their own login no longer takes the workspace's data
   with them.** The app said the workspace and its data stay, but the contacts,
   deals, conversations, pipelines, templates and other records that person had
@@ -61,6 +77,22 @@ than a written entry. Newest first.
   billing for Indian businesses), templates, message limits, changing numbers,
   error codes and a checklist to print. It no longer says the WhatsApp Business
   app can stay on a connected number, which ConvoReal does not support yet.
+- **Paid Marketplace flows are now actually paid.** The price typed when an item
+  was created was dropped, so it was published free, and a paid flow could be
+  turned on from the Flows page without buying it. The price and currency are
+  now saved before any workspace gets a copy, and an unpaid copy cannot be
+  turned on from anywhere. A workspace now gets a paid flow only when it buys
+  it: until then it sees the name, description and price, not a draft on the
+  Flows page. Flows that are already on keep running, no draft is removed, and
+  a workspace that turned a flow on while it was free keeps it. A buyer who
+  deletes their copy is no longer asked to pay again when it is re-created, and
+  the admin screen no longer goes blank after publishing or refreshing an item.
+  Items already saved with the wrong price need their price set by hand.
+  Built-in templates can no longer be given a price, because every workspace
+  can already copy them free; to sell a flow, publish one you built.
+  **Migration required, after the deployment is live:**
+  `20261227122254_marketplace_paid_flows.sql`. The payment webhook before this
+  change ignores a payment from a workspace that has no copy yet.
 - **WhatsApp's marketing limit no longer blocks a listing you share yourself.**
   Sharing a listing from your own WhatsApp used to stop with "Chat not opened"
   while WhatsApp was limiting marketing messages to that person. That limit is
@@ -68,9 +100,53 @@ than a written entry. Newest first.
   choose Open WhatsApp or Cancel. The chat also opens when the limit can't be
   checked, such as on a weak connection. Following up a whole broadcast from
   your own number still leaves out the people under a limit. On web and mobile.
+- **A teammate who leaves no longer keeps their chats.** When someone was
+  removed from the team or deleted their login, their conversations stayed
+  assigned to them. Team leaders could not see those chats, new messages in
+  them were not routed to anyone else, and alerts still went to the person who
+  had left. The chats now become unassigned; one that belongs to a team stays
+  with that team. An automation or flow that names someone who has left no
+  longer assigns chats to them. **Migration required:**
+  `20261228093500_unassign_departed_agent_conversations.sql`.
+
+- **Clear warning before you move a number off WhatsApp.** The guided setup
+  and the "Do it for me" form used to say your phone chats were safe when you
+  connected a number already on WhatsApp. They are not: the number's WhatsApp
+  account has to be deleted first, which erases its chats. Both now say so and
+  suggest a separate number. The two WhatsApp pages of the quick-start guide
+  are rewritten too: they no longer say the WhatsApp Business app can stay on a
+  connected number.
+
+- **WhatsApp connects through Meta's sign-up window, not your own Meta app.**
+  The guided setup used to walk you through creating a Meta app and pasting its
+  access token. A number connected that way could send messages but never
+  receive replies, while "Verify with Meta" said it was live. The setup page now
+  offers Connect with Meta and Do it for me. An access token from another Meta
+  app is refused with an explanation, and "Verify with Meta" says live only when
+  ConvoReal's own app is receiving the messages. Self-hosters: keep
+  `META_APP_SECRET` set to the secret of the app that issued your token.
 
 #### 27 December 2026
 
+- **Signing out no longer waits for our sign-in service to answer.** When the
+  service was too slow, the website went to the login page with the sign-in
+  still in the browser, and could open the dashboard again. Signing out now
+  removes it from the browser or phone within about two seconds, including when
+  the sign-in had already expired. Other devices stay signed in when the
+  service did not answer.
+- **A slow answer after signing out no longer changes who is signed in.** An
+  answer that arrived after someone else had signed in on the same phone could
+  sign them out, and one that arrived late could bring back the sign-in that
+  had just been removed. Both are now ignored, on the website and in the app.
+- **The app signs out even when the phone won't read its saved sign-in.** It
+  used to stop with an error and keep it. If the phone won't read it when the
+  app opens, the app now shows the login page instead of staying on the
+  opening screen.
+- **Signing out works while our sign-in service is failing.** If the service
+  answered with an error or could not be reached, the mobile app kept the
+  sign-in on the phone and could open signed in again. Signing out now removes
+  it from the phone, as the website already did. Other devices stay signed in
+  when the service could not be reached.
 - **Contact names are shown in full across the mobile app.** A name next to a
   name tag, call button or time was cut, sometimes to a few letters ("B…").
   The name now takes the room it needs, and the rest moves to the line below
@@ -85,18 +161,23 @@ than a written entry. Newest first.
   showed the new role but the person stayed read-only, even after being changed
   back to Agent. A promotion there now works like one in Settings → Members.
   **Migration required:** `20261227120257_viewer_promoted_in_teams_can_write.sql`.
+- **A workspace that can't be deleted keeps its subscription.** The Razorpay
+  subscription was cancelled before the workspace was deleted, and a cancelled
+  subscription can't be restarted. When the deletion then failed, as it still
+  does for a workspace that has recorded a client payment, the workspace stayed
+  and its subscription was gone. The workspace is now deleted first and the
+  subscription cancelled right after. If Razorpay doesn't confirm it, the
+  cancellation is retried until it does. If Razorpay can't be reached
+  beforehand, nothing is deleted, as before. **Migration required:**
+  `20261227113851_subscription_cancellation_queue.sql`, applied before this
+  version. Until then this version refuses to delete workspaces.
 - **Deleting a workspace now cancels its Razorpay subscription.** The
   subscription used to stay live with Razorpay, which could keep charging for
-  a workspace that no longer existed. It is now cancelled at once, before
-  anything is deleted, whether the owner deletes their account or a platform
-  admin deletes the workspace. If Razorpay can't be reached or refuses, nothing
-  is deleted and the message says so. Cancelling a plan also no longer shows it
+  a workspace that no longer existed. It is now cancelled at once, whether the
+  owner deletes their account or a platform admin deletes the workspace. If
+  Razorpay can't be reached beforehand, nothing is deleted and the message says
+  so. Cancelling a plan also no longer shows it
   as cancelled when Razorpay did not take the cancellation.
-- **Signing out works while our sign-in service is failing.** If the service
-  answered with an error or could not be reached, the mobile app kept the
-  sign-in on the phone and could open signed in again. Signing out now removes
-  it from the phone, as the website already did. Other devices stay signed in
-  when the service could not be reached.
 - **The website now describes the plans we actually sell.** Paid plans no
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises

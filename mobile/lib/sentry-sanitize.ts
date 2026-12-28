@@ -1,4 +1,5 @@
 import type { ErrorEvent } from '@sentry/react-native';
+import { restoreTraceIds } from '@shared/lib/monitoring/trace-ids';
 
 const SENSITIVE_KEY =
   /(?:authorization|cookie|token|secret|password|phone|email|message|body|payload|content|address|contact)/i;
@@ -42,7 +43,10 @@ export function sanitizeSentryEvent(event: ErrorEvent): ErrorEvent {
     breadcrumb.data = sanitizeValue(breadcrumb.data) as
       Record<string, unknown> | undefined;
   });
-  event.contexts = sanitizeValue(event.contexts) as ErrorEvent['contexts'];
+  event.contexts = restoreTraceIds(
+    sanitizeValue(event.contexts) as ErrorEvent['contexts'],
+    event.contexts
+  );
   event.extra = sanitizeValue(event.extra) as ErrorEvent['extra'];
   return event;
 }

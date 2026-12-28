@@ -149,8 +149,8 @@ export function WhatsAppConciergeForm() {
               className="border-slate-700 bg-slate-800 text-white placeholder:text-slate-500"
             />
             <p className="text-xs text-slate-500">
-              This becomes your business number — buyers will message it. It can
-              be a new SIM or your existing business number.
+              This becomes your business number — buyers will message it. A new
+              SIM or an unused number works best.
             </p>
           </div>
 
@@ -179,8 +179,10 @@ export function WhatsAppConciergeForm() {
             </div>
             {numberInUse === true && (
               <p className="text-xs text-amber-400">
-                No problem — it just needs one extra migration step, which we
-                handle on the call. Your chats on the phone are not deleted.
+                We suggest a new number, so your WhatsApp stays as it is. Moving
+                this one means deleting its WhatsApp account, which permanently
+                erases its chats. Don&apos;t delete anything yet — we&apos;ll go
+                through both options on the call.
               </p>
             )}
           </div>

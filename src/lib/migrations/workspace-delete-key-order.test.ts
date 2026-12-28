@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const DIR = join(process.cwd(), 'supabase/migrations');
-const MIGRATION = '20261228093500_deal_guards_allow_workspace_delete.sql';
+const MIGRATION = '20261228105000_deal_guards_allow_workspace_delete.sql';
 const BUILT_ON = '20261227100200_login_delete_keeps_workspace_rows.sql';
 const PREVIOUS = {
   deal_events_immutable: BUILT_ON,
@@ -71,7 +71,7 @@ const triggers = [
 const ASKS_FOR_THE_WORKSPACE =
   /\s+(?:AND|OR NOT) EXISTS \(SELECT 1 FROM accounts a WHERE a\.id = OLD\.account_id\)/g;
 
-describe('[ACC-030] the guards on a deal’s kept records, as written', () => {
+describe('[ACC-034] the guards on a deal’s kept records, as written', () => {
   it.each(guards)('%s gains the workspace test and nothing else', (name) => {
     const body = functionIn(migration, name)!;
     expect(body.match(ASKS_FOR_THE_WORKSPACE)).toHaveLength(1);
@@ -236,7 +236,7 @@ const serverUser = isRoot
 const canRunPostgres = bin !== undefined && (!isRoot || serverUser !== null);
 
 describe.skipIf(!canRunPostgres)(
-  '[ACC-030] deleting a workspace, with its keys in either order',
+  '[ACC-034] deleting a workspace, with its keys in either order',
   () => {
     let dir = '';
     let started = false;
