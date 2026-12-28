@@ -49,6 +49,17 @@ Extends default Auth users with workspace attributes.
 - `account_role` (account_role_enum): Role within that workspace (`owner`, `admin`, `agent`, `viewer`).
 - `calendar_archived_view` (TEXT, migration 20261001060000, default `greyed`, one of `greyed` / `hidden` / `listed`): The user's own choice of how the calendar shows archived appointments (CAL-011), written by the web calendar and the mobile app on their own row under `profiles_update`, so it follows the user across browsers and devices.
 
+**When a login is deleted** (migration 20261227100200, ACC-027): the
+`hand_over_workspace_rows` trigger on `auth.users` first moves the workspace
+rows that person created to the owner of the account each row is in, whichever
+way the login is deleted. Personal rows (`profiles`, notifications and devices,
+digest settings and logs, calendar tokens, OAuth grants, `journey_compartments`,
+`whatsapp_reply_bridges`, `den_users`, `buyer_users`) go with the login. Columns
+that are `ON DELETE SET NULL` lose the author and keep the row. The trigger
+refuses a login that still owns a workspace: production has
+`accounts.owner_user_id` as `ON DELETE CASCADE`, not the `RESTRICT` that
+migration 017 declares, so delete the `accounts` row first.
+
 #### 3. `account_invitations`
 
 Pending team member invitations.
@@ -59,7 +70,7 @@ Pending team member invitations.
 - `role` (account_role_enum): Assigned role.
 - `expires_at` / `accepted_at` (TIMESTAMPTZ).
 
-`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023).
+`redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023). Both also clear `profiles.team_id`, which names a team of the account being left (ACC-025).
 
 ---
 

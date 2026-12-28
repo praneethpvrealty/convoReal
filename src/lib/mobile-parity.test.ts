@@ -476,7 +476,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
     expect(broadcastRoute).toContain('trackedPropertyButtonParam(');
   });
 
-  it('[PRP-103] records a personal share only on Sent, after the server allows the chat, on web and mobile', () => {
+  it('[PRP-103] records a personal share only on Sent, after the server is asked about the chat, on web and mobile', () => {
     const web = webSource('components/inventory/property-share-dialog.tsx');
     const mobile = mobileSource('components/property-share-sheet.tsx');
     const body = (source: string, from: string, to: string) => {
@@ -493,7 +493,7 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       'const answerOpenedChat ='
     );
     expect(webOpen).not.toContain('captureSharesToJourney(');
-    const checked = webOpen.indexOf('fetchPersonalChatRefusal(contact.id)');
+    const checked = webOpen.indexOf('fetchPersonalChatCheck(contact.id)');
     expect(checked).toBeGreaterThan(-1);
     expect(checked).toBeLessThan(webOpen.indexOf('ensureContactGrant('));
     expect(checked).toBeLessThan(webOpen.indexOf('https://wa.me/'));
@@ -521,9 +521,12 @@ describe('property shortlist sharing remains available on both surfaces', () => 
       [mobileSource('lib/personal-share.ts'), '/personal-chat`'],
     ]) {
       expect(source).toContain(path);
-      expect(source).toContain('personalChatRefusal(');
+      expect(source).toContain('personalChatAllowed(');
+      expect(source).toContain('personalChatFailed(');
     }
     for (const source of [web, mobile]) {
+      expect(source).toContain('PERSONAL_CHAT_WARNING_TITLE');
+      expect(source).toContain('PERSONAL_CHAT_OPEN_ANYWAY');
       expect(source).toContain('personalShareQuestion(');
       expect(source).toContain('PERSONAL_SHARE_SENT');
       expect(source).toContain('PERSONAL_SHARE_NOT_SENT');
@@ -7468,16 +7471,18 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     );
     expect(auth).not.toContain('if (currentUser) clearDeliberateSignOut();');
     for (const path of [
-      'components/settings/sessions-card.tsx',
       'app/profile-setup/page.tsx',
       'components/buyer/buyer-provider.tsx',
       'components/den/den-provider.tsx',
       'app/join/[token]/page.tsx',
     ]) {
       expect(webSource(path)).toMatch(
-        /markDeliberateSignOut\(\);\s*(?:const \{ error \} = )?await (?:supabase|createClient\(\))\.auth\.signOut\(/
+        /markDeliberateSignOut\(\);\s*await endSession\(/
       );
     }
+    expect(webSource('components/settings/sessions-card.tsx')).toMatch(
+      /markDeliberateSignOut\(\);\s*const \{ error \} = await supabase\.auth\.signOut\(/
+    );
     expect(auth).toContain('SIGN_OUT_REASON_STORAGE_KEY');
     const login = webSource('app/(auth)/login/page.tsx');
     expect(login).toContain('SIGN_OUT_REASON_NOTICES[signOutReason]');
@@ -7515,6 +7520,35 @@ describe('[ACC-010] mobile signs out only on a definitive auth failure and says 
     expect(webSource('lib/auth/sign-out-reason.ts')).toContain(
       "expired: 'Your session expired — sign in again.'"
     );
+  });
+});
+
+describe('[ACC-026] signing out ends the session on this device on both surfaces', () => {
+  it('[ACC-026] every sign-out that leaves for the login page goes through endSession', () => {
+    for (const path of [
+      'hooks/useAuth.tsx',
+      'app/profile-setup/page.tsx',
+      'components/buyer/buyer-provider.tsx',
+      'components/den/den-provider.tsx',
+      'app/join/[token]/page.tsx',
+    ]) {
+      const source = webSource(path);
+      expect(source).toMatch(
+        /endSession\((?:supabase|createClient\(\))\.auth\)/
+      );
+      expect(source).not.toContain('.auth.signOut(');
+    }
+    const store = mobileSource('lib/auth-store.ts');
+    expect(store).toContain('await endSession(supabase.auth);');
+    expect(store).not.toContain('.auth.signOut(');
+  });
+
+  it('[ACC-026] Sign out of all devices reports a failed revoke instead', () => {
+    const card = webSource('components/settings/sessions-card.tsx');
+    expect(card).toContain(
+      "const { error } = await supabase.auth.signOut({ scope: 'global' });"
+    );
+    expect(card).toContain('toast.error(`Sign-out failed: ${error.message}`);');
   });
 });
 

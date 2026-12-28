@@ -5,6 +5,7 @@ const sendPropertyTypePrompt = vi.fn();
 const sendBudgetBandPrompt = vi.fn();
 const accountShowcaseBrowseUrl = vi.fn();
 const accountPropertiesShowcaseUrl = vi.fn();
+const accountPropertyShowcaseUrl = vi.fn();
 
 vi.mock('@/lib/whatsapp/meta-api-dispatcher', () => ({
   sendWhatsAppMessageAndPersist: (...args: unknown[]) =>
@@ -25,6 +26,8 @@ vi.mock('@/lib/showcase/account-showcase-url', () => ({
     accountShowcaseBrowseUrl(...args),
   accountPropertiesShowcaseUrl: (...args: unknown[]) =>
     accountPropertiesShowcaseUrl(...args),
+  accountPropertyShowcaseUrl: (...args: unknown[]) =>
+    accountPropertyShowcaseUrl(...args),
 }));
 
 const {
@@ -34,7 +37,7 @@ const {
   handleRequirementTweakReply,
 } = await import('./requirement-review');
 
-import type { Contact } from '@/types';
+import type { Contact, Property } from '@/types';
 
 /**
  * "Nothing fits that yet" is a dead end when the lead cannot see what
@@ -268,6 +271,74 @@ describe('sendRequirementReview', () => {
       'c1'
     );
     expect(accountShowcaseBrowseUrl).not.toHaveBeenCalled();
+  });
+
+  describe('[INB-073] a match the lead already has', () => {
+    const shared = (id: string, score = 100) => ({
+      score,
+      property: {
+        id,
+        property_code: id,
+        title: `1200 sqft plot ${id}`,
+        type: 'Residential Land/ Plot',
+        listing_type: 'Sale',
+        price: 14_900_000,
+        sublocality: 'Electronic City',
+        city: 'Bengaluru',
+      } as unknown as Property,
+    });
+    const send = async (
+      standingMatches: { property: Property; score: number }[]
+    ) => {
+      accountPropertyShowcaseUrl.mockImplementation(
+        async (_db, _account, property: Property, contactId: string) =>
+          `https://aryavarta.convoreal.com/?property_id=${property.property_code}&v=${contactId}`
+      );
+      await sendRequirementReview({
+        db: {} as never,
+        accountId: 'acct-1',
+        userId: 'u1',
+        contactId: 'c1',
+        conversationId: 'conv-1',
+        contact: aryan,
+        standingMatches,
+      });
+      return (
+        sendWhatsAppMessageAndPersist.mock.calls[0][0] as {
+          interactiveBody: string;
+        }
+      ).interactiveBody;
+    };
+
+    it('says the shared listing still fits instead of nothing fits', async () => {
+      const body = await send([shared('P1')]);
+      expect(body).toContain('the one I already shared still fits');
+      expect(body).toContain('1200 sqft plot P1');
+      expect(body).toContain('₹1.49 Cr');
+      expect(body).toContain('?property_id=P1&v=c1');
+      expect(body).toContain('site visit');
+      expect(body).not.toContain('nothing live fits');
+      expect(body).not.toContain('We do have');
+      expect(requirementReviewAlreadyShown(aryan, [body])).toBe(true);
+    });
+
+    it('names at most two and stays inside the WhatsApp body limit', async () => {
+      const long = ['P1', 'P2', 'P3'].map((id) => {
+        const match = shared(id);
+        match.property.title = `${id} ${'east facing residential plot '.repeat(8)}`;
+        return match;
+      });
+      const body = await send(long);
+      expect(body).toContain('the 2 I already shared still fit');
+      expect(body).not.toContain('property_id=P3');
+      expect(body.length).toBeLessThanOrEqual(1024);
+    });
+
+    it('still says nothing fits when the shared listing is only a weak match', async () => {
+      const body = await send([shared('P1', 40)]);
+      expect(body).toContain('nothing live fits this yet');
+      expect(body).not.toContain('already shared');
+    });
   });
 
   it('[PRP-050] takes a regret opening and closing in place of the no-match copy', async () => {
