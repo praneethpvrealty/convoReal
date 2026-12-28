@@ -76,10 +76,11 @@ than a written entry. Newest first.
   new photo from the listing, and a photo removed in that save came back. The
   listing now keeps exactly the photos you saved, and turning the switch on
   makes all of them private. On web and mobile.
-- **Private listing photos are checked against the workspace that owns them.**
-  Every time a private photo is opened, sent through a share link, or locked or
-  unlocked, ConvoReal now confirms the file and the listing belong to the same
-  workspace. Share links and location links you have already sent keep working.
+- **Private photos and document links are checked against the workspace that
+  owns them.** Every time a private photo is opened, sent through a share link,
+  or locked or unlocked, and every time a shared document link is opened,
+  ConvoReal now confirms that everything involved belongs to the same workspace.
+  Links you have already sent keep working.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee

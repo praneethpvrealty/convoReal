@@ -39,7 +39,7 @@ export default async function DocumentsPage({ params }: PageProps) {
   const { data: docRequest, error } = await admin
     .from('property_document_requests')
     .select(
-      '*, property:properties(id, title, property_code, documents, type, floor_plans)'
+      '*, property:properties(id, account_id, title, property_code, documents, type, floor_plans)'
     )
     .eq('share_token', token)
     .maybeSingle();
@@ -64,6 +64,9 @@ export default async function DocumentsPage({ params }: PageProps) {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const property = docRequest.property as any;
+  if (property?.account_id !== docRequest.account_id) {
+    return <ErrorState reason="invalid" />;
+  }
 
   const formattedExpiry = expiresAt
     ? expiresAt.toLocaleString('en-IN', {

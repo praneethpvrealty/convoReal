@@ -51,12 +51,18 @@ export async function POST(request: Request) {
     const { data: docRequest, error } = await admin
       .from('property_document_requests')
       .select(
-        '*, property:properties(id, title, property_code, documents, type, floor_plans)'
+        '*, property:properties(id, account_id, title, property_code, documents, type, floor_plans)'
       )
       .eq('share_token', token)
       .maybeSingle();
 
-    if (error || !docRequest) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const property = docRequest?.property as any;
+    if (
+      error ||
+      !docRequest ||
+      property?.account_id !== docRequest.account_id
+    ) {
       return NextResponse.json(
         { error: 'Invalid share link' },
         { status: 404 }
@@ -91,8 +97,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const property = docRequest.property as any;
     const parsedDocuments = parsePropertyDocuments(
       deliverableDocumentEntries(property)
     );

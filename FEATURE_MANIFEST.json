@@ -10510,6 +10510,24 @@
               "case": "[DOC-003]"
             }
           ]
+        },
+        {
+          "id": "DOC-004",
+          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, name nothing about the listing and record no view.",
+          "tests": [
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[DOC-004]"
+            },
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-004]"
+            }
+          ],
+          "guards": [
+            "src/app/docs/[token]/page.tsx",
+            "src/app/api/public/documents/verify/route.ts"
+          ]
         }
       ],
       "files": [
