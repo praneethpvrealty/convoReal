@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  MAIN_SHA: bf7a3c708886eb16ab1f1418611314988660271c
+  MAIN_SHA: 5f1c07d727fef2184c1eb20ee48b55e7f1a9e11e
   EXPO_PUBLIC_SENTRY_DSN: http://synthetic@10.0.2.2:9999/2
   EXPO_PUBLIC_SENTRY_ENVIRONMENT: production
   EXPO_PUBLIC_SUPABASE_URL: http://10.0.2.2:9998
