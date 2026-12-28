@@ -43,6 +43,10 @@ than a written entry. Newest first.
   owner can now delete their account and the archived workspace with it, and a
   member can delete their own login. Everything else in an archived workspace
   stays blocked.
+- **Workspaces their owner deletes are now in the audit log.** Only deletions by
+  a platform admin were recorded. When an owner deletes their account, the log
+  now keeps the workspace's name and ID, the owner's user ID, the number of
+  members and the date, and no email address. The privacy policy says so.
 
 #### 27 December 2026
 

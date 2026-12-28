@@ -17,7 +17,10 @@
 //              accounts via remove_account_member (they keep their
 //              login and their own empty workspace, exactly as if
 //              they had been removed), then the accounts row is
-//              deleted and every child table CASCADEs.
+//              deleted and every child table CASCADEs. Once it is
+//              gone, account_lifecycle_log records that its owner
+//              deleted it (ACC-030), without any email address: a
+//              workspace named after one is logged with no name.
 //   Member   — only their profile and login go. The workspace and
 //              its data belong to the account, not to them.
 //   No profile — a signup whose bootstrap failed. There is no
@@ -41,6 +44,7 @@ import {
   ProfileNotLinkedError,
   toErrorResponse,
 } from '@/lib/auth/account';
+import { logLifecycleEvent } from '@/lib/auth/lifecycle-log';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -175,6 +179,13 @@ export async function DELETE(request: Request) {
           { status: 500 }
         );
       }
+
+      await logLifecycleEvent(ctx.accountId, ctx.userId, 'deleted', {
+        name: /\S@\S/.test(ctx.account.name) ? null : ctx.account.name,
+        member_count: (members ?? []).length + 1,
+        owner_user_id: ctx.userId,
+        deleted_by: 'owner',
+      });
 
       await removeAccountContactPhotos(ctx.accountId);
     } else {

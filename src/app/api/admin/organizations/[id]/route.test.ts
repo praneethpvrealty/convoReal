@@ -77,6 +77,26 @@ describe('DELETE /api/admin/organizations/[id]', () => {
     expect(state.deletedLogins).toEqual(['user-1']);
   });
 
+  it('[ACC-030] records the admin and every member in the audit log', async () => {
+    state.tables.subscriptions = [];
+    state.tables.profiles[0].account_role = 'owner';
+
+    expect((await remove()).status).toBe(200);
+
+    expect(state.tables.account_lifecycle_log).toEqual([
+      expect.objectContaining({
+        account_id: 'acct-a',
+        actor_user_id: 'admin-1',
+        action: 'deleted',
+        snapshot: {
+          name: 'Test account',
+          member_count: 1,
+          members: [{ user_id: 'user-1', role: 'owner', email: null }],
+        },
+      }),
+    ]);
+  });
+
   it.each(['unreachable', 'refused'] as const)(
     '[BIL-006] deletes and logs nothing when the cancel is %s',
     async (fault) => {
