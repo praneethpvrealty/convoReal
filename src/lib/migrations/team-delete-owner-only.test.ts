@@ -14,7 +14,7 @@ import {
 
 const PREVIOUS = '20261005083357_workspace_write_read_only_rls.sql';
 
-describe('[ACC-031] teams_delete, as written', () => {
+describe('[ACC-033] teams_delete, as written', () => {
   it('asks for a writable owner', () => {
     expect(latestAlteredPolicy('teams', 'teams_delete')).toMatch(
       /USING \(is_account_writer\(account_id, 'owner'\)\);$/
@@ -76,7 +76,7 @@ SELECT COALESCE(json_agg(name), '[]') FROM teams;
 ROLLBACK;`;
 
 describe.skipIf(!canRunPostgres)(
-  '[ACC-031] teams, deleted directly by signed-in people',
+  '[ACC-033] teams, deleted directly by signed-in people',
   () => {
     const { start, stop, sql } = scratchPostgres('team-delete');
 

@@ -115,7 +115,7 @@ describe('[ACC-007] member management routes', () => {
   );
 });
 
-describe('[ACC-030] a leader changing another team', () => {
+describe('[ACC-032] a leader changing another team', () => {
   it('is answered with a 403 and the reason', async () => {
     const message = 'Leaders can only change the members of their own team';
     state.caller = {

@@ -91,7 +91,7 @@ async function offered() {
     );
 }
 
-describe('[ACC-030] Settings > Teams, "Add member"', () => {
+describe('[ACC-032] Settings > Teams, "Add member"', () => {
   it('offers a leader agents in no team or in another of their teams', async () => {
     viewer.id = 'north-leader';
     viewer.isOrgManager = false;

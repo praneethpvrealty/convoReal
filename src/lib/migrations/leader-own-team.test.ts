@@ -34,7 +34,7 @@ const PREVIOUS_GUARD = `    IF p_team_id IS NOT NULL AND p_team_id <> v_caller_t
     END IF;
 `;
 
-describe('[ACC-030] set_member_team, as written', () => {
+describe('[ACC-032] set_member_team, as written', () => {
   it('replaces the own-team check and changes nothing else', () => {
     const file = migrations.find((name) => GUARDED.test(name))!;
     const body = functionIn(file, 'set_member_team')!;
@@ -206,7 +206,7 @@ interface TeamEdit {
 }
 
 describe.skipIf(!canRunPostgres)(
-  '[ACC-030] team membership, changed directly by signed-in people',
+  '[ACC-032] team membership, changed directly by signed-in people',
   () => {
     const { start, stop, sql } = scratchPostgres('leader-team');
     let before: Move[] = [];

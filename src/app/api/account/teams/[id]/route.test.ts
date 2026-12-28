@@ -47,7 +47,7 @@ beforeEach(() => {
   state.deleted = [];
 });
 
-describe('[ACC-031] DELETE /api/account/teams/[id]', () => {
+describe('[ACC-033] DELETE /api/account/teams/[id]', () => {
   it.each(['org_leader', 'org_coordinator', 'org_agent'])(
     'refuses an %s',
     async (role) => {
