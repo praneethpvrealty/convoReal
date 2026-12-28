@@ -10306,6 +10306,40 @@
             "src/app/(dashboard)/admin/refunds-card.tsx",
             "src/app/privacy/page.tsx"
           ]
+        },
+        {
+          "id": "BIL-010",
+          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/buy/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/lib/migrations/topup-orders-server-writes.test.ts",
+              "case": "[BIL-010]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228132040_topup_orders_server_writes.sql",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/buy/route.ts",
+            "src/app/api/billing/credits/verify-razorpay/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
+            "src/app/api/admin/credits/manual-grant/route.ts"
+          ]
         }
       ]
     },
