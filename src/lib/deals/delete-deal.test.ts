@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let lookup: { data: { property_id: string | null } | null; error: unknown };
 let deletes: string[];
+let refusal: { code: string; message: string } | null;
+let invoices: { data: unknown; error: unknown };
+let invoiceFilters: unknown[][];
 
 vi.mock('@/lib/invoices/server', () => ({ DEAL_DOCUMENT_BUCKET: 'deal-docs' }));
 vi.mock('@/lib/supabase/admin', () => ({
@@ -15,7 +18,15 @@ function fakeDb() {
     from(table: string) {
       const builder: Record<string, (...args: unknown[]) => unknown> = {
         select: () => builder,
-        eq: () => builder,
+        eq: (...args) => {
+          if (table === 'invoices') invoiceFilters.push(['eq', ...args]);
+          return builder;
+        },
+        neq: (...args) => {
+          invoiceFilters.push(['neq', ...args]);
+          return builder;
+        },
+        order: async () => invoices,
         update: () => builder,
         maybeSingle: async () => lookup,
         delete: () => {
@@ -23,9 +34,11 @@ function fakeDb() {
           return builder;
         },
         then: (resolve: unknown) =>
-          Promise.resolve({ data: [{ id: 'deal-1' }], error: null }).then(
-            resolve as (v: unknown) => unknown
-          ),
+          Promise.resolve(
+            refusal && table === 'deals'
+              ? { data: null, error: refusal }
+              : { data: [{ id: 'deal-1' }], error: null }
+          ).then(resolve as (v: unknown) => unknown),
       };
       return builder;
     },
@@ -37,6 +50,9 @@ const { deleteDealWithCleanup } = await import('./delete-deal');
 beforeEach(() => {
   lookup = { data: { property_id: null }, error: null };
   deletes = [];
+  refusal = null;
+  invoices = { data: [], error: null };
+  invoiceFilters = [];
 });
 
 describe('[JRN-011] deleteDealWithCleanup', () => {
@@ -69,5 +85,60 @@ describe('[JRN-011] deleteDealWithCleanup', () => {
     );
     expect(result).toEqual({ ok: true });
     expect(deletes).toEqual(['deals']);
+  });
+});
+
+describe('[INV-010] a deal with an invoice on record', () => {
+  const FROZEN =
+    'Invoice INV-7 is issued and its contents can no longer change. Cancel it and raise a new one.';
+  const remove = async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await deleteDealWithCleanup(
+      { supabase: fakeDb() as never, accountId: 'acc-1' },
+      'deal-1'
+    );
+    spy.mockRestore();
+    return result;
+  };
+
+  it('says the invoice is why, and names it', async () => {
+    refusal = { code: '23514', message: FROZEN };
+    invoices = {
+      data: [{ invoice_number: 'INV-7' }, { invoice_number: 'INV-9' }],
+      error: null,
+    };
+    expect(await remove()).toEqual({
+      ok: false,
+      status: 409,
+      code: 'DEAL_HAS_INVOICE',
+      error:
+        "This deal has an invoice on record (INV-7, INV-9), so it can't be deleted: the invoice can only be opened from the deal's page. If the deal fell through, mark it lost instead.",
+    });
+    expect(invoiceFilters).toEqual([
+      ['eq', 'deal_id', 'deal-1'],
+      ['eq', 'account_id', 'acc-1'],
+      ['neq', 'status', 'draft'],
+    ]);
+  });
+
+  it('reads properly for a cancelled draft, which never had a number', async () => {
+    refusal = { code: '23514', message: FROZEN };
+    invoices = { data: [{ invoice_number: null }], error: null };
+    expect(await remove()).toMatchObject({
+      error: expect.stringMatching(/^This deal has an invoice on record, so/),
+    });
+  });
+
+  it.each([
+    ['another rule refused it', '23514', { data: [], error: null }],
+    ['it failed for another reason', '57014', { data: [{}], error: null }],
+  ])('does not blame an invoice when %s', async (_why, code, found) => {
+    refusal = { code, message: 'something else' };
+    invoices = found;
+    expect(await remove()).toEqual({
+      ok: false,
+      status: 500,
+      error: 'something else',
+    });
   });
 });

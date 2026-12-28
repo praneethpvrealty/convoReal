@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 28 December 2026
 
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
+
 - **A property on an issued invoice can be deleted, and so can a household.**
   Deleting a property, or unlinking two people who buy together, failed if any
   invoice that was no longer a draft was linked to them, and cancelling the

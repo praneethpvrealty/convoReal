@@ -5,6 +5,8 @@ export interface RemoveJourneyResult {
   items: number;
   deals: number;
   failedDeals: string[];
+  /** The server's reason, when a deal was kept for its invoice. */
+  failedMessage: string | null;
 }
 
 /**
@@ -25,7 +27,12 @@ export async function removeJourneyItems(
     ),
   });
   const payload = (await res.json().catch(() => null)) as {
-    data?: { items?: number; deals?: number; failed_deals?: string[] };
+    data?: {
+      items?: number;
+      deals?: number;
+      failed_deals?: string[];
+      failed_message?: string;
+    };
     error?: string;
   } | null;
   if (!res.ok) {
@@ -35,5 +42,6 @@ export async function removeJourneyItems(
     items: payload?.data?.items ?? 0,
     deals: payload?.data?.deals ?? 0,
     failedDeals: payload?.data?.failed_deals ?? [],
+    failedMessage: payload?.data?.failed_message ?? null,
   };
 }

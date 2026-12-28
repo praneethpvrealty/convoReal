@@ -404,7 +404,12 @@ export function removeJourneyItems(
     { itemIds: string[] } | { mode: 'buyer' | 'property'; subjectId: string }
 ) {
   return apiFetch<{
-    data: { items: number; deals: number; failed_deals?: string[] };
+    data: {
+      items: number;
+      deals: number;
+      failed_deals?: string[];
+      failed_message?: string;
+    };
   }>('/api/journey/remove', {
     method: 'POST',
     body: JSON.stringify(

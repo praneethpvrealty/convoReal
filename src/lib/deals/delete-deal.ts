@@ -2,10 +2,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { DEAL_DOCUMENT_BUCKET } from '@/lib/invoices/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  DEAL_HAS_INVOICE,
+  dealHasInvoiceMessage,
+} from '@/lib/deals/invoice-block';
 import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
 
 export type DeleteDealResult =
-  { ok: true } | { ok: false; status: 404 | 500; error: string };
+  | { ok: true }
+  | {
+      ok: false;
+      status: 404 | 409 | 500;
+      error: string;
+      code?: typeof DEAL_HAS_INVOICE;
+    };
 
 /**
  * Delete a deal the way DELETE /api/deals/[id] does, so the journey can
@@ -58,6 +68,25 @@ export async function deleteDealWithCleanup(
     .eq('account_id', ctx.accountId)
     .select('id');
   if (deleteErr) {
+    if (deleteErr.code === '23514') {
+      const { data: invoices } = await ctx.supabase
+        .from('invoices')
+        .select('invoice_number')
+        .eq('deal_id', dealId)
+        .eq('account_id', ctx.accountId)
+        .neq('status', 'draft')
+        .order('created_at');
+      if (invoices?.length) {
+        return {
+          ok: false,
+          status: 409,
+          error: dealHasInvoiceMessage(
+            invoices.map((invoice) => invoice.invoice_number)
+          ),
+          code: DEAL_HAS_INVOICE,
+        };
+      }
+    }
     console.error('[deals/delete] Delete error:', deleteErr);
     return {
       ok: false,

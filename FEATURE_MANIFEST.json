@@ -2608,6 +2608,36 @@
           "guards": [
             "supabase/migrations/20261228122139_property_household_delete_clears_invoices.sql"
           ]
+        },
+        {
+          "id": "INV-010",
+          "rule": "A deal with an invoice past draft cannot be deleted, and every surface says so in the same words. DELETE /api/deals/[id] answers 409 DEAL_HAS_INVOICE, naming the invoices, saying they can only be opened from the deal's page and suggesting the deal be marked lost; it never passes on the database's advice to cancel the invoice, because a cancelled one blocks the delete too. Web and mobile show that text. Removing a journey still removes its branches, and says which deals were kept for an invoice rather than telling the user to delete them elsewhere. Deleting a pipeline that holds such a deal names the invoice as the reason. An invoice is blamed only when one is on record and the database refused the delete.",
+          "tests": [
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/deals/invoice-block.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/app/api/journey/remove/route.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/deal-form.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-010]"
+            }
+          ]
         }
       ]
     },
