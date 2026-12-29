@@ -28,18 +28,13 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { getTour, type Tour, type TourStep } from '@/lib/copilot/tours';
 import type { AnswerResult } from '@/lib/copilot/engine';
-import type { LiveResult } from '@/lib/copilot/live/protocol';
-import {
-  editLiveResults,
-  rememberLiveResult,
-  type LiveResultEntry,
-} from '@/lib/copilot/live/results';
+import { useLiveResults } from './use-live-results';
 
 type TourStatus =
   'idle' | 'waiting-for-route' | 'waiting-for-target' | 'showing';
 type EndReason = 'completed' | 'aborted' | 'lost' | 'timeout';
 
-interface CopilotContextValue {
+interface CopilotContextValue extends ReturnType<typeof useLiveResults> {
   panelOpen: boolean;
   openPanel: () => void;
   closePanel: () => void;
@@ -58,11 +53,6 @@ interface CopilotContextValue {
   handoff: CopilotHandoff | null;
   handAnswer: (handoff: CopilotHandoff) => void;
   clearHandoff: () => void;
-  liveResults: LiveResultEntry[];
-  addLiveResult: (entry: LiveResultEntry) => void;
-  editLiveResult: (
-    edit: (result: LiveResult, index: number) => LiveResult
-  ) => void;
 }
 
 export interface CopilotHandoff {
@@ -146,17 +136,14 @@ export function CopilotProvider({
     setLiveActive(true);
   }, []);
   const stopLive = useCallback(() => setLiveActive(false), []);
-  const [liveResults, setLiveResults] = useState<LiveResultEntry[]>([]);
-  const addLiveResult = useCallback(
-    (entry: LiveResultEntry) =>
-      setLiveResults((entries) => rememberLiveResult(entries, entry)),
-    []
-  );
-  const editLiveResult = useCallback(
-    (edit: (result: LiveResult, index: number) => LiveResult) =>
-      setLiveResults((entries) => editLiveResults(entries, edit)),
-    []
-  );
+  const {
+    liveResults,
+    addLiveResult,
+    editLiveResult,
+    clearLiveResults,
+    reloadLiveResults,
+    liveResultsState,
+  } = useLiveResults(liveActive);
   const handAnswer = useCallback((next: CopilotHandoff) => {
     setLiveActive(false);
     setHandoff(next);
@@ -345,6 +332,9 @@ export function CopilotProvider({
       liveResults,
       addLiveResult,
       editLiveResult,
+      clearLiveResults,
+      reloadLiveResults,
+      liveResultsState,
     }),
     [
       panelOpen,
@@ -364,6 +354,9 @@ export function CopilotProvider({
       liveResults,
       addLiveResult,
       editLiveResult,
+      clearLiveResults,
+      reloadLiveResults,
+      liveResultsState,
     ]
   );
 

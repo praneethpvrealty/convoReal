@@ -87,7 +87,7 @@ export type LiveEvent =
   | { type: 'task'; title: string }
   | { type: 'status'; text: string }
   | { type: 'navigate'; navigateTo: string; label: string }
-  | { type: 'result'; result: LiveResult }
+  | { type: 'result'; result: LiveResult; id?: string; at?: string }
   | { type: 'answer'; answer: LiveAnswer }
   | { type: 'error'; message: string }
   | { type: 'done' };

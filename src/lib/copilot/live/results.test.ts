@@ -3,6 +3,7 @@ import {
   LIVE_RESULT_HISTORY,
   liveResultPosition,
   liveScreenGroups,
+  mergeLiveResults,
   rememberLiveResult,
   type LiveResultEntry,
 } from './results';
@@ -13,6 +14,30 @@ const entry = (task: string): LiveResultEntry => ({
 });
 
 describe('Helper Live result history', () => {
+  it('[CPL-051] puts saved results behind this session’s, newest first, without repeating one', () => {
+    const at = (id: string, minute: number, task = id): LiveResultEntry => ({
+      ...entry(task),
+      id,
+      at: new Date(Date.UTC(2026, 11, 29, 10, minute)).toISOString(),
+    });
+    const merged = mergeLiveResults(
+      [at('c', 30, 'edited here'), at('a', 10)],
+      [at('d', 40), at('c', 30, 'saved copy'), at('b', 20), at('z', 1)]
+    );
+    expect(merged.map(({ task }) => task)).toEqual([
+      'd',
+      'edited here',
+      'b',
+      'a',
+      'z',
+    ]);
+    expect(
+      mergeLiveResults([entry('just now')], [at('d', 40)]).map(
+        ({ task }) => task
+      )
+    ).toEqual(['just now', 'd']);
+  });
+
   it('[CPL-024] keeps the newest result first and earlier ones behind it', () => {
     const list = rememberLiveResult([entry('first')], entry('second'));
     expect(list.map((item) => item.task)).toEqual(['second', 'first']);

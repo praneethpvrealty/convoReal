@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { deleteOldAiCallLogs } from '@/lib/ai/call-log-retention';
+import { deleteOldLiveResults } from '@/lib/copilot/live/saved-results';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export async function GET(request: Request) {
@@ -23,9 +24,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const deleted = await deleteOldAiCallLogs(supabaseAdmin());
-    console.log('[ai-call-log-cleanup]', JSON.stringify({ deleted }));
-    return NextResponse.json({ data: { deleted } });
+    const db = supabaseAdmin();
+    const [deleted, liveResults] = await Promise.all([
+      deleteOldAiCallLogs(db),
+      deleteOldLiveResults(db),
+    ]);
+    const data = { deleted, liveResults };
+    console.log('[ai-call-log-cleanup]', JSON.stringify(data));
+    return NextResponse.json({ data });
   } catch (err) {
     const error = err as Error;
     console.error('[ai-call-log-cleanup] failed:', error);

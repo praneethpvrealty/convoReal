@@ -248,10 +248,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `POST /api/copilot/speak` and plays the file with `expo-audio`; adding a
   native speech module would change the app fingerprint and stop over-the-air
   updates to installed apps. `GEMINI_TTS_MODEL` overrides the voice model.
-- **Results stay for the session.** `results.ts` keeps the last five results
-  with the task that produced them (CPL-024): in the Copilot context on web
-  and in the widget on mobile, in memory only. The Live bar's history button
-  reopens them.
+- **Results stay (CPL-024, CPL-051).** The live route saves each result to
+  `copilot_live_results` (`saved-results.ts`): five per member and workspace,
+  30 days. `useLiveResults` on each app puts the session's results in front of
+  the saved ones. Rows are stored by record id and filled in when opened, and
+  people who must not be messaged any more lose their tick. The mobile query
+  cache leaves them out, so they are never on the device.
 - **Names for the transcriber (CPL-032).** `voice-vocabulary.ts` reads up to
   140 project, area, people and listing names of the account (agents and the
   most recently updated contacts) and the transcribe route passes them as

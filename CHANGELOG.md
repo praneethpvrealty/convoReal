@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Your last 5 live Helper results now stay after a restart.** The clock button
+  on the live Helper is always there and opens them on your phone and on the web,
+  with today's names and details. Only you can see them, they are deleted after
+  30 days, and Clear history removes them sooner. The privacy policy says so.
 - **Matching contacts now show right under the search box when you edit an event
   on your phone.** The new contact form sat between them and pushed them down.
   It is now a section below the matches that you open and close. The same goes

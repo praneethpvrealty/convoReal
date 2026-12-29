@@ -15,11 +15,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CopilotLive } from '@/components/copilot-live';
-import {
-  editLiveResults,
-  rememberLiveResult,
-  type LiveResultEntry,
-} from '@shared/lib/copilot/live/results';
 import { launcherTarget } from '@shared/lib/copilot/live/client';
 import { CopilotSheet } from '@/components/copilot-sheet';
 import { TourTarget, useCopilotTour } from '@/components/copilot-tour';
@@ -44,6 +39,7 @@ import { nudgeCtaTarget } from '@/lib/copilot-nudges';
 import { ENV } from '@/lib/env';
 import { haptic } from '@/lib/haptics';
 import { useCopilotNudges } from '@/lib/use-copilot-nudges';
+import { useLiveResults } from '@/lib/use-live-results';
 import { useT } from '@/lib/use-t';
 import { radius, spacing, useTheme } from '@/lib/theme';
 
@@ -86,7 +82,7 @@ export function CopilotWidget() {
   const { nudge, dismiss, accept } = useCopilotNudges();
   const [open, setOpen] = useState(false);
   const [live, setLive] = useState(false);
-  const [liveResults, setLiveResults] = useState<LiveResultEntry[]>([]);
+  const history = useLiveResults(live);
   const [handoff, setHandoff] = useState<{
     message: string;
     answer: CopilotAnswer;
@@ -315,13 +311,12 @@ export function CopilotWidget() {
       />
       {live ? (
         <CopilotLive
-          results={liveResults}
-          onResult={(entry) =>
-            setLiveResults((entries) => rememberLiveResult(entries, entry))
-          }
-          onEditResult={(edit) =>
-            setLiveResults((entries) => editLiveResults(entries, edit))
-          }
+          results={history.liveResults}
+          onResult={history.addLiveResult}
+          onEditResult={history.editLiveResult}
+          onClearResults={history.clearLiveResults}
+          onReloadResults={history.reloadLiveResults}
+          resultsState={history.liveResultsState}
           onClose={() => setLive(false)}
           onOpenHelper={() => {
             setLive(false);

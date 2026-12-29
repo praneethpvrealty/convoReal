@@ -2,10 +2,15 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const run = vi.fn();
+const runResults = vi.fn();
 
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({}) }));
 vi.mock('@/lib/ai/call-log-retention', () => ({
   deleteOldAiCallLogs: () => run(),
+}));
+
+vi.mock('@/lib/copilot/live/saved-results', () => ({
+  deleteOldLiveResults: () => runResults(),
 }));
 
 let GET: (req: Request) => Promise<Response>;
@@ -16,6 +21,8 @@ beforeEach(async () => {
   delete process.env.CRON_SECRET;
   run.mockReset();
   run.mockResolvedValue(3);
+  runResults.mockReset();
+  runResults.mockResolvedValue(2);
   vi.resetModules();
   ({ GET } = await import('./route'));
 });
@@ -47,13 +54,24 @@ describe('[ACC-045] ai-call-log-cleanup cron', () => {
       new Request(url, { headers: { authorization: 'Bearer top-secret' } })
     );
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ data: { deleted: 3 } });
+    expect(await res.json()).toEqual({
+      data: { deleted: 3, liveResults: 2 },
+    });
     expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('reports a failed run as a 500', async () => {
     process.env.CRON_SECRET = 'top-secret';
     run.mockRejectedValue(new Error('db down'));
+    const res = await GET(
+      new Request(url, { headers: { 'x-cron-secret': 'top-secret' } })
+    );
+    expect(res.status).toBe(500);
+  });
+
+  it('[CPL-051] reports a failed clear of old Helper results as a 500', async () => {
+    process.env.CRON_SECRET = 'top-secret';
+    runResults.mockRejectedValue(new Error('db down'));
     const res = await GET(
       new Request(url, { headers: { 'x-cron-secret': 'top-secret' } })
     );

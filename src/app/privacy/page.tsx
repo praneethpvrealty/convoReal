@@ -305,6 +305,13 @@ export default function PrivacyPage() {
                 guided tour or support request, with your user ID, to see how it
                 is used.
               </p>
+              <p id="helper-results">
+                We save the last 5 results the live Helper showed you, with what
+                you asked, so you can open them again. Only you can see them in
+                the app. A result can hold names and message text. We delete
+                each one after 30 days, or when you press Clear history, and all
+                of them if your login or the workspace is deleted.
+              </p>
               <p id="ai-request-log">
                 We keep a log of AI requests to measure their cost and check and
                 improve the answers. An entry can hold up to the first 500
