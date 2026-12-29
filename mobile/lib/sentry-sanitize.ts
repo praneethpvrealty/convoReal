@@ -175,8 +175,8 @@ export function sanitizeSentryTransaction(
 ): TransactionEvent {
   stripEventUrls(event);
   event.spans?.forEach((span) => {
-    if (span.description) span.description = cleanUrls(span.description);
-    span.data = stripUrlValues(span.data, 5) as typeof span.data;
+    if (span.description) span.description = redactSensitiveText(span.description);
+    span.data = sanitizeValue(stripUrlValues(span.data, 5)) as typeof span.data;
   });
   return event;
 }
