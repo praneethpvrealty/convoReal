@@ -119,7 +119,7 @@ describe('app.convoreal.com', () => {
   });
 });
 
-it('keeps apex association files direct and redirects other paths', async () => {
+it('serves apex association files and redirects other paths', async () => {
   for (const fromDomain of [undefined, 'old-brand.example']) {
     if (fromDomain) process.env.REDIRECT_FROM_DOMAIN = fromDomain;
     const rule = (await rules()).find((r) =>
@@ -128,7 +128,12 @@ it('keeps apex association files direct and redirects other paths', async () => 
     expect(rule).toBeDefined();
     expect(rule.destination).toBe('https://www.convoreal.com/:path');
     expect(rule.permanent).toBe(true);
-    for (const path of ['/', '/login', '/api/leads/email-webhook', '/.well-knownish']) {
+    for (const path of [
+      '/',
+      '/login',
+      '/api/leads/email-webhook',
+      '/.well-knownish',
+    ]) {
       expect(redirects(rule, path)).toBe(true);
     }
     for (const path of [
