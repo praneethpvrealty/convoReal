@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Password-reset links are no longer written to the server log.** When the
+  reset email could not be sent, the log kept the person's email address and a
+  link that worked for an hour. A server with no email service now shows an error
+  instead of saying the email was sent.
+
 - **Pulse and enquiries now show who passed a listing on.** When someone opens
   the link you sent them and taps Share on a listing, the new link remembers
   them. Whoever opens it shows in Pulse as a guest via that person's link, and
