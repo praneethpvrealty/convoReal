@@ -69,6 +69,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { formatInrCompact } from '@/lib/format/currency';
+import { firstLetter } from '@/lib/format/first-letter';
 
 interface Tag {
   id: string;
@@ -1121,7 +1122,7 @@ export default function RequirementsPage() {
                       />
                       <Avatar className="size-9 border border-slate-800">
                         <AvatarFallback className="bg-primary/10 text-primary text-xs font-black">
-                          {c.name?.charAt(0).toUpperCase() || '?'}
+                          {firstLetter(c.name) || '?'}
                         </AvatarFallback>
                         <ContactPhoto contact={c} />
                       </Avatar>

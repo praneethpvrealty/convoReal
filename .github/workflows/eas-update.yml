@@ -113,6 +113,8 @@ on:
       - 'src/lib/deals/index-row.ts'
       - 'src/lib/contacts/classifications.ts'
       - 'src/lib/calendar/event-type-defaults.ts'
+      - 'src/lib/format/credit-usage.ts'
+      - 'src/lib/format/first-letter.ts'
       - 'src/lib/format/ledger-label.ts'
       - 'src/lib/google-calendar/messages.ts'
       - 'src/lib/journey/lead-interest-labels.ts'

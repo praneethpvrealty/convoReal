@@ -73,6 +73,7 @@ import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { isReengagementError } from '@/lib/whatsapp/customer-window';
 import { customerSessionInfo } from '@/lib/conversations/customer-session';
 import { stageChatAttachment } from '@/lib/storage/stage-attachment';
+import { firstLetter } from '@/lib/format/first-letter';
 import { MoveToEngineDialog } from '@/components/contacts/move-to-engine-dialog';
 import { toast } from 'sonner';
 import { ConversationCloseDialog } from './conversation-close-dialog';
@@ -1215,7 +1216,7 @@ export function MessageThread({
             </button>
           )}
           <div className="relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-slate-700 text-sm font-medium text-white">
-            {displayName.charAt(0).toUpperCase()}
+            {firstLetter(displayName)}
             <ContactPhoto contact={contact} />
           </div>
           <div className="min-w-0">

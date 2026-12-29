@@ -1,4 +1,5 @@
 import { formatInrCompact } from '@shared/lib/format/currency';
+import { firstLetter } from '@shared/lib/format/first-letter';
 import { clockTime, listTime } from '@shared/lib/format/list-time';
 import { authPhone } from '@shared/lib/format/phone';
 
@@ -65,8 +66,8 @@ export function dayLabel(iso: string): string {
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  if (parts.length === 1) return firstLetter(parts[0]);
+  return firstLetter(parts[0]) + firstLetter(parts[parts.length - 1]);
 }
 
 /** Deterministic avatar hue per name/phone so lists feel alive but stable. */

@@ -120,6 +120,7 @@ import {
 import { readShareContactIds } from '@shared/lib/inventory/share-prefill';
 import type { Contact, Property } from '@/lib/types';
 import { listingStatusLabel } from '@shared/lib/inventory/listing-status-label';
+import { firstLetter } from '@shared/lib/format/first-letter';
 
 /** Scroll clearance so content ends above the sticky price bar. */
 const BOTTOM_BAR_CLEARANCE = 110;
@@ -2563,9 +2564,8 @@ function MatchesSection({
                 initials={displayName
                   .split(/\s+/)
                   .slice(0, 2)
-                  .map((part) => part[0])
-                  .join('')
-                  .toLocaleUpperCase()}
+                  .map(firstLetter)
+                  .join('')}
                 dimmed={shared}
                 selected={selectedIds.includes(m.contact.id)}
                 onToggle={() => toggle(m.contact.id)}

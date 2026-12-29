@@ -28,6 +28,7 @@ import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { contactHandle } from '@/lib/contacts/reachability';
 import { formatCurrency } from '@/lib/format/currency';
+import { firstLetter } from '@/lib/format/first-letter';
 
 interface ContactSidebarProps {
   contact: Contact | null;
@@ -274,7 +275,7 @@ export function ContactSidebar({ contact }: ContactSidebarProps) {
   }
 
   const displayName = contact.name || contactHandle(contact);
-  const initials = displayName.charAt(0).toUpperCase();
+  const initials = firstLetter(displayName);
 
   return (
     <div className="flex h-full w-70 flex-col border-l border-slate-900/60 bg-slate-950/45 backdrop-blur-xl">

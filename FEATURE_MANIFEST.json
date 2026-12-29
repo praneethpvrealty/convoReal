@@ -10606,6 +10606,26 @@
           ]
         },
         {
+          "id": "CRD-010",
+          "rule": "AI credit usage is shown on web (Settings, Credits) and mobile (Billing & AI Credits) from the one summary endpoint: credits used and each feature's share for this month, the last 30 days or the last 3 months, with the same range choices and the same feature names as the history. The endpoint reads every charge in the range in pages, so a busy workspace's total is never cut short at the API's row cap. A failed load says so and offers Retry instead of reading as no usage. On mobile the credits chip on the inbox and the AI credits row in More both open that screen.",
+          "tests": [
+            {
+              "file": "src/lib/format/credit-usage.test.ts",
+              "case": "[CRD-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/summary/route.test.ts",
+              "case": "[CRD-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/format/credit-usage.ts",
+            "src/app/api/billing/credits/summary/route.ts",
+            "src/components/settings/credit-feature-chart.tsx",
+            "mobile/app/(app)/credits.tsx"
+          ]
+        },
+        {
           "id": "CRD-005",
           "rule": "An audio announcement is charged under its own burn key, stored on its row (voice_announcements.burn_key), and refunded by that key through refundBurn on every failure. A render that fails in the worker refunds that key. A row whose insert fails, or a job that cannot be queued, is first cancelled by the charge's key, only while the row is still generating and retrying the update, so a row the insert committed before its reply was lost is cancelled too, a row that does not exist counts as cancelled, and a cancellation whose own reply was lost is recognised by the row's failed status and error; the refund follows only a confirmed cancellation. When the cancellation cannot be made at all the refund is held and the charge's key is logged for manual reconciliation, because the job may have been queued after all. The worker ignores a row that is no longer generating and marks a row ready only while it is, so a push that was committed after all cannot render an announcement whose credits were refunded. A row created before keys existed has no burn_key and is still refunded by feature and amount.",
           "tests": [
@@ -11793,6 +11813,17 @@
               "file": "mobile/lib/aurora-background.test.ts",
               "case": "[UIX-058]"
             }
+          ]
+        },
+        {
+          "id": "UIX-060",
+          "rule": "An avatar's initials are whole letters. firstLetter in src/lib/format/first-letter.ts reads a name by character, not by UTF-16 half, and turns a decorative Unicode letter into the plain one, so a WhatsApp name written in script letters shows SP instead of replacement marks. Mobile avatars and the web inbox, requirements and property matches all use it.",
+          "tests": [
+            {
+              "file": "src/lib/format/first-letter.test.ts",
+              "case": "[UIX-060]"
+            },
+            { "file": "mobile/lib/format.test.ts", "case": "[UIX-060]" }
           ]
         },
         {

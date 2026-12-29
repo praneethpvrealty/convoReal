@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
-import { Link } from 'expo-router';
+import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import {
   Pressable,
@@ -155,6 +155,7 @@ export default function MoreScreen() {
           icon="flash-outline"
           label="AI credits"
           value={credits.isLoading ? '…' : String(credits.total)}
+          onPress={() => router.push('/(app)/credits')}
         />
       </View>
 
@@ -483,14 +484,23 @@ function InfoRow({
   icon,
   label,
   value,
+  onPress,
 }: {
   icon: React.ComponentProps<typeof Ionicons>['name'];
   label: string;
   value: string;
+  onPress?: () => void;
 }) {
   const { colors, fonts: f } = useTheme();
   return (
-    <View style={[styles.infoRow, { borderTopColor: colors.border }]}>
+    <Pressable
+      style={[styles.infoRow, { borderTopColor: colors.border }]}
+      onPress={onPress}
+      disabled={!onPress}
+      android_ripple={{ color: colors.border }}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${label}, ${value}`}
+    >
       <Ionicons name={icon} size={18} color={colors.textMuted} />
       <Text style={{ flex: 1, fontSize: 14.5, color: colors.textMuted }}>
         {label}
@@ -500,7 +510,10 @@ function InfoRow({
       >
         {value}
       </Text>
-    </View>
+      {onPress ? (
+        <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
+      ) : null}
+    </Pressable>
   );
 }
 
