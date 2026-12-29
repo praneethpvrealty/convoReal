@@ -59,7 +59,7 @@ export default function AppLayout() {
           {/* Screens register themselves; each file owns its title and
           headerRight via its own <Stack.Screen options>. The shared
           header look lives in screenOptions above. */}
-          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(tabs)" options={{ title: 'Back' }} />
           <Stack.Screen name="verify-phone" />
         </Stack>
         <CopilotWidget />
