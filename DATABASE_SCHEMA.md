@@ -607,8 +607,8 @@ contact_id)`.
   minus estimated spend since it; Google exposes no real balance.
 - `ai_call_log.key_label` (same migration) records which key served each
   call. `ai_key_daily_usage(days)` aggregates calls, failures and tokens
-  per Asia/Kolkata day, key label, model and feature for up to 90 days
-  (service role only).
+  per Asia/Kolkata day, key label, model and feature (service role only).
+  A daily job deletes entries over 30 days old, so it reaches no further.
 
 ### Group L: Connected apps (migration 20261211064744)
 

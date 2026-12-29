@@ -786,6 +786,7 @@ Defined in `vercel.json`:
 
 - `/api/cron/gemini-model-lifecycle` — daily 02:20 UTC
 - `/api/cron/cleanup-images` — daily 03:00 UTC
+- `/api/cron/ai-call-log-cleanup` — daily 03:10 UTC; deletes `ai_call_log` entries over 30 days old, as the privacy page says (ACC-045)
 - `/api/cron/market-stats` — daily 21:30 UTC
 - `/api/cron/owner-digest` — daily 04:30 UTC
 - `/api/cron/agent-inventory-digest` — daily 04:45 UTC

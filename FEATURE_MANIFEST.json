@@ -7202,7 +7202,7 @@
         },
         {
           "id": "AIK-004",
-          "rule": "Usage comes from ai_call_log, which records the serving key's label for generation, embedding and Gemini image calls alike and is switched on by migration (the panel warns and offers to turn it on when it is off); the panel shows per key calls, tokens and estimated spend for today (Asia/Kolkata), this month and since the last recorded top-up, an estimated remaining balance of top-ups minus that spend (Google exposes no balance) computed over a window that reaches back to the month start and the last top-up, marked partial beyond the 90-day log, and labels seen in the log that are not managed. Spend is tokens × per-model USD prices with family fallbacks, overridable in system_settings; thinking tokens count as output tokens, as Gemini bills them.",
+          "rule": "Usage comes from ai_call_log, which records the serving key's label for generation, embedding and Gemini image calls alike and is switched on by migration (the panel warns and offers to turn it on when it is off); the panel shows per key calls, tokens and estimated spend for today (Asia/Kolkata), this month and since the last recorded top-up, an estimated remaining balance of top-ups minus that spend (Google exposes no balance) computed over a window that reaches back to the month start and the last top-up, marked partial beyond the 30-day log (on the 31st, this month therefore starts from the 2nd), and labels seen in the log that are not managed. Spend is tokens × per-model USD prices with family fallbacks, overridable in system_settings; thinking tokens count as output tokens, as Gemini bills them.",
           "tests": [
             {
               "file": "src/lib/ai/keys-admin.test.ts",
@@ -9989,16 +9989,26 @@
         },
         {
           "id": "ACC-045",
-          "rule": "The privacy page says what search, the Helper and the AI features send to Google, what is saved of a Helper question or recording, that searches and views on an agency's public pages are saved and shown to it, that ai_call_log keeps up to 500 characters of each AI request and reply with no workspace or user on it, and which of these records outlive a deleted workspace. A change to any of them, including a new erasure period, updates the page in the same pull request.",
+          "rule": "The privacy page says what search, the Helper and the AI features send to Google, what is saved of a Helper question or recording, that searches and views on an agency's public pages are saved and shown to it, that ai_call_log keeps up to 500 characters of each AI request and reply with no workspace or user on it, that a daily job deletes those entries after 30 days, that Helper use is recorded with the user ID, and which of these records outlive a deleted workspace. A change to any of them, including a new erasure period, updates the page in the same pull request.",
           "tests": [
             {
               "file": "src/app/privacy/page.test.tsx",
+              "case": "[ACC-045]"
+            },
+            {
+              "file": "src/lib/ai/call-log-retention.test.ts",
+              "case": "[ACC-045]"
+            },
+            {
+              "file": "src/app/api/cron/ai-call-log-cleanup/route.test.ts",
               "case": "[ACC-045]"
             }
           ],
           "guards": [
             "src/app/privacy/page.tsx",
             "src/lib/ai/call-log.ts",
+            "src/lib/ai/call-log-retention.ts",
+            "src/lib/copilot/events.ts",
             "src/lib/copilot/voice-log.ts",
             "src/lib/copilot/unmet.ts",
             "src/lib/copilot/qa-cache.ts",

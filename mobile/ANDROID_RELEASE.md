@@ -156,26 +156,35 @@ screenshots, taken in the demo workspace.
 deletion; nothing is shared with third parties in Google's sense, as
 long as every provider below acts only on our behalf (sending a WhatsApp
 message is a user-initiated transfer). Confirm that in each contract
-before submitting. The providers the app's search and location reach:
+before submitting. The answers below follow section 7 of `/privacy`
+(#1747). The providers that search, location and the AI features reach:
 
 - Vercel and Supabase: both, to run the search.
 - Google Places: search text and picked places, not the phone's position.
 - Google Maps: the map view, which opens at the user's position.
-- Google Gemini: Helper voice recordings and some Helper questions.
+- Google Gemini: most Helper questions with the recent chat and the
+  records needed to answer them; Helper voice recordings with recent
+  contact, project and listing names; and the messages, text, images and
+  recordings the other AI features work on.
 - Sentry: crash reports and a 10% sample of traces, cleaned as below.
 
-| Data type                        | Collected | Purpose                               | Optional |
-| -------------------------------- | --------- | ------------------------------------- | -------- |
-| Name, email, phone number        | Yes       | Account management, app functionality | No       |
-| Contacts                         | Yes       | App functionality (picked contacts)   | Yes      |
-| Approximate location             | Yes       | App functionality (nearby listings)   | Yes      |
-| In-app search history            | Yes       | App functionality                     | No       |
-| Photos and videos                | Yes       | App functionality                     | Yes      |
-| Files and documents              | Yes       | App functionality                     | Yes      |
-| Voice or sound recordings        | Yes       | App functionality                     | Yes      |
-| Other in-app messages            | Yes       | App functionality                     | No       |
-| Crash logs, diagnostics          | Yes       | Analytics (stability)                 | No       |
-| Device or other IDs (push token) | Yes       | App functionality                     | Yes      |
+| Data type                        | Collected | Purpose                                                | Optional |
+| -------------------------------- | --------- | ------------------------------------------------------ | -------- |
+| Name, email, phone number        | Yes       | Account management, app functionality                  | No       |
+| Address                          | Yes       | App functionality (customer invoices)                  | Yes      |
+| Other personal info              | Yes       | App functionality (GSTIN and PAN on customer invoices) | Yes      |
+| User IDs                         | Yes       | Account management, app functionality, analytics       | No       |
+| Contacts                         | Yes       | App functionality (picked contacts)                    | Yes      |
+| Approximate location             | Yes       | App functionality (nearby listings)                    | Yes      |
+| In-app search history            | Yes       | App functionality, analytics                           | No       |
+| App interactions (Helper use)    | Yes       | Analytics                                              | No       |
+| Other user-generated content     | Yes       | App functionality, analytics                           | No       |
+| Photos and videos                | Yes       | App functionality                                      | Yes      |
+| Files and documents              | Yes       | App functionality                                      | Yes      |
+| Voice or sound recordings        | Yes       | App functionality                                      | Yes      |
+| Other in-app messages            | Yes       | App functionality, analytics                           | No       |
+| Crash logs, diagnostics          | Yes       | Analytics (stability)                                  | No       |
+| Device or other IDs (push token) | Yes       | App functionality                                      | Yes      |
 
 None of these is "processed ephemerally":
 
@@ -186,6 +195,28 @@ None of these is "processed ephemerally":
   request URL. The app's database does not store it, and it is only sent when the
   user taps "Near me". Whether Vercel, Supabase or Cloudflare logs keep
   request URLs, and for how long, is not confirmed.
+- **Helper questions and other content.** Listings, notes, deals and
+  requirements are saved in the workspace. Helper questions are saved
+  when they ask for something we do not offer, or when the answer can be
+  reused for other users.
+- **App interactions.** Each Helper answer, tour started or finished and
+  support request is saved with the user ID and workspace
+  (`copilot_events`).
+- **AI request log.** `ai_call_log` keeps up to the first 500 characters
+  of the text sent to Gemini and of the reply, to measure cost and
+  improve answers, for 30 days. That is why search, messages and other content also
+  say "analytics". The text can include names, phone numbers and customer
+  messages.
+
+**Deletion.** "Users can request deletion" holds for the account and its
+workspace. Two records are not linked to a user or workspace, so they
+stay after a deletion and cannot be found for one person: the AI request
+log, until its 30 days are up, and the reusable Helper questions, which
+have no erasure date yet.
+
+**Not on this form.** Searches and listing views on an agency's public
+pages are saved, but they happen on the website in a browser, not in the
+app. The app only shows them to the agency. `/privacy` covers them.
 
 **What reaches Sentry** (28 Dec 2026, #1684, #1725, #1723, #1731,
 #1739). Before these changes, search text and "Near me" coordinates
@@ -221,12 +252,13 @@ Limits:
 - Approximate location: the table is right only for a build made without
   `ACCESS_FINE_LOCATION`. Submit that build, check its permission list in
   Play Console, and make sure no older build is still active on any track.
-  Try "Near me" and its map on a phone first.
-- `/privacy` does not mention search text, saved Helper questions or
-  transcripts, or that Google handles searches. It has to match these
-  answers.
-- Check "optional" and "ephemeral" against the definitions in Play
-  Console.
+  Try "Near me" and its map on a phone first. Production build 36
+  (28 Dec 2026) is the first one made without it.
+- `/privacy` does not name the invoice details declared above (customer
+  address, GSTIN, PAN). Add them there before submitting.
+- Check the data types, "optional", "ephemeral" and "analytics" against
+  the definitions in Play Console. Google's help page could not be opened
+  while this was written.
 
 ### 8. Promote to production
 

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { probeGeminiKey } from '@/lib/ai/gemini';
 import {
   KeyInputError,
+  MAX_USAGE_DAYS,
   createManagedKey,
   isRejectedKeyMessage,
   loadKeyDashboard,
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   try {
     await requirePlatformAdmin();
     const days = Math.min(
-      90,
+      MAX_USAGE_DAYS,
       Math.max(7, Number(new URL(request.url).searchParams.get('days')) || 30)
     );
     const data = await loadKeyDashboard(supabaseAdmin(), days);

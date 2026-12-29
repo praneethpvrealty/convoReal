@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: December 28, 2026
+              Last updated: December 29, 2026
             </p>
           </div>
 
@@ -295,20 +295,29 @@ export default function PrivacyPage() {
                   {BRANDING.name}.
                 </li>
               </ul>
+              <p id="helper-usage">
+                We also record when you use the Helper, such as each answer,
+                guided tour or support request, with your user ID, to see how it
+                is used.
+              </p>
               <p id="ai-request-log">
                 We keep a log of AI requests to measure their cost and check and
                 improve the answers. An entry can hold up to the first 500
                 characters of the text sent and of the reply, which can include
                 names, phone numbers and messages. It does not record which
-                workspace or user made the request.
+                workspace or user made the request. We delete each entry after
+                30 days.
               </p>
               <p id="ai-records-kept">
-                Saved Helper transcripts, requests for something we do not offer
-                and visits to listing pages are deleted with the workspace. If
-                only your login is deleted, the transcripts stay with the
-                workspace without your user ID. Reusable questions and the AI
-                request log are not linked to a workspace, so they stay after it
-                is deleted. None of these records has a set erasure date yet.
+                Saved Helper transcripts, Helper usage records, requests for
+                something we do not offer and visits to listing pages are
+                deleted with the workspace. If only your login is deleted, the
+                transcripts and usage records stay with the workspace without
+                your user ID. Reusable questions and the AI request log are not
+                linked to a workspace, so they stay after it is deleted: the log
+                until its 30 days are up, the questions with no set erasure date
+                yet. The other records have no set erasure date either while the
+                workspace exists.
               </p>
             </section>
 
