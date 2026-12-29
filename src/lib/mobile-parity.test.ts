@@ -6187,6 +6187,28 @@ describe('broadcast send list can be edited by name', () => {
     expect(webPage).toContain('setEditedContactIds(contactIds)');
   });
 
+  it('[BRC-006] both broadcast screens offer sending from personal WhatsApp beside Retry failed', () => {
+    for (const [screen, view] of [
+      [
+        mobileSource('app/(app)/broadcast/[id].tsx'),
+        mobileSource('components/personal-send-sheet.tsx'),
+      ],
+      [
+        webSource('app/(dashboard)/broadcasts/[id]/page.tsx'),
+        webSource('components/broadcasts/personal-send-dialog.tsx'),
+      ],
+    ]) {
+      expect(screen).toContain('PERSONAL_SEND_LABEL}');
+      expect(screen).toContain('setPersonalOpen(true)');
+      expect(view).toContain('`/api/broadcasts/${broadcastId}/personal`');
+      expect(view).toContain(
+        'settledFollowUp(followUp, { written, withLink })'
+      );
+      expect(view).toContain('<LiveFollowUp');
+      expect(view).toContain('<LivePeopleGroup');
+    }
+  });
+
   it('[BRC-005] both composers warn about the audience and leave limited people out by default', () => {
     const mobile = mobileSource('app/(app)/broadcast-new.tsx');
     const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');

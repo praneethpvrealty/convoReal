@@ -11591,6 +11591,40 @@
             "mobile/components/audience-warnings-card.tsx",
             "mobile/app/(app)/broadcast-new.tsx"
           ]
+        },
+        {
+          "id": "BRC-006",
+          "rule": "A finished broadcast's own screen, on web and mobile, offers Send from personal WhatsApp beside Retry failed while anyone it did not reach has not been messaged that way. It opens the list and the one-chat-at-a-time steps Helper Live uses, under the same rules (CPL-044, CPL-045): someone under WhatsApp's marketing limit starts unticked with a warning, anyone who must not be messaged or whom the business number is still retrying is left out with the reason, and a send is recorded only when the member says it went. Nobody is left out for their role, because the member picked them for the broadcast. When the message clearly names one available listing, each chat carries that person's own tracked link unless the member unticks it; otherwise no link is added and the screen says so. When the broadcast's words differed per person the member writes the message first.",
+          "tests": [
+            {
+              "file": "src/lib/broadcasts/personal-list.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/lib/learning/subject.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/components/broadcasts/personal-send-dialog.test.tsx",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[BRC-006]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcasts/personal-list.ts",
+            "src/lib/copilot/live/unreached.ts",
+            "src/app/api/broadcasts/[id]/personal/route.ts",
+            "src/components/broadcasts/personal-send-dialog.tsx",
+            "mobile/components/personal-send-sheet.tsx",
+            "mobile/app/(app)/broadcast/[id].tsx"
+          ]
         }
       ]
     },

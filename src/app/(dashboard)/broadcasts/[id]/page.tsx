@@ -39,6 +39,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { PersonalSendDialog } from '@/components/broadcasts/personal-send-dialog';
 import { ReengagementOutcome } from '@/components/reengagement/reengagement-outcome';
 import { isReengagementTemplate } from '@/lib/reengagement/funnel';
 import {
@@ -51,7 +52,10 @@ import {
   RECIPIENT_STATUS_FILTERS,
   retryFailedSummary,
 } from '@/lib/broadcast-status';
-import { PERSONAL_FOLLOW_UP_LABEL } from '@/lib/broadcasts/personal-follow-up';
+import {
+  PERSONAL_FOLLOW_UP_LABEL,
+  PERSONAL_SEND_LABEL,
+} from '@/lib/broadcasts/personal-follow-up';
 import { cn } from '@/lib/utils';
 
 interface StatCardProps {
@@ -163,6 +167,7 @@ export default function BroadcastDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [personalOpen, setPersonalOpen] = useState(false);
 
   const broadcastQuery = useQuery({
     queryKey: ['broadcast', broadcastId],
@@ -393,7 +398,7 @@ export default function BroadcastDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Retry failed — shown when there are failed or rate-limited recipients */}
           {hasRetryableRecipients(recipients) && (
             <Button
@@ -409,6 +414,19 @@ export default function BroadcastDetailPage() {
                 <RotateCcw className="h-3.5 w-3.5" />
               )}
               {retrying ? 'Retrying…' : 'Retry failed'}
+            </Button>
+          )}
+
+          {hasRetryableRecipients(recipients) && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={retrying || broadcast.status === 'sending'}
+              onClick={() => setPersonalOpen(true)}
+              className="border-primary/40 text-primary hover:bg-primary/10"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              {PERSONAL_SEND_LABEL}
             </Button>
           )}
 
@@ -659,6 +677,13 @@ export default function BroadcastDetailPage() {
           </div>
         )}
       </div>
+      {personalOpen && (
+        <PersonalSendDialog
+          broadcastId={broadcastId}
+          onSent={() => void refetchRecipients()}
+          onClose={() => setPersonalOpen(false)}
+        />
+      )}
     </div>
   );
 }

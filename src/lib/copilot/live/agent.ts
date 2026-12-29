@@ -28,13 +28,10 @@ import { cutText } from '../../broadcasts/personal-follow-up';
 import { describeLiveEntities, liveEntity, type LiveEntity } from './catalog';
 import { liveListLink } from './list-link';
 import {
-  LIVE_LEFT_HEADING,
-  LIVE_LIMITED_HEADING,
   livePeopleGroups,
   readLiveAudience,
   readLiveListRoles,
   sortLivePeople,
-  type LiveAudience,
   type LivePeopleQuery,
   type LivePerson,
   type LivePersonSource,
@@ -47,7 +44,13 @@ import type {
 import type { LiveListingOffer } from './listing-offer';
 import type { LiveUnreached } from './people-query';
 import { pointsAtScreen } from './screen';
-import { liveBroadcastTitle, liveFollowUpTitle } from './ticks';
+import { liveBroadcastTitle } from './ticks';
+import {
+  buildUnreachedResult,
+  LIVE_FOLLOW_UP_NO_LINK,
+  LIVE_NOBODY_TITLE,
+  nobodyUnreachedText,
+} from './unreached';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
@@ -1228,15 +1231,6 @@ async function buildBroadcastResult(
   };
 }
 
-export const LIVE_NOBODY_TITLE = 'Nobody to message';
-export const LIVE_FOLLOW_UP_NOTE =
-  'Nothing has been sent. Each chat opens in your own WhatsApp with the message written, and you press send there.';
-export const LIVE_FOLLOW_UP_LIMIT_NOTE =
-  'People your business number is still retrying get no chat, so nobody gets the message twice.';
-export const LIVE_FOLLOW_UP_RETRY = 'Open the broadcast to retry';
-export const LIVE_FOLLOW_UP_NO_LINK =
-  'No listing link is added, because I could not tell which listing it was about. Ask again and name the listing to add one.';
-
 async function buildFollowUpResult(
   input: LiveAgentInput,
   raw: Record<string, unknown>,
@@ -1251,9 +1245,7 @@ async function buildFollowUpResult(
   if (!missed.people.length) {
     return {
       title: LIVE_NOBODY_TITLE,
-      text: missed.followedUp
-        ? `Everyone “${missed.name}” did not reach has already been messaged from a personal WhatsApp.`
-        : `No message of “${missed.name}” failed.`,
+      text: nobodyUnreachedText(missed),
       groups: [{ items: [resultItem(target.row, 'broadcasts')] }],
       notes: [],
       about,
@@ -1278,80 +1270,22 @@ async function buildFollowUpResult(
     propertyIds: listing ? [listing.id] : [],
     phrases: [],
   });
-  const bulk = new Set(
-    people.flatMap((person) => (person.bulkOnly ? [person.id] : []))
-  );
   const asked = readLiveAudience(input.message);
   const toAgents = people.every((person) => person.role === 'Agent');
-  const audience: LiveAudience | null = asked?.only
-    ? asked
-    : toAgents
-      ? null
-      : { not: [...new Set(['Agent', ...(asked?.not ?? [])])] };
-  const sorted = sortLivePeople({
+  return buildUnreachedResult({
+    missed,
     people,
-    sources: new Map(
-      missed.people.map(({ contactId, ...source }) => [
-        contactId,
-        bulk.has(contactId)
-          ? {
-              ...source,
-              strength: 'weak' as const,
-              reason: `${source.reason} · known only from a bulk portal import`,
-            }
-          : source,
-      ])
-    ),
-    audience,
-    message: input.message,
-    engaged: true,
+    message,
+    listing: listing && { id: listing.id, title: listing.title },
+    audience: asked?.only
+      ? asked
+      : toAgents
+        ? null
+        : { not: [...new Set(['Agent', ...(asked?.not ?? [])])] },
+    asked: input.message,
+    noLinkNote: LIVE_FOLLOW_UP_NO_LINK,
+    retryHref: target.row.navigateTo,
   });
-  const failed = missed.people.length + missed.followedUp;
-  const offered =
-    sorted.ticked.length + sorted.unticked.length + sorted.limited.length > 0;
-  const groups = livePeopleGroups(sorted);
-  const retry =
-    groups.find(({ heading }) => heading === LIVE_LIMITED_HEADING) ??
-    groups.find(({ heading }) => heading === LIVE_LEFT_HEADING);
-  if (retry) {
-    retry.seeAll = {
-      navigateTo: target.row.navigateTo,
-      label: LIVE_FOLLOW_UP_RETRY,
-    };
-  }
-  const limited = missed.people.some(({ blocked }) => blocked === 'limit');
-  return {
-    title: liveFollowUpTitle(sorted.ticked.length),
-    summary: [
-      sorted.limited.length
-        ? `${countPeople(sorted.limited.length)} ${sorted.limited.length === 1 ? 'is' : 'are'} under WhatsApp’s marketing limit. Tick only those expecting to hear from you, or retry from the business number once the limit ends.`
-        : '',
-      `“${missed.name}” did not reach ${failed} of ${Math.max(missed.total, failed)}.`,
-      missed.followedUp ? `${missed.followedUp} already messaged.` : '',
-      sorted.leftOut,
-    ]
-      .filter(Boolean)
-      .join(' '),
-    groups,
-    about,
-    notes: [
-      ...(offered ? [LIVE_FOLLOW_UP_NOTE] : []),
-      ...(offered && !listing ? [LIVE_FOLLOW_UP_NO_LINK] : []),
-      ...(limited ? [LIVE_FOLLOW_UP_LIMIT_NOTE] : []),
-    ],
-    ...(offered
-      ? {
-          followUp: {
-            broadcastId: missed.id,
-            name: missed.name,
-            message,
-            ...(listing
-              ? { listing: { id: listing.id, title: listing.title } }
-              : {}),
-          },
-        }
-      : {}),
-  };
 }
 
 function buildChoiceResult(
