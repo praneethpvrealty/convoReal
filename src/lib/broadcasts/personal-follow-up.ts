@@ -208,4 +208,12 @@ export function personalFollowUpNote(
     : `${sent}, which WhatsApp did not deliver from the business number.`;
 }
 
+export const PERSONAL_SEND_LABEL = 'Send from personal WhatsApp';
+export const PERSONAL_SEND_WRITE =
+  'This broadcast said something different to each person, so write the message to send.';
+
+export function personalSendLinkLabel(title: string): string {
+  return `Add each person’s own link to ${title}`;
+}
+
 export const PERSONAL_FOLLOW_UP_LABEL = 'Sent from a personal WhatsApp';

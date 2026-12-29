@@ -20,6 +20,7 @@ import {
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { ConvoRealLoader } from '@/components/loader';
+import { PersonalSendSheet } from '@/components/personal-send-sheet';
 import { Avatar, FilterChip } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
@@ -41,7 +42,10 @@ import {
   retryFailedSummary,
   type RetryFailedResult,
 } from '@shared/lib/broadcast-status';
-import { PERSONAL_FOLLOW_UP_LABEL } from '@shared/lib/broadcasts/personal-follow-up';
+import {
+  PERSONAL_FOLLOW_UP_LABEL,
+  PERSONAL_SEND_LABEL,
+} from '@shared/lib/broadcasts/personal-follow-up';
 import { LoadErrorState } from '@/components/load-error';
 import {
   type KeysetCursor,
@@ -80,6 +84,7 @@ export default function BroadcastDetailScreen() {
   const { colors, fonts: f } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [filter, setFilter] = useState<StatusFilter>('all');
+  const [personalOpen, setPersonalOpen] = useState(false);
   const dialog = useAppDialog();
   const showDialog = dialog.show;
   const profile = useAuthStore((s) => s.profile);
@@ -287,6 +292,15 @@ export default function BroadcastDetailScreen() {
               onPress={() => retryMutation.mutate()}
             />
           ) : null}
+          {showRetry ? (
+            <ActionButton
+              icon="logo-whatsapp"
+              label={PERSONAL_SEND_LABEL}
+              color={colors.primary}
+              disabled={retryMutation.isPending || sending}
+              onPress={() => setPersonalOpen(true)}
+            />
+          ) : null}
           <ActionButton
             icon="trash-outline"
             label={deleteMutation.isPending ? 'Deleting…' : 'Delete'}
@@ -413,6 +427,16 @@ export default function BroadcastDetailScreen() {
           }}
         />
       )}
+      {personalOpen ? (
+        <PersonalSendSheet
+          broadcastId={id}
+          onSent={() => {
+            void refetchRecipients();
+            void refetchRetryable();
+          }}
+          onClose={() => setPersonalOpen(false)}
+        />
+      ) : null}
       <AppDialog {...dialog.dialogProps} />
     </View>
   );
@@ -517,6 +541,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
   },

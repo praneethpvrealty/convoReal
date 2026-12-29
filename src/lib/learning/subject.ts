@@ -602,6 +602,38 @@ export async function resolveSubjectProperties(
   return thread ? decideSubjects(thread) : [];
 }
 
+function listingCandidates(db: SupabaseClient, accountId: string) {
+  return db
+    .from('properties')
+    .select(
+      'id, project, title, property_code, status, location, sublocality, price, area_sqft, super_built_area, land_area, land_area_unit, bedrooms'
+    )
+    .eq('account_id', accountId);
+}
+
+/** The one live listing a message is about, or null when it names none or
+ *  could mean several. */
+export async function findListingPitchedIn(
+  db: SupabaseClient,
+  accountId: string,
+  text: string
+): Promise<{ id: string; title: string } | null> {
+  if (!text.trim()) return null;
+  const { data, error } = await listingCandidates(db, accountId);
+  if (error) throw new Error(error.message);
+  const candidates = availableListings((data ?? []) as ListingRef[]);
+  const named = quotedListings({ quotedText: text, candidates });
+  if (named.length !== 1) return null;
+  const listing = candidates.find(({ id }) => id === named[0]);
+  return listing
+    ? {
+        id: listing.id,
+        title:
+          listing.title?.trim() || listing.project?.trim() || 'the listing',
+      }
+    : null;
+}
+
 export async function loadSubjectThread(
   db: SupabaseClient,
   accountId: string,
@@ -645,12 +677,7 @@ export async function loadSubjectThread(
             .eq('message_id', inbound.quotedMessageId)
             .maybeSingle()
         : Promise.resolve({ data: null }),
-      db
-        .from('properties')
-        .select(
-          'id, project, title, property_code, status, location, sublocality, price, area_sqft, super_built_area, land_area, land_area_unit, bedrooms'
-        )
-        .eq('account_id', accountId),
+      listingCandidates(db, accountId),
     ]);
 
   return {

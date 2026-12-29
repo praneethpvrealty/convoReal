@@ -28,6 +28,7 @@ const state = vi.hoisted(() => ({
 const mint = vi.hoisted(() => vi.fn());
 const logShare = vi.hoisted(() => vi.fn());
 const mirror = vi.hoisted(() => vi.fn());
+const listSends = vi.hoisted(() => vi.fn());
 
 function table(name: string) {
   let write: { kind: string; value: Row } | null = null;
@@ -103,6 +104,9 @@ vi.mock('@/lib/rate-limit', () => ({
     Response.json({ error: 'slow down' }, { status: 429 }),
   RATE_LIMITS: { adminAction: {} },
 }));
+vi.mock('@/lib/broadcasts/personal-list', () => ({
+  listPersonalSends: listSends,
+}));
 vi.mock('@/lib/copilot/live/people-query', () => ({
   findLivePeople: async () => (state.person ? [state.person] : []),
 }));
@@ -130,7 +134,7 @@ import {
   EXPERIMENT_SUPPRESSION_MESSAGE,
   MARKETING_SUPPRESSION_MESSAGE,
 } from '@/lib/whatsapp/delivery-failure';
-import { PATCH, POST } from './route';
+import { GET, PATCH, POST } from './route';
 
 const call = (
   handler: typeof POST,
@@ -442,5 +446,26 @@ describe('PATCH /api/broadcasts/[id]/personal', () => {
       'broadcast_recipients',
     ]);
     expect(logShare).not.toHaveBeenCalled();
+  });
+
+  it('[BRC-006] lists who can be messaged for the caller’s own account only, and refuses read-only members', async () => {
+    const read = (id: string = BROADCAST) =>
+      GET(new Request('https://app.test') as unknown as NextRequest, {
+        params: Promise.resolve({ id }),
+      });
+    listSends.mockReset().mockResolvedValue({ title: 'Message 1 person' });
+    expect(await (await read()).json()).toEqual({
+      data: { title: 'Message 1 person' },
+    });
+    expect(listSends).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acct-1' }),
+      BROADCAST
+    );
+    expect(state.writes).toEqual([]);
+    listSends.mockResolvedValue(null);
+    expect((await read()).status).toBe(404);
+    expect((await read('nope')).status).toBe(404);
+    state.refused = true;
+    expect((await read()).status).toBe(403);
   });
 });

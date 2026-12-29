@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **You can now send a failed broadcast message from your personal WhatsApp on
+  the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
+  who the message did not reach and opens their chats one at a time with it
+  written. Before, only the live Helper could do this. People under WhatsApp's
+  marketing limit start unticked, with a reminder to write only to someone
+  expecting it.
+
 - **The log of AI requests is now deleted after 30 days.** The privacy policy
   says so, and also says that use of the Helper is recorded and which customer
   details an invoice stores. Admin → AI keys

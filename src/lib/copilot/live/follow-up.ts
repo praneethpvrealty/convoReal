@@ -82,6 +82,20 @@ export function liveFollowUpDone(run: LiveFollowUpRun): string {
   return `${sent}${skipped}.${track}`;
 }
 
+/** What the member settled on before starting. Null until there are words. */
+export function settledFollowUp(
+  followUp: LiveFollowUp,
+  { written, withLink }: { written: string; withLink: boolean }
+): LiveFollowUp | null {
+  const message = followUp.message || written.trim();
+  if (!message) return null;
+  return {
+    ...followUp,
+    message,
+    listing: withLink ? followUp.listing : undefined,
+  };
+}
+
 export function liveFollowUpPath(followUp: LiveFollowUp): string {
   return `/api/broadcasts/${encodeURIComponent(followUp.broadcastId)}/personal`;
 }
