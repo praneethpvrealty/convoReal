@@ -129,6 +129,8 @@ describe('[ACC-045] what the privacy page says about search, the Helper and AI',
     'up to the first 500 characters of the text sent and of the reply',
     'It does not record which workspace or user made the request',
     'they stay after it is deleted',
+    'We also record when you use the Helper',
+    'We delete each entry after 30 days',
   ])('says: %s', (phrase) => {
     expect(ai).toContain(phrase);
   });
@@ -139,6 +141,13 @@ describe('[ACC-045] what the privacy page says about search, the Helper and AI',
     );
     const sql = read('supabase/migrations/123_ai_call_log.sql');
     expect(sql).not.toMatch(/account_id|user_id/);
+  });
+
+  it('matches how long the AI request log is kept, and that a daily job clears it', () => {
+    expect(read('src/lib/ai/call-log-retention.ts')).toContain(
+      'export const AI_CALL_LOG_DAYS = 30;'
+    );
+    expect(read('vercel.json')).toContain('/api/cron/ai-call-log-cleanup');
   });
 
   it('matches what is saved of a Helper recording', () => {

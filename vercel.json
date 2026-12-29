@@ -42,6 +42,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/ai-call-log-cleanup",
+      "schedule": "10 3 * * *"
+    },
+    {
       "path": "/api/cron/market-stats",
       "schedule": "30 21 * * *"
     },

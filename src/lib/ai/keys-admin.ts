@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { encrypt } from '@/lib/whatsapp/encryption';
 
+import { AI_CALL_LOG_DAYS } from './call-log-retention';
 import { countEnvSpareKeys, type GeminiKeyScope } from './gemini-keys';
 
 export const KEY_COLUMNS =
@@ -373,7 +374,8 @@ export interface KeyDashboard {
   loggingEnabled: boolean;
 }
 
-export const MAX_USAGE_DAYS = 90;
+/** The log is cleared past this age, so no window can reach further. */
+export const MAX_USAGE_DAYS = AI_CALL_LOG_DAYS;
 
 export function usageWindowDays(
   chartDays: number,

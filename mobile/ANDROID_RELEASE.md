@@ -168,21 +168,23 @@ before submitting. The answers below follow section 7 of `/privacy`
   recordings the other AI features work on.
 - Sentry: crash reports and a 10% sample of traces, cleaned as below.
 
-| Data type                        | Collected | Purpose                                          | Optional |
-| -------------------------------- | --------- | ------------------------------------------------ | -------- |
-| Name, email, phone number        | Yes       | Account management, app functionality            | No       |
-| User IDs                         | Yes       | Account management, app functionality, analytics | No       |
-| Contacts                         | Yes       | App functionality (picked contacts)              | Yes      |
-| Approximate location             | Yes       | App functionality (nearby listings)              | Yes      |
-| In-app search history            | Yes       | App functionality, analytics                     | No       |
-| App interactions (Helper use)    | Yes       | Analytics                                        | No       |
-| Other user-generated content     | Yes       | App functionality, analytics                     | No       |
-| Photos and videos                | Yes       | App functionality                                | Yes      |
-| Files and documents              | Yes       | App functionality                                | Yes      |
-| Voice or sound recordings        | Yes       | App functionality                                | Yes      |
-| Other in-app messages            | Yes       | App functionality, analytics                     | No       |
-| Crash logs, diagnostics          | Yes       | Analytics (stability)                            | No       |
-| Device or other IDs (push token) | Yes       | App functionality                                | Yes      |
+| Data type                        | Collected | Purpose                                                | Optional |
+| -------------------------------- | --------- | ------------------------------------------------------ | -------- |
+| Name, email, phone number        | Yes       | Account management, app functionality                  | No       |
+| Address                          | Yes       | App functionality (customer invoices)                  | Yes      |
+| Other personal info              | Yes       | App functionality (GSTIN and PAN on customer invoices) | Yes      |
+| User IDs                         | Yes       | Account management, app functionality, analytics       | No       |
+| Contacts                         | Yes       | App functionality (picked contacts)                    | Yes      |
+| Approximate location             | Yes       | App functionality (nearby listings)                    | Yes      |
+| In-app search history            | Yes       | App functionality, analytics                           | No       |
+| App interactions (Helper use)    | Yes       | Analytics                                              | No       |
+| Other user-generated content     | Yes       | App functionality, analytics                           | No       |
+| Photos and videos                | Yes       | App functionality                                      | Yes      |
+| Files and documents              | Yes       | App functionality                                      | Yes      |
+| Voice or sound recordings        | Yes       | App functionality                                      | Yes      |
+| Other in-app messages            | Yes       | App functionality, analytics                           | No       |
+| Crash logs, diagnostics          | Yes       | Analytics (stability)                                  | No       |
+| Device or other IDs (push token) | Yes       | App functionality                                      | Yes      |
 
 None of these is "processed ephemerally":
 
@@ -202,14 +204,15 @@ None of these is "processed ephemerally":
   (`copilot_events`).
 - **AI request log.** `ai_call_log` keeps up to the first 500 characters
   of the text sent to Gemini and of the reply, to measure cost and
-  improve answers. That is why search, messages and other content also
+  improve answers, for 30 days. That is why search, messages and other content also
   say "analytics". The text can include names, phone numbers and customer
   messages.
 
 **Deletion.** "Users can request deletion" holds for the account and its
 workspace. Two records are not linked to a user or workspace, so they
 stay after a deletion and cannot be found for one person: the AI request
-log and the reusable Helper questions. Neither has an erasure date yet.
+log, until its 30 days are up, and the reusable Helper questions, which
+have no erasure date yet.
 
 **Not on this form.** Searches and listing views on an agency's public
 pages are saved, but they happen on the website in a browser, not in the
@@ -251,13 +254,8 @@ Limits:
   Play Console, and make sure no older build is still active on any track.
   Try "Near me" and its map on a phone first. Production build 36
   (28 Dec 2026) is the first one made without it.
-- Decide whether AI request log entries get an erasure date. If they do,
-  update `/privacy` and "Deletion" above.
-- `/privacy` does not mention the Helper usage records declared above as
-  "App interactions". Add them there before submitting.
-- Invoices edited in the app can hold a customer's address, GSTIN and
-  PAN. Decide whether to declare "Address" and "Other info" under
-  personal info for them.
+- `/privacy` does not name the invoice details declared above (customer
+  address, GSTIN, PAN). Add them there before submitting.
 - Check the data types, "optional", "ephemeral" and "analytics" against
   the definitions in Play Console. Google's help page could not be opened
   while this was written.
