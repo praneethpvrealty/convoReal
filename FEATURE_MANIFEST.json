@@ -9989,7 +9989,7 @@
         },
         {
           "id": "ACC-045",
-          "rule": "The privacy page says what search, the Helper and the AI features send to Google, what is saved of a Helper question or recording, that searches and views on an agency's public pages are saved and shown to it, that ai_call_log keeps up to 500 characters of each AI request and reply with no workspace or user on it, that a daily job deletes those entries after 30 days, that Helper use is recorded with the user ID, and which of these records outlive a deleted workspace. A change to any of them, including a new erasure period, updates the page in the same pull request.",
+          "rule": "The privacy page says what search, the Helper and the AI features send to Google, what is saved of a Helper question or recording, that searches and views on an agency's public pages are saved and shown to it, that ai_call_log keeps up to 500 characters of each AI request and reply with no workspace or user on it, that a daily job deletes those entries after 30 days, that Helper use is recorded with the user ID, which customer details an invoice stores, and which of these records outlive a deleted workspace. A change to any of them, including a new erasure period, updates the page in the same pull request.",
           "tests": [
             {
               "file": "src/app/privacy/page.test.tsx",

@@ -254,8 +254,6 @@ Limits:
   Play Console, and make sure no older build is still active on any track.
   Try "Near me" and its map on a phone first. Production build 36
   (28 Dec 2026) is the first one made without it.
-- `/privacy` does not name the invoice details declared above (customer
-  address, GSTIN, PAN). Add them there before submitting.
 - Check the data types, "optional", "ephemeral" and "analytics" against
   the definitions in Play Console. Google's help page could not be opened
   while this was written.

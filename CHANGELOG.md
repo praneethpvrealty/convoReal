@@ -20,7 +20,8 @@ than a written entry. Newest first.
 #### 29 December 2026
 
 - **The log of AI requests is now deleted after 30 days.** The privacy policy
-  says so, and also says that use of the Helper is recorded. Admin → AI keys
+  says so, and also says that use of the Helper is recorded and which customer
+  details an invoice stores. Admin → AI keys
   can therefore look back 30 days instead of 90.
 
 - **See where your AI credits go, on your phone too.** Tap the credits chip on
