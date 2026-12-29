@@ -319,13 +319,13 @@ const nextConfig: NextConfig = {
 
     const fromDomain = process.env.REDIRECT_FROM_DOMAIN;
     const toDomain = process.env.REDIRECT_TO_DOMAIN || 'convoreal.com';
-    if (!fromDomain) return [...apexRedirects, ...appHostRedirects];
+    if (!fromDomain) return [...appHostRedirects, ...apexRedirects];
 
     const escapedFrom = escapeRegExp(fromDomain);
 
     return [
-      ...apexRedirects,
       ...appHostRedirects,
+      ...apexRedirects,
       // 1. Redirect main domain root and all paths.
       // /.well-known is exempt: assetlinks.json and
       // apple-app-site-association must be served with a 200 on every
