@@ -134,6 +134,7 @@ it('serves association files on apex', async () => {
     expect(redirects(rule, '/login')).toBe(true);
     expect(redirects(rule, '/api/leads/email-webhook')).toBe(true);
     expect(redirects(rule, '/.well-knownish')).toBe(true);
+    expect(redirects(rule, '/.well-known/security.txt')).toBe(true);
     const applePath = '/.well-known/apple-app-site-association';
     const androidPath = '/.well-known/assetlinks.json';
     expect(redirects(rule, applePath)).toBe(false);
