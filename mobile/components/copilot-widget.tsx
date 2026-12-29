@@ -221,7 +221,7 @@ export function CopilotWidget() {
                 Math.max(spacing.md, width - NUDGE_WIDTH - spacing.md)
               ),
               bottom: placement.bottom + COPILOT_FAB_SIZE + spacing.sm,
-              backgroundColor: colors.surface,
+              backgroundColor: colors.surfaceWell,
               borderColor: colors.glassBorder,
             },
           ]}
