@@ -23,6 +23,10 @@ than a written entry. Newest first.
   on the live Helper is always there and opens them on your phone and on the web,
   with today's names and details. Only you can see them, they are deleted after
   30 days, and Clear history removes them sooner. The privacy policy says so.
+- **Matching contacts now show right under the search box when you edit an event
+  on your phone.** The new contact form sat between them and pushed them down.
+  It is now a section below the matches that you open and close. The same goes
+  for a new event and a deal, and the search says when nobody matches.
 
 - **You can now send a failed broadcast message from your personal WhatsApp on
   the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists

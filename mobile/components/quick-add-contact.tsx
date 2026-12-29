@@ -25,7 +25,7 @@ import {
 
 /**
  * Add a contact without leaving a contact search. Collapsed it is one
- * row under the search box; opened it asks for a name and a number,
+ * row beside a contact search; opened it asks for a name and a number,
  * posts to the same POST /api/contacts the Contacts tab uses, and hands
  * the new contact back so the caller can select it. A number that is
  * already saved hands back the existing contact instead. The form can
@@ -159,6 +159,7 @@ export function QuickAddContact({
         onPress={start}
         accessibilityRole="button"
         accessibilityLabel={quickAddLabel(query)}
+        accessibilityState={{ expanded: false }}
         style={[styles.row, { backgroundColor: colors.primarySoft }]}
       >
         <Ionicons name="person-add-outline" size={16} color={colors.primary} />
@@ -173,6 +174,7 @@ export function QuickAddContact({
         >
           {quickAddLabel(query)}
         </Text>
+        <Ionicons name="chevron-down" size={16} color={colors.primary} />
       </Pressable>
     );
   }
@@ -184,9 +186,30 @@ export function QuickAddContact({
         { backgroundColor: colors.glass, borderColor: colors.glassBorder },
       ]}
     >
-      <Text style={{ fontSize: 13, fontFamily: f.bold, color: colors.text }}>
-        New contact
-      </Text>
+      <Pressable
+        disabled={saving}
+        onPress={() => {
+          haptic.tap();
+          setOpen(false);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Close new contact"
+        accessibilityState={{ expanded: true }}
+        hitSlop={8}
+        style={styles.header}
+      >
+        <Text
+          style={{
+            flex: 1,
+            fontSize: 13,
+            fontFamily: f.bold,
+            color: colors.text,
+          }}
+        >
+          New contact
+        </Text>
+        <Ionicons name="chevron-up" size={16} color={colors.textMuted} />
+      </Pressable>
       {error ? <Banner kind="error" text={error} /> : null}
       <Pressable
         disabled={saving}
@@ -250,16 +273,6 @@ export function QuickAddContact({
         disabled={!name.trim() || !phone.trim()}
         onPress={save}
       />
-      <Pressable
-        disabled={saving}
-        onPress={() => setOpen(false)}
-        accessibilityRole="button"
-        accessibilityLabel="Cancel adding a contact"
-        hitSlop={8}
-        style={{ alignSelf: 'center' }}
-      >
-        <Text style={{ fontSize: 13, color: colors.textMuted }}>Cancel</Text>
-      </Pressable>
       <DeviceContactPickerSheet
         visible={importing}
         onClose={() => setImporting(false)}
@@ -278,6 +291,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 11,
   },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   form: {
     gap: spacing.sm,
     borderRadius: radius.md,

@@ -8159,6 +8159,27 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     }
   });
 
+  it('mobile event and deal screens list the matches before the new contact section', () => {
+    for (const [path, matches] of [
+      [
+        'app/(app)/(tabs)/calendar.tsx',
+        'contactOptionsQuery.data?.contacts ??',
+      ],
+      ['app/(app)/appointment-new.tsx', '{(contactOptions ?? [])'],
+      ['app/(app)/deal-edit.tsx', '{(contactOptions ?? [])'],
+    ]) {
+      const source = mobileSource(path);
+      const list = source.indexOf(matches);
+      expect(list, path).toBeGreaterThan(-1);
+      expect(source.indexOf('<QuickAddContact'), path).toBeGreaterThan(list);
+    }
+  });
+
+  it('the new contact section opens and closes from its own heading on both', () => {
+    expect(webQuickAdd).toContain('aria-label="Close new contact"');
+    expect(mobileQuickAdd).toContain('accessibilityLabel="Close new contact"');
+  });
+
   it('a quick-added property owner is saved as an Owner on both', () => {
     expect(
       webSource('components/inventory/property-form/owner-section.tsx')
