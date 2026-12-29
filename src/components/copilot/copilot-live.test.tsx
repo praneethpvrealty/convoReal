@@ -588,6 +588,17 @@ describe('CopilotLive', () => {
     expect(screen.queryByText('No results yet')).toBeNull();
   });
 
+  it('[CPL-051] closes the empty history on Escape without ending Live', async () => {
+    render(<CopilotLive />);
+    const history = await screen.findByRole('button', {
+      name: 'Show earlier results',
+    });
+    fireEvent.click(history);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('No results yet')).toBeNull();
+    expect(stopLive).not.toHaveBeenCalled();
+  });
+
   it('[CPL-051] offers another try when the saved results did not load', async () => {
     saved.state = 'failed';
     try {

@@ -611,12 +611,12 @@ export function CopilotLive() {
       if (choosing) setShareFor(null);
       else if (shareWarning) setWarnedFor(null);
       else if (stepping) setFollowing(false);
-      else if (result) setShown(null);
+      else if (shown != null) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choosing, shareWarning, stepping, result, stopLive]);
+  }, [choosing, shareWarning, stepping, shown, stopLive]);
 
   const toggleMuted = () => {
     const next = !muted;

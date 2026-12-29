@@ -9056,6 +9056,10 @@
           "rule": "The server keeps the last five Helper Live results of each member in each workspace for 30 days, so they survive a restart and show on web and mobile. Only the member can read their own; the server alone writes and deletes them. The history button is on the Live bar whenever no task is running and no card is open, and says No results yet, Loading or offers a retry instead of hiding. A row about a record is stored by its id, without the record's name, and shows today's details when opened; a record that is gone or closed loses its row. Opening a result runs no task and uses no AI credits. In a reopened broadcast or follow-up, anyone who must not be messaged now or was already reached loses their tick, with the reason. Clear history asks first and deletes them on every device. They are never written to the device, deleted with the login or the workspace, not handed to the workspace owner, and do not stop someone from accepting a team invitation.",
           "tests": [
             {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
               "file": "src/lib/copilot/live/saved-results.test.ts",
               "case": "[CPL-051]"
             },
