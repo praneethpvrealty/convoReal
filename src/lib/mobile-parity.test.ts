@@ -6187,6 +6187,32 @@ describe('broadcast send list can be edited by name', () => {
     expect(webPage).toContain('setEditedContactIds(contactIds)');
   });
 
+  it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
+    for (const [hook, live] of [
+      [
+        mobileSource('lib/use-live-results.ts'),
+        mobileSource('components/copilot-live.tsx'),
+      ],
+      [
+        webSource('components/copilot/use-live-results.ts'),
+        webSource('components/copilot/copilot-live.tsx'),
+      ],
+    ]) {
+      expect(hook).toContain('LIVE_HISTORY_PATH');
+      expect(hook).toContain("method: 'DELETE'");
+      expect(hook).toContain('mergeLiveResults(session, data ?? [])');
+      expect(live).toContain('{LIVE_HISTORY_EMPTY}');
+      expect(live).toContain('{LIVE_HISTORY_CLEAR}');
+      expect(live).toContain('id: event.id,');
+    }
+    expect(mobileSource('lib/query.ts')).toContain(
+      'query.queryKey[0] !== LIVE_HISTORY_QUERY'
+    );
+    expect(webSource('lib/query/cache-persistence.ts')).not.toContain(
+      'copilot-live-history'
+    );
+  });
+
   it('[BRC-006] both broadcast screens offer sending from personal WhatsApp beside Retry failed', () => {
     for (const [screen, view] of [
       [

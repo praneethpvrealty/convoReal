@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import {
@@ -43,6 +44,7 @@ import {
   readLivePicked,
   readLiveScreen,
 } from '@/lib/copilot/live/screen';
+import { saveLiveResult } from '@/lib/copilot/live/saved-results';
 import { encodeLiveEvent, type LiveEvent } from '@/lib/copilot/live/protocol';
 
 export const maxDuration = 60;
@@ -119,13 +121,29 @@ export async function POST(req: NextRequest) {
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let open = true;
-        const emit = (event: LiveEvent) => {
+        const saves: Promise<void>[] = [];
+        const send = (event: LiveEvent) => {
           if (!open) return;
           try {
             controller.enqueue(encoder.encode(encodeLiveEvent(event)));
           } catch {
             open = false;
           }
+        };
+        const emit = (event: LiveEvent) => {
+          if (event.type !== 'result') return send(event);
+          const kept = { id: randomUUID(), at: new Date().toISOString() };
+          send({ ...event, ...kept });
+          if (!open) return;
+          saves.push(
+            saveLiveResult(ctx, {
+              ...kept,
+              task: parsed.message,
+              result: event.result,
+            }).catch((err) =>
+              console.error('[copilot-live] result not saved', err)
+            )
+          );
         };
         try {
           if (!agentReady) {
@@ -173,6 +191,7 @@ export async function POST(req: NextRequest) {
           emit({ type: 'done' });
         } finally {
           open = false;
+          await Promise.all(saves);
           try {
             controller.close();
           } catch {}

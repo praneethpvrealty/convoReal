@@ -3,11 +3,40 @@ import type { LiveResult, LiveScreenGroup } from './protocol';
 import { liveTickedPeople } from './ticks';
 
 export interface LiveResultEntry {
+  /** Set by the server when it keeps the result. */
+  id?: string;
+  at?: string;
   task: string;
   result: LiveResult;
 }
 
 export const LIVE_RESULT_HISTORY = 5;
+export const LIVE_HISTORY_PATH = '/api/copilot/live/history';
+/** The query holding customer names from past results. It is never written
+ *  to the device. */
+export const LIVE_HISTORY_QUERY = 'copilot-live-history';
+export const LIVE_HISTORY_EMPTY = 'No results yet';
+export const LIVE_HISTORY_EMPTY_HINT =
+  'Ask the Helper for something and the answer stays here. The last 5 are kept for 30 days, and only you can see them.';
+export const LIVE_HISTORY_LOADING = 'Loading earlier results';
+export const LIVE_HISTORY_FAILED = 'Couldn’t load earlier results';
+export const LIVE_HISTORY_CLEAR = 'Clear history';
+export const LIVE_HISTORY_CLEAR_ASK =
+  'This deletes your saved Helper results on every device.';
+export const LIVE_HISTORY_CLEAR_FAILED =
+  'The history could not be cleared. Try again.';
+
+/** This session's results win over the saved copy of the same one. */
+export function mergeLiveResults(
+  session: readonly LiveResultEntry[],
+  saved: readonly LiveResultEntry[]
+): LiveResultEntry[] {
+  const held = new Set(session.map(({ id }) => id));
+  const time = ({ at }: LiveResultEntry) => (at ? Date.parse(at) : Infinity);
+  return [...session, ...saved.filter(({ id }) => !held.has(id))]
+    .sort((a, b) => (time(a) === time(b) ? 0 : time(b) - time(a)))
+    .slice(0, LIVE_RESULT_HISTORY);
+}
 
 export function rememberLiveResult(
   entries: readonly LiveResultEntry[],

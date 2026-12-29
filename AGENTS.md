@@ -567,7 +567,7 @@ Plus:
 | Marketing    | `broadcasts`, `broadcast_recipients`, `contact_property_inquiries`, `showcase_events`, `showcase_share_links`, `public_listing_submissions`                                                                                                                                                |
 | Lead sources | `email_sync_configs`, `email_sync_logs`, `portal_accounts`, `portal_import_items`, `ad_campaigns`, `meta_ads_config`, `ctwa_referrals`                                                                                                                                                     |
 | Billing      | `subscriptions`, `subscription_events`, `subscription_cancellations`, `credit_wallets`, `credit_transactions`, `credit_packages`, `credit_package_prices`, `razorpay_orders`, `payment_refunds`, `referrals`, `marketplace_items`, `marketplace_item_nodes`, `account_marketplace_items`   |
-| Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `storage_deletion_jobs`, `youtube_config`, `update_sessions`                                             |
+| Platform     | `notifications`, `notification_devices`, `notification_preferences`, `copilot_qa_cache`, `copilot_live_results`, `ai_call_log`, `ai_provider_keys`, `ai_key_topups`, `market_stats`, `image_cleanup_log`, `storage_deletion_jobs`, `youtube_config`, `update_sessions`                     |
 
 ### 7.4 RLS and multi-tenancy
 
@@ -786,7 +786,7 @@ Defined in `vercel.json`:
 
 - `/api/cron/gemini-model-lifecycle` — daily 02:20 UTC
 - `/api/cron/cleanup-images` — daily 03:00 UTC
-- `/api/cron/ai-call-log-cleanup` — daily 03:10 UTC; deletes `ai_call_log` entries over 30 days old, as the privacy page says (ACC-045)
+- `/api/cron/ai-call-log-cleanup` — daily 03:10 UTC; deletes `ai_call_log` entries and saved Helper Live results over 30 days old, as the privacy page says (ACC-045, CPL-051)
 - `/api/cron/market-stats` — daily 21:30 UTC
 - `/api/cron/owner-digest` — daily 04:30 UTC
 - `/api/cron/agent-inventory-digest` — daily 04:45 UTC

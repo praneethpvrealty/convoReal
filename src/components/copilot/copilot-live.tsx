@@ -61,8 +61,16 @@ import {
   type LivePicked,
   type LiveResult,
 } from '@/lib/copilot/live/protocol';
+import { formatDateTime } from '@/lib/format/date';
 import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
 import {
+  LIVE_HISTORY_CLEAR,
+  LIVE_HISTORY_CLEAR_ASK,
+  LIVE_HISTORY_CLEAR_FAILED,
+  LIVE_HISTORY_EMPTY,
+  LIVE_HISTORY_EMPTY_HINT,
+  LIVE_HISTORY_FAILED,
+  LIVE_HISTORY_LOADING,
   liveResultPosition,
   liveScreenGroups,
   type LiveResultEntry,
@@ -140,6 +148,9 @@ export function CopilotLive() {
     liveResults,
     addLiveResult,
     editLiveResult,
+    clearLiveResults,
+    reloadLiveResults,
+    liveResultsState,
   } = useCopilot();
   const router = useRouter();
   const pathname = usePathname();
@@ -273,7 +284,12 @@ export function CopilotLive() {
         await wait(PAGE_SETTLE_MS);
         setPointer(null);
       } else if (event.type === 'result') {
-        addLiveResult({ task: message, result: event.result });
+        addLiveResult({
+          id: event.id,
+          at: event.at,
+          task: message,
+          result: event.result,
+        });
         setCopied(false);
         setFollowing(false);
         if (event.result.share) {
@@ -724,6 +740,18 @@ export function CopilotLive() {
     setShown(null);
     router.push(navigateTo);
   };
+  const clearHistory = async () => {
+    if (!window.confirm(`${LIVE_HISTORY_CLEAR}? ${LIVE_HISTORY_CLEAR_ASK}`)) {
+      return;
+    }
+    setError(null);
+    try {
+      await clearLiveResults();
+      setShown(null);
+    } catch {
+      setError(LIVE_HISTORY_CLEAR_FAILED);
+    }
+  };
   const chosen =
     result?.broadcast?.contactIds.length ??
     (result ? liveTickedPeople(result).length : 0);
@@ -763,6 +791,49 @@ export function CopilotLive() {
         </div>
       )}
 
+      {shown != null && !result && (
+        <div
+          role="dialog"
+          aria-label="Helper history"
+          className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/95 px-5 py-4 shadow-2xl shadow-black/60 backdrop-blur-xl"
+        >
+          <div className="min-w-0 flex-1 text-sm text-slate-300">
+            {liveResultsState === 'ready' ? (
+              <>
+                <p className="font-bold text-white">{LIVE_HISTORY_EMPTY}</p>
+                <p className="mt-1 leading-relaxed">
+                  {LIVE_HISTORY_EMPTY_HINT}
+                </p>
+              </>
+            ) : liveResultsState === 'failed' ? (
+              <>
+                <p role="alert">{LIVE_HISTORY_FAILED}</p>
+                <button
+                  type="button"
+                  onClick={reloadLiveResults}
+                  className="text-primary mt-2 font-semibold hover:underline"
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <p className="flex items-center gap-2">
+                <Loader2 className="text-primary h-4 w-4 animate-spin" />
+                {LIVE_HISTORY_LOADING}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShown(null)}
+            aria-label="Close history"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {result && (
         <div
           role="dialog"
@@ -774,6 +845,11 @@ export function CopilotLive() {
               {entry?.task && (
                 <p className="mb-1 text-xs leading-relaxed text-slate-400">
                   You asked: {entry.task}
+                </p>
+              )}
+              {entry?.at && (
+                <p className="mb-1 text-xs text-slate-500">
+                  {formatDateTime(entry.at)}
                 </p>
               )}
               <p className="text-base font-bold text-white">{result.title}</p>
@@ -921,6 +997,13 @@ export function CopilotLive() {
                 </div>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => void clearHistory()}
+              className="mt-4 text-xs text-slate-500 hover:text-slate-200 hover:underline"
+            >
+              {LIVE_HISTORY_CLEAR}
+            </button>
           </div>
           {choosing ? (
             <LiveShareTo
@@ -1232,7 +1315,7 @@ export function CopilotLive() {
               </button>
             ) : (
               <>
-                {liveResults.length > 0 && shown == null && (
+                {shown == null && (
                   <button
                     type="button"
                     onClick={() => openResult(0)}

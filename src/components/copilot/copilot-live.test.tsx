@@ -22,6 +22,8 @@ const push = vi.fn();
 const stopLive = vi.fn();
 const openPanel = vi.fn();
 const handAnswer = vi.fn();
+const reloadLiveResults = vi.fn();
+const saved = vi.hoisted(() => ({ state: 'ready' }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
@@ -54,6 +56,9 @@ vi.mock('./copilot-context', async () => {
         liveResults,
         addLiveResult,
         editLiveResult,
+        clearLiveResults: async () => setLiveResults([]),
+        reloadLiveResults,
+        liveResultsState: saved.state,
       };
     },
   };
@@ -571,6 +576,49 @@ describe('CopilotLive', () => {
     expect(
       screen.getByText('You asked: List the buyers of Meridian Park')
     ).toBeTruthy();
+  });
+
+  it('[CPL-051] always shows the history button, and says when there is nothing yet', async () => {
+    render(<CopilotLive />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show earlier results' })
+    );
+    expect(screen.getByText('No results yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close history' }));
+    expect(screen.queryByText('No results yet')).toBeNull();
+  });
+
+  it('[CPL-051] offers another try when the saved results did not load', async () => {
+    saved.state = 'failed';
+    try {
+      render(<CopilotLive />);
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Show earlier results' })
+      );
+      expect(screen.queryByText('No results yet')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(reloadLiveResults).toHaveBeenCalledTimes(1);
+    } finally {
+      saved.state = 'ready';
+    }
+  });
+
+  it('[CPL-051] clears the history only after the member confirms', async () => {
+    respondWith([
+      { type: 'result', result: { title: 'Kept', groups: [], notes: [] } },
+      { type: 'done' },
+    ]);
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    vi.stubGlobal('confirm', confirm);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('A task');
+    await screen.findByText('Kept', {}, { timeout: 4000 });
+    const clear = screen.getByRole('button', { name: 'Clear history' });
+    fireEvent.click(clear);
+    expect(screen.getByText('Kept')).toBeTruthy();
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.queryByText('Kept')).toBeNull());
   });
 
   it('[CPL-024] keeps an earlier result reachable after a later task', async () => {

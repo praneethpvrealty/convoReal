@@ -24,8 +24,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { LiveFollowUp } from '@/components/live-follow-up';
+import { InlineLoadError } from '@/components/load-error';
 import { LivePeopleGroup } from '@/components/live-people-group';
 import { LiveTextBox } from '@/components/live-text-box';
 import {
@@ -88,8 +90,16 @@ import {
   type LivePicked,
   type LiveResult,
 } from '@shared/lib/copilot/live/protocol';
+import { formatDateTime } from '@shared/lib/format/date';
 import { offerBroadcastPrefill } from '@shared/lib/broadcasts/prefill';
 import {
+  LIVE_HISTORY_CLEAR,
+  LIVE_HISTORY_CLEAR_ASK,
+  LIVE_HISTORY_CLEAR_FAILED,
+  LIVE_HISTORY_EMPTY,
+  LIVE_HISTORY_EMPTY_HINT,
+  LIVE_HISTORY_FAILED,
+  LIVE_HISTORY_LOADING,
   liveResultPosition,
   liveScreenGroups,
   type LiveResultEntry,
@@ -128,12 +138,18 @@ export function CopilotLive({
   results,
   onResult,
   onEditResult,
+  onClearResults,
+  onReloadResults,
+  resultsState,
 }: {
   results: LiveResultEntry[];
   onResult: (entry: LiveResultEntry) => void;
   onEditResult: (
     edit: (result: LiveResult, index: number) => LiveResult
   ) => void;
+  onClearResults: () => Promise<void>;
+  onReloadResults: () => void;
+  resultsState: 'ready' | 'loading' | 'failed';
   onClose: () => void;
   onOpenHelper: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
@@ -307,7 +323,12 @@ export function CopilotLive({
         await wait(SCREEN_SETTLE_MS);
       } else if (event.type === 'result') {
         haptic.success();
-        onResult({ task: message, result: event.result });
+        onResult({
+          id: event.id,
+          at: event.at,
+          task: message,
+          result: event.result,
+        });
         setCopied(false);
         setFollowing(false);
         const shareHref = event.result.share
@@ -658,6 +679,30 @@ export function CopilotLive({
     setShown(null);
     router.push(href as Href);
   };
+  const clearHistory = async () => {
+    setError(null);
+    try {
+      await onClearResults();
+      setShown(null);
+    } catch {
+      setError(LIVE_HISTORY_CLEAR_FAILED);
+    }
+  };
+  const askToClear = () => {
+    haptic.tap();
+    showAppDialog({
+      title: `${LIVE_HISTORY_CLEAR}?`,
+      message: LIVE_HISTORY_CLEAR_ASK,
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: () => {} },
+        {
+          label: LIVE_HISTORY_CLEAR,
+          variant: 'destructive',
+          onPress: () => void clearHistory(),
+        },
+      ],
+    });
+  };
   const chosen =
     result?.broadcast?.contactIds.length ??
     (result ? liveTickedPeople(result).length : 0);
@@ -682,6 +727,63 @@ export function CopilotLive({
       style={[StyleSheet.absoluteFill, styles.layer]}
       testID="copilot-live"
     >
+      {shown != null && !result ? (
+        <View
+          style={[
+            styles.result,
+            styles.resultHeader,
+            {
+              top: resultTop,
+              backgroundColor: colors.surfaceWell,
+              borderColor: colors.glassBorder,
+            },
+          ]}
+        >
+          <View style={styles.flex}>
+            {resultsState === 'ready' ? (
+              <>
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: f.bold,
+                    fontSize: 16,
+                  }}
+                >
+                  {LIVE_HISTORY_EMPTY}
+                </Text>
+                <Text
+                  style={[
+                    type.bodySmall,
+                    { color: colors.textMuted, marginTop: 4 },
+                  ]}
+                >
+                  {LIVE_HISTORY_EMPTY_HINT}
+                </Text>
+              </>
+            ) : resultsState === 'failed' ? (
+              <InlineLoadError
+                label={LIVE_HISTORY_FAILED}
+                onRetry={onReloadResults}
+              />
+            ) : (
+              <View style={styles.loading}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={[type.bodySmall, { color: colors.textMuted }]}>
+                  {LIVE_HISTORY_LOADING}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Pressable
+            onPress={() => setShown(null)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Close history"
+          >
+            <Ionicons name="close" size={20} color={colors.textFaint} />
+          </Pressable>
+        </View>
+      ) : null}
       {result ? (
         <View
           style={[
@@ -708,6 +810,16 @@ export function CopilotLive({
                   ]}
                 >
                   You asked: {entry.task}
+                </Text>
+              ) : null}
+              {entry?.at ? (
+                <Text
+                  style={[
+                    type.caption,
+                    { color: colors.textFaint, marginBottom: 4 },
+                  ]}
+                >
+                  {formatDateTime(entry.at)}
                 </Text>
               ) : null}
               <Text
@@ -924,6 +1036,15 @@ export function CopilotLive({
                 ))}
               </View>
             ) : null}
+            <Pressable
+              onPress={askToClear}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <Text style={[type.caption, { color: colors.textFaint }]}>
+                {LIVE_HISTORY_CLEAR}
+              </Text>
+            </Pressable>
           </ScrollView>
           {stepping && result.followUp ? (
             <LiveFollowUp
@@ -1337,7 +1458,7 @@ export function CopilotLive({
               </Pressable>
             ) : (
               <>
-                {results.length > 0 && shown == null ? (
+                {shown == null ? (
                   <Pressable
                     onPress={() => {
                       haptic.tap();
@@ -1510,6 +1631,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.md,
   },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   resultScroll: { flexGrow: 0, flexShrink: 1 },
   hidden: { display: 'none' },
   pager: {

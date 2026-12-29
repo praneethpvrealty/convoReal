@@ -85,6 +85,7 @@ describe('[ACC-021] a workspace with user data is never deleted', () => {
       'account_marketplace_items',
       'agent_task_digest_log',
       'copilot_events',
+      'copilot_live_results',
       'copilot_unmet_requests',
       'credit_transactions',
       'credit_wallets',

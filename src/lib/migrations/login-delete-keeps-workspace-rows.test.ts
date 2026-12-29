@@ -50,6 +50,7 @@ const PERSONAL = [
   'agent_task_digest_settings.user_id',
   'buyer_users.auth_user_id',
   'calendar_feed_tokens.user_id',
+  'copilot_live_results.user_id',
   'deferred_notification_deliveries.user_id',
   'den_users.auth_user_id',
   'google_calendar_connections.user_id',

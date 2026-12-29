@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Your last 5 live Helper results now stay after a restart.** The clock button
+  on the live Helper is always there and opens them on your phone and on the web,
+  with today's names and details. Only you can see them, they are deleted after
+  30 days, and Clear history removes them sooner. The privacy policy says so.
+
 - **You can now send a failed broadcast message from your personal WhatsApp on
   the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
   who the message did not reach and opens their chats one at a time with it
