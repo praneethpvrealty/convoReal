@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { opensByDirectLink } from '@/lib/inventory/showcase-visibility';
-import { memorySupabase } from '@/test/memory-supabase';
+import { memorySupabase, withFailingTable } from '@/test/memory-supabase';
 
 const tables = vi.hoisted(() => ({
   current: {} as Record<string, Record<string, unknown>[]>,
@@ -16,17 +16,22 @@ import {
   cachedFetchShowcaseData,
   cachedResolvePropertyById,
 } from '@/lib/showcase/public-data';
-import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
+import {
+  archivedWorkspaceResponse,
+  isWorkspaceArchived,
+} from '@/lib/showcase/archived-workspace';
 
 const PUBLIC_ROUTES = [
   'ask',
   'catalog-ask',
+  'documents/[token]/[index]',
   'documents/verify',
   'list-property',
   'list-property/upload',
   'properties',
   'properties/[id]/document-request',
   'properties/[id]/location-request',
+  'properties/[id]/reshare-link',
   'properties/near',
   'properties/similar',
   'property-likes',
@@ -55,6 +60,18 @@ describe('[SAF-006] public access to an archived workspace', () => {
     expect((await answer())?.status).toBe(404);
     workspace('active');
     expect(await answer()).toBeNull();
+  });
+
+  it('stays closed when the workspace cannot be checked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    workspace('active');
+    const db = withFailingTable(memorySupabase(tables.current), 'accounts');
+    expect(
+      (await archivedWorkspaceResponse(db as never, 'acc-1'))?.status
+    ).toBe(503);
+    await expect(isWorkspaceArchived(db as never, 'acc-1')).rejects.toThrow(
+      'db down'
+    );
   });
 
   it('shows neither its showcase nor its listing page', async () => {

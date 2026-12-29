@@ -164,6 +164,22 @@ ALTER POLICY contacts_delete ON public.contacts
     )
   );
 
+-- These seven asked profiles directly, so an archived workspace's members could still read them.
+ALTER POLICY "Members can view own account digest log" ON public.agent_digest_log
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY "Members can view own account reminder log" ON public.appointment_reminder_log
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY portal_accounts_select ON public.portal_accounts
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY portal_import_items_select ON public.portal_import_items
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY "Authenticated users can read their account doc requests" ON public.property_document_requests
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY "Users can view own razorpay orders" ON public.razorpay_orders
+  USING (account_id IN (SELECT public.member_account_ids()));
+ALTER POLICY "Account members can view own sandbox mappings" ON public.sandbox_sender_mappings
+  USING (account_id IN (SELECT public.member_account_ids()));
+
 CREATE OR REPLACE FUNCTION public.guard_account_archive()
 RETURNS trigger
 LANGUAGE plpgsql

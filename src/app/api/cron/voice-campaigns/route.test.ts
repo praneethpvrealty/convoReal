@@ -49,4 +49,16 @@ describe('voice campaign dispatcher call context', () => {
     expect(source).toContain('agent_name: agent?.name');
     expect(source).toContain('agent_phone: agent?.phone');
   });
+
+  it('[SAF-006] dials nobody for an archived workspace, or one it cannot check', () => {
+    const source = dispatcherSource();
+    expect(source).toContain(
+      "if (accountError || account?.status === 'archived')"
+    );
+    const skip = source.indexOf(
+      'if (closed.has(campaign.account_id)) continue;'
+    );
+    expect(skip).toBeGreaterThan(-1);
+    expect(skip).toBeLessThan(source.indexOf('startOutboundCall({'));
+  });
 });

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import { propertySlug } from '@/lib/showcase/property-slug';
 import { storagePublicUrl } from '@/lib/storage/url';
 import { propertyMapPin } from '@/lib/maps/map-links';
@@ -33,7 +34,7 @@ export default async function RevealPage({ params }: PageProps) {
   const { data: grantRow } = await admin
     .from('property_share_grants')
     .select(
-      'token, expires_at, revoked_at, reveal_listing, property:properties(id, title, type, bedrooms, showcase_visibility, sublocality, city, state)'
+      'token, expires_at, revoked_at, reveal_listing, property:properties(id, account_id, moderation_hold_at, title, type, bedrooms, showcase_visibility, sublocality, city, state)'
     )
     .eq('token', token)
     .maybeSingle();
@@ -54,8 +55,19 @@ export default async function RevealPage({ params }: PageProps) {
     }
     const target = (
       Array.isArray(grant.property) ? grant.property[0] : grant.property
-    ) as Parameters<typeof propertySlug>[0] | null;
-    if (!target) return <ErrorState reason="invalid" />;
+    ) as
+      | (Parameters<typeof propertySlug>[0] & {
+          account_id: string;
+          moderation_hold_at?: string | null;
+        })
+      | null;
+    if (
+      !target ||
+      target.moderation_hold_at ||
+      (await isWorkspaceArchived(admin, target.account_id))
+    ) {
+      return <ErrorState reason="invalid" />;
+    }
     redirect(
       `/property/${propertySlug(target)}?g=${encodeURIComponent(token)}`
     );
@@ -64,7 +76,7 @@ export default async function RevealPage({ params }: PageProps) {
   const { data: locRequest, error } = await admin
     .from('property_location_requests')
     .select(
-      '*, property:properties(id, account_id, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
+      '*, property:properties(id, account_id, moderation_hold_at, title, property_code, type, bedrooms, showcase_visibility, location, sublocality, city, state, google_map_link, latitude, longitude, images, private_images)'
     )
     .eq('share_token', token)
     .maybeSingle();
@@ -72,6 +84,12 @@ export default async function RevealPage({ params }: PageProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const property = locRequest?.property as any;
   if (error || !locRequest || property?.account_id !== locRequest.account_id) {
+    return <ErrorState reason="invalid" />;
+  }
+  if (
+    property.moderation_hold_at ||
+    (await isWorkspaceArchived(admin, locRequest.account_id))
+  ) {
     return <ErrorState reason="invalid" />;
   }
   if (locRequest.status !== 'approved') {

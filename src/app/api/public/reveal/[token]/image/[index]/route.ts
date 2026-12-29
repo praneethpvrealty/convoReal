@@ -33,7 +33,7 @@ export async function GET(
     const { data: locRequest } = await admin
       .from('property_location_requests')
       .select(
-        'id, account_id, status, share_token_expires_at, requester_phone, property:properties(account_id, private_images)'
+        'id, account_id, status, share_token_expires_at, requester_phone, property:properties(account_id, private_images, moderation_hold_at)'
       )
       .eq('share_token', token)
       .maybeSingle();
@@ -45,8 +45,16 @@ export async function GET(
       Array.isArray(locRequest.property)
         ? locRequest.property[0]
         : locRequest.property
-    ) as { account_id: string; private_images?: string[] | null } | null;
-    if (property?.account_id !== locRequest.account_id) {
+    ) as {
+      account_id: string;
+      private_images?: string[] | null;
+      moderation_hold_at?: string | null;
+    } | null;
+    if (
+      !property ||
+      property.account_id !== locRequest.account_id ||
+      property.moderation_hold_at
+    ) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     const archived = await archivedWorkspaceResponse(

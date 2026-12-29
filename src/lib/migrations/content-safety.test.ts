@@ -20,6 +20,8 @@ const text = (...columns: string[]) =>
 const SCHEMA = `
 ${AUTH_SCHEMA}
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
+CREATE SCHEMA storage;
+CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
 CREATE FUNCTION update_updated_at_column() RETURNS trigger LANGUAGE plpgsql AS
   $$ BEGIN NEW.updated_at := now(); RETURN NEW; END $$;
 CREATE TABLE accounts (id uuid PRIMARY KEY, name text);
@@ -186,8 +188,27 @@ describe.skipIf(!canRunPostgres)(
       ).toBe('saved');
     });
 
+    it('[SAF-005] keeps the files of a hidden listing in a private bucket', () => {
+      expect(
+        db.sql(
+          'postgres',
+          "SELECT public FROM storage.buckets WHERE id = 'moderation-held';"
+        )
+      ).toBe('f');
+    });
+
     it('[SAF-005] lets no signed-in person set or lift a hold', () => {
       const refusal = 'Only ConvoReal can change a moderation hold';
+      expect(
+        attempt(
+          `SET ROLE authenticated; UPDATE properties SET moderation_held_files = '{x}';`
+        )
+      ).toContain(refusal);
+      expect(
+        attempt(
+          `SET ROLE authenticated; INSERT INTO properties (moderation_held_files) VALUES ('{x}');`
+        )
+      ).toContain(refusal);
       expect(attempt(`SET ROLE authenticated; ${hold}`)).toContain(refusal);
       expect(
         attempt(

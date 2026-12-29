@@ -1,4 +1,6 @@
 import { decrypt } from '@/lib/whatsapp/encryption';
+import { isBlockedPhone } from '@/lib/contacts/blocked-phone';
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import {
   resolveConversation,
   type ConversationRow,
@@ -662,12 +664,7 @@ async function processMessage(
   // resolves accountId directly from whatsapp_config — this is the
   // equivalent chokepoint for the inbound-message path. Mirrors the
   // existing "sandbox trial expired ... dropping" guard below.
-  const { data: accountRow } = await supabaseAdmin()
-    .from('accounts')
-    .select('status')
-    .eq('id', accountId)
-    .maybeSingle();
-  if ((accountRow as { status?: string } | null)?.status === 'archived') {
+  if (await isWorkspaceArchived(supabaseAdmin(), accountId)) {
     console.warn(
       `[webhook] Account ${accountId} is archived. Dropping message.`
     );
@@ -727,6 +724,8 @@ async function processMessage(
     // plain-text fallback would go to all eight of them.
     return;
   }
+
+  if (await isBlockedPhone(supabaseAdmin(), accountId, senderPhone)) return;
 
   const contactOutcome = await findOrCreateContact(
     accountId,

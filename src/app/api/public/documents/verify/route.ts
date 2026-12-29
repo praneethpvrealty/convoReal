@@ -1,10 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import {
-  deliverableDocumentEntries,
-  parsePropertyDocuments,
-} from '@/lib/inventory/documents';
+import { documentFileLinks } from '@/lib/documents/file-links';
 import { trackDocumentView } from '@/lib/documents/track-view';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
@@ -52,7 +49,7 @@ export async function POST(request: Request) {
     const { data: docRequest, error } = await admin
       .from('property_document_requests')
       .select(
-        '*, property:properties(id, account_id, title, property_code, documents, type, floor_plans)'
+        '*, property:properties(id, account_id, moderation_hold_at, title, property_code, documents, type, floor_plans)'
       )
       .eq('share_token', token)
       .maybeSingle();
@@ -62,7 +59,8 @@ export async function POST(request: Request) {
     if (
       error ||
       !docRequest ||
-      property?.account_id !== docRequest.account_id
+      property?.account_id !== docRequest.account_id ||
+      property.moderation_hold_at
     ) {
       return NextResponse.json(
         { error: 'Invalid share link' },
@@ -104,10 +102,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const parsedDocuments = parsePropertyDocuments(
-      deliverableDocumentEntries(property)
-    );
-
     // Best-effort: never let view tracking block the recipient's access.
     void trackDocumentView(admin, {
       id: docRequest.id,
@@ -120,7 +114,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      documents: parsedDocuments,
+      documents: documentFileLinks(token, docRequest, property),
     });
   } catch (err) {
     console.error('[POST /api/public/documents/verify] Error:', err);

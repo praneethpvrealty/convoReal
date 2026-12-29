@@ -9,6 +9,7 @@ import {
   rateLimitResponse,
   RATE_LIMITS,
 } from '@/lib/rate-limit';
+import { HELD_FILES_MESSAGE } from '@/lib/moderation/held-files';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { canViewExactLocation } from '@/lib/inventory/location-guard';
 import {
@@ -55,7 +56,9 @@ export async function POST(
 
     const { data: property, error } = await ctx.supabase
       .from('properties')
-      .select('id, user_id, type, location_privacy, images, private_images')
+      .select(
+        'id, user_id, type, location_privacy, images, private_images, moderation_hold_at'
+      )
       .eq('id', id)
       .eq('account_id', ctx.accountId)
       .maybeSingle();
@@ -87,6 +90,10 @@ export async function POST(
       throw new ForbiddenError(
         'Only admins or the listing agent can manage private photos'
       );
+    }
+
+    if (property.moderation_hold_at) {
+      return NextResponse.json({ error: HELD_FILES_MESSAGE }, { status: 409 });
     }
 
     const sourceBucket = action === 'lock' ? PUBLIC_BUCKET : PRIVATE_BUCKET;

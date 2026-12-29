@@ -80,7 +80,7 @@ Service-role only: RLS is on with no policies, and `anon` and `authenticated` ha
 - `content_reports`: one report of a listing, message, offer or shared requirement. `account_id` is the workspace whose record was reported, `content_snapshot` keeps the text as it was, `reference` is what the reporter is given, and `status` is `open`, `reviewing`, `actioned` or `dismissed` (SAF-002, SAF-005).
 - `account_blocks`: `account_id` refuses `blocked_account_id`. `owner_contact_id` NULL covers listing and requirement shares; set, it covers offers on that owner's properties (SAF-004).
 
-`properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. Only the service role can change them (SAF-005).
+`properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. `moderation_held_files` lists its files kept in the private `moderation-held` bucket meanwhile. Only the service role can change them (SAF-005).
 
 ---
 

@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+export const LOOKUP_FAILED_MESSAGE =
+  'This is not available right now. Please try again in a minute.';
+
 export async function isWorkspaceArchived(
   admin: SupabaseClient,
   accountId: string
@@ -11,8 +14,7 @@ export async function isWorkspaceArchived(
     .eq('id', accountId)
     .maybeSingle();
   if (error) {
-    console.error('[archived-workspace] lookup failed:', error.message);
-    return false;
+    throw new Error(`Workspace status lookup failed: ${error.message}`);
   }
   return data?.status === 'archived';
 }
@@ -21,10 +23,15 @@ export async function archivedWorkspaceResponse(
   admin: SupabaseClient,
   accountId: string
 ): Promise<NextResponse | null> {
-  return (await isWorkspaceArchived(admin, accountId))
-    ? NextResponse.json(
-        { error: 'This showcase is unavailable.' },
-        { status: 404 }
-      )
-    : null;
+  try {
+    return (await isWorkspaceArchived(admin, accountId))
+      ? NextResponse.json(
+          { error: 'This showcase is unavailable.' },
+          { status: 404 }
+        )
+      : null;
+  } catch (err) {
+    console.error('[archived-workspace]', err);
+    return NextResponse.json({ error: LOOKUP_FAILED_MESSAGE }, { status: 503 });
+  }
 }

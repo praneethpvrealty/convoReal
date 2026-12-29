@@ -1,3 +1,4 @@
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { standDownActiveFlowRuns } from '@/lib/whatsapp/agent-takeover';
@@ -260,6 +261,9 @@ interface OutboundContact {
   whatsapp_marketing_suppression_code: number | null;
 }
 
+export const ARCHIVED_WORKSPACE_SEND_MESSAGE =
+  'This workspace is archived, so it sends no messages.';
+
 export async function sendWhatsAppMessageAndPersist(
   args: SendWhatsAppAndPersistArgs
 ): Promise<DispatcherResult> {
@@ -288,6 +292,10 @@ export async function sendWhatsAppMessageAndPersist(
   };
 
   try {
+    if (await isWorkspaceArchived(db, accountId)) {
+      throw new Error(ARCHIVED_WORKSPACE_SEND_MESSAGE);
+    }
+
     let resolvedConversationId = conversationId;
     let targetPhone = toPhone;
 

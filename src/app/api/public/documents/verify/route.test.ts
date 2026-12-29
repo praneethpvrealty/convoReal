@@ -59,7 +59,11 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
   it('returns the documents of the listing the link was made for', async () => {
     const res = await open();
     expect(res.status).toBe(200);
-    expect((await res.json()).documents).toHaveLength(1);
+    expect((await res.json()).documents).toEqual([
+      expect.objectContaining({
+        url: expect.stringMatching(/^\/api\/public\/documents\/\w+\/0\?k=/),
+      }),
+    ]);
     expect(state.views).toBe(1);
   });
 
@@ -69,6 +73,13 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
     const res = await open();
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Invalid share link' });
+    expect(state.views).toBe(0);
+  });
+
+  it('[SAF-005] returns nothing for a listing ConvoReal has hidden', async () => {
+    (state.request.property as Record<string, unknown>).moderation_hold_at =
+      '2026-12-29';
+    expect((await open()).status).toBe(404);
     expect(state.views).toBe(0);
   });
 

@@ -43,6 +43,7 @@ import {
 } from '@/lib/storage/stored-file-deletion';
 import type { Property } from '@/types';
 import { toRoomCount } from '@/lib/inventory/room-count';
+import { HELD_FILES_MESSAGE } from '@/lib/moderation/held-files';
 import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // GET /api/properties/[id]
@@ -680,7 +681,7 @@ export async function PUT(
     const { data: existing, error: findError } = await ctx.supabase
       .from('properties')
       .select(
-        `id, user_id, updated_at, location_privacy, private_images, gated_locked_images, rental_income, ${PROPERTY_EDIT_VERSION_SELECT}` as const
+        `id, user_id, updated_at, location_privacy, private_images, gated_locked_images, moderation_hold_at, rental_income, ${PROPERTY_EDIT_VERSION_SELECT}` as const
       )
       .eq('id', id)
       .eq('account_id', ctx.accountId)
@@ -787,6 +788,12 @@ export async function PUT(
           .showcase_visibility === 'teaser';
       const willGate = updateData.showcase_visibility === 'teaser';
       if (wasGated !== willGate) {
+        if (existing.moderation_hold_at) {
+          return NextResponse.json(
+            { error: HELD_FILES_MESSAGE },
+            { status: 409 }
+          );
+        }
         const photoRow = existing as PhotoCustodyRow;
         try {
           const custodyUpdate = await applyGatingCustody(
@@ -1083,7 +1090,7 @@ export async function DELETE(
     const { data: existing, error: findError } = await ctx.supabase
       .from('properties')
       .select(
-        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies, images_cleanup_state'
+        'id, images, private_images, gated_locked_images, video_url, documents, floor_plans, floor_tenancies, images_cleanup_state, moderation_held_files'
       )
       .eq('id', id)
       .eq('account_id', ctx.accountId)

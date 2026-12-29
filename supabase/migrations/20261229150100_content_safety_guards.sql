@@ -110,10 +110,12 @@ SET search_path = public
 AS $$
 BEGIN
   IF current_user IN ('authenticated', 'anon') AND (
-    (TG_OP = 'INSERT' AND (NEW.moderation_hold_at IS NOT NULL OR NEW.moderation_hold_reason IS NOT NULL))
+    (TG_OP = 'INSERT' AND (NEW.moderation_hold_at IS NOT NULL OR NEW.moderation_hold_reason IS NOT NULL
+      OR NEW.moderation_held_files <> '{}'))
     OR (TG_OP = 'UPDATE' AND (
       NEW.moderation_hold_at IS DISTINCT FROM OLD.moderation_hold_at
-      OR NEW.moderation_hold_reason IS DISTINCT FROM OLD.moderation_hold_reason))
+      OR NEW.moderation_hold_reason IS DISTINCT FROM OLD.moderation_hold_reason
+      OR NEW.moderation_held_files IS DISTINCT FROM OLD.moderation_held_files))
   ) THEN
     RAISE EXCEPTION 'Only ConvoReal can change a moderation hold'
       USING ERRCODE = '42501';
@@ -127,7 +129,7 @@ END;
 $$;
 
 CREATE OR REPLACE TRIGGER properties_moderation_hold_guard
-  BEFORE INSERT OR UPDATE OF is_published, moderation_hold_at, moderation_hold_reason
+  BEFORE INSERT OR UPDATE OF is_published, moderation_hold_at, moderation_hold_reason, moderation_held_files
   ON public.properties FOR EACH ROW
   EXECUTE FUNCTION public.guard_property_moderation_hold();
 

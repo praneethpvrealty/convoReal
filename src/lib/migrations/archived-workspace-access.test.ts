@@ -19,6 +19,29 @@ const person = (
 ) =>
   `INSERT INTO profiles VALUES (${key(name)}, '${name}', NULL, ${key(workspace)}, '${role === 'org_manager' ? 'owner' : 'agent'}', '${role}', ${readOnly});`;
 
+const MEMBER_READS = {
+  agent_digest_log: 'Members can view own account digest log',
+  appointment_reminder_log: 'Members can view own account reminder log',
+  portal_accounts: 'portal_accounts_select',
+  portal_import_items: 'portal_import_items_select',
+  property_document_requests:
+    'Authenticated users can read their account doc requests',
+  razorpay_orders: 'Users can view own razorpay orders',
+  sandbox_sender_mappings: 'Account members can view own sandbox mappings',
+};
+
+const memberReads = Object.entries(MEMBER_READS)
+  .map(
+    ([table, policy]) => `
+CREATE TABLE ${table} (account_id uuid);
+ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "${policy}" ON ${table} FOR SELECT
+  USING (account_id IN (SELECT p.account_id FROM profiles p WHERE p.user_id = auth.uid()));
+GRANT SELECT ON ${table} TO authenticated;
+INSERT INTO ${table} VALUES (${key('open')}), (${key('closed')});`
+  )
+  .join('\n');
+
 const SCHEMA = `
 ${AUTH_SCHEMA}
 CREATE TABLE accounts (
@@ -54,6 +77,7 @@ GRANT SELECT, DELETE ON contacts TO authenticated;
 INSERT INTO contacts VALUES
   (${key('open lead')}, ${key('open')}, ${key('open owner')}),
   (${key('closed lead')}, ${key('closed')}, ${key('closed owner')});
+${memberReads}
 ${readMigration('20261229150200_archived_workspace_access.sql')}
 `;
 
@@ -89,6 +113,12 @@ describe.skipIf(!canRunPostgres)(
       expect(as('closed owner', count)).toBe('0');
       expect(as('closed agent', count)).toBe('0');
       expect(as('open owner', count)).toBe('1');
+      expect(as('open viewer', count)).toBe('1');
+    });
+
+    it.each(Object.keys(MEMBER_READS))('closes %s as well', (table) => {
+      const count = `SELECT count(*) FROM ${table};`;
+      expect(as('closed owner', count)).toBe('0');
       expect(as('open viewer', count)).toBe('1');
     });
 

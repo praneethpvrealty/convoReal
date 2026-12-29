@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { blockedPhoneResponse } from '@/lib/contacts/blocked-phone';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import {
@@ -82,6 +84,15 @@ export async function POST(
     }
 
     const admin = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(admin, account_id);
+    if (archived) return archived;
+    const blocked = await blockedPhoneResponse(
+      admin,
+      account_id,
+      normalizedPhone
+    );
+    if (blocked) return blocked;
 
     const { data: property } = await admin
       .from('properties')

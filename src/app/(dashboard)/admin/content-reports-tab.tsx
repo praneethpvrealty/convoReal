@@ -30,6 +30,7 @@ interface ContentReport {
   resolution_note: string | null;
   created_at: string;
   hidden: boolean;
+  open_files: number;
 }
 
 const QUERY_KEY = ['admin-content-reports'];
@@ -171,7 +172,22 @@ export default function ContentReportsTab() {
                 aria-label={`Decision on ${report.reference}`}
               />
             )}
+            {report.open_files > 0 && (
+              <p className="text-xs text-rose-400">
+                {report.open_files} of its files can still be opened by anyone
+                who has their address.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
+              {report.open_files > 0 && (
+                <Button
+                  size="sm"
+                  disabled={act.isPending}
+                  onClick={() => run('hide')}
+                >
+                  Close its files
+                </Button>
+              )}
               {report.target_type === 'property' && (
                 <Button
                   size="sm"

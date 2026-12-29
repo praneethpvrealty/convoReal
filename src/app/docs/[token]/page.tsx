@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import { isWorkspaceArchived } from '@/lib/showcase/archived-workspace';
 import {
   FileText,
   Download,
@@ -10,11 +11,7 @@ import {
 import Link from 'next/link';
 import { DocAccessGate } from '@/components/documents/doc-access-gate';
 import { trackDocumentView } from '@/lib/documents/track-view';
-import {
-  documentDisplayName,
-  deliverableDocumentEntries,
-  parsePropertyDocuments,
-} from '@/lib/inventory/documents';
+import { documentFileLinks } from '@/lib/documents/file-links';
 
 export const metadata: Metadata = {
   title: 'Property Documents',
@@ -39,7 +36,7 @@ export default async function DocumentsPage({ params }: PageProps) {
   const { data: docRequest, error } = await admin
     .from('property_document_requests')
     .select(
-      '*, property:properties(id, account_id, title, property_code, documents, type, floor_plans)'
+      '*, property:properties(id, account_id, moderation_hold_at, title, property_code, documents, type, floor_plans)'
     )
     .eq('share_token', token)
     .maybeSingle();
@@ -47,6 +44,12 @@ export default async function DocumentsPage({ params }: PageProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const property = docRequest?.property as any;
   if (error || !docRequest || property?.account_id !== docRequest.account_id) {
+    return <ErrorState reason="invalid" />;
+  }
+  if (
+    property.moderation_hold_at ||
+    (await isWorkspaceArchived(admin, docRequest.account_id))
+  ) {
     return <ErrorState reason="invalid" />;
   }
 
@@ -100,9 +103,7 @@ export default async function DocumentsPage({ params }: PageProps) {
     last_viewed_at: docRequest.last_viewed_at,
   });
 
-  const parsedDocuments = parsePropertyDocuments(
-    deliverableDocumentEntries(property)
-  );
+  const documents = documentFileLinks(token, docRequest, property);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-950 px-4 py-16 font-sans text-slate-100">
@@ -148,21 +149,17 @@ export default async function DocumentsPage({ params }: PageProps) {
         )}
 
         {/* Documents List */}
-        {parsedDocuments.length > 0 ? (
+        {documents.length > 0 ? (
           <div className="space-y-3">
             <h2 className="text-xs font-bold tracking-wider text-slate-400 uppercase">
-              Available Documents ({parsedDocuments.length})
+              Available Documents ({documents.length})
             </h2>
             <div className="space-y-2">
-              {parsedDocuments.map((doc, idx) => {
-                const docUrl = doc.url;
-                const displayTitle =
-                  doc.title?.trim() || documentDisplayName(docUrl, idx);
-
+              {documents.map((doc, idx) => {
                 return (
                   <a
                     key={idx}
-                    href={docUrl}
+                    href={doc.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hover:bg-slate-850 hover:border-primary/40 group flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3.5 transition-all"
@@ -173,7 +170,7 @@ export default async function DocumentsPage({ params }: PageProps) {
                       </div>
                       <div className="truncate">
                         <p className="group-hover:text-primary truncate text-sm font-semibold text-white transition-colors">
-                          {displayTitle}
+                          {doc.title}
                         </p>
                         <p className="mt-0.5 text-[10px] text-slate-500">
                           Click to open

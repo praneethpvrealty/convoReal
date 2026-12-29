@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
     messages: [] as Record<string, unknown>[],
     profiles: {} as Record<string, { account_id: string; team_id: null }>,
     fromCalls: [] as string[],
+    archived: false,
     updateCalls: [] as {
       table: string;
       filters: [string, string, unknown][];
@@ -43,6 +44,11 @@ vi.mock('@/lib/supabase/admin', () => {
       // ownership guard / condition read
       return { data: state.owned, error: null };
     }
+    if (table === 'accounts')
+      return {
+        data: { status: state.archived ? 'archived' : 'active' },
+        error: null,
+      };
     if (table === 'automations')
       return { data: state.automations, error: null };
     if (table === 'automation_logs') {
@@ -159,6 +165,23 @@ describe('runAutomationsForTrigger — tenant isolation', () => {
     // Bailed at the guard: never fetched automations, never wrote a contact.
     expect(h.state.fromCalls).toContain('contacts');
     expect(h.state.fromCalls).not.toContain('automations');
+    expect(h.state.updateCalls).toHaveLength(0);
+  });
+
+  it('[SAF-006] runs nothing for an archived workspace', async () => {
+    h.state.owned = { id: 'c1' };
+    h.state.automations = [automationWithUpdateStep()];
+    h.state.steps = [updateStep()];
+    h.state.archived = true;
+    await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: 'new_message_received',
+      contactId: 'c1',
+      context: {},
+    });
+    h.state.archived = false;
+
+    expect(h.state.fromCalls).toEqual(['accounts']);
     expect(h.state.updateCalls).toHaveLength(0);
   });
 

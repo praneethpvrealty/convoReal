@@ -12727,7 +12727,7 @@
         },
         {
           "id": "SAF-003",
-          "rule": "A member can block a contact. A one-to-one WhatsApp message from a blocked contact is dropped before a conversation, message or reply exists, and the public enquiry, requirement, document and location forms refuse their number. Blocking also turns on Do not contact; unblocking leaves that on for the member to decide. Both are written to the contact's notes, and a merge keeps the block.",
+          "rule": "A member can block a contact. A one-to-one WhatsApp message from a blocked contact is dropped before a conversation, message or reply exists, and the public enquiry, requirement, document, location and share-link forms refuse their number, whether it is their main number or another one saved for them. When the block cannot be checked, a form answers that it is unavailable and the incoming message waits for a retry. Blocking also turns on Do not contact; unblocking leaves that on for the member to decide. Both are written to the contact's notes, and a merge keeps the block.",
           "tests": [
             {
               "file": "src/lib/moderation/moderation-routes.test.ts",
@@ -12775,8 +12775,24 @@
         },
         {
           "id": "SAF-005",
-          "rule": "ConvoReal staff review reports in Admin, Reports. Hiding a listing unpublishes it, places a hold and closes its live private links. While the hold is on, nobody can publish the listing or open a new private link to it, and only the service role can change the hold. Lifting it does not publish the listing again. A report closes only with a note.",
+          "rule": "ConvoReal staff review reports in Admin, Reports. Hiding a listing unpublishes it, places a hold, closes its live private links and its approved document and location links, and moves its photos, videos and documents from public storage to a private bucket, where they stay until the hold is lifted. A file that could not be moved is counted in the report and can be closed again. A workspace that imported the listing gets its own copy first and keeps showing it, because it has its own hold. An approved document link opens each file through an address that is checked again on every open. While the hold is on, nobody can publish the listing or open a new private link to it, and only the service role can change the hold. Lifting it does not publish the listing again. A report closes only with a note.",
           "tests": [
+            {
+              "file": "src/lib/moderation/held-files.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/api/public/documents/[token]/[index]/route.test.ts",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[SAF-005]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[SAF-005]"
+            },
             {
               "file": "src/lib/migrations/content-safety.test.ts",
               "case": "[SAF-005]"
@@ -12791,6 +12807,8 @@
             }
           ],
           "guards": [
+            "src/lib/moderation/held-files.ts",
+            "src/app/api/public/documents/[token]/[index]/route.ts",
             "supabase/migrations/20261229150100_content_safety_guards.sql",
             "src/app/api/admin/content-reports/route.ts",
             "src/lib/inventory/showcase-visibility.ts"
@@ -12798,8 +12816,28 @@
         },
         {
           "id": "SAF-006",
-          "rule": "An archived workspace is closed on every path, not only the API: its members read and write nothing through the database, its showcase, listing pages and public forms answer as unavailable, and the mobile app shows the archived screen. A member still sees their own workspace's name and status, and its owner can still remove members and delete it. Only the service role can archive or restore a workspace.",
+          "rule": "An archived workspace is closed on every path, not only the API: its members read and write nothing through the database, its showcase, listing pages, public forms and approved document and location links answer as unavailable, Portfolio leaves it out, and the mobile app shows the archived screen. A member still sees their own workspace's name and status, and its owner can still remove members and delete it. Only the service role can archive or restore a workspace. It sends no WhatsApp message through the shared sender, places no campaign call, runs no automation and takes in no emailed lead. A failed check of the workspace counts as closed.",
           "tests": [
+            {
+              "file": "src/lib/auth/portal-archived-agency.test.ts",
+              "case": "[SAF-006]"
+            },
+            {
+              "file": "src/lib/whatsapp/meta-api-dispatcher.test.ts",
+              "case": "[SAF-006]"
+            },
+            {
+              "file": "src/lib/automations/engine.test.ts",
+              "case": "[SAF-006]"
+            },
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[SAF-006]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[SAF-006]"
+            },
             {
               "file": "src/lib/migrations/archived-workspace-access.test.ts",
               "case": "[SAF-006]"
@@ -12814,6 +12852,7 @@
             }
           ],
           "guards": [
+            "src/lib/whatsapp/meta-api-dispatcher.ts",
             "supabase/migrations/20261229150200_archived_workspace_access.sql",
             "src/lib/showcase/archived-workspace.ts",
             "mobile/components/archived-workspace.tsx"

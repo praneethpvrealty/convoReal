@@ -51,8 +51,7 @@ function makeAdmin() {
 }
 
 vi.mock('@/lib/contacts/blocked-phone', () => ({
-  BLOCKED_PHONE_MESSAGE: 'blocked',
-  isBlockedPhone: async () => false,
+  blockedPhoneResponse: async () => null,
 }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => makeAdmin() }));
 vi.mock('@/lib/rate-limit', () => ({

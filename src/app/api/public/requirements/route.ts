@@ -12,10 +12,7 @@ import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
-import {
-  BLOCKED_PHONE_MESSAGE,
-  isBlockedPhone,
-} from '@/lib/contacts/blocked-phone';
+import { blockedPhoneResponse } from '@/lib/contacts/blocked-phone';
 
 const REQUIREMENTS_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
 const REQUIREMENTS_ACCOUNT_LIMIT = { limit: 60, windowMs: 60_000 };
@@ -132,12 +129,12 @@ export async function POST(request: Request) {
         { error: 'This showcase is unavailable.' },
         { status: 400 }
       );
-    if (await isBlockedPhone(admin, accountId, normalizedPhone)) {
-      return NextResponse.json(
-        { error: BLOCKED_PHONE_MESSAGE },
-        { status: 403 }
-      );
-    }
+    const blocked = await blockedPhoneResponse(
+      admin,
+      accountId,
+      normalizedPhone
+    );
+    if (blocked) return blocked;
 
     const systemUserId = account.owner_user_id;
     let targetAgentUserId = systemUserId;

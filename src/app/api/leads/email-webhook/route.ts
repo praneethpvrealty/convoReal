@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 import { timingSafeEqual } from 'node:crypto';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
@@ -554,6 +555,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    const archived = await archivedWorkspaceResponse(supabase, accountId);
+    if (archived) return archived;
 
     if (!parsed.phone) {
       await writeSyncLog({

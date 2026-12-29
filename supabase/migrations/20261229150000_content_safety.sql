@@ -60,4 +60,13 @@ ALTER TABLE public.contacts
 
 ALTER TABLE public.properties
   ADD COLUMN IF NOT EXISTS moderation_hold_at TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS moderation_hold_reason TEXT;
+  ADD COLUMN IF NOT EXISTS moderation_hold_reason TEXT,
+  ADD COLUMN IF NOT EXISTS moderation_held_files TEXT[] NOT NULL DEFAULT '{}';
+
+-- Files of a hidden listing wait here. No storage policy: only the service role reaches them.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('moderation-held', 'moderation-held', FALSE)
+ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
+
+CREATE INDEX IF NOT EXISTS contacts_blocked_idx
+  ON public.contacts (account_id, id) WHERE blocked_at IS NOT NULL;

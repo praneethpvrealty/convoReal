@@ -3,19 +3,33 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TOKEN = 'k'.repeat(48);
-const state: { request: Record<string, unknown> | null; views: number } = {
+const state: {
+  request: Record<string, unknown> | null;
+  views: number;
+  status: string;
+} = {
   request: {},
+  status: 'active',
   views: 0,
 };
 
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => {
+    let table = '';
     const query = {
       select: () => query,
       eq: () => query,
-      maybeSingle: async () => ({ data: state.request, error: null }),
+      maybeSingle: async () => ({
+        data: table === 'accounts' ? { status: state.status } : state.request,
+        error: null,
+      }),
     };
-    return { from: () => query };
+    return {
+      from: (name: string) => {
+        table = name;
+        return query;
+      },
+    };
   },
 }));
 
@@ -61,9 +75,35 @@ const inAnotherWorkspace = () => {
 
 beforeEach(() => {
   state.views = 0;
+  state.status = 'active';
   state.request = approved();
 });
 afterEach(cleanup);
+
+describe('[SAF-005] [SAF-006] /docs/[token] of a closed listing', () => {
+  it.each(['a listing on hold', 'an archived workspace'])(
+    'shows nothing of %s',
+    async (which) => {
+      if (which === 'a listing on hold') {
+        const request = approved();
+        Object.assign(request.property, { moderation_hold_at: '2026-12-29' });
+        state.request = request;
+      } else {
+        state.status = 'archived';
+      }
+      const { container } = await open();
+      expect(container.textContent).toContain('Invalid Link');
+      expect(container.textContent).not.toContain('Quiet Villa');
+      expect(state.views).toBe(0);
+    }
+  );
+
+  it('links to the checked address and never to the stored file', async () => {
+    const { container } = await open();
+    expect(container.innerHTML).toContain(`/api/public/documents/${TOKEN}/0`);
+    expect(container.innerHTML).not.toContain('property-documents/');
+  });
+});
 
 describe('[DOC-004] /docs/[token]', () => {
   it('lists the documents of the listing the link was made for', async () => {
