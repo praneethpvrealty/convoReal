@@ -7534,6 +7534,32 @@
           "guards": ["mobile/components/motion.tsx"]
         },
         {
+          "id": "PLS-022",
+          "rule": "The showcase Share button marks the link it makes with a sealed via= token naming the contact whose personalized link the sharer holds, or passes on the token the sharer arrived with. The token is encrypted, bound to the account and validated on the server; the link never carries the sharer's v= or g=. A visit through it is recorded as a guest via that contact, never as the contact, so Pulse, enquiries and location requests treat it like a forwarded personalized link (PLS-003, PLS-010). A forged token, another account's token or a deleted contact credits nobody.",
+          "tests": [
+            {
+              "file": "src/lib/showcase/forward-token.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/app/api/public/showcase-events/route.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/location-request/route.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.share.test.tsx",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/lib/pulse/tracker.test.ts",
+              "case": "[PLS-022]"
+            }
+          ]
+        },
+        {
           "id": "PLS-011",
           "rule": "In the visitor activity feed on web and mobile, the property an activity row names (a view, gallery open, map pin tap, shortlist or WhatsApp tap) renders as a link that opens that property's details: the property screen on mobile, the inventory property page on web. Catalog opens, searches and rows whose property is unknown carry no property link.",
           "tests": [
@@ -7604,7 +7630,7 @@
         },
         {
           "id": "PLS-010",
-          "rule": "An enquiry from a guest of a link shared with a contact classified as Agent, made on the showcase form or through its WhatsApp button, is held: the listing side is notified at once with the guest's name and number masked, no lead is filed and the guest stays out of the contacts list, and the agent is asked on WhatsApp to approve or decline. Approve files every waiting enquiry of that guest as a lead with the agent as referrer; Decline, or no answer by the deadline PLS-012 sets, points the guest back to the agent and files nothing. The referrer is read from the session's recorded events, never from an id the browser sends, and a WhatsApp enquiry is tied to a guest's session only by the reference the showcase button writes into the message on a personalized link, so a direct buyer is never held; a declined WhatsApp guest stays hidden on later messages; an approval that could not be filed returns to waiting; only the agent the link was shared with can decide; a visitor who is already a lead is never held; a guest of a link forwarded by anyone else is filed straight away with that contact as referrer; and an agent who cannot be reached on WhatsApp holds nothing.",
+          "rule": "An enquiry from a guest of a link shared with a contact classified as Agent, made on the showcase form or through its WhatsApp button, is held: the listing side is notified at once with the guest's name and number masked, no lead is filed and the guest stays out of the contacts list, and the agent is asked on WhatsApp to approve or decline. Approve files every waiting enquiry of that guest as a lead with the agent as referrer; Decline, or no answer by the deadline PLS-012 sets, points the guest back to the agent and files nothing. The referrer is read from the session's recorded events, never from an id the browser sends, and a WhatsApp enquiry is tied to a guest's session only by the reference the showcase button writes into the message on a personalized or forwarded link, so a direct buyer is never held; a declined WhatsApp guest stays hidden on later messages; an approval that could not be filed returns to waiting; only the agent the link was shared with can decide; a visitor who is already a lead is never held; a guest of a link forwarded by anyone else is filed straight away with that contact as referrer; and an agent who cannot be reached on WhatsApp holds nothing.",
           "tests": [
             {
               "file": "src/lib/showcase/referred-enquiries.test.ts",

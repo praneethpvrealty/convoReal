@@ -280,6 +280,23 @@ const nextConfig: NextConfig = {
         source: '/:path*',
         headers: [...SECURITY_HEADERS],
       },
+      {
+        // Must stay after the rule above: the last match wins. From the
+        // apex, includeSubDomains would bind every subdomain for two
+        // years, so it keeps the max-age-only policy it has always sent.
+        source: '/:path*',
+        has: [
+          {
+            type: 'host',
+            value: escapeRegExp(
+              process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com'
+            ),
+          },
+        ],
+        headers: [
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+        ],
+      },
     ];
   },
 
@@ -297,6 +314,16 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com';
+    // Keep verifiers on the apex while preserving the canonical www redirect.
+    const apexRedirects = [
+      {
+        source:
+          '/:path((?!\\.well-known/(?:apple-app-site-association|assetlinks\\.json)$).*)',
+        has: [{ type: 'host' as const, value: escapeRegExp(baseDomain) }],
+        destination: `https://www.${baseDomain}/:path`,
+        permanent: true,
+      },
+    ];
     const appHostMatch = currentAppHostMatch();
     const appHostRedirects = appHostMatch
       ? [
@@ -310,12 +337,13 @@ const nextConfig: NextConfig = {
 
     const fromDomain = process.env.REDIRECT_FROM_DOMAIN;
     const toDomain = process.env.REDIRECT_TO_DOMAIN || 'convoreal.com';
-    if (!fromDomain) return appHostRedirects;
+    if (!fromDomain) return [...appHostRedirects, ...apexRedirects];
 
     const escapedFrom = escapeRegExp(fromDomain);
 
     return [
       ...appHostRedirects,
+      ...apexRedirects,
       // 1. Redirect main domain root and all paths.
       // /.well-known is exempt: assetlinks.json and
       // apple-app-site-association must be served with a 200 on every

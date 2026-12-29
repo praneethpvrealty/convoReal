@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { readForwardToken } from '@/lib/showcase/forward-token';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveConversation } from '@/lib/conversations/resolve';
@@ -44,6 +45,7 @@ export async function POST(
       requester_phone,
       account_id,
       via_contact_id,
+      via_token,
       via_share_id,
       scope: requestedScope,
     } = body;
@@ -146,11 +148,15 @@ export async function POST(
     // side's own contact whatever link they arrived through) are
     // direct requests.
     let viaContactId: string | null = null;
-    if (typeof via_contact_id === 'string' && UUID_RE.test(via_contact_id)) {
+    const linkContactId =
+      typeof via_contact_id === 'string' && UUID_RE.test(via_contact_id)
+        ? via_contact_id
+        : readForwardToken(account_id, via_token);
+    if (linkContactId) {
       const { data: viaContact } = await admin
         .from('contacts')
         .select('id, phone, classification')
-        .eq('id', via_contact_id)
+        .eq('id', linkContactId)
         .eq('account_id', account_id)
         .maybeSingle();
       if (
