@@ -77,8 +77,8 @@ export default function PrivacyPage() {
                 </li>
                 <li>
                   If you create invoices, we store the details you enter for
-                  each customer, which can include their name, address, GSTIN
-                  and PAN.
+                  each customer, which can include their name, address, email
+                  address, phone number, GSTIN and PAN.
                 </li>
               </ul>
             </section>

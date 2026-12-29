@@ -114,12 +114,19 @@ describe('[BIL-009] what the privacy page says about a refund reported later', (
 describe('[ACC-045] what the privacy page says about invoices', () => {
   it('names the customer details an invoice stores', () => {
     expect(html).toContain(
-      'If you create invoices, we store the details you enter for each customer, which can include their name, address, GSTIN and PAN.'
+      'If you create invoices, we store the details you enter for each customer, which can include their name, address, email address, phone number, GSTIN and PAN.'
     );
     const code = read('src/lib/invoices/types.ts');
     const start = code.indexOf('export interface InvoiceBillTo');
     const billTo = code.slice(start, code.indexOf('}', start));
-    for (const field of ['name', 'address_lines', 'gstin', 'pan']) {
+    for (const field of [
+      'name',
+      'address_lines',
+      'email',
+      'phone',
+      'gstin',
+      'pan',
+    ]) {
       expect(billTo).toMatch(new RegExp(`^ {2}${field}\\??:`, 'm'));
     }
   });
