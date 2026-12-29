@@ -38,6 +38,19 @@ describe('createShowcaseTracker', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('[PLS-022] sends the forwarder token apart from the visitor ref', () => {
+    const tracker = createShowcaseTracker('acc-1', null, null, null, 'tok');
+    tracker.track('open');
+    tracker.flush();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      { body: string },
+    ];
+    const body = JSON.parse(init.body);
+    expect(body.via).toBe('tok');
+    expect(body.ref).toBeUndefined();
+  });
+
   it('[PRP-052] sends nothing for a member opening their own listing from the app', () => {
     window.history.replaceState(null, '', '/?property_id=P1&internal=1');
     const tracker = createShowcaseTracker('acc-1', null);

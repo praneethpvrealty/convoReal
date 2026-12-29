@@ -80,9 +80,10 @@ import {
   requestConsentFromContact,
 } from '@/lib/inventory/location-requests';
 import { isExistingLead } from '@/lib/showcase/referred-enquiries';
+import { mintForwardToken } from '@/lib/showcase/forward-token';
 import { POST } from './route';
 
-function post() {
+function post(link: Record<string, unknown> = { via_contact_id: BROKER }) {
   return POST(
     new Request('http://localhost/api/public/properties/x/location-request', {
       method: 'POST',
@@ -90,7 +91,7 @@ function post() {
         requester_name: 'Manju P',
         requester_phone: '9876543210',
         account_id: ACCOUNT,
-        via_contact_id: BROKER,
+        ...link,
       }),
     }),
     { params: Promise.resolve({ id: PROPERTY }) }
@@ -110,6 +111,19 @@ describe('POST /api/public/properties/[id]/location-request', () => {
     expect(inserted[0].via_contact_id).toBe(BROKER);
     expect(requestConsentFromContact).toHaveBeenCalledTimes(1);
     expect(notifyOwnerQueue).not.toHaveBeenCalled();
+  });
+
+  it('[PLS-022] asks the co-broker whose Share button made the link', async () => {
+    vi.mocked(isExistingLead).mockResolvedValue(false);
+    await post({ via_token: mintForwardToken(ACCOUNT, BROKER) });
+    expect(inserted[0].via_contact_id).toBe(BROKER);
+    expect(requestConsentFromContact).toHaveBeenCalledTimes(1);
+  });
+
+  it('[PLS-022] treats a forged forwarder token as a direct request', async () => {
+    await post({ via_token: BROKER });
+    expect(inserted[0].via_contact_id).toBeNull();
+    expect(notifyOwnerQueue).toHaveBeenCalledTimes(1);
   });
 
   it('[PRP-070] sends a request from an existing lead straight to the listing side', async () => {

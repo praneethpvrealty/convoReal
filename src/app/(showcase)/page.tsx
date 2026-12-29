@@ -52,6 +52,7 @@ import {
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
 import { splitFirstScreen } from '@/lib/showcase/first-screen';
+import { resolveForwardTokens } from '@/lib/showcase/forward-token';
 import { dealFloorFontClassName } from '@/lib/showcase/deal-floor-fonts';
 
 interface PageProps {
@@ -73,6 +74,9 @@ interface PageProps {
      *  links append v=<contact_id>). Unlike ref=, it never filters the
      *  catalog — it only attributes engagement events. */
     v?: string;
+    /** Sealed id of the contact whose Share button made this link. Unlike
+     *  v=, it never identifies the visitor as that contact. */
+    via?: string;
     /** Share-instance token (migration 173) — labels which share a visit
      *  came from in Pulse, and opens the listings the share pinned when
      *  it was minted with search results or a hand-picked set. */
@@ -468,6 +472,12 @@ export default async function RootPage({ searchParams }: PageProps) {
       : Promise.resolve([]),
   ]);
   const agentView = isAgentMode || visitorIsAgent;
+  const forwardTokens = sellerPage
+    ? {}
+    : resolveForwardTokens(accountId, {
+        visitorRef: resolvedParams.v,
+        via: resolvedParams.via,
+      });
   const targetHiddenFromViewer =
     targetProperty !== null && agentView && isBuyersOnly(targetProperty);
   if (targetHiddenFromViewer) targetProperty = null;
@@ -665,6 +675,8 @@ export default async function RootPage({ searchParams }: PageProps) {
         agentAudience={agentView}
         initialOnboardOffer={resolvedParams.onboard === '1'}
         visitorRef={resolvedParams.v}
+        arrivedVia={forwardTokens.arrivedVia}
+        shareVia={forwardTokens.shareVia}
         shareId={resolvedParams.s}
         initialIds={sharePinnedIds}
         shareGrantToken={shareGrant?.token}

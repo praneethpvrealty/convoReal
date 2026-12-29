@@ -91,7 +91,8 @@ function renderAt(
   onboardOffer = false,
   writeText: ReturnType<typeof vi.fn<(text: string) => Promise<void>>> = vi
     .fn()
-    .mockResolvedValue(undefined)
+    .mockResolvedValue(undefined),
+  shareVia?: string
 ) {
   window.history.replaceState({}, '', `/${search}`);
   Object.defineProperty(navigator, 'clipboard', {
@@ -108,6 +109,7 @@ function renderAt(
       initialAgentMode={agentMode}
       initialOnboardOffer={onboardOffer}
       visitorRef={visitorRef}
+      shareVia={shareVia}
       disableSavedState
     />
   );
@@ -149,6 +151,28 @@ describe('showcase detail — share control', () => {
 
     const url = new URL(writeText.mock.calls[0][0]);
     expect(url.searchParams.get('ref')).toBe('acct-1');
+  });
+
+  it('[PLS-022] marks the link with who shared it, without handing on their identity or grant', () => {
+    const writeText = renderAt(
+      `?g=${GRANT_TOKEN}&v=contact-9&s=share-1`,
+      GRANT_TOKEN,
+      false,
+      'contact-9',
+      false,
+      undefined,
+      'sealed-token'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /share this property/i })
+    );
+
+    const url = new URL(writeText.mock.calls[0][0]);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      property_id: 'CR-001',
+      via: 'sealed-token',
+    });
   });
 
   it('leaves a co-broker with the attributed link instead', () => {

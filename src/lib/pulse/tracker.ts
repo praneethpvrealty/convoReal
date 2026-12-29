@@ -11,6 +11,10 @@
  * uses to FILTER the catalog to a referrer's own listings — a buyer
  * identity must never narrow what the buyer sees.
  *
+ * `viaToken` is the sealed `via=` token the Share button puts on the
+ * link it hands out: it names who shared the listing on, so the visitor
+ * is recorded as that contact's guest and never as the contact.
+ *
  * `shareId` is the share-instance token carried by `s=` on generic
  * (recipient-unknown) shares — it labels which share a visit came from
  * without identifying the visitor.
@@ -83,7 +87,8 @@ export function createShowcaseTracker(
   accountId: string,
   visitorRef: string | null | undefined,
   shareId?: string | null,
-  sellerPage?: string | null
+  sellerPage?: string | null,
+  viaToken?: string | null
 ): ShowcaseTracker {
   if (typeof window === 'undefined' || isInternalTab()) {
     return { track: () => {}, flush: () => {} };
@@ -112,6 +117,7 @@ export function createShowcaseTracker(
           account_id: accountId,
           session_key: sessionKey,
           ref: visitorRef || undefined,
+          via: viaToken || undefined,
           share_id: shareId || undefined,
           seller_page: sellerPage || undefined,
           events,
