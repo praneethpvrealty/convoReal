@@ -53,6 +53,7 @@ import {
 } from '@/lib/conversations/inbox-search';
 import { conversationPreview } from '@/lib/conversations/text-format';
 import { listTime } from '@/lib/format/list-time';
+import { firstLetter } from '@/lib/format/first-letter';
 import {
   INBOX_FILTERS,
   isInboxFilterValue,
@@ -912,7 +913,7 @@ function ConversationItem({
   const [menuOpen, setMenuOpen] = useState(false);
   const contact = conversation.contact;
   const displayName = contact?.name || contact?.phone || 'Unknown';
-  const initials = displayName.charAt(0).toUpperCase();
+  const initials = firstLetter(displayName);
   const reply = needsReply(conversation);
   const closeReasonLabel = conversationCloseReasonLabel(
     conversation.close_reason

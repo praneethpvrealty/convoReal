@@ -40,7 +40,7 @@ function humanize(value: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function featureLabel(feature: string | null): string | null {
+export function featureLabel(feature: string | null): string | null {
   if (!feature) return null;
   return FEATURE_LABELS[feature] ?? humanize(feature);
 }

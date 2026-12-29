@@ -31,6 +31,12 @@ import { SHOW_PURCHASE_LINKS } from '@/lib/store-policy';
 import { supabase } from '@/lib/supabase';
 import { onGradient, radius, spacing, useTheme, fonts } from '@/lib/theme';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
+import {
+  CREDIT_USAGE_RANGES,
+  creditUsageLabel,
+  type CreditUsageRange,
+  type CreditUsageSummary,
+} from '@shared/lib/format/credit-usage';
 import { ledgerLabel } from '@shared/lib/format/ledger-label';
 import { LoadErrorState } from '@/components/load-error';
 
@@ -85,6 +91,7 @@ const SUBSCRIPTION_TYPES = ['subscription_grant', 'commitment_bonus'];
 export default function CreditsScreen() {
   const { colors, fonts: f } = useTheme();
   const [filter, setFilter] = useState<TxFilter>('All');
+  const [usageRange, setUsageRange] = useState<CreditUsageRange>('month');
   const [celebration, setCelebration] = useState<
     'subscription' | 'purchase' | null
   >(null);
@@ -101,6 +108,14 @@ export default function CreditsScreen() {
     },
   });
 
+  const usage = useQuery({
+    queryKey: ['credit-usage', usageRange],
+    queryFn: () =>
+      apiFetch<CreditUsageSummary>(
+        `/api/billing/credits/summary?range=${usageRange}`
+      ),
+  });
+
   const history = useInfiniteQuery({
     queryKey: ['credit-history', filter],
     queryFn: ({ pageParam }) =>
@@ -115,6 +130,7 @@ export default function CreditsScreen() {
     await Promise.all([
       wallet.refetch(),
       history.refetch(),
+      usage.refetch(),
       queryClient.invalidateQueries({ queryKey: ['credits'] }),
     ]);
   });
@@ -246,6 +262,89 @@ export default function CreditsScreen() {
           />
         ) : null}
       </View>
+
+      <SectionLabel text="Usage" style={{ marginTop: spacing.sm }} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {CREDIT_USAGE_RANGES.map(({ key, label }) => (
+          <FilterChip
+            key={key}
+            label={label}
+            active={usageRange === key}
+            onPress={() => setUsageRange(key)}
+          />
+        ))}
+      </View>
+      {usage.isPending ? (
+        <ConvoRealLoader style={{ alignSelf: 'center', paddingVertical: 24 }} />
+      ) : usage.isError && !usage.data ? (
+        <LoadErrorState
+          title="Couldn’t load your credit usage"
+          onRetry={() => void usage.refetch()}
+        />
+      ) : (
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+          ]}
+        >
+          <BreakdownRow
+            icon="trending-down-outline"
+            label="Credits used"
+            value={usage.data.totalSpent}
+          />
+          {usage.data.features.length === 0 ? (
+            <Text
+              style={{
+                fontSize: 13,
+                color: colors.textMuted,
+                textAlign: 'center',
+                paddingVertical: 16,
+              }}
+            >
+              No AI usage in this period.
+            </Text>
+          ) : (
+            usage.data.features.map((row) => (
+              <View
+                key={row.feature}
+                style={[styles.usageRow, { borderTopColor: colors.border }]}
+              >
+                <View style={styles.usageText}>
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 13.5,
+                      fontFamily: f.semibold,
+                      color: colors.text,
+                    }}
+                  >
+                    {creditUsageLabel(row.feature)}
+                  </Text>
+                  <Text style={{ fontSize: 13, color: colors.textMuted }}>
+                    {row.credits.toLocaleString()} · {row.percentage}%
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.usageTrack,
+                    { backgroundColor: colors.primarySoft },
+                  ]}
+                >
+                  <View
+                    style={{
+                      width: `${row.percentage}%`,
+                      height: '100%',
+                      borderRadius: radius.full,
+                      backgroundColor: colors.primary,
+                    }}
+                  />
+                </View>
+              </View>
+            ))
+          )}
+        </View>
+      )}
 
       {SHOW_PURCHASE_LINKS ? (
         <>
@@ -489,6 +588,18 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  usageRow: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  usageText: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  usageTrack: { height: 6, borderRadius: radius.full, overflow: 'hidden' },
   txRow: {
     flexDirection: 'row',
     alignItems: 'center',
