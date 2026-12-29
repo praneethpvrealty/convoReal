@@ -146,11 +146,25 @@ screenshots, taken in the demo workspace.
 | Privacy policy         | `https://www.convoreal.com/privacy`                                                                                                                                                                                       |
 | App access             | Restricted — provide a demo staff login (email + password) with sample data, whose phone number is already verified, or the reviewer stops at a WhatsApp code they cannot receive. Keep the password in Play Console only |
 | Ads                    | No ads                                                                                                                                                                                                                    |
-| Content rating         | Questionnaire: utility/productivity, no user-to-user public content, no violence                                                                                                                                          |
+| Content rating         | Utility/productivity; user-generated content and user interaction: yes; no violence. See below                                                                                                                            |
 | Target audience        | 18 and over                                                                                                                                                                                                               |
 | Data safety            | See below                                                                                                                                                                                                                 |
 | Government / financial | No / No                                                                                                                                                                                                                   |
 | Delete account URL     | `https://www.convoreal.com/privacy#data-deletion`                                                                                                                                                                         |
+
+**Content rating.** Answer yes wherever the questionnaire asks about
+user-generated content or users interacting: listings are published to a
+public website, and the inbox carries WhatsApp text, media and voice
+messages. Answer no to sharing a user's location with other users (a
+customer's WhatsApp pin only shows as a map link) and to unrestricted
+internet access. The App Store answers are the same. Read the questions in
+Play Console before answering; their exact wording was not checked here.
+
+A yes also brings in Google's [user-generated content
+policy](https://support.google.com/googleplay/android-developer/answer/9876937):
+terms that ban objectionable content, in-app reporting, and in-app
+blocking for one-to-one messages. Confirm the submitted build has all
+three.
 
 **Data safety.** Data is encrypted in transit; users can request
 deletion; nothing is shared with third parties in Google's sense, as
