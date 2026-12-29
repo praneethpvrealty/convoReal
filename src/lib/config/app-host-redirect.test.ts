@@ -141,3 +141,39 @@ it('serves association files on apex', async () => {
     expect(redirects(rule, androidPath)).toBe(false);
   }
 });
+
+it('keeps the apex HSTS policy off the subdomains', async () => {
+  const headers = (await nextConfig.headers!()) as Array<{
+    source: string;
+    has?: Condition[];
+    headers: Array<{ key: string; value: string }>;
+  }>;
+  const hstsFor = (host: string) =>
+    headers
+      .filter(
+        (rule) =>
+          !rule.has ||
+          rule.has.every(
+            (c) => c.type === 'host' && new RegExp(`^${c.value}$`).test(host)
+          )
+      )
+      .flatMap((rule) =>
+        rule.headers
+          .filter((h) => h.key === 'Strict-Transport-Security')
+          .map((h) => ({ source: rule.source, value: h.value }))
+      )
+      .at(-1);
+
+  expect(hstsFor('convoreal.com')).toEqual({
+    source: '/:path*',
+    value: 'max-age=63072000',
+  });
+  for (const host of [
+    'www.convoreal.com',
+    'app.convoreal.com',
+    'evilconvoreal.com',
+  ])
+    expect(hstsFor(host)?.value).toBe(
+      'max-age=63072000; includeSubDomains; preload'
+    );
+});

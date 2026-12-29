@@ -280,6 +280,23 @@ const nextConfig: NextConfig = {
         source: '/:path*',
         headers: [...SECURITY_HEADERS],
       },
+      {
+        // Must stay after the rule above: the last match wins. From the
+        // apex, includeSubDomains would bind every subdomain for two
+        // years, so it keeps the max-age-only policy it has always sent.
+        source: '/:path*',
+        has: [
+          {
+            type: 'host',
+            value: escapeRegExp(
+              process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com'
+            ),
+          },
+        ],
+        headers: [
+          { key: 'Strict-Transport-Security', value: 'max-age=63072000' },
+        ],
+      },
     ];
   },
 
