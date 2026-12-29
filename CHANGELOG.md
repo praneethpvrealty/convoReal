@@ -36,6 +36,11 @@ than a written entry. Newest first.
   feature took, for this month, the last 30 days or the last 3 months. The web
   chart now names every feature and says when it could not load.
 
+- **Retry failed on a broadcast now sends the whole message.** It used to send
+  the template without the name and text that fill it, so WhatsApp refused it.
+  A retry now goes out the way the broadcast first did, with its header image
+  and the contact's language, and leaves out anyone who has since sent STOP.
+
 - **Names written in decorative letters show proper initials.** An avatar for
   𝓢𝓱𝓸𝓫𝓱𝓪𝓻𝓪𝓳 𝓟𝓸𝓸𝓳𝓪𝓻𝔂 read as two question marks; it now reads SP.
 

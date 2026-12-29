@@ -6774,7 +6774,7 @@ describe('[UIX-007] Broadcasts and Deals show the same information and actions o
       'app/api/broadcasts/[id]/retry-failed/route.ts'
     );
     expect(retryRoute).toContain("requireRole('agent')");
-    expect(retryRoute).toContain("request.headers.get('authorization')");
+    expect(retryRoute).toContain('await dispatchBroadcast(');
 
     expect(mobileSource('app/(app)/broadcasts.tsx')).toContain(
       '<Stat label="Replied" value={broadcast.replied_count} />'
