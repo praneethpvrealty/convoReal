@@ -196,11 +196,8 @@ Before review can start:
   and iPad-correct layouts.
 - **Privacy Policy URL** — `https://www.convoreal.com/privacy` (page
   exists). Support URL and marketing URL as well.
-- **App Privacy questionnaire** — declare honestly what the app collects:
-  contacts (user-selected import), coarse/precise location (nearby
-  search), name/email/phone (account), photos (listing uploads), and
-  usage/diagnostics if any. Contacts and location need "linked to the
-  user" answers because they land in the CRM under the account.
+- **App Privacy questionnaire** — answer from the table in
+  [Privacy manifest](#privacy-manifest), once its open points are settled.
 - **Sign-in demo account** — review cannot receive a WhatsApp OTP.
   Provide an email/password staff login (the fallback path in
   `app/(auth)/login.tsx`) in App Review Information, with a workspace
@@ -229,6 +226,63 @@ re-fetch during testing.
 
 Submit for review from App Store Connect. First review is usually 24–48 h.
 Use phased release for the first public version.
+
+## Privacy manifest
+
+`app.json` → `ios.privacyManifests` becomes the app's root
+`PrivacyInfo.xcprivacy`. React Native's pod install then merges in the
+required-reason APIs of the installed pods, but never what they collect,
+so without this block the collected-data list ships empty. The widget is a
+separate executable and has its own `targets/widgets/PrivacyInfo.xcprivacy`.
+
+No tracking: the app has no advertising SDK and shares no data with
+advertising networks or data brokers. Every type below is linked to the
+user, because requests are signed in and rows are saved under the user or
+workspace.
+
+| Apple data type                       | What it is here                                                          | Purpose                      |
+| ------------------------------------- | ------------------------------------------------------------------------ | ---------------------------- |
+| Name, email, phone                    | Sign-in and profile; people saved in the CRM                             | App functionality            |
+| Physical address                      | Customer address on an invoice (`components/invoice-editor-sheet.tsx`)   | App functionality            |
+| Precise location                      | "Near me" sends full coordinates (`app/(app)/(tabs)/properties.tsx`)     | App functionality            |
+| Contacts                              | Phone contacts the user picks (`lib/device-contacts.ts`)                 | App functionality            |
+| Emails or text messages               | WhatsApp conversations; some text is kept in the AI request log          | App functionality, analytics |
+| Photos or videos                      | Listing, contact and chat media                                          | App functionality            |
+| Audio data                            | Voice notes and Helper recordings                                        | App functionality            |
+| Customer support                      | Helper support tickets (`support_tickets`)                               | App functionality            |
+| Other user content                    | Listings, notes, deals, documents, Helper questions                      | App functionality, analytics |
+| Search history                        | Helper voice transcripts and some questions; search text in request URLs | App functionality, analytics |
+| User ID                               | Saved with records and Helper usage                                      | App functionality, analytics |
+| Device ID                             | Expo push token (`notification_devices`)                                 | App functionality            |
+| Product interaction                   | Helper answers and tours (`copilot_events`)                              | Analytics                    |
+| Crash, performance, other diagnostics | Sentry errors, crashes and a 10% sample of traces                        | App functionality            |
+
+Sentry's own manifest and guide mark the three diagnostic types as not
+linked. Here the SDK adds a per-install ID to events
+(`RNSentry.mm`, `fetchNativeDeviceContexts`), and upload paths in traces
+start with the workspace ID, so they are declared as linked.
+
+Required reasons: `UserDefaults` `CA92.1` and `1C8F.1`,
+`SystemBootTime` `35F9.1`, `FileTimestamp` `C617.1`. `1C8F.1` covers the
+app group shared with the widget: `@bacons/apple-targets` reads and writes
+it but ships no manifest. The rest match Sentry and React Native, and pods
+add their own (disk space, for example).
+
+**Settle before submitting:**
+
+- Precise location rests on `/privacy`, which says the position can appear
+  in hosting logs. How long Vercel, Supabase and Cloudflare keep request
+  URLs is not confirmed. If none keeps them past the request, Apple does
+  not count it as collected.
+- No real Sentry event or project setting (IP storage, retention, data
+  scrubbing) was checked. Keep the diagnostic types linked unless they
+  show otherwise.
+- GSTIN, PAN and deal amounts are treated as other user content. Decide
+  whether to declare other financial info as well.
+- Pods add `0A2A.1` (`expo-file-system`) to the root manifest. Apple
+  reserves that reason for SDKs. Look for a warning in the upload email.
+- Check the generated `PrivacyInfo.xcprivacy` in the next build, in the app
+  and in the widget extension, and Xcode's privacy report.
 
 ## After launch
 

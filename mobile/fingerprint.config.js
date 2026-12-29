@@ -28,14 +28,20 @@
  * android.config, which stays hashed, so dropping the flag keeps the
  * builds that already have the key on their current runtime version.
  *
+ * ios.privacyManifests is a declaration Apple reads from the bundle. It
+ * changes no native code, and the config is hashed whole for both
+ * platforms, so hashing it would cut Android builds off from updates too.
+ *
  * @type {import('@expo/fingerprint').Config}
  */
-function withoutBundlerOnlyExperiments(contents) {
+function withoutRuntimeNeutralConfig(contents) {
   const config = JSON.parse(contents);
   const hasExperiment =
     config.experiments && 'onDemandFilesystem' in config.experiments;
   const hasMapsFlag = config.extra && 'googleMapsConfigured' in config.extra;
-  if (!hasExperiment && !hasMapsFlag) return contents;
+  const hasPrivacyManifest = config.ios && 'privacyManifests' in config.ios;
+  if (!hasExperiment && !hasMapsFlag && !hasPrivacyManifest) return contents;
+  if (hasPrivacyManifest) delete config.ios.privacyManifests;
   if (hasExperiment) {
     delete config.experiments.onDemandFilesystem;
     if (Object.keys(config.experiments).length === 0) delete config.experiments;
@@ -51,7 +57,7 @@ module.exports = {
   ignorePaths: ['eas.json'],
   fileHookTransform: (source, chunk) =>
     source.type === 'contents' && source.id === 'expoConfig' && chunk != null
-      ? withoutBundlerOnlyExperiments(chunk.toString())
+      ? withoutRuntimeNeutralConfig(chunk.toString())
       : chunk,
   sourceSkips: ['PackageJsonScriptsAll'],
   extraSources: [
