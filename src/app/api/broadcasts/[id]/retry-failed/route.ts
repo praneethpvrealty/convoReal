@@ -6,35 +6,37 @@ import {
   startOfIstMonth,
 } from '@/lib/billing/gates';
 import { OVERLAPPING_SEND_REASON } from '@/lib/broadcasts/plan-limit';
+import { dispatchBroadcast } from '@/lib/broadcasts/sender';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
 
 // POST /api/broadcasts/[id]/retry-failed
 // Re-sends all recipients in the broadcast whose status is 'failed' or
 // 'rate_limited' and whose retry_after is in the past (or null).
 //
-// Each retried recipient gets:
-//   • retry_count incremented
-//   • retry_after set to now + exponential backoff (capped at 5 min)
-//   • status set back to 'rate_limited' or 'failed' after the re-send
-//
-// The actual send is delegated to /api/whatsapp/broadcast (same path as
-// the initial broadcast) so all the template-resolution + DB-persist
-// logic is reused without duplication.
+// The recipients go back in the queue and the broadcast's own sender takes
+// them from there, so a retry carries the same template values, header
+// media, language and opt-out checks as the first send.
+
+export const maxDuration = 300;
 
 const MAX_RETRIES = 5;
-const BATCH_SIZE = 10;
-const BATCH_DELAY_MS = 1200; // slightly over 1s to stay under Meta's per-second cap
+const ID_CHUNK = 100;
+const NOTHING_TO_RETRY = {
+  retried: 0,
+  message: 'No retryable recipients found',
+};
+const DELIVERED_STATUSES = ['sent', 'delivered', 'read', 'replied'];
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function isRateLimitError(msg: string): boolean {
-  return (
-    msg.includes('130429') ||
-    msg.includes('131056') ||
-    msg.toLowerCase().includes('rate limit') ||
-    msg.toLowerCase().includes('too many requests')
-  );
+function idChunks(rows: { id: string }[]): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < rows.length; i += ID_CHUNK) {
+    chunks.push(rows.slice(i, i + ID_CHUNK).map((r) => r.id));
+  }
+  return chunks;
 }
 
 export async function POST(
@@ -45,12 +47,16 @@ export async function POST(
     const ctx = await requireRole('agent');
     const { id: broadcastId } = await params;
 
+    const limit = await checkRateLimit(
+      `broadcast:${ctx.userId}`,
+      RATE_LIMITS.broadcast
+    );
+    if (!limit.success) return rateLimitResponse(limit);
+
     // Verify the broadcast belongs to this account
     const { data: broadcast, error: bErr } = await ctx.supabase
       .from('broadcasts')
-      .select(
-        'id, template_name, template_language, template_variables, account_id'
-      )
+      .select('id')
       .eq('id', broadcastId)
       .eq('account_id', ctx.accountId)
       .single();
@@ -67,38 +73,24 @@ export async function POST(
       status: string;
       created_at: string;
       sent_at: string | null;
-      contact_id: string | null;
-      retry_count: number | null;
-      contact: {
-        id: string;
-        phone: string;
-        name: string | null;
-        email: string | null;
-        company: string | null;
-      } | null;
     }
 
     // Find retryable recipients: failed or rate_limited, retry_after in the past
     const now = new Date().toISOString();
     const { data: retryableRaw, error: fetchErr } = await ctx.supabase
       .from('broadcast_recipients')
-      .select(
-        'id, status, created_at, sent_at, contact_id, retry_count, contact:contacts(id, phone, name, email, company)'
-      )
+      .select('id, status, created_at, sent_at')
       .eq('broadcast_id', broadcastId)
       .in('status', ['failed', 'rate_limited'])
       .is('personal_sent_at', null)
       .or(`retry_after.is.null,retry_after.lte.${now}`)
       .lte('retry_count', MAX_RETRIES - 1);
 
-    const found = (retryableRaw ?? []) as unknown as RetryableRecipient[];
+    const found = (retryableRaw ?? []) as RetryableRecipient[];
 
     if (fetchErr) throw fetchErr;
     if (found.length === 0) {
-      return NextResponse.json({
-        retried: 0,
-        message: 'No retryable recipients found',
-      });
+      return NextResponse.json(NOTHING_TO_RETRY);
     }
 
     // A rate-limited message from this month is in the month's count already.
@@ -113,26 +105,41 @@ export async function POST(
       if (!gate.allowed) return gateResponse(gate);
     }
 
-    /* eslint-disable convoreal/supabase-write-guard --
-       Per-recipient status bookkeeping inside the send loop. Every row
-       here was just read back under the same client, and the loop
-       already records a per-recipient outcome in error_message, so a
-       row-count check on each write would add noise without telling the
-       caller anything it does not already report. */
     // Mark all as pending before starting so they don't get double-queued
-    const { data: queued, error: queueErr } = await ctx.supabase
-      .from('broadcast_recipients')
-      .update({ status: 'pending' })
-      .in(
-        'id',
-        found.map((r) => r.id)
-      )
-      .in('status', ['failed', 'rate_limited'])
-      .is('personal_sent_at', null)
-      .select('id');
-    if (queueErr) throw queueErr;
-    const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
-    const retryable = found.filter((r) => queuedIds.has(r.id));
+    const retryable: RetryableRecipient[] = [];
+
+    const putBack = async () => {
+      for (const status of ['failed', 'rate_limited']) {
+        for (const ids of idChunks(
+          retryable.filter((r) => r.status === status)
+        )) {
+          const { error: restoreErr } = await ctx.supabase
+            .from('broadcast_recipients')
+            // eslint-disable-next-line convoreal/supabase-write-guard
+            .update({ status })
+            .in('id', ids)
+            .eq('status', 'pending');
+          if (restoreErr) throw restoreErr;
+        }
+      }
+    };
+
+    for (const ids of idChunks(found)) {
+      const { data: queued, error: queueErr } = await ctx.supabase
+        .from('broadcast_recipients')
+        .update({ status: 'pending' })
+        .in('id', ids)
+        .in('status', ['failed', 'rate_limited'])
+        .is('personal_sent_at', null)
+        .select('id');
+      if (queueErr) {
+        await putBack();
+        throw queueErr;
+      }
+      const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
+      retryable.push(...found.filter((r) => queuedIds.has(r.id)));
+    }
+    if (retryable.length === 0) return NextResponse.json(NOTHING_TO_RETRY);
 
     if (uncounted > 0) {
       const recount = await checkPlanLimit(
@@ -141,212 +148,44 @@ export async function POST(
         retryable.filter(isEarlier).length
       );
       if (!recount.allowed) {
-        for (const status of ['failed', 'rate_limited']) {
-          const ids = retryable
-            .filter((r) => r.status === status)
-            .map((r) => r.id);
-          if (ids.length === 0) continue;
-          const { error: restoreErr } = await ctx.supabase
-            .from('broadcast_recipients')
-            .update({ status })
-            .in('id', ids)
-            .eq('status', 'pending');
-          if (restoreErr) throw restoreErr;
-        }
+        await putBack();
         return gateResponse({ ...recount, reason: OVERLAPPING_SEND_REASON });
       }
     }
 
-    let succeeded = 0;
-    let failed = 0;
-    let rateLimited = 0;
-
-    for (let i = 0; i < retryable.length; i += BATCH_SIZE) {
-      // A long retry leaves people waiting, and a member can message one of
-      // them from their own WhatsApp in the meantime.
-      const { data: waiting, error: waitingErr } = await ctx.supabase
-        .from('broadcast_recipients')
-        .select('id')
-        .in(
-          'id',
-          retryable.slice(i, i + BATCH_SIZE).map((r) => r.id)
-        )
-        .eq('status', 'pending')
-        .is('personal_sent_at', null);
-      if (waitingErr) throw waitingErr;
-      const waitingIds = new Set((waiting ?? []).map((r) => r.id as string));
-      const batch = retryable
-        .slice(i, i + BATCH_SIZE)
-        .filter((r) => waitingIds.has(r.id));
-
-      const apiRecipients = batch
-        .filter((r) => r.contact?.phone)
-        .map((r) => ({
-          phone: r.contact!.phone as string,
-          params: [], // variables will be resolved by the broadcast route
-        }));
-
-      if (apiRecipients.length === 0) continue;
-
-      let batchResults: Array<{
-        phone: string;
-        status: 'sent' | 'failed' | 'rate_limited';
-        whatsapp_message_id?: string;
-        error?: string;
-        isRateLimited?: boolean;
-      }> = [];
-
-      try {
-        // Re-use the existing broadcast send route — it handles template
-        // resolution, WhatsApp API call, and message persistence.
-        const res = await fetch(
-          new URL('/api/whatsapp/broadcast', request.url).toString(),
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              // Forward session cookie so the broadcast route can authenticate
-              cookie: request.headers.get('cookie') ?? '',
-              ...(request.headers.get('authorization')
-                ? { authorization: request.headers.get('authorization')! }
-                : {}),
-            },
-            body: JSON.stringify({
-              recipients: apiRecipients,
-              template_name: broadcast.template_name,
-              template_language: broadcast.template_language ?? 'en_US',
-            }),
-          }
-        );
-
-        if (res.ok) {
-          const data = await res.json();
-          batchResults = data.results ?? [];
-        } else {
-          // Entire batch failed (auth/config issue) — mark all as failed
-          for (const r of batch) {
-            const newCount = (r.retry_count ?? 0) + 1;
-            await ctx.supabase
-              .from('broadcast_recipients')
-              .update({
-                status: 'failed',
-                retry_count: newCount,
-                retry_after: null,
-                error_message: `Retry batch request failed: ${res.status}`,
-              })
-              .eq('id', r.id);
-            failed++;
-          }
-          continue;
-        }
-      } catch (err) {
-        for (const r of batch) {
-          const newCount = (r.retry_count ?? 0) + 1;
-          await ctx.supabase
-            .from('broadcast_recipients')
-            .update({
-              status: 'failed',
-              retry_count: newCount,
-              retry_after: null,
-              error_message:
-                err instanceof Error ? err.message : 'Network error',
-            })
-            .eq('id', r.id);
-          failed++;
-        }
-        continue;
-      }
-
-      // Map results back to recipients
-      const byPhone = new Map(batchResults.map((r) => [r.phone, r]));
-
-      for (const recipient of batch) {
-        const phone = recipient.contact?.phone as string | undefined;
-        const result = phone ? byPhone.get(phone) : undefined;
-        const newCount = (recipient.retry_count ?? 0) + 1;
-
-        if (!result || result.status === 'failed') {
-          const errMsg = result?.error ?? 'No result returned';
-          const isRL = result?.isRateLimited ?? isRateLimitError(errMsg);
-          const backoffMs = Math.min(300_000, 1000 * Math.pow(2, newCount)); // cap 5m
-
-          await ctx.supabase
-            .from('broadcast_recipients')
-            .update({
-              status:
-                isRL && newCount < MAX_RETRIES ? 'rate_limited' : 'failed',
-              retry_count: newCount,
-              retry_after:
-                isRL && newCount < MAX_RETRIES
-                  ? new Date(Date.now() + backoffMs).toISOString()
-                  : null,
-              error_message: errMsg,
-            })
-            .eq('id', recipient.id);
-
-          if (isRL && newCount < MAX_RETRIES) {
-            rateLimited++;
-          } else {
-            failed++;
-          }
-        } else {
-          await ctx.supabase
-            .from('broadcast_recipients')
-            .update({
-              status: 'sent',
-              sent_at: new Date().toISOString(),
-              whatsapp_message_id: result.whatsapp_message_id ?? null,
-              error_message: null,
-              retry_count: newCount,
-            })
-            .eq('id', recipient.id);
-          succeeded++;
-        }
-      }
-
-      if (i + BATCH_SIZE < retryable.length) {
-        await sleep(BATCH_DELAY_MS);
-      }
-    }
-
-    /* eslint-enable convoreal/supabase-write-guard */
-
-    // Update broadcast status based on remaining failures
-    const { data: summary } = await ctx.supabase
-      .from('broadcast_recipients')
-      .select('status')
-      .eq('broadcast_id', broadcastId);
-
-    const allFailed = summary?.every((r) => r.status === 'failed');
-    // 'sending' counts as outstanding: a row claimed by a dispatcher is
-    // still in flight, and calling the broadcast finished would take it
-    // out of the sweep's sight and strand it unsent.
-    const anyPending = summary?.some((r) =>
-      ['pending', 'rate_limited', 'sending'].includes(r.status)
-    );
-
-    // This one the campaign screen reads, so a status that never landed
-    // would leave a finished send showing as still sending.
-    const { data: statusSaved } = await ctx.supabase
+    const { data: reopened, error: reopenErr } = await ctx.supabase
       .from('broadcasts')
-      .update({
-        status: allFailed ? 'failed' : anyPending ? 'sending' : 'sent',
-      })
+      .update({ status: 'sending' })
       .eq('id', broadcastId)
+      .eq('account_id', ctx.accountId)
       .select('id');
-
-    if (!statusSaved?.length) {
-      console.warn(
-        '[POST /api/broadcasts/[id]/retry-failed] Broadcast status not saved:',
-        broadcastId
-      );
+    if (reopenErr || !reopened?.length) {
+      await putBack();
+      throw reopenErr ?? new Error('Broadcast could not be reopened');
     }
+
+    await dispatchBroadcast(broadcastId, ctx.accountId, ctx.userId);
+
+    const statuses: string[] = [];
+    for (const ids of idChunks(retryable)) {
+      const { data: outcome, error: outcomeErr } = await ctx.supabase
+        .from('broadcast_recipients')
+        .select('id, status')
+        .eq('broadcast_id', broadcastId)
+        .in('id', ids);
+      if (outcomeErr) throw outcomeErr;
+      statuses.push(...(outcome ?? []).map((r) => r.status as string));
+    }
+    const succeeded = statuses.filter((status) =>
+      DELIVERED_STATUSES.includes(status)
+    ).length;
+    const failed = statuses.filter((status) => status === 'failed').length;
 
     return NextResponse.json({
       retried: retryable.length,
       succeeded,
       failed,
-      rateLimited,
+      rateLimited: statuses.length - succeeded - failed,
     });
   } catch (err) {
     return toErrorResponse(err);

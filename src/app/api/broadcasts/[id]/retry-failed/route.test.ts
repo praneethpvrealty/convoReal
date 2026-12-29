@@ -7,13 +7,15 @@ interface Recipient {
   status: string;
   retry_count: number;
   personal_sent_at: string | null;
-  contact: { id: string; phone: string };
 }
 
 const state = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
   afterRead: null as (() => void) | null,
   afterQueue: null as (() => void) | null,
+  broadcast: 'sent',
+  reopens: true,
+  idLists: [] as number[],
 }));
 
 function recipients() {
@@ -36,6 +38,7 @@ function recipients() {
       return builder;
     },
     in: (key: string, values: unknown[]) => {
+      if (key === 'id') state.idLists.push(values.length);
       tests.push((row) => values.includes(row[key]));
       return builder;
     },
@@ -62,20 +65,18 @@ function recipients() {
 
 function broadcasts() {
   const builder: Record<string, unknown> = {
-    single: async () => ({
-      data: {
-        id: 'b1',
-        template_name: 'agency_update_notice',
-        template_language: 'en',
-        template_variables: {},
-        account_id: 'acct-1',
-      },
-      error: null,
-    }),
+    single: async () => ({ data: { id: 'b1' }, error: null }),
+    update: (value: { status: string }) => {
+      if (state.reopens) state.broadcast = value.status;
+      return builder;
+    },
     then: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: [{ id: 'b1' }], error: null }).then(resolve),
+      Promise.resolve({
+        data: state.reopens ? [{ id: 'b1' }] : [],
+        error: null,
+      }).then(resolve),
   };
-  for (const step of ['select', 'eq', 'update']) builder[step] = () => builder;
+  for (const step of ['select', 'eq']) builder[step] = () => builder;
   return builder;
 }
 
@@ -104,6 +105,20 @@ vi.mock('@/lib/billing/gates', async (original) => ({
   },
 }));
 
+const dispatch = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/broadcasts/sender', () => ({ dispatchBroadcast: dispatch }));
+
+const rate = vi.hoisted(() => ({ success: true }));
+vi.mock('@/lib/rate-limit', async (original) => ({
+  ...(await original<object>()),
+  checkRateLimit: async () => ({
+    success: rate.success,
+    remaining: 0,
+    reset: Date.now() + 1000,
+    limit: 5,
+  }),
+}));
+
 import { POST } from './route';
 
 const row = (id: string, over: Partial<Recipient> = {}): Recipient => ({
@@ -112,7 +127,6 @@ const row = (id: string, over: Partial<Recipient> = {}): Recipient => ({
   status: 'failed',
   retry_count: 0,
   personal_sent_at: null,
-  contact: { id: `c-${id}`, phone: `+9198000000${id}` },
   ...over,
 });
 
@@ -125,36 +139,35 @@ const sentPersonally = (id: string) => () =>
     }
   );
 
-async function retry() {
-  const phones: string[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (_url: string, init: { body: string }) => {
-      const body = JSON.parse(init.body) as {
-        recipients: Array<{ phone: string }>;
-      };
-      phones.push(...body.recipients.map((entry) => entry.phone));
-      return Response.json({
-        results: body.recipients.map((entry) => ({
-          phone: entry.phone,
-          status: 'sent',
-        })),
-      });
-    })
-  );
+async function retry(outcomes: Record<string, string> = {}) {
+  const sent: string[] = [];
+  dispatch.mockImplementation(async () => {
+    if (state.broadcast !== 'sending') return 0;
+    const queued = state.rows.filter((entry) => entry.status === 'pending');
+    for (const entry of queued) {
+      sent.push(entry.id as string);
+      entry.status = outcomes[entry.id as string] ?? 'sent';
+    }
+    return queued.length;
+  });
   const response = await POST(
     new Request('https://app.test/api', {
       method: 'POST',
     }) as unknown as NextRequest,
     { params: Promise.resolve({ id: 'b1' }) }
   );
-  return { phones, body: await response.json() };
+  return { sent, status: response.status, body: await response.json() };
 }
 
 describe('POST /api/broadcasts/[id]/retry-failed', () => {
   beforeEach(() => {
     state.afterRead = null;
     state.afterQueue = null;
+    state.broadcast = 'sent';
+    state.reopens = true;
+    state.idLists = [];
+    rate.success = true;
+    dispatch.mockReset();
     gate.reply = { allowed: true };
     gate.recount = { allowed: true };
     gate.calls = [];
@@ -165,9 +178,66 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
     ] as unknown as typeof state.rows;
   });
 
+  it('[BRC-007] hands the failed people to the sender the broadcast first went out with', async () => {
+    const { sent, body } = await retry({ '02': 'failed' });
+    expect(dispatch.mock.calls).toEqual([['b1', 'acct-1', 'user-1']]);
+    expect(sent).toEqual(['01', '02']);
+    expect(body).toEqual({
+      retried: 2,
+      succeeded: 1,
+      failed: 1,
+      rateLimited: 0,
+    });
+  });
+
+  it('[BRC-007] counts a message that is still waiting as one that will be tried again', async () => {
+    const { body } = await retry({ '01': 'rate_limited', '02': 'pending' });
+    expect(body).toMatchObject({ succeeded: 0, failed: 0, rateLimited: 2 });
+  });
+
+  it('[BRC-007] puts everyone back when the broadcast cannot be reopened', async () => {
+    state.reopens = false;
+    const { status } = await retry();
+    expect(status).toBe(500);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(state.rows.map((r) => r.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+    ]);
+  });
+
+  it('[BRC-007] leaves the broadcast closed when no one is left to retry', async () => {
+    state.afterRead = () => {
+      sentPersonally('01')();
+      sentPersonally('02')();
+    };
+    const { body } = await retry();
+    expect(body).toMatchObject({ retried: 0 });
+    expect(state.broadcast).toBe('sent');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('[BRC-007] looks up a long list a hundred people at a time', async () => {
+    state.rows = Array.from({ length: 250 }, (_, i) =>
+      row(`r${i}`)
+    ) as unknown as typeof state.rows;
+    const { body } = await retry();
+    expect(body).toMatchObject({ retried: 250, succeeded: 250 });
+    expect(Math.max(...state.idLists)).toBe(100);
+  });
+
+  it('[BRC-007] queues no one when the member is sending too often', async () => {
+    rate.success = false;
+    const { status } = await retry();
+    expect(status).toBe(429);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(state.rows[0].status).toBe('failed');
+  });
+
   it('[CPL-044] never retries someone messaged from a personal WhatsApp', async () => {
-    const { phones, body } = await retry();
-    expect(phones).toEqual(['+919800000001', '+919800000002']);
+    const { sent, body } = await retry();
+    expect(sent).toEqual(['01', '02']);
     expect(body).toMatchObject({ retried: 2, succeeded: 2 });
   });
 
@@ -175,8 +245,8 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
     '[CPL-044] leaves out someone messaged personally while the retry runs (%s)',
     async (moment) => {
       state[moment] = sentPersonally('02');
-      const { phones } = await retry();
-      expect(phones).toEqual(['+919800000001']);
+      const { sent } = await retry();
+      expect(sent).toEqual(['01']);
       expect(state.rows[1].status).toBe('failed');
     }
   );
@@ -199,8 +269,8 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
   it('[BIL-004] puts everyone back when another send used the room meanwhile', async () => {
     state.rows.push(row('04', { status: 'rate_limited' }) as never);
     gate.recount = { allowed: false, reason: 'Used up' };
-    const { phones, body } = await retry();
-    expect(phones).toEqual([]);
+    const { sent, body } = await retry();
+    expect(sent).toEqual([]);
     expect(body.error).toMatch(/at the same moment/);
     expect(state.rows.map((r) => r.status)).toEqual([
       'failed',
@@ -213,9 +283,9 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
   it('[BIL-004] retries no one when the failed messages would pass the plan limit', async () => {
     state.rows.push(row('04', { status: 'rate_limited' }) as never);
     gate.reply = { allowed: false, reason: 'Only 1 left' };
-    const { phones, body } = await retry();
+    const { sent, body } = await retry();
     expect(gate.calls).toEqual([['broadcasts', 2]]);
-    expect(phones).toEqual([]);
+    expect(sent).toEqual([]);
     expect(body).toMatchObject({ error: 'Only 1 left' });
     expect(state.rows.map((r) => r.status)).toEqual([
       'failed',

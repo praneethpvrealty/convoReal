@@ -11625,6 +11625,24 @@
             "mobile/components/personal-send-sheet.tsx",
             "mobile/app/(app)/broadcast/[id].tsx"
           ]
+        },
+        {
+          "id": "BRC-007",
+          "rule": "Retry failed puts a broadcast's failed and rate-limited recipients back in the queue and sends them through the sender the broadcast first went out with, so a retry carries the same template values, header media and language, leaves out anyone who has since opted out, and cannot run beside another send of the same broadcast. It is held to the same limit on how often a member may start a send. The reply counts what became of the people it retried, and one still waiting is counted as to be tried again. If the broadcast cannot be reopened, everyone goes back as they were and nobody is messaged.",
+          "tests": [
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BRC-007]"
+            },
+            {
+              "file": "src/lib/broadcasts/retried-recipient.test.ts",
+              "case": "[BRC-007]"
+            }
+          ],
+          "guards": [
+            "src/app/api/broadcasts/[id]/retry-failed/route.ts",
+            "src/lib/broadcasts/sender.ts"
+          ]
         }
       ]
     },
