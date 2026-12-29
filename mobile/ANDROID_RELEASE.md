@@ -224,10 +224,11 @@ could reach Sentry in recorded links. Now:
 
 - Links lose everything after `?` or `#`. Share and invite tokens, phone
   numbers, coordinates and Google place IDs in what is left are masked.
-- Messages and errors also have emails, phone numbers, tokens and place
-  IDs masked.
-- The same cleaning covers errors, traces, breadcrumbs, crashes and the
-  trace name in upload headers.
+- Messages, errors and traces (span names and data included) also have
+  emails, phone numbers, tokens and place IDs masked. Trace IDs and
+  record IDs in paths are kept.
+- Link cleaning also covers breadcrumbs and the trace name in upload
+  headers.
 
 This is live on the website, and on Android through an OTA update. An
 Android emulator run with made-up data (before the place ID rules) found
@@ -243,6 +244,9 @@ Limits:
   first launch of an older build is not covered. Include the fixes in the
   next production build.
 - iOS needs a new build to get any of this.
+- A native crash is sent by the platform SDK and does not pass through
+  `lib/sentry-sanitize.ts`. Breadcrumbs copied to it from JavaScript have
+  had links cleaned, but not emails or phone numbers in other text.
 - Unusual text, such as search words typed into an error message, has
   no pattern to match and is not masked.
 - Not tested on a physical phone, a Play-signed build or real Sentry.
