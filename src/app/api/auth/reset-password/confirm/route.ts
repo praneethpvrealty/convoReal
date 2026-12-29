@@ -1,51 +1,13 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
 import { NextResponse } from 'next/server';
-import crypto from 'crypto';
 
-/**
- * Verifies the HMAC-signed reset token.
- * Returns the userId if valid, or null if invalid/expired.
- */
-function verifyResetToken(token: string, secret: string): string | null {
-  try {
-    const decoded = Buffer.from(token, 'base64url').toString('utf-8');
-    const parts = decoded.split('.');
-    if (parts.length !== 3) return null;
-
-    const [userId, expiresAtStr, providedSig] = parts;
-    const expiresAt = Number(expiresAtStr);
-
-    // Check expiry
-    if (isNaN(expiresAt) || Date.now() > expiresAt) return null;
-
-    // Verify HMAC signature
-    const payload = `${userId}.${expiresAtStr}`;
-    const expectedSig = crypto
-      .createHmac('sha256', secret)
-      .update(payload)
-      .digest('hex');
-
-    if (
-      providedSig.length !== expectedSig.length ||
-      !crypto.timingSafeEqual(
-        Buffer.from(providedSig, 'hex'),
-        Buffer.from(expectedSig, 'hex')
-      )
-    ) {
-      return null;
-    }
-
-    return userId;
-  } catch {
-    return null;
-  }
-}
+import { resolveResetToken } from '@/lib/auth/password-reset';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export async function POST(request: Request) {
   try {
     const { token, password } = await request.json();
 
-    if (!token || !password) {
+    if (!token || typeof token !== 'string' || !password) {
       return NextResponse.json(
         { error: 'Token and password are required' },
         { status: 400 }
@@ -59,17 +21,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // eslint-disable-next-line convoreal/no-inline-service-role-client -- verifies the reset token, not a client
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseServiceKey) {
-      return NextResponse.json(
-        { error: 'Server configuration error' },
-        { status: 500 }
-      );
-    }
-
-    const userId = verifyResetToken(token, supabaseServiceKey);
+    const userId = await resolveResetToken(token);
 
     if (!userId) {
       return NextResponse.json(

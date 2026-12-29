@@ -1,64 +1,53 @@
-import { supabaseAdmin } from '@/lib/supabase/admin';
-import { NextResponse } from 'next/server';
-import { sendTransactionalEmail } from '@/lib/email';
-import crypto from 'crypto';
+import { createHash } from 'node:crypto';
 
-/**
- * Generates an HMAC-signed password-reset token that encodes the user ID
- * and an expiry timestamp.  No Supabase redirect flow needed — the token
- * travels as a plain query parameter and is verified server-side when the
- * user submits a new password.
- */
-function generateResetToken(userId: string, secret: string): string {
-  const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour
-  const payload = `${userId}.${expiresAt}`;
-  const signature = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('hex');
-  // URL-safe base64 of "userId.expiresAt.signature"
-  return Buffer.from(`${payload}.${signature}`).toString('base64url');
+import { NextResponse } from 'next/server';
+
+import { createResetToken, findLoginByEmail } from '@/lib/auth/password-reset';
+import { sendTransactionalEmail } from '@/lib/email';
+import {
+  checkRateLimit,
+  rateLimitResponse,
+  RATE_LIMITS,
+} from '@/lib/rate-limit';
+
+function getClientIp(request: Request): string {
+  const xff = request.headers.get('x-forwarded-for');
+  if (xff) return xff.split(',')[0].trim();
+  return request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
 export async function POST(request: Request) {
   try {
-    const { email } = await request.json();
+    const body = await request.json();
+    const email = typeof body?.email === 'string' ? body.email.trim() : '';
 
     if (!email) {
       return NextResponse.json({ error: 'Email is required' }, { status: 400 });
     }
 
-    // eslint-disable-next-line convoreal/no-inline-service-role-client -- signs the reset token, not a client
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (!supabaseServiceKey) {
-      return NextResponse.json(
-        { error: 'Supabase admin client is not configured' },
-        { status: 500 }
-      );
-    }
-
-    const admin = supabaseAdmin();
-
-    // Look up the user by email so we can embed their ID in the token
-    const { data: userList, error: listError } =
-      await admin.auth.admin.listUsers();
-
-    if (listError) {
-      return NextResponse.json({ error: listError.message }, { status: 500 });
-    }
-
-    const user = userList.users.find(
-      (u) => u.email?.toLowerCase() === email.toLowerCase()
+    const byIp = await checkRateLimit(
+      `password-reset-ip:${getClientIp(request)}`,
+      RATE_LIMITS.passwordResetIp
     );
+    if (!byIp.success) return rateLimitResponse(byIp);
 
-    if (!user) {
+    const emailKey = createHash('sha256')
+      .update(email.toLowerCase())
+      .digest('hex');
+    const byEmail = await checkRateLimit(
+      `password-reset:${emailKey}`,
+      RATE_LIMITS.passwordReset
+    );
+    if (!byEmail.success) return rateLimitResponse(byEmail);
+
+    const login = await findLoginByEmail(email);
+
+    if (!login) {
       // Don't reveal whether the email exists — return success silently
       return NextResponse.json({ success: true });
     }
 
-    // Build the signed token and reset URL
-    const token = generateResetToken(user.id, supabaseServiceKey);
+    const token = createResetToken(login);
     const requestUrl = new URL(request.url);
     const origin = requestUrl.origin;
     const resetLink = `${origin}/reset-password?token=${token}`;

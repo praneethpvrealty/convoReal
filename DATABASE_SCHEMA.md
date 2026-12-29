@@ -73,6 +73,10 @@ Pending team member invitations.
 
 `redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023). Both also clear `profiles.team_id`, which names a team of the account being left (ACC-025).
 
+#### `password_reset_login(p_email, p_user_id)` (migration 20261229171000)
+
+- Finds one login by email or id and returns its id and a hash of its password hash and email. A reset link is signed with that hash, so it stops working once either changes (ACC-047). SECURITY DEFINER, execute granted to the service role only.
+
 ---
 
 ### Group B: Contacts Book

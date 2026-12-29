@@ -264,6 +264,11 @@ export const RATE_LIMITS = {
    *  enabling brute-force token enumeration. With 256-bit tokens the
    *  enumeration risk is theoretical; this is belt-and-braces. */
   invitationPeek: { limit: 30, windowMs: 60_000 },
+  /** Password-reset emails to one address. Counted for unknown addresses
+   *  too, so the limit does not reveal who has a login. */
+  passwordReset: { limit: 3, windowMs: 3_600_000 },
+  /** The same requests, per IP. An office shares one address. */
+  passwordResetIp: { limit: 20, windowMs: 3_600_000 },
   /** Invitation redeem (authed, per-IP+user). Tighter than peek —
    *  successful redemption mutates two profiles and an invite row, so
    *  the abuse surface is "spam join attempts." */

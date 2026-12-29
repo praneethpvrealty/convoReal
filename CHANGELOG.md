@@ -19,6 +19,12 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Password-reset links now work only once.** Changing the password or email
+  also ends every reset link sent before. One address can get three reset emails
+  an hour, and the reset finds every login however many there are.
+  **Migration required:** apply `20261229171000_password_reset_login.sql` before
+  this version is deployed. Reset links sent before the update stop working.
+
 - **Password-reset links are no longer written to the server log.** When the
   reset email could not be sent, the log kept the person's email address and a
   link that worked for an hour. A server with no email service now shows an error

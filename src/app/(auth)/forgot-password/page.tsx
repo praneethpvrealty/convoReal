@@ -31,6 +31,11 @@ export default function ForgotPasswordPage() {
         body: JSON.stringify({ email }),
       });
       const data = await response.json();
+      if (response.status === 429) {
+        throw new Error(
+          'Too many reset requests. Check your inbox for an earlier email, or try again in an hour.'
+        );
+      }
       if (!response.ok) {
         throw new Error(data.error || 'Failed to request password reset link');
       }
