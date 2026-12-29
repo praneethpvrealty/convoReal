@@ -178,6 +178,11 @@ export function memorySupabase(
         filters.push((row) => values.includes(row[column]));
         return builder;
       },
+      like(column: string, pattern: string) {
+        const suffix = pattern.replace(/^%/, '');
+        filters.push((row) => String(row[column] ?? '').endsWith(suffix));
+        return builder;
+      },
       gte(column: string, value: unknown) {
         filters.push((row) => String(row[column]) >= String(value));
         return builder;

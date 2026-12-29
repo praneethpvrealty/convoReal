@@ -72,7 +72,8 @@ const EDITED = '2026-01-01';
 const schema = () => `
 ${AUTH_SCHEMA}CREATE TABLE auth.users (id uuid PRIMARY KEY);
 CREATE TABLE accounts (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, owner_user_id uuid
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, owner_user_id uuid,
+  status text NOT NULL DEFAULT 'active'
 );
 CREATE TABLE teams (id uuid PRIMARY KEY);
 CREATE TABLE profiles (

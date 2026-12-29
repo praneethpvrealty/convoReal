@@ -28,6 +28,10 @@ import {
   buildGateLeadAlert,
   gateInquirySource,
 } from '@/lib/showcase/visitor-capture';
+import {
+  BLOCKED_PHONE_MESSAGE,
+  isBlockedPhone,
+} from '@/lib/contacts/blocked-phone';
 
 const INQUIRY_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
 const INQUIRY_ACCOUNT_LIMIT = { limit: 60, windowMs: 60_000 };
@@ -145,6 +149,18 @@ export async function POST(request: Request) {
       );
     }
 
+    if (account.status === 'archived')
+      return NextResponse.json(
+        { error: 'This showcase is unavailable.' },
+        { status: 400 }
+      );
+    if (await isBlockedPhone(admin, accountId, normalizedPhone)) {
+      return NextResponse.json(
+        { error: BLOCKED_PHONE_MESSAGE },
+        { status: 403 }
+      );
+    }
+
     const systemUserId = account.owner_user_id;
     const sellerPage = body.sellerPage
       ? await resolveSellerPage(admin, body.sellerPage, accountId)
@@ -156,11 +172,6 @@ export async function POST(request: Request) {
       user_id: string;
     }> = [];
     if (propertyIds) {
-      if (account.status === 'archived')
-        return NextResponse.json(
-          { error: 'This showcase is unavailable.' },
-          { status: 400 }
-        );
       const { data: listed, error: listedError } = await admin
         .from('properties')
         .select('id, title, property_code, user_id')

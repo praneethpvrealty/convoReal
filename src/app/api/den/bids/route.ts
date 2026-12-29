@@ -85,6 +85,23 @@ export const GET = withDenAuth(async (ctx) => {
     (revealedContacts || []).map((c) => [c.id as string, c])
   );
 
+  const { data: blocks, error: blocksError } = bidderAccountIds.length
+    ? await db
+        .from('account_blocks')
+        .select('blocked_account_id')
+        .in(
+          'owner_contact_id',
+          ctx.links.map((link) => link.contactId)
+        )
+        .in('blocked_account_id', bidderAccountIds)
+    : { data: [], error: null };
+  if (blocksError) {
+    console.error('[den/bids GET] block lookup failed:', blocksError.message);
+  }
+  const blockedBidders = new Set(
+    (blocks || []).map((row) => row.blocked_account_id as string)
+  );
+
   const payload = rows.map((bid) => {
     const property = propertyById.get(bid.property_id as string);
     const revealed =
@@ -109,6 +126,7 @@ export const GET = withDenAuth(async (ctx) => {
       resolved_at: bid.resolved_at,
       bidder_agency:
         agencyById.get(bid.bidder_account_id as string) ?? 'A verified agency',
+      bidder_blocked: blockedBidders.has(bid.bidder_account_id as string),
       // Masked until accepted.
       bidder_contact: revealed
         ? { name: revealed.name ?? null, phone: revealed.phone ?? null }

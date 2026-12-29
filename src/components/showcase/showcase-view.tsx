@@ -40,6 +40,7 @@ import {
 import { propertyEarnsRent } from '@/lib/inventory/earns-rent';
 import { RENTAL_INCOME_LABEL } from '@/lib/inventory/list-scope';
 import {
+  Flag,
   Search,
   MapPin,
   Loader2,
@@ -86,6 +87,7 @@ import { PriceHint } from '@/components/ui/price-hint';
 import { Textarea } from '@/components/ui/textarea';
 import { ShowcaseLeadBot } from '@/components/showcase/showcase-lead-bot';
 import { TeaserGate } from '@/components/showcase/teaser-gate';
+import { ReportDialog } from '@/components/moderation/report-dialog';
 import {
   AddToInventory,
   useShowcaseImportViewers,
@@ -516,6 +518,7 @@ export function ShowcaseView({
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   // The photo and title paint on the tap; the rest of the panel follows
   // in a second, interruptible render.
+  const [reportingListing, setReportingListing] = useState(false);
   const selectedId = selectedProperty?.id;
   const detailsReady = useDeferredValue(selectedId) === selectedId;
 
@@ -4852,6 +4855,24 @@ export function ShowcaseView({
                           />
                         )}
                       </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setReportingListing(true)}
+                      className="mt-6 inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white"
+                    >
+                      <Flag className="size-3.5" />
+                      Report this listing
+                    </button>
+                    {reportingListing && (
+                      <ReportDialog
+                        title="Report this listing"
+                        endpoint="/api/public/content-reports"
+                        target={{ property_id: selectedProperty.id }}
+                        askEmail
+                        onClose={() => setReportingListing(false)}
+                      />
                     )}
 
                     {!isAgentMode && !selectedAvailabilityNotice && (

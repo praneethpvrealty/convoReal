@@ -85,6 +85,7 @@ import {
   forwardableText,
   messagePreview,
 } from '@/lib/message-actions';
+import { ReportDialog } from '@/components/report-dialog';
 import {
   HIDE_ACTION_LABEL,
   HIDE_CONFIRM_MESSAGE,
@@ -251,6 +252,7 @@ export default function ConversationScreen() {
   } | null>(null);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [resend, setResend] = useState<Message | null>(null);
+  const [reportFor, setReportFor] = useState<string | null>(null);
   const [forwardFor, setForwardFor] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState(false);
   // Message the thread has just jumped to from a quote, tinted until the
@@ -1024,6 +1026,15 @@ export default function ConversationScreen() {
                   label: HIDE_ACTION_LABEL,
                   onPress: () => confirmHide(actionsFor.message),
                 },
+                ...(actionsFor.message.sender_type === 'customer'
+                  ? [
+                      {
+                        icon: 'flag-outline' as const,
+                        label: 'Report message',
+                        onPress: () => setReportFor(actionsFor.message.id),
+                      },
+                    ]
+                  : []),
               ]
             : []
         }
@@ -1048,6 +1059,11 @@ export default function ConversationScreen() {
         contactId={conversation?.contact?.id}
         status={conversation?.status}
         isArchived={conversation?.is_archived}
+      />
+      <ReportDialog
+        title="Report this message"
+        target={reportFor ? { kind: 'message', id: reportFor } : null}
+        onClose={() => setReportFor(null)}
       />
       <AppDialog {...dialogProps} />
       <AppDialog {...callLogProps} />

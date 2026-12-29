@@ -9,6 +9,13 @@ const state: {
   notified: Record<string, unknown>[];
 } = { pending: 0, insertError: null, requests: [], notified: [] };
 
+vi.mock('@/lib/showcase/archived-workspace', () => ({
+  archivedWorkspaceResponse: async () => null,
+}));
+vi.mock('@/lib/contacts/blocked-phone', () => ({
+  BLOCKED_PHONE_MESSAGE: 'blocked',
+  isBlockedPhone: async () => false,
+}));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: async () => ({ success: true }),
   rateLimitResponse: () => new Response(null, { status: 429 }),

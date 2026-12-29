@@ -7,6 +7,7 @@ import {
 } from '@/lib/inventory/documents';
 import { trackDocumentView } from '@/lib/documents/track-view';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 function getClientIp(request: Request): string {
   const xff = request.headers.get('x-forwarded-for');
@@ -68,6 +69,12 @@ export async function POST(request: Request) {
         { status: 404 }
       );
     }
+
+    const archived = await archivedWorkspaceResponse(
+      admin,
+      docRequest.account_id
+    );
+    if (archived) return archived;
 
     if (docRequest.status !== 'approved') {
       return NextResponse.json(

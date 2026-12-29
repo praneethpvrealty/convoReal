@@ -43,6 +43,7 @@ import {
 } from '@/lib/storage/stored-file-deletion';
 import type { Property } from '@/types';
 import { toRoomCount } from '@/lib/inventory/room-count';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // GET /api/properties/[id]
 // Returns a single property with full relations (owner + interested_contacts)
@@ -948,8 +949,11 @@ export async function PUT(
     if (updateError) {
       console.error('[PUT /api/properties/[id]] Update error:', updateError);
       return NextResponse.json(
-        { error: 'Failed to update property' },
-        { status: 500 }
+        {
+          error:
+            contentPolicyMessage(updateError) ?? 'Failed to update property',
+        },
+        { status: contentPolicyMessage(updateError) ? 422 : 500 }
       );
     }
 

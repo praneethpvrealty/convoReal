@@ -28,6 +28,7 @@ import { useFavorites } from '@/lib/favorites-store';
 import { resolveDisplayName } from '@/lib/display-name';
 import { haptic } from '@/lib/haptics';
 import { openHelpCentre } from '@/lib/help-centre';
+import { openSupportEmail, SUPPORT_EMAIL } from '@/lib/support-email';
 import {
   isWorkspaceAdmin,
   MENU_LINKS,
@@ -263,6 +264,20 @@ export default function MoreScreen() {
             web app to use them.
           </Text>
         </View>
+      </View>
+
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+        ]}
+      >
+        <InfoRow
+          icon="mail-outline"
+          label="Contact support"
+          value={SUPPORT_EMAIL}
+          onPress={() => void openSupportEmail().catch(() => haptic.warn())}
+        />
       </View>
 
       <Pressable

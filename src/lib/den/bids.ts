@@ -11,6 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { DEN_BID_EXPIRY_DAYS } from './costs';
 import { sendDenNotification } from './notify';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 export const DEN_BID_RECEIVED_TEMPLATE_NAME = 'den_bid_received';
 export const DEN_BID_UPDATE_TEMPLATE_NAME = 'den_bid_update';
@@ -87,6 +88,7 @@ export async function transitionBid(
     .in('status', from)
     .select('*')
     .maybeSingle();
+  if (contentPolicyMessage(error)) throw error;
   if (error) {
     console.error('[den-bids] transition failed:', error.message);
     return null;

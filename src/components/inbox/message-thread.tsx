@@ -88,6 +88,7 @@ import {
   botPauseUpdate,
   type BotPauseRow,
 } from '@/lib/conversations/bot-pause';
+import { ReportDialog } from '@/components/moderation/report-dialog';
 
 interface ReplyDraft {
   id: string;
@@ -353,6 +354,7 @@ export function MessageThread({
 
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   const [forwardMessage, setForwardMessage] = useState<Message | null>(null);
+  const [reportMessageId, setReportMessageId] = useState<string | null>(null);
 
   // Profiles are bounded by RLS to rows the current user is allowed to
   // see — today that's just the current user, but the dropdown keeps the
@@ -1541,6 +1543,7 @@ export function MessageThread({
                           void setMessageState(msg, pinAction(msg))
                         }
                         onHide={() => confirmHide(msg)}
+                        onReport={() => setReportMessageId(msg.id)}
                       >
                         <MessageBubble
                           message={msg}
@@ -1602,6 +1605,15 @@ export function MessageThread({
           if (!open) setForwardMessage(null);
         }}
       />
+
+      {reportMessageId && (
+        <ReportDialog
+          title="Report this message"
+          endpoint="/api/content-reports"
+          target={{ target_type: 'message', target_id: reportMessageId }}
+          onClose={() => setReportMessageId(null)}
+        />
+      )}
 
       <LogCallPrompt
         dial={pendingDial}

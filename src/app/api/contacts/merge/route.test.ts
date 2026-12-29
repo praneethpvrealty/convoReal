@@ -82,6 +82,31 @@ describe('POST /api/contacts/merge', () => {
     });
   });
 
+  it('[SAF-003] [SAF-004] keeps the block on the person and the agencies they block as an owner', async () => {
+    tables.contacts[1].blocked_at = '2026-12-29T00:00:00Z';
+    tables.account_blocks = [
+      {
+        account_id: 'account-1',
+        blocked_account_id: 'account-9',
+        owner_contact_id: 'dupe',
+      },
+    ];
+    const res = await POST(
+      new Request('http://localhost/api/contacts/merge', {
+        method: 'POST',
+        body: JSON.stringify({ sourceId: 'dupe', targetId: 'keep' }),
+      }) as never
+    );
+    expect(res.status).toBe(200);
+    expect(tables.contacts[0].blocked_at).toBe('2026-12-29T00:00:00Z');
+    expect(tables.account_blocks).toContainEqual(
+      expect.objectContaining({
+        blocked_account_id: 'account-9',
+        owner_contact_id: 'keep',
+      })
+    );
+  });
+
   describe('[CTM-027] the contact photo', () => {
     const merge = () =>
       POST(

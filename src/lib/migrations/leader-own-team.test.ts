@@ -123,6 +123,8 @@ INSERT INTO profiles VALUES ${list(
   (name, [account, role, team]) =>
     `${key(name)}, ${quote(name)}, ${key(account)}, '${role}', ${key(team)}, ${name === 'viewer'}`
 )};
+CREATE TABLE accounts (id uuid PRIMARY KEY, status text NOT NULL DEFAULT 'active');
+INSERT INTO accounts (id) SELECT DISTINCT account_id FROM profiles WHERE account_id IS NOT NULL;
 GRANT SELECT ON profiles, teams TO anon, authenticated;
 GRANT UPDATE ON teams TO anon, authenticated;
 ${['is_account_member', 'is_account_writer'].map(latestFunction).join('\n')}

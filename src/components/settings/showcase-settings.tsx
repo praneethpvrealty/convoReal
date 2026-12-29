@@ -45,6 +45,7 @@ import {
   type ShowcaseStyle,
 } from '@/lib/showcase/style';
 import { ShowcasePresentationControls } from '@/components/settings/showcase-presentation-controls';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 /** Mirrors the reserved list in resolveSubdomainFromHost()
  *  (src/lib/showcase/public-data.ts) — these labels resolve to the main
@@ -415,7 +416,10 @@ export function ShowcaseSettingsPanel() {
     } catch (err) {
       console.error('Error saving showcase settings:', err);
       toast.error(
-        err instanceof Error ? err.message : 'Failed to save showcase settings'
+        contentPolicyMessage(err) ??
+          (err instanceof Error
+            ? err.message
+            : 'Failed to save showcase settings')
       );
     } finally {
       setSaving(false);

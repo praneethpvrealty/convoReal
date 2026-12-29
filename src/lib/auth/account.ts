@@ -39,6 +39,7 @@ import {
   type AccountRole,
   type OrgRole,
 } from './roles';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // ------------------------------------------------------------
 // Errors
@@ -122,6 +123,9 @@ export function toErrorResponse(err: unknown): NextResponse {
   ) {
     return NextResponse.json({ error: err.message }, { status: err.status });
   }
+
+  const refused = contentPolicyMessage(err);
+  if (refused) return NextResponse.json({ error: refused }, { status: 422 });
 
   // Handle common configuration/user-facing errors thrown as standard Error objects
   if (

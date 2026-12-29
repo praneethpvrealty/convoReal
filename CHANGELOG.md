@@ -19,6 +19,17 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **You can now report and block people, and abusive text is refused.** Report a
+  listing, a message, an offer or a shared requirement from its own screen.
+  Block a contact to stop their WhatsApp messages and forms, or block an agency
+  to stop its shares or offers. A short word list refuses abusive and sexual
+  text in published listings, showcase pages, offers and shared requirements.
+  ConvoReal staff review reports under Admin, Reports, and can hide a listing.
+  An archived workspace is now closed everywhere, including its showcase and the
+  mobile app. The support email is on the Help page and in the app.
+  **Migrations required:** apply `20261229150000_content_safety.sql` before this
+  version is deployed, then `20261229150100_content_safety_guards.sql` and
+  `20261229150200_archived_workspace_access.sql` after it.
 - **Your last 5 live Helper results now stay after a restart.** The clock button
   on the live Helper is always there and opens them on your phone and on the web,
   with today's names and details. Only you can see them, they are deleted after

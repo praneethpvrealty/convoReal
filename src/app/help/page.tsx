@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, BookOpen, FileText, PlayCircle } from 'lucide-react';
 import { BRANDING } from '@/config/branding';
 import { HELP_GUIDES } from './guides';
+import { PublicEmailLink } from '@/components/landing/public-email-link';
 
 export const metadata: Metadata = {
   title: 'Help Centre',
@@ -94,6 +95,22 @@ export default function HelpPage() {
               </p>
             </div>
           </div>
+        </section>
+
+        <section
+          id="contact"
+          className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/50 p-6"
+        >
+          <h2 className="font-black text-white">Contact us</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            For help, or to report content or a person on {BRANDING.name}, write
+            to{' '}
+            <PublicEmailLink
+              email={BRANDING.supportEmail}
+              className="font-bold text-indigo-300 hover:text-indigo-200"
+            />
+            .
+          </p>
         </section>
       </div>
     </main>

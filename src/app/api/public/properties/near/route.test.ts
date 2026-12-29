@@ -16,6 +16,9 @@ const {
   lookupStore: new Map<string, unknown>(),
 }));
 
+vi.mock('@/lib/showcase/archived-workspace', () => ({
+  archivedWorkspaceResponse: async () => null,
+}));
 vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: () => ({
     from() {

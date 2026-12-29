@@ -25,18 +25,21 @@ const profile: SessionProfile = {
 
 describe('[ACC-008] toMobileProfile', () => {
   it('keeps the account scope and read-only flag from the API answer', () => {
-    expect(toMobileProfile(profile)).toEqual({
+    expect(toMobileProfile(profile, { status: 'archived' })).toEqual({
       account_id: 'acct-1',
       account_role: 'agent',
       org_role: 'org_agent',
       full_name: 'Asha',
       active_ui_language: 'kn',
       is_read_only: true,
+      account_status: 'archived',
     });
   });
 
   it('refuses a profile with no account to scope to', () => {
-    expect(toMobileProfile({ ...profile, account_id: null })).toBeNull();
-    expect(toMobileProfile({ ...profile, account_role: null })).toBeNull();
+    expect(toMobileProfile({ ...profile, account_id: null }, null)).toBeNull();
+    expect(
+      toMobileProfile({ ...profile, account_role: null }, null)
+    ).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { generateSubmissionCode } from '@/lib/showcase/listing-verification';
 import { resolveRequirementLinkByToken } from '@/lib/requirements/respond';
 import { requirementReference } from '@/lib/requirements/share';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // POST /api/public/list-property
 // Public "List your property" submission for the seller funnel.
@@ -111,6 +112,9 @@ export async function POST(request: NextRequest) {
     if (!a.success) return rateLimitResponse(a);
 
     const db = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(db, accountId);
+    if (archived) return archived;
 
     // Account must exist and have a public WhatsApp number to receive
     // the verification message.

@@ -177,10 +177,11 @@ export async function POST(request: NextRequest) {
 
     const { data: account } = await db
       .from('accounts')
-      .select('id')
+      .select('id, status')
       .eq('id', accountId)
       .maybeSingle();
-    if (!account) return new NextResponse(null, { status: 204 });
+    if (!account || account.status === 'archived')
+      return new NextResponse(null, { status: 204 });
 
     // Resolve ref → contact through resolve_showcase_visitor (migration
     // 20260926130000): the contact must belong to this account, a

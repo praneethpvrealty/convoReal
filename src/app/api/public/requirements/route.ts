@@ -12,6 +12,10 @@ import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
+import {
+  BLOCKED_PHONE_MESSAGE,
+  isBlockedPhone,
+} from '@/lib/contacts/blocked-phone';
 
 const REQUIREMENTS_SESSION_LIMIT = { limit: 5, windowMs: 60_000 };
 const REQUIREMENTS_ACCOUNT_LIMIT = { limit: 60, windowMs: 60_000 };
@@ -108,7 +112,7 @@ export async function POST(request: Request) {
     // 1. Fetch account owner to use as default user_id
     const { data: account, error: accountError } = await admin
       .from('accounts')
-      .select('owner_user_id')
+      .select('owner_user_id, status')
       .eq('id', accountId)
       .maybeSingle();
 
@@ -120,6 +124,18 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: 'Invalid account ID' },
         { status: 400 }
+      );
+    }
+
+    if (account.status === 'archived')
+      return NextResponse.json(
+        { error: 'This showcase is unavailable.' },
+        { status: 400 }
+      );
+    if (await isBlockedPhone(admin, accountId, normalizedPhone)) {
+      return NextResponse.json(
+        { error: BLOCKED_PHONE_MESSAGE },
+        { status: 403 }
       );
     }
 

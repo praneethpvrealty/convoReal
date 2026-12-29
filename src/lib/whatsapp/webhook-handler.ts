@@ -736,6 +736,7 @@ async function processMessage(
   );
   if (!contactOutcome) return;
   const contactRecord = contactOutcome.contact;
+  if (contactRecord.blocked_at) return;
 
   const conversation = await findOrCreateConversation(
     accountId,
@@ -1316,6 +1317,7 @@ export interface ContactRow {
   is_merged?: boolean;
   merged_into_id?: string | null;
   do_not_contact?: boolean | null;
+  blocked_at?: string | null;
   is_dead?: boolean | null;
   dead_reason?: string | null;
   buyer_alerts_consent?: 'pending' | 'granted' | 'declined';

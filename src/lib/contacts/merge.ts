@@ -24,6 +24,8 @@ export interface MergeableContactProfile {
   do_not_contact_at?: string | null;
   do_not_contact_by?: string | null;
   do_not_contact_reason?: string | null;
+  blocked_at?: string | null;
+  blocked_by?: string | null;
   stop_asked_at?: string | null;
   is_dead?: boolean | null;
   dead_at?: string | null;
@@ -157,6 +159,11 @@ export function buildContactMergePatch(
     patch.do_not_contact_at = source.do_not_contact_at ?? updatedAt;
     patch.do_not_contact_by = source.do_not_contact_by ?? null;
     patch.do_not_contact_reason = source.do_not_contact_reason ?? null;
+  }
+
+  if (source.blocked_at && !target.blocked_at) {
+    patch.blocked_at = source.blocked_at;
+    patch.blocked_by = source.blocked_by ?? null;
   }
 
   if (source.stop_asked_at && !target.stop_asked_at) {

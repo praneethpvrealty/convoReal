@@ -10,6 +10,11 @@ import {
 } from '@/lib/inventory/location-requests';
 import { isTeaserGated } from '@/lib/inventory/showcase-visibility';
 import { isExistingLead } from '@/lib/showcase/referred-enquiries';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
+import {
+  BLOCKED_PHONE_MESSAGE,
+  isBlockedPhone,
+} from '@/lib/contacts/blocked-phone';
 
 const LOCREQ_IP_LIMIT = { limit: 5, windowMs: 60_000 };
 const LOCREQ_ACCOUNT_LIMIT = { limit: 40, windowMs: 60_000 };
@@ -82,6 +87,16 @@ export async function POST(
     }
 
     const admin = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(admin, account_id);
+    if (archived) return archived;
+
+    if (await isBlockedPhone(admin, account_id, normalizedPhone)) {
+      return NextResponse.json(
+        { error: BLOCKED_PHONE_MESSAGE },
+        { status: 403 }
+      );
+    }
 
     const { data: property, error: propErr } = await admin
       .from('properties')

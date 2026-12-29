@@ -6,9 +6,11 @@ import { formatDistanceToNowStrict } from 'date-fns';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Ban,
   Building2,
   Check,
   Clock3,
+  Flag,
   Inbox,
   Loader2,
   MapPin,
@@ -31,6 +33,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { areasMatchSearch } from '@/lib/contacts/area-variants';
 import { formatInrCompact } from '@/lib/format/currency';
+import { ReportDialog } from '@/components/moderation/report-dialog';
+import {
+  BLOCK_SENDER_DONE,
+  BLOCK_SENDER_HINT,
+} from '@/lib/moderation/block-copy';
 
 type Box = 'received' | 'sent';
 type ShareStatus = 'sent' | 'viewed' | 'responded' | 'declined';
@@ -74,6 +81,7 @@ interface ShareDetail {
   properties: PropertyRow[];
   responsePropertyIds: string[];
   responseProperties: PropertyRow[];
+  senderBlocked: boolean;
 }
 
 async function readJson<T>(response: Response): Promise<T> {
@@ -168,6 +176,7 @@ export function SharedRequirementsContent({
     },
   });
 
+  const [reportId, setReportId] = useState<string | null>(null);
   const detail = useQuery({
     queryKey: ['requirement-account-share', selectedId],
     enabled: Boolean(selectedId),
@@ -210,6 +219,22 @@ export function SharedRequirementsContent({
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : 'Could not respond');
     },
+  });
+
+  const block = useMutation({
+    mutationFn: async ({ id, blocked }: { id: string; blocked: boolean }) =>
+      readJson(
+        await fetch(`/api/requirement-account-shares/${id}/block`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ blocked }),
+        })
+      ),
+    onSuccess: (_data, { blocked }) => {
+      toast.success(blocked ? BLOCK_SENDER_DONE : 'Agency unblocked');
+      void detail.refetch();
+    },
+    onError: (error) => toast.error(error.message),
   });
 
   const decline = useMutation({
@@ -527,6 +552,34 @@ export function SharedRequirementsContent({
                       {selectedPropertyIds.length === 1 ? '' : 'es'}
                     </Button>
                   </div>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setReportId(selected.share.id)}
+                    >
+                      <Flag className="size-4" /> Report
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={block.isPending}
+                      onClick={() =>
+                        block.mutate({
+                          id: selected.share.id,
+                          blocked: !selected.senderBlocked,
+                        })
+                      }
+                    >
+                      <Ban className="size-4" />
+                      {selected.senderBlocked
+                        ? 'Unblock this agency'
+                        : 'Block this agency'}
+                    </Button>
+                    <p className="w-full text-xs text-slate-500">
+                      {BLOCK_SENDER_HINT}
+                    </p>
+                  </div>
                 </>
               ) : (
                 <div className="space-y-3">
@@ -564,6 +617,15 @@ export function SharedRequirementsContent({
           ) : null}
         </DialogContent>
       </Dialog>
+
+      {reportId && (
+        <ReportDialog
+          title="Report this requirement"
+          endpoint="/api/content-reports"
+          target={{ target_type: 'requirement_share', target_id: reportId }}
+          onClose={() => setReportId(null)}
+        />
+      )}
     </div>
   );
 }

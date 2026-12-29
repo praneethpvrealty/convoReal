@@ -17,6 +17,7 @@ import {
   opensByDirectLink,
 } from '@/lib/inventory/showcase-visibility';
 import { BRANDING } from '@/config/branding';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 // GET /api/properties/[id]/og-image
 // Public, crawlable link-preview image for a shared property showcase link.
@@ -58,6 +59,9 @@ export async function GET(
       : query.eq('property_code', id.toUpperCase());
     const { data: raw } = await query.maybeSingle();
     if (!raw) return new NextResponse('Not found', { status: 404 });
+
+    const archived = await archivedWorkspaceResponse(admin, raw.account_id);
+    if (archived) return archived;
 
     // A teaser-gated listing has no public preview at all: this PNG would
     // burn its title, price and cover photo into an image that messenger

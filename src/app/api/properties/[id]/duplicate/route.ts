@@ -7,6 +7,7 @@ import {
 } from '@/lib/rate-limit';
 import { checkPlanLimit, gateResponse } from '@/lib/billing/gates';
 import { buildDuplicateListingInsert } from '@/lib/inventory/duplicate-listing';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 // POST /api/properties/[id]/duplicate
 // Copies an existing listing's details into a new draft — same society,
@@ -75,6 +76,9 @@ export async function POST(
       .single();
 
     if (insertError || !created) {
+      const refused = contentPolicyMessage(insertError);
+      if (refused)
+        return NextResponse.json({ error: refused }, { status: 422 });
       console.error(
         '[POST /api/properties/[id]/duplicate] Insert error:',
         insertError

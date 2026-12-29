@@ -3,6 +3,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { notifyDocumentRequestOwner } from '@/lib/inventory/document-requests';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
+import {
+  BLOCKED_PHONE_MESSAGE,
+  isBlockedPhone,
+} from '@/lib/contacts/blocked-phone';
 
 // Per-IP and per-account caps that bound abuse even when the requester
 // rotates the phone number (the per-phone pending cap below is trivially
@@ -68,6 +73,16 @@ export async function POST(
     }
 
     const admin = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(admin, account_id);
+    if (archived) return archived;
+
+    if (await isBlockedPhone(admin, account_id, normalizedPhone)) {
+      return NextResponse.json(
+        { error: BLOCKED_PHONE_MESSAGE },
+        { status: 403 }
+      );
+    }
 
     // 1. Verify property exists and belongs to the account
     const { data: property, error: propErr } = await admin

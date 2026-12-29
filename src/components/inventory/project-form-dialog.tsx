@@ -41,6 +41,7 @@ import {
 } from '@/lib/projects/project-draft';
 import { storagePublicUrl } from '@/lib/storage/url';
 import type { Project, ProjectReraRegistration } from '@/types';
+import { contentPolicyMessage } from '@/lib/moderation/content-policy';
 
 /** Same client-side downscale property photos get, duplicated rather
  *  than imported — property-form.tsx keeps its own private copy too,
@@ -428,7 +429,8 @@ export function ProjectFormDialog({
     } catch (err) {
       console.error('Project save failed:', err);
       toast.error(
-        err instanceof Error ? err.message : 'Could not save the project'
+        contentPolicyMessage(err) ??
+          (err instanceof Error ? err.message : 'Could not save the project')
       );
     } finally {
       setSaving(false);

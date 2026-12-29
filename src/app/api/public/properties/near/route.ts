@@ -25,6 +25,7 @@ import {
   type NearbyCandidate,
   type NearbyCentre,
 } from '@/lib/showcase/nearby-search';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PLACE_BIAS_RADIUS_KM = 30;
@@ -115,6 +116,9 @@ export async function GET(request: Request) {
     RATE_LIMITS.publicNearSearchAccountDaily
   );
   if (!accountLimit.success) return rateLimitResponse(accountLimit);
+
+  const archived = await archivedWorkspaceResponse(supabaseAdmin(), accountId);
+  if (archived) return archived;
 
   let listingQuery = supabaseAdmin()
     .from('properties')

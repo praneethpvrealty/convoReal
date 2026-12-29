@@ -1,8 +1,12 @@
 import type { AccountContext } from '@/lib/auth/account';
 import { UserFacingError } from '@/lib/auth/account';
-import { lookupAgentShareTarget } from '@/lib/inventory/agent-account-share';
+import {
+  assertNotBlockedBy,
+  lookupAgentShareTarget,
+} from '@/lib/inventory/agent-account-share';
 import { createNotification } from '@/lib/notifications/create';
 import { requirementReference, isShareable } from '@/lib/requirements/share';
+import { isAccountBlocked, setAccountBlocks } from '@/lib/moderation/blocks';
 
 const MAX_PROPERTIES_PER_RESPONSE = 25;
 
@@ -112,6 +116,12 @@ export async function shareRequirementWithAgent(
       alreadyShared: false,
     };
   }
+
+  await assertNotBlockedBy(
+    target.admin,
+    target.recipient.account_id,
+    ctx.accountId
+  );
 
   const { data: rawRequirement, error: requirementError } = await ctx.supabase
     .from('contacts')
@@ -264,6 +274,7 @@ export async function getRequirementAccountShare(
     price: number | null;
     status: string | null;
   }>;
+  senderBlocked: boolean;
 }> {
   const admin = await lookupAdmin();
   const { data: share, error } = await admin
@@ -298,22 +309,35 @@ export async function getRequirementAccountShare(
     share.status = 'viewed';
   }
 
-  const [{ data: responseRows, error: responseError }, inventory] =
-    await Promise.all([
-      admin
-        .from('requirement_account_share_responses')
-        .select('property_id')
-        .eq('share_id', shareId),
-      isRecipient
-        ? admin
-            .from('properties')
-            .select('id, title, location, price, status')
-            .eq('account_id', ctx.accountId)
-            .neq('status', 'Sold')
-            .order('updated_at', { ascending: false })
-            .limit(100)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
+  const [
+    { data: responseRows, error: responseError },
+    inventory,
+    senderBlocked,
+  ] = await Promise.all([
+    admin
+      .from('requirement_account_share_responses')
+      .select('property_id')
+      .eq('share_id', shareId),
+    isRecipient
+      ? admin
+          .from('properties')
+          .select('id, title, location, price, status')
+          .eq('account_id', ctx.accountId)
+          .neq('status', 'Sold')
+          .order('updated_at', { ascending: false })
+          .limit(100)
+      : Promise.resolve({ data: [], error: null }),
+    isRecipient
+      ? isAccountBlocked(admin, {
+          accountId: ctx.accountId,
+          blockedAccountId: share.account_id,
+          ownerContactId: null,
+        }).catch((err: unknown) => {
+          console.error('[requirement-share] block lookup failed:', err);
+          return false;
+        })
+      : false,
+  ]);
   if (responseError) throw responseError;
   if (inventory.error) throw inventory.error;
 
@@ -354,6 +378,7 @@ export async function getRequirementAccountShare(
     })),
     responsePropertyIds,
     responseProperties,
+    senderBlocked,
   };
 }
 
@@ -454,6 +479,35 @@ export async function declineRequirementAccountShare(
     .maybeSingle();
   if (error) throw error;
   if (!data) throw new UserFacingError('Shared requirement not found', 404);
+}
+
+export async function setRequirementSenderBlocked(
+  ctx: AccountContext,
+  shareId: string,
+  blocked: boolean
+): Promise<void> {
+  const admin = await lookupAdmin();
+  const { data: share, error } = await admin
+    .from('requirement_account_shares')
+    .select('account_id')
+    .eq('id', shareId)
+    .eq('recipient_account_id', ctx.accountId)
+    .eq('recipient_user_id', ctx.userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!share) throw new UserFacingError('Shared requirement not found', 404);
+  await setAccountBlocks(
+    admin,
+    [
+      {
+        accountId: ctx.accountId,
+        blockedAccountId: share.account_id as string,
+        ownerContactId: null,
+      },
+    ],
+    blocked,
+    ctx.userId
+  );
 }
 
 function toSummary(

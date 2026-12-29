@@ -61,6 +61,15 @@ const BugsTab = dynamic(() => import('./bugs-tab'), {
   ),
 });
 
+const ContentReportsTab = dynamic(() => import('./content-reports-tab'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-96 items-center justify-center">
+      <ConvoRealLoader size={26} label="Loading reports" />
+    </div>
+  ),
+});
+
 const SupportTab = dynamic(() => import('./support-tab'), {
   ssr: false,
   loading: () => (
@@ -173,6 +182,7 @@ export default function AdminDashboardPage() {
     | 'demand'
     | 'signups'
     | 'support'
+    | 'reports'
     | 'guidance'
     | 'ai-keys'
     | 'bot-replies'
@@ -819,6 +829,16 @@ export default function AdminDashboardPage() {
           }`}
         >
           Support
+        </button>
+        <button
+          onClick={() => setActiveTab('reports')}
+          className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-all ${
+            activeTab === 'reports'
+              ? 'border-primary bg-primary/5 text-white'
+              : 'border-transparent text-slate-400 hover:text-white'
+          }`}
+        >
+          Reports
         </button>
         <button
           onClick={() => setActiveTab('guidance')}
@@ -1997,6 +2017,8 @@ export default function AdminDashboardPage() {
       {activeTab === 'demand' && <DemandTab />}
 
       {activeTab === 'support' && <SupportTab />}
+
+      {activeTab === 'reports' && <ContentReportsTab />}
 
       {activeTab === 'guidance' && <GuidanceValuesTab />}
 

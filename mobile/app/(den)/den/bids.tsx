@@ -21,6 +21,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
+import { ModerationActions } from '@/components/moderation-actions';
+import { ReportDialog } from '@/components/report-dialog';
 import { EmptyState, PrimaryButton } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { storagePublicUrl } from '@/lib/storage-url';
@@ -28,9 +30,14 @@ import { fetchDenBids, respondToBid, type DenBid } from '@/lib/den-api';
 import { friendlyError } from '@/lib/errors';
 import { chatListTime, formatInr } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { setBidderBlocked } from '@/lib/moderation-api';
 import { queryClient } from '@/lib/query';
 import { radius, spacing, useTheme, type ThemeColors } from '@/lib/theme';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
+import {
+  BLOCK_BIDDER_DONE,
+  BLOCK_BIDDER_HINT,
+} from '@shared/lib/moderation/block-copy';
 
 function statusColor(status: string, colors: ThemeColors): string {
   switch (status) {
@@ -60,6 +67,7 @@ export default function DenBidsScreen() {
   const pull = usePullRefresh(refetch);
 
   const [revealedId, setRevealedId] = useState<string | null>(null);
+  const [reportId, setReportId] = useState<string | null>(null);
   const { show, close, dialogProps } = useAppDialog();
 
   const respond = useMutation({
@@ -77,6 +85,25 @@ export default function DenBidsScreen() {
         message: friendlyError(
           e instanceof ApiError ? e.message : 'Try again.'
         ),
+      });
+    },
+  });
+
+  const block = useMutation({
+    mutationFn: ({ id, blocked }: { id: string; blocked: boolean }) =>
+      setBidderBlocked(id, blocked),
+    onSuccess: (_data, { blocked }) => {
+      haptic.success();
+      void queryClient.invalidateQueries({ queryKey: ['den-bids'] });
+      if (blocked) {
+        show({ title: 'Agency blocked', message: BLOCK_BIDDER_DONE });
+      }
+    },
+    onError: (e) => {
+      haptic.warn();
+      show({
+        title: 'Could not update the block',
+        message: friendlyError(e.message),
       });
     },
   });
@@ -286,10 +313,24 @@ export default function DenBidsScreen() {
                   Deal room open — continue on the web Den for Token Safe.
                 </Text>
               ) : null}
+
+              <ModerationActions
+                reportLabel="Report offer"
+                blocked={bid.bidder_blocked}
+                busy={block.isPending}
+                hint={BLOCK_BIDDER_HINT}
+                onReport={() => setReportId(bid.id)}
+                onBlock={(blocked) => block.mutate({ id: bid.id, blocked })}
+              />
             </View>
           );
         })
       )}
+      <ReportDialog
+        title="Report this offer"
+        target={reportId ? { kind: 'bid', id: reportId } : null}
+        onClose={() => setReportId(null)}
+      />
       <AppDialog {...dialogProps} />
     </ScrollView>
   );

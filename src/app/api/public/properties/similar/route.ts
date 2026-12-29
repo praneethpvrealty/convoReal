@@ -8,6 +8,7 @@ import {
 } from '@/lib/inventory/showcase-visibility';
 import { EARNS_RENT_FIELD } from '@/lib/inventory/earns-rent';
 import type { Property } from '@/types';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 /**
  * GET /api/public/properties/similar
@@ -149,6 +150,9 @@ export async function GET(request: Request) {
         : seedPrice;
 
     const client = supabaseAdmin();
+
+    const archived = await archivedWorkspaceResponse(client, accountId);
+    if (archived) return archived;
 
     // Fetch a broad candidate pool — same account, published, available, excluding current property
     let candidateQuery = client

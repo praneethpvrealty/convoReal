@@ -49,6 +49,7 @@ function renderToolbar(
       onForward={vi.fn()}
       onTogglePin={handlers.onTogglePin ?? vi.fn()}
       onHide={handlers.onHide ?? vi.fn()}
+      onReport={vi.fn()}
     >
       <div>bubble</div>
     </MessageActions>

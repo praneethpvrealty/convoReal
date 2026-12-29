@@ -4,6 +4,7 @@ import { ownPhotoKey, PRIVATE_BUCKET } from '@/lib/inventory/gated-photos';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { maskPhone } from '@/lib/inventory/location-guard';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 const REVEAL_IMAGE_LIMIT = { limit: 60, windowMs: 60_000 };
 
@@ -48,6 +49,11 @@ export async function GET(
     if (property?.account_id !== locRequest.account_id) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
+    const archived = await archivedWorkspaceResponse(
+      admin,
+      locRequest.account_id
+    );
+    if (archived) return archived;
     if (
       locRequest.share_token_expires_at &&
       new Date() > new Date(locRequest.share_token_expires_at)

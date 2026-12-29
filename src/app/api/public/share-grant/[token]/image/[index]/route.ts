@@ -5,6 +5,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { isGrantLive, type ShareGrant } from '@/lib/inventory/share-grants';
 import { maskPhone } from '@/lib/inventory/location-guard';
 import { watermarkImage, watermarkLabel } from '@/lib/storage/watermark';
+import { archivedWorkspaceResponse } from '@/lib/showcase/archived-workspace';
 
 const GRANT_IMAGE_LIMIT = { limit: 60, windowMs: 60_000 };
 
@@ -65,6 +66,8 @@ export async function GET(
     if (property?.account_id !== grant.account_id) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
+    const archived = await archivedWorkspaceResponse(admin, grant.account_id);
+    if (archived) return archived;
     if (!isGrantLive(grant)) {
       return NextResponse.json({ error: 'Link expired' }, { status: 410 });
     }

@@ -9,6 +9,7 @@ import {
   buildSharedPropertyCopy,
   SHARED_PROPERTY_COLUMNS,
 } from '@/lib/inventory/shared-property-copy';
+import { isAccountBlocked } from '@/lib/moderation/blocks';
 
 const MAX_PROPERTIES_PER_SHARE = 25;
 
@@ -78,6 +79,24 @@ export async function lookupAgentShareTarget(
     hasConvoRealAccount: rows.length > 0,
     senderProfile,
   };
+}
+
+export async function assertNotBlockedBy(
+  admin: SupabaseClient,
+  recipientAccountId: string,
+  senderAccountId: string
+): Promise<void> {
+  const blocked = await isAccountBlocked(admin, {
+    accountId: recipientAccountId,
+    blockedAccountId: senderAccountId,
+    ownerContactId: null,
+  });
+  if (blocked) {
+    throw new UserFacingError(
+      'This agency is not accepting shares from your workspace.',
+      403
+    );
+  }
 }
 
 export async function phoneHasConvoRealAccount(
@@ -162,6 +181,14 @@ export async function shareInventoryWithAgent(
       alreadySharedCount: 0,
       pending: [],
     };
+  }
+
+  if (target.recipient) {
+    await assertNotBlockedBy(
+      target.admin,
+      target.recipient.account_id,
+      ctx.accountId
+    );
   }
 
   const { data: sourceRows, error: sourceError } = await ctx.supabase
