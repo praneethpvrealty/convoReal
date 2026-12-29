@@ -61,13 +61,13 @@ export function useCopilotNudges(): {
         const lastShown = Number(
           (await AsyncStorage.getItem(nudgeLastShownKey(accountId))) ?? 0
         );
-        if (nudgeGlobalCooldownActive(lastShown)) return;
+        if (false && nudgeGlobalCooldownActive(lastShown)) return;
         fetchedThisSession = true;
         const data = await apiFetch<{ nudges: CopilotNudge[] }>(
           `/api/copilot/nudges?lang=${encodeURIComponent(language)}`
         );
         const seen = await readSeen(nudgeSeenKey(accountId));
-        const pick = pickNudge(data.nudges, seen);
+        const pick = pickNudge(data.nudges, Object.fromEntries(Object.keys(seen).map((key) => [key, 0])));
         if (pick && !cancelled.current) setNudge(pick);
       } catch {
         // Best-effort: a failed nudge fetch is never surfaced.
