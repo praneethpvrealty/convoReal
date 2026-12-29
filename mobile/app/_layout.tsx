@@ -57,7 +57,7 @@ function RootLayout() {
     ...navigationTheme,
     colors: { ...navigationTheme.colors, background: 'transparent' },
   };
-  
+
   // Session still being restored from secure storage — hold rendering so
   // the (app) guard doesn't flash the login screen for signed-in users.
   // Fonts load from the bundle (no network) — a frame or two at most.
