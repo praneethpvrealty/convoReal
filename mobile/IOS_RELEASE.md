@@ -271,8 +271,7 @@ start with the workspace ID, so they are declared as linked.
 Required reasons: `UserDefaults` `CA92.1` and `1C8F.1`,
 `SystemBootTime` `35F9.1`, `FileTimestamp` `C617.1`. `1C8F.1` covers the
 app group shared with the widget: `@bacons/apple-targets` reads and writes
-it but ships no manifest. The rest match Sentry and React Native, and pods
-add their own (disk space, for example).
+it but ships no manifest. The rest match Sentry and React Native.
 
 **Settle before submitting:**
 
@@ -295,8 +294,13 @@ add their own (disk space, for example).
 - Payment info is not declared: no screen asks for a card or bank account
   number. The payment reference fields are free text, so one could be typed
   in.
-- Pods add `0A2A.1` (`expo-file-system`) to the root manifest. Apple
-  reserves that reason for SDKs. Look for a warning in the upload email.
+- `expo-file-system` reasons (`0A2A.1`, `3B52.1`, `E174.1`, `85F4.1`) are not
+  in the root manifest of IPA 10 (`a4d97d9`). Expo installs a prebuilt
+  framework, so the pod install finds no manifest to merge. They are in
+  `ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/`, while
+  Apple documents the framework root. Whether Apple's tools read the nested
+  file is not known: check the archive's privacy report and the upload email.
+  Do not copy `0A2A.1` into `app.json`; Apple reserves it for SDKs.
 - Check the generated `PrivacyInfo.xcprivacy` in the next build, in the app
   and in the widget extension, and Xcode's privacy report.
 
