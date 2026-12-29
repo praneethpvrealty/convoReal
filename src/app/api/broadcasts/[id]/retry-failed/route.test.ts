@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   afterQueue: null as (() => void) | null,
   broadcast: 'sent',
   reopens: true,
+  idLists: [] as number[],
 }));
 
 function recipients() {
@@ -37,6 +38,7 @@ function recipients() {
       return builder;
     },
     in: (key: string, values: unknown[]) => {
+      if (key === 'id') state.idLists.push(values.length);
       tests.push((row) => values.includes(row[key]));
       return builder;
     },
@@ -163,6 +165,7 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
     state.afterQueue = null;
     state.broadcast = 'sent';
     state.reopens = true;
+    state.idLists = [];
     rate.success = true;
     dispatch.mockReset();
     gate.reply = { allowed: true };
@@ -202,6 +205,26 @@ describe('POST /api/broadcasts/[id]/retry-failed', () => {
       'failed',
       'failed',
     ]);
+  });
+
+  it('[BRC-007] leaves the broadcast closed when no one is left to retry', async () => {
+    state.afterRead = () => {
+      sentPersonally('01')();
+      sentPersonally('02')();
+    };
+    const { body } = await retry();
+    expect(body).toMatchObject({ retried: 0 });
+    expect(state.broadcast).toBe('sent');
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('[BRC-007] looks up a long list a hundred people at a time', async () => {
+    state.rows = Array.from({ length: 250 }, (_, i) =>
+      row(`r${i}`)
+    ) as unknown as typeof state.rows;
+    const { body } = await retry();
+    expect(body).toMatchObject({ retried: 250, succeeded: 250 });
+    expect(Math.max(...state.idLists)).toBe(100);
   });
 
   it('[BRC-007] queues no one when the member is sending too often', async () => {

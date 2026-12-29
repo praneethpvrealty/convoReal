@@ -24,7 +24,20 @@ import {
 export const maxDuration = 300;
 
 const MAX_RETRIES = 5;
+const ID_CHUNK = 100;
+const NOTHING_TO_RETRY = {
+  retried: 0,
+  message: 'No retryable recipients found',
+};
 const DELIVERED_STATUSES = ['sent', 'delivered', 'read', 'replied'];
+
+function idChunks(rows: { id: string }[]): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < rows.length; i += ID_CHUNK) {
+    chunks.push(rows.slice(i, i + ID_CHUNK).map((r) => r.id));
+  }
+  return chunks;
+}
 
 export async function POST(
   request: NextRequest,
@@ -77,10 +90,7 @@ export async function POST(
 
     if (fetchErr) throw fetchErr;
     if (found.length === 0) {
-      return NextResponse.json({
-        retried: 0,
-        message: 'No retryable recipients found',
-      });
+      return NextResponse.json(NOTHING_TO_RETRY);
     }
 
     // A rate-limited message from this month is in the month's count already.
@@ -96,35 +106,40 @@ export async function POST(
     }
 
     // Mark all as pending before starting so they don't get double-queued
-    const { data: queued, error: queueErr } = await ctx.supabase
-      .from('broadcast_recipients')
-      .update({ status: 'pending' })
-      .in(
-        'id',
-        found.map((r) => r.id)
-      )
-      .in('status', ['failed', 'rate_limited'])
-      .is('personal_sent_at', null)
-      .select('id');
-    if (queueErr) throw queueErr;
-    const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
-    const retryable = found.filter((r) => queuedIds.has(r.id));
+    const retryable: RetryableRecipient[] = [];
 
     const putBack = async () => {
       for (const status of ['failed', 'rate_limited']) {
-        const ids = retryable
-          .filter((r) => r.status === status)
-          .map((r) => r.id);
-        if (ids.length === 0) continue;
-        const { error: restoreErr } = await ctx.supabase
-          .from('broadcast_recipients')
-          // eslint-disable-next-line convoreal/supabase-write-guard
-          .update({ status })
-          .in('id', ids)
-          .eq('status', 'pending');
-        if (restoreErr) throw restoreErr;
+        for (const ids of idChunks(
+          retryable.filter((r) => r.status === status)
+        )) {
+          const { error: restoreErr } = await ctx.supabase
+            .from('broadcast_recipients')
+            // eslint-disable-next-line convoreal/supabase-write-guard
+            .update({ status })
+            .in('id', ids)
+            .eq('status', 'pending');
+          if (restoreErr) throw restoreErr;
+        }
       }
     };
+
+    for (const ids of idChunks(found)) {
+      const { data: queued, error: queueErr } = await ctx.supabase
+        .from('broadcast_recipients')
+        .update({ status: 'pending' })
+        .in('id', ids)
+        .in('status', ['failed', 'rate_limited'])
+        .is('personal_sent_at', null)
+        .select('id');
+      if (queueErr) {
+        await putBack();
+        throw queueErr;
+      }
+      const queuedIds = new Set((queued ?? []).map((r) => r.id as string));
+      retryable.push(...found.filter((r) => queuedIds.has(r.id)));
+    }
+    if (retryable.length === 0) return NextResponse.json(NOTHING_TO_RETRY);
 
     if (uncounted > 0) {
       const recount = await checkPlanLimit(
@@ -151,17 +166,16 @@ export async function POST(
 
     await dispatchBroadcast(broadcastId, ctx.accountId, ctx.userId);
 
-    const { data: outcome, error: outcomeErr } = await ctx.supabase
-      .from('broadcast_recipients')
-      .select('id, status')
-      .eq('broadcast_id', broadcastId)
-      .in(
-        'id',
-        retryable.map((r) => r.id)
-      );
-    if (outcomeErr) throw outcomeErr;
-
-    const statuses = (outcome ?? []).map((r) => r.status as string);
+    const statuses: string[] = [];
+    for (const ids of idChunks(retryable)) {
+      const { data: outcome, error: outcomeErr } = await ctx.supabase
+        .from('broadcast_recipients')
+        .select('id, status')
+        .eq('broadcast_id', broadcastId)
+        .in('id', ids);
+      if (outcomeErr) throw outcomeErr;
+      statuses.push(...(outcome ?? []).map((r) => r.status as string));
+    }
     const succeeded = statuses.filter((status) =>
       DELIVERED_STATUSES.includes(status)
     ).length;
