@@ -36,6 +36,7 @@ describe('the iOS privacy manifest', () => {
       EmailAddress: ['AppFunctionality'],
       PhoneNumber: ['AppFunctionality'],
       PhysicalAddress: ['AppFunctionality'],
+      OtherFinancialInfo: ['AppFunctionality'],
       PreciseLocation: ['AppFunctionality'],
       Contacts: ['AppFunctionality'],
       EmailsOrTextMessages: ['AppFunctionality', 'Analytics'],

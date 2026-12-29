@@ -240,22 +240,28 @@ advertising networks or data brokers. Every type below is linked to the
 user, because requests are signed in and rows are saved under the user or
 workspace.
 
-| Apple data type                       | What it is here                                                          | Purpose                      |
-| ------------------------------------- | ------------------------------------------------------------------------ | ---------------------------- |
-| Name, email, phone                    | Sign-in and profile; people saved in the CRM                             | App functionality            |
-| Physical address                      | Customer address on an invoice (`components/invoice-editor-sheet.tsx`)   | App functionality            |
-| Precise location                      | "Near me" sends full coordinates (`app/(app)/(tabs)/properties.tsx`)     | App functionality            |
-| Contacts                              | Phone contacts the user picks (`lib/device-contacts.ts`)                 | App functionality            |
-| Emails or text messages               | WhatsApp conversations; some text is kept in the AI request log          | App functionality, analytics |
-| Photos or videos                      | Listing, contact and chat media                                          | App functionality            |
-| Audio data                            | Voice notes and Helper recordings                                        | App functionality            |
-| Customer support                      | Helper support tickets (`support_tickets`)                               | App functionality            |
-| Other user content                    | Listings, notes, deals, documents, Helper questions                      | App functionality, analytics |
-| Search history                        | Helper voice transcripts and some questions; search text in request URLs | App functionality, analytics |
-| User ID                               | Saved with records and Helper usage                                      | App functionality, analytics |
-| Device ID                             | Expo push token (`notification_devices`)                                 | App functionality            |
-| Product interaction                   | Helper answers and tours (`copilot_events`)                              | Analytics                    |
-| Crash, performance, other diagnostics | Sentry errors, crashes and a 10% sample of traces                        | App functionality            |
+| Apple data type                       | What it is here                                                                   | Purpose                      |
+| ------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------- |
+| Name, email, phone                    | Sign-in and profile; people saved in the CRM                                      | App functionality            |
+| Physical address                      | Customer address on an invoice (`components/invoice-editor-sheet.tsx`)            | App functionality            |
+| Other financial info                  | Deal, token, TDS and brokerage amounts, invoices with GSTIN and PAN, lead budgets | App functionality            |
+| Precise location                      | "Near me" sends full coordinates (`app/(app)/(tabs)/properties.tsx`)              | App functionality            |
+| Contacts                              | Phone contacts the user picks (`lib/device-contacts.ts`)                          | App functionality            |
+| Emails or text messages               | WhatsApp conversations; some text is kept in the AI request log                   | App functionality, analytics |
+| Photos or videos                      | Listing, contact and chat media                                                   | App functionality            |
+| Audio data                            | Voice notes and Helper recordings                                                 | App functionality            |
+| Customer support                      | Helper support tickets (`support_tickets`)                                        | App functionality            |
+| Other user content                    | Listings, notes, deals, documents, Helper questions                               | App functionality, analytics |
+| Search history                        | Helper voice transcripts and some questions; search text in request URLs          | App functionality, analytics |
+| User ID                               | Saved with records and Helper usage                                               | App functionality, analytics |
+| Device ID                             | Expo push token (`notification_devices`)                                          | App functionality            |
+| Product interaction                   | Helper answers and tours (`copilot_events`)                                       | Analytics                    |
+| Crash, performance, other diagnostics | Sentry errors, crashes and a 10% sample of traces                                 | App functionality            |
+
+The diagnostic purpose is app functionality alone. Apple's definition of it
+includes "minimize app crashes" and "improve scalability and performance",
+Sentry's manifest uses the same purpose, and `/privacy` says the data is
+used to fix bugs. Add analytics if traces are ever used to study behaviour.
 
 Sentry's own manifest and guide mark the three diagnostic types as not
 linked. Here the SDK adds a per-install ID to events
@@ -270,15 +276,25 @@ add their own (disk space, for example).
 
 **Settle before submitting:**
 
-- Precise location rests on `/privacy`, which says the position can appear
-  in hosting logs. How long Vercel, Supabase and Cloudflare keep request
-  URLs is not confirmed. If none keeps them past the request, Apple does
-  not count it as collected.
+- Precise location: treat as collected. Apple counts data kept longer than
+  needed to answer the request, and three or more decimal places as precise.
+  "Near me" sends full coordinates in the URL of `GET /api/properties`,
+  which then puts a box centred on them in its Supabase query. Vercel's
+  request logs keep query strings (seen on the Pro team, on a request
+  without coordinates; its docs give up to 14 days by plan). Supabase's
+  API logs held them for at least six days. No logged "Near me" request has
+  been seen, so this follows from how it works, not from a recorded example.
+  Drop the type only if neither log keeps coordinates.
 - No real Sentry event or project setting (IP storage, retention, data
   scrubbing) was checked. Keep the diagnostic types linked unless they
   show otherwise.
-- GSTIN, PAN and deal amounts are treated as other user content. Decide
-  whether to declare other financial info as well.
+- GSTIN and PAN: Apple has no tax ID type and does not say where one goes.
+  They are declared with the invoice as other financial info. The amounts
+  belong there either way ("any other financial information"). Uploaded ID
+  documents stay under photos and other user content.
+- Payment info is not declared: no screen asks for a card or bank account
+  number. The payment reference fields are free text, so one could be typed
+  in.
 - Pods add `0A2A.1` (`expo-file-system`) to the root manifest. Apple
   reserves that reason for SDKs. Look for a warning in the upload email.
 - Check the generated `PrivacyInfo.xcprivacy` in the next build, in the app
