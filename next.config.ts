@@ -301,7 +301,7 @@ const nextConfig: NextConfig = {
     const apexRedirects = [
       {
         source:
-            '/:path((?!\\.well-known/(?:apple-app-site-association|assetlinks\\.json)$).*)',
+          '/:path((?!\\.well-known/(?:apple-app-site-association|assetlinks\\.json)$).*)',
         has: [{ type: 'host' as const, value: escapeRegExp(baseDomain) }],
         destination: `https://www.${baseDomain}/:path`,
         permanent: true,
