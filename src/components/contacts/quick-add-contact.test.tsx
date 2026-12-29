@@ -75,6 +75,17 @@ async function addContact() {
 }
 
 describe('[CTM-023] QuickAddContact', () => {
+  it('[CTM-023] opens and closes the new contact section from its heading', () => {
+    render(<QuickAddContact query="Vijay" onCreated={vi.fn()} />);
+    const heading = screen.getByRole('button', { name: /as a new contact/ });
+    expect(heading.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(heading);
+    const close = screen.getByRole('button', { name: 'Close new contact' });
+    expect(close.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(close);
+    expect(screen.queryByLabelText('New contact name')).toBeNull();
+  });
+
   it('creates the contact through POST /api/contacts and hands it back', async () => {
     const fetchMock = stubFetch(201, { id: 'c-new' });
     const onCreated = vi.fn();

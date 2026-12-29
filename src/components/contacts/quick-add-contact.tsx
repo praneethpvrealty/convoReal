@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, UserPlus } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { ClearableInput } from '@/components/ui/clearable-field';
 import { createClient } from '@/lib/supabase/client';
@@ -40,6 +40,7 @@ export function QuickAddContact({
     return (
       <button
         type="button"
+        aria-expanded={false}
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
@@ -51,6 +52,7 @@ export function QuickAddContact({
       >
         <UserPlus className="size-3.5 shrink-0" />
         <span className="truncate">{quickAddLabel(query)}</span>
+        <ChevronDown className="ml-auto size-3.5 shrink-0" />
       </button>
     );
   }
@@ -183,7 +185,17 @@ function QuickAddForm({
         className
       )}
     >
-      <p className="text-[11px] font-semibold text-slate-300">New contact</p>
+      <button
+        type="button"
+        aria-expanded
+        aria-label="Close new contact"
+        disabled={saving}
+        onClick={onClose}
+        className="flex w-full items-center justify-between text-[11px] font-semibold text-slate-300 hover:text-white"
+      >
+        New contact
+        <ChevronUp className="size-3.5" />
+      </button>
       <ClearableInput
         autoFocus
         type="text"

@@ -2960,15 +2960,6 @@ function AppointmentDetail({
                 },
               ]}
             />
-            <QuickAddContact
-              query={contactSearch}
-              onCreated={(contact) => {
-                setEditContactIds((ids) =>
-                  ids.includes(contact.id) ? ids : [...ids, contact.id]
-                );
-                setContactSearch('');
-              }}
-            />
             {(contactOptionsQuery.data?.contacts ?? [])
               .filter((contact) => !editContactIds.includes(contact.id))
               .map((contact) => {
@@ -3051,6 +3042,21 @@ function AppointmentDetail({
                   </View>
                 );
               })}
+            {contactOptionsQuery.data?.contacts.length === 0 ? (
+              <Text style={{ fontSize: 13, color: colors.textMuted }}>
+                No saved contact matches.
+              </Text>
+            ) : null}
+            <QuickAddContact
+              key={editContactIds.join()}
+              query={contactSearch}
+              onCreated={(contact) => {
+                setEditContactIds((ids) =>
+                  ids.includes(contact.id) ? ids : [...ids, contact.id]
+                );
+                setContactSearch('');
+              }}
+            />
             {editContactIds.length > 0 ? (
               <>
                 <Text

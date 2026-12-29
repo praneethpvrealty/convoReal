@@ -699,7 +699,6 @@ export default function NewAppointmentScreen() {
             value={contactSearch}
             onChangeText={setContactSearch}
           />
-          <QuickAddContact query={contactSearch} onCreated={attachContact} />
           {(contactOptions ?? [])
             .filter((c) => !contacts.some((attached) => attached.id === c.id))
             .map((c) => (
@@ -733,6 +732,16 @@ export default function NewAppointmentScreen() {
                 </View>
               </Pressable>
             ))}
+          {contactOptions?.length === 0 ? (
+            <Text style={{ fontSize: 13, color: colors.textMuted }}>
+              No saved contact matches.
+            </Text>
+          ) : null}
+          <QuickAddContact
+            key={contacts.map((contact) => contact.id).join()}
+            query={contactSearch}
+            onCreated={attachContact}
+          />
         </View>
 
         <View
