@@ -691,23 +691,6 @@ function DealForm({
                 onChangeText={setContactSearch}
               />
             )}
-            <QuickAddContact
-              query={contactSearch}
-              onCreated={(c) => {
-                setPeople((prev) =>
-                  prev.some((p) => p.contact.id === c.id)
-                    ? prev
-                    : [
-                        ...prev,
-                        {
-                          contact: c,
-                          role: participantRoleForContact(c.classification),
-                        },
-                      ]
-                );
-                setContactSearch('');
-              }}
-            />
             {(contactOptions ?? [])
               .filter((c) => !people.some((p) => p.contact.id === c.id))
               .map((c) => (
@@ -755,6 +738,29 @@ function DealForm({
                   </View>
                 </Pressable>
               ))}
+            {contactOptions?.length === 0 ? (
+              <Text style={{ fontSize: 13, color: colors.textMuted }}>
+                No saved contact matches.
+              </Text>
+            ) : null}
+            <QuickAddContact
+              key={people.map((person) => person.contact.id).join()}
+              query={contactSearch}
+              onCreated={(c) => {
+                setPeople((prev) =>
+                  prev.some((p) => p.contact.id === c.id)
+                    ? prev
+                    : [
+                        ...prev,
+                        {
+                          contact: c,
+                          role: participantRoleForContact(c.classification),
+                        },
+                      ]
+                );
+                setContactSearch('');
+              }}
+            />
           </View>
         ) : null}
 

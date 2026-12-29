@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Matching contacts now show right under the search box when you edit an event
+  on your phone.** The new contact form sat between them and pushed them down.
+  It is now a section below the matches that you open and close. The same goes
+  for a new event and a deal, and the search says when nobody matches.
+
 - **You can now send a failed broadcast message from your personal WhatsApp on
   the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
   who the message did not reach and opens their chats one at a time with it
