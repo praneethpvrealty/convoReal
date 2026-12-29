@@ -130,6 +130,7 @@ import {
   cancelCopilotCommand,
   CommandError,
   confirmCopilotCommand,
+  editCopilotCommand,
   runCopilotCommand,
 } from './command-store';
 
@@ -438,5 +439,112 @@ describe('confirmCopilotCommand', () => {
     await expect(
       cancelCopilotCommand(ctx(), { ...request, decision: 'cancel' })
     ).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('editCopilotCommand', () => {
+  async function card(changes: Record<string, unknown>) {
+    const outcome = await run();
+    return {
+      actionId: outcome.actions[0].id,
+      type: 'create_event' as const,
+      platform: 'web' as const,
+      changes,
+    };
+  }
+  const second = '22222222-2222-4222-8222-222222222222';
+  beforeEach(() => {
+    tables.contacts.push(
+      {
+        id: second,
+        account_id: 'account-1',
+        name: 'Suresh Rao',
+        is_merged: false,
+      },
+      {
+        id: 'elsewhere',
+        account_id: 'account-2',
+        name: 'Other',
+        is_merged: false,
+      },
+      { id: 'merged', account_id: 'account-1', name: 'Old', is_merged: true }
+    );
+  });
+
+  it('[CPL-054] changes the stored card, writes no record, and confirm saves the change', async () => {
+    const request = await card({
+      title: 'Meet Suresh',
+      date: '2026-12-21',
+      time: '15:00',
+      contactId: second,
+      location: 'MG Road',
+    });
+    const changed = await editCopilotCommand(ctx(), request);
+    expect(changed).toMatchObject({
+      id: request.actionId,
+      event: { date: '2026-12-21', time: '15:00', contactId: second },
+    });
+    expect(tables.appointments ?? []).toHaveLength(0);
+
+    await confirmCopilotCommand(ctx(), { ...request, decision: 'confirm' });
+    expect(tables.appointments[0]).toMatchObject({
+      title: 'Meet Suresh',
+      start_time: '2026-12-21T09:30:00.000Z',
+      end_time: '2026-12-21T10:30:00.000Z',
+      contact_id: second,
+      contact_ids: [second],
+      location: 'MG Road',
+    });
+    await expect(editCopilotCommand(ctx(), request)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('[CPL-054] can remove the person', async () => {
+    const request = await card({ contactId: null });
+    await editCopilotCommand(ctx(), request);
+    expect(tables.copilot_commands[0].payload).toMatchObject({
+      contact_id: null,
+      contact_name: null,
+      unmatched_name: null,
+    });
+  });
+
+  it('[CPL-054] links only a live contact of the same workspace', async () => {
+    for (const contactId of ['elsewhere', 'merged']) {
+      const request = await card({ contactId });
+      await expect(editCopilotCommand(ctx(), request)).rejects.toMatchObject({
+        status: 404,
+      });
+    }
+  });
+
+  it("[CPL-054] refuses another member's, a cancelled and an expired card", async () => {
+    const request = await card({ time: '15:00' });
+    await expect(
+      editCopilotCommand(ctx({ userId: 'user-2' }), request)
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      editCopilotCommand(ctx(), request, new Date(Date.now() + 25 * 3600_000))
+    ).rejects.toMatchObject({ status: 410 });
+    await cancelCopilotCommand(ctx(), { ...request, decision: 'cancel' });
+    await expect(editCopilotCommand(ctx(), request)).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+
+  it('[CPL-054] never saves the old card when a change lands during confirm', async () => {
+    const request = await card({ time: '15:00' });
+    const context = ctx();
+    const confirming = confirmCopilotCommand(context, {
+      ...request,
+      decision: 'confirm',
+    });
+    tables.copilot_commands[0] = {
+      ...tables.copilot_commands[0],
+      updated_at: 'changed',
+    };
+    await expect(confirming).rejects.toMatchObject({ status: 409 });
+    expect(tables.appointments ?? []).toHaveLength(0);
   });
 });

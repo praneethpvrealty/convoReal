@@ -5,7 +5,10 @@ import {
   actionableEventDrafts,
   buildCommandProposal,
   buildEventCommandDraft,
+  changeEventPayload,
+  eventCommandDraft,
   readEventCommandPayload,
+  suggestContacts,
 } from './command-drafts';
 
 function draft(overrides: Partial<ParsedEventDraft> = {}): ParsedEventDraft {
@@ -158,5 +161,115 @@ describe('readEventCommandPayload', () => {
       readEventCommandPayload({ kind: 'appointment', title: 'x' })
     ).toBeNull();
     expect(readEventCommandPayload({ kind: 'deal', title: 'x' })).toBeNull();
+  });
+});
+
+describe('a calendar card that can be corrected', () => {
+  const NOW = new Date('2026-12-18T06:00:00Z');
+  const untimed = () =>
+    buildEventCommandDraft(
+      draft({ start_time: '2026-12-19T10:00', time_stated: false }),
+      resolved({
+        start_time: '2026-12-19T04:30:00.000Z',
+        end_time: '2026-12-19T06:00:00.000Z',
+      }),
+      'Meet Ramesh on Saturday'
+    );
+
+  it('[CPL-052] says the time was not mentioned and names the hour on the button', () => {
+    const built = untimed();
+    const card = buildCommandProposal('id-1', built);
+    expect(card.description).toMatch(/did not mention a time/);
+    expect(card.confirmLabel).toMatch(/^Add at 10:00\s?am$/i);
+    expect(built.fields.find(({ edit }) => edit === 'when')?.value).toContain(
+      '(time not mentioned)'
+    );
+    expect(card).toMatchObject({
+      event: { date: '2026-12-19', time: '10:00', timeAssumed: true },
+    });
+  });
+
+  it('[CPL-052] knows a stated time from the default when the model does not say', () => {
+    const at = (message: string, start = '2026-12-19T10:00') =>
+      buildEventCommandDraft(draft({ start_time: start }), resolved(), message)
+        .payload.time_assumed;
+    expect(at('Meet Ramesh on Saturday')).toBe(true);
+    expect(at('Meet Ramesh on Saturday at 10 am')).toBe(false);
+    expect(at('Meet Ramesh Saturday morning')).toBe(false);
+    expect(at('Meet Ramesh on Saturday', '2026-12-19T17:00')).toBe(false);
+  });
+
+  it('[CPL-052] a new time settles it and keeps the length; a new day does not', () => {
+    const { payload } = untimed();
+    const timed = changeEventPayload(payload, { time: '17:30' })!;
+    expect(timed).toMatchObject({
+      start_time: '2026-12-19T12:00:00.000Z',
+      end_time: '2026-12-19T13:30:00.000Z',
+      time_assumed: false,
+    });
+    expect(
+      buildCommandProposal('id-1', eventCommandDraft(timed, NOW)).confirmLabel
+    ).toBe('Add to calendar');
+    const moved = changeEventPayload(payload, { date: '2026-12-21' })!;
+    expect(moved).toMatchObject({
+      start_time: '2026-12-21T04:30:00.000Z',
+      time_assumed: true,
+    });
+    expect(
+      changeEventPayload({ ...payload, start_time: null }, { time: '17:30' })
+    ).toBeNull();
+  });
+
+  it('[CPL-052] warns when the start has already passed', () => {
+    const past = changeEventPayload(untimed().payload, {
+      date: '2026-12-01',
+      time: '17:00',
+    })!;
+    expect(
+      eventCommandDraft(past, NOW).fields.find(({ edit }) => edit === 'when')
+        ?.value
+    ).toContain('(already passed)');
+  });
+
+  const person = (id: string, name: string, over = {}) => ({
+    id,
+    name,
+    phone: '+919800012345',
+    last_inquired_property_id: null,
+    name_tag: null,
+    ...over,
+  });
+
+  it('[CPL-053] suggests the closest contacts without a full phone number', () => {
+    const contacts = [
+      person('1', 'Suresh Kumar'),
+      person('2', 'Ramesh Rao', { name_tag: 'Investor' }),
+      person('3', 'Ramesh Gowda'),
+      person('4', 'Ramesh Merged', { is_merged: true }),
+      person('5', 'Rameshh Shetty'),
+      person('6', 'Anita'),
+    ];
+    expect(suggestContacts('Mr Ramesh', contacts)).toEqual([
+      { id: '3', name: 'Ramesh Gowda', detail: 'Number ends 2345' },
+      { id: '2', name: 'Ramesh Rao', detail: 'Investor' },
+      { id: '5', name: 'Rameshh Shetty', detail: 'Number ends 2345' },
+    ]);
+    expect(suggestContacts('Zubin', contacts)).toEqual([]);
+    expect(suggestContacts(null, contacts)).toEqual([]);
+  });
+
+  it('[CPL-053] offers suggestions only for a name that matched nobody', () => {
+    const contacts = [person('3', 'Ramesh Gowda')];
+    const card = (contact: ResolvedEventDraft['contact']) =>
+      buildEventCommandDraft(draft(), resolved({ contact }), 'm', contacts)
+        .payload;
+    expect(card(null)).toMatchObject({
+      unmatched_name: 'Ramesh',
+      suggestions: [{ id: '3' }],
+    });
+    expect(card(resolved().contact)).toMatchObject({
+      unmatched_name: null,
+      suggestions: [],
+    });
   });
 });

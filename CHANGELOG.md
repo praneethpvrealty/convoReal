@@ -19,6 +19,10 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Fix a Helper meeting card before you save it.** Tap the title, date, time,
+  person or place to change it. If you did not say a time, the card asks for one
+  instead of quietly using 10 am. If it cannot find the person, it suggests the
+  closest contacts and lets you search or add a new one.
 - **Your last 5 live Helper results now stay after a restart.** The clock button
   on the live Helper is always there and opens them on your phone and on the web,
   with today's names and details. Only you can see them, they are deleted after

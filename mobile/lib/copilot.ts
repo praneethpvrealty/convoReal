@@ -12,6 +12,8 @@ import type {
   CopilotCommandField,
   CopilotCommandMeter,
   CopilotCommandType,
+  CopilotEventCard,
+  CopilotEventCardChanges,
   CopilotUpdateCommandType,
 } from '@shared/lib/copilot/commands';
 import type { CopilotVoiceTranscript } from '@shared/lib/copilot/voice-quality';
@@ -50,6 +52,7 @@ export type CopilotActionProposal =
   | (CopilotActionBase & {
       type: CopilotCommandType;
       fields: CopilotCommandField[];
+      event?: CopilotEventCard;
     });
 
 export interface CopilotCommandExecutionResult {
@@ -269,6 +272,26 @@ export async function decideCopilotCommand(
     }
   );
   return decision === 'confirm' ? response.data : null;
+}
+
+/** Changes a calendar card before it is confirmed. Saves no record. */
+export async function editCopilotCommand(
+  action: { id: string; type: CopilotCommandType },
+  changes: CopilotEventCardChanges
+): Promise<CopilotActionProposal> {
+  const response = await apiFetch<{ data: CopilotActionProposal }>(
+    '/api/copilot/actions',
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        actionId: action.id,
+        type: action.type,
+        platform: 'mobile',
+        changes,
+      }),
+    }
+  );
+  return response.data;
 }
 
 export async function undoCopilotCommand(action: {

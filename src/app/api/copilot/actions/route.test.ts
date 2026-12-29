@@ -7,6 +7,7 @@ const {
   checkRateLimit,
   confirmCopilotCommand,
   cancelCopilotCommand,
+  editCopilotCommand,
   CommandError,
   flags,
 } = vi.hoisted(() => ({
@@ -16,6 +17,7 @@ const {
   checkRateLimit: vi.fn(),
   confirmCopilotCommand: vi.fn(),
   cancelCopilotCommand: vi.fn(),
+  editCopilotCommand: vi.fn(),
   CommandError: class CommandError extends Error {
     constructor(
       message: string,
@@ -30,6 +32,7 @@ const {
 vi.mock('@/lib/copilot/command-store', () => ({
   confirmCopilotCommand,
   cancelCopilotCommand,
+  editCopilotCommand,
   CommandError,
 }));
 
@@ -55,10 +58,13 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit,
   rateLimitResponse: () =>
     Response.json({ error: 'Rate limit exceeded' }, { status: 429 }),
-  RATE_LIMITS: { copilotAction: { limit: 12, windowMs: 60_000 } },
+  RATE_LIMITS: {
+    adminAction: {},
+    copilotAction: { limit: 12, windowMs: 60_000 },
+  },
 }));
 
-import { GET, POST } from './route';
+import { GET, PATCH, POST } from './route';
 
 const actionId = '33333333-3333-4333-8333-333333333333';
 const entityId = '11111111-1111-4111-8111-111111111111';
@@ -86,6 +92,7 @@ beforeEach(() => {
   checkRateLimit.mockReset();
   confirmCopilotCommand.mockReset();
   cancelCopilotCommand.mockReset();
+  editCopilotCommand.mockReset();
   flags.commands = true;
   requireOrgRole.mockResolvedValue({
     userId: 'user-1',
@@ -323,5 +330,57 @@ describe('GET /api/copilot/actions', () => {
     getCurrentAccount.mockRejectedValue(new Error('Unauthorized'));
 
     expect((await GET()).status).toBe(403);
+  });
+});
+
+describe('PATCH /api/copilot/actions', () => {
+  const patch = (body: Record<string, unknown> = {}) =>
+    PATCH(
+      new Request('http://test/api/copilot/actions', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          actionId,
+          type: 'create_event',
+          platform: 'mobile',
+          changes: { time: '17:00' },
+          ...body,
+        }),
+      })
+    );
+
+  it('[CPL-054] returns the changed card', async () => {
+    editCopilotCommand.mockResolvedValue({ id: actionId });
+    const response = await patch();
+    expect(await response.json()).toEqual({ data: { id: actionId } });
+    expect(editCopilotCommand).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user-1' }),
+      {
+        actionId,
+        type: 'create_event',
+        platform: 'mobile',
+        changes: { time: '17:00' },
+      }
+    );
+  });
+
+  it.each([
+    { changes: {} },
+    { changes: { time: '25:00' } },
+    { changes: { date: '2026-02-30' } },
+    { changes: { title: '  ' } },
+    { changes: { contactId: 'nope' } },
+    { type: 'update_contact' },
+  ])('[CPL-054] refuses %j', async (body) => {
+    expect((await patch(body)).status).toBe(400);
+    expect(editCopilotCommand).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-054] refuses read-only members and reports why a card cannot change', async () => {
+    editCopilotCommand.mockRejectedValue(new CommandError('Too late', 409));
+    expect((await patch()).status).toBe(409);
+    flags.commands = false;
+    expect((await patch()).status).toBe(503);
+    requireOrgRole.mockResolvedValue({ userId: 'user-1', isReadOnly: true });
+    expect((await patch()).status).toBe(403);
   });
 });

@@ -28,6 +28,7 @@ import type {
   CopilotActionProposal,
   CopilotCommandCancelResult,
   CopilotCommandDecisionRequest,
+  CopilotCommandEditRequest,
   CopilotCommandExecutionResult,
   CopilotCommandUndoRequest,
   CopilotCommandUndoResult,
@@ -36,6 +37,8 @@ import {
   actionableEventDrafts,
   buildCommandProposal,
   buildEventCommandDraft,
+  changeEventPayload,
+  eventCommandDraft,
   readEventCommandPayload,
 } from './command-drafts';
 import {
@@ -249,7 +252,8 @@ export async function runCopilotCommand(
     draft: buildEventCommandDraft(
       draft,
       resolveEventDraft(draft, directory, { keepUnmatchedNames: true }),
-      input.message
+      input.message,
+      directory.contacts
     ),
   }));
   const [first, ...rest] = built;
@@ -652,22 +656,71 @@ export async function cancelCopilotCommand(
   };
 }
 
+/** Changes a calendar card before it is saved. The card stays the stored
+ *  proposal: confirming still writes only what is held here. */
+export async function editCopilotCommand(
+  ctx: AccountContext,
+  request: CopilotCommandEditRequest,
+  now: Date = new Date()
+): Promise<CopilotActionProposal> {
+  const row = await loadCommand(ctx, request);
+  const payload = readEventCommandPayload(row.payload);
+  if (row.status !== 'proposed' || !payload) {
+    throw new CommandError('This card can no longer be changed.', 409);
+  }
+  if (
+    now.getTime() - new Date(row.created_at).getTime() >
+    COMMAND_CONFIRM_WINDOW_MS
+  ) {
+    throw new CommandError('This card has expired. Ask again to redo it.', 410);
+  }
+
+  let contact: { id: string; name: string } | null = null;
+  if (request.changes.contactId) {
+    const { data, error } = await ctx.supabase
+      .from('contacts')
+      .select('id, name')
+      .eq('id', request.changes.contactId)
+      .eq('account_id', ctx.accountId)
+      .eq('is_merged', false)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) throw new CommandError('That contact was not found.', 404);
+    const found = data as { id: string; name: string | null };
+    contact = { id: found.id, name: found.name?.trim() || 'Unnamed contact' };
+  }
+  const changed = changeEventPayload(payload, request.changes, contact);
+  if (!changed) throw new CommandError('Pick a date first.', 400);
+
+  const { data, error } = await supabaseAdmin()
+    .from('copilot_commands')
+    .update({ payload: changed })
+    .eq('id', row.id)
+    .eq('account_id', ctx.accountId)
+    .eq('status', 'proposed')
+    .eq('updated_at', row.updated_at)
+    .select('id');
+  if (error) throw new Error(error.message);
+  if (!data?.length) {
+    throw new CommandError('This card just changed. Please try again.', 409);
+  }
+  return buildCommandProposal(row.id, eventCommandDraft(changed, now));
+}
+
 async function claimCommand(
   ctx: AccountContext,
   row: CommandRow
 ): Promise<string | null> {
   const admin = supabaseAdmin();
   const entityId = row.entity_id ?? globalThis.crypto.randomUUID();
-  let claim = admin
+  const { data, error } = await admin
     .from('copilot_commands')
     .update({ status: 'confirming', entity_id: entityId })
     .eq('id', row.id)
     .eq('account_id', ctx.accountId)
-    .eq('status', row.status);
-  if (row.status === 'confirming') {
-    claim = claim.eq('updated_at', row.updated_at);
-  }
-  const { data, error } = await claim.select('id');
+    .eq('status', row.status)
+    .eq('updated_at', row.updated_at)
+    .select('id');
   if (error) throw new Error(error.message);
   return data && data.length > 0 ? entityId : null;
 }

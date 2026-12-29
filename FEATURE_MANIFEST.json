@@ -7925,6 +7925,62 @@
           ]
         },
         {
+          "id": "CPL-052",
+          "rule": "When a member names a day but no time, the calendar card says the time was not mentioned, asks What time? with one-tap choices, and its button names the hour it would save (Add at 10:00 am), so a default hour is never saved unseen. Choosing a new day alone does not settle the time. An app without the choices still shows the note and the hour.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-drafts.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-052]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/command-drafts.ts",
+            "src/lib/calendar/event-parse.ts"
+          ]
+        },
+        {
+          "id": "CPL-053",
+          "rule": "When the person named on a calendar card matches no contact, or more than one equally, the card offers up to three of the closest live contacts the member can see, a contact search, and a new contact through the shared quick add. A suggestion is told apart by its name tag or the last four digits of its number, never the whole number, and nobody is linked until the member picks.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-drafts.test.ts",
+              "case": "[CPL-053]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-053]"
+            }
+          ],
+          "guards": ["src/lib/copilot/command-drafts.ts"]
+        },
+        {
+          "id": "CPL-054",
+          "rule": "The title, date, time, person and place on an unsaved calendar card change by tapping them on web and mobile. PATCH /api/copilot/actions stores the change on the member's own proposal and writes no calendar record; it refuses another member's card, one that is saved, cancelled or expired, and a contact that is merged or in another workspace. A new start keeps the event's length. Confirm waits while a change is open, and a change that lands while a confirm is starting makes that confirm fail rather than save the older card.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/command-store.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/app/api/copilot/actions/route.test.ts",
+              "case": "[CPL-054]"
+            },
+            {
+              "file": "src/components/copilot/copilot-event-card.test.tsx",
+              "case": "[CPL-054]"
+            },
+            { "file": "src/lib/mobile-parity.test.ts", "case": "[CPL-054]" }
+          ],
+          "guards": [
+            "src/lib/copilot/command-store.ts",
+            "src/app/api/copilot/actions/route.ts"
+          ]
+        },
+        {
           "id": "CPL-009",
           "rule": "A command card is saved only by its own member's confirm tap, from the proposal stored on the server and never from fields in the confirm request; a repeat confirm returns the first result without a second record, and a cancelled, expired, foreign or already-saving card is refused. Read-only and view-only members cannot confirm.",
           "tests": [

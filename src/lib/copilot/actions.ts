@@ -3,6 +3,8 @@ import {
   isUpdateCommandType,
   type CopilotCommandField,
   type CopilotCommandType,
+  type CopilotEventCard,
+  type CopilotEventCardChanges,
   type CopilotUpdateCommandType,
 } from './commands';
 import type { EntityReference } from './entities';
@@ -33,6 +35,7 @@ export type CopilotActionProposal =
   | (CopilotActionBase & {
       type: CopilotCommandType;
       fields: CopilotCommandField[];
+      event?: CopilotEventCard;
     });
 
 export type CopilotActionResolution =
@@ -65,6 +68,13 @@ export interface CopilotCommandDecisionRequest {
   type: CopilotCommandType;
   platform: CopilotActionPlatform;
   decision: 'confirm' | 'cancel';
+}
+
+export interface CopilotCommandEditRequest {
+  actionId: string;
+  type: 'create_event' | 'create_task';
+  platform: CopilotActionPlatform;
+  changes: CopilotEventCardChanges;
 }
 
 export interface CopilotCommandExecutionResult {
@@ -319,6 +329,83 @@ export function readCopilotCommandDecisionRequest(
     type: body.type,
     platform: body.platform,
     decision: body.decision,
+  };
+}
+
+function readCardText(value: unknown, max: number): string | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/\s+/g, ' ').trim();
+  return text.length <= max ? text || null : undefined;
+}
+
+function isCalendarDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^20\d{2}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return !isNaN(+date) && date.toISOString().slice(0, 10) === value;
+}
+
+export function readCopilotCommandEditRequest(
+  raw: unknown
+): CopilotCommandEditRequest | { error: string } {
+  const body = (raw ?? {}) as {
+    actionId?: unknown;
+    type?: unknown;
+    platform?: unknown;
+    changes?: unknown;
+  };
+  if (body.type !== 'create_event' && body.type !== 'create_task') {
+    return { error: 'Only a calendar card can be changed' };
+  }
+  if (!isUuid(body.actionId)) {
+    return { error: 'actionId must be a valid UUID' };
+  }
+  if (body.platform !== 'web' && body.platform !== 'mobile') {
+    return { error: 'platform must be web or mobile' };
+  }
+  const asked = (
+    body.changes && typeof body.changes === 'object' ? body.changes : {}
+  ) as Record<string, unknown>;
+  const changes: CopilotEventCardChanges = {};
+  if (asked.title !== undefined) {
+    const title = readCardText(asked.title, 160);
+    if (!title) return { error: 'Enter a title of up to 160 characters' };
+    changes.title = title;
+  }
+  if (asked.date !== undefined) {
+    if (!isCalendarDate(asked.date)) return { error: 'Pick a valid date' };
+    changes.date = asked.date;
+  }
+  if (asked.time !== undefined) {
+    if (
+      typeof asked.time !== 'string' ||
+      !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(asked.time)
+    ) {
+      return { error: 'Pick a valid time' };
+    }
+    changes.time = asked.time;
+  }
+  if (asked.contactId !== undefined) {
+    if (asked.contactId !== null && !isUuid(asked.contactId)) {
+      return { error: 'contactId must be a valid UUID' };
+    }
+    changes.contactId = asked.contactId;
+  }
+  if (asked.location !== undefined) {
+    const location = readCardText(asked.location, 120);
+    if (location === undefined) {
+      return { error: 'Enter a place of up to 120 characters' };
+    }
+    changes.location = location;
+  }
+  if (Object.keys(changes).length === 0) return { error: 'Nothing to change' };
+  return {
+    actionId: body.actionId,
+    type: body.type,
+    platform: body.platform,
+    changes,
   };
 }
 

@@ -2858,6 +2858,29 @@ describe('new-user onboarding exists on both surfaces', () => {
     expect(mobileClient).toContain("'/api/copilot/actions/undo'");
   });
 
+  it('[CPL-054] a calendar card is corrected in place on both surfaces', () => {
+    const webCard = webSource('components/copilot/copilot-event-card.tsx');
+    const mobileCard = mobileSource('components/copilot-event-card.tsx');
+    for (const source of [webCard, mobileCard]) {
+      expect(source).toContain('EVENT_TIME_CHOICES.map(');
+      expect(source).toContain('event.suggestions.map(');
+      expect(source).toContain('missingCardParts(action.fields)');
+      expect(source).toContain('<QuickAddContact');
+      for (const part of ['title', 'when', 'person', 'place']) {
+        expect(source).toContain(`part === '${part}'`);
+      }
+    }
+    expect(webCard).toContain("method: 'PATCH'");
+    expect(mobileSource('lib/copilot.ts')).toContain("method: 'PATCH'");
+    for (const path of [
+      webSource('components/copilot/copilot-panel.tsx'),
+      mobileSource('components/copilot-sheet.tsx'),
+    ]) {
+      expect(path).toContain('<CopilotEventCardFields');
+      expect(path).toContain('turn.actionEditing');
+    }
+  });
+
   it('[CPL-016] shows add-listing and add-contact cards and refreshes the lists on both surfaces', () => {
     const webPanel = webSource('components/copilot/copilot-panel.tsx');
     const mobileSheet = mobileSource('components/copilot-sheet.tsx');

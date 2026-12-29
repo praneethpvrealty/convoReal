@@ -35,6 +35,60 @@ export interface CopilotCommandField {
   label: string;
   value: string;
   previous?: string;
+  /** The part of an event card this row changes when tapped. */
+  edit?: CopilotEventCardPart;
+}
+
+export type CopilotEventCardPart = 'title' | 'when' | 'person' | 'place';
+
+export interface CopilotContactSuggestion {
+  id: string;
+  name: string;
+  detail?: string;
+}
+
+/** What a calendar card can change before it is saved. Date and time are
+ *  India wall-clock text, so no device time zone comes into it. */
+export interface CopilotEventCard {
+  title: string;
+  date: string | null;
+  time: string | null;
+  /** The member named a day but no time, so `time` is the default. */
+  timeAssumed: boolean;
+  contactId: string | null;
+  /** The name the member said when no contact matched it. */
+  unmatchedName: string | null;
+  suggestions: CopilotContactSuggestion[];
+  location: string | null;
+}
+
+export interface CopilotEventCardChanges {
+  title?: string;
+  date?: string;
+  time?: string;
+  contactId?: string | null;
+  location?: string | null;
+}
+
+/** One-tap answers to a time the member did not mention. */
+export const EVENT_TIME_CHOICES = [
+  { time: '10:00', label: '10 am' },
+  { time: '12:00', label: '12 pm' },
+  { time: '15:00', label: '3 pm' },
+  { time: '17:00', label: '5 pm' },
+] as const;
+
+/** Parts a card has no row for yet, offered as buttons under it. */
+export function missingCardParts(
+  fields: readonly CopilotCommandField[]
+): { part: CopilotEventCardPart; label: string }[] {
+  return (
+    [
+      { part: 'when', label: 'Add date' },
+      { part: 'person', label: 'Add person' },
+      { part: 'place', label: 'Add place' },
+    ] as const
+  ).filter(({ part }) => !fields.some((field) => field.edit === part));
 }
 
 export interface CopilotCommandMeter {

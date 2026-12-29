@@ -25,6 +25,9 @@ export interface ParsedEventDraft {
   title: string;
   event_type: EventTypeKey;
   start_time: string | null;
+  /** False when the source names a day but no time of day, so the hour in
+   *  start_time is the default. Null when the model did not say. */
+  time_stated?: boolean | null;
   end_time: string | null;
   duration_minutes: number | null;
   contact_name: string | null;
@@ -141,6 +144,7 @@ export function coerceEventDraft(raw: unknown): ParsedEventDraft {
     title: str(obj.title) || 'Untitled',
     event_type: normalizeEventType(str(obj.event_type)),
     start_time: str(obj.start_time),
+    time_stated: typeof obj.time_stated === 'boolean' ? obj.time_stated : null,
     end_time: str(obj.end_time),
     duration_minutes: num(obj.duration_minutes),
     contact_name: str(obj.contact_name),
@@ -447,6 +451,7 @@ function buildSystemPrompt(
     '  "title": short imperative summary WITHOUT the date/time words, e.g. "Site visit with Varun - JP Nagar plot",\n' +
     '  "event_type": one of "site_visit" | "call" | "follow_up" | "document" | "meeting" | "other",\n' +
     '  "start_time": "YYYY-MM-DDTHH:mm" in IST local time, resolving relative phrases like "tomorrow evening" (evening=17:00, morning=10:00, afternoon=14:00, night=20:00), or null,\n' +
+    '  "time_stated": true when the message gives a time of day in any words ("5 pm", "morning", "at noon", "in two hours"), false when it gives only a day and the hour in start_time is your default, null when start_time is null,\n' +
     '  "day_of_week": the weekday word the message itself uses ("monday", "fri", "this Saturday" -> "saturday"), or null. Copy the word you actually read — never a weekday you worked out from a calendar date, and null when the message gives a date like "30th July" or a relative day like "tomorrow" instead of naming a weekday,\n' +
     '  "end_time": "YYYY-MM-DDTHH:mm" IST or null,\n' +
     '  "duration_minutes": number or null,\n' +
