@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ledgerLabel } from './ledger-label';
 import { creditUsageLabel, summarizeCreditUsage } from './credit-usage';
 
 const source = (path: string) =>
@@ -28,7 +29,9 @@ describe('[CRD-010] AI credit usage', () => {
 
   it('names features as the history does', () => {
     expect(creditUsageLabel('image_enhance')).toBe('Photo enhancement');
-    expect(creditUsageLabel('unknown')).toBe('Other AI usage');
+    expect(creditUsageLabel('unknown')).toBe(
+      ledgerLabel({ type: 'ai_burn', ai_feature: null })
+    );
   });
 
   it('is shown on web and mobile, and both mobile balances open it', () => {

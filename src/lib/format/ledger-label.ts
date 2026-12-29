@@ -33,6 +33,8 @@ export const FEATURE_LABELS: Record<string, string> = {
   match_unlock: 'Match unlock',
 };
 
+export const UNNAMED_FEATURE = 'AI usage';
+
 const MACHINE_DESCRIPTION = /^(?:refund:|retry:|[a-z0-9_]+ (?:burn|refund)$)/;
 
 function humanize(value: string): string {
@@ -51,6 +53,6 @@ export function ledgerLabel(tx: LedgerLabelSource): string {
 
   const feature = featureLabel(tx.ai_feature ?? null);
   if (tx.type === 'refund') return feature ? `Refund — ${feature}` : 'Refund';
-  if (tx.type === 'ai_burn') return feature ?? 'AI usage';
+  if (tx.type === 'ai_burn') return feature ?? UNNAMED_FEATURE;
   return humanize(tx.type);
 }

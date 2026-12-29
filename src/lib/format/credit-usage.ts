@@ -1,4 +1,4 @@
-import { featureLabel } from './ledger-label';
+import { featureLabel, UNNAMED_FEATURE } from './ledger-label';
 
 export type CreditUsageRange = 'month' | '30d' | '3m';
 
@@ -21,8 +21,8 @@ export const CREDIT_USAGE_RANGES: { key: CreditUsageRange; label: string }[] = [
 ];
 
 export function creditUsageLabel(feature: string): string {
-  if (feature === 'unknown') return 'Other AI usage';
-  return featureLabel(feature) ?? 'Other AI usage';
+  if (feature === 'unknown') return UNNAMED_FEATURE;
+  return featureLabel(feature) ?? UNNAMED_FEATURE;
 }
 
 export function summarizeCreditUsage(
