@@ -300,7 +300,8 @@ const nextConfig: NextConfig = {
     // Keep verifiers on the apex while preserving the canonical www redirect.
     const apexRedirects = [
       {
-        source: '/:path((?!\\.well-known(?:/|$)).*)',
+        source:
+            '/:path((?!\\.well-known/(?:apple-app-site-association|assetlinks\\.json)$).*)',
         has: [{ type: 'host' as const, value: escapeRegExp(baseDomain) }],
         destination: `https://www.${baseDomain}/:path`,
         permanent: true,
