@@ -1,4 +1,3 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import {
   Inter_400Regular,
   Inter_500Medium,
@@ -53,12 +52,7 @@ function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
   });
-  const navigationTheme = dark ? DarkTheme : DefaultTheme;
-  const transparentNavigationTheme = {
-    ...navigationTheme,
-    colors: { ...navigationTheme.colors, background: 'transparent' },
-  };
-  
+
   // Session still being restored from secure storage — hold rendering so
   // the (app) guard doesn't flash the login screen for signed-in users.
   // Fonts load from the bundle (no network) — a frame or two at most.
@@ -93,23 +87,21 @@ function RootLayout() {
       >
         <View style={{ flex: 1 }}>
           <AuroraBackground />
-          <ThemeProvider value={transparentNavigationTheme}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: 'transparent' },
-                // Swipe-back everywhere: iOS gets full-screen swipe, Android
-                // rides the system predictive back gesture (app.json flag);
-                // content slides with the gesture instead of the default fade.
-                animation: 'slide_from_right',
-                gestureEnabled: true,
-                fullScreenGestureEnabled: true,
-              }}
-            >
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(app)" />
-            </Stack>
-          </ThemeProvider>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: 'transparent' },
+              // Swipe-back everywhere: iOS gets full-screen swipe, Android
+              // rides the system predictive back gesture (app.json flag);
+              // content slides with the gesture instead of the default fade.
+              animation: 'slide_from_right',
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true,
+            }}
+          >
+            <Stack.Screen name="(auth)" />
+            <Stack.Screen name="(app)" />
+          </Stack>
           <OfflineBar />
         </View>
         <StatusBar style={dark ? 'light' : 'dark'} />
