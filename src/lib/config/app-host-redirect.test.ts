@@ -119,28 +119,24 @@ describe('app.convoreal.com', () => {
   });
 });
 
-it('serves apex association files and redirects other paths', async () => {
+it('serves association files on apex', async () => {
   for (const fromDomain of [undefined, 'old-brand.example']) {
     if (fromDomain) process.env.REDIRECT_FROM_DOMAIN = fromDomain;
-    const rule = (await rules()).find((r) =>
-      r.has?.some((h) => h.type === 'host' && h.value === 'convoreal\\.com')
-    )!;
+    const host = 'convoreal\\.com';
+    const candidates = await rules();
+    const rule = candidates.find((r) => {
+      return r.has?.some((h) => h.type === 'host' && h.value === host);
+    })!;
     expect(rule).toBeDefined();
     expect(rule.destination).toBe('https://www.convoreal.com/:path');
     expect(rule.permanent).toBe(true);
-    for (const path of [
-      '/',
-      '/login',
-      '/api/leads/email-webhook',
-      '/.well-knownish',
-    ]) {
-      expect(redirects(rule, path)).toBe(true);
-    }
-    for (const path of [
-      '/.well-known/apple-app-site-association',
-      '/.well-known/assetlinks.json',
-      ]) {
-      expect(redirects(rule, path)).toBe(false);
-    }
+    expect(redirects(rule, '/')).toBe(true);
+    expect(redirects(rule, '/login')).toBe(true);
+    expect(redirects(rule, '/api/leads/email-webhook')).toBe(true);
+    expect(redirects(rule, '/.well-knownish')).toBe(true);
+    const applePath = '/.well-known/apple-app-site-association';
+    const androidPath = '/.well-known/assetlinks.json';
+    expect(redirects(rule, applePath)).toBe(false);
+    expect(redirects(rule, androidPath)).toBe(false);
   }
 });
