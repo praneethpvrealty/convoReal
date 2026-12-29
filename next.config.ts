@@ -297,6 +297,15 @@ const nextConfig: NextConfig = {
 
   async redirects() {
     const baseDomain = process.env.NEXT_PUBLIC_BASE_DOMAIN || 'convoreal.com';
+    // Keep verifiers on the apex while preserving the canonical www redirect.
+    const apexRedirects = [
+      {
+        source: '/:path((?!\\.well-known(?:/|$)).*)',
+        has: [{ type: 'host' as const, value: escapeRegExp(baseDomain) }],
+        destination: `https://www.${baseDomain}/:path`,
+        permanent: true,
+      },
+    ];
     const appHostMatch = currentAppHostMatch();
     const appHostRedirects = appHostMatch
       ? [
@@ -310,11 +319,12 @@ const nextConfig: NextConfig = {
 
     const fromDomain = process.env.REDIRECT_FROM_DOMAIN;
     const toDomain = process.env.REDIRECT_TO_DOMAIN || 'convoreal.com';
-    if (!fromDomain) return appHostRedirects;
+    if (!fromDomain) return [...apexRedirects, ...appHostRedirects];
 
     const escapedFrom = escapeRegExp(fromDomain);
 
     return [
+      ...apexRedirects,
       ...appHostRedirects,
       // 1. Redirect main domain root and all paths.
       // /.well-known is exempt: assetlinks.json and
