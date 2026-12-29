@@ -3235,6 +3235,19 @@ describe('the mobile deals screen uses the shared brokerage rule', () => {
   });
 });
 
+describe('[PRP-105] a property lists everyone it was shared with', () => {
+  it('reads the same route on web and mobile', () => {
+    const web = webSource('components/inventory/property-form.tsx');
+    const screen = mobileSource('app/(app)/property/[id].tsx');
+    const mobileLib = mobileSource('lib/property-shares.ts');
+    for (const source of [web, screen]) expect(source).toContain('Shared With');
+    expect(web).toContain('/api/properties/${property!.id}/shares');
+    expect(mobileLib).toContain('/api/properties/${propertyId}/shares');
+    expect(web).toContain('<PropertySharedTab');
+    expect(screen).toContain('<SharedWithSection');
+  });
+});
+
 describe('[PRP-007] property enquiries remain actionable on web and mobile', () => {
   const webForm = webSource('components/inventory/property-form.tsx');
   const webEnquiriesTab = webSource(

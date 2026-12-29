@@ -76,6 +76,7 @@ interface PropertyMatchesTabProps {
   onOpenChange: (open: boolean) => void;
   property?: Property | null;
   onSaved: () => void;
+  onShared: () => void;
   setActiveTab: (tab: string) => void;
   contacts: Contact[];
   loadingContacts: boolean;
@@ -110,6 +111,7 @@ export function PropertyMatchesTab({
   onOpenChange,
   property,
   onSaved,
+  onShared,
   setActiveTab,
   contacts,
   loadingContacts,
@@ -622,7 +624,10 @@ export function PropertyMatchesTab({
         });
       }
     }
-    if (delivered > 0) void fetchShareLog();
+    if (delivered > 0) {
+      void fetchShareLog();
+      onShared();
+    }
     setBroadcastResults((previous) =>
       resend
         ? previous.map(
@@ -796,6 +801,7 @@ export function PropertyMatchesTab({
           })),
         }).then((r) => {
           if (r.error) toast.warning(SHARE_UNRECORDED_NOTICE);
+          onShared();
           return fetchShareLog();
         });
       }
@@ -1050,7 +1056,7 @@ export function PropertyMatchesTab({
                                     <NameTagBadge tag={c.name_tag} />
                                     <span
                                       className={`inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                                        c.classification === 'Buyer'
+                                        c.classification !== 'Agent'
                                           ? 'border border-emerald-500/20 bg-emerald-500/10 text-emerald-400'
                                           : 'border border-sky-500/20 bg-sky-500/10 text-sky-400'
                                       }`}

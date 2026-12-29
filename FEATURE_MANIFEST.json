@@ -4859,6 +4859,42 @@
               "case": "[PRP-104]"
             }
           ]
+        },
+        {
+          "id": "PRP-105",
+          "rule": "Every saved property lists everyone it was recorded as shared with, on web (the Shared With tab) and mobile (the Shared With section), newest share first, with the contact's name, phone, classification, channel and the date and time of the last share. The list comes from GET /api/properties/[id]/shares, scoped to the session account, and includes contacts who do not rank as a match for the property; a contact the caller cannot read is left out.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/shared-contacts.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/shares/route.test.ts",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/components/inventory/property-shared-tab.test.tsx",
+              "case": "[PRP-105]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[PRP-105]"
+            }
+          ]
+        },
+        {
+          "id": "PRP-106",
+          "rule": "A listing's Matching Contacts rank contacts classified Buyer, Owner & Buyer and Agent, from the one list in src/lib/inventory/match-pool.ts, on the property's match routes (session and /api/v1), the web property form and share dialog, and the match counts (which leave agents out). Owner & Buyer contacts sit in the Buyers list, and a not-a-fit reason that hides others in that list covers both classifications.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/match-pool.test.ts",
+              "case": "[PRP-106]"
+            },
+            {
+              "file": "src/lib/inventory/same-reason-marks.test.ts",
+              "case": "[PRP-106]"
+            }
+          ]
         }
       ]
     },

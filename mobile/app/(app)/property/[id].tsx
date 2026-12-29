@@ -85,6 +85,11 @@ import {
   propertyAvailabilityWhatsAppUrl,
   propertyDetailPrimaryAction,
 } from '@/lib/property-detail-primary-action';
+import {
+  fetchPropertyShares,
+  sharedChannelLabel,
+  type SharedContact,
+} from '@/lib/property-shares';
 import { rentalYieldPercent } from '@/lib/rental-yield';
 import {
   hasBedsBaths,
@@ -200,6 +205,12 @@ export default function PropertyDetailScreen() {
   const audienceQuery = useQuery({
     queryKey: ['property-audience', id],
     queryFn: () => fetchPropertyAudience(id),
+    enabled: Boolean(id),
+    staleTime: 60_000,
+  });
+  const sharesQuery = useQuery({
+    queryKey: ['property-shares', id],
+    queryFn: () => fetchPropertyShares(id),
     enabled: Boolean(id),
     staleTime: 60_000,
   });
@@ -1140,6 +1151,13 @@ export default function PropertyDetailScreen() {
             canQuote={canEdit && !isReadOnly}
           />
 
+          <SharedWithSection
+            contacts={sharesQuery.data ?? []}
+            isLoading={sharesQuery.isLoading}
+            isError={sharesQuery.isError}
+            onRetry={() => void sharesQuery.refetch()}
+          />
+
           <MatchesSection
             propertyId={property.id}
             matches={matchesQuery.data?.matches ?? []}
@@ -1390,11 +1408,154 @@ export default function PropertyDetailScreen() {
             prev.filter((contactId) => !ids.includes(contactId))
           );
           void queryClient.invalidateQueries({
+            queryKey: ['property-shares', property.id],
+          });
+          void queryClient.invalidateQueries({
             queryKey: ['property-matches', property.id],
           });
         }}
       />
     </View>
+  );
+}
+
+function SharedWithSection({
+  contacts,
+  isLoading,
+  isError,
+  onRetry,
+}: {
+  contacts: SharedContact[];
+  isLoading: boolean;
+  isError: boolean;
+  onRetry: () => void;
+}) {
+  const { colors, fonts: f } = useTheme();
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <Section title="Shared With">
+      <Pressable
+        onPress={() => {
+          haptic.tap();
+          if (isError) onRetry();
+          else setExpanded((current) => !current);
+        }}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={
+          isError
+            ? 'Retry loading shared contacts'
+            : expanded
+              ? 'Collapse shared contacts'
+              : 'Expand shared contacts'
+        }
+        style={[
+          styles.matchSummary,
+          { backgroundColor: colors.glass, borderColor: colors.glassBorder },
+        ]}
+      >
+        <View
+          style={[
+            styles.matchSummaryIcon,
+            { backgroundColor: colors.primarySoft },
+          ]}
+        >
+          <Ionicons
+            name="paper-plane-outline"
+            size={18}
+            color={colors.primary}
+          />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{ fontSize: 14, fontFamily: f.bold, color: colors.text }}
+          >
+            {isLoading
+              ? 'Loading shares…'
+              : isError
+                ? 'Shares unavailable'
+                : `Shared with ${contacts.length} contact${contacts.length === 1 ? '' : 's'}`}
+          </Text>
+          <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+            {isError
+              ? 'Could not load shares. Tap to try again.'
+              : isLoading
+                ? 'Checking who received this property'
+                : contacts.length > 0
+                  ? 'Everyone this property was sent to, newest first'
+                  : 'Not shared with anyone yet'}
+          </Text>
+        </View>
+        <Ionicons
+          name={isError ? 'refresh' : expanded ? 'chevron-up' : 'chevron-down'}
+          size={18}
+          color={colors.primary}
+        />
+      </Pressable>
+
+      {expanded && contacts.length > 0 ? (
+        <View style={{ gap: spacing.sm }}>
+          {contacts.map((contact) => {
+            const displayName =
+              contact.name || contact.phone || 'Unnamed contact';
+            return (
+              <Pressable
+                key={contact.contactId}
+                onPress={() =>
+                  router.push(`/(app)/contact/${contact.contactId}`)
+                }
+                accessibilityRole="button"
+                accessibilityLabel={`View ${displayName} contact`}
+                style={[
+                  styles.enquiryRow,
+                  {
+                    backgroundColor: colors.glass,
+                    borderColor: colors.glassBorder,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 10,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="person-circle-outline"
+                  size={30}
+                  color={colors.primary}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontFamily: f.bold,
+                      color: colors.text,
+                    }}
+                  >
+                    {displayName}
+                  </Text>
+                  {contact.phone ? (
+                    <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                      {contact.phone}
+                    </Text>
+                  ) : null}
+                  <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                    {[
+                      sharedChannelLabel(contact.channel),
+                      contact.sharedAt ? auditDateTime(contact.sharedAt) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                </View>
+                {contact.classification ? (
+                  <Tag label={contact.classification} />
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </Section>
   );
 }
 

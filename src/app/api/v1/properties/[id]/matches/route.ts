@@ -32,13 +32,9 @@ import {
   MATCHING_PROPERTY_COLUMNS,
   toV1Contact,
 } from '@/lib/v1/projections';
+import { MATCH_POOL_CLASSIFICATIONS } from '@/lib/inventory/match-pool';
 import { numParam } from '@/lib/v1/query';
 import type { Contact, Property } from '@/types';
-
-/** Contacts who could plausibly want a listing. Sellers, developers and
- *  service contacts are not an audience — same filter as the
- *  session-authenticated matches route. */
-const BUYER_CLASSIFICATIONS = ['Buyer', 'Agent'];
 
 export const GET = withApiKeyAuth('read', async (ctx, req, routeCtx) => {
   const { id } = await routeCtx.params;
@@ -74,7 +70,7 @@ export const GET = withApiKeyAuth('read', async (ctx, req, routeCtx) => {
     .from('contacts')
     .select(MATCHING_CONTACT_COLUMNS)
     .eq('account_id', ctx.accountId)
-    .in('classification', BUYER_CLASSIFICATIONS);
+    .in('classification', MATCH_POOL_CLASSIFICATIONS);
 
   if (contactsError) {
     console.error(

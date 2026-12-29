@@ -9,6 +9,7 @@ import {
 } from '@/lib/inventory/match-feedback-store';
 import { partitionMatchesByFeedback } from '@/lib/match-feedback';
 import { MATCH_CONTACT_COLUMNS } from '@/lib/inventory/same-reason-marks';
+import { MATCH_POOL_CLASSIFICATIONS } from '@/lib/inventory/match-pool';
 import { parseMatchCriteria } from '@/lib/match-criteria';
 import { lastSharedAt } from '@/lib/inventory/recent-share';
 import type { Contact, Property } from '@/types';
@@ -56,7 +57,7 @@ export async function GET(
       .from('contacts')
       .select(MATCH_CONTACT_COLUMNS)
       .eq('account_id', ctx.accountId)
-      .in('classification', ['Buyer', 'Agent']);
+      .in('classification', MATCH_POOL_CLASSIFICATIONS);
 
     if (contactsError) {
       console.error('[GET /api/properties/[id]/matches]', contactsError);
@@ -104,7 +105,7 @@ export async function GET(
       ctx.accountId,
       propertyId
     );
-    // A rejected contact may sit outside the Buyer/Agent pool above (an
+    // A rejected contact may sit outside the match pool above (an
     // audience member picked on mobile) or no longer rank at all once
     // their type was corrected; either way they stay restorable.
     const pool = (contacts ?? []) as unknown as Contact[];

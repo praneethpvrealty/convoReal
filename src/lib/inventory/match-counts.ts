@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Contact, Property } from '@/types';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
+import { MATCH_BUYER_CLASSIFICATIONS } from '@/lib/inventory/match-pool';
 import { getMatchingContacts } from '@/lib/matching';
 import {
   maskPropertyForViewer,
@@ -57,7 +58,7 @@ export async function loadMatchCounts(
       .from('contacts')
       .select(MATCH_BUYER_COLUMNS)
       .eq('account_id', accountId)
-      .eq('classification', 'Buyer'),
+      .in('classification', MATCH_BUYER_CLASSIFICATIONS),
   ]);
   if (propertiesResult.error) throw propertiesResult.error;
   if (buyersResult.error) throw buyersResult.error;

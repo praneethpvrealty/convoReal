@@ -100,6 +100,32 @@ const rows = (calls: Call[]) =>
     .map((r) => `${r.contact_id}:${r.reason}`)
     .sort();
 
+describe('[PRP-106] the buyers list spans Buyer and Owner & Buyer', () => {
+  it('hides same-reason siblings when the marked contact is an Owner & Buyer', async () => {
+    const { db, calls } = fakeDb([
+      buyer('omi', { pref_property_types: ['Flat/ Apartment'] }),
+    ]);
+    expect(
+      await hideSameReasonMatches(db, args(['pt_apartment'], 'Owner & Buyer'))
+    ).toBe(1);
+    expect(calls).toContainEqual({
+      table: 'contacts',
+      op: 'in',
+      args: ['classification', ['Buyer', 'Owner & Buyer']],
+    });
+  });
+
+  it('keeps an agent mark inside the agents list', async () => {
+    const { db, calls } = fakeDb([]);
+    await hideSameReasonMatches(db, args(['pt_apartment'], 'Agent'));
+    expect(calls).toContainEqual({
+      table: 'contacts',
+      op: 'in',
+      args: ['classification', ['Agent']],
+    });
+  });
+});
+
 describe('[PRP-051] a wrong-type answer hides every match who wants only that type', () => {
   it('marks the other flat seekers and leaves broader or type-less ones', async () => {
     const { db, calls } = fakeDb([
@@ -138,8 +164,8 @@ describe('[PRP-051] a wrong-type answer hides every match who wants only that ty
     });
     expect(calls).toContainEqual({
       table: 'contacts',
-      op: 'eq',
-      args: ['classification', 'Buyer'],
+      op: 'in',
+      args: ['classification', ['Buyer', 'Owner & Buyer']],
     });
     expect(calls).toContainEqual({
       table: 'contacts',

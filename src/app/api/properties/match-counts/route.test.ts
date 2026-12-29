@@ -105,7 +105,7 @@ describe('GET /api/properties/match-counts', () => {
     expect(state.filters).toContainEqual([
       'contacts',
       'classification',
-      'Buyer',
+      ['Buyer', 'Owner & Buyer'],
     ]);
     expect(state.selects).toContainEqual(['contacts', MATCH_BUYER_COLUMNS]);
   });

@@ -11,6 +11,7 @@ import { useCan } from '@/hooks/useCan';
 import { toast } from 'sonner';
 import type { Property, Contact, MessageTemplate } from '@/types';
 import { storagePublicUrl } from '@/lib/storage/url';
+import { inMatchPool } from '@/lib/inventory/match-pool';
 import {
   Dialog,
   DialogContent,
@@ -972,7 +973,7 @@ export function PropertyShareDialog({
       const stale = contactsList
         .filter(
           (c) =>
-            (c.classification === 'Buyer' || c.classification === 'Agent') &&
+            inMatchPool(c.classification) &&
             ((c.requirements || '').trim() ||
               (c.contact_notes || []).length > 0) &&
             (!c.pref_extracted_at ||
@@ -1166,9 +1167,7 @@ export function PropertyShareDialog({
     // Every route out of this dialog is a WhatsApp send, so an
     // email-only contact cannot be a target.
     const targetContacts = contacts.filter(
-      (c) =>
-        hasPhone(c) &&
-        (c.classification === 'Buyer' || c.classification === 'Agent')
+      (c) => hasPhone(c) && inMatchPool(c.classification)
     );
     return partitionMatchesByFeedback(
       getMatchingContacts(property, targetContacts, undefined, matchCriteria),

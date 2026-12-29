@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { attachInquiredListingTypes } from '@/lib/contacts/inquired-intent';
 import {
+  MATCH_BUYER_CLASSIFICATIONS,
+  inMatchPool,
+} from '@/lib/inventory/match-pool';
+import {
   SAME_REASON_REASONS,
   bandReasonDirection,
   propertyTypeAnswerGroups,
@@ -32,8 +36,6 @@ export const MATCH_CONTACT_COLUMNS =
   'pref_property_types, pref_property_categories, pref_bhk_min, pref_bhk_max, ' +
   'pref_budget_min, pref_budget_max, pref_budget_anchor, pref_land_area_min_sqft, pref_land_area_max_sqft, pref_areas, pref_excluded_areas, pref_projects, ' +
   'pref_min_roi, requires_tenanted, pref_requires_tenanted, pref_facing, pref_towers, pref_floor_min, pref_floor_max, pref_listing_types, pref_extracted_at, contact_notes(note_text)';
-
-const MATCH_POOL = ['Buyer', 'Agent'];
 
 /** Reasons about the person rather than what they want: they hold only
  *  for the people buying with them. */
@@ -157,8 +159,11 @@ export async function hideSameReasonMatches(
 ): Promise<number> {
   const { accountId, userId, property, contact, reason, optionIds } = args;
   if (!SAME_REASON_REASONS.includes(reason)) return 0;
-  if (!contact.classification || !MATCH_POOL.includes(contact.classification))
-    return 0;
+  if (!inMatchPool(contact.classification)) return 0;
+  const listClassifications =
+    contact.classification === 'Agent'
+      ? ['Agent']
+      : MATCH_BUYER_CLASSIFICATIONS;
   const byParty = PARTY_REASONS.includes(reason);
   const sync = byParty
     ? null
@@ -173,7 +178,7 @@ export async function hideSameReasonMatches(
       .from('contacts')
       .select(MATCH_CONTACT_COLUMNS)
       .eq('account_id', accountId)
-      .eq('classification', contact.classification)
+      .in('classification', listClassifications)
       .neq('id', contact.id);
     if (poolError) throw poolError;
 

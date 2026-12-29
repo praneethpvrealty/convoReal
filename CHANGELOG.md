@@ -19,6 +19,14 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **See everyone a property was shared with.** Each property now has a Shared
+  With list, on web and mobile, with each contact's number, the channel and when
+  it was last sent. It includes people who are not in Matching Contacts.
+
+- **Owner & Buyer contacts now appear in Matching Contacts.** They were left out
+  of a property's ranked buyers and its match count, even with a requirement on
+  file. They show under Buyers.
+
 - **You can now send a failed broadcast message from your personal WhatsApp on
   the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
   who the message did not reach and opens their chats one at a time with it

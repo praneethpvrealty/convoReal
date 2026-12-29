@@ -105,6 +105,9 @@ import {
   SUGGESTION_CONTACT_CAP,
   partitionMatchesByFeedback,
 } from '@/lib/match-feedback';
+import { inMatchPool } from '@/lib/inventory/match-pool';
+import type { SharedContact } from '@/lib/inventory/shared-contacts';
+import { PropertySharedTab } from '@/components/inventory/property-shared-tab';
 import { PropertyEnquiriesTab } from '@/components/inventory/property-enquiries-tab';
 import {
   planMediaCopy,
@@ -571,9 +574,8 @@ export function PropertyForm({
       rental_income: rentalIncome ? Number(rentalIncome) : undefined,
       roi: roiValue ?? undefined,
     };
-    // Only match agents and Buyers
-    const targetContacts = contacts.filter(
-      (c) => c.classification === 'Buyer' || c.classification === 'Agent'
+    const targetContacts = contacts.filter((c) =>
+      inMatchPool(c.classification)
     );
     return getMatchingContacts(currentProp, targetContacts);
   }, [
@@ -613,6 +615,19 @@ export function PropertyForm({
       ),
     [rankedContacts, matchFeedbackQuery.data, contacts]
   );
+
+  const sharedWithQuery = useQuery({
+    queryKey: ['property-shares', property?.id],
+    queryFn: async (): Promise<SharedContact[]> => {
+      const res = await fetch(`/api/properties/${property!.id}/shares`);
+      if (!res.ok) throw new Error('Could not load shares');
+      const body = (await res.json()) as { data?: SharedContact[] };
+      return body.data ?? [];
+    },
+    enabled: open && !!property?.id,
+    staleTime: 0,
+  });
+  const sharedContacts = sharedWithQuery.data ?? [];
 
   const typeUnknownIds = useMemo(
     () =>
@@ -1490,6 +1505,12 @@ export function PropertyForm({
                   className="data-[state=active]:text-primary px-4 py-1.5 text-xs font-semibold text-slate-400 data-[state=active]:bg-slate-800"
                 >
                   Enquired Contacts ({enquiredContacts.length})
+                </TabsTrigger>
+                <TabsTrigger
+                  value="shared"
+                  className="data-[state=active]:text-primary px-4 py-1.5 text-xs font-semibold text-slate-400 data-[state=active]:bg-slate-800"
+                >
+                  Shared With ({sharedContacts.length})
                 </TabsTrigger>
               </TabsList>
             )}
@@ -2935,7 +2956,15 @@ export function PropertyForm({
               fetchListingEnquiries={fetchListingEnquiries}
             />
 
+            <PropertySharedTab
+              contacts={sharedContacts}
+              isLoading={sharedWithQuery.isLoading}
+              isError={sharedWithQuery.isError}
+              onRetry={() => void sharedWithQuery.refetch()}
+            />
+
             <PropertyMatchesTab
+              onShared={() => void sharedWithQuery.refetch()}
               open={open}
               onOpenChange={onOpenChange}
               property={property}
