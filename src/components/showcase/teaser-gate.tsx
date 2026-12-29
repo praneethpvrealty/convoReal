@@ -24,6 +24,7 @@ interface TeaserGateProps {
   visitorName?: string;
   visitorPhone?: string;
   visitorRef?: string;
+  arrivedVia?: string;
   shareId?: string;
   onSaveVisitorInfo?: (name: string, phone: string) => void;
   onClose: () => void;
@@ -45,6 +46,7 @@ export function TeaserGate({
   visitorName = '',
   visitorPhone = '',
   visitorRef,
+  arrivedVia,
   shareId,
   onSaveVisitorInfo,
   onClose,
@@ -89,6 +91,7 @@ export function TeaserGate({
             account_id: accountId,
             scope: 'listing',
             via_contact_id: visitorRef || undefined,
+            via_token: arrivedVia,
             via_share_id: shareId || undefined,
           }),
         }

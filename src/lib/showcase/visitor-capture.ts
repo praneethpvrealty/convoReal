@@ -27,12 +27,13 @@ export type VisitorInquiryIntent =
 
 /**
  * A visit that came through somebody's link: a per-contact share, a
- * generic share, a share grant, a ref that named an agent or contact,
+ * listing that contact shared on, a generic share, a share grant, a ref that named an agent or contact,
  * or a seller's page. Its leads belong to whoever shared it, so the
  * viewing gate does not ask during that visit.
  */
 export function arrivedOnSharedLink(args: {
   visitorRef?: string | null;
+  arrivedVia?: string | null;
   shareId?: string | null;
   shareGrantToken?: string | null;
   referredByLink?: boolean;
@@ -40,6 +41,7 @@ export function arrivedOnSharedLink(args: {
 }): boolean {
   return Boolean(
     args.visitorRef ||
+    args.arrivedVia ||
     args.shareId ||
     args.shareGrantToken ||
     args.referredByLink ||

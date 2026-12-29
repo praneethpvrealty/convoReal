@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Pulse and enquiries now show who passed a listing on.** When someone opens
+  the link you sent them and taps Share on a listing, the new link remembers
+  them. Whoever opens it shows in Pulse as a guest via that person's link, and
+  an enquiry names them as the referrer. If they are an agent, their guest's
+  enquiry waits for their approval, as it already did for a forwarded link. The
+  link never carries their identity or access to a private address.
+
 - **Your last 5 live Helper results now stay after a restart.** The clock button
   on the live Helper is always there and opens them on your phone and on the web,
   with today's names and details. Only you can see them, they are deleted after

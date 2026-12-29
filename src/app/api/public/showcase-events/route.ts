@@ -3,10 +3,11 @@ import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getCurrentAccount } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
+import { readForwardToken } from '@/lib/showcase/forward-token';
 import { isGateStep, isGateSurface } from '@/lib/pulse/enquiries';
 
 // POST /api/public/showcase-events
-// Body: { account_id, session_key, ref?, events: [{ type, property_id?, metadata? }] }
+// Body: { account_id, session_key, ref?, via?, events: [{ type, property_id?, metadata? }] }
 //
 // Public beacon for Showcase Pulse (migration 095). The showcase page is
 // unauthenticated, so this endpoint is too — defenses instead of auth:
@@ -17,6 +18,8 @@ import { isGateStep, isGateSurface } from '@/lib/pulse/enquiries';
 //     when it resolves to a contact IN that account, and only for the
 //     first device that opens the link — a forwarded link marks the
 //     visitor as a guest referred by that contact, never as the contact
+//   - `via` (the sealed token on a link the Share button made) credits
+//     the visit to the contact who shared it on, never as that contact
 //   - batch capped, event types whitelisted, metadata size-clamped
 // No IP or user-agent is stored.
 
@@ -141,6 +144,7 @@ export async function POST(request: NextRequest) {
       account_id?: string;
       session_key?: string;
       ref?: string;
+      via?: string;
       share_id?: string;
       seller_page?: string;
       events?: BeaconEvent[];
@@ -211,6 +215,19 @@ export async function POST(request: NextRequest) {
       } | null;
       contactId = resolved?.contact_id ?? null;
       viaContactId = resolved?.via_contact_id ?? null;
+    }
+
+    const forwarderId = viaContactId
+      ? null
+      : readForwardToken(accountId, body?.via);
+    if (forwarderId && forwarderId !== contactId) {
+      const { data: forwarder } = await db
+        .from('contacts')
+        .select('id')
+        .eq('id', forwarderId)
+        .eq('account_id', accountId)
+        .maybeSingle();
+      viaContactId = forwarder?.id ?? null;
     }
 
     const sellerPage = body?.seller_page

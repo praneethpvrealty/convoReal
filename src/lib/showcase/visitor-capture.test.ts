@@ -123,6 +123,7 @@ describe('[PRP-095] viewing gate for organic showcase visitors', () => {
     expect(arrivedOnSharedLink({})).toBe(false);
     for (const key of [
       'visitorRef',
+      'arrivedVia',
       'shareId',
       'shareGrantToken',
       'sellerPageSlug',
