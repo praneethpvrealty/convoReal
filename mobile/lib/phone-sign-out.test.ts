@@ -99,7 +99,12 @@ const accessToken = (name: string, version = 1) =>
   [
     'header',
     Buffer.from(
-      JSON.stringify({ session_id: `session-${name}`, version, name: 'Zoë ✓' })
+      JSON.stringify({
+        sub: `user-${name}`,
+        session_id: `session-${name}`,
+        version,
+        name: 'Zoë ✓',
+      })
     ).toString('base64url'),
     'signature',
   ].join('.');
@@ -116,6 +121,13 @@ const session = (name: string, expiresIn = HOUR, version = 1) => ({
 interface Request {
   path: string;
   token: string;
+  signal: AbortSignal | null | undefined;
+}
+
+interface Removal {
+  query: string;
+  method: string | undefined;
+  token: string | null;
   signal: AbortSignal | null | undefined;
 }
 
@@ -139,9 +151,20 @@ async function openApp(expiresIn = HOUR) {
   );
 
   const requests: Request[] = [];
+  const removals: Removal[] = [];
   let respond: Answer = signedOut;
+  let remove: () => Response | Promise<Response> = signedOut;
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const path = String(input).replace('https://project.supabase.co', '');
+    if (path.startsWith('/rest/v1/notification_devices')) {
+      removals.push({
+        query: decodeURIComponent(path.split('?')[1]),
+        method: init?.method,
+        token: new Headers(init?.headers).get('Authorization'),
+        signal: init?.signal,
+      });
+      return remove();
+    }
     if (!path.startsWith('/auth/v1/')) return Response.json([]);
     requests.push({
       path: path.replace('/auth/v1', ''),
@@ -175,7 +198,11 @@ async function openApp(expiresIn = HOUR) {
       return shown === undefined ? 'splash' : (shown?.user.id ?? null);
     },
     requests,
+    removals,
     answerWith: (next: Answer) => (respond = next),
+    removeWith: (next: typeof remove) => (remove = next),
+    registered: async (token: string) =>
+      (await import('./phone-sign-out')).rememberPushToken(token),
     stored: async () => {
       const value = await settle(new LargeSecureStore().getItem(STORAGE_KEY));
       return value ? (JSON.parse(value).user.id as string) : null;
@@ -560,5 +587,93 @@ describe('[ACC-026] signing out of the phone', () => {
 
     expect(app.requests.at(-1)?.token).toBe(accessToken('next'));
     expect(await app.stored()).toBeNull();
+  });
+});
+
+describe('[ACC-026] signing out takes phones off the notification list', () => {
+  const THIS_PHONE =
+    'user_id=eq.user-first&expo_push_token=eq.ExponentPushToken[this]';
+  const EVERY_PHONE = 'user_id=eq.user-first';
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    phone.files.clear();
+    phone.keychain.clear();
+    phone.filesFail = false;
+    phone.keychainFails = false;
+    phone.keychainWriteDelayMs = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const openRegisteredApp = async () => {
+    const app = await openApp();
+    await app.registered('ExponentPushToken[this]');
+    return app;
+  };
+
+  it('removes this phone, then every phone once every session has ended', async () => {
+    const app = await openRegisteredApp();
+
+    await settle(app.signOut());
+
+    expect(app.removals.map(({ query }) => query)).toEqual([
+      THIS_PHONE,
+      EVERY_PHONE,
+    ]);
+    for (const { method, token } of app.removals) {
+      expect(method).toBe('DELETE');
+      expect(token).toBe(`Bearer ${accessToken('first')}`);
+    }
+  });
+
+  it.each([
+    ['could not end the other sessions', refused],
+    [
+      'had already ended this one',
+      () => Response.json({ code: 'session_not_found' }, { status: 403 }),
+    ],
+  ])('removes only this phone when Supabase %s', async (_name, answer) => {
+    const app = await openRegisteredApp();
+    app.answerWith(answer);
+
+    await settle(app.signOut());
+
+    expect(app.removals.map(({ query }) => query)).toEqual([THIS_PHONE]);
+  });
+
+  it('still removes every phone when this one never registered', async () => {
+    const app = await openApp();
+
+    await settle(app.signOut());
+
+    expect(app.removals.map(({ query }) => query)).toEqual([EVERY_PHONE]);
+  });
+
+  it('signs out all the same when the removal fails', async () => {
+    const app = await openRegisteredApp();
+    app.removeWith(() => Promise.reject(new TypeError('Network failed')));
+
+    await settle(app.signOut());
+
+    expect(await app.stored()).toBeNull();
+  });
+
+  it('cancels a removal that hangs before the next person can sign in', async () => {
+    const app = await openRegisteredApp();
+    app.removeWith(never);
+
+    void app.signOut();
+    let settled = false;
+    void app.signOutSettled().then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(2_100);
+
+    expect(settled).toBe(true);
+    expect(app.removals.length).toBeGreaterThan(0);
+    expect(app.removals.every(({ signal }) => signal?.aborted)).toBe(true);
   });
 });

@@ -1,11 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { hooks, registerDevice } = vi.hoisted(() => ({
+const { hooks, registerDevice, rememberPushToken } = vi.hoisted(() => ({
   hooks: {
     ref: undefined as { current: unknown } | undefined,
     deps: undefined as unknown[] | undefined,
   },
   registerDevice: vi.fn(async () => {}),
+  rememberPushToken: vi.fn(),
 }));
 
 vi.mock('react', () => ({
@@ -27,12 +28,12 @@ vi.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: async () => ({ data: 'ExponentPushToken[phone]' }),
 }));
 vi.mock('./api', () => ({ registerDevice }));
+vi.mock('./phone-sign-out', () => ({ rememberPushToken }));
 vi.mock('./theme', () => ({ brand: { violet: '#000' } }));
 
-import { usePushRegistration } from './push';
-
 const render = async (signedIn: boolean) => {
-  usePushRegistration(signedIn);
+  const { usePushRegistration: register } = await import('./push');
+  register(signedIn);
   await vi.dynamicImportSettled();
   await new Promise((resolve) => setTimeout(resolve));
 };
@@ -41,6 +42,7 @@ beforeEach(() => {
   hooks.ref = undefined;
   hooks.deps = undefined;
   registerDevice.mockClear();
+  rememberPushToken.mockClear();
 });
 
 it('[ACC-047] registers once while signed in', async () => {
@@ -56,4 +58,11 @@ it('[ACC-047] registers again when somebody signs in without restarting the app'
   await render(false);
   await render(true);
   expect(registerDevice).toHaveBeenCalledTimes(2);
+});
+
+it('[ACC-026] tells sign-out which phone this is before registering it', async () => {
+  registerDevice.mockRejectedValueOnce(new Error('answer lost'));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await render(true);
+  expect(rememberPushToken).toHaveBeenCalledWith('ExponentPushToken[phone]');
 });

@@ -1,4 +1,4 @@
-import { AuthClient } from '@supabase/supabase-js';
+import { AuthClient, createClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { endSession } from './end-session';
@@ -250,5 +250,104 @@ describe('[ACC-026] signing out does not wait for Supabase to answer', () => {
 
     expect(browser.stored.size).toBe(0);
     expect(browser.events).not.toContain('TOKEN_REFRESHED');
+  });
+});
+
+describe('[ACC-026] signing out takes phones off the notification list', () => {
+  const token = [
+    'header',
+    Buffer.from(JSON.stringify({ sub: 'user-1' })).toString('base64url'),
+    'signature',
+  ].join('.');
+  const revoked = async () => new Response(null, { status: 204 });
+  const removals: { url: string; init: RequestInit; signedIn: boolean }[] = [];
+
+  function signOutWith(
+    respond: () => Promise<Response>,
+    remove: () => Promise<Response> = revoked
+  ) {
+    const browser = signedInBrowser(respond);
+    browser.stored.set(
+      STORAGE_KEY,
+      JSON.stringify({ ...session('first'), access_token: token })
+    );
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      removals.push({ url, init, signedIn: browser.stored.has(STORAGE_KEY) });
+      return remove();
+    });
+    return browser;
+  }
+
+  beforeEach(() => {
+    removals.length = 0;
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('removes every phone of the login once every session has ended', async () => {
+    const browser = signOutWith(revoked);
+
+    await endSession(browser.auth);
+
+    const sent = { url: '', method: '' };
+    await createClient('https://project.supabase.co', 'anon', {
+      global: {
+        fetch: async (url, init) => {
+          Object.assign(sent, { url: String(url), method: init?.method });
+          return revoked();
+        },
+      },
+    })
+      .from('notification_devices')
+      .delete()
+      .eq('user_id', 'user-1');
+    expect(removals).toHaveLength(1);
+    expect(removals[0]).toMatchObject({
+      url: sent.url,
+      init: {
+        method: sent.method,
+        headers: { apikey: 'anon', Authorization: `Bearer ${token}` },
+      },
+      signedIn: true,
+    });
+    expect(browser.stored.size).toBe(0);
+  });
+
+  it.each([
+    ['could not end the other sessions', failure(503)],
+    ['had already ended this one', failure(403, 'session_not_found')],
+  ])('removes nobody when Supabase %s', async (_name, respond) => {
+    const browser = signOutWith(respond);
+
+    await endSession(browser.auth);
+
+    expect(removals).toHaveLength(0);
+    expect(browser.stored.size).toBe(0);
+  });
+
+  it('still signs out when the removal fails', async () => {
+    const browser = signOutWith(revoked, () =>
+      Promise.reject(new TypeError('Failed to fetch'))
+    );
+
+    await endSession(browser.auth);
+
+    expect(browser.stored.size).toBe(0);
+  });
+
+  it('stops waiting for the removal after two seconds and cancels it', async () => {
+    vi.useFakeTimers();
+    const browser = signOutWith(revoked, noAnswer);
+
+    void endSession(browser.auth);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(browser.stored.size).toBe(0);
+    expect(removals[0].init.signal?.aborted).toBe(true);
   });
 });

@@ -39,14 +39,47 @@ function sessionIsGone(error: RevokeError | null): boolean {
   );
 }
 
+/** Answers true only when Supabase confirmed that every session has ended. */
 export async function revokeSession(
   auth: SessionAuth,
   accessToken: string,
   inTime: TimeLimit = revokeTimeLimit()
-): Promise<void> {
+): Promise<boolean> {
   const everywhere = await inTime(auth.admin.signOut(accessToken, 'global'));
-  if (everywhere && sessionIsGone(everywhere.error)) return;
+  if (everywhere && !everywhere.error) return true;
+  if (everywhere && sessionIsGone(everywhere.error)) return false;
   await inTime(auth.admin.signOut(accessToken, 'local'));
+  return false;
+}
+
+/** Stops push to every phone of the login, or to the one named. The database
+ *  lets a login delete its own registrations only. */
+export async function removePushRegistrations(
+  project: { url: string; anonKey: string },
+  accessToken: string,
+  inTime: TimeLimit,
+  pushToken?: string
+): Promise<void> {
+  const userId = claimOf(accessToken, 'sub');
+  if (!userId) return;
+  const phone = pushToken
+    ? `&expo_push_token=eq.${encodeURIComponent(pushToken)}`
+    : '';
+  const request = new AbortController();
+  await inTime(
+    fetch(
+      `${project.url}/rest/v1/notification_devices?user_id=eq.${encodeURIComponent(userId)}${phone}`,
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: project.anonKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal: request.signal,
+      }
+    )
+  );
+  request.abort();
 }
 
 export function removeStoredSession(auth: SessionAuth): Promise<void> {
@@ -70,14 +103,17 @@ function decodeBase64Url(text: string): string {
   return decoded;
 }
 
-export function sessionIdOf(accessToken: unknown): string | null {
-  if (typeof accessToken !== 'string') return null;
+function claimOf(accessToken: string, name: string): string | null {
   try {
-    const { session_id: id } = JSON.parse(
-      decodeBase64Url(accessToken.split('.')[1])
-    );
-    return typeof id === 'string' && id ? id : null;
+    const value = JSON.parse(decodeBase64Url(accessToken.split('.')[1]))[name];
+    return typeof value === 'string' && value ? value : null;
   } catch {
     return null;
   }
+}
+
+export function sessionIdOf(accessToken: unknown): string | null {
+  return typeof accessToken === 'string'
+    ? claimOf(accessToken, 'session_id')
+    : null;
 }

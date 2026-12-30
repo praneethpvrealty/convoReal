@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 
 import { registerDevice } from './api';
+import { rememberPushToken } from './phone-sign-out';
 import { brand } from './theme';
 
 function projectId(): string | undefined {
@@ -65,6 +66,7 @@ async function registerForPushNotifications(): Promise<void> {
   });
   if (!token) return;
 
+  rememberPushToken(token);
   await registerDevice(token, Platform.OS);
 }
 
