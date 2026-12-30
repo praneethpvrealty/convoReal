@@ -51,9 +51,20 @@ import {
   LIVE_NOBODY_TITLE,
   nobodyUnreachedText,
 } from './unreached';
+import {
+  buildInvoiceResult,
+  isLiveInvoice,
+  LIVE_INVOICE_RATE,
+  LIVE_INVOICE_WHO,
+  liveInvoiceAsk,
+  readPercent,
+  readRupees,
+  type LiveInvoicePlan,
+} from './invoice';
 import type { LiveRecord, LiveRecordQuery, LiveRecordResult } from './records';
 import type {
   LiveEvent,
+  LiveInvoice,
   LivePicked,
   LiveResult,
   LiveResultGroup,
@@ -111,6 +122,8 @@ export interface LiveAgentInput {
   open?: LivePicked;
   /** The result card open when the member asked, re-read by id. */
   screen?: LiveScreenGroup[];
+  /** Works an invoice out from the records, or says what is missing. */
+  invoice: (asked: LiveInvoice) => Promise<LiveInvoicePlan | { error: string }>;
   /** Existing WhatsApp chats by contact. Never starts one. */
   chats: (contactIds: string[]) => Promise<Map<string, string>>;
   /** The existing Helper: guides, tours and confirmable instructions. */
@@ -380,6 +393,13 @@ export function buildLiveSystemPrompt(input: {
     '- "broadcast" is one row of a broadcasts list: the one the card on screen is about, o1.1 when a broadcast is open on screen, otherwise the one the member named, otherwise the newest one with failed messages. Each row shows what it said. Several could be meant: "choose".',
     '- When what it said offers one listing, find that listing first with find_records on properties (its project or area) and pass it as "listing", so each person gets their own tracked link. Leave "listing" out when none clearly matches.',
     '',
+    'A BROKERAGE INVOICE',
+    '- "Raise / create / prepare an invoice for <person> for <property> at 1% of 7.25 Cr": the app makes brokerage invoices. In one step find the person with find_records on contacts, and the property with find_records on properties, using its number and area as text ("site number 27 HBR Layout"). Then reply {"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "deal"?: "r3.1", "property"?: "Site No. 27, HBR Layout", "value"?: "7.25 Cr", "percent"?: 1, "amount"?: "5 lakh", "discount"?: "500", "side"?: "buyer"}}. The app works out the brokerage, GST and total and shows a draft to confirm. Never work out amounts yourself, never say invoices cannot be made, and never reply "helper" for a request to make one.',
+    '- "contact" is who the invoice is billed to. "side" is "buyer" when they are buying ("for his purchase") and "seller" when they are selling. Copy "value", "percent", "amount" and "discount" as the member said them, and leave out what they did not say.',
+    '- "listing" only when that very property is in the results. A listing with another number is a different property: 28 is not 27. When the property is not in the inventory, leave "listing" out and put the member\'s own words in "property"; the invoice does not need a listing. When the member says to use another listing in its place, pass that listing and still put the property they named in "property".',
+    '- Never answer "choose" with listings that are not the property named. "Choose" only between people with the same name, or listings that all fit the words.',
+    '- The property may not be saved and the member may correct you: "it is not in this list, use 28", "make it 2 percent". Those continue the same invoice. Take everything already settled from EARLIER IN THIS CONVERSATION and reply "invoice" again.',
+    '',
     'NAMES YOU HAVE TO FIND',
     '- When the task names a listing, project or person, look it up with tools. Never ask the member to select it with #, @ or &, and never reply "helper" only because nothing is selected.',
     '- When exactly one record matches and the task is to change it or act on it, reply {"helper": true, "about": ["r1.1"]}. Sharing a listing is "share", above.',
@@ -401,6 +421,7 @@ export function buildLiveSystemPrompt(input: {
     '{"task": "...", "message": {"rows": ["r1.1"], "text"?: "..."}}',
     '{"task": "...", "share": {"listing": "r1.1", "to"?: ["r2.1"], "audience"?: true}}',
     '{"task": "...", "broadcast": {"from": ["r1"], "rows"?: ["r2.1"], "text": "...", "who"?: "buyers", "about"?: "o1.1"}}',
+    '{"task": "...", "invoice": {"contact": "r1.1", "listing"?: "r2.1", "property"?: "...", "value"?: "...", "percent"?: 1, "amount"?: "...", "discount"?: "...", "side"?: "buyer"}}',
     '{"task": "...", "followUp": {"broadcast": "r1.1", "listing"?: "r2.1", "text"?: "..."}}',
     '{"task": "...", "choose": {"from": "r1", "pick"?: [1, 2], "ask": "...", "carry"?: "..."}}',
     '{"helper": true, "about"?: ["s1.1"]}',
@@ -613,6 +634,9 @@ async function runCall(
             : '',
           within && within.total > within.rows.length
             ? `only the ${within.rows.length} rows on screen of ${within.total} were checked, so the count is a minimum`
+            : '',
+          found.missingUnit
+            ? `no listing is saved with the number ${found.missingUnit}`
             : '',
         ]
           .filter(Boolean)
@@ -1370,6 +1394,40 @@ function buildShareResult(
   };
 }
 
+async function buildInvoiceReply(
+  input: LiveAgentInput,
+  raw: Record<string, unknown>,
+  handles: Handle[]
+): Promise<LiveResult> {
+  const pick = (ref: unknown, entity: string) =>
+    resolveRefs(handles, [ref], 1).find((found) => found.entity === entity)?.row
+      .id;
+  const contactId = pick(raw.contact, 'contacts');
+  if (!contactId) return liveInvoiceAsk(LIVE_INVOICE_WHO);
+  const propertyId = pick(raw.listing, 'properties');
+  const dealId = pick(raw.deal, 'deals');
+  const property = short(raw.property, 160);
+  const value = readRupees(raw.value);
+  const amount = readRupees(raw.amount);
+  const percent = readPercent(raw.percent);
+  const discount = readRupees(raw.discount);
+  const plan = await input.invoice({
+    contactId,
+    ...(propertyId ? { propertyId } : {}),
+    ...(dealId ? { dealId } : {}),
+    ...(property ? { property } : {}),
+    ...(value ? { value } : {}),
+    ...(amount ? { amount } : percent ? { percent } : {}),
+    ...(discount ? { discount } : {}),
+    ...(raw.side === 'buyer' || raw.side === 'seller'
+      ? { side: raw.side }
+      : {}),
+  });
+  return 'error' in plan
+    ? liveInvoiceAsk(plan.error)
+    : buildInvoiceResult(plan);
+}
+
 const SELECT_SIGN: Array<{ sign: RegExp; entity: string; ask: string }> = [
   {
     sign: /\b(?:with|type)\s+#(?=[\s,.]|$)/i,
@@ -1391,6 +1449,9 @@ const SELECT_SIGN: Array<{ sign: RegExp; entity: string; ask: string }> = [
 export const LIVE_CHOICE_NOTE =
   'Tap one and I will carry on with it, or say its name again.';
 
+export const LIVE_CHOICE_RECENT =
+  'I could not find that one. Is it one of the latest here?';
+
 /** The Helper asked for a # / @ / & selection, which Live cannot take. */
 async function chooseInstead(
   input: LiveAgentInput,
@@ -1409,7 +1470,8 @@ async function chooseInstead(
       : named;
   if ('error' in recent || !recent.records.length) return null;
   return {
-    title: asked.ask,
+    title:
+      recent === named && !named.missingUnit ? asked.ask : LIVE_CHOICE_RECENT,
     groups: [
       {
         items: recent.records.map((row) => resultItem(row, asked.entity)),
@@ -1639,8 +1701,16 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     isLiveShare(input.message) &&
     recognizeCommand(input.message, input.entities) == null &&
     !needsScheduleTime(input.message);
+  const earlier = input.history.filter(({ role }) => role === 'user').slice(-2);
+  const invoice =
+    !followUp &&
+    !broadcast &&
+    !share &&
+    isLiveInvoice(input.message) &&
+    recognizeCommand(input.message, input.entities) == null &&
+    !needsScheduleTime(input.message);
   const kind = REFERENCE_KIND[chosen?.entity ?? ''];
-  if (chosen && kind && !broadcast && !share && !followUp) {
+  if (chosen && kind && !broadcast && !share && !followUp && !invoice) {
     const row = chosen.rows[0];
     const entities = [
       ...input.entities,
@@ -1659,6 +1729,7 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     !broadcast &&
     !share &&
     !followUp &&
+    !invoice &&
     (isLiveDelegated(input.message, input.entities) ||
       completeScheduleTime(input.message, input.history) != null)
   ) {
@@ -1685,6 +1756,12 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const opened = await loadMeant(input, listed, selected);
   const handles: Handle[] = opened ? [...listed, opened] : listed;
   const screenCount = handles.length;
+  const carriesInvoice =
+    !invoice &&
+    !followUp &&
+    !broadcast &&
+    !share &&
+    earlier.some(({ text }) => isLiveInvoice(text));
   let taskSent = false;
   if (followUp && !handles.some(({ entity }) => entity === 'broadcasts')) {
     handles.push(
@@ -1715,7 +1792,11 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
         ? 'This is a personal WhatsApp follow-up on a broadcast. Finish with "followUp".'
         : asksOwnWhatsApp(input.message)
           ? 'The member wants to send this from their own WhatsApp. For people, use contacts rows, never conversations.'
-          : '',
+          : invoice
+            ? 'This looks like a request to prepare a brokerage invoice. Finish with "invoice", or "choose" when two people fit the name. When no person is named, reply {"invoice": {}} and the app asks who it is for. Only when the member is asking a question about invoices, not asking for one, reply {"helper": true}.'
+            : carriesInvoice
+              ? 'The member was just preparing an invoice. If this corrects, answers or completes that, carry on with it and finish with "invoice". Otherwise do the new task.'
+              : '',
       chosen
         ? `\nCHOSEN BY THE MEMBER FOR THIS TASK\n${describeHandle(chosen)}\nThe task is about s1.1. Use it with "row": "s1.1" or "about": ["s1.1"]. Do not look it up by name and do not reply "choose".`
         : listed.length
@@ -1744,7 +1825,10 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
     }
     if (input.signal?.aborted) return;
     if (!parsed || parsed.helper === true) {
-      if (followUp || (handles.length > screenCount && !parsed)) break;
+      const unread = !parsed && (invoice || handles.length > screenCount);
+      if (followUp || unread) {
+        break;
+      }
       const about = resolveRefs(handles, parsed?.about, MAX_ABOUT);
       const subject = chosen ?? (share ? opened : null);
       await delegate(
@@ -1796,6 +1880,19 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
       );
       if (!result) break;
       input.emit({ type: 'result', result });
+      input.emit({ type: 'done' });
+      return;
+    }
+
+    if (parsed.invoice && typeof parsed.invoice === 'object') {
+      input.emit({
+        type: 'result',
+        result: await buildInvoiceReply(
+          input,
+          parsed.invoice as Record<string, unknown>,
+          handles
+        ),
+      });
       input.emit({ type: 'done' });
       return;
     }
@@ -1885,6 +1982,18 @@ export async function runLiveTurn(input: LiveAgentInput): Promise<void> {
   const found = handles
     .slice(screenCount)
     .filter((handle) => handle.rows.length);
+  if (invoice) {
+    input.emit({
+      type: 'result',
+      result: liveInvoiceAsk(
+        found.some(({ entity }) => entity === 'contacts')
+          ? LIVE_INVOICE_RATE
+          : LIVE_INVOICE_WHO
+      ),
+    });
+    input.emit({ type: 'done' });
+    return;
+  }
   if (!found.length) {
     await delegate(input);
     return;

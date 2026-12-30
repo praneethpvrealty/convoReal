@@ -58,6 +58,8 @@ export function liveAppHref(route: string | undefined): string | null {
     const dealId = new URLSearchParams(query).get('dealId');
     if (dealId) return `/(app)/deal/${encodeURIComponent(dealId)}`;
   }
+  const workspace = path.match(/^\/deals\/([^/]+)$/)?.[1];
+  if (workspace) return `/(app)/deal/${workspace}${query ? `?${query}` : ''}`;
   return appHrefForWebRoute(path);
 }
 

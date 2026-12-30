@@ -23,7 +23,8 @@ import {
   PdfPage,
   type JpegImage,
 } from './pdf-writer';
-import type { Invoice } from './types';
+import { drawStatement } from './pdf-statement';
+import { INVOICE_LAYOUT, type Invoice } from './types';
 
 const MARGIN = 40;
 const CONTENT_WIDTH = A4_WIDTH - MARGIN * 2;
@@ -51,6 +52,15 @@ export function renderInvoicePdf(
   options: RenderInvoiceOptions = {}
 ): Uint8Array {
   const page = new PdfPage();
+  if (invoice.issuer?.layout === INVOICE_LAYOUT || !invoice.invoice_number) {
+    return finishInvoicePdf(
+      page,
+      invoice,
+      options,
+      drawStatement(page, invoice, options)
+    );
+  }
+
   const issuer = invoice.issuer ?? { legal_name: '', address_lines: [] };
   const billTo = invoice.bill_to ?? { name: '', address_lines: [] };
 
@@ -432,13 +442,29 @@ export function renderInvoicePdf(
     );
   }
 
+  return finishInvoicePdf(page, invoice, options, [
+    signatureLeft,
+    signatureBlockTop - 56,
+    signatureRight,
+    signatureBlockTop,
+  ]);
+}
+
+function finishInvoicePdf(
+  page: PdfPage,
+  invoice: Invoice,
+  options: RenderInvoiceOptions,
+  signatureRect: [number, number, number, number]
+): Uint8Array {
+  const signature = invoice.signature;
+  const firm = invoice.issuer?.legal_name ?? '';
   const reserveField =
     options.reserveSignatureField &&
     (signature?.mode === 'dsc' || signature?.mode === 'esign');
 
   return buildPdf(page, {
     title: `Invoice ${invoice.invoice_number ?? 'Draft'}`,
-    author: issuer.legal_name ?? '',
+    author: firm,
     subject: `Brokerage commission invoice${
       invoice.invoice_number ? ` ${invoice.invoice_number}` : ''
     }`,
@@ -450,13 +476,8 @@ export function renderInvoicePdf(
       ? {
           reason: 'Brokerage commission invoice',
           location: signature?.place ?? '',
-          contactInfo: issuer.legal_name ?? '',
-          rect: [
-            signatureLeft,
-            signatureBlockTop - 56,
-            signatureRight,
-            signatureBlockTop,
-          ],
+          contactInfo: firm,
+          rect: signatureRect,
         }
       : null,
   });

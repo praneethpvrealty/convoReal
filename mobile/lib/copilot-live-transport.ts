@@ -6,9 +6,15 @@ import {
   readLiveFollowUpChat,
   type LiveFollowUpChat,
 } from '@shared/lib/copilot/live/follow-up';
+import {
+  LIVE_INVOICE_FAILED,
+  LIVE_INVOICE_PATH,
+  readLiveInvoiceReply,
+} from '@shared/lib/copilot/live/invoice';
 import type {
   LiveEvent,
   LiveFollowUp,
+  LiveInvoice,
   LivePicked,
   LiveScreenGroup,
 } from '@shared/lib/copilot/live/protocol';
@@ -129,5 +135,25 @@ export async function recordLiveFollowUp(
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The draft the member asked for, and the screen that shows it. */
+export async function createLiveInvoice(
+  invoice: LiveInvoice
+): Promise<{ navigateTo: string } | { error: string }> {
+  try {
+    return readLiveInvoiceReply(
+      true,
+      await apiFetch<unknown>(LIVE_INVOICE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoice, source: 'mobile' }),
+      })
+    );
+  } catch (err) {
+    return {
+      error: err instanceof ApiError ? err.message : LIVE_INVOICE_FAILED,
+    };
   }
 }

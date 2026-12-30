@@ -4268,6 +4268,19 @@ describe('[SHR-003] the web modules the mobile bundle runs are dependency-free',
   });
 });
 
+describe('mobile updates', () => {
+  it('publishes each platform on its own, since "all" also exports the web app and fails', () => {
+    const workflow = readFileSync(
+      join(process.cwd(), '.github/workflows/eas-update.yml'),
+      'utf8'
+    );
+    expect(workflow).toContain(
+      'echo "$channel $platform" >> "$RUNNER_TEMP/publish-targets"'
+    );
+    expect(workflow).not.toMatch(/\$channel all"/);
+  });
+});
+
 describe('contact language is one tap from the record on both surfaces', () => {
   it('[ALS-002] the mobile program reaches no server-only web subtree', () => {
     // Mobile type-checks every web module reachable from its @shared/
@@ -6185,6 +6198,17 @@ describe('broadcast send list can be edited by name', () => {
       'const pickedIds = onEditedList ? editedIds : helperIds;'
     );
     expect(webPage).toContain('setEditedContactIds(contactIds)');
+  });
+
+  it('[INV-011] both invoice editors take a discount and leave the sums to the server', () => {
+    for (const path of [
+      'src/components/deals/invoice-editor.tsx',
+      'mobile/components/invoice-editor-sheet.tsx',
+    ]) {
+      const editor = readFileSync(join(process.cwd(), path), 'utf8');
+      expect(editor, path).toContain('invoiceDiscount(invoice.line_items)');
+      expect(editor, path).toContain('discount: Number(discount) || 0');
+    }
   });
 
   it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {

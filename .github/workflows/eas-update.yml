@@ -92,6 +92,9 @@ on:
       - 'src/lib/copilot/live/ticks.ts'
       - 'src/lib/copilot/live/people.ts'
       - 'src/lib/copilot/live/follow-up.ts'
+      - 'src/lib/copilot/live/invoice.ts'
+      - 'src/lib/invoices/line-items.ts'
+      - 'src/lib/invoices/types.ts'
       - 'src/lib/copilot/entities.ts'
       - 'src/lib/copilot/live/voice-activity.ts'
       - 'src/lib/copilot/command-hints.ts'
@@ -296,7 +299,6 @@ jobs:
           # reported; the job fails only when that is true of every pair.
           : > "$RUNNER_TEMP/publish-targets"
           for channel in $CHANNELS; do
-            publishable=()
             for platform in android ios; do
               # --json writes megabytes of fingerprint sources to stdout;
               # a file keeps it out of the log and off a pipe.
@@ -315,14 +317,8 @@ jobs:
               fi
               echo "$platform runtime $runtime matches an installed build on '$channel'."
               echo "- \`$channel\` \`$platform\` runtime \`$runtime\` — published" >> "$GITHUB_STEP_SUMMARY"
-              publishable+=("$platform")
+              echo "$channel $platform" >> "$RUNNER_TEMP/publish-targets"
             done
-
-            if [ ${#publishable[@]} -eq 2 ]; then
-              echo "$channel all" >> "$RUNNER_TEMP/publish-targets"
-            elif [ ${#publishable[@]} -eq 1 ]; then
-              echo "$channel ${publishable[0]}" >> "$RUNNER_TEMP/publish-targets"
-            fi
           done
 
           if [ ! -s "$RUNNER_TEMP/publish-targets" ]; then
