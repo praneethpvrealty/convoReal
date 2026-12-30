@@ -599,7 +599,8 @@ export function MediaSection({
                   alt={`Property ${idx + 1}`}
                   className={cn(
                     'size-8 shrink-0 rounded border border-slate-700 object-cover',
-                    freshImages.has(imgUrl) &&
+                    imageSettled.settled &&
+                      freshImages.has(imgUrl) &&
                       'animate-pop-in motion-reduce:animate-none'
                   )}
                   onError={(e) => {

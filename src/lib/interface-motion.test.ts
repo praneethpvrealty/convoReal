@@ -100,6 +100,7 @@ describe('[MOT-003] an upload shows how far it has got and finishes on a tick', 
     expect(section).toContain('imageSettled.flash()');
     expect(section).toContain('documentSettled.flash()');
     expect(section).toContain("'animate-pop-in motion-reduce:animate-none'");
+    expect(section).toContain('imageSettled.settled &&');
   });
 
   it('draws the walkthrough upload as a bar on both surfaces', () => {
