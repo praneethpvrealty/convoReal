@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  savePayment,
+  toRazorpayPayment,
+} from '@/lib/billing/received-payments';
 import { creditPurchase } from '@/lib/credits/grant';
 
 interface RazorpayPayment {
@@ -115,6 +119,17 @@ export async function POST(request: Request) {
         '[verify-razorpay] Order not marked paid:',
         order.id,
         capturedPayment.id
+      );
+    }
+
+    const facts = toRazorpayPayment(capturedPayment);
+    if (facts) {
+      await savePayment(
+        supabaseAdmin(),
+        { accountId: ctx.accountId, kind: 'credit_topup' },
+        facts
+      ).catch((err: unknown) =>
+        console.error('[verify-razorpay] payment not saved:', err)
       );
     }
 

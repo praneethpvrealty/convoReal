@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePlatformAdmin } from '@/lib/auth/platform-admin';
 import { supabaseAdmin } from '@/lib/supabase/admin';
+import {
+  savePayment,
+  toRazorpayPayment,
+} from '@/lib/billing/received-payments';
 import { creditPurchase } from '@/lib/credits/grant';
 
 interface RazorpayPayment {
@@ -108,6 +112,17 @@ export async function POST(request: Request) {
       .from('razorpay_orders')
       .update({ status: 'paid', payment_id: capturedPayment.id })
       .eq('id', order.id);
+
+    const facts = toRazorpayPayment(capturedPayment);
+    if (facts) {
+      await savePayment(
+        admin,
+        { accountId: order.account_id, kind: 'credit_topup' },
+        facts
+      ).catch((err: unknown) =>
+        console.error('[admin/credits/manual-grant] payment not saved:', err)
+      );
+    }
 
     if (result.credited) {
       return NextResponse.json({

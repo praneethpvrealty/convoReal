@@ -19,6 +19,22 @@ than a written entry. Newest first.
 
 #### 30 December 2026
 
+- **Every new payment is now saved with its amount and references.** Until now a
+  plan payment could lose its amount, an add-on or a Stripe top-up was saved
+  without one, and the currency and Razorpay's invoice ID were never kept. Each
+  payment for a plan, credits or an add-on now has one record with what Razorpay
+  or Stripe reported. Nothing on screen changes yet, and earlier payments are not
+  filled in. Stripe refunds are now recorded and listed in Admin → Billing too,
+  with the same notice to platform admins as Razorpay ones. The privacy policy
+  says what is kept.
+  **Migration required, before the app update:**
+  `20261230182500_billing_payments.sql`; then, after it,
+  `20261230182600_refunded_credits_gateway.sql`.
+  **Self-hosters using Stripe:** add `refund.created`, `refund.updated`,
+  `refund.failed` and `checkout.session.async_payment_succeeded` to the Stripe
+  webhook, on API version 2024-10-28 or later (Stripe Dashboard → Developers →
+  Webhooks).
+
 - **You can archive enquiries in Showcase Pulse.** Archive one you have dealt with,
   or clear everything with no activity for 30 days in one step; requests still
   awaiting approval stay. Archived ones move to their own list, where you can restore

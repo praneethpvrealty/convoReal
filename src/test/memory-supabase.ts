@@ -155,7 +155,21 @@ export function memorySupabase(
       insert(values: Row | Row[]) {
         return store(values);
       },
-      upsert(values: Row | Row[], options?: { ignoreDuplicates?: boolean }) {
+      upsert(
+        values: Row | Row[],
+        options?: { ignoreDuplicates?: boolean; onConflict?: string }
+      ) {
+        const key = options?.onConflict?.split(',');
+        if (key && !options?.ignoreDuplicates && !Array.isArray(values)) {
+          const existing = rows().find((row) =>
+            key.every((column) => same(row[column], values[column]))
+          );
+          if (existing) {
+            Object.assign(existing, structuredClone(values));
+            inserted = [existing];
+            return builder;
+          }
+        }
         return store(values, options?.ignoreDuplicates);
       },
       eq(column: string, value: unknown) {

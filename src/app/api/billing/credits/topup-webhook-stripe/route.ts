@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type Stripe from 'stripe';
+import { recordRefund, toStripeRefund } from '@/lib/billing/payment-refunds';
+import { isoFromSeconds, savePayment } from '@/lib/billing/received-payments';
 import { verifyStripeWebhookSignature } from '@/lib/credits/stripe';
 import { creditPurchase } from '@/lib/credits/grant';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { logText } from '@/lib/whatsapp/inbound/log-text';
 
 // POST /api/billing/credits/topup-webhook-stripe
-// Handles Stripe's `checkout.session.completed` for credit top-up
-// purchases. Separate from the Razorpay webhook (which handles
+// Handles Stripe's completed checkouts for credit top-up purchases, and
+// its refunds. Separate from the Razorpay webhook (which handles
 // subscriptions + marketplace + its own credit_topup branch) since
 // Stripe's signature verification scheme is entirely different —
 // mixing the two in one route body would be confusing.
@@ -24,7 +27,7 @@ export async function POST(request: NextRequest) {
   const rawBody = await request.text();
   const signature = request.headers.get('stripe-signature') ?? '';
 
-  let event;
+  let event: Stripe.Event;
   try {
     event = verifyStripeWebhookSignature(rawBody, signature, webhookSecret);
   } catch (err) {
@@ -32,13 +35,33 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
-  if (event.type === 'checkout.session.completed') {
-    const session = event.data.object as {
-      id: string;
-      metadata?: Record<string, string>;
-      payment_intent?: string | { id: string };
-      currency?: string;
-    };
+  if (
+    event.type === 'refund.created' ||
+    event.type === 'refund.updated' ||
+    event.type === 'refund.failed'
+  ) {
+    const refund = toStripeRefund(event.created, event.data.object);
+    if (!refund) {
+      console.warn('[stripe-topup-webhook] refund event without a payment');
+      return NextResponse.json({ received: true });
+    }
+    try {
+      await recordRefund(supabaseAdmin(), refund);
+    } catch (err) {
+      console.error('[stripe-topup-webhook] refund not recorded:', err);
+      return NextResponse.json(
+        { error: 'Refund not recorded' },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ received: true });
+  }
+
+  if (
+    event.type === 'checkout.session.completed' ||
+    event.type === 'checkout.session.async_payment_succeeded'
+  ) {
+    const session = event.data.object;
 
     if (session.metadata?.type === 'credit_topup') {
       const accountId = session.metadata.account_id;
@@ -62,6 +85,23 @@ export async function POST(request: NextRequest) {
             sessionId: session.id,
             ...result,
           });
+          // Some payment methods finish checkout before the money arrives.
+          if (session.payment_status === 'paid' && paymentIntentId) {
+            await savePayment(
+              supabaseAdmin(),
+              { accountId, kind: 'credit_topup' },
+              {
+                gateway: 'stripe',
+                paymentId: paymentIntentId,
+                orderId: session.id,
+                subscriptionId: null,
+                invoiceId: null,
+                amount: session.amount_total,
+                currency: session.currency?.toUpperCase() ?? null,
+                paidAt: isoFromSeconds(event.created),
+              }
+            );
+          }
         } catch (err) {
           console.error(
             '[stripe-topup-webhook] credit top-up processing failed:',
@@ -90,6 +130,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Only a top-up that could not be credited answers 500, for Stripe to retry.
+  // Only what could not be credited or saved answers 500, for Stripe to retry.
   return NextResponse.json({ received: true });
 }
