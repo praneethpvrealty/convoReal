@@ -12,6 +12,7 @@ import { SetupChecklist } from '@/components/onboarding/setup-checklist';
 import { TeamMemberWelcome } from '@/components/onboarding/team-member-welcome';
 import { TopupModalProvider } from '@/components/layout/topup-modal-context';
 import { CreditTopup } from '@/components/settings/credit-topup';
+import { DeleteStaffAccountButton } from '@/components/auth/delete-staff-account-button';
 import { BugReportSheet } from '@/components/support/bug-report-sheet';
 import { CopilotProvider } from '@/components/copilot/copilot-context';
 import { CopilotWidget } from '@/components/copilot/copilot-widget';
@@ -173,7 +174,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Archived Account Overlay — rendered above everything when the
           super-admin has archived this workspace. All content is blurred
-          and non-interactive; only the sign-out button is functional. */}
+          and non-interactive; only signing out and deleting the account
+          work. */}
         {isAccountArchived && (
           <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
             <div className="mx-4 flex w-full max-w-md flex-col items-center gap-5 rounded-2xl border border-amber-500/30 bg-slate-900/95 p-8 text-center shadow-2xl">
@@ -223,6 +225,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
               >
                 Sign Out
               </button>
+              <DeleteStaffAccountButton appearance="link" />
             </div>
           </div>
         )}
@@ -247,7 +250,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           )}
 
         <CreditTopup />
-        <CopilotWidget />
+        {!isAccountArchived && <CopilotWidget />}
         <TourOverlay />
       </div>
     </CopilotProvider>

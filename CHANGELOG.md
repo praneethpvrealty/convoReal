@@ -17,7 +17,193 @@ This file was unreadable from #614 until it was restored from the last clean
 revision, so the pull requests merged in between carry their merge title rather
 than a written entry. Newest first.
 
+#### 30 December 2026
+
+- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
+  line per payment, and per Razorpay refund, stays for tax, accounting and
+  disputes: the date, amount and currency where we stored them, what was bought,
+  the payment provider's reference numbers and the workspace's internal ID. It
+  holds no names or contact details, but it can still be matched to the payment
+  provider's records and to the separate administrator log. Each record is due to
+  be erased after 31 March, eight years after the financial year of the payment,
+  or later while a tax or legal matter needs it. That period is provisional and
+  has not been confirmed by a professional. **Migration required:**
+  `20261230093000_deleted_workspace_payments.sql`.
+- **The privacy page and the delete prompt now say what a deletion leaves
+  behind.** They cover the few files that stay, beta invitations, payment records
+  and the administrator log. They also tell owners to save any invoices, client
+  payments and other records they must keep, because those go with the workspace.
+- **Live Helper can prepare an invoice.** Say who it is for, the property, the
+  sale value and your brokerage, for example "Raise an invoice to Ravi for site
+  number 7, Lake Road, 1% of 8 Cr". The Helper shows the brokerage, GST and total,
+  and Create draft invoice opens the draft on its deal. The property does not have
+  to be in your inventory. Nothing is issued or sent until you do it. Works on web
+  and mobile.
+
+- **You can find a listing by its site or unit number.** Searches such as "site
+  number 27 HBR Layout" now look at the number, both in the Helper and in Inventory,
+  and the Helper says so when no listing has it.
+
+- **Invoices have a new design and a discount.** New invoices show the property
+  value, the brokerage rate and any discount on its own line, taken off before
+  GST. Add the discount while editing a draft. Invoices you have already issued
+  stay exactly as they are.
+
+#### 29 December 2026
+
+- **Pulse and enquiries now show who passed a listing on.** When someone opens
+  the link you sent them and taps Share on a listing, the new link remembers
+  them. Whoever opens it shows in Pulse as a guest via that person's link, and
+  an enquiry names them as the referrer. If they are an agent, their guest's
+  enquiry waits for their approval, as it already did for a forwarded link. The
+  link never carries their identity or access to a private address.
+
+- **Your last 5 live Helper results now stay after a restart.** The clock button
+  on the live Helper is always there and opens them on your phone and on the web,
+  with today's names and details. Only you can see them, they are deleted after
+  30 days, and Clear history removes them sooner. The privacy policy says so.
+- **Matching contacts now show right under the search box when you edit an event
+  on your phone.** The new contact form sat between them and pushed them down.
+  It is now a section below the matches that you open and close. The same goes
+  for a new event and a deal, and the search says when nobody matches.
+
+- **You can now send a failed broadcast message from your personal WhatsApp on
+  the broadcast itself.** Next to Retry failed, Send from personal WhatsApp lists
+  who the message did not reach and opens their chats one at a time with it
+  written. Before, only the live Helper could do this. People under WhatsApp's
+  marketing limit start unticked, with a reminder to write only to someone
+  expecting it.
+
+- **The log of AI requests is now deleted after 30 days.** The privacy policy
+  says so, and also says that use of the Helper is recorded and which customer
+  details an invoice stores. Admin → AI keys
+  can therefore look back 30 days instead of 90.
+
+- **See where your AI credits go, on your phone too.** Tap the credits chip on
+  the inbox or AI credits in More to see credits used and the share each AI
+  feature took, for this month, the last 30 days or the last 3 months. The web
+  chart now names every feature and says when it could not load.
+
+- **Retry failed on a broadcast now sends the whole message.** It used to send
+  the template without the name and text that fill it, so WhatsApp refused it.
+  A retry now goes out the way the broadcast first did, with its header image
+  and the contact's language, and leaves out anyone who has since sent STOP.
+
+- **Names written in decorative letters show proper initials.** An avatar for
+  𝓢𝓱𝓸𝓫𝓱𝓪𝓻𝓪𝓳 𝓟𝓸𝓸𝓳𝓪𝓻𝔂 read as two question marks; it now reads SP.
+
 #### 28 December 2026
+
+- **The privacy policy now covers search, the Helper and AI.** It says what
+  Google receives, which Helper questions, voice transcripts and visits to
+  public listing pages are saved, and that a log of AI requests is kept after a
+  workspace is deleted. It also corrects when the app uses your location and
+  microphone.
+
+- **The Android app asks only for your approximate location.** "Near me" no
+  longer requests your precise position. It needs a new Android build, so it
+  does not reach phones as an app update.
+
+- **Every broadcast now warns you before you send, not just ones the Helper
+  prepares.** The New Broadcast screen tells you how many people are under
+  WhatsApp's marketing limit, who missed the last broadcast, and who was already
+  sent one about the same project. People under the limit are left out unless
+  you untick that, because the message would fail for them.
+
+- **An owner who replies to a broadcast about another property is answered about
+  that property.** An owner who answered a Hollywood Town broadcast with "Send me
+  details" was told about their own IT park, because the broadcast named the
+  listing in words rather than by code or title. The bot now reads the project
+  and size a broadcast mentions, and a quoted message always decides which
+  listing the reply is about.
+
+- **The live Helper now understands “send it from my personal WhatsApp”.** After
+  a broadcast it treats that as following up the people it missed, and never
+  opens the business inbox instead. People under WhatsApp's marketing limit can
+  now be messaged from your own number: they start unticked with a warning to
+  write only to someone expecting it. If the business number is still retrying,
+  or WhatsApp gave no reason for the failure, there is still no personal chat.
+
+- **The live Helper warns you before a broadcast, not after.** People under
+  WhatsApp's marketing limit start unticked, and it tells you who missed the
+  last broadcast and who was already sent one about the same property. It also
+  checks past broadcasts before saying nobody was told. A message about one
+  listing now ends with its price, details and link.
+
+- **You are told when a broadcast finishes.** You get a notification with how
+  many were sent and how many failed, and the broadcast screen now shows each
+  failure reason in full.
+
+- **The live Helper gets in the way less.** Its bar shrinks to a small button
+  when you move to another screen, your last answer stays while the next one is
+  prepared, it no longer jumps between screens while it reads, and each person
+  is listed once. It waits longer when you pause while speaking, and warns you
+  before you share a list of clients.
+
+- **Deleting a pipeline no longer leaves its deals' files and properties behind.**
+  The deals' uploaded documents stayed in storage, and properties they had put
+  under contract or sold kept that status. The files are now removed and those
+  properties go back to Available, unless another deal holds them or you have
+  since changed the status yourself. Buyers are not messaged about properties
+  that reopen this way.
+
+- **Deleting a pipeline now warns you that its deals go for good.** The warning
+  said the deals would be archived, but they are permanently deleted along with
+  their documents, payment schedules and history. It now says so, and tells you
+  how many deals that is.
+
+- **Trying to delete a deal that has an invoice now tells you why it can't go.**
+  The website only said it had failed, and the phone app said to cancel the
+  invoice, which does not help. Both now name the invoice, explain that it can
+  only be opened from the deal's page, and suggest marking the deal lost if it
+  fell through. Removing someone from the Journey says when a deal was kept for
+  the same reason, and so does deleting a pipeline.
+
+- **The app's background fills the whole screen on foldables and tablets.** On
+  a screen wider than 720 dp the coloured background stopped short of the right
+  edge, leaving a visible vertical seam. Mobile app only.
+
+- **Save no longer spins forever on a listing in the mobile app.** If the
+  connection dropped after the server had saved but before its reply finished,
+  the button kept spinning. The save now finishes as soon as the server confirms
+  it, and every other action in the app gives up on an unfinished reply after 20
+  seconds and says so.
+
+- **A property tag is suggested once, however it was capitalised.** "suryanagar"
+  and "SURYANAGAR" were offered as two tags; they are now one, with their
+  listings counted together, on web and mobile.
+
+- **Somebody removed from a workspace is no longer alerted about it.** If they
+  had connected WhatsApp, they went on getting many of its alerts, with client
+  names and numbers. The WhatsApp connection, and the flows and automations
+  they made, now pass to the workspace owner. Any alert that still names
+  somebody outside the workspace goes to the owner, and appointment reminders
+  leave them out.
+  **Migration required:** `20261228123000_hand_over_departed_member_rows.sql`.
+
+- **Deal documents, invoice signatures and call recordings open only for the
+  workspace that owns the file.** The server now checks that the file is in the
+  workspace's own folder before it opens, reads, prints or removes it. A deal
+  document must also be in its own deal's folder, including when someone opens
+  it from a share link. Photo uploads and e-Khata reads use the same check.
+  Nothing changes for files added through the app. Deleting a deal or a
+  pipeline now also removes a document whose file name has two dots in a row,
+  which used to stay in storage.
+
+- **A property on an issued invoice can be deleted, and so can a household.**
+  Deleting a property, or unlinking two people who buy together, failed if any
+  invoice that was no longer a draft was linked to them, and cancelling the
+  invoice did not help. Both now work. The invoice stays on its deal exactly as
+  it was, without that link. A deal with an issued invoice still cannot be
+  deleted, because its page is where the invoice is found.
+  **Migration required:** `20261228122139_property_household_delete_clears_invoices.sql`.
+
+- **Alerts about a listing no longer go to someone you removed from the team.**
+  If they had added the listing, they could still get alerts about its buyers:
+  hot viewers, dropped or sold enquiries, and document and location requests.
+  Those alerts now go to the workspace's default person instead. The listing no
+  longer records who added it, and its last-edited date does not change.
+  **Migration required:** `20261228114700_clear_departed_listing_creator.sql`.
 
 - **A contact named on an old deal document or an invoice can be deleted.**
   Deleting a contact failed if a replaced deal document, or any invoice that
@@ -118,6 +304,12 @@ than a written entry. Newest first.
   new photo from the listing, and a photo removed in that save came back. The
   listing now keeps exactly the photos you saved, and turning the switch on
   makes all of them private. On web and mobile.
+- **Private photos and document links are checked against the workspace that
+  owns them.** Every time a private photo is opened, sent through a share link,
+  or locked or unlocked, and every time a shared document link is opened,
+  ConvoReal now confirms that everything involved belongs to the same workspace.
+  Document requests are created only by the showcase form and your own share
+  button. Links you have already sent keep working.
 - **You can delete your account when your workspace is archived.** Delete my
   account in the mobile app was refused with a message to contact support. An
   owner can now delete their account and the archived workspace with it, and a
@@ -127,24 +319,6 @@ than a written entry. Newest first.
   a platform admin were recorded. When an owner deletes their account, the log
   now keeps the workspace's name and ID, the owner's user ID, the number of
   members and the date, and no email address. The privacy policy says so.
-- **Deleting a workspace keeps a short record of what it paid ConvoReal.** One
-  line per payment stays for tax, accounting and refunds: the date, amount and
-  currency, what was bought, the payment provider's reference numbers and the
-  workspace's internal ID. It holds no names or contact details and nothing
-  from the workspace itself, but it can still be matched to the payment
-  provider's records and to the separate administrator log. Each record is
-  due to be erased eight years after the end of the financial year of the
-  payment, a provisional period that may change after professional advice. A
-  workspace that never paid leaves no payment record. **Migration required:**
-  `20261227080000_deleted_workspace_payments.sql`.
-- **The privacy page and the delete prompt now say what a deletion leaves
-  behind.** Deleting a workspace deletes its records and its contact photos.
-  Other files stay in storage, some of them open to anyone with the link, and
-  so do beta invitations, which can hold a phone number or email. Both places
-  used to suggest everything went. They also say what the administrator log
-  keeps when you delete your workspace, and the privacy page says when a login
-  you also use for a workspace or as a buyer stays. What is deleted has not
-  changed.
 - **A full handbook for connecting WhatsApp.** The two-page "Connect WhatsApp
   Business" guide in the Help Centre is now a 16-page handbook: choosing a
   number, each screen of Meta's sign-up window, billing (including rupee
@@ -188,6 +362,14 @@ than a written entry. Newest first.
   who had left. They now become unassigned; one that belongs to a team stays
   with that team. Chats already worked this way. **Migration required:**
   `20261228110410_unassign_departed_agent_contacts.sql`.
+- **A teammate you remove no longer keeps their open to-dos, appointments and
+  deals.** They stayed with the person who had left, who went on getting the
+  reminders, with client names and numbers, while nobody still in the workspace
+  did. Open work now goes back to the teammate who gave it to them, or to the
+  workspace owner if they had created it themselves. Finished to-dos and
+  appointments and closed deals keep their name, so past wins still count as
+  theirs. A new one filed for somebody who has left goes to a current member
+  too. **Migration required:** `20261228122000_open_work_stays_with_members.sql`.
 
 - **Clear warning before you move a number off WhatsApp.** The guided setup
   and the "Do it for me" form used to say your phone chats were safe when you
@@ -222,6 +404,59 @@ than a written entry. Newest first.
   an owner or a buyer, lost that too. A login that is also used for Portfolio or
   another workspace now stays, and the admin screen says so before the deletion
   and how many were not deleted after it.
+
+- **Buyers can delete their Portfolio account.** Settings in the buyer portal
+  now has Delete my account. It deletes the Portfolio and shortlist for good,
+  stops WhatsApp property alerts from the agencies the buyer was linked to and
+  signs them out. The login goes too, unless it is also used for a ConvoReal
+  workspace or as a property owner. Agencies keep their own contact record.
+
+- **Staff and property owners can delete their account on the website.** Until
+  now this was only in the mobile app. Staff will find Delete my account at the
+  end of Settings → Profile, and on the phone verification, profile setup and
+  archived workspace screens. Property owners will find it in Settings in the
+  owner portal. It says what is deleted and what stays, asks you to type DELETE,
+  and signs you out afterwards. As in the app, a workspace is deleted with its
+  owner, and an owner portal login that is also used for a workspace or as a
+  buyer is kept.
+
+- **Refunds made in Razorpay now show in Admin → Billing.** Before, a refund
+  was recorded nowhere here, so revenue still counted the money and the
+  customer kept every credit it had bought. Each refund is now listed with its
+  workspace, amount and status, and is taken off the month's revenue. Platform
+  admins get a notice when one completes, and a WhatsApp message as well when
+  one fails. A button takes back the credits that payment bought and the
+  customer has not used, after a confirmation. A refund never ends a plan by
+  itself, because it may be for a payment made twice.
+  Refunds made before this update are not listed, nor are Stripe ones.
+  **Migration required, before the app update:**
+  `20261228121500_payment_refunds.sql`.
+  **Self-hosters:** tick `refund.created`, `refund.processed`, `refund.failed`
+  and `refund.speed_changed` on the Razorpay webhook (Razorpay Dashboard →
+  Settings → Webhooks).
+
+- **A credit top-up is retried when something fails on our side.** If the
+  credits could not be added after a payment, Razorpay and Stripe were still
+  told it had worked, so they did not try again. They are now asked to report
+  the payment again, and its credits are only ever added once.
+  A paid Razorpay top-up is also marked paid straight away: before, it was
+  missing from revenue in Admin → Billing, and Verify Payments still listed it.
+  Past top-ups are corrected too.
+  **Migration required:** `20261228132040_topup_orders_server_writes.sql`. Apply
+  it after this version is live, not before.
+
+- **An appointment still reminds somebody when the person running it leaves.**
+  If you booked it for a teammate with your own reminder off, and they were then
+  removed from the team, nobody was reminded. Your reminder is now turned back
+  on, and you can turn it off again.
+  **Migration required:** `20261228132500_departed_assignee_reminds_creator.sql`.
+
+- **Saving a property on the phone closes the form again.** After a save the Edit
+  property screen stayed open and could freeze until the app was restarted, and
+  saving a second time warned that someone else had changed the listing when it
+  was your own first save. The changes had been saved each time. The same fault
+  is fixed on the deal form and New appointment, and Discard now leaves the
+  property, deal, appointment and contact screens as it should.
 
 #### 27 December 2026
 
@@ -297,6 +532,22 @@ than a written entry. Newest first.
   longer offer a free trial that didn't exist, their prices say "+ 18% GST",
   and the custom domain answer no longer names plans we don't have or promises
   a customer's own domain. The website's chat assistant gives the same answers.
+- **Deleting a workspace, a login or a listing now deletes its files too.**
+  Until now only the records went; photos, videos, documents, chat media,
+  recordings and invoices stayed in storage. They are now deleted in the
+  background, usually within 15 minutes. If another agency added a shared
+  listing to its own inventory, it gets its own copy of the photos and video
+  first, so its listing, and the chats and adverts made from it, do not change.
+  Private photos are never copied. A photo you still use in a chat or another
+  listing is kept. Replacing a listing's video no longer breaks it for
+  an agency that had imported the listing. A photo, video or document in a
+  flow published to the marketplace also stays while the marketplace, another
+  workspace's flow or a chat uses it, so flows people already have, and ones
+  they buy later, keep working after the author's workspace is deleted. Files
+  left behind by earlier deletions are not removed by this change.
+  **Migration required:**
+  `20261227064500_storage_deletion_jobs.sql`; without it nothing is queued and
+  the files stay, as before.
 - **Quarterly and annual plans now get their credits every month.** They
   received one month of credits when they paid and nothing more until the next
   payment, so a yearly Solo Pro plan got 500 credits for the year besides its

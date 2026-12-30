@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LIVE_LEFT_HEADING,
+  LIVE_LIMITED_HEADING,
   LIVE_TICKED_HEADING,
   LIVE_UNTICKED_HEADING,
   livePeopleGroups,
@@ -59,9 +60,55 @@ const names = (items: Array<{ label: string }>) =>
   items.map((item) => item.label);
 
 describe('a person WhatsApp is limiting', () => {
-  it('[CPL-045] is left out with the limit as the reason and cannot be ticked, even when named', () => {
+  it('[CPL-045] can be ticked under the marketing limit but never starts ticked, even when named', () => {
+    const sorted = sort(
+      [
+        [
+          person('1', { name: 'Tarini Rao' }),
+          {
+            reason: 'WhatsApp marketing limit until 26 Dec, 10:00 am',
+            strength: 'strong',
+            warning: 'Only if they are expecting it.',
+          },
+        ],
+        [
+          person('2', { doNotContact: true }),
+          { reason: 'Limit', strength: 'strong', warning: 'Careful.' },
+        ],
+      ],
+      'Message Tarini and the buyers of Meridian Park'
+    );
+    expect(sorted.ticked).toEqual([]);
+    expect(sorted.limited).toEqual([
+      expect.objectContaining({
+        label: 'Tarini Rao',
+        tick: false,
+        warning: 'Only if they are expecting it.',
+      }),
+    ]);
+    expect(names(sorted.left)).toEqual(['Person 2']);
+    expect(livePeopleGroups(sorted).map(({ heading }) => heading)).toEqual([
+      LIVE_LIMITED_HEADING,
+      LIVE_LEFT_HEADING,
+    ]);
+  });
+
+  it('[CPL-049] says the role once on a row that already names it', () => {
+    const sorted = sort(
+      [
+        [
+          person('1'),
+          { reason: 'Buyer · Viewed 3 times · Buyer', strength: 'strong' },
+        ],
+      ],
+      'Message the buyers of Meridian Park'
+    );
+    expect(sorted.ticked[0].subtitle).toBe('Buyer · Viewed 3 times');
+  });
+
+  it('[CPL-045] is left out while the business number is retrying and cannot be ticked, even when named', () => {
     const limited: LivePersonSource = {
-      reason: 'WhatsApp marketing limit until 26 Dec, 10:00 am',
+      reason: 'WhatsApp rate limit, the business number is retrying',
       strength: 'strong',
       blocked: 'limit',
     };
@@ -76,11 +123,12 @@ describe('a person WhatsApp is limiting', () => {
     expect(sorted.left).toEqual([
       expect.objectContaining({
         label: 'Tarini Rao',
-        subtitle: 'Buyer · WhatsApp marketing limit until 26 Dec, 10:00 am',
+        subtitle:
+          'Buyer · WhatsApp rate limit, the business number is retrying',
       }),
     ]);
     expect(sorted.left[0].tick).toBeUndefined();
-    expect(sorted.leftOut).toBe('I left out 1 under a WhatsApp limit.');
+    expect(sorted.leftOut).toBe('I left out 1 waiting for a WhatsApp retry.');
   });
 
   it('[CPL-045] is left out the same way when WhatsApp gave no reason', () => {

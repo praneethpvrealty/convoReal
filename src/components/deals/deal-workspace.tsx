@@ -121,11 +121,21 @@ export const DEAL_WORKSPACE_TABS: Array<{ id: TabId; label: string }> = [
   { id: 'invoices', label: 'Invoices' },
 ];
 
-export function DealWorkspace({ dealId }: { dealId: string }) {
+export function DealWorkspace({
+  dealId,
+  openTab,
+  openInvoiceId,
+}: {
+  dealId: string;
+  openTab?: string | null;
+  openInvoiceId?: string | null;
+}) {
   const supabase = createClient();
   const queryClient = useQueryClient();
   const { accountId, isViewer, isReadOnly } = useAuth();
-  const [tab, setTab] = useState<TabId>('overview');
+  const [tab, setTab] = useState<TabId>(
+    () => DEAL_WORKSPACE_TABS.find(({ id }) => id === openTab)?.id ?? 'overview'
+  );
   const [movingStage, setMovingStage] = useState(false);
   const [lostPrompt, setLostPrompt] = useState<StageOption | null>(null);
   const [brokeragePrompt, setBrokeragePrompt] = useState<StageOption | null>(
@@ -558,7 +568,11 @@ export function DealWorkspace({ dealId }: { dealId: string }) {
         <DealUpdatesPanel dealId={dealId} canEdit={canEdit} />
       )}
       {tab === 'invoices' && (
-        <DealInvoicesPanel dealId={dealId} canEdit={canEdit} />
+        <DealInvoicesPanel
+          dealId={dealId}
+          canEdit={canEdit}
+          openInvoiceId={openInvoiceId}
+        />
       )}
 
       <LostReasonDialog

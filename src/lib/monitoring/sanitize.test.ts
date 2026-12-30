@@ -7,6 +7,7 @@ import {
   sanitizeSentryEvent,
   sanitizeSentrySpan,
   sentryDataCollection,
+  sentryTraceHeaderCleaner,
 } from './sanitize';
 
 const API = 'https://www.example.com/api/properties';
@@ -58,6 +59,11 @@ const SENSITIVE_PATHS: Array<[string, string]> = [
     'https://www.google.com/maps/search/12.9876,+77.1234',
     'https://www.google.com/maps/search/[location]',
   ],
+  [
+    'https://places.googleapis.com/v1/places/ChIJSynthetic_Place-0001?sessionToken=abc',
+    'https://places.googleapis.com/v1/places/[place]',
+  ],
+  ['/v1/places/ChIJSynthetic_Place-0001', '/v1/places/[place]'],
   ['https://maps.app.goo.gl/AbCdEf123', 'https://maps.app.goo.gl/[location]'],
   [
     'https://maps.example.com/12.9876,77.1234',
@@ -73,6 +79,7 @@ const USEFUL_PATHS = [
   '/property/3-bhk-apartment-in-whitefield-bengaluru-prop-1784',
   '/api/maps/place-details',
   'https://maps.googleapis.com/maps/api/geocode/json',
+  'https://places.googleapis.com/v1/places:autocomplete',
   'https://graph.facebook.com/v21.0/123456789012345/messages',
   '/_next/static/chunks/app/docs/page-0a1b2c3d4e5f6a7b.js',
   '/_next/static/chunks/app/deal/%5Btoken%5D/page-0a1b2c3d4e5f6a7b.js',
@@ -545,5 +552,70 @@ describe('sensitive values in URL paths', () => {
 
     expect(web).toBeDefined();
     expect(rules('mobile/lib/sentry-sanitize.ts')).toBe(web);
+  });
+});
+
+describe('trace name in the upload header', () => {
+  function headerAfter(header: { transaction?: string; sample_rate?: string }) {
+    sentryTraceHeaderCleaner.setup({
+      on: (_hook, callback) => callback(header),
+    });
+    return header;
+  }
+
+  it.each([
+    [`GET /deal/${TOKEN}?search=lake`, 'GET /deal/[token]'],
+    ['open https://wa.me/919876543210?text=hi', 'open https://wa.me/[phone]'],
+    ['open geo:12.9716,77.5946?q=home', 'open geo:[location]'],
+    ['GET /inventory/[id]', 'GET /inventory/[id]'],
+    ['App Start', 'App Start'],
+  ])('sends %s as %s', (transaction, cleaned) => {
+    expect(headerAfter({ transaction, sample_rate: '0.1' })).toEqual({
+      transaction: cleaned,
+      sample_rate: '0.1',
+    });
+  });
+
+  it('adds no name to a header without one', () => {
+    expect(headerAfter({ sample_rate: '0.1' })).toEqual({ sample_rate: '0.1' });
+  });
+});
+
+describe('place IDs in plain text', () => {
+  const PLACE = 'ChIJSynthetic_Place-0001';
+
+  it.each([
+    [`Place ${PLACE} is no longer valid.`, 'Place [place] is no longer valid.'],
+    ['Not found: GhIJSynthetic_Place-0002', 'Not found: [place]'],
+    [`{"place_id":"${PLACE}"}`, '{"place_id":"[place]"}'],
+    ['Invalid placeId=EicSyntheticAddress01', 'Invalid placeId=[place]'],
+    ['Place ID: EhNoDigitsHere_abcdefgh', 'Place ID: [place]'],
+    ['PLACE_ID=EhNoDigitsHere_abcdefgh', 'PLACE_ID=[place]'],
+    [
+      String.raw`{\"place_id\":\"EicSyntheticAddress01\"}`,
+      String.raw`{\"place_id\":\"[place]\"}`,
+    ],
+  ])('masks %s in messages and errors', (raw, clean) => {
+    const event = sanitizeSentryEvent({
+      type: undefined,
+      message: raw,
+      exception: { values: [{ type: 'Error', value: raw }] },
+      breadcrumbs: [{ message: raw, data: { detail: raw } }],
+    } as ErrorEvent);
+
+    expect(event.message).toBe(clean);
+    expect(event.exception?.values?.[0].value).toBe(clean);
+    expect(event.breadcrumbs?.[0].message).toBe(clean);
+    expect(event.breadcrumbs?.[0].data).toEqual({ detail: clean });
+  });
+
+  it.each([
+    'place_id is required',
+    'Place details failed: 404',
+    'place_id: unknown_locality',
+    'Place ID: Unavailable',
+    'Place details response missing coordinates',
+  ])('keeps ordinary text: %s', (text) => {
+    expect(redactSensitiveText(text)).toBe(text);
   });
 });

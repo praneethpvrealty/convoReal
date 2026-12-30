@@ -175,6 +175,7 @@ Real estate inventory catalog.
 - `id` (UUID, PK).
 - `property_code` (TEXT, UNIQUE): Human-readable code (e.g., `PROP-1002`).
 - `account_id` (UUID, FK -> `accounts`).
+- `user_id` (UUID, FK -> `auth.users`, SET NULL): the member who added the listing, or NULL. The key clears it when their login is deleted, and a trigger on `profiles` (`clear_departed_listing_creator`) when they move to another account (ACC-035).
 - `title` (TEXT) / `description` (TEXT).
 - `price` (NUMERIC): List price.
 - `location` (TEXT): Full physical address.
@@ -265,6 +266,7 @@ Approved WhatsApp message templates.
 WhatsApp Cloud API access parameters.
 
 - `id`, `account_id`, `phone_number_id`, `waba_id`, `access_token`.
+- `user_id` (UUID, NOT NULL, FK -> `auth.users`): the member who connected it, and the last fallback recipient of most agent alerts. It passes to the account owner when that member moves to another account (`hand_over_departed_member_rows` trigger on `profiles`, ACC-037) or deletes their login (ACC-027).
 - `flows_private_key` / `flows_public_key` / `flows_key_registered_at`: RSA-2048 keypair for the native Meta Flows encrypted data-exchange endpoint (private key stored AES-256-GCM encrypted). (migration 125)
 - `onboarded_via` (`manual`, `embedded_signup`, `coexistence` or null), `business_id`, `additional_waba_ids`, `token_expires_at`, `two_step_pin` (AES-256-GCM encrypted, stored as `<phone_number_id>:<pin>`): how the number was connected and what Meta Embedded Signup returned. (migration 20261222123500)
 - _Unique Constraint_: `UNIQUE(account_id)` (One configured number per company).
@@ -388,6 +390,7 @@ Calendar bookings and site viewings.
 - `contact_id` (UUID, FK -> `contacts`): Primary client attending (mirrors the first element of `contact_ids`, enforced by the `trg_sync_appointment_contacts` trigger).
 - `contact_ids` (UUID[], migration 127): Every contact attached to the event (buyer, partner agent, owner…). GIN-indexed.
 - `property_id` (UUID, FK -> `properties`): Listing being viewed.
+- `user_id` (UUID, FK -> `auth.users`): The member who created it. `assigned_to` (UUID, nullable, FK -> `auth.users`): The member who holds it; when it is empty the creator does. A trigger (`keep_open_work_with_members`, migration 20261228122000) keeps every scheduled appointment with a current member: an assignee outside the account is cleared, and if the creator has left as well it is assigned to the account owner. A creator who has left has `remind_creator` turned off. When an assignee who has left is cleared, the creator's `remind_creator` is turned on, so somebody is still reminded (migration 20261228132500). It runs again on the open work of a member who leaves (`hand_over_departed_member_work` on `profiles`).
 - `status` (TEXT): CHECK constraint `('scheduled', 'completed', 'cancelled')`.
 - `reminder_morning_sent` / `reminder_1h_sent` (BOOLEAN, migration 127): Client WhatsApp reminder flags — morning-of (~7 AM IST) and one-hour-before sends that go to every contact in `contact_ids`. Supersede the older `reminder_24h_sent` / `reminder_2h_sent` flags.
 - `reminders_rearmed_at` (TIMESTAMPTZ, migration 20260929103500): The appointment's reminder generation. The `trg_appointments_reminder_generation` trigger (migration 20260929134500) stamps it on the row itself for every writer, and `PUT /api/appointments/[id]` makes the same decision in code, whenever the reminders' premise changes — reopened or moved (with the two flags reset in the same write), moved or reopened into the past (flags set covered instead), or closed with Done / Cancel (flags untouched) — so a reminder fetched, queued or mid-send for the earlier state never goes out. A delivery claim in `appointment_reminder_log` made before this instant is superseded: the reminder cron takes it over and sends again, and a voice note still queued under it is dropped.
@@ -416,6 +419,7 @@ Tasks list with reference linkages.
 - `title` (TEXT).
 - `is_completed` (BOOLEAN).
 - `priority` (TEXT): `'low'`, `'medium'`, `'high'`.
+- `user_id` / `assigned_to`: As on `appointments`, for a to-do that is not completed.
 - `contact_id` (UUID, FK -> `contacts`).
 - `property_id` (UUID, FK -> `properties`).
 
@@ -450,6 +454,7 @@ Used by `chatbot-engine.ts` to store half-parsed details from conversations whil
 Engine sale opportunities.
 
 - `id`, `account_id`, `contact_id`, `stage_id`, `title`, `amount` (NUMERIC), `brokerage_percent` / `brokerage_amount`, `brokerage_paid_at`, `property_id` (UUID, FK -> `properties`).
+- `user_id` / `assigned_to`: As on `appointments`, for a deal that is neither won nor lost. `assigned_to` references `profiles.id` here, not the login.
 - Co-broking (migration `20260928042711`): `deal_position` (`direct` / `buyer_side` / `seller_side` / `intermediary`) and `co_broker_payout_total` (trigger-kept sum of payouts). `brokerage_amount` is what the brokerage collects; its own share is `brokerage_amount - co_broker_payout_total`, which every dashboard function counts.
 - `deal_co_broker_payouts`: one row per broker the brokerage pays — `payee_name`, optional `stakeholder_id` (→ `deal_stakeholders`, same deal), `side`, `share_percent`, `amount`, `paid_at`, `paid_amount`, `instrument_ref`, `notes`, `position`. Guards: a paid payout is never removed, at most 20 per deal, account must match the deal's. Internal only.
 
@@ -602,8 +607,11 @@ contact_id)`.
   minus estimated spend since it; Google exposes no real balance.
 - `ai_call_log.key_label` (same migration) records which key served each
   call. `ai_key_daily_usage(days)` aggregates calls, failures and tokens
-  per Asia/Kolkata day, key label, model and feature for up to 90 days
-  (service role only).
+  per Asia/Kolkata day, key label, model and feature (service role only).
+  A daily job deletes entries over 30 days old, so it reaches no further.
+- `copilot_live_results` (20261229124300): the last five Helper Live results
+  of a member in an account, deleted after 30 days by the same job. The member
+  reads their own; only the service role writes. Personal to the login.
 
 ### Group L: Connected apps (migration 20261211064744)
 
@@ -641,24 +649,59 @@ are written only by the service role.
   it is erased, so change it with this table. RLS on, no policies: service role
   only.
 
-### Group N: Payment records after a workspace is deleted (migration 20261227080000)
+### Group N: Payment refunds (migration 20261228121500)
+
+- `payment_refunds`: one row per Razorpay refund, written by the webhook
+  (`razorpay_refund_id` unique, `razorpay_payment_id`, `razorpay_order_id`,
+  `kind`, `status` with the time Razorpay reported it in `status_at`, `amount`
+  and `payment_amount` in paise, `refunded_at`, `credits_removed` with who and
+  when). `account_id` is **nullable**: a refund of a payment no workspace here
+  is known for has kind `unmatched`. `/privacy` says what is kept when that is
+  because the workspace was deleted, so change it with this table. RLS on, no
+  policies: service role only.
+- `refund_unused_credits(refund)` returns what is left of the credits the
+  refunded payment bought, per bucket, counting the oldest credits as used
+  first. `remove_refunded_credits(refund, admin)` takes exactly those back and
+  writes `refund` rows with a negative amount to `credit_transactions`.
+  `admin_payment_refunds(months)` feeds Admin → Billing. Service role only.
+
+### Group O: Credit top-up orders (migrations 103, 20261228132040)
+
+- `razorpay_orders`: one row per Razorpay credit top-up, saved before the buyer
+  can pay: `account_id`, the unique `order_id`, `package_key`, `amount` in
+  paise, `currency`, `status` and the `payment_id` once paid. The webhook reads
+  what was bought from it and sets `status` to `paid`, which is what
+  Admin → Billing counts as top-up revenue. Members can read their workspace's
+  rows; only the server writes them.
+
+### Group P: Payment records after a workspace is deleted (migration 20261230093000)
 
 - `deleted_workspace_payments`: what a deleted workspace had paid
-  ConvoReal, one row per payment (`account_id`, `kind`, `product`,
-  `amount_minor`, `currency`, `gateway`, `gateway_payment_ref`,
-  `gateway_order_ref`, `paid_at`, `deleted_at`). A BEFORE DELETE trigger on
-  `accounts` writes it. `account_id` is **not a foreign key**, so the row
-  outlives the workspace. `amount_minor` is NULL where the app never stored
-  the amount (Stripe top-ups, marketplace purchases). `retain_until` is
-  generated: 31 March, eight years after the financial year of the payment;
-  the daily `cleanup-images` cron erases rows past it. RLS on with no
-  policies; the service role can only read and delete. The row holds no name
-  but is not anonymous: its references match the gateway's records, and
-  `account_id` matches `account_lifecycle_log`, the separate admin log that has
-  an entry for every deletion by an owner or a platform admin and no erasure
-  date; it keeps the workspace name, and the members' emails when a platform
-  admin deleted it. `/privacy` describes both, so change it with them. The
-  eight years are provisional until an adviser confirms them.
+  ConvoReal, one row per payment and per processed Razorpay refund (`entry`
+  says which): `account_id`, `kind`, `product`, `amount_minor`, `currency`,
+  `gateway`, `gateway_payment_ref`, `gateway_order_ref`, `gateway_refund_ref`,
+  `paid_at` (for a refund, when it was made) and `deleted_at`. A BEFORE DELETE
+  trigger on `accounts` writes it. `account_id` is **not a foreign key**, so
+  the row outlives the workspace. `amount_minor` is NULL where the app never
+  stored the amount (Stripe top-ups, marketplace purchases, some subscription
+  events). `retain_until` is generated: 31 March, eight years after the
+  financial year of `paid_at`. RLS on with no policies; the service role can
+  only read. The row holds no name but is not anonymous: its references match
+  the gateway's records, and `account_id` matches `account_lifecycle_log`, the
+  separate admin log that has an entry for every deletion by an owner or a
+  platform admin and no erasure date; it keeps the workspace name, and the
+  members' emails when a platform admin deleted it. `/privacy` describes both,
+  so change it with them. The period is provisional and the rows are not a
+  substitute for invoices or books: see
+  `docs/deleted-workspace-payment-retention.md`.
+- `deleted_workspace_payment_holds`: keeps matching rows past `retain_until`,
+  for an audit, appeal, investigation or claim. Blank `account_id`,
+  `paid_from` or `paid_to` match everything, and a blank `keep_until` has no
+  end. The service role can add a hold and change `keep_until`, never delete
+  one.
+- `erase_expired_deleted_workspace_payments()` is the only way a payment row is
+  erased: past `retain_until` in India and under no hold. The daily
+  `cleanup-images` cron calls it.
 
 ---
 

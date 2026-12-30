@@ -14,8 +14,10 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { ArrowLeft, Send, Loader2, Users, RefreshCw } from 'lucide-react';
+import { AudienceWarningsCard } from '@/components/broadcasts/audience-warnings-card';
 import {
   useAudienceCount,
+  useAudienceWarnings,
   type AudienceConfig,
 } from '@/hooks/useBroadcastSending';
 
@@ -31,6 +33,8 @@ interface Step4Props {
   optedInOnly: boolean;
   onOptedInOnlyChange: (next: boolean) => void;
   optedInCount: number | null;
+  skipLimited: boolean;
+  onSkipLimitedChange: (next: boolean) => void;
   onSend: () => void;
   onBack: () => void;
   isProcessing: boolean;
@@ -45,13 +49,16 @@ export function Step4ScheduleSend({
   optedInOnly,
   onOptedInOnlyChange,
   optedInCount,
+  skipLimited,
+  onSkipLimitedChange,
   onSend,
   onBack,
   isProcessing,
   progress,
 }: Step4Props) {
   const [showConfirm, setShowConfirm] = useState(false);
-  const countQuery = useAudienceCount(audience, { optedInOnly });
+  const countQuery = useAudienceCount(audience, { optedInOnly, skipLimited });
+  const warningsQuery = useAudienceWarnings(audience, { optedInOnly, message });
   const reach = countQuery.data;
   const confirmedReach =
     reach !== undefined &&
@@ -164,6 +171,12 @@ export function Step4ScheduleSend({
         </div>
       </div>
 
+      <AudienceWarningsCard
+        query={warningsQuery}
+        skipLimited={skipLimited}
+        onSkipLimitedChange={onSkipLimitedChange}
+      />
+
       {/* Processing overlay */}
       {isProcessing && (
         <div className="border-primary/20 bg-primary/5 rounded-xl border p-4">
@@ -212,6 +225,7 @@ export function Step4ScheduleSend({
                   disabled={
                     !name.trim() ||
                     isProcessing ||
+                    warningsQuery.isLoading ||
                     countQuery.isError ||
                     reach === 0
                   }

@@ -35,11 +35,18 @@ const STATUS_STYLES: Record<InvoiceStatus, string> = {
 interface DealInvoicesPanelProps {
   dealId: string;
   canEdit: boolean;
+  openInvoiceId?: string | null;
 }
 
-export function DealInvoicesPanel({ dealId, canEdit }: DealInvoicesPanelProps) {
+export function DealInvoicesPanel({
+  dealId,
+  canEdit,
+  openInvoiceId,
+}: DealInvoicesPanelProps) {
   const queryClient = useQueryClient();
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(
+    openInvoiceId ?? null
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const { data: invoices = [], isLoading } = useQuery({
@@ -52,6 +59,10 @@ export function DealInvoicesPanel({ dealId, canEdit }: DealInvoicesPanelProps) {
       return json.data ?? [];
     },
   });
+
+  const editing = canEdit
+    ? invoices.find(({ id, status }) => id === editingId && status === 'draft')
+    : undefined;
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ['deal-invoices', dealId] });
@@ -342,9 +353,9 @@ export function DealInvoicesPanel({ dealId, canEdit }: DealInvoicesPanelProps) {
         </div>
       )}
 
-      {editingId && (
+      {editing && (
         <InvoiceEditor
-          invoiceId={editingId}
+          invoiceId={editing.id}
           open
           onOpenChange={(open) => !open && setEditingId(null)}
           onSaved={refresh}

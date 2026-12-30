@@ -94,7 +94,7 @@ contacts when the member asked for all of them (six otherwise).
 `src/lib/copilot/live/` and `POST /api/copilot/live`. The member taps the
 Helper button, which starts Live at once (CPL-039), then speaks or types a task ("list the buyers of Meridian
 Park", "deals above 2 crore", "what visits do I have this week"). The Helper
-shows the task with a Stop button, opens the screens it reads, and ends with a
+shows the task with a Stop button, stays on the member's screen while it reads, and ends with a
 result card of tappable records and honest caveats (CPL-020 to CPL-022).
 
 - **One tap to Live (CPL-039).** `launcherTarget` (`live/client.ts`,
@@ -116,7 +116,7 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   feature joins Live by adding one catalogue entry and one branch in that
   function.
 - **The model never writes names.** `agent.ts` runs at most three rounds of
-  tool calls (`find_records`, `who_engaged`) and a final step that points at
+  tool calls (`find_records`, `who_engaged`, `who_was_sent`) and a final step that points at
   rows by handle (`r1`, `r2.3`). The server builds the card from the rows.
 - **Reads only.** Instructions and how-to questions go to `answerQuestion`.
   An answer that needs the chat (a confirm card, a tour, the command meter, a
@@ -151,15 +151,27 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   the send once the member says it went. `personal_sent_at` keeps Retry from
   messaging them again. Nothing is known about delivery on a personal number,
   only whether the link was opened.
-- **Never around a WhatsApp limit (CPL-045).** `undeliveredReason` marks a
-  recipient `limit` when Meta dropped the message under a marketing limit
-  (131049, 130472), when the business number was rate limited or is still
-  retrying, or when the contact's `whatsapp_marketing_suppressed_until` is in
-  the future. The card leaves them out with that reason and no tick, and the
-  `POST` refuses with 409: a second number must not be used to get around a
-  limit. Retry failed on the broadcast is the way back once it lifts. A failed
-  recipient with no known reason is `unknown` and refused the same way: older
-  broadcasts hold marketing limits with nothing stored on the recipient.
+- **WhatsApp limits (CPL-045).** `undeliveredReason` returns `warning` for a
+  marketing limit (131049, 130472, or a future
+  `whatsapp_marketing_suppressed_until`) and `blocked: 'limit'` when the
+  business number was rate limited or is still retrying. People with a warning
+  sit under `LIVE_LIMITED_HEADING`, never start ticked, and the warning shows
+  again before their chat opens. Blocked people have no tick and the `POST`
+  refuses them with 409; Retry failed on the broadcast is the way back. A
+  failed recipient with no known reason is `unknown` and blocked too, because
+  older rows hold marketing-limit failures without one.
+- **“From my personal WhatsApp” (CPL-046).** `isLiveFollowUpHere` takes it as
+  a follow-up when a broadcast is open, on the card (`result.about`) or its
+  failures were asked about just before. Otherwise `buildOwnWhatsAppResult` gives the words and the
+  contacts; the business inbox is never opened.
+- **What was sent before (CPL-047).** `broadcast-history.ts` reads the newest
+  broadcasts: `findLiveDelivery` for limits and missed messages on the
+  broadcast card, `findLiveSent` for the model's `who_was_sent` tool and the
+  already-sent count. `listing-offer.ts` words the listing at the end of the
+  message.
+- **Out of the way (CPL-048).** `tucked` shrinks the bar to a button after a
+  screen change while nothing is going on. `liveSharePeopleWarning` is asked
+  before a list of clients is shared.
 - **Choices, never "#" (CPL-030).** A share or complete instruction with
   nothing selected is no longer handed to the Helper's "select it with #"
   reply: the model looks the name up and replies `choose` when unsure. The
@@ -236,10 +248,12 @@ result card of tappable records and honest caveats (CPL-020 to CPL-022).
   `POST /api/copilot/speak` and plays the file with `expo-audio`; adding a
   native speech module would change the app fingerprint and stop over-the-air
   updates to installed apps. `GEMINI_TTS_MODEL` overrides the voice model.
-- **Results stay for the session.** `results.ts` keeps the last five results
-  with the task that produced them (CPL-024): in the Copilot context on web
-  and in the widget on mobile, in memory only. The Live bar's history button
-  reopens them.
+- **Results stay (CPL-024, CPL-051).** The live route saves each result to
+  `copilot_live_results` (`saved-results.ts`): five per member and workspace,
+  30 days. `useLiveResults` on each app puts the session's results in front of
+  the saved ones. Rows are stored by record id and filled in when opened, and
+  people who must not be messaged any more lose their tick. The mobile query
+  cache leaves them out, so they are never on the device.
 - **Names for the transcriber (CPL-032).** `voice-vocabulary.ts` reads up to
   140 project, area, people and listing names of the account (agents and the
   most recently updated contacts) and the transcribe route passes them as

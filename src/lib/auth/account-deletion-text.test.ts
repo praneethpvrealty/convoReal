@@ -7,7 +7,7 @@ import {
   PORTFOLIO_DELETE_CONSEQUENCE,
   PORTFOLIO_DELETED_STILL_SIGNED_IN,
   staysSignedInAfterPortfolioDelete,
-} from './account-deletion';
+} from './account-deletion-text';
 
 describe('[ACC-020] what the staff delete prompt says is lost', () => {
   it('[ACC-020] tells an owner the workspace goes with them', () => {
@@ -38,11 +38,11 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
   );
 
   it.each(['owner', undefined])(
-    '[BIL-010] tells the payment record and the administrator log apart when the role is %s',
+    '[BIL-011] tells the payment record and the administrator log apart when the role is %s',
     (role) => {
       const text = deleteAccountConsequence(role);
       expect(text).toContain(
-        'If the workspace paid ConvoReal, a record of each payment. It has no names or contact details, but it can be matched to other records'
+        'If the workspace paid ConvoReal, a record of each payment and refund. It has no names or contact details, but it can be matched to other records'
       );
       expect(text).toContain(
         'An entry in ConvoReal’s administrator log that you deleted the workspace, with its name, your user ID and the number of members, and any earlier entries. That log is separate from the payment records.'
@@ -52,15 +52,25 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
   );
 
   it.each(['owner', undefined])(
-    '[ACC-042] says files and invitations stay when the role is %s',
+    '[ACC-042] says which files stay, and that invitations do, when the role is %s',
     (role) => {
       const text = deleteAccountConsequence(role);
-      expect(text).toContain('Most uploaded files');
-      expect(text).toContain('can still be opened by anyone with the link');
+      expect(text).toContain(
+        'Listing photos and videos another workspace still shows, and files an automated flow still uses. Other uploaded files are deleted soon afterwards.'
+      );
       expect(text).toContain(
         'Beta invitations, which can include the invited person’s name, phone number and email.'
       );
       expect(text).not.toContain('permanently. Teammates');
+    }
+  );
+
+  it.each(['owner', undefined])(
+    '[ACC-042] says to save records first when the role is %s',
+    (role) => {
+      expect(deleteAccountConsequence(role)).toContain(
+        'save your own copy of any invoices, client payments and other records you must keep. They cannot be restored.'
+      );
     }
   );
 
@@ -70,7 +80,10 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
 
   it('[ACC-042] never claims in the last prompt that all data is deleted', () => {
     const row = readFileSync(
-      new URL('../components/delete-account-row.tsx', import.meta.url),
+      new URL(
+        '../../../mobile/components/delete-account-row.tsx',
+        import.meta.url
+      ),
       'utf8'
     );
     expect(row).toContain("'There is no way to restore what is deleted.'");

@@ -21,6 +21,7 @@ import type { InvoiceDetail, InvoiceSide } from '@/lib/deal-workspace';
 import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { invoiceDiscount } from '@shared/lib/invoices/line-items';
 
 const SIDES: { value: InvoiceSide; label: string }[] = [
   { value: 'buyer', label: 'Buyer' },
@@ -111,6 +112,9 @@ function InvoiceForm({
   );
   const [chargeGst, setChargeGst] = useState(invoice.gst_mode !== 'nil');
   const [gstRate, setGstRate] = useState(String(invoice.gst_rate || 18));
+  const [discount, setDiscount] = useState(
+    String(invoiceDiscount(invoice.line_items) || '')
+  );
   const [notes, setNotes] = useState(invoice.notes ?? '');
 
   async function save() {
@@ -133,6 +137,7 @@ function InvoiceForm({
           gstin,
           pan,
         },
+        discount: Number(discount) || 0,
         line_items: [
           {
             sac,
@@ -298,6 +303,21 @@ function InvoiceForm({
         onChangeText={setParticulars}
         multiline
       />
+      <TextField
+        label="Discount"
+        value={discount}
+        onChangeText={setDiscount}
+        placeholder="0"
+        keyboardType="numeric"
+      />
+      <Text
+        style={[
+          styles.hint,
+          { color: colors.textFaint, fontFamily: f.regular },
+        ]}
+      >
+        Taken off before GST, and shown on its own line.
+      </Text>
       <TextField
         label="Notes on the invoice"
         value={notes}

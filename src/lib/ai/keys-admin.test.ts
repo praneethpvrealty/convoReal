@@ -239,7 +239,7 @@ describe('buildKeyDashboard', () => {
 });
 
 describe('usage window', () => {
-  it('[AIK-004] reaches back to the month start and the last top-up, capped at 90 days', () => {
+  it('[AIK-004] reaches back to the month start and the last top-up, capped at the 30-day log', () => {
     const now = new Date('2026-09-24T06:30:00Z');
     expect(usageWindowDays(30, [], now)).toBe(30);
     expect(
@@ -251,13 +251,13 @@ describe('usage window', () => {
             key_id: 'k',
             amount: 1,
             currency: 'USD',
-            topped_up_at: '2026-08-01T00:00:00Z',
+            topped_up_at: '2026-08-28T00:00:00Z',
             note: null,
           },
         ],
         now
       )
-    ).toBe(56);
+    ).toBe(29);
     expect(
       usageWindowDays(
         7,
@@ -273,7 +273,7 @@ describe('usage window', () => {
         ],
         now
       )
-    ).toBe(90);
+    ).toBe(30);
   });
 
   it('[AIK-004] marks the remaining estimate partial when the top-up predates the log window', () => {
@@ -292,13 +292,13 @@ describe('usage window', () => {
       usage: [usage('main', TODAY)],
       pricing: DEFAULT_PRICING,
       days: 30,
-      usageDays: 90,
+      usageDays: 30,
       now: NOW,
     });
     expect(dashboard.keys[0].estimatedRemaining).toMatchObject({
       partial: true,
       currency: 'USD',
     });
-    expect(dashboard.usageDays).toBe(90);
+    expect(dashboard.usageDays).toBe(30);
   });
 });

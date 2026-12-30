@@ -5,6 +5,7 @@ import {
   chatListTime,
   cleanPhoneInput,
   dateOnlyLabel,
+  initials,
   parseDateOnly,
 } from './format';
 
@@ -92,5 +93,13 @@ describe('cleanPhoneInput', () => {
     expect(cleanPhoneInput('+6581234567')).toBe('+6581234567');
     expect(cleanPhoneInput('+298211234')).toBe('+298211234');
     expect(cleanPhoneInput('12345')).toBeNull();
+  });
+});
+
+describe('[UIX-060] initials', () => {
+  it('shows whole, plain letters for a name in script letters', () => {
+    expect(initials('𝓢𝓱𝓸𝓫𝓱𝓪𝓻𝓪𝓳 𝓟𝓸𝓸𝓳𝓪𝓻𝔂')).toBe('SP');
+    expect(initials('Nitesh Kumar Reddy')).toBe('NR');
+    expect(initials('')).toBe('?');
   });
 });

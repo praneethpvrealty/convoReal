@@ -22,6 +22,8 @@ const push = vi.fn();
 const stopLive = vi.fn();
 const openPanel = vi.fn();
 const handAnswer = vi.fn();
+const reloadLiveResults = vi.fn();
+const saved = vi.hoisted(() => ({ state: 'ready' }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push }),
@@ -54,6 +56,9 @@ vi.mock('./copilot-context', async () => {
         liveResults,
         addLiveResult,
         editLiveResult,
+        clearLiveResults: async () => setLiveResults([]),
+        reloadLiveResults,
+        liveResultsState: saved.state,
       };
     },
   };
@@ -153,6 +158,58 @@ describe('CopilotLive', () => {
     expect(sent.picked).toEqual({ entity: 'properties', id: listing });
     expect(sent.screen).toBeUndefined();
     expect(push).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-052] creates the draft invoice only when the button is pressed', async () => {
+    const invoice = { contactId: 'c1', percent: 1, value: 80000000 };
+    const events: LiveEvent[] = [
+      {
+        type: 'result',
+        result: {
+          title: 'Invoice draft for Ravi',
+          groups: [],
+          notes: [],
+          invoice,
+        },
+      },
+      { type: 'done' },
+    ];
+    const fetchMock = vi.fn(async (...[input]: [unknown, RequestInit?]) =>
+      String(input).endsWith('/live/invoice')
+        ? {
+            ok: true,
+            json: async () => ({
+              data: { navigateTo: '/deals/d1?tab=invoices&invoice=i1' },
+            }),
+          }
+        : {
+            ok: true,
+            status: 200,
+            body: null,
+            text: async () => events.map(encodeLiveEvent).join(''),
+          }
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Raise an invoice for Ravi');
+    const button = await screen.findByRole('button', {
+      name: 'Create draft invoice',
+    });
+    const made = () =>
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith('/live/invoice')
+      );
+    expect(made()).toHaveLength(0);
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith('/deals/d1?tab=invoices&invoice=i1')
+    );
+    expect(made()).toHaveLength(1);
+    expect(JSON.parse(String(made()[0][1]?.body))).toEqual({
+      invoice,
+      source: 'web',
+    });
   });
 
   it('[CPL-029] opens a prepared broadcast in the composer without sending it', async () => {
@@ -439,6 +496,43 @@ describe('CopilotLive', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
+  it('[CPL-048] warns before a client list is shared and keeps the card while the next task runs', async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(window.navigator, 'share', {
+      value: share,
+      configurable: true,
+    });
+    respondWith([
+      {
+        type: 'result',
+        result: {
+          title: 'Two buyers',
+          groups: [{ items: PEOPLE.slice(0, 2) }],
+          notes: [],
+        },
+      },
+      { type: 'done' },
+    ]);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('Buyers');
+    await screen.findByText('Two buyers');
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(screen.getByText(/This list has 2 client records/)).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Do not share' }));
+    expect(screen.queryByText(/This list has 2 client records/)).toBeNull();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {}))
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Type a task' }));
+    typeTask('Which of them called');
+    expect(screen.getByText('Two buyers')).toBeTruthy();
+    Reflect.deleteProperty(navigator, 'share');
+  });
+
   it('[CPL-031] shows a written answer in the card and stays open', async () => {
     respondWith([
       {
@@ -534,6 +628,60 @@ describe('CopilotLive', () => {
     expect(
       screen.getByText('You asked: List the buyers of Meridian Park')
     ).toBeTruthy();
+  });
+
+  it('[CPL-051] always shows the history button, and says when there is nothing yet', async () => {
+    render(<CopilotLive />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show earlier results' })
+    );
+    expect(screen.getByText('No results yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close history' }));
+    expect(screen.queryByText('No results yet')).toBeNull();
+  });
+
+  it('[CPL-051] closes the empty history on Escape without ending Live', async () => {
+    render(<CopilotLive />);
+    const history = await screen.findByRole('button', {
+      name: 'Show earlier results',
+    });
+    fireEvent.click(history);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByText('No results yet')).toBeNull();
+    expect(stopLive).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-051] offers another try when the saved results did not load', async () => {
+    saved.state = 'failed';
+    try {
+      render(<CopilotLive />);
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Show earlier results' })
+      );
+      expect(screen.queryByText('No results yet')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(reloadLiveResults).toHaveBeenCalledTimes(1);
+    } finally {
+      saved.state = 'ready';
+    }
+  });
+
+  it('[CPL-051] clears the history only after the member confirms', async () => {
+    respondWith([
+      { type: 'result', result: { title: 'Kept', groups: [], notes: [] } },
+      { type: 'done' },
+    ]);
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    vi.stubGlobal('confirm', confirm);
+    render(<CopilotLive />);
+    await screen.findByLabelText('Task for the Helper');
+    typeTask('A task');
+    await screen.findByText('Kept', {}, { timeout: 4000 });
+    const clear = screen.getByRole('button', { name: 'Clear history' });
+    fireEvent.click(clear);
+    expect(screen.getByText('Kept')).toBeTruthy();
+    fireEvent.click(clear);
+    await waitFor(() => expect(screen.queryByText('Kept')).toBeNull());
   });
 
   it('[CPL-024] keeps an earlier result reachable after a later task', async () => {

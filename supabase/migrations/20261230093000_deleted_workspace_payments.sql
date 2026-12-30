@@ -1,48 +1,59 @@
 -- ============================================================
--- 20261227080000_deleted_workspace_payments.sql
--- A minimal record of what a workspace paid ConvoReal, kept after the
--- workspace is deleted.
+-- 20261230093000_deleted_workspace_payments.sql
+-- A minimal record of what a workspace paid ConvoReal, and of what was
+-- refunded, kept after the workspace is deleted.
 --
 -- Deleting an accounts row cascades to razorpay_orders,
--- subscription_events and credit_transactions, which are ConvoReal's own
--- sales records. A BEFORE DELETE trigger on accounts copies one row per
--- payment first, in the same transaction, so every path that deletes a
--- workspace is covered and none can delete one without it.
+-- subscription_events, credit_transactions and payment_refunds, which
+-- record ConvoReal's own sales. A BEFORE DELETE trigger on accounts
+-- copies one row per payment and per processed refund first, in the same
+-- transaction, so every path that deletes a workspace is covered and
+-- none can delete one without it.
 --
 -- Kept: the workspace id, what was bought, the amount and currency, the
--- gateway with its payment and order or subscription references, and
--- the payment and deletion times. Nothing names a person or a business,
--- and nothing from the brokerage's own records is copied. The row is not
--- anonymous: the references match the gateway's records, and the
--- workspace id matches account_lifecycle_log, which has an entry for
+-- gateway with its payment, refund and order or subscription references,
+-- and the payment and deletion times. Nothing names a person or a
+-- business, and nothing from the brokerage's own records is copied. The
+-- row is not anonymous: the references match the gateway's records, and
+-- the workspace id matches account_lifecycle_log, which has an entry for
 -- every deletion by an owner or a platform admin. /privacy lists the
 -- same fields and says so; change both together.
+--
+-- This is a cross-reference, not a set of books. It has no invoice
+-- number, customer, place of supply or tax, so it cannot replace the
+-- invoices and accounts ConvoReal must keep elsewhere.
 --
 -- Razorpay announces one subscription payment twice, as activated and as
 -- charged. The bare activation is copied only when no charge for the
 -- same plan sits within two days of it, so a payment gives one row.
 --
 -- amount_minor is NULL where the app never stored the amount: Stripe
--- top-ups, marketplace purchases and a few subscription events. The
--- gateway reference finds it.
+-- top-ups, marketplace purchases and a few subscription events. It is
+-- never filled from today's price list.
 --
--- retain_until is 31 March, eight years after the financial year of the
--- payment ends, in Indian time. It is generated, so no row can be
--- stored without one, and the daily cleanup-images cron erases rows
--- past it. The eight years are provisional until an accountant or
--- lawyer confirms them; settle them before this is applied.
+-- retain_until is 31 March, eight years after the end of the financial
+-- year of the payment (or refund), in Indian time. It counts from that
+-- year, never from the deletion. The basis, what it does not cover and
+-- the open questions are in docs/deleted-workspace-payment-retention.md.
+-- The period is provisional: nobody qualified has confirmed it.
+--
+-- deleted_workspace_payment_holds keeps matching rows past that date, for
+-- an audit, appeal, investigation or claim. The service role cannot
+-- delete a payment row itself: only the function below can, and it skips
+-- every row under a hold.
 --
 -- account_id is deliberately not a foreign key, as in
 -- account_lifecycle_log (114): the row must outlive the account.
 -- Service role only: RLS on, no policies.
 --
 -- Not additive: it changes what deleting an account does. Apply it
--- after the merge. Idempotent.
+-- after the merge, and after 20261228121500_payment_refunds. Idempotent.
 -- ============================================================
 
 CREATE TABLE IF NOT EXISTS deleted_workspace_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id UUID NOT NULL,
+  entry TEXT NOT NULL DEFAULT 'payment' CHECK (entry IN ('payment', 'refund')),
   kind TEXT NOT NULL CHECK (kind IN ('subscription', 'credits', 'marketplace')),
   product TEXT,
   amount_minor BIGINT,
@@ -50,6 +61,8 @@ CREATE TABLE IF NOT EXISTS deleted_workspace_payments (
   gateway TEXT NOT NULL CHECK (gateway IN ('razorpay', 'stripe')),
   gateway_payment_ref TEXT,
   gateway_order_ref TEXT,
+  gateway_refund_ref TEXT,
+  -- For a refund, when the refund was made.
   paid_at TIMESTAMPTZ NOT NULL,
   deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   retain_until DATE NOT NULL GENERATED ALWAYS AS (
@@ -68,7 +81,61 @@ CREATE INDEX IF NOT EXISTS idx_deleted_workspace_payments_retain_until
 
 ALTER TABLE deleted_workspace_payments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON deleted_workspace_payments FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT, DELETE ON deleted_workspace_payments TO service_role;
+GRANT SELECT ON deleted_workspace_payments TO service_role;
+
+-- A blank account_id, paid_from or paid_to matches every workspace or
+-- date, and a blank keep_until has no end, so a hold with nothing filled
+-- in keeps everything. It also covers rows copied after it was made. End
+-- one by setting keep_until; it cannot be deleted. Never name a person
+-- in reason.
+CREATE TABLE IF NOT EXISTS deleted_workspace_payment_holds (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id UUID,
+  paid_from DATE,
+  paid_to DATE,
+  reason TEXT NOT NULL CHECK (btrim(reason) <> ''),
+  keep_until DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (paid_from <= paid_to)
+);
+
+ALTER TABLE deleted_workspace_payment_holds ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON deleted_workspace_payment_holds FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT, INSERT ON deleted_workspace_payment_holds TO service_role;
+GRANT UPDATE (keep_until) ON deleted_workspace_payment_holds TO service_role;
+
+CREATE OR REPLACE TRIGGER set_updated_at
+  BEFORE UPDATE ON deleted_workspace_payment_holds
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE OR REPLACE FUNCTION public.erase_expired_deleted_workspace_payments()
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_today DATE := (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE;
+  v_erased INTEGER;
+BEGIN
+  DELETE FROM deleted_workspace_payments p
+  WHERE p.retain_until < v_today
+    AND NOT EXISTS (
+      SELECT 1
+      FROM deleted_workspace_payment_holds h
+      WHERE (h.account_id IS NULL OR h.account_id = p.account_id)
+        AND (h.paid_from IS NULL OR (p.paid_at AT TIME ZONE 'Asia/Kolkata')::DATE >= h.paid_from)
+        AND (h.paid_to IS NULL OR (p.paid_at AT TIME ZONE 'Asia/Kolkata')::DATE <= h.paid_to)
+        AND (h.keep_until IS NULL OR h.keep_until >= v_today)
+    );
+  GET DIAGNOSTICS v_erased = ROW_COUNT;
+  RETURN v_erased;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.erase_expired_deleted_workspace_payments() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.erase_expired_deleted_workspace_payments() TO service_role;
 
 CREATE OR REPLACE FUNCTION public.keep_deleted_workspace_payments()
 RETURNS TRIGGER
@@ -177,6 +244,24 @@ BEGIN
   JOIN marketplace_items m ON m.id = i.marketplace_item_id
   WHERE i.account_id = OLD.id
     AND i.razorpay_payment_id IS NOT NULL;
+
+  INSERT INTO deleted_workspace_payments
+    (account_id, entry, kind, amount_minor, currency, gateway, gateway_payment_ref, gateway_order_ref, gateway_refund_ref, paid_at)
+  SELECT
+    OLD.id,
+    'refund',
+    CASE r.kind WHEN 'credit_topup' THEN 'credits' ELSE r.kind END,
+    r.amount,
+    r.currency,
+    'razorpay',
+    r.razorpay_payment_id,
+    r.razorpay_order_id,
+    r.razorpay_refund_id,
+    r.refunded_at
+  FROM payment_refunds r
+  WHERE r.account_id = OLD.id
+    AND r.kind <> 'unmatched'
+    AND r.status = 'processed';
 
   RETURN OLD;
 END;

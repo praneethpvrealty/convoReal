@@ -30,6 +30,7 @@ import {
 } from '@/components/ui';
 import { AppDialog, useAppDialog } from '@/components/app-dialog';
 import { TourTarget } from '@/components/copilot-tour';
+import { AudienceWarningsCard } from '@/components/audience-warnings-card';
 import { SendListSheet } from '@/components/send-list-sheet';
 import { apiFetch, ApiError } from '@/lib/api';
 import {
@@ -40,6 +41,10 @@ import {
   readCsvAudience,
   type BroadcastDraft,
 } from '@/lib/broadcast-compose';
+import {
+  audienceWarningLines,
+  type AudienceWarnings,
+} from '@shared/lib/broadcasts/audience-warnings';
 import { MAX_CSV_CONTACTS } from '@shared/lib/broadcasts/csv-audience';
 import { contactsLabel, recountOutcome } from '@shared/lib/broadcasts/recount';
 import {
@@ -59,6 +64,7 @@ import { haptic } from '@/lib/haptics';
 import { queryClient } from '@/lib/query';
 import { supabase } from '@/lib/supabase';
 import { radius, spacing, useTheme } from '@/lib/theme';
+import { useDebounced } from '@/lib/use-debounced';
 import type { Tag } from '@/lib/types';
 
 /**
@@ -87,6 +93,7 @@ export default function NewBroadcastScreen() {
   const [csvText, setCsvText] = useState('');
   const [excludeTagIds, setExcludeTagIds] = useState<string[]>([]);
   const [optedInOnly, setOptedInOnly] = useState(false);
+  const [skipLimited, setSkipLimited] = useState(true);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +206,7 @@ export default function NewBroadcastScreen() {
     isError: countFailed,
     refetch: recount,
   } = useQuery({
-    queryKey: ['broadcast-audience-count', audience, optedInOnly],
+    queryKey: ['broadcast-audience-count', audience, optedInOnly, skipLimited],
     enabled: audience !== null,
     queryFn: async () =>
       (
@@ -207,10 +214,42 @@ export default function NewBroadcastScreen() {
           '/api/broadcasts/audience-count',
           {
             method: 'POST',
-            body: JSON.stringify({ audience, optedInOnly }),
+            body: JSON.stringify({ audience, optedInOnly, skipLimited }),
           }
         )
       ).data.count,
+  });
+
+  const settledMessage = useDebounced(message, 600);
+  const {
+    data: warnings,
+    isLoading: checking,
+    isError: checkFailed,
+    refetch: recheck,
+  } = useQuery({
+    queryKey: [
+      'broadcast-audience-warnings',
+      audience,
+      optedInOnly,
+      settledMessage,
+    ],
+    enabled: audience !== null,
+    retry: 1,
+    staleTime: 30_000,
+    queryFn: async () =>
+      (
+        await apiFetch<{ data: AudienceWarnings }>(
+          '/api/broadcasts/audience-warnings',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              audience,
+              optedInOnly,
+              message: settledMessage,
+            }),
+          }
+        )
+      ).data,
   });
 
   const messageProblem = broadcastMessageProblem(message);
@@ -232,6 +271,8 @@ export default function NewBroadcastScreen() {
     name.trim().length > 0 &&
     audience !== null &&
     !counting &&
+    !checking &&
+    settledMessage === message &&
     !countFailed &&
     (recipientCount ?? 0) > 0;
 
@@ -244,8 +285,9 @@ export default function NewBroadcastScreen() {
       message,
       audience,
       optedInOnly,
+      skipLimited,
     };
-  }, [name, message, audience, optedInOnly]);
+  }, [name, message, audience, optedInOnly, skipLimited]);
 
   async function confirmSend() {
     if (!ready || !audience) return;
@@ -255,6 +297,7 @@ export default function NewBroadcastScreen() {
       message,
       audience,
       optedInOnly,
+      skipLimited,
     };
     setConfirming(true);
     const outcome = recountOutcome(await recount());
@@ -285,7 +328,10 @@ export default function NewBroadcastScreen() {
     }
     dialog.show({
       title: 'Send this broadcast?',
-      message: `“${snapshot.name}” goes to ${outcome.label} now. Sending cannot be undone.`,
+      message: [
+        `“${snapshot.name}” goes to ${outcome.label} now. Sending cannot be undone.`,
+        ...(warnings ? audienceWarningLines(warnings) : []),
+      ].join('\n\n'),
       actions: [
         { label: 'Cancel', variant: 'muted', onPress: dialog.close },
         {
@@ -305,6 +351,7 @@ export default function NewBroadcastScreen() {
     message: string;
     audience: NonNullable<typeof audience>;
     optedInOnly: boolean;
+    skipLimited: boolean;
   }) {
     if (sending) return;
     setSending(true);
@@ -699,6 +746,17 @@ export default function NewBroadcastScreen() {
             </View>
           </View>
 
+          {audience !== null ? (
+            <AudienceWarningsCard
+              warnings={warnings}
+              loading={checking}
+              failed={checkFailed}
+              onRetry={() => void recheck()}
+              skipLimited={skipLimited}
+              onSkipLimitedChange={setSkipLimited}
+            />
+          ) : null}
+
           <View style={{ gap: spacing.sm }}>
             <SectionLabel text="Preview" style={{ color: colors.textMuted }} />
             <View
@@ -755,6 +813,7 @@ export default function NewBroadcastScreen() {
         <SendListSheet
           audience={audience}
           optedInOnly={optedInOnly}
+          skipLimited={skipLimited}
           onClose={() => setListOpen(false)}
           onSave={(contactIds) => {
             setEditedIds(contactIds);

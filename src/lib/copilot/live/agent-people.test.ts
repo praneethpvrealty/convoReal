@@ -3,15 +3,25 @@ import {
   buildLiveSystemPrompt,
   isLiveBroadcast,
   isLiveFollowUp,
-  LIVE_FOLLOW_UP_LIMIT_NOTE,
-  LIVE_FOLLOW_UP_NO_LINK,
-  LIVE_FOLLOW_UP_NOTE,
-  LIVE_NOBODY_TITLE,
+  LIVE_BROADCAST_NO_LINK,
+  LIVE_OWN_WHATSAPP_NOTE,
   runLiveTurn,
   type LiveAgentInput,
 } from './agent';
 import { liveEntity } from './catalog';
-import type { LivePeopleQuery, LivePerson } from './people';
+import {
+  LIVE_LIMITED_HEADING,
+  type LivePeopleQuery,
+  type LivePerson,
+} from './people';
+import { liveScreenGroups } from './results';
+import {
+  LIVE_FOLLOW_UP_LIMIT_NOTE,
+  LIVE_FOLLOW_UP_NO_LINK,
+  LIVE_FOLLOW_UP_NOTE,
+  LIVE_FOLLOW_UP_RETRY,
+  LIVE_NOBODY_TITLE,
+} from './unreached';
 import type { LiveUnreached } from './people-query';
 import type { LiveEvent, LiveResult } from './protocol';
 import type { LiveRecordQuery, LiveRecordResult } from './records';
@@ -122,6 +132,10 @@ async function run(replies: unknown[], over: Partial<LiveAgentInput>) {
     })),
     people: known({}),
     unreached: vi.fn(async () => null),
+    delivery: vi.fn(async () => new Map()),
+    sent: vi.fn(async () => ({ broadcasts: [], people: [], partial: false })),
+    offer: vi.fn(async () => null),
+    invoice: vi.fn(async () => ({ error: 'not set up' })),
     chats: vi.fn(async () => new Map<string, string>()),
     helper: vi.fn(async () => ({ reply: 'from the helper' })),
     ...over,
@@ -265,6 +279,142 @@ describe('Helper Live broadcast audience', () => {
   });
 });
 
+describe('Helper Live broadcast warnings', () => {
+  const engaged = {
+    calls: [{ tool: 'who_engaged', args: { listing: 'Meridian Park' } }],
+  };
+  const three = vi.fn(async () => ({
+    properties: [],
+    matches: [match('Asha'), match('Bala'), match('Charu')],
+    total: 3,
+  }));
+
+  it('[CPL-047] unticks people under a marketing limit and says who missed or already had a broadcast', async () => {
+    const sent = vi.fn(async () => ({
+      broadcasts: [{ id: SENT, name: 'Update', at: '2026-12-25T06:00:00Z' }],
+      people: (['arrived', 'failed'] as const).map((outcome, index) => ({
+        contactId: ['Asha', 'Bala'][index],
+        name: 'x',
+        role: 'Buyer',
+        outcome,
+        broadcast: 'Update',
+        at: '2026-12-25T06:00:00Z',
+      })),
+      partial: false,
+    }));
+    const { result } = await run(
+      [engaged, { broadcast: { from: ['r1'], text: 'The owner agreed.' } }],
+      {
+        audience: three,
+        sent,
+        delivery: vi.fn(
+          async () =>
+            new Map([
+              ['Asha', { missedLast: true }],
+              [
+                'Bala',
+                {
+                  missedLast: true,
+                  limit: {
+                    reason: 'WhatsApp marketing limit until 26 Dec',
+                    warning: 'Careful.',
+                  },
+                },
+              ],
+            ])
+        ),
+      }
+    );
+    expect(sent).toHaveBeenCalledWith('Meridian Park');
+    expect(result.broadcast?.contactIds).toEqual(['Asha', 'Charu']);
+    expect(rowsOf(result, LIVE_LIMITED_HEADING)[0]).toContain(
+      'WhatsApp marketing limit until 26 Dec'
+    );
+    expect(result.summary).toContain(
+      '1 person under WhatsApp’s marketing limit is not ticked'
+    );
+    expect(result.summary).toContain(
+      '1 person ticked did not get the last broadcast'
+    );
+    expect(result.summary).toContain(
+      '2 people here were already sent a broadcast mentioning “Meridian Park” (1 went through).'
+    );
+  });
+
+  it('[CPL-047] tells the model who past broadcasts went to', async () => {
+    const { model } = await run(
+      [
+        { calls: [{ tool: 'who_was_sent', args: { text: 'Harbour View' } }] },
+        { final: { title: 'Sent already', groups: [{ from: 'r1' }] } },
+      ],
+      {
+        message: 'Who was told about Harbour View?',
+        sent: vi.fn(async () => ({
+          broadcasts: [
+            { id: SENT, name: 'Update', at: '2026-12-25T06:00:00Z' },
+          ],
+          people: [
+            {
+              contactId: 'Asha',
+              name: 'Asha',
+              role: 'Buyer',
+              outcome: 'failed' as const,
+              broadcast: 'Update',
+              at: '2026-12-25T06:00:00Z',
+            },
+          ],
+          partial: false,
+        })),
+      }
+    );
+    const second = (model.mock.calls[1] as unknown as string[])[0];
+    expect(second).toContain('Update (25 Dec)');
+    expect(second).toContain('1 did not arrive');
+  });
+
+  it('[CPL-047] ends the message with the listing’s own facts and page, and says when it has none', async () => {
+    const ask = async (offer: LiveAgentInput['offer']) =>
+      run(
+        [
+          engaged,
+          {
+            calls: [
+              {
+                tool: 'find_records',
+                args: { entity: 'properties', text: 'Harbour View' },
+              },
+            ],
+          },
+          {
+            broadcast: {
+              from: ['r1'],
+              text: 'x'.repeat(900),
+              about: 'r2.1',
+            },
+          },
+        ],
+        {
+          records: vi.fn(async () =>
+            records('properties', [{ id: OFFERED, title: 'Harbour View' }])
+          ),
+          offer,
+        }
+      );
+    const offer = vi.fn(async () => ({
+      facts: 'HV-1 · Available · ₹6.12 Cr',
+      url: 'https://show.test/?property_id=HV-1',
+    }));
+    const linked = await ask(offer);
+    expect(offer).toHaveBeenCalledWith(OFFERED, false);
+    expect(linked.result.broadcast?.message).toHaveLength(700);
+    expect(linked.result.broadcast?.message).toMatch(
+      /x HV-1 · Available · ₹6\.12 Cr\. Photos and full details: https:\/\/show\.test\/\?property_id=HV-1$/
+    );
+    const bare = await ask(vi.fn(async () => null));
+    expect(bare.result.notes).toContain(LIVE_BROADCAST_NO_LINK);
+  });
+});
+
 describe('Helper Live personal WhatsApp follow-up', () => {
   const missed: LiveUnreached = {
     id: SENT,
@@ -371,13 +521,19 @@ describe('Helper Live personal WhatsApp follow-up', () => {
     expect(result.broadcast).toBeUndefined();
   });
 
-  it('[CPL-045] offers no chat for anyone WhatsApp is limiting, even one the member names', async () => {
-    const limit = (contactId: string, reason: string) => ({
+  it('[CPL-045] leaves people under the marketing limit for the member to tick, and offers no chat during a retry', async () => {
+    const capped = (contactId: string, reason: string) => ({
       contactId,
       reason,
       strength: 'strong' as const,
-      blocked: 'limit' as const,
+      warning: 'Only if they are expecting it.',
     });
+    const retrying = {
+      contactId: 'Charu',
+      reason: 'WhatsApp rate limit, the business number is retrying',
+      strength: 'strong' as const,
+      blocked: 'limit' as const,
+    };
     const some = await run([{ followUp: { broadcast: 'r1.1' } }], {
       message: `${FOLLOW_UP_ASK}, Bala included`,
       records: finder([SENT]),
@@ -386,11 +542,8 @@ describe('Helper Live personal WhatsApp follow-up', () => {
         followedUp: 0,
         people: [
           missed.people[0],
-          limit('Bala', 'WhatsApp marketing limit until 26 Dec, 10:00 am'),
-          limit(
-            'Charu',
-            'WhatsApp rate limit, the business number is retrying'
-          ),
+          capped('Bala', 'WhatsApp marketing limit until 26 Dec, 10:00 am'),
+          retrying,
         ],
       })),
       people: known({}),
@@ -398,15 +551,17 @@ describe('Helper Live personal WhatsApp follow-up', () => {
     expect(rowsOf(some.result, 'Who gets it')).toEqual([
       'Asha: Buyer · Did not arrive',
     ]);
-    expect(rowsOf(some.result, 'Left out')).toEqual([
+    expect(rowsOf(some.result, LIVE_LIMITED_HEADING)).toEqual([
       'Bala: Buyer · WhatsApp marketing limit until 26 Dec, 10:00 am',
+    ]);
+    expect(rowsOf(some.result, 'Left out')).toEqual([
       'Charu: Buyer · WhatsApp rate limit, the business number is retrying',
     ]);
     expect(
       some.result.groups.at(-1)?.items.every((item) => item.tick == null)
     ).toBe(true);
-    expect(some.result.summary).toContain(
-      'I left out 2 under a WhatsApp limit.'
+    expect(some.result.summary).toMatch(
+      /^1 person is under WhatsApp’s marketing limit\. .*I left out 1 waiting for a WhatsApp retry\.$/
     );
     expect(some.result.notes).toEqual([
       LIVE_FOLLOW_UP_NOTE,
@@ -420,13 +575,150 @@ describe('Helper Live personal WhatsApp follow-up', () => {
       unreached: vi.fn(async () => ({
         ...missed,
         followedUp: 0,
-        people: [limit('Bala', 'WhatsApp marketing limit')],
+        people: [capped('Bala', 'WhatsApp marketing limit')],
       })),
       people: known({}),
     });
-    expect(none.result.title).toBe('Personal WhatsApp: nobody ticked');
-    expect(none.result.followUp).toBeUndefined();
-    expect(none.result.notes).toEqual([LIVE_FOLLOW_UP_LIMIT_NOTE]);
+    expect(none.result.title).toBe('Personal WhatsApp: tick who to message');
+    expect(none.result.followUp?.broadcastId).toBe(SENT);
+    expect(none.result.groups[0]).toMatchObject({
+      heading: LIVE_LIMITED_HEADING,
+      items: [{ tick: false, warning: 'Only if they are expecting it.' }],
+      seeAll: {
+        navigateTo: `/broadcasts/${SENT}`,
+        label: LIVE_FOLLOW_UP_RETRY,
+      },
+    });
+    expect(none.result.about).toEqual({ entity: 'broadcasts', id: SENT });
+    expect(liveScreenGroups(none.result)).toEqual([
+      expect.objectContaining({ entity: 'broadcasts', ids: [SENT] }),
+    ]);
+  });
+
+  const OWN_ASK =
+    'We need to send it from my personal WhatsApp, as a normal sharing option';
+
+  it('[CPL-046] takes “send it from my personal WhatsApp” as the follow-up on the broadcast being discussed', async () => {
+    for (const over of [
+      { screen: [{ entity: 'broadcasts', ids: [SENT] }] },
+      { open: { entity: 'broadcasts', id: SENT } },
+      {
+        history: [
+          { role: 'user' as const, text: 'Why did the last broadcast fail?' },
+        ],
+      },
+    ]) {
+      const { result, input } = await run([{ helper: true }], {
+        message: OWN_ASK,
+        records: finder([SENT]),
+        unreached: vi.fn(async () => missed),
+        people,
+        ...over,
+      });
+      expect(result.followUp?.broadcastId).toBe(SENT);
+      expect(input.helper).not.toHaveBeenCalled();
+      expect(input.chats).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    [
+      'the broadcast was only drafted',
+      {
+        message: OWN_ASK,
+        history: [
+          {
+            role: 'user' as const,
+            text: 'Broadcast the Meridian plot to all buyers',
+          },
+        ],
+        screen: [{ entity: 'contacts', ids: ['Asha'] }],
+      },
+    ],
+    [
+      'the member names somebody',
+      {
+        message: 'Message Ravi personally',
+        history: [
+          { role: 'user' as const, text: 'Why did the last broadcast fail?' },
+        ],
+      },
+    ],
+    [
+      'it is for one person',
+      {
+        message: 'Send it to Ravi from my personal WhatsApp',
+        screen: [{ entity: 'broadcasts', ids: [SENT] }],
+      },
+    ],
+    [
+      'the member tagged a contact',
+      {
+        message: 'Send it from my personal WhatsApp',
+        open: { entity: 'broadcasts', id: SENT },
+        entities: [{ kind: 'contact' as const, id: 'Asha', label: 'Asha' }],
+      },
+    ],
+  ])('[CPL-046] follows up no broadcast when %s', async (_, over) => {
+    const { model, input } = await run([{ final: { title: 'x' } }], {
+      records: finder([SENT]),
+      unreached: vi.fn(async () => missed),
+      people,
+      ...over,
+    });
+    expect(input.unreached).not.toHaveBeenCalled();
+    for (const [prompt] of model.mock.calls as unknown as string[][]) {
+      expect(prompt).not.toContain('Finish with "followUp"');
+    }
+  });
+
+  it('[CPL-046] still shares a listing the member names, with a broadcast on screen', async () => {
+    const { input } = await run([{ helper: true }], {
+      message: 'Send this property to Kabir from my personal WhatsApp',
+      screen: [{ entity: 'broadcasts', ids: [SENT] }],
+      records: finder([SENT]),
+      unreached: vi.fn(async () => missed),
+    });
+    expect(input.unreached).not.toHaveBeenCalled();
+  });
+
+  it('[CPL-046] never opens the business inbox when the member’s own WhatsApp was asked for', async () => {
+    const chats = vi.fn(async () => new Map([['Asha', 'v1']]));
+    const { result } = await run(
+      [
+        {
+          calls: [{ tool: 'find_records', args: { entity: 'contacts' } }],
+        },
+        { message: { rows: ['r1.1'], text: 'See you Sunday' } },
+      ],
+      {
+        message: 'Message Asha from my personal WhatsApp',
+        records: vi.fn(async () =>
+          records('contacts', [{ id: 'Asha', title: 'Asha' }])
+        ),
+        chats,
+      }
+    );
+    expect(chats).not.toHaveBeenCalled();
+    expect(result.groups[0].items[0].navigateTo).toBe('/contacts/Asha');
+    expect(result.summary).toContain('See you Sunday');
+    expect(result.notes).toEqual([LIVE_OWN_WHATSAPP_NOTE]);
+
+    const inbox = await run(
+      [
+        {
+          calls: [{ tool: 'find_records', args: { entity: 'conversations' } }],
+        },
+        { message: { rows: ['r1.1'] } },
+      ],
+      {
+        message: 'Message Asha from my personal WhatsApp',
+        records: vi.fn(async () =>
+          records('conversations', [{ id: 'v1', title: 'Asha' }])
+        ),
+      }
+    );
+    expect(JSON.stringify(inbox.result)).not.toContain('v1');
   });
 
   it('[CPL-044] uses the broadcast open on screen without looking for another', async () => {

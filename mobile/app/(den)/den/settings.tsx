@@ -27,7 +27,7 @@ import {
   PORTFOLIO_DELETE_CONSEQUENCE,
   PORTFOLIO_DELETED_STILL_SIGNED_IN,
   staysSignedInAfterPortfolioDelete,
-} from '@/lib/account-deletion';
+} from '@shared/lib/auth/account-deletion-text';
 import { ApiError } from '@/lib/api';
 import { ensureProfile, signOut } from '@/lib/auth-store';
 import { deleteDenAccount, fetchDenMe, updateDenSettings } from '@/lib/den-api';

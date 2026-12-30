@@ -21,6 +21,9 @@ describe('[UIX-010] notification rows open where they point', () => {
     expect(
       notificationTarget(row({ entity_type: 'property', entity_id: 'h1' }))
     ).toBe('/(app)/property/h1');
+    expect(
+      notificationTarget(row({ entity_type: 'broadcast', entity_id: 'b1' }))
+    ).toBe('/(app)/broadcast/b1');
   });
 
   it('sends appointment notices to the calendar', () => {

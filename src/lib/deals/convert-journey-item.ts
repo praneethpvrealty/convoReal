@@ -4,6 +4,7 @@ import {
   conversionStageForItem,
   type ConvertibleJourneyItem,
 } from '@/lib/deals/conversion';
+import { resolveDefaultPipeline } from '@/lib/deals/default-pipeline';
 import { writeDealEvent, type DealEventSource } from '@/lib/deals/events';
 import { standardMilestoneRows } from '@/lib/deals/milestones';
 import { actorName } from '@/lib/deals/server';
@@ -13,15 +14,10 @@ import {
 } from '@/lib/deals/stage-move';
 import { writeJourneyEvent } from '@/lib/journey/events';
 import {
-  DEFAULT_PIPELINE_NAME,
-  SPEC_DEFAULT_STAGES,
-} from '@/lib/pipelines/default-stages';
-import {
   dealStatusForStage,
   propertyStatusForPipelineStage,
 } from '@/lib/pipelines/stage-semantics';
 import { setListingStatusFromDeal } from '@/lib/inventory/listing-status-sync';
-import { supabaseAdmin } from '@/lib/supabase/admin';
 import type { JourneyStageKind } from '@/types';
 
 export interface ConvertJourneyItemInput {
@@ -103,65 +99,13 @@ export async function convertJourneyItemToDeal(
   };
   const journeyStage = one(raw.stage);
 
-  let resolvedPipelineId = pipelineId;
-  if (!resolvedPipelineId) {
-    const { data: pipelines } = await ctx.supabase
-      .from('pipelines')
-      .select('id')
-      .eq('account_id', ctx.accountId)
-      .order('created_at')
-      .limit(1);
-    resolvedPipelineId = pipelines?.[0]?.id ?? null;
+  const pipeline = pipelineId
+    ? { id: pipelineId }
+    : await resolveDefaultPipeline(ctx);
+  if ('error' in pipeline) {
+    return { ok: false, status: 500, error: pipeline.error };
   }
-  if (!resolvedPipelineId) {
-    // Creating a board is an admin write under RLS, but an agent
-    // converting the account's first deal should not be blocked on
-    // it. The seed runs service-role, pinned to the caller's own
-    // account, and creates exactly the default board the pipelines
-    // page would.
-    const admin = supabaseAdmin();
-    const { data: pipeline, error: pipelineError } = await admin
-      .from('pipelines')
-      .insert({
-        user_id: ctx.userId,
-        account_id: ctx.accountId,
-        name: DEFAULT_PIPELINE_NAME,
-      })
-      .select('id')
-      .single();
-    if (pipelineError || !pipeline) {
-      return {
-        ok: false,
-        status: 500,
-        error: 'Could not create a pipeline for this deal',
-      };
-    }
-    const { error: stagesError } = await admin.from('pipeline_stages').insert(
-      SPEC_DEFAULT_STAGES.map((s) => ({
-        pipeline_id: pipeline.id,
-        name: s.name,
-        color: s.color,
-        position: s.position,
-        stage_type: s.stage_type,
-      }))
-    );
-    if (stagesError) {
-      return {
-        ok: false,
-        status: 500,
-        error: 'Could not create the pipeline stages for this deal',
-      };
-    }
-    resolvedPipelineId = pipeline.id;
-  }
-  if (!resolvedPipelineId) {
-    return {
-      ok: false,
-      status: 500,
-      error: 'Could not resolve a pipeline for this deal',
-    };
-  }
-  const pipelineIdResolved: string = resolvedPipelineId;
+  const pipelineIdResolved = pipeline.id;
   const { data: stages } = await ctx.supabase
     .from('pipeline_stages')
     .select('id, name, position, stage_type')

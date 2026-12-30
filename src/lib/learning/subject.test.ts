@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   decideSubject,
   decideSubjects,
+  findListingPitchedIn,
   listingsReferencedIn,
   propertiesNamedIn,
   resolvePropertySubject,
@@ -1014,5 +1015,38 @@ describe('[INB-045] a bot aside while an agent handles the thread keeps the subj
         currentMessageId: 'w',
       })
     ).toBe('prop-1010');
+  });
+});
+
+describe('findListingPitchedIn', () => {
+  const listing = (id: string, project: string, over = {}) => ({
+    id,
+    account_id: 'a1',
+    project,
+    title: `${project} home`,
+    status: 'Available',
+    ...over,
+  });
+  const db = memorySupabase({
+    properties: [
+      listing('one', 'Oval Reef'),
+      listing('two-a', 'Jade Gardens'),
+      listing('two-b', 'Jade Gardens'),
+      listing('gone', 'Harbour View', { status: 'Sold' }),
+      listing('theirs', 'Lake Terrace', { account_id: 'a2' }),
+    ],
+  }) as unknown as SupabaseClient;
+
+  it('[BRC-006] returns the one available listing of this account a message names, and never guesses', async () => {
+    const find = (text: string) => findListingPitchedIn(db, 'a1', text);
+    expect(await find('Oval Reef is open on Sunday')).toEqual({
+      id: 'one',
+      title: 'Oval Reef home',
+    });
+    expect(await find('Visit Jade Gardens')).toBeNull();
+    expect(await find('Visit Harbour View')).toBeNull();
+    expect(await find('Visit Lake Terrace')).toBeNull();
+    expect(await find('Happy new year')).toBeNull();
+    expect(await find('')).toBeNull();
   });
 });

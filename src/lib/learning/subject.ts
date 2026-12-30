@@ -28,6 +28,7 @@ import {
 import {
   describedListingAmong,
   referencesSharedListing,
+  statesMeasure,
   type DescribedCandidate,
 } from '@/lib/ai/described-listing';
 
@@ -94,6 +95,24 @@ export function propertiesNamedIn(
   return [...ids];
 }
 
+/**
+ * The listings a message pitches in prose. "A new property in Hollywood
+ * Town measuring 3,710 sq ft" names the project and settles which of its
+ * listings by the figure.
+ */
+export function listingsPitchedIn(
+  text: string,
+  candidates: ListingRef[]
+): string[] {
+  const named = propertiesNamedIn(text, candidates);
+  if (named.length < 2 || !statesMeasure(text)) return named;
+  const described = describedListingAmong(
+    text,
+    candidates.filter((candidate) => named.includes(candidate.id))
+  );
+  return described ? [described] : named;
+}
+
 export type SubjectVerdict =
   /** Nothing in the thread contradicts the share ledger. */
   | { kind: 'unchanged' }
@@ -113,11 +132,11 @@ export type SubjectVerdict =
  */
 export function resolveSubjectShift(
   agentMessages: string[],
-  candidates: SubjectCandidate[],
+  candidates: ListingRef[],
   lastSharedPropertyId: string | null
 ): SubjectVerdict {
   for (const message of agentMessages) {
-    const named = propertiesNamedIn(message, candidates);
+    const named = listingsPitchedIn(message, candidates);
     if (named.length === 0) continue;
 
     // The agent was still talking about the listing we sent.
@@ -292,6 +311,43 @@ export function decideSubjects(args: SubjectThread): string[] {
   return [];
 }
 
+function availableListings(candidates: ListingRef[]): ListingRef[] {
+  return candidates.filter(
+    (candidate) => (candidate.status ?? 'Available') === 'Available'
+  );
+}
+
+/** Every listing the quoted message names, by code or title, else by
+ *  the project it pitches, live listings before the rest. */
+export function quotedListings(
+  args: Pick<SubjectThread, 'quotedText' | 'candidates'>
+): string[] {
+  const { quotedText, candidates } = args;
+  if (!quotedText) return [];
+  const referenced = listingsReferencedIn(quotedText, candidates);
+  if (referenced.length > 0) return referenced;
+  const live = listingsPitchedIn(quotedText, availableListings(candidates));
+  return live.length > 0 ? live : listingsPitchedIn(quotedText, candidates);
+}
+
+/** When an agent last pitched one of these listings in prose, which the
+ *  share events do not carry. */
+export function lastPitchedAt(
+  args: SubjectThread,
+  propertyIds: string[]
+): number | null {
+  const available = availableListings(args.candidates);
+  const pitch = args.messages.find(
+    (message) =>
+      message.sender === 'agent' &&
+      listingsPitchedIn(message.text, available).some((id) =>
+        propertyIds.includes(id)
+      )
+  );
+  const at = pitch ? Date.parse(pitch.at) : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+
 function decide(args: SubjectThread): SubjectDecision {
   const { messages, candidates } = args;
   const one = (propertyId: string): SubjectDecision => ({
@@ -300,20 +356,16 @@ function decide(args: SubjectThread): SubjectDecision {
   });
   const none: SubjectDecision = { kind: 'none' };
 
-  if (args.quotedText) {
-    const quoted = listingsReferencedIn(args.quotedText, candidates);
-    if (quoted.length === 1) return one(quoted[0]);
-    if (quoted.length > 1) return none;
-  }
+  const quoted = quotedListings(args);
+  if (quoted.length === 1) return one(quoted[0]);
+  if (quoted.length > 1) return none;
 
   const events = shareEvents(args);
 
   const latest = events[0] ?? null;
   const sharedId = latest?.propertyId ?? null;
   const latestAt = latest?.at ?? Number.NEGATIVE_INFINITY;
-  const available = candidates.filter(
-    (candidate) => (candidate.status ?? 'Available') === 'Available'
-  );
+  const available = availableListings(candidates);
   const burst = shareBurst(
     events,
     messages
@@ -456,10 +508,7 @@ export function shareEvents(args: SubjectThread): ShareEvent[] {
 /** True when the buyer swiped to reply on a message that names a
  *  listing: that quote outranks anything else they say. */
 export function quotesListing(args: SubjectThread): boolean {
-  return (
-    !!args.quotedText &&
-    listingsReferencedIn(args.quotedText, args.candidates).length > 0
-  );
+  return quotedListings(args).length > 0;
 }
 
 /**
@@ -553,6 +602,38 @@ export async function resolveSubjectProperties(
   return thread ? decideSubjects(thread) : [];
 }
 
+function listingCandidates(db: SupabaseClient, accountId: string) {
+  return db
+    .from('properties')
+    .select(
+      'id, project, title, property_code, status, location, sublocality, price, area_sqft, super_built_area, land_area, land_area_unit, bedrooms'
+    )
+    .eq('account_id', accountId);
+}
+
+/** The one live listing a message is about, or null when it names none or
+ *  could mean several. */
+export async function findListingPitchedIn(
+  db: SupabaseClient,
+  accountId: string,
+  text: string
+): Promise<{ id: string; title: string } | null> {
+  if (!text.trim()) return null;
+  const { data, error } = await listingCandidates(db, accountId);
+  if (error) throw new Error(error.message);
+  const candidates = availableListings((data ?? []) as ListingRef[]);
+  const named = quotedListings({ quotedText: text, candidates });
+  if (named.length !== 1) return null;
+  const listing = candidates.find(({ id }) => id === named[0]);
+  return listing
+    ? {
+        id: listing.id,
+        title:
+          listing.title?.trim() || listing.project?.trim() || 'the listing',
+      }
+    : null;
+}
+
 export async function loadSubjectThread(
   db: SupabaseClient,
   accountId: string,
@@ -596,12 +677,7 @@ export async function loadSubjectThread(
             .eq('message_id', inbound.quotedMessageId)
             .maybeSingle()
         : Promise.resolve({ data: null }),
-      db
-        .from('properties')
-        .select(
-          'id, project, title, property_code, status, location, sublocality, price, area_sqft, super_built_area, land_area, land_area_unit, bedrooms'
-        )
-        .eq('account_id', accountId),
+      listingCandidates(db, accountId),
     ]);
 
   return {

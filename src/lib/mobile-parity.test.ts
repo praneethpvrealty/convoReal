@@ -1152,6 +1152,19 @@ describe('mobile journey lifecycle mirrors the web overview', () => {
     expect(card).toContain("? 'Not recorded'");
   });
 
+  it('[INV-010] says why a deal with an invoice was not deleted, on web and mobile', () => {
+    const dealEdit = mobileSource('app/(app)/deal-edit.tsx');
+    expect(dealEdit).toMatch(
+      /title: 'Could not delete this deal',\s+message: err instanceof ApiError \? err\.message/
+    );
+    expect(screen.match(/res\.data\.failed_message \?\?/g)).toHaveLength(2);
+    for (const file of ['journey-section.tsx', 'journey-overview.tsx']) {
+      expect(webSource(`components/journey/${file}`)).toContain(
+        '${result.failedMessage}'
+      );
+    }
+  });
+
   it('[JRN-011] removes a branch and the deal opened from it through one route on web and mobile', () => {
     const mobileApi = mobileSource('lib/api.ts');
     const webRemove = webSource('lib/journey/remove.ts');
@@ -4255,6 +4268,19 @@ describe('[SHR-003] the web modules the mobile bundle runs are dependency-free',
   });
 });
 
+describe('mobile updates', () => {
+  it('publishes each platform on its own, since "all" also exports the web app and fails', () => {
+    const workflow = readFileSync(
+      join(process.cwd(), '.github/workflows/eas-update.yml'),
+      'utf8'
+    );
+    expect(workflow).toContain(
+      'echo "$channel $platform" >> "$RUNNER_TEMP/publish-targets"'
+    );
+    expect(workflow).not.toMatch(/\$channel all"/);
+  });
+});
+
 describe('contact language is one tap from the record on both surfaces', () => {
   it('[ALS-002] the mobile program reaches no server-only web subtree', () => {
     // Mobile type-checks every web module reachable from its @shared/
@@ -6147,7 +6173,9 @@ describe('broadcast send list can be edited by name', () => {
     expect(webDialog).toContain("from '@/lib/broadcasts/send-list'");
     for (const list of [mobileSheet, webDialog]) {
       expect(list).toContain("'/api/broadcasts/audience-list'");
-      expect(list).toContain('JSON.stringify({ audience, optedInOnly })');
+      expect(list).toContain(
+        'JSON.stringify({ audience, optedInOnly, skipLimited })'
+      );
       expect(list).toContain('sendListSummary(loaded, edits)');
       expect(list).toContain('SEND_LIST_SKIP_LABELS[person.skip]');
       expect(list).toContain('onSave(summary.ids)');
@@ -6170,6 +6198,93 @@ describe('broadcast send list can be edited by name', () => {
       'const pickedIds = onEditedList ? editedIds : helperIds;'
     );
     expect(webPage).toContain('setEditedContactIds(contactIds)');
+  });
+
+  it('[INV-011] both invoice editors take a discount and leave the sums to the server', () => {
+    for (const path of [
+      'src/components/deals/invoice-editor.tsx',
+      'mobile/components/invoice-editor-sheet.tsx',
+    ]) {
+      const editor = readFileSync(join(process.cwd(), path), 'utf8');
+      expect(editor, path).toContain('invoiceDiscount(invoice.line_items)');
+      expect(editor, path).toContain('discount: Number(discount) || 0');
+    }
+  });
+
+  it('[CPL-051] both apps open the saved Helper results and never keep them on the device', () => {
+    for (const [hook, live] of [
+      [
+        mobileSource('lib/use-live-results.ts'),
+        mobileSource('components/copilot-live.tsx'),
+      ],
+      [
+        webSource('components/copilot/use-live-results.ts'),
+        webSource('components/copilot/copilot-live.tsx'),
+      ],
+    ]) {
+      expect(hook).toContain('LIVE_HISTORY_PATH');
+      expect(hook).toContain("method: 'DELETE'");
+      expect(hook).toContain('mergeLiveResults(session, data ?? [])');
+      expect(live).toContain('{LIVE_HISTORY_EMPTY}');
+      expect(live).toContain('{LIVE_HISTORY_CLEAR}');
+      expect(live).toContain('id: event.id,');
+    }
+    expect(mobileSource('lib/query.ts')).toContain(
+      'query.queryKey[0] !== LIVE_HISTORY_QUERY'
+    );
+    expect(webSource('lib/query/cache-persistence.ts')).not.toContain(
+      'copilot-live-history'
+    );
+  });
+
+  it('[BRC-006] both broadcast screens offer sending from personal WhatsApp beside Retry failed', () => {
+    for (const [screen, view] of [
+      [
+        mobileSource('app/(app)/broadcast/[id].tsx'),
+        mobileSource('components/personal-send-sheet.tsx'),
+      ],
+      [
+        webSource('app/(dashboard)/broadcasts/[id]/page.tsx'),
+        webSource('components/broadcasts/personal-send-dialog.tsx'),
+      ],
+    ]) {
+      expect(screen).toContain('PERSONAL_SEND_LABEL}');
+      expect(screen).toContain('setPersonalOpen(true)');
+      expect(view).toContain('`/api/broadcasts/${broadcastId}/personal`');
+      expect(view).toContain(
+        'settledFollowUp(followUp, { written, withLink })'
+      );
+      expect(view).toContain('<LiveFollowUp');
+      expect(view).toContain('<LivePeopleGroup');
+    }
+  });
+
+  it('[BRC-005] both composers warn about the audience and leave limited people out by default', () => {
+    const mobile = mobileSource('app/(app)/broadcast-new.tsx');
+    const webPage = webSource('app/(dashboard)/broadcasts/new/page.tsx');
+    const webStep = webSource('components/broadcasts/step4-schedule-send.tsx');
+    const webHook = webSource('hooks/useBroadcastSending.ts');
+    for (const composer of [mobile, webPage]) {
+      expect(composer).toContain(
+        'const [skipLimited, setSkipLimited] = useState(true);'
+      );
+    }
+    for (const client of [mobile, webHook]) {
+      expect(client).toContain("'/api/broadcasts/audience-warnings'");
+      expect(client).toContain(
+        'JSON.stringify({ audience, optedInOnly, skipLimited })'
+      );
+    }
+    expect(mobile).toContain('!checking &&');
+    expect(webStep).toContain('warningsQuery.isLoading ||');
+    for (const card of [
+      mobileSource('components/audience-warnings-card.tsx'),
+      webSource('components/broadcasts/audience-warnings-card.tsx'),
+    ]) {
+      expect(card).toContain('leaveOutLimitedLabel(warnings.limited)');
+      expect(card).toContain('audienceWarningLines(warnings).map(');
+      expect(card).toContain('audienceWarningsFailed(skipLimited)');
+    }
   });
 });
 
@@ -6224,10 +6339,12 @@ describe('broadcast composer asks for a message, never a template', () => {
     }
     expect(mobile).toContain("'/api/contacts/consent-counts'");
     expect(webPage).toContain("'/api/contacts/consent-counts'");
-    expect(mobile).toContain('JSON.stringify({ audience, optedInOnly })');
+    expect(mobile).toContain(
+      'JSON.stringify({ audience, optedInOnly, skipLimited })'
+    );
     expect(
       webSource('components/broadcasts/step4-schedule-send.tsx')
-    ).toContain('useAudienceCount(audience, { optedInOnly })');
+    ).toContain('useAudienceCount(audience, { optedInOnly, skipLimited })');
     expect(mobile).toContain('message: string;');
     expect(webHook).toContain('message: string;');
     expect(webPage).toContain("{ label: 'Message', key: 'message' }");
@@ -6707,7 +6824,7 @@ describe('[UIX-007] Broadcasts and Deals show the same information and actions o
       'app/api/broadcasts/[id]/retry-failed/route.ts'
     );
     expect(retryRoute).toContain("requireRole('agent')");
-    expect(retryRoute).toContain("request.headers.get('authorization')");
+    expect(retryRoute).toContain('await dispatchBroadcast(');
 
     expect(mobileSource('app/(app)/broadcasts.tsx')).toContain(
       '<Stat label="Replied" value={broadcast.replied_count} />'
@@ -6897,6 +7014,21 @@ describe('[UIX-011] property and deal screens never strand or silently drop work
     ]) {
       expect(mobileSource(screen)).toContain('allowLeave();');
     }
+  });
+
+  it('[UIX-011] leaves a guarded screen by lifting the guard, never by dispatching the blocked action again', () => {
+    for (const file of [
+      'lib/use-discard-guard.ts',
+      'app/(app)/appointment-new.tsx',
+      'app/(app)/contact/[id].tsx',
+    ]) {
+      const source = mobileSource(file);
+      expect(source).toMatch(/usePreventRemove\([^)]*\(\{ repeat \}\) =>/);
+      expect(source).not.toContain('dispatch(data.action)');
+    }
+    expect(mobileSource('lib/use-discard-guard.ts')).toContain(
+      'return usePreventRemove(dirty,'
+    );
   });
 
   it('[UIX-011] scrolls to a property form error, buzzes, and clears it on any field change', () => {
@@ -7128,6 +7260,57 @@ describe('[ACC-020] account deletion is reachable before the phone is verified',
     expect(afterForm).toContain('onPress={() => signOut()}');
     expect(afterForm).toContain('<DeleteAccountRow');
     expect(afterForm).not.toContain("stage === '");
+  });
+});
+
+describe('[ACC-043] web and mobile both offer account deletion', () => {
+  const SHARED_TEXT = 'lib/auth/account-deletion-text';
+
+  it('[ACC-043] takes what is lost from one text on both surfaces', () => {
+    for (const screen of [
+      'app/(app)/verify-phone.tsx',
+      'app/(app)/(tabs)/more.tsx',
+      'app/(den)/den/settings.tsx',
+    ]) {
+      expect(mobileSource(screen)).toContain(`from '@shared/${SHARED_TEXT}'`);
+    }
+    for (const component of [
+      'components/auth/delete-staff-account-button.tsx',
+      'components/den/delete-account-card.tsx',
+    ]) {
+      expect(webSource(component)).toContain(`from '@/${SHARED_TEXT}'`);
+    }
+  });
+
+  it('[ACC-043] offers it on every web screen that can hold a staff user', () => {
+    const profileTab = webSource('app/(dashboard)/settings/page.tsx')
+      .split('<TabsContent value="profile"')[1]
+      .split('</TabsContent>')[0];
+    expect(profileTab).toMatch(/^ *<DeleteAccountCard \/>$/m);
+    expect(webSource('components/settings/delete-account-card.tsx')).toContain(
+      '<DeleteStaffAccountButton />'
+    );
+
+    const archivedNotice = webSource('app/(dashboard)/dashboard-shell.tsx')
+      .split('{isAccountArchived && (')[1]
+      .split('{shouldShow && status && (')[0];
+    expect(archivedNotice).toContain('<DeleteStaffAccountButton');
+    expect(webSource('app/(dashboard)/dashboard-shell.tsx')).toContain(
+      '{!isAccountArchived && <CopilotWidget />}'
+    );
+
+    for (const gate of [
+      'app/verify-phone/page.tsx',
+      'app/profile-setup/page.tsx',
+    ]) {
+      expect(webSource(gate)).toContain('<DeleteStaffAccountButton');
+    }
+  });
+
+  it('[ACC-043] offers it in the owner portal settings', () => {
+    expect(webSource('components/den/settings-content.tsx')).toContain(
+      '<DeleteDenAccountCard />'
+    );
   });
 });
 
@@ -7397,7 +7580,8 @@ describe('[UIX-010] mobile screens say when something failed and guard unsaved w
       "import { usePreventRemove } from 'expo-router/react-navigation';"
     );
     expect(create).toContain('usePreventRemove(dirty && !saving');
-    expect(create).toContain('navigation.dispatch(data.action)');
+    expect(create).toContain('repeat();');
+    expect(create).toContain('allowLeave();\n    router.back();');
   });
 
   it('[UIX-010] edits the current to-do and never saves one twice', () => {
@@ -7997,6 +8181,27 @@ describe('[CTM-023] every contact search offers a quick add on both surfaces', (
     ]) {
       expect(mobileSource(path), path).toContain('<QuickAddContact');
     }
+  });
+
+  it('mobile event and deal screens list the matches before the new contact section', () => {
+    for (const [path, matches] of [
+      [
+        'app/(app)/(tabs)/calendar.tsx',
+        'contactOptionsQuery.data?.contacts ??',
+      ],
+      ['app/(app)/appointment-new.tsx', '{(contactOptions ?? [])'],
+      ['app/(app)/deal-edit.tsx', '{(contactOptions ?? [])'],
+    ]) {
+      const source = mobileSource(path);
+      const list = source.indexOf(matches);
+      expect(list, path).toBeGreaterThan(-1);
+      expect(source.indexOf('<QuickAddContact'), path).toBeGreaterThan(list);
+    }
+  });
+
+  it('the new contact section opens and closes from its own heading on both', () => {
+    expect(webQuickAdd).toContain('aria-label="Close new contact"');
+    expect(mobileQuickAdd).toContain('accessibilityLabel="Close new contact"');
   });
 
   it('a quick-added property owner is saved as an Owner on both', () => {

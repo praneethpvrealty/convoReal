@@ -24,8 +24,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAppDialog } from '@/components/app-dialog';
 import { ContactPickerSheet } from '@/components/contact-picker-sheet';
 import { LiveFollowUp } from '@/components/live-follow-up';
+import { InlineLoadError } from '@/components/load-error';
 import { LivePeopleGroup } from '@/components/live-people-group';
 import { LiveTextBox } from '@/components/live-text-box';
 import {
@@ -44,9 +46,11 @@ import {
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
+  liveTuckedBottom,
   meteringLevel,
 } from '@/lib/copilot-live';
 import {
+  createLiveInvoice,
   fetchLiveShareLinks,
   recordLiveShare,
   runCopilotLiveTurn,
@@ -61,8 +65,18 @@ import { friendlyError } from '@/lib/errors';
 import { haptic } from '@/lib/haptics';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { liveOpenRecord } from '@shared/lib/copilot/live/client';
-import { LIVE_FOLLOW_UP_START } from '@shared/lib/copilot/live/follow-up';
 import {
+  LIVE_FOLLOW_UP_NOBODY,
+  LIVE_FOLLOW_UP_START,
+} from '@shared/lib/copilot/live/follow-up';
+import {
+  LIVE_INVOICE_CREATE,
+  LIVE_INVOICE_CREATING,
+  LIVE_INVOICE_FAILED,
+} from '@shared/lib/copilot/live/invoice';
+import {
+  LIVE_SHARE_ANYWAY,
+  LIVE_SHARE_CANCEL,
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_NOT_RECORDED,
   LIVE_SHARE_SKIP,
@@ -72,6 +86,7 @@ import {
   liveShareChatUrl,
   liveShareListingIds,
   liveShareNothing,
+  liveSharePeopleWarning,
   liveShareReady,
 } from '@shared/lib/copilot/live/share-text';
 import {
@@ -81,8 +96,16 @@ import {
   type LivePicked,
   type LiveResult,
 } from '@shared/lib/copilot/live/protocol';
+import { formatDateTime } from '@shared/lib/format/date';
 import { offerBroadcastPrefill } from '@shared/lib/broadcasts/prefill';
 import {
+  LIVE_HISTORY_CLEAR,
+  LIVE_HISTORY_CLEAR_ASK,
+  LIVE_HISTORY_CLEAR_FAILED,
+  LIVE_HISTORY_EMPTY,
+  LIVE_HISTORY_EMPTY_HINT,
+  LIVE_HISTORY_FAILED,
+  LIVE_HISTORY_LOADING,
   liveResultPosition,
   liveScreenGroups,
   type LiveResultEntry,
@@ -101,6 +124,11 @@ import {
 type Phase = 'idle' | 'listening' | 'hearing' | 'understanding' | 'working';
 
 const METER_INTERVAL_MS = 100;
+const SPEECH_RECORDING = {
+  sampleRate: 16_000,
+  numberOfChannels: 1,
+  bitRate: 32_000,
+};
 const SCREEN_SETTLE_MS = 700;
 const SHEET_CLOSE_MS = 400;
 const NOT_HEARD = 'I did not catch that. Tap the mic and say it again.';
@@ -116,12 +144,18 @@ export function CopilotLive({
   results,
   onResult,
   onEditResult,
+  onClearResults,
+  onReloadResults,
+  resultsState,
 }: {
   results: LiveResultEntry[];
   onResult: (entry: LiveResultEntry) => void;
   onEditResult: (
     edit: (result: LiveResult, index: number) => LiveResult
   ) => void;
+  onClearResults: () => Promise<void>;
+  onReloadResults: () => void;
+  resultsState: 'ready' | 'loading' | 'failed';
   onClose: () => void;
   onOpenHelper: () => void;
   onAnswer: (message: string, answer: CopilotAnswer) => void;
@@ -132,6 +166,7 @@ export function CopilotLive({
   const pathname = usePathname();
   const recorder = useAudioRecorder({
     ...RecordingPresets.HIGH_QUALITY,
+    ...SPEECH_RECORDING,
     isMeteringEnabled: true,
   });
   const recorderState = useAudioRecorderState(recorder, METER_INTERVAL_MS);
@@ -150,8 +185,15 @@ export function CopilotLive({
   const [muted, setMuted] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
+  const shareWarning =
+    entry != null && warnedFor === entry
+      ? liveSharePeopleWarning(entry.result)
+      : null;
+  const [tucked, setTucked] = useState(false);
   const [following, setFollowing] = useState(false);
   const stepping = following && !!result?.followUp;
 
@@ -204,6 +246,7 @@ export function CopilotLive({
 
   const startListening = useCallback(async () => {
     if (turnActiveRef.current) return;
+    setTucked(false);
     stopListening();
     stopSpeaking();
     const capture = captureRef.current;
@@ -253,6 +296,7 @@ export function CopilotLive({
   useEffect(() => {
     if (pathnameRef.current === pathname) return;
     pathnameRef.current = pathname;
+    queueMicrotask(() => setTucked(true));
     if (!turnActiveRef.current) queueMicrotask(stopListening);
   }, [pathname, stopListening]);
 
@@ -286,7 +330,12 @@ export function CopilotLive({
         await wait(SCREEN_SETTLE_MS);
       } else if (event.type === 'result') {
         haptic.success();
-        onResult({ task: message, result: event.result });
+        onResult({
+          id: event.id,
+          at: event.at,
+          task: message,
+          result: event.result,
+        });
         setCopied(false);
         setFollowing(false);
         const shareHref = event.result.share
@@ -336,7 +385,10 @@ export function CopilotLive({
       queueRef.current = Promise.resolve();
       stopListening();
       stopSpeaking();
-      setShown(null);
+      setShareFor(null);
+      setWarnedFor(null);
+      setFollowing(false);
+      setTucked(false);
       setError(null);
       setTask(message);
       setCaption('Thinking');
@@ -507,6 +559,8 @@ export function CopilotLive({
   };
 
   const working = phase === 'working';
+  const small =
+    tucked && phase === 'idle' && !typing && !result && !error && !caption;
   const resultTop = insets.top + spacing.lg;
   const dockBottom = liveDockBottom(pathname, insets.bottom);
   const micOpen = phase === 'listening' || phase === 'hearing';
@@ -565,6 +619,7 @@ export function CopilotLive({
     haptic.tap();
     const ids = liveShareListingIds(result);
     setShareFor(null);
+    setWarnedFor(null);
     setError(null);
     setSharing(true);
     try {
@@ -606,7 +661,10 @@ export function CopilotLive({
   const startShare = () => {
     if (!result || sharing) return;
     if (!liveShareListingIds(result).length) {
-      void shareResult();
+      if (liveSharePeopleWarning(result)) {
+        haptic.warn();
+        setWarnedFor(entry);
+      } else void shareResult();
       return;
     }
     haptic.tap();
@@ -621,12 +679,54 @@ export function CopilotLive({
     setShown(null);
     router.push('/(app)/broadcast-new');
   };
+  const createInvoice = async () => {
+    if (!result?.invoice || invoicing) return;
+    haptic.tap();
+    stopListening();
+    setError(null);
+    setInvoicing(true);
+    const made = await createLiveInvoice(result.invoice);
+    setInvoicing(false);
+    const href = 'error' in made ? null : liveAppHref(made.navigateTo);
+    if (!href) {
+      haptic.warn();
+      setError('error' in made ? made.error : LIVE_INVOICE_FAILED);
+      return;
+    }
+    haptic.success();
+    setShown(null);
+    router.push(href as Href);
+  };
   const openRecord = (navigateTo: string) => {
     const href = liveAppHref(navigateTo);
     if (!href) return;
     haptic.tap();
     setShown(null);
     router.push(href as Href);
+  };
+  const clearHistory = async () => {
+    setError(null);
+    try {
+      await onClearResults();
+      setShown(null);
+    } catch {
+      setError(LIVE_HISTORY_CLEAR_FAILED);
+    }
+  };
+  const askToClear = () => {
+    haptic.tap();
+    showAppDialog({
+      title: `${LIVE_HISTORY_CLEAR}?`,
+      message: LIVE_HISTORY_CLEAR_ASK,
+      actions: [
+        { label: 'Cancel', variant: 'muted', onPress: () => {} },
+        {
+          label: LIVE_HISTORY_CLEAR,
+          variant: 'destructive',
+          onPress: () => void clearHistory(),
+        },
+      ],
+    });
   };
   const chosen =
     result?.broadcast?.contactIds.length ??
@@ -652,6 +752,63 @@ export function CopilotLive({
       style={[StyleSheet.absoluteFill, styles.layer]}
       testID="copilot-live"
     >
+      {shown != null && !result ? (
+        <View
+          style={[
+            styles.result,
+            styles.resultHeader,
+            {
+              top: resultTop,
+              backgroundColor: colors.surfaceWell,
+              borderColor: colors.glassBorder,
+            },
+          ]}
+        >
+          <View style={styles.flex}>
+            {resultsState === 'ready' ? (
+              <>
+                <Text
+                  style={{
+                    color: colors.text,
+                    fontFamily: f.bold,
+                    fontSize: 16,
+                  }}
+                >
+                  {LIVE_HISTORY_EMPTY}
+                </Text>
+                <Text
+                  style={[
+                    type.bodySmall,
+                    { color: colors.textMuted, marginTop: 4 },
+                  ]}
+                >
+                  {LIVE_HISTORY_EMPTY_HINT}
+                </Text>
+              </>
+            ) : resultsState === 'failed' ? (
+              <InlineLoadError
+                label={LIVE_HISTORY_FAILED}
+                onRetry={onReloadResults}
+              />
+            ) : (
+              <View style={styles.loading}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={[type.bodySmall, { color: colors.textMuted }]}>
+                  {LIVE_HISTORY_LOADING}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Pressable
+            onPress={() => setShown(null)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Close history"
+          >
+            <Ionicons name="close" size={20} color={colors.textFaint} />
+          </Pressable>
+        </View>
+      ) : null}
       {result ? (
         <View
           style={[
@@ -678,6 +835,16 @@ export function CopilotLive({
                   ]}
                 >
                   You asked: {entry.task}
+                </Text>
+              ) : null}
+              {entry?.at ? (
+                <Text
+                  style={[
+                    type.caption,
+                    { color: colors.textFaint, marginBottom: 4 },
+                  ]}
+                >
+                  {formatDateTime(entry.at)}
                 </Text>
               ) : null}
               <Text
@@ -894,6 +1061,15 @@ export function CopilotLive({
                 ))}
               </View>
             ) : null}
+            <Pressable
+              onPress={askToClear}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <Text style={[type.caption, { color: colors.textFaint }]}>
+                {LIVE_HISTORY_CLEAR}
+              </Text>
+            </Pressable>
           </ScrollView>
           {stepping && result.followUp ? (
             <LiveFollowUp
@@ -909,6 +1085,54 @@ export function CopilotLive({
               }}
               onClose={() => setFollowing(false)}
             />
+          ) : shareWarning ? (
+            <View style={[styles.confirm, { borderTopColor: colors.border }]}>
+              <Text style={[type.bodySmall, { color: colors.warning }]}>
+                {shareWarning}
+              </Text>
+              <View style={styles.confirmRow}>
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    setWarnedFor(null);
+                  }}
+                  accessibilityRole="button"
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {LIVE_SHARE_CANCEL}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void shareResult()}
+                  disabled={sharing}
+                  accessibilityRole="button"
+                  style={[styles.action, { borderColor: colors.border }]}
+                >
+                  <Text
+                    style={{
+                      color: colors.text,
+                      fontFamily: f.semibold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {LIVE_SHARE_ANYWAY}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
           ) : (
             <View style={[styles.actions, { borderTopColor: colors.border }]}>
               {result.share ? (
@@ -936,6 +1160,37 @@ export function CopilotLive({
                     }}
                   >
                     Open Share
+                  </Text>
+                </Pressable>
+              ) : null}
+              {result.invoice ? (
+                <Pressable
+                  onPress={() => void createInvoice()}
+                  disabled={invoicing}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: invoicing, busy: invoicing }}
+                  style={[
+                    styles.action,
+                    {
+                      borderColor: colors.primary,
+                      backgroundColor: colors.primary,
+                      opacity: invoicing ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={14}
+                    color={colors.onPrimary}
+                  />
+                  <Text
+                    style={{
+                      color: colors.onPrimary,
+                      fontFamily: f.bold,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
                   </Text>
                 </Pressable>
               ) : null}
@@ -1001,7 +1256,7 @@ export function CopilotLive({
                       fontSize: 12.5,
                     }}
                   >
-                    {LIVE_FOLLOW_UP_START}
+                    {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
                   </Text>
                 </Pressable>
               ) : null}
@@ -1053,9 +1308,31 @@ export function CopilotLive({
         recentWhenEmpty
       />
 
+      {small ? (
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            setTucked(false);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Show Helper Live"
+          testID="copilot-live-tucked"
+          style={[
+            styles.tucked,
+            {
+              bottom: liveTuckedBottom(pathname, insets.bottom),
+              backgroundColor: colors.surfaceWell,
+              borderColor: colors.primary,
+            },
+          ]}
+        >
+          <Ionicons name="mic-outline" size={20} color={colors.primary} />
+        </Pressable>
+      ) : null}
       <View
         pointerEvents="box-none"
-        style={[styles.dock, { bottom: dockBottom }]}
+        style={[styles.dock, { bottom: dockBottom }, small && styles.hidden]}
       >
         {error ? (
           <Text
@@ -1237,7 +1514,7 @@ export function CopilotLive({
               </Pressable>
             ) : (
               <>
-                {results.length > 0 && shown == null ? (
+                {shown == null ? (
                   <Pressable
                     onPress={() => {
                       haptic.tap();
@@ -1310,6 +1587,19 @@ export function CopilotLive({
 const styles = StyleSheet.create({
   layer: { zIndex: 50, elevation: 50 },
   flex: { flex: 1, minWidth: 0 },
+  confirm: { borderTopWidth: 1, padding: spacing.md, gap: spacing.sm },
+  confirmRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tucked: {
+    position: 'absolute',
+    right: spacing.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 22,
+    elevation: 10,
+  },
   dock: {
     position: 'absolute',
     left: spacing.md,
@@ -1397,6 +1687,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.md,
   },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   resultScroll: { flexGrow: 0, flexShrink: 1 },
   hidden: { display: 'none' },
   pager: {

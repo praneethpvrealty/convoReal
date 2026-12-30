@@ -88,6 +88,12 @@ function fakeDb(tables: Record<string, Row[]>) {
         rows = rows.filter((r) => values.includes(r[column]));
         return builder;
       },
+      gt: (column: string, value: string) => {
+        rows = rows.filter(
+          (r) => r[column] != null && String(r[column]) > value
+        );
+        return builder;
+      },
       order: (column: string) => {
         rows = [...rows].sort((a, b) =>
           String(a[column]).localeCompare(String(b[column]))
@@ -491,5 +497,41 @@ describe('broadcast send list', () => {
     const { db, inLengths } = fakeDb({ contacts: many });
     expect(await listAudienceOnServer(db, 'a1', { type: 'all' })).toBeNull();
     expect(inLengths).toEqual([]);
+  });
+
+  it('[BRC-005] leaves out people under the marketing limit, and counts, lists and sends alike', async () => {
+    const tables = {
+      contacts: [
+        contact('c1', {
+          name: 'Asha',
+          whatsapp_marketing_suppressed_until: '2999-01-01T00:00:00Z',
+        }),
+        contact('c2', {
+          name: 'Meera',
+          whatsapp_marketing_suppressed_until: '2020-01-01T00:00:00Z',
+        }),
+        contact('c3', { name: 'Ravi' }),
+      ],
+    };
+    const all = { type: 'all' as const };
+    const skip = { skipLimited: true };
+    const count = (options?: { skipLimited: boolean }) =>
+      countAudienceOnServer(fakeDb(tables).db, 'a1', all, options);
+    expect(await count()).toBe(3);
+    expect(await count(skip)).toBe(2);
+    const list = await listAudienceOnServer(fakeDb(tables).db, 'a1', all, skip);
+    expect(list?.people.map((p) => [p.id, p.skip])).toEqual([
+      ['c1', 'marketing_limit'],
+      ['c2', null],
+      ['c3', null],
+    ]);
+    const sent = await resolveAudienceOnServer(
+      fakeDb(tables).db,
+      'a1',
+      'u1',
+      all,
+      skip
+    );
+    expect(sent.map((c) => c.id)).toEqual(['c2', 'c3']);
   });
 });

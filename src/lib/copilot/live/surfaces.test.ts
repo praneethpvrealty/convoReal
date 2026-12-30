@@ -15,6 +15,21 @@ const composer = {
 };
 
 describe('Helper Live on web and mobile', () => {
+  it('[CPL-052] both apps create the draft from the card and open it on its deal', () => {
+    for (const surface of ['web', 'mobile'] as const) {
+      expect(live[surface]).toContain('result.invoice');
+      expect(live[surface]).toContain('LIVE_INVOICE_CREATE');
+    }
+    expect(live.web).toContain('LIVE_INVOICE_PATH');
+    expect(live.mobile).toContain('createLiveInvoice(result.invoice)');
+    expect(read('src/app/(dashboard)/deals/[id]/page.tsx')).toContain(
+      "search?.get('invoice')"
+    );
+    expect(read('mobile/app/(app)/deal/[id].tsx')).toContain(
+      'openInvoiceId={openInvoiceId}'
+    );
+  });
+
   it('[CPL-039] the Helper button starts Live on both apps, and both bars lead to the full Helper', () => {
     const web = read('src/components/copilot/copilot-widget.tsx');
     const mobile = read('mobile/components/copilot-widget.tsx');
@@ -216,13 +231,21 @@ describe('Helper Live on web and mobile', () => {
           : 'mobile/components/live-follow-up.tsx'
       );
       expect(live[surface]).toContain('<LiveFollowUp');
-      expect(live[surface]).toContain('{LIVE_FOLLOW_UP_START}');
+      expect(live[surface]).toContain(
+        '{chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}'
+      );
       expect(live[surface]).toContain('markLivePersonSent(kept, contactId)');
       expect(step).toContain('startLiveFollowUp(result)');
       expect(step).toContain('{words.secondary}');
       expect(step).toContain("nextLiveFollowUp(run, 'skipped')");
       expect(step).toContain('onSent(person.id)');
       expect(step).toContain('Open again');
+      expect(step.indexOf('{person.warning}')).toBeGreaterThan(0);
+      expect(step.indexOf('{person.warning}')).toBeLessThan(
+        step.indexOf('{words.primary}') > 0
+          ? step.indexOf('{words.primary}')
+          : step.indexOf('words.primary :')
+      );
     }
   );
 
@@ -266,6 +289,36 @@ describe('Helper Live on web and mobile', () => {
       expect(page).toContain('hasRetryableRecipients(');
     }
     expect(mobile).toContain(".is('personal_sent_at', null)");
+  });
+
+  it.each(['web', 'mobile'] as const)(
+    '[CPL-048] %s keeps the card while it works, asks before sharing people, and shrinks on another screen',
+    (surface) => {
+      const source = live[surface];
+      const turn = source.slice(
+        source.indexOf('const runTurn = '),
+        source.indexOf('const history = historyRef')
+      );
+      expect(turn).not.toContain('setShown(null)');
+      expect(source).toMatch(
+        /if \(liveSharePeopleWarning\(result\)\)[\s\S]{0,60}setWarnedFor\(entry\)/
+      );
+      expect(source).toContain('{LIVE_SHARE_CANCEL}');
+      expect(source).toContain('queueMicrotask(() => setTucked(true))');
+      expect(source).toContain('Show Helper Live');
+    }
+  );
+
+  it('[CPL-050] both broadcast screens say how it went and show a failure in full', () => {
+    const web = read('src/app/(dashboard)/broadcasts/[id]/page.tsx');
+    const mobile = read('mobile/app/(app)/broadcast/[id].tsx');
+    for (const page of [web, mobile]) {
+      expect(page).toContain('BROADCAST_FINISHED_TITLE');
+      expect(page).toContain('broadcastFinishedSummary(');
+    }
+    expect(web).not.toContain('max-w-xs truncate');
+    const error = mobile.indexOf('{item.error_message}');
+    expect(mobile.slice(error - 200, error)).not.toContain('numberOfLines');
   });
 
   it('[CPL-029] both composers send the picked people as a contacts audience', () => {

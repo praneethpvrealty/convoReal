@@ -59,6 +59,7 @@ describe('POST /api/broadcasts/audience-list', () => {
         excludeTagIds: ['t1'],
       },
       optedInOnly: true,
+      skipLimited: true,
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ data: list });
@@ -67,7 +68,7 @@ describe('POST /api/broadcasts/audience-list', () => {
       { marker: 'caller' },
       'acc-1',
       { type: 'contacts', contactIds: ['c1'], excludeTagIds: ['t1'] },
-      { optedInOnly: true }
+      { optedInOnly: true, skipLimited: true }
     );
   });
 

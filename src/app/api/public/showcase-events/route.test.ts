@@ -67,6 +67,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-key';
 
 const { POST } = await import('./route');
+const { mintForwardToken } = await import('@/lib/showcase/forward-token');
 
 const ACCOUNT = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const SHARE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -255,6 +256,46 @@ describe('showcase-events beacon — personalized link attribution', () => {
 
     expect(rpcs[0].args.p_contact_id).toBeNull();
     expect(insertedEvents()[0].contact_id).toBe(CONTACT);
+  });
+
+  it('[PLS-022] records a visit from the Share button as a guest of the contact who shared it', async () => {
+    queues.contacts = [{ data: { id: CONTACT }, error: null }];
+
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, CONTACT) }));
+
+    expect(rpcs[0].args.p_contact_id).toBeNull();
+    expect(insertedEvents()[0].contact_id).toBeNull();
+    expect(insertedEvents()[0].via_contact_id).toBe(CONTACT);
+    expect(updates).toEqual([]);
+  });
+
+  it('[PLS-022] ignores a raw contact id, another account token and a contact not in the account', async () => {
+    for (const via of [
+      CONTACT,
+      mintForwardToken('dddddddd-dddd-4ddd-8ddd-dddddddddddd', CONTACT),
+    ]) {
+      queues = {
+        accounts: [{ data: { id: ACCOUNT }, error: null }],
+        contacts: [{ data: { id: CONTACT }, error: null }],
+      };
+      inserts = [];
+      await POST(beacon({ via }));
+      expect(insertedEvents()[0].via_contact_id).toBeNull();
+    }
+    queues = { accounts: [{ data: { id: ACCOUNT }, error: null }] };
+    inserts = [];
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, CONTACT) }));
+    expect(insertedEvents()[0].via_contact_id).toBeNull();
+  });
+
+  it('[PLS-022] never records a contact as their own guest when they open the link they shared', async () => {
+    identity = { data: [{ contact_id: CONTACT, via_contact_id: null }] };
+    queues.contacts = [{ data: { id: CONTACT }, error: null }];
+
+    await POST(beacon({ via: mintForwardToken(ACCOUNT, CONTACT) }));
+
+    expect(insertedEvents()[0].contact_id).toBe(CONTACT);
+    expect(insertedEvents()[0].via_contact_id).toBeNull();
   });
 
   it('passes a non-UUID ref as no contact', async () => {

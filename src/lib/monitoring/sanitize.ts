@@ -110,6 +110,12 @@ const PATH_VALUES: Array<[RegExp, string]> = [
     '$1[location]',
   ],
   [/\b(maps\.app\.goo\.gl\/|goo\.gl\/maps\/)[\w-]+/gi, '$1[location]'],
+  [/\b(v1\/places\/)[\w.~%-]*[\w~%-]/gi, '$1[place]'],
+  [/(?:ChIJ|GhIJ)[\w-]{10,}/g, '[place]'],
+  [
+    /((?:[Pp]lace|PLACE)[ _-]?[Ii][Dd][Ss]?[\\"']*\s*[:=]\s*[\\"']*)(?=[\w-]*\d|[\w-]+[A-Z])[\w-]{10,}/g,
+    '$1[place]',
+  ],
   [/\b(geo:)[+-]?[\d.]+(?:(?:,|%2C)[+-]?[\d.]+){1,2}/gi, '$1[location]'],
   [
     /([/@])[+-]?\d{1,3}\.\d+(?:,|%2C)(?:\+|%20| )?[+-]?\d{1,3}\.\d+/gi,
@@ -128,6 +134,23 @@ function maskPathValues(url: string): string {
 function cleanUrls(text: string): string {
   return maskPathValues(text.replace(/.+/g, stripLineQueries));
 }
+
+interface TraceHeaderClient {
+  on(
+    hook: 'createDsc',
+    callback: (header: { transaction?: string }) => void
+  ): unknown;
+}
+
+export const sentryTraceHeaderCleaner = {
+  name: 'TraceHeaderCleaner',
+  setup(client: TraceHeaderClient): void {
+    client.on('createDsc', (header) => {
+      if (header.transaction)
+        header.transaction = cleanUrls(header.transaction);
+    });
+  },
+};
 
 function stripUrlValues(value: unknown, maxDepth: number, depth = 0): unknown {
   if (typeof value === 'string') return cleanUrls(value);

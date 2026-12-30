@@ -135,14 +135,19 @@ describe('undeliveredReason', () => {
       reason: expect.stringMatching(
         /^WhatsApp marketing limit until 26 Dec, 10:00\sam$/i
       ),
-      blocked: 'limit',
+      warning: expect.stringMatching(
+        /from your business number until 26 Dec.*only if they are expecting it/
+      ),
     });
     expect(
       undeliveredReason(
         { error_message: '[Error 131049] Not delivered', retry_after: null },
         now
       )
-    ).toEqual({ reason: 'WhatsApp marketing limit', blocked: 'limit' });
+    ).toEqual({
+      reason: 'WhatsApp marketing limit',
+      warning: expect.stringContaining('only if they are expecting it'),
+    });
     expect(
       undeliveredReason(
         {
@@ -196,6 +201,19 @@ describe('undeliveredReason', () => {
       'a send refused while the pause stands',
       new MarketingPausedError(131049, null).message,
     ],
+  ])(
+    '[CPL-045] allows a personal chat with a warning after %s',
+    (_, error_message) => {
+      const found = undeliveredReason(
+        { error_message, retry_after: null },
+        now
+      );
+      expect(found.blocked).toBeUndefined();
+      expect(found.warning).toContain('only if they are expecting it');
+    }
+  );
+
+  it.each([
     ['a throughput limit', '[Error 130429] Rate limit hit'],
     ['a pair rate limit', '(#131056) Pair rate limit hit'],
     ['a plain rate-limit reply', 'Too many requests'],
@@ -205,7 +223,7 @@ describe('undeliveredReason', () => {
     ).toBe('limit');
   });
 
-  it('[CPL-045] blocks a row the business number is still retrying and a contact whose marketing pause stands', () => {
+  it('[CPL-045] blocks a row the business number is still retrying, even under a marketing pause, and warns about a pause that stands', () => {
     expect(
       undeliveredReason(
         { error_message: null, retry_after: null, status: 'rate_limited' },
@@ -215,6 +233,16 @@ describe('undeliveredReason', () => {
       reason: 'WhatsApp rate limit, the business number is retrying',
       blocked: 'limit',
     });
+    expect(
+      undeliveredReason(
+        {
+          error_message: '[Error 131049] Not delivered',
+          retry_after: '2026-12-26T04:30:00Z',
+          status: 'rate_limited',
+        },
+        now
+      ).blocked
+    ).toBe('limit');
     expect(
       undeliveredReason(
         {
@@ -228,7 +256,7 @@ describe('undeliveredReason', () => {
       )
     ).toEqual({
       reason: expect.stringMatching(/^WhatsApp marketing limit until 26 Dec/),
-      blocked: 'limit',
+      warning: expect.stringContaining('until 26 Dec'),
     });
     expect(
       undeliveredReason(

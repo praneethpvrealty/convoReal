@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { uploadPropertyImage } from '@/lib/storage/upload';
+import { ownObjectKey } from '@/lib/storage/url';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 
 const BUCKET = 'property-images';
@@ -29,18 +30,17 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => null)) as {
       path?: unknown;
     } | null;
-    const path = typeof body?.path === 'string' ? body.path.trim() : '';
-    if (
-      !path.startsWith(`${BUCKET}/${ctx.accountId}/`) ||
-      path.includes('..')
-    ) {
+    const objectPath =
+      typeof body?.path === 'string'
+        ? ownObjectKey(BUCKET, ctx.accountId, body.path)
+        : null;
+    if (!objectPath) {
       return NextResponse.json(
         { error: 'Upload the photo first.' },
         { status: 400 }
       );
     }
 
-    const objectPath = path.slice(BUCKET.length + 1);
     const storage = supabaseAdmin().storage.from(BUCKET);
     try {
       const { data: blob, error } = await storage.download(objectPath);

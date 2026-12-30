@@ -2,32 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-const { calls, result } = vi.hoisted(() => ({
-  calls: [] as unknown[][],
-  result: { value: { data: [], error: null } as unknown },
-}));
+const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 
-vi.mock('@/lib/supabase/admin', () => ({
-  supabaseAdmin: () => ({
-    from: (table: string) => {
-      calls.push(['from', table]);
-      const builder = {
-        delete: () => {
-          calls.push(['delete']);
-          return builder;
-        },
-        lt: (column: string, value: string) => {
-          calls.push(['lt', column, value]);
-          return builder;
-        },
-        select: async () => result.value,
-      };
-      return builder;
-    },
-  }),
-}));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: () => ({ rpc }) }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -37,7 +16,7 @@ import PrivacyPage from '@/app/privacy/page';
 import { sweepExpiredPaymentRecords } from './deleted-workspace-payments';
 
 const dir = join(process.cwd(), 'supabase/migrations');
-const migrationName = '20261227080000_deleted_workspace_payments.sql';
+const migrationName = '20261230093000_deleted_workspace_payments.sql';
 const stripComments = (sql: string) => sql.replace(/--.*$/gm, '');
 const read = (name: string) =>
   stripComments(readFileSync(join(dir, name), 'utf8'));
@@ -49,11 +28,12 @@ const columns = [
     .matchAll(/^ {2}([a-z_]+) (?:UUID|TEXT|BIGINT|TIMESTAMPTZ|DATE)\b/gm),
 ].map((match) => match[1]);
 
-describe('[BIL-010] what is kept when a workspace is deleted', () => {
+describe('[BIL-011] what is kept when a workspace is deleted', () => {
   it('keeps only the payment itself, never a name or a contact detail', () => {
     expect(columns).toEqual([
       'id',
       'account_id',
+      'entry',
       'kind',
       'product',
       'amount_minor',
@@ -61,6 +41,7 @@ describe('[BIL-010] what is kept when a workspace is deleted', () => {
       'gateway',
       'gateway_payment_ref',
       'gateway_order_ref',
+      'gateway_refund_ref',
       'paid_at',
       'deleted_at',
       'retain_until',
@@ -98,16 +79,30 @@ describe('[BIL-010] what is kept when a workspace is deleted', () => {
       'REVOKE ALL ON deleted_workspace_payments FROM PUBLIC, anon, authenticated, service_role;'
     );
     expect(sql).toContain(
-      'GRANT SELECT, DELETE ON deleted_workspace_payments TO service_role;'
+      'GRANT SELECT ON deleted_workspace_payments TO service_role;'
     );
+    expect(sql).toContain(
+      'ALTER TABLE deleted_workspace_payment_holds ENABLE ROW LEVEL SECURITY;'
+    );
+    expect(sql).not.toMatch(/GRANT[^;]*(?:DELETE|TRUNCATE|ALL)[^;]*TO/);
     const policies = readdirSync(dir)
       .filter((name) => name.endsWith('.sql'))
       .filter((name) =>
-        /CREATE POLICY[^;]*\bON (?:public\.)?deleted_workspace_payments\b/i.test(
+        /CREATE POLICY[^;]*\bON (?:public\.)?deleted_workspace_payment(?:s|_holds)\b/i.test(
           read(name)
         )
       );
     expect(policies).toEqual([]);
+  });
+
+  it('keeps a processed refund beside its payment', () => {
+    expect(sql).toMatch(
+      /FROM payment_refunds r\s+WHERE r\.account_id = OLD\.id\s+AND r\.kind <> 'unmatched'\s+AND r\.status = 'processed';/
+    );
+  });
+
+  it('never guesses an amount from a price list', () => {
+    expect(sql).not.toMatch(/credit_package_prices|\bprice/i);
   });
 
   it('dates every record for erasure, eight years after its financial year', () => {
@@ -117,42 +112,61 @@ describe('[BIL-010] what is kept when a workspace is deleted', () => {
   });
 });
 
-describe('[BIL-010] erasing records past their date', () => {
-  beforeEach(() => {
-    calls.length = 0;
-    result.value = { data: [{ id: 'a' }, { id: 'b' }], error: null };
-    vi.useFakeTimers();
+describe('[BIL-011] erasing records past their date', () => {
+  const erase = sql.slice(
+    sql.indexOf(
+      'CREATE OR REPLACE FUNCTION public.erase_expired_deleted_workspace_payments'
+    ),
+    sql.indexOf(
+      'CREATE OR REPLACE FUNCTION public.keep_deleted_workspace_payments'
+    )
+  );
+
+  it('erases only what expired before today in India and no hold covers', () => {
+    expect(erase).toContain("(NOW() AT TIME ZONE 'Asia/Kolkata')::DATE");
+    expect(erase).toMatch(
+      /WHERE p\.retain_until < v_today\s+AND NOT EXISTS \(\s+SELECT 1\s+FROM deleted_workspace_payment_holds h/
+    );
+    expect(erase).toContain(
+      '(h.keep_until IS NULL OR h.keep_until >= v_today)'
+    );
+    expect(sql.match(/DELETE FROM/g)).toHaveLength(1);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  it('lets a hold be ended but not removed or rewritten', () => {
+    expect(sql).toContain(
+      'GRANT SELECT, INSERT ON deleted_workspace_payment_holds TO service_role;'
+    );
+    expect(sql).toContain(
+      'GRANT UPDATE (keep_until) ON deleted_workspace_payment_holds TO service_role;'
+    );
   });
 
-  it('erases only what expired before today in India', async () => {
-    vi.setSystemTime(new Date('2035-03-31T19:00:00Z'));
+  it('leaves the choice to the database', async () => {
+    rpc.mockResolvedValueOnce({ data: 2, error: null });
     await expect(sweepExpiredPaymentRecords()).resolves.toBe(2);
-    expect(calls).toEqual([
-      ['from', 'deleted_workspace_payments'],
-      ['delete'],
-      ['lt', 'retain_until', '2035-04-01'],
-    ]);
+    expect(rpc).toHaveBeenCalledWith(
+      'erase_expired_deleted_workspace_payments'
+    );
   });
 
   it('reports a failed erase instead of counting it as nothing to do', async () => {
-    result.value = { data: null, error: new Error('down') };
+    rpc.mockResolvedValueOnce({ data: null, error: new Error('down') });
     await expect(sweepExpiredPaymentRecords()).rejects.toThrow('down');
   });
 });
 
-describe('[BIL-010] what the privacy page says is kept', () => {
+describe('[BIL-011] what the privacy page says is kept', () => {
   const html = renderToStaticMarkup(<PrivacyPage />);
 
   it.each([
-    'the date of the payment and, where we stored them, its amount and currency',
+    'the date of the payment or refund and, where we stored them, its amount and currency',
     'the plan, credit pack or marketplace item',
-    'its payment and order or subscription reference numbers',
+    'its payment, refund and order or subscription reference numbers',
     'the workspace&#x27;s internal ID and the date it was deleted',
-    'eight years after the end of the financial year (April to March) in which the payment was made',
+    'eight years after the end of the financial year (April to March) in which the payment or refund was made',
+    'The date of the deletion makes no difference',
+    'while a tax or legal proceeding, investigation or claim needs it',
   ])('says: %s', (phrase) => {
     expect(html).toContain(phrase);
   });
@@ -202,7 +216,7 @@ describe('[BIL-010] what the privacy page says is kept', () => {
   it("says what an owner's own deletion adds to that log", () => {
     const log = html.slice(html.indexOf('id="administrator-log"'));
     expect(log).toContain(
-      'When you delete your workspace yourself in the app, we add one entry: that you deleted it, its name and internal ID, your user ID, how many members it had, and the date.'
+      'When you delete your workspace yourself, we add one entry: that you deleted it, its name and internal ID, your user ID, how many members it had, and the date.'
     );
     expect(log).toContain(
       'That entry holds no email address, so a workspace named after one is logged without its name.'

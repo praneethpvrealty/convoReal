@@ -35,7 +35,7 @@ export default function PrivacyPage() {
           <div className="space-y-2 border-b border-slate-800/50 pb-4">
             <h2 className="text-xl font-bold text-white">Privacy Policy</h2>
             <p className="text-xs text-slate-400">
-              Last updated: December 28, 2026
+              Last updated: December 29, 2026
             </p>
           </div>
 
@@ -74,6 +74,11 @@ export default function PrivacyPage() {
                 <li>
                   WhatsApp communications metadata (when interacting with our
                   messaging bots).
+                </li>
+                <li>
+                  If you create invoices, we store the details you enter for
+                  each customer, which can include their name, address, email
+                  address, phone number, GSTIN and PAN.
                 </li>
               </ul>
             </section>
@@ -188,14 +193,18 @@ export default function PrivacyPage() {
                   is never read in the background or uploaded whole.
                 </li>
                 <li>
-                  <strong className="text-slate-300">Location:</strong> used
-                  while the app is open to show listings near you. It is not
-                  tracked in the background.
+                  <strong className="text-slate-300">Location:</strong> read
+                  once each time you tap Near me, to show listings around you,
+                  and not tracked in the background. Current Android versions
+                  ask only for your approximate location.
                 </li>
                 <li>
                   <strong className="text-slate-300">Microphone:</strong> used
-                  only while you hold the record button, to send a voice note or
-                  schedule an appointment by voice.
+                  to send a voice note, schedule an appointment by voice or
+                  speak to the Helper. It records after you start a recording.
+                  The live Helper also starts listening when you open it, and
+                  stops when you finish speaking or say nothing for a few
+                  seconds.
                 </li>
                 <li>
                   <strong className="text-slate-300">Camera and photos:</strong>{' '}
@@ -219,6 +228,112 @@ export default function PrivacyPage() {
               </p>
             </section>
 
+            <section id="search-and-ai" className="space-y-2">
+              <h3 className="text-base font-bold text-white">
+                7. Search, the Helper and AI Features
+              </h3>
+              <p>
+                This applies to our website and the mobile app. Google handles
+                some of it for us:
+              </p>
+              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
+                <li>
+                  <strong className="text-slate-300">
+                    Searches in your workspace:
+                  </strong>{' '}
+                  what you type to search your contacts and properties is used
+                  to find the results. We do not keep a history of these
+                  searches.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Visits to an agency&apos;s public listing pages:
+                  </strong>{' '}
+                  we save what visitors search for and which listings they open,
+                  shortlist or ask about, and show it to that agency. If you
+                  open a link the agency sent to you personally, this is linked
+                  to your contact record there, including earlier visits from
+                  the same device.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Places and maps:</strong>{' '}
+                  when you search for a place or address, Google receives the
+                  text you type and the place you pick. Maps are drawn by Google
+                  Maps, so Google also receives the area you view, including the
+                  area around you if you open the map from Near me.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Near me:</strong> your
+                  position is sent to our servers to find listings around it. We
+                  do not save it in our database, but it is part of the web
+                  address requested, as search text is, so it can appear in our
+                  hosting providers&apos; technical logs.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Questions to the Helper:
+                  </strong>{' '}
+                  most questions are answered by Google&apos;s Gemini AI, which
+                  receives your question, the recent conversation and the
+                  records needed to answer it. We save some questions: ones
+                  asking for something we do not offer, and general questions
+                  with their answers, which are reused for other users who ask
+                  the same thing. A question containing an email address or a
+                  long number is not reused.
+                </li>
+                <li>
+                  <strong className="text-slate-300">
+                    Speaking to the Helper:
+                  </strong>{' '}
+                  Google Gemini turns your recording into text. To recognise
+                  names, it also receives names of recent contacts, projects and
+                  listings in your workspace. We do not keep the recording. We
+                  save the text of what you said, and its English translation,
+                  with your user ID.
+                </li>
+                <li>
+                  <strong className="text-slate-300">Other AI features:</strong>{' '}
+                  AI replies, conversation reviews and tools that read listings,
+                  contacts, appointments and documents also send Google Gemini
+                  the messages, text, images or recordings they work on. This
+                  can include messages people send to a business that uses{' '}
+                  {BRANDING.name}.
+                </li>
+              </ul>
+              <p id="helper-usage">
+                We also record when you use the Helper, such as each answer,
+                guided tour or support request, with your user ID, to see how it
+                is used.
+              </p>
+              <p id="helper-results">
+                We save the last 5 results the live Helper showed you, with what
+                you asked, so you can open them again. Only you can see them in
+                the app. A result can hold names, message text and the amounts
+                of an invoice you asked for. We delete each one after 30 days,
+                or when you press Clear history, and all of them if your login
+                or the workspace is deleted.
+              </p>
+              <p id="ai-request-log">
+                We keep a log of AI requests to measure their cost and check and
+                improve the answers. An entry can hold up to the first 500
+                characters of the text sent and of the reply, which can include
+                names, phone numbers and messages. It does not record which
+                workspace or user made the request. We delete each entry after
+                30 days.
+              </p>
+              <p id="ai-records-kept">
+                Saved Helper transcripts, Helper usage records, requests for
+                something we do not offer and visits to listing pages are
+                deleted with the workspace. If only your login is deleted, the
+                transcripts and usage records stay with the workspace without
+                your user ID. Reusable questions and the AI request log are not
+                linked to a workspace, so they stay after it is deleted: the log
+                until its 30 days are up, the questions with no set erasure date
+                yet. The other records have no set erasure date either while the
+                workspace exists.
+              </p>
+            </section>
+
             {/* Crucial Data Deletion Section for Meta App Review */}
             <section
               id="data-deletion"
@@ -236,11 +351,14 @@ export default function PrivacyPage() {
                 stored within our application.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">In the app:</strong> open
-                More (or Settings in the owner portal) and tap Delete my
-                account. Your login is deleted at once, unless you delete from
-                the owner portal and also use that login for a workspace or as a
-                buyer. What else is deleted depends on your account:
+                <strong className="text-slate-200">
+                  In the app or on our website:
+                </strong>{' '}
+                open More in the app, or Settings on our website (Settings in
+                the owner portal on both), and choose Delete my account. Your
+                login is deleted at once, unless you delete from the owner
+                portal and also use that login for a workspace or as a buyer.
+                What else is deleted depends on your account:
               </p>
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
                 <li>
@@ -263,33 +381,28 @@ export default function PrivacyPage() {
                   agency.
                 </li>
               </ul>
-              <p id="files-that-stay" className="text-slate-300">
-                <strong className="text-slate-200">Files that stay:</strong>{' '}
-                deleting a login or a workspace does not delete every file.
-                Deleting a workspace removes the photos of its contacts. These
-                files stay in our storage, with no set erasure date:
+              <p id="stored-files" className="text-slate-300">
+                <strong className="text-slate-200">Stored files:</strong> the
+                files of a deleted workspace, such as photos, videos, documents,
+                chat files, call recordings and invoices, and the profile
+                picture of a deleted login are deleted soon afterwards by a job
+                that runs every 15 minutes. Two kinds can stay. If another
+                workspace still shows a listing photo or video, it keeps its own
+                copy. A file used in an automated flow stays while a flow, a
+                marketplace item or a chat still uses it. Files left by
+                deletions made before we started doing this in late December
+                2026 may still be stored, some of them open to anyone who has
+                the link, and have no set erasure date yet.
               </p>
-              <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
-                <li>
-                  listing and project photos, videos, flyers, floor plans and
-                  documents;
-                </li>
-                <li>
-                  files uploaded to send in chats, message templates and
-                  automated flows, plus greeting cards, announcements and voice
-                  reminders;
-                </li>
-                <li>profile pictures, and workspace logos and branding;</li>
-                <li>
-                  call recordings, deal documents, invoices and signature
-                  images.
-                </li>
-              </ul>
-              <p className="text-slate-300">
-                Anyone who has the link to a file in the first three groups can
-                still open it after the deletion, except listing photos that
-                were marked private. Those photos and the files in the last
-                group have no public link.
+              <p id="records-you-must-keep" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Records you must keep:
+                </strong>{' '}
+                the invoices, client payments, contacts and deal documents in
+                your workspace are your own business records. We delete them
+                with the workspace and cannot restore them. If tax, company or
+                real estate rules require you to keep any of them, save your own
+                copies before you delete it.
               </p>
               <p id="invitations" className="text-slate-300">
                 <strong className="text-slate-200">Invitations:</strong> when a
@@ -303,20 +416,21 @@ export default function PrivacyPage() {
               <p id="payment-records" className="text-slate-300">
                 <strong className="text-slate-200">Payment records:</strong> if
                 a workspace paid {BRANDING.name}, we keep a short record of each
-                payment after the workspace is deleted, whoever deleted it, for
-                our tax and accounting records and to handle refunds and payment
-                disputes. It holds:
+                payment, and of each Razorpay refund we recorded, after the
+                workspace is deleted, whoever deleted it, for our tax and
+                accounting records and to handle refunds and payment disputes.
+                It holds:
               </p>
               <ul className="list-inside list-disc space-y-1 pl-2 text-slate-400">
                 <li>
-                  the date of the payment and, where we stored them, its amount
-                  and currency;
+                  the date of the payment or refund and, where we stored them,
+                  its amount and currency;
                 </li>
                 <li>
                   what was bought: the plan, credit pack or marketplace item;
                 </li>
                 <li>
-                  the payment provider, with its payment and order or
+                  the payment provider, with its payment, refund and order or
                   subscription reference numbers;
                 </li>
                 <li>
@@ -333,12 +447,14 @@ export default function PrivacyPage() {
                 the same workspace in the administrator log below.
               </p>
               <p id="payment-record-period" className="text-slate-300">
-                We currently plan to erase each payment record eight years after
-                the end of the financial year (April to March) in which the
-                payment was made. This period is provisional. It is our own
-                working figure, not a confirmed legal requirement, and it may
-                change once we have taken professional advice. We will update
-                this page if it does.
+                We currently plan to erase each payment record after 31 March,
+                eight years after the end of the financial year (April to March)
+                in which the payment or refund was made. The date of the
+                deletion makes no difference. We may keep a record longer while
+                a tax or legal proceeding, investigation or claim needs it. This
+                period is provisional. It is our own working figure, not a
+                confirmed legal requirement, and it may change once we have
+                taken professional advice. We will update this page if it does.
               </p>
               <p id="subscriptions-being-cancelled" className="text-slate-300">
                 <strong className="text-slate-200">
@@ -367,19 +483,40 @@ export default function PrivacyPage() {
                 it, and the workspace&apos;s name and internal ID. When our team
                 deletes a workspace, the log also holds the user ID, role and
                 email address of every member. When you delete your workspace
-                yourself in the app, we add one entry: that you deleted it, its
-                name and internal ID, your user ID, how many members it had, and
-                the date. That entry holds no email address, so a workspace
-                named after one is logged without its name. Any earlier entries
-                stay too. The log is kept after the workspace is deleted and has
-                no set erasure date; the provisional period above does not apply
-                to it.
+                yourself, we add one entry: that you deleted it, its name and
+                internal ID, your user ID, how many members it had, and the
+                date. That entry holds no email address, so a workspace named
+                after one is logged without its name. Any earlier entries stay
+                too. The log is kept after the workspace is deleted and has no
+                set erasure date; the provisional period above does not apply to
+                it.
+              </p>
+              <p id="refunds-after-deletion" className="text-slate-300">
+                <strong className="text-slate-200">
+                  Refunds after a deletion:
+                </strong>{' '}
+                a refund we recorded before the workspace was deleted is kept
+                with the payment records above. If Razorpay reports a refund
+                after that, we keep a separate record of it: Razorpay&apos;s
+                refund, payment and order IDs, the amounts, the date and whether
+                it went through. This record holds no name or contact details
+                and does not say which workspace paid, but the IDs can be
+                matched to Razorpay&apos;s own records and to the payment
+                records above. It has no set erasure date yet.
               </p>
               <p className="text-slate-300">
-                <strong className="text-slate-200">Without the app:</strong> if
-                you want to delete your account, your activities, or request
-                data erasure for your contact details, phone numbers, or
-                metadata, you can do so at any time by following these steps:
+                <strong className="text-slate-200">In the buyer portal:</strong>{' '}
+                open Settings on our website and choose Delete my account. Your
+                portal account and shortlist are deleted at once, and so is your
+                login, unless you also use it for a workspace or the owner
+                portal. The contact record each agency holds about you stays
+                with that agency.
+              </p>
+              <p className="text-slate-300">
+                <strong className="text-slate-200">By email:</strong> if you
+                want to delete your account, your activities, or request data
+                erasure for your contact details, phone numbers, or metadata,
+                you can do so at any time by following these steps:
               </p>
               <ol className="list-inside list-decimal space-y-1.5 pl-2 text-slate-400">
                 <li>
@@ -402,10 +539,10 @@ export default function PrivacyPage() {
               <p className="text-slate-300">
                 If our team deletes a whole workspace, its members&apos; logins
                 are deleted too, except a login that is also used for the owner
-                or buyer portal or for another workspace. The files,
-                invitations, payment records, subscriptions being cancelled and
-                administrator log entries described above are kept in that case
-                as well.
+                or buyer portal or for another workspace. Stored files are
+                deleted in the same way. The invitations, payment records,
+                subscriptions being cancelled and administrator log entries
+                described above are kept in that case as well.
               </p>
             </section>
           </div>

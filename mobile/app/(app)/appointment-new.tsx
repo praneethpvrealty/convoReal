@@ -1,11 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import {
-  Stack,
-  router,
-  useLocalSearchParams,
-  useNavigation,
-} from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -132,9 +127,7 @@ export default function NewAppointmentScreen() {
     description: string | null;
   } | null>(null);
   const [saving, setSaving] = useState(false);
-  const navigation = useNavigation();
   const dialog = useAppDialog();
-  const saved = useRef(false);
   const [initialDraft] = useState(() => ({
     title: params.title ?? '',
     type: eventTypeFromParam(params.eventType),
@@ -157,11 +150,7 @@ export default function NewAppointmentScreen() {
       remind: remindMe,
     });
 
-  usePreventRemove(dirty && !saving, ({ data }) => {
-    if (saved.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
+  const allowLeave = usePreventRemove(dirty && !saving, ({ repeat }) => {
     dialog.show({
       title: 'Discard this appointment?',
       message: 'What you entered has not been scheduled.',
@@ -172,7 +161,7 @@ export default function NewAppointmentScreen() {
           variant: 'destructive',
           onPress: () => {
             dialog.close();
-            navigation.dispatch(data.action);
+            repeat();
           },
         },
       ],
@@ -460,8 +449,8 @@ export default function NewAppointmentScreen() {
           }
         : {}),
     });
-    setSaving(false);
     if (insertError) {
+      setSaving(false);
       haptic.warn();
       setError(friendlyError(insertError.message));
       return;
@@ -473,7 +462,7 @@ export default function NewAppointmentScreen() {
         queryKey: ['contact-appointments', attached.id],
       });
     }
-    saved.current = true;
+    allowLeave();
     router.back();
   }
 
@@ -710,7 +699,6 @@ export default function NewAppointmentScreen() {
             value={contactSearch}
             onChangeText={setContactSearch}
           />
-          <QuickAddContact query={contactSearch} onCreated={attachContact} />
           {(contactOptions ?? [])
             .filter((c) => !contacts.some((attached) => attached.id === c.id))
             .map((c) => (
@@ -744,6 +732,16 @@ export default function NewAppointmentScreen() {
                 </View>
               </Pressable>
             ))}
+          {contactOptions?.length === 0 ? (
+            <Text style={{ fontSize: 13, color: colors.textMuted }}>
+              No saved contact matches.
+            </Text>
+          ) : null}
+          <QuickAddContact
+            key={contacts.map((contact) => contact.id).join()}
+            query={contactSearch}
+            onCreated={attachContact}
+          />
         </View>
 
         <View

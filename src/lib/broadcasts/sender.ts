@@ -1,3 +1,8 @@
+import {
+  BROADCAST_FINISHED_TITLE,
+  broadcastFinishedSummary,
+} from '@/lib/broadcast-status';
+import { createNotification } from '@/lib/notifications/create';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { sendWhatsAppMessageAndPersist } from '@/lib/whatsapp/meta-api-dispatcher';
 import { truncateParametersToBudget } from '@/lib/whatsapp/template-send-builder';
@@ -101,7 +106,7 @@ interface PageResult {
   error: { message: string } | null;
 }
 
-async function readPages<T>(
+export async function readPages<T>(
   page: (from: number, to: number) => PromiseLike<PageResult>,
   what: string
 ): Promise<T[]> {
@@ -178,6 +183,26 @@ async function audienceContactIds(
     'broadcast audience'
   );
   return rows.map((r) => r.contact_id);
+}
+
+/** Contacts Meta is holding marketing messages back from right now. */
+export async function marketingLimitedIds(
+  supabase: SupabaseClient,
+  accountId: string,
+  now: Date = new Date()
+): Promise<string[]> {
+  const rows = await readPages<{ id: string }>(
+    (from, to) =>
+      supabase
+        .from('contacts')
+        .select('id')
+        .eq('account_id', accountId)
+        .gt('whatsapp_marketing_suppressed_until', now.toISOString())
+        .order('id')
+        .range(from, to),
+    'limited contacts'
+  );
+  return rows.map(({ id }) => id);
 }
 
 function csvPhoneKey(phone: string): string {
@@ -311,7 +336,10 @@ export async function resolveAudienceOnServer(
   accountId: string,
   userId: string,
   audience: AudienceConfig,
-  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+  {
+    optedInOnly = false,
+    skipLimited = false,
+  }: { optedInOnly?: boolean; skipLimited?: boolean } = {}
 ): Promise<Contact[]> {
   let ids: string[];
   if (audience.type === 'csv') {
@@ -331,15 +359,59 @@ export async function resolveAudienceOnServer(
   } else {
     ids = await audienceContactIds(supabase, accountId, audience, optedInOnly);
   }
+  if (skipLimited) {
+    const limited = new Set(await marketingLimitedIds(supabase, accountId));
+    ids = ids.filter((id) => !limited.has(id));
+  }
   return contactsByIds<Contact>(supabase, accountId, ids, '*');
+}
+
+/** The existing contacts behind an audience; numbers a pasted list would add
+ *  are not contacts yet and are left out. */
+export async function audienceIdsOnServer(
+  supabase: SupabaseClient,
+  accountId: string,
+  audience: AudienceConfig,
+  optedInOnly: boolean
+): Promise<string[]> {
+  if (audience.type !== 'csv') {
+    return audienceContactIds(supabase, accountId, audience, optedInOnly);
+  }
+  const match = await matchCsvContacts(
+    supabase,
+    accountId,
+    audience.csvContacts ?? []
+  );
+  return csvRecipientIds(
+    supabase,
+    accountId,
+    match.idsByKey,
+    audience.excludeTagIds,
+    optedInOnly
+  );
 }
 
 export async function countAudienceOnServer(
   supabase: SupabaseClient,
   accountId: string,
   audience: AudienceConfig,
-  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+  {
+    optedInOnly = false,
+    skipLimited = false,
+  }: { optedInOnly?: boolean; skipLimited?: boolean } = {}
 ): Promise<number> {
+  if (skipLimited) {
+    const [total, limited] = await Promise.all([
+      countAudienceOnServer(supabase, accountId, audience, { optedInOnly }),
+      marketingLimitedIds(supabase, accountId),
+    ]);
+    if (!limited.length) return total;
+    const ids = new Set(
+      await audienceIdsOnServer(supabase, accountId, audience, optedInOnly)
+    );
+    return Math.max(0, total - limited.filter((id) => ids.has(id)).length);
+  }
+
   if (audience.type === 'csv') {
     const match = await matchCsvContacts(
       supabase,
@@ -379,19 +451,24 @@ export async function listAudienceOnServer(
   supabase: SupabaseClient,
   accountId: string,
   audience: AudienceConfig,
-  { optedInOnly = false }: { optedInOnly?: boolean } = {}
+  {
+    optedInOnly = false,
+    skipLimited = false,
+  }: { optedInOnly?: boolean; skipLimited?: boolean } = {}
 ): Promise<SendList | null> {
   const everyone = { ...audience, excludeTagIds: undefined };
   const total = await countAudienceOnServer(supabase, accountId, everyone);
   if (total > MAX_SEND_LIST) return null;
 
   const narrowed = optedInOnly || (audience.excludeTagIds?.length ?? 0) > 0;
-  const [ids, receivingIds] = await Promise.all([
+  const [ids, receivingIds, limitedIds] = await Promise.all([
     audienceContactIds(supabase, accountId, everyone, false),
     narrowed
       ? audienceContactIds(supabase, accountId, audience, optedInOnly)
       : null,
+    skipLimited ? marketingLimitedIds(supabase, accountId) : [],
   ]);
+  const limited = new Set(limitedIds);
   const receiving = receivingIds ? new Set(receivingIds) : null;
   const rows = await contactsByIds<SendListRow>(
     supabase,
@@ -408,7 +485,9 @@ export async function listAudienceOnServer(
       phone: row.phone,
       skip:
         !receiving || receiving.has(row.id)
-          ? null
+          ? limited.has(row.id)
+            ? ('marketing_limit' as const)
+            : null
           : optedInOnly && row.buyer_alerts_consent !== 'granted'
             ? ('not_opted_in' as const)
             : ('skipped_tag' as const),
@@ -503,6 +582,7 @@ const DISPATCH_LEASE_SECONDS = 120;
 
 async function dispatchClaimedRecipients(
   broadcast: {
+    name?: string | null;
     template_name: string;
     template_language?: string | null;
     template_variables?: Record<string, VariableMapping> | null;
@@ -599,13 +679,29 @@ async function dispatchClaimedRecipients(
         summary &&
         summary.length > 0 &&
         summary.every((r) => r.status === 'failed');
-      await supabase
+      const { data: finished } = await supabase
         .from('broadcasts')
         .update({
           status: allFailed ? 'failed' : 'sent',
           updated_at: new Date().toISOString(),
         })
-        .eq('id', broadcastId);
+        .eq('id', broadcastId)
+        .eq('status', 'sending')
+        .select('sent_count, failed_count')
+        .maybeSingle();
+      if (finished && summary?.length) {
+        await createNotification({
+          accountId,
+          userId,
+          type: 'broadcast_finished',
+          title: BROADCAST_FINISHED_TITLE,
+          body: `${broadcast.name?.trim() || 'Untitled broadcast'}: ${broadcastFinishedSummary(finished)}`,
+          entityType: 'broadcast',
+          entityId: broadcastId,
+          link: `/broadcasts/${broadcastId}`,
+          channels: { inApp: true, push: true, whatsapp: false },
+        });
+      }
     }
     return NO_DISPATCH;
   }

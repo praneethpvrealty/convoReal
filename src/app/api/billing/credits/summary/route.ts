@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
+import { loadAllPages } from '@/lib/calendar/calendar-data';
+import { summarizeCreditUsage } from '@/lib/format/credit-usage';
 
 function rangeStart(range: string): Date {
   const now = new Date();
@@ -20,40 +22,31 @@ export async function GET(request: Request) {
     const range = searchParams.get('range') ?? 'month';
     const since = rangeStart(range).toISOString();
 
-    const { data, error } = await ctx.supabase
-      .from('credit_transactions')
-      .select('ai_feature, amount')
-      .eq('account_id', ctx.accountId)
-      .eq('type', 'ai_burn')
-      .gte('created_at', since);
-
-    if (error) {
+    const rows = await loadAllPages(async (from, to) => {
+      const { data, error } = await ctx.supabase
+        .from('credit_transactions')
+        .select('ai_feature, amount')
+        .eq('account_id', ctx.accountId)
+        .eq('type', 'ai_burn')
+        .gte('created_at', since)
+        .order('created_at')
+        .order('id')
+        .range(from, to);
+      if (error) throw error;
+      return data ?? [];
+    }).catch((error: unknown) => {
       console.error('[GET /api/billing/credits/summary] query error:', error);
+      return null;
+    });
+
+    if (!rows) {
       return NextResponse.json(
         { error: 'Failed to load spend summary' },
         { status: 500 }
       );
     }
 
-    const byFeature = new Map<string, number>();
-    let totalSpent = 0;
-    for (const row of data ?? []) {
-      const feature = row.ai_feature ?? 'unknown';
-      const spent = Math.abs(row.amount);
-      byFeature.set(feature, (byFeature.get(feature) ?? 0) + spent);
-      totalSpent += spent;
-    }
-
-    const features = Array.from(byFeature.entries())
-      .map(([feature, credits]) => ({
-        feature,
-        credits,
-        percentage:
-          totalSpent > 0 ? Math.round((credits / totalSpent) * 100) : 0,
-      }))
-      .sort((a, b) => b.credits - a.credits);
-
-    return NextResponse.json({ range, totalSpent, features });
+    return NextResponse.json({ range, ...summarizeCreditUsage(rows) });
   } catch (err) {
     return toErrorResponse(err);
   }

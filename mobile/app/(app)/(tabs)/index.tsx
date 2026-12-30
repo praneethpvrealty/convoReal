@@ -692,7 +692,15 @@ function InboxHeader({
           </View>
         </View>
         <NotificationBell />
-        <View
+        <Pressable
+          onPress={() => router.push('/(app)/credits')}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={
+            credits.isLoading
+              ? 'AI credits and usage'
+              : `${credits.total} AI credits. See usage`
+          }
           style={[
             styles.creditsChip,
             {
@@ -715,7 +723,7 @@ function InboxHeader({
           >
             {credits.isLoading ? '…' : `${credits.total}`}
           </Text>
-        </View>
+        </Pressable>
       </View>
       <TourTarget id="inbox-search">
         <SearchBar

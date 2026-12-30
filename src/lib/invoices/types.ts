@@ -1,3 +1,4 @@
+import type { BrokerageType } from '../pipelines/brokerage';
 import type { GstMode } from './gst';
 
 export type { GstMode };
@@ -75,7 +76,23 @@ export interface InvoiceLineItem {
   sac: string;
   particulars: string[];
   taxable_value: number;
+  /** Taken off the brokerage before tax; `taxable_value` is negative. */
+  discount?: true;
+  basis?: InvoiceBasis;
 }
+
+/** What the brokerage line was worked out from, frozen with the line. */
+export interface InvoiceBasis {
+  type: BrokerageType;
+  deal_value: number;
+  brokerage: number;
+  /** Agreed for this invoice, so the deal's own figures do not reprice it. */
+  stated?: true;
+}
+
+/** The page design an invoice is printed in. One issued before this was
+ *  recorded keeps the earlier design, so its bytes and hash still match. */
+export const INVOICE_LAYOUT = 2;
 
 /** The letterhead and bank block, frozen onto the invoice at issue. */
 export interface InvoiceIssuer {
@@ -93,6 +110,7 @@ export interface InvoiceIssuer {
   signatory_label?: string | null;
   gst_note?: string | null;
   terms?: string | null;
+  layout?: number;
 }
 
 /** The customer block, frozen onto the invoice at issue. */

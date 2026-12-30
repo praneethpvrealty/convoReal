@@ -13,6 +13,7 @@ import {
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   dispatchBroadcast,
+  countAudienceOnServer,
   resolveAudienceOnServer,
 } from '@/lib/broadcasts/sender';
 import { parseAudience } from '@/lib/broadcasts/audience';
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
     const { name, audience, message } = body;
     const composed = typeof message === 'string';
     const optedInOnly = body.optedInOnly === true;
+    const skipLimited = body.skipLimited === true;
 
     if (
       !name ||
@@ -91,15 +93,25 @@ export async function POST(request: NextRequest) {
       ctx.accountId,
       ctx.userId,
       parsedAudience.audience,
-      { optedInOnly }
+      { optedInOnly, skipLimited }
     );
 
     if (contacts.length === 0) {
+      const allLimited =
+        skipLimited &&
+        (await countAudienceOnServer(
+          ctx.supabase,
+          ctx.accountId,
+          parsedAudience.audience,
+          { optedInOnly }
+        )) > 0;
       return NextResponse.json(
         {
-          error: optedInOnly
-            ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
-            : 'Audience is empty. No contacts matched the criteria.',
+          error: allLimited
+            ? 'Everyone in this audience is under WhatsApp’s marketing limit right now, so nothing was sent. Choose other people, or send later.'
+            : optedInOnly
+              ? 'No contacts in this audience have explicitly opted in yet. Clients are asked to opt in automatically the first time they message you on WhatsApp, and portal enquiry forms record consent too.'
+              : 'Audience is empty. No contacts matched the criteria.',
         },
         { status: 400 }
       );

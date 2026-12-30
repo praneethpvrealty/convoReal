@@ -13,6 +13,10 @@
 //                contact (whatsapp/reply-bridge.ts).
 //   3. push    — an Expo push to the user's mobile devices.
 //
+// The recipient has to belong to the account. Push and WhatsApp reach
+// a login wherever it is, so an alert that still names somebody who
+// left the workspace goes to the account owner instead (ACC-037).
+//
 // Every channel is best-effort and independent: a failure in one
 // never blocks the others, and the whole call never throws. Callers
 // pick channels per event (reminders already send their own
@@ -48,11 +52,13 @@ export type NotificationType =
   | 'document_request'
   | 'subscription_extended'
   | 'payment_failed'
+  | 'payment_refund'
   | 'listing_interest'
   | 'portal_listing_expiry'
   | 'requirement_shared'
   | 'requirement_response'
-  | 'ai_key_alert';
+  | 'ai_key_alert'
+  | 'broadcast_finished';
 
 export interface NotificationChannels {
   inApp?: boolean;
@@ -102,6 +108,45 @@ const DEFAULT_CHANNELS: Required<NotificationChannels> = {
   push: true,
 };
 
+interface Recipient {
+  userId: string;
+  phone: string | null;
+}
+
+async function loadMember(
+  accountId: string,
+  userId: string
+): Promise<Recipient | null> {
+  const { data, error } = await supabaseAdmin()
+    .from('profiles')
+    .select('phone')
+    .eq('user_id', userId)
+    .eq('account_id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { userId, phone: data.phone ?? null } : null;
+}
+
+/** The named person while they are a member of the account, else its
+ *  owner. A digest is about one person's own day, so nobody else gets it. */
+async function resolveRecipient(
+  accountId: string,
+  userId: string,
+  type: NotificationType
+): Promise<Recipient | null> {
+  const member = await loadMember(accountId, userId);
+  if (member || type === 'daily_digest') return member;
+
+  const { data: account, error } = await supabaseAdmin()
+    .from('accounts')
+    .select('owner_user_id')
+    .eq('id', accountId)
+    .maybeSingle();
+  if (error) throw error;
+  const ownerId = account?.owner_user_id as string | undefined;
+  return ownerId && ownerId !== userId ? loadMember(accountId, ownerId) : null;
+}
+
 export async function createNotification(
   input: CreateNotificationInput
 ): Promise<NotificationResult> {
@@ -111,6 +156,19 @@ export async function createNotification(
     pushCount: 0,
   };
   if (!input.userId || !input.accountId) return result;
+
+  let recipient: Recipient | null;
+  try {
+    recipient = await resolveRecipient(
+      input.accountId,
+      input.userId,
+      input.type
+    );
+  } catch (err) {
+    console.error('[notify] recipient lookup failed:', err);
+    return result;
+  }
+  if (!recipient) return result;
 
   const resolved =
     input.channels ??
@@ -126,7 +184,7 @@ export async function createNotification(
         .from('notifications')
         .insert({
           account_id: input.accountId,
-          user_id: input.userId,
+          user_id: recipient.userId,
           type: input.type,
           title: input.title,
           body: input.body ?? null,
@@ -158,7 +216,7 @@ export async function createNotification(
           .from('deferred_notification_deliveries')
           .insert({
             account_id: input.accountId,
-            user_id: input.userId,
+            user_id: recipient.userId,
             due_at: quiet.deliverAt.toISOString(),
             send_whatsapp: channels.whatsapp,
             send_push: channels.push,
@@ -184,14 +242,14 @@ export async function createNotification(
     channels.whatsapp
       ? pingUserWhatsApp(
           input.accountId,
-          input.userId,
+          recipient,
           whatsappText,
           input.entityType === 'conversation' ? (input.entityId ?? null) : null,
           input.whatsappTemplate ?? null
         )
       : Promise.resolve(null),
     channels.push
-      ? sendExpoPush(input.userId, {
+      ? sendExpoPush(recipient.userId, {
           title: input.title,
           body: input.body || input.title,
           data: {
@@ -259,18 +317,30 @@ export async function deliverDeferredNotifications(
       .maybeSingle();
     if (claimError || !claim) continue;
 
+    let recipient: Recipient | null;
+    try {
+      recipient = await resolveRecipient(
+        row.account_id,
+        row.user_id,
+        row.notification_type
+      );
+    } catch (err) {
+      console.error('[notify] deferred recipient lookup failed:', err);
+      continue;
+    }
+
     const [whatsappResult] = await Promise.all([
-      row.send_whatsapp
+      recipient && row.send_whatsapp
         ? pingUserWhatsApp(
             row.account_id,
-            row.user_id,
+            recipient,
             row.whatsapp_text || row.body || row.title,
             row.entity_type === 'conversation' ? row.entity_id : null,
             row.whatsapp_template
           )
         : Promise.resolve(null),
-      row.send_push
-        ? sendExpoPush(row.user_id, {
+      recipient && row.send_push
+        ? sendExpoPush(recipient.userId, {
             title: row.title,
             body: row.body || row.title,
             data: {
@@ -315,20 +385,15 @@ export async function deliverDeferredNotifications(
 
 async function pingUserWhatsApp(
   accountId: string,
-  userId: string,
+  { userId, phone: profilePhone }: Recipient,
   text: string,
   /** Thread the ping is about, when it is one — makes the ping answerable. */
   bridgeConversationId: string | null,
   templateFallback: WhatsAppTemplateFallback | null = null
 ): Promise<DispatcherResult | null> {
   try {
-    const { data: profile } = await supabaseAdmin()
-      .from('profiles')
-      .select('phone')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (!profile?.phone) return null;
-    const phone = sanitizePhoneForMeta(profile.phone);
+    if (!profilePhone) return null;
+    const phone = sanitizePhoneForMeta(profilePhone);
     if (!isValidE164(phone)) return null;
     const result = await sendWhatsAppMessageAndPersist({
       accountId,

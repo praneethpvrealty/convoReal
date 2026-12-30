@@ -9,6 +9,7 @@ import {
   liveAppHref,
   liveDockBottom,
   liveResultMaxHeight,
+  liveTuckedBottom,
   meteringLevel,
   scrollMark,
 } from './copilot-live';
@@ -31,6 +32,12 @@ describe('mobile Helper Live', () => {
     expect(liveAppHref('/broadcasts')).toBe('/(app)/broadcasts');
     expect(liveAppHref('/settings?tab=team')).toBeNull();
     expect(liveAppHref(undefined)).toBeNull();
+  });
+
+  it('[CPL-052] opens the draft invoice on its deal', () => {
+    expect(liveAppHref('/deals/d1?tab=invoices&invoice=i1')).toBe(
+      '/(app)/deal/d1?tab=invoices&invoice=i1'
+    );
   });
 
   it('[CPL-026] carries the filter of a capped list to the native screen', () => {
@@ -64,6 +71,13 @@ describe('mobile Helper Live', () => {
     }
     expect(liveDockBottom('/property/p1', 34)).toBe(50);
     expect(liveDockBottom('/deals', 0)).toBe(16);
+  });
+
+  it('[CPL-048] shrinks to a button above a composer on a screen opened from it', () => {
+    expect(liveTuckedBottom('/conversation/v1', 34)).toBe(138);
+    expect(liveTuckedBottom('/contacts', 34)).toBe(
+      liveDockBottom('/contacts', 34)
+    );
   });
 
   it('[CPL-038] keeps a result card clear of the bar wherever the bar sits', () => {

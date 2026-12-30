@@ -192,6 +192,7 @@ export async function handleReminderButtonReply(
     const { data: profiles } = await admin
       .from('profiles')
       .select('user_id, phone')
+      .eq('account_id', accountId)
       .in('user_id', memberIds);
     for (const memberId of memberIds) {
       const phone = (profiles || []).find((p) => p.user_id === memberId)?.phone;

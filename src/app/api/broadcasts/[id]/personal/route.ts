@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { requireWriteRole, toErrorResponse } from '@/lib/auth/account';
 import { limitFollowUp } from '@/lib/broadcasts/personal-follow-up';
+import { listPersonalSends } from '@/lib/broadcasts/personal-list';
 import {
   PersonalSendError,
   preparePersonalSend,
@@ -15,6 +16,8 @@ import {
 // A broadcast message WhatsApp did not deliver, sent on by a member from
 // their own WhatsApp, one person at a time.
 //
+// GET   /api/broadcasts/[id]/personal
+//       Who it did not reach, who can be messaged and why not the others.
 // POST  /api/broadcasts/[id]/personal { contact_id, property_id?, message }
 //       The chat to open: their number with the message and their own
 //       tracked listing link written in. Nothing is sent from here.
@@ -56,6 +59,30 @@ function refusal(err: unknown) {
   return err instanceof PersonalSendError
     ? NextResponse.json({ error: err.message }, { status: err.status })
     : toErrorResponse(err);
+}
+
+export async function GET(_request: NextRequest, { params }: RouteParams) {
+  try {
+    const ctx = await requireWriteRole('agent');
+    const limit = await checkRateLimit(
+      `broadcasts:personal-list:${ctx.userId}`,
+      RATE_LIMITS.adminAction
+    );
+    if (!limit.success) return rateLimitResponse(limit);
+    const { id } = await params;
+    const list = UUID.test(id)
+      ? await listPersonalSends(ctx, id.toLowerCase())
+      : null;
+    if (!list) {
+      return NextResponse.json(
+        { error: 'Broadcast not found' },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({ data: list });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
 }
 
 export async function POST(request: NextRequest, route: RouteParams) {

@@ -619,7 +619,7 @@
         },
         {
           "id": "INB-033",
-          "rule": "The listing a lead's message is about is read from the strongest signal in the thread before anything is answered from it: the message the lead quoted (by the property code in a share link or enquiry, else the listing's full title), then a listing the lead named since the latest share (a showcase enquiry seconds old), then a listing an agent has since pitched, whichever of those two was said more recently, and only then the share ledger. A quote or message naming several listings, is never guessed: it goes to a person. A question that is the lead's first word after two different listings were shared within five minutes of each other is never answered from one of them: a reader that answers one listing (photo requests, disinterest, the agent price learner) hands it to a person, and the lead Q&A answers it for every listing of the batch (INB-034). The same resolution serves the lead Q&A, photo requests, disinterest and the agent price learner.",
+          "rule": "The listing a lead's message is about is read from the strongest signal in the thread before anything is answered from it: the message the lead quoted (by the property code in a share link or enquiry, else the listing's full title, else the project it pitches, narrowed by a stated figure when the project holds several listings), then a listing the lead named since the latest share (a showcase enquiry seconds old), then a listing an agent has since pitched, whichever of those two was said more recently, and only then the share ledger. A quote or message naming several listings, is never guessed: it goes to a person. A question that is the lead's first word after two different listings were shared within five minutes of each other is never answered from one of them: a reader that answers one listing (photo requests, disinterest, the agent price learner) hands it to a person, and the lead Q&A answers it for every listing of the batch (INB-034). The same resolution serves the lead Q&A, photo requests, disinterest and the agent price learner.",
           "tests": [
             { "file": "src/lib/learning/subject.test.ts", "case": "[INB-033]" }
           ]
@@ -800,7 +800,7 @@
         },
         {
           "id": "INB-043",
-          "rule": "A lead asking for the details of a listing already shared with them, named by its price, size or a word of its own and stating no search (\"Commercial property in hope farm 48 cr, details ?\"), is answered from that listing by the listing Q&A, with or without a question mark, and never starts a keyword flow. It is never filed as a requirement, so the figure never becomes a budget and the lead is never told nothing fits. The listing is read from the same recent shares the listing Q&A answers from, including a listing re-sent in the thread. A details request that names no shared listing, or that states a search (\"Looking for commercial property 48 cr, details?\"), stays with the ladder, and a thank-you or the lead supplying their own details (\"Thanks for the details\", \"Here are my contact details\") is not a details request. The requirement playback shows a budget whose ends are equal as one figure (\"₹50 Cr\", never \"₹50 Cr–₹50 Cr\").",
+          "rule": "A lead asking for the details of a listing already shared with them, named by its price, size or a word of its own and stating no search (\"Commercial property in hope farm 48 cr, details ?\"), is answered from that listing by the listing Q&A, with or without a question mark, and never starts a keyword flow; a message that is nothing but the request (\"Send me details\") is a details request too, answered for the listing the thread is about. It is never filed as a requirement, so the figure never becomes a budget and the lead is never told nothing fits. The listing is read from the same recent shares the listing Q&A answers from, including a listing re-sent in the thread. A details request that names no shared listing, or that states a search (\"Looking for commercial property 48 cr, details?\"), stays with the ladder, and a thank-you or the lead supplying their own details (\"Thanks for the details\", \"Here are my contact details\") is not a details request. The requirement playback shows a budget whose ends are equal as one figure (\"₹50 Cr\", never \"₹50 Cr–₹50 Cr\").",
           "tests": [
             { "file": "src/lib/ai/named-share.test.ts", "case": "[INB-043]" },
             { "file": "src/lib/ai/lead-question.test.ts", "case": "[INB-043]" },
@@ -1864,7 +1864,7 @@
         },
         {
           "id": "CTM-023",
-          "rule": "Every place that searches contacts to pick one offers a quick add under the search box on web and mobile: the shared web contact dropdowns (single and multi), the web forward, property share, showcase share, email share, greetings, journey and property-owner searches, and on mobile the shared contact picker sheet plus the appointment, calendar participant and deal searches. The form asks for a name and a number (and an email in the email share), prefilled from what was typed (digits become the number, anything else the name), builds its payload with the shared quickAddContactPayload rule, and creates the contact only through POST /api/contacts, so the plan limit, rate limit, phone normalisation and duplicate-phone check apply; it never inserts into contacts itself. The created contact is selected in the picker it was added from. A quick-added contact is saved as a Buyer, except from the property owner search, where both surfaces save an Owner. A number that is already saved selects the existing contact when the caller can see it instead of creating a second one. Pickers with a caller-owned eligibility search (Match Radar, contact merge, share to agent inventory) do not offer it, and neither does the requirements client picker on either surface, whose editor must load a contact's saved brief before it can be edited.",
+          "rule": "Every place that searches contacts to pick one offers a quick add beside the search box on web and mobile: the shared web contact dropdowns (single and multi), the web forward, property share, showcase share, email share, greetings, journey and property-owner searches, and on mobile the shared contact picker sheet plus the appointment, calendar participant and deal searches. The form asks for a name and a number (and an email in the email share), prefilled from what was typed (digits become the number, anything else the name), builds its payload with the shared quickAddContactPayload rule, and creates the contact only through POST /api/contacts, so the plan limit, rate limit, phone normalisation and duplicate-phone check apply; it never inserts into contacts itself. The created contact is selected in the picker it was added from. A quick-added contact is saved as a Buyer, except from the property owner search, where both surfaces save an Owner. A number that is already saved selects the existing contact when the caller can see it instead of creating a second one. It is a section the member opens and closes from its heading, and on the mobile event and deal screens the matching contacts come first, right under the search box, with the section after them. Pickers with a caller-owned eligibility search (Match Radar, contact merge, share to agent inventory) do not offer it, and neither does the requirements client picker on either surface, whose editor must load a contact's saved brief before it can be edited.",
           "tests": [
             {
               "file": "src/lib/contacts/quick-add.test.ts",
@@ -2474,7 +2474,7 @@
         },
         {
           "id": "INV-002",
-          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact only clears the link to them; only a draft is editable.",
+          "rule": "An issued invoice prints the same content forever. Its issuer, customer and line items are snapshots, not joins, so editing the deal, contact or property it came from cannot change it, and deleting the contact, property or household only clears that link; only a draft is editable.",
           "tests": [
             {
               "file": "src/lib/invoices/pdf.test.ts",
@@ -2510,7 +2510,7 @@
         },
         {
           "id": "INV-004",
-          "rule": "The billed amount is the deal value times the brokerage rate times this invoice's share, rounded to the rupee, and the same figure is shown on every surface. Totals are always recomputed server-side from the line items, never taken from the client.",
+          "rule": "The billed amount is the deal value times the brokerage rate times this invoice's share, rounded to the rupee, and the same figure is shown on every surface. A value or rate agreed for one invoice replaces the deal's on that invoice only and stays with it when the share changes; the calculation is printed only while the amount still equals it. Totals are always recomputed server-side from the line items, never taken from the client.",
           "tests": [
             {
               "file": "src/lib/pipelines/brokerage.test.ts",
@@ -2530,6 +2530,10 @@
             },
             {
               "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-004]"
+            },
+            {
+              "file": "src/lib/invoices/line-items.test.ts",
               "case": "[INV-004]"
             }
           ]
@@ -2594,6 +2598,82 @@
             "src/lib/storage/deal-documents.ts",
             "src/lib/deals/upload-document.ts",
             ".github/workflows/eas-update.yml"
+          ]
+        },
+        {
+          "id": "INV-009",
+          "rule": "Deleting a property, or removing a household, is never refused because an issued invoice names it. enforce_invoice_immutability accepts property_id or party_id being cleared when nothing else on the row changes and the property or household is really gone, which is true only inside its own delete; the invoice keeps its contents and stays on its deal. While it exists, unlinking it or pointing the invoice at another is refused, whether or not the caller can see it. An issued invoice does block deleting its deal: the deal is the only place the app lists its invoices, so without it the invoice could not be opened, cancelled or marked paid.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/property-household-delete-clears-invoices.test.ts",
+              "case": "[INV-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122139_property_household_delete_clears_invoices.sql"
+          ]
+        },
+        {
+          "id": "INV-010",
+          "rule": "A deal with an invoice past draft cannot be deleted, and every surface says so in the same words. DELETE /api/deals/[id] answers 409 DEAL_HAS_INVOICE, naming the invoices, saying they can only be opened from the deal's page and suggesting the deal be marked lost; it never passes on the database's advice to cancel the invoice, because a cancelled one blocks the delete too. Web and mobile show that text. Removing a journey still removes its branches, and says which deals were kept for an invoice rather than telling the user to delete them elsewhere. Deleting a pipeline that holds such a deal names the invoice as the reason. An invoice is blamed only when one is on record and the database refused the delete.",
+          "tests": [
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/deals/invoice-block.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/app/api/journey/remove/route.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/deal-form.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[INV-010]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-010]"
+            }
+          ]
+        },
+        {
+          "id": "INV-011",
+          "rule": "A draft invoice takes a discount, on web and mobile. It is one line of its own, taken off before GST, always smaller than the brokerage, and kept when an app that does not know about it saves the draft. New invoices print in the statement layout, which shows the property value, rate, brokerage and discount. An invoice issued before that layout existed prints exactly as it did.",
+          "tests": [
+            {
+              "file": "src/lib/invoices/line-items.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/lib/invoices/pdf.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/app/api/invoices/[id]/route.test.ts",
+              "case": "[INV-011]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[INV-011]"
+            }
+          ],
+          "guards": [
+            "src/lib/invoices/line-items.ts",
+            "src/lib/invoices/pdf-statement.ts",
+            "src/lib/invoices/pdf.ts",
+            "src/app/api/invoices/[id]/route.ts",
+            "src/app/api/invoices/[id]/issue/route.ts"
           ]
         }
       ]
@@ -2707,6 +2787,39 @@
           ]
         },
         {
+          "id": "MED-007",
+          "rule": "Deleting a listing, replacing or removing its video, and the photo clean-up's final purge never delete a file directly: they queue it with queueFileDeletion(), after the listing has let go of it, and /api/cron/storage-deletions decides. A file outside the workspace's own folder is never queued, because an imported listing's photos and video belong to the workspace that shared it. A file the workspace still uses anywhere (another listing, a project, a chat, a broadcast, a template, an advert, a draft, a flow) is kept, and a public one another workspace still shows is copied there first, exactly as ACC-024 does. Before this, a deleted listing left all its files behind, and replacing a shared listing's video broke it for the workspace that had imported the listing. The clean-up's purge saves the job first and marks the listing purged only after that, so a listing whose job could not be saved stays restorable and is tried again on the next run. Deleting a listing whose photos the clean-up has already taken off it queues them from the clean-up's log, and refuses the deletion if that log cannot be read.",
+          "tests": [
+            {
+              "file": "src/lib/storage/stored-file-deletion.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/lib/storage/image-cleanup.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/route.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/video-upload/route.test.ts",
+              "case": "[MED-007]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/generate-video/route.test.ts",
+              "case": "[MED-007]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/stored-file-deletion.ts",
+            "src/lib/storage/image-cleanup.ts",
+            "src/app/api/properties/[id]/route.ts",
+            "src/app/api/properties/[id]/video-upload/route.ts",
+            "src/app/api/properties/[id]/generate-video/route.ts"
+          ]
+        },
+        {
           "id": "MED-008",
           "rule": "The confidential switch moves or deletes only files in the workspace's own folder. An imported listing shows the original workspace's photos by path, so turning the switch on copies each of them into the importing workspace's own folder in the private bucket and points the listing at that copy, and the original stays public and untouched; turning it off moves that copy into the importing workspace's own public folder and never goes back to the original's address. A photo that could not be copied stays listed as public and is never recorded as confidential. Another workspace's private photo is never copied or published, and a path that would leave its folder once it is part of a storage address is ignored. A workspace gating its own listing still moves the photos away from everyone: a workspace that imported it and shows them by path loses them until the switch is turned off, on purpose, because a copy left public would undo the confidentiality the owner asked for. The exception is a workspace that gated its own import earlier and so already holds its own copies, which the original's switch cannot recall.",
           "tests": [
@@ -2734,6 +2847,40 @@
             }
           ],
           "guards": ["src/app/api/properties/[id]/route.ts"]
+        },
+        {
+          "id": "MED-010",
+          "rule": "A private listing photo is served, signed, locked or unlocked only when its file is in the private folder of the workspace that owns the listing; any other path on the listing is answered as not found (or refused, for a lock or unlock) before storage is touched, including one that would leave the folder once it is part of a storage address. A share key or an approved location link opens only a listing of the workspace that issued it: its photos, and the address page behind a location link, are answered as an invalid link for any other listing.",
+          "tests": [
+            {
+              "file": "src/app/api/properties/[id]/private-images/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/private-images/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/share-grant/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/api/public/reveal/[token]/image/[index]/route.test.ts",
+              "case": "[MED-010]"
+            },
+            {
+              "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[MED-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/gated-photos.ts",
+            "src/app/api/properties/[id]/private-images/[index]/route.ts",
+            "src/app/api/properties/[id]/private-images/route.ts",
+            "src/app/api/public/share-grant/[token]/image/[index]/route.ts",
+            "src/app/api/public/reveal/[token]/image/[index]/route.ts",
+            "src/app/reveal/[token]/page.tsx"
+          ]
         }
       ]
     },
@@ -4735,6 +4882,16 @@
             "mobile/components/property-share-sheet.tsx",
             "mobile/lib/personal-share.ts"
           ]
+        },
+        {
+          "id": "PRP-104",
+          "rule": "The tag suggestions on the property form, the Edit property screen and the bulk tag bar, on web and mobile, offer a tag once however it was capitalised: GET /api/properties/tags adds the uses of every spelling together and shows the most-used one. The tags saved on the listings are not rewritten, and inventory search already ignores capitals.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/tag-suggestions.test.ts",
+              "case": "[PRP-104]"
+            }
+          ]
         }
       ]
     },
@@ -5775,6 +5932,44 @@
             "src/lib/deals/participants-server.ts",
             "src/components/pipelines/deal-form.tsx",
             "mobile/app/(app)/deal-edit.tsx"
+          ]
+        },
+        {
+          "id": "PIPE-008",
+          "rule": "The confirmation before a pipeline is deleted says what the database does: every deal in it is permanently deleted with its documents, payment schedule and history, never that deals are archived. It gives the number of deals, counted when the confirmation opens; while that is loading or after it failed it still says all deals are deleted, and only a pipeline counted as empty is described as having none.",
+          "tests": [
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-008]"
+            }
+          ],
+          "guards": ["src/components/pipelines/pipeline-settings.tsx"]
+        },
+        {
+          "id": "PIPE-009",
+          "rule": "Deleting a pipeline cleans up after its deals and goes through one server route, DELETE /api/pipelines/[id], for admins who can write. The deals and their document paths are read in full before anything is deleted, and a failed read deletes nothing; the pipeline then goes in one statement, so a refusal keeps every deal, file and property status. Afterwards the deals' own objects are removed from the deal-documents bucket, and each property a deal in the pipeline held (a won deal, or an open one in a committed or won stage) is recomputed from the deals that remain, so one that another deal holds stays as it is and one whose status was since set by hand is left alone. Interested buyers are not messaged about properties reopened this way, unlike a single deal's delete, because one click can reopen many. The confirmation says the properties go back to Available, and any that could not be is reported afterwards.",
+          "tests": [
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/app/api/pipelines/[id]/route.test.ts",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/components/pipelines/pipeline-settings.test.tsx",
+              "case": "[PIPE-009]"
+            },
+            {
+              "file": "src/lib/inventory/listing-status-sync.test.ts",
+              "case": "[PIPE-009]"
+            }
+          ],
+          "guards": [
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/pipelines/[id]/route.ts",
+            "src/components/pipelines/pipeline-settings.tsx"
           ]
         }
       ]
@@ -7040,7 +7235,7 @@
         },
         {
           "id": "AIK-004",
-          "rule": "Usage comes from ai_call_log, which records the serving key's label for generation, embedding and Gemini image calls alike and is switched on by migration (the panel warns and offers to turn it on when it is off); the panel shows per key calls, tokens and estimated spend for today (Asia/Kolkata), this month and since the last recorded top-up, an estimated remaining balance of top-ups minus that spend (Google exposes no balance) computed over a window that reaches back to the month start and the last top-up, marked partial beyond the 90-day log, and labels seen in the log that are not managed. Spend is tokens × per-model USD prices with family fallbacks, overridable in system_settings; thinking tokens count as output tokens, as Gemini bills them.",
+          "rule": "Usage comes from ai_call_log, which records the serving key's label for generation, embedding and Gemini image calls alike and is switched on by migration (the panel warns and offers to turn it on when it is off); the panel shows per key calls, tokens and estimated spend for today (Asia/Kolkata), this month and since the last recorded top-up, an estimated remaining balance of top-ups minus that spend (Google exposes no balance) computed over a window that reaches back to the month start and the last top-up, marked partial beyond the 30-day log (on the 31st, this month therefore starts from the 2nd), and labels seen in the log that are not managed. Spend is tokens × per-model USD prices with family fallbacks, overridable in system_settings; thinking tokens count as output tokens, as Gemini bills them.",
           "tests": [
             {
               "file": "src/lib/ai/keys-admin.test.ts",
@@ -7372,6 +7567,32 @@
           "guards": ["mobile/components/motion.tsx"]
         },
         {
+          "id": "PLS-022",
+          "rule": "The showcase Share button marks the link it makes with a sealed via= token naming the contact whose personalized link the sharer holds, or passes on the token the sharer arrived with. The token is encrypted, bound to the account and validated on the server; the link never carries the sharer's v= or g=. A visit through it is recorded as a guest via that contact, never as the contact, so Pulse, enquiries and location requests treat it like a forwarded personalized link (PLS-003, PLS-010). A forged token, another account's token or a deleted contact credits nobody.",
+          "tests": [
+            {
+              "file": "src/lib/showcase/forward-token.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/app/api/public/showcase-events/route.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/location-request/route.test.ts",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/components/showcase/showcase-view.share.test.tsx",
+              "case": "[PLS-022]"
+            },
+            {
+              "file": "src/lib/pulse/tracker.test.ts",
+              "case": "[PLS-022]"
+            }
+          ]
+        },
+        {
           "id": "PLS-011",
           "rule": "In the visitor activity feed on web and mobile, the property an activity row names (a view, gallery open, map pin tap, shortlist or WhatsApp tap) renders as a link that opens that property's details: the property screen on mobile, the inventory property page on web. Catalog opens, searches and rows whose property is unknown carry no property link.",
           "tests": [
@@ -7442,7 +7663,7 @@
         },
         {
           "id": "PLS-010",
-          "rule": "An enquiry from a guest of a link shared with a contact classified as Agent, made on the showcase form or through its WhatsApp button, is held: the listing side is notified at once with the guest's name and number masked, no lead is filed and the guest stays out of the contacts list, and the agent is asked on WhatsApp to approve or decline. Approve files every waiting enquiry of that guest as a lead with the agent as referrer; Decline, or no answer by the deadline PLS-012 sets, points the guest back to the agent and files nothing. The referrer is read from the session's recorded events, never from an id the browser sends, and a WhatsApp enquiry is tied to a guest's session only by the reference the showcase button writes into the message on a personalized link, so a direct buyer is never held; a declined WhatsApp guest stays hidden on later messages; an approval that could not be filed returns to waiting; only the agent the link was shared with can decide; a visitor who is already a lead is never held; a guest of a link forwarded by anyone else is filed straight away with that contact as referrer; and an agent who cannot be reached on WhatsApp holds nothing.",
+          "rule": "An enquiry from a guest of a link shared with a contact classified as Agent, made on the showcase form or through its WhatsApp button, is held: the listing side is notified at once with the guest's name and number masked, no lead is filed and the guest stays out of the contacts list, and the agent is asked on WhatsApp to approve or decline. Approve files every waiting enquiry of that guest as a lead with the agent as referrer; Decline, or no answer by the deadline PLS-012 sets, points the guest back to the agent and files nothing. The referrer is read from the session's recorded events, never from an id the browser sends, and a WhatsApp enquiry is tied to a guest's session only by the reference the showcase button writes into the message on a personalized or forwarded link, so a direct buyer is never held; a declined WhatsApp guest stays hidden on later messages; an approval that could not be filed returns to waiting; only the agent the link was shared with can decide; a visitor who is already a lead is never held; a guest of a link forwarded by anyone else is filed straight away with that contact as referrer; and an agent who cannot be reached on WhatsApp holds nothing.",
           "tests": [
             {
               "file": "src/lib/showcase/referred-enquiries.test.ts",
@@ -8059,7 +8280,7 @@
         },
         {
           "id": "CPL-020",
-          "rule": "Helper Live carries out a spoken or typed task by reading the member's own records and operating the app's screens. It reads contacts, listings, deals, calendar events, to-dos, WhatsApp chats, broadcasts, liaisons and automations through one catalogue, always scoped to the account and under the member's own row-level access, and never selects a phone number or an email address. While it works it shows the task name with an always-visible Stop, opens the screen it is reading (web moves a pointer to the sidebar first; mobile opens the native screen) and ends with a result card: a headline, tappable records, the full count when more matched than are listed, and plain caveats. Every name and link on the card comes from a record a tool returned in that turn; the model only points at rows by handle. It opens only pages in the Helper's page catalogue with that page's known filters. A turn makes at most three rounds of reads, is rate-limited per member and per account per day, and Stop ends it at once.",
+          "rule": "Helper Live carries out a spoken or typed task by reading the member's own records and operating the app's screens. It reads contacts, listings, deals, calendar events, to-dos, WhatsApp chats, broadcasts, liaisons and automations through one catalogue, always scoped to the account and under the member's own row-level access, and never selects a phone number or an email address. While it works it shows the task name with an always-visible Stop, stays on the screen the member is on while it reads, opening a page only when the task is to open one (web moves a pointer to the sidebar first; mobile opens the native screen), and ends with a result card: a headline, tappable records, the full count when more matched than are listed, and plain caveats. Every name and link on the card comes from a record a tool returned in that turn; the model only points at rows by handle. It opens only pages in the Helper's page catalogue with that page's known filters. A turn makes at most three rounds of reads, is rate-limited per member and per account per day, and Stop ends it at once.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8115,7 +8336,7 @@
         },
         {
           "id": "CPL-022",
-          "rule": "Helper Live listens after one tap: an utterance starts after sustained speech, ends after a pause of about 1.3 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. The result's summary is read aloud unless muted, and the choice is remembered. Closing Live releases the microphone.",
+          "rule": "Helper Live listens after one tap: an utterance starts after sustained speech, ends after a pause of about 2.2 seconds or 20 seconds of speech, and is transcribed by the same voice route and languages as the Helper's mic. A transcript the server is unsure of is shown for editing instead of being run. The microphone is not recorded while a task runs or a result is read aloud. Without microphone support or permission Live still works by typing. The result's summary is read aloud unless muted, and the choice is remembered. Closing Live releases the microphone.",
           "tests": [
             {
               "file": "src/lib/copilot/live/client.test.ts",
@@ -8153,7 +8374,7 @@
         },
         {
           "id": "CPL-024",
-          "rule": "A Helper Live result is never lost by starting another task, opening a record from it, closing the card or ending Live. The last five results are kept for the app session on web and mobile, each with the full task the member asked, and a history button on the Live bar reopens them with earlier and later controls. The card shows the task in full as \"You asked\", the bar wraps a long task while it runs instead of cutting it to one line, and on mobile the card, the bar and the typing box are opaque so the screen behind never shows through, and a long result scrolls inside the card. Results are held in memory only: they are not written to the device and are gone after a reload or sign-out.",
+          "rule": "A Helper Live result is never lost by starting another task, opening a record from it, closing the card or ending Live. The last five results are kept on web and mobile, each with the full task the member asked, and a history button on the Live bar reopens them with earlier and later controls. The card shows the task in full as \"You asked\", the bar wraps a long task while it runs instead of cutting it to one line, and on mobile the card, the bar and the typing box are opaque so the screen behind never shows through, and a long result scrolls inside the card. How they survive a restart is CPL-051.",
           "tests": [
             {
               "file": "src/lib/copilot/live/results.test.ts",
@@ -8215,7 +8436,7 @@
         },
         {
           "id": "CPL-027",
-          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped; when only the rows on screen could be checked the card says so. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A result can be copied, sent to the Helper chat and, on mobile, shared.",
+          "rule": "A task asked while a Helper Live result is open can act on it. The client sends only record kinds and ids; the server re-reads them inside the account under the member's own access before the model sees a name. Narrowing works on those records, or repeats the list's own search with the extra condition when the list was capped; when only the rows on screen could be checked the card says so. Asking to message people opens a card of up to ten chats with the draft filled in, and nothing is sent until the member presses send in a chat; a person with no chat opens their contact instead. Any other instruction about a row is handed to the Helper with that record named, so its confirm card still applies. A task that asks for the member's own WhatsApp never opens a chat of the business inbox (CPL-046). A result can be copied, sent to the Helper chat and, on mobile, shared.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8270,7 +8491,7 @@
         },
         {
           "id": "CPL-029",
-          "rule": "Helper Live prepares a broadcast and never sends one. A request to send one message to many people goes to the model even when it starts with send or share. Everyone behind the interest answer is considered, re-read on the server up to 500 people through an account-scoped function; a list from another read includes only the rows read and the card says so. The audience is the people ticked on the card (CPL-043). The card shows the count, the draft and that nothing has been sent. Review and send hands the name, message and contact ids to the New Broadcast composer on web and mobile, in memory for that one navigation, where they are validated as record ids, shown as an audience the member can change, counted by the server and sent only by the member's own Send. A cut-off model reply still produces the broadcast with a default draft.",
+          "rule": "Helper Live prepares a broadcast and never sends one. A request to send one message to many people goes to the model even when it starts with send or share. Everyone behind the interest answer is considered, re-read on the server up to 500 people through an account-scoped function; a list from another read includes only the rows read and the card says so. The audience is the people ticked on the card (CPL-043). A draft about one listing ends with that listing's own facts and public page (CPL-047). The card shows the count, the draft and that nothing has been sent. Review and send hands the name, message and contact ids to the New Broadcast composer on web and mobile, in memory for that one navigation, where they are validated as record ids, shown as an audience the member can change, counted by the server and sent only by the member's own Send. A cut-off model reply still produces the broadcast with a default draft.",
           "tests": [
             {
               "file": "src/lib/copilot/live/agent.test.ts",
@@ -8492,7 +8713,7 @@
         },
         {
           "id": "CPL-037",
-          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them. The server words each listing from its own record (title, code, status, price in the account's currency, project or locality) by the rules of the other share messages: a confidential listing (showcase_visibility 'teaser') goes out as its neutral headline and price band, and a guarded location stays at its locality. Nothing the card says is used, neither its title, headings and rows, which can name a client or say what they viewed or dropped, nor its notes; the message opens with the number of listings instead. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. A listing without a public page (unpublished, sold or otherwise off the showcase) is left out of the message entirely, as are people and any other rows on the card; when none of the listings has a public page nothing is shared and the member is told why. A result with no listings is shared as it reads on the card. Web and mobile behave the same.",
+          "rule": "Sharing a Helper Live result that lists listings sends a message written for the person receiving it: each listing numbered, with its details and the link to its own public page, then one link that opens all of them. The server words each listing from its own record (title, code, status, price in the account's currency, project or locality) by the rules of the other share messages: a confidential listing (showcase_visibility 'teaser') goes out as its neutral headline and price band, and a guarded location stays at its locality. Nothing the card says is used, neither its title, headings and rows, which can name a client or say what they viewed or dropped, nor its notes; the message opens with the number of listings instead. The links are made when Share is pressed, only for listings of the member's own account that are on the showcase, read under the member's access. Each share is recorded as a showcase share (PRP-005) carrying the result's title, so every open is counted against that named share in Pulse. Only a member who may make changes can share this way, and a share that cannot be recorded hands out no link: in either case nothing is shared and the member is told why. A listing without a public page (unpublished, sold or otherwise off the showcase) is left out of the message entirely, as are people and any other rows on the card; when none of the listings has a public page nothing is shared and the member is told why. A result with no listings is shared as it reads on the card, after a warning when it names clients (CPL-048). Web and mobile behave the same.",
           "tests": [
             {
               "file": "src/lib/copilot/live/share-text.test.ts",
@@ -8537,7 +8758,7 @@
         },
         {
           "id": "CPL-038",
-          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar.",
+          "rule": "While Helper Live's microphone is open the bar shows it on web and mobile: a ring pulses on the mic and a wave scrolls with the level the microphone is really picking up, with a small ripple when nobody speaks. The panel opens when listening starts and closes when it ends, and is only as tall as its handle and the wave; a touch on the words or the handle closes or opens it without stopping the microphone. The text box wraps, scrolls and grows when touched, so a long transcript can be read whole before it is sent, and a touch on the words never replaces a text being written. While a task runs, a touch shows it in full. With reduced motion set on the device the ring and the ripple stay still. On mobile the bar sits above the tab bar on a tab screen and at the bottom edge on every other screen, so it never lies over the tabs, and a result card ends above the bar. On another screen it shrinks to a button (CPL-048).",
           "tests": [
             {
               "file": "src/lib/copilot/live/voice-activity.test.ts",
@@ -8662,7 +8883,7 @@
         },
         {
           "id": "CPL-043",
-          "rule": "A Helper Live broadcast lists everyone before it is sent, with their role and the reason they were picked, on web and mobile. Anyone marked Do not contact, who asked to stop, who turned updates off, who turned down the listing the message is about, who is closed or archived, or who has no phone number is left out with the reason and cannot be ticked. Weaker matches start unticked. The broadcast goes to exactly the people ticked, the count follows the ticks, and a later task about these people sees only the ticked ones.",
+          "rule": "A Helper Live broadcast lists everyone before it is sent, with their role and the reason they were picked, on web and mobile. Anyone marked Do not contact, who asked to stop, who turned updates off, who turned down the listing the message is about, who is closed or archived, or who has no phone number is left out with the reason and cannot be ticked. Weaker matches, and people under WhatsApp's marketing limit, start unticked. The broadcast goes to exactly the people ticked, the count follows the ticks, and a later task about these people sees only the ticked ones.",
           "tests": [
             {
               "file": "src/lib/copilot/live/people.test.ts",
@@ -8759,7 +8980,7 @@
         },
         {
           "id": "CPL-045",
-          "rule": "A personal WhatsApp follow-up is never offered for someone WhatsApp is limiting messages to, because a second number must not be used to get around a WhatsApp limit. That covers a recipient whose message Meta dropped under a marketing limit (131049 or 130472, as a code or as the stored wording), a recipient the business number was rate limited on (130429, 131056, or a row still waiting for its automatic retry), any recipient whose contact has a standing marketing pause, whatever made the message fail, and any failed recipient with no known reason (nothing stored, or only the fallback wording), because older broadcasts hold marketing-limit failures with no reason on the recipient. The card lists them as left out with the reason and no tick, even when the member names them, and the server refuses their chat with 409, mints no link and writes nothing. Opening a chat writes nothing for anyone and leaves an automatic retry alone, and skipping one makes no request: a send is recorded only by the PATCH the client makes after the chat was opened and the member says it went.",
+          "rule": "A personal WhatsApp follow-up treats the kinds of WhatsApp limit differently. Someone Meta is holding marketing messages from (131049 or 130472, as a code or as the stored wording, or a standing marketing pause on the contact) can be messaged from the member's own number only by the member's own choice: they are listed under their own heading, never start ticked, even when the member names them, and carry a warning, shown again before their chat opens, to write only to someone expecting it. No chat is offered for a recipient the business number was rate limited on (130429, 131056, or a row still waiting for its automatic retry, whatever else applies) or for a failed recipient with no known reason (nothing stored, or only the fallback wording): the card lists them as left out with the reason and no tick, and the server refuses their chat with 409, mints no link and writes nothing. A stop, Do not contact or a dead number always blocks. Opening a chat writes nothing for anyone and leaves an automatic retry alone, and skipping one makes no request: a send is recorded only by the PATCH the client makes after the chat was opened and the member says it went.",
           "tests": [
             {
               "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
@@ -8802,6 +9023,222 @@
             "src/lib/copilot/live/agent.ts",
             "src/components/copilot/live-follow-up.tsx",
             "mobile/components/live-follow-up.tsx"
+          ]
+        },
+        {
+          "id": "CPL-046",
+          "rule": "Asking Helper Live to send from the member's own WhatsApp stays on their own WhatsApp. When a sent broadcast is open or on the card, or its failures were the last thing the member asked about, the request is taken as a follow-up of that broadcast (CPL-044), without needing to say who missed it. A broadcast that was only drafted does not count, and a request that names a listing or a person is still an ordinary share. In every other case the card gives the words and opens each person's contact, and never a chat in the business inbox. When nobody can be ticked at once the card says why first, and offers to open the broadcast to retry.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent-people.test.ts",
+              "case": "[CPL-046]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/results.ts",
+            "src/lib/copilot/live/follow-up.ts"
+          ]
+        },
+        {
+          "id": "CPL-047",
+          "rule": "Before a Helper Live broadcast the card says who may not get it or already had one: people under WhatsApp's marketing limit are listed apart and not ticked, and the summary counts those ticked who missed the last broadcast and those already sent a broadcast about the same listing or project. What was sent before is read from the account's own newest broadcasts by name and message, so the Helper does not say nothing was sent without looking, and says when it could not read them all. A broadcast about one listing ends with that listing's price and details and its public page, taken from its own record by the showcase rules, so a confidential listing gives neither its price nor its project; with no public page for these people the card says the message has no link.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/broadcast-history.test.ts",
+              "case": "[CPL-047]"
+            },
+            {
+              "file": "src/lib/copilot/live/listing-offer.test.ts",
+              "case": "[CPL-047]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent-people.test.ts",
+              "case": "[CPL-047]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/broadcast-history.ts",
+            "src/lib/copilot/live/listing-offer.ts",
+            "src/lib/copilot/live/agent.ts",
+            "src/app/api/copilot/live/route.ts"
+          ]
+        },
+        {
+          "id": "CPL-048",
+          "rule": "The Helper Live bar keeps out of the way and keeps its place on web and mobile. When another screen opens and nothing is being said, typed, shown or run, the bar shrinks to a small button clear of a composer or a Send button, and a tap brings it back. The card stays while the next task runs, until the new one replaces it. Sharing a result that names clients and lists no listings first says how many client records it holds and that anyone who gets it can read and forward it; nothing is shared until the member confirms.",
+          "tests": [
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "src/lib/copilot/live/share-text.test.ts",
+              "case": "[CPL-048]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-048]"
+            }
+          ],
+          "guards": [
+            "src/components/copilot/copilot-live.tsx",
+            "mobile/components/copilot-live.tsx",
+            "src/lib/copilot/live/share-text.ts",
+            "mobile/lib/copilot-live.ts"
+          ]
+        },
+        {
+          "id": "CPL-049",
+          "rule": "A Helper Live card lists a record once. A record found by more than one list stays in the first and names the other list there, the later list and its count leave it out, and a role is said once on a row.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-049]"
+            },
+            {
+              "file": "src/lib/copilot/live/people.test.ts",
+              "case": "[CPL-049]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/agent.ts",
+            "src/lib/copilot/live/people.ts"
+          ]
+        },
+        {
+          "id": "CPL-051",
+          "rule": "The server keeps the last five Helper Live results of each member in each workspace for 30 days, so they survive a restart and show on web and mobile. Only the member can read their own; the server alone writes and deletes them. The history button is on the Live bar whenever no task is running and no card is open, and says No results yet, Loading or offers a retry instead of hiding. A row about a record is stored by its id, without the record's name, and shows today's details when opened; a record that is gone or closed loses its row. Opening a result runs no task and uses no AI credits. In a reopened broadcast or follow-up, anyone who must not be messaged now or was already reached loses their tick, with the reason. Clear history asks first and deletes them on every device. They are never written to the device, deleted with the login or the workspace, not handed to the workspace owner, and do not stop someone from accepting a team invitation.",
+          "tests": [
+            {
+              "file": "src/app/api/copilot/live/route.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/lib/copilot/live/saved-results.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/lib/copilot/live/results.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/app/api/copilot/live/history/route.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/app/api/cron/ai-call-log-cleanup/route.test.ts",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-051]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[CPL-051]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/saved-results.ts",
+            "src/lib/copilot/live/results.ts",
+            "src/app/api/copilot/live/history/route.ts",
+            "src/components/copilot/use-live-results.ts",
+            "mobile/lib/use-live-results.ts",
+            "mobile/lib/query.ts",
+            "supabase/migrations/20261229124300_copilot_live_results.sql",
+            "supabase/migrations/20261229124400_copilot_live_results_are_personal.sql"
+          ]
+        },
+        {
+          "id": "CPL-052",
+          "rule": "Helper Live prepares a brokerage invoice when asked for one. The card shows the customer, property, deal, brokerage, discount, GST and total worked out by the code that makes the invoice, and nothing is written until the member presses Create draft invoice. That makes a draft on the customer's open deal, or on a new deal, and opens it to check; it is never issued or sent by the Helper. A property that is not in the inventory is printed in the member's words, a listing with another number is never linked in its place, the card says when creating the deal marks its listing Under Contract, and figures already on a deal are not replaced. A correction in the next message carries on with the same invoice. Pressing twice opens the same draft. A view-only member cannot create one.",
+          "tests": [
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/invoice.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/invoice-draft.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/app/api/copilot/live/invoice/route.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/components/copilot/copilot-live.test.tsx",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-052]"
+            },
+            {
+              "file": "mobile/lib/copilot-live.test.ts",
+              "case": "[CPL-052]"
+            }
+          ],
+          "guards": [
+            "src/lib/copilot/live/invoice.ts",
+            "src/lib/copilot/live/invoice-draft.ts",
+            "src/app/api/copilot/live/invoice/route.ts",
+            "src/lib/invoices/create-draft.ts"
+          ]
+        },
+        {
+          "id": "CPL-053",
+          "rule": "A site, plot or unit number finds its listing. Helper Live and the Inventory search read \"site number 27 HBR Layout\" as unit 27 in HBR Layout and look for it in the unit number, title and address, so 127 or 28 is not a match. When no listing has the number the Helper knows it, and recent listings are not presented as if they matched.",
+          "tests": [
+            {
+              "file": "src/lib/inventory/unit-number.test.ts",
+              "case": "[CPL-053]"
+            },
+            {
+              "file": "src/lib/copilot/live/records.test.ts",
+              "case": "[CPL-053]"
+            },
+            {
+              "file": "src/lib/copilot/live/agent.test.ts",
+              "case": "[CPL-053]"
+            }
+          ],
+          "guards": [
+            "src/lib/inventory/unit-number.ts",
+            "src/lib/copilot/live/records.ts"
+          ]
+        },
+        {
+          "id": "CPL-050",
+          "rule": "When a broadcast finishes sending, whoever sent it is told once, in the app and by push, how many went out and how many failed so far, and the notice opens the broadcast. The broadcast's own screen says the same when it finishes while open. A recipient's failure reason is shown in full on web and mobile.",
+          "tests": [
+            {
+              "file": "src/lib/broadcast-status.test.ts",
+              "case": "[CPL-050]"
+            },
+            {
+              "file": "src/lib/broadcasts/dispatch-lease.test.ts",
+              "case": "[CPL-050]"
+            },
+            {
+              "file": "src/lib/copilot/live/surfaces.test.ts",
+              "case": "[CPL-050]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcast-status.ts",
+            "src/lib/broadcasts/sender.ts",
+            "src/app/(dashboard)/broadcasts/[id]/page.tsx",
+            "mobile/app/(app)/broadcast/[id].tsx",
+            "mobile/lib/notification-target.ts"
           ]
         }
       ]
@@ -9006,6 +9443,23 @@
           ]
         },
         {
+          "id": "ACC-036",
+          "rule": "An open to-do, appointment or deal is always held by somebody who is still in the workspace. assigned_to holds a row and, when it is empty, the creator (user_id) does: reminders, digests, calendars, the calendar feed and deal dates all read it that way. deals.assigned_to is profiles.id; the other two are the login's id. A BEFORE trigger on todos, appointments and deals settles it whenever an open row is added, reassigned or reopened, whoever writes it (a form, an API route, the bot, an automation, an old tab): an assignee outside the account is cleared, which gives the row back to its creator, and if the creator has left as well it is assigned to the account owner. It reads the profiles FOR SHARE, so a row saved at the moment somebody is removed cannot stay with them. A creator who has left is no longer reminded about an open appointment held by somebody else (remind_creator). When the rule takes away an assignee who has left, or their login is deleted, the creator's own reminder is turned on, so an appointment booked for a teammate with remind_creator off still reminds somebody; the same happens when an unassigned appointment passes to the account owner because its creator's login is deleted; it stays off when the creator turned it off on their own appointment or unassigned a teammate by hand, and they can turn it off again. A trigger on profiles puts the open rows of the account being left through the same rule when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id); when the login is deleted, the foreign keys and ACC-027 do. Finished work is a record and keeps its names: a completed to-do, a completed or cancelled appointment, a won or lost deal. user_id is never changed by either trigger, because the team leaderboard counts won deals by it. updated_at does not move when somebody leaves, as in ACC-027. A role, team or name change inside the account moves nothing, and somebody who joins again does not get the work back. Before this, a person removed from the team kept their open work, went on getting its reminders with client names and numbers, and nobody still in the workspace was reminded. The regression cases run the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/open-work-stays-with-members.test.ts",
+              "case": "[ACC-036]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228122000_open_work_stays_with_members.sql",
+            "supabase/migrations/20261228132500_departed_assignee_reminds_creator.sql",
+            "src/lib/calendar/reminder-members.ts",
+            "src/lib/calendar/todo-reminders.ts",
+            "src/lib/deals/deadlines.ts"
+          ]
+        },
+        {
           "id": "ACC-030",
           "rule": "A person who leaves a workspace leaves none of its conversations or contacts assigned to them. A trigger on profiles clears conversations.assigned_agent_id, for every status, in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id) and when it is deleted, which is what deleting the login does. A second trigger clears contacts.assigned_agent_id when the profile moves; when it is deleted, that column's foreign key does. assigned_team_id stays on both: a conversation or contact with no team becomes one any leader of the account can read and update, and one held by a team stays with that team, visible to its leader and not to the leaders of other teams. A role, team or name change inside the account clears nothing. conversations.assigned_agent_id has no foreign key, so nothing else does this. handoff_contact refuses a new agent outside the account, and no writer hands a conversation back to somebody who has left: routing, the automation step that assigns a specific agent and the flow handoff node that names one all check through resolveTeamForAgent that the agent is still in the account. The automation step then leaves the conversation as it is, and the handoff goes to the current assignee or the flow's own user. Before this, a departed agent's conversations, and the contacts of one removed from the team, were hidden from leaders until a manager or coordinator reassigned them, new messages in those conversations were not routed again, and alerts went to the person who had left. The regression cases run the migrations, remove_account_member and the row policies in a scratch Postgres where one is installed.",
           "tests": [
@@ -9032,6 +9486,49 @@
             "src/lib/whatsapp/routing-engine.ts",
             "src/lib/automations/engine.ts",
             "src/lib/flows/engine.ts"
+          ]
+        },
+        {
+          "id": "ACC-037",
+          "rule": "A person who leaves a workspace gets no in-app, push or WhatsApp alert about it. When the profile moves to another account, a trigger on profiles calls hand_over_departed_member for the account being left. It gives the account owner whatsapp_config.user_id, which is the last fallback recipient of most agent alerts, flows.user_id, automations.user_id and the user_id of flow runs still active, and it clears property_portal_listings.user_id, where the expiry reminder falls back to the owner. A finished run is a record and keeps its user. updated_at does not move, except on portal listings, where nothing reads it as activity. Whatever still names somebody outside the account is caught where it is sent. createNotification looks the recipient up in the account on every call: somebody who is not a member is replaced by the account owner on every channel, a daily digest is not sent to anyone else, and if the lookup fails nobody is alerted. An alert held for quiet hours is checked again when it is delivered. Code that sends to a member's own WhatsApp without createNotification (the event brief, the morning digest and the overdue nudge in agent-reminders, the reschedule and confirmation ping in reminder-reply, resolveOwnerWhatsAppContact and resolveAssignedAgent) reads the profile by account as well as by user, and the public requirements form files a lead under a referring agent only while they are in the account. Before this, a removed admin who had connected WhatsApp went on receiving alerts with client names and numbers, and a removed agent was still briefed on appointments. Who holds the open to-dos, appointments and deals of somebody who left is ACC-036, their conversations and contacts ACC-030, their listings ACC-035, and a deleted login ACC-027. The regression cases run the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/hand-over-departed-member-rows.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/notifications/create.recipient.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/calendar/agent-reminders.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/whatsapp/inbound/reminder-reply.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/inventory/location-requests.flow.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/lib/voice/assigned-agent.test.ts",
+              "case": "[ACC-037]"
+            },
+            {
+              "file": "src/app/api/public/requirements/tenant-scoping.test.ts",
+              "case": "[ACC-037]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228123000_hand_over_departed_member_rows.sql",
+            "src/lib/notifications/create.ts",
+            "src/lib/calendar/agent-reminders.ts",
+            "src/lib/whatsapp/inbound/reminder-reply.ts",
+            "src/lib/inventory/location-requests.ts",
+            "src/lib/voice/assigned-agent.ts",
+            "src/app/api/public/requirements/route.ts"
           ]
         },
         {
@@ -9285,6 +9782,34 @@
             "supabase/migrations/20261227070500_tranche_guard_allows_account_delete.sql",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-035",
+          "rule": "A person who leaves a workspace is no longer the creator of its listings. properties.user_id is the member who added the listing, and it is who an alert goes to when the contact has no agent (hot viewers, showcase check-in replies, dropped, sold and reviewed enquiries, listing feedback, preference next steps), and who showcase enquiries, questions, document requests, location requests and reshare links are filed under. Its foreign key clears it when the login is deleted; a trigger on profiles clears it in the account being left when the profile moves to another account (remove_account_member, redeem_invitation, or any later function that changes profiles.account_id). It becomes NULL, never another member: every reader of properties.user_id must accept NULL, which listings added from the owner portal already have, and fall back to the workspace's own default, the member whose WhatsApp connection it is or the account owner. GET /api/properties/[id]/imports leaves an empty importer out of its profile lookup, because a null in that filter is not a uuid and failed the request. properties.updated_at does not move, as it does not when a login is deleted (ACC-027): the sitemap and the listing page give it to search engines and top listings are ranked by it. A role, team or name change inside the account clears nothing, and somebody who joins again does not get their listings back. Before this, a person removed from the team kept getting push and WhatsApp alerts, with client names and numbers, about every listing they had added. The regression case runs the migration and remove_account_member in a scratch Postgres where one is installed.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/clear-departed-listing-creator.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/imports/route.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/showcase/hot-viewers.test.ts",
+              "case": "[ACC-035]"
+            },
+            {
+              "file": "src/lib/whatsapp/enquiry-close.test.ts",
+              "case": "[ACC-035]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228114700_clear_departed_listing_creator.sql",
+            "src/app/api/properties/[id]/imports/route.ts",
+            "src/lib/showcase/hot-viewers.ts",
+            "src/lib/whatsapp/enquiry-close.ts"
           ]
         },
         {
@@ -9567,14 +10092,14 @@
         },
         {
           "id": "ACC-020",
-          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. Mobile only: the web gate has no delete button.",
+          "rule": "A signed-in staff user can delete their account from the mobile app before verifying a phone. The phone-verification screen, the only screen an unverified session can open, carries the same Delete my account row as the More tab, at both the number and the code stage, with the same two prompts. Both screens take the wording from deleteAccountConsequence: an owner is told the workspace goes with them, a member that it stays, and while the profile has not loaded the prompt states both outcomes, never the member one alone, because the server deletes an owner's workspace whatever the app knew. DELETE /api/account/delete never reads the phone and resolves the role from its own profile read. A login with no profile row (a sign-up whose bootstrap failed) is deleted on its own, and only once the service-role checks find no profile, no workspace it owns and no Den or buyer identity for it; any of those is refused with 403 and a failed check deletes nothing. The verification flow itself is unchanged. The web gate offers the same delete (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
               "case": "[ACC-020]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-020]"
             },
             {
@@ -9585,13 +10110,13 @@
           "guards": [
             "mobile/app/(app)/verify-phone.tsx",
             "mobile/components/delete-account-row.tsx",
-            "mobile/lib/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
             "src/app/api/account/delete/route.ts"
           ]
         },
         {
           "id": "ACC-029",
-          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; the web has no delete button.",
+          "rule": "An archived workspace does not stop anyone deleting their account. DELETE /api/account/delete resolves its caller with getCurrentAccount({ allowArchived: true }) and then treats an archived workspace like an active one: teammates move to their own workspaces, the workspace goes with the owner and its subscription is cancelled; a member's own login goes and the archived workspace stays. The typed confirmation and the refusal of a read-only owner still apply. It is the only route that may pass allowArchived. Every other route still answers an archived caller with 403, because archiving stops the workspace being used. The mobile app has no archived screen, so its Delete my account row stays reachable; on the web the archived notice covers Settings, so it carries Delete my account itself, beside Sign Out (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/account/delete/route.test.ts",
@@ -9609,14 +10134,14 @@
         },
         {
           "id": "ACC-042",
-          "rule": "The deletion wording never claims more than the code deletes. Deleting a workspace deletes its database records and its contact photos; every other stored file stays with no erasure date, and those in public buckets (listing, project, chat, template, flow, greeting, announcement, profile and branding files) still open for anyone with the link. Beta invitations the workspace sent, and the one it came from, stay without a link to it and can hold a name or label, phone and email. The privacy page says all of this, that a member's workspace and an agency's own records stay, that a login deleted from the owner portal stays when it is also used for a workspace or as a buyer (ACC-031), that a portal on a login deleted from the staff app goes with it, what an owner's own deletion adds to the administrator log (ACC-040), and that a deletion by the platform team deletes each member's login unless it is also used for a portal or another workspace (ACC-031). The mobile owner and unknown-role prompts list files, invitations, payment records and the admin log as staying, and the last prompt says only that what is deleted cannot be restored. A change to what the delete routes remove or to a bucket's visibility must update the wording.",
+          "rule": "The deletion wording never claims more than the code deletes. Deleting a workspace deletes its database records and, through the storage-deletions job, its stored files (ACC-024). What stays is a listing photo or video another workspace still shows, as that workspace's copy, a flow file still in use, and files left by deletions made before that job existed, which have no erasure date. Beta invitations the workspace sent, and the one it came from, stay without a link to it and can hold a name or label, phone and email. The privacy page says all of this, that a member's workspace and an agency's own records stay, that a login deleted from the owner portal stays when it is also used for a workspace or as a buyer (ACC-031), that a portal on a login deleted from the staff app goes with it, what an owner's own deletion adds to the administrator log (ACC-040), and that a deletion by the platform team deletes each member's login unless it is also used for a portal or another workspace (ACC-031). It also tells owners to save the business records they must keep, because they are deleted with the workspace. The owner and unknown-role prompts, on web and mobile, say the same and list those files, invitations, payment records and the admin log as staying, and the last prompt says only that what is deleted cannot be restored. A change to what the delete routes remove or to a bucket's visibility must update the wording.",
           "tests": [
             {
               "file": "src/app/privacy/page.test.tsx",
               "case": "[ACC-042]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-042]"
             }
           ],
@@ -9624,8 +10149,9 @@
             "src/app/privacy/page.tsx",
             "src/app/api/account/delete/route.ts",
             "src/app/api/admin/organizations/[id]/route.ts",
-            "mobile/lib/account-deletion.ts",
-            "mobile/components/delete-account-row.tsx"
+            "src/lib/auth/account-deletion-text.ts",
+            "mobile/components/delete-account-row.tsx",
+            "src/lib/storage/stored-file-deletion.ts"
           ]
         },
         {
@@ -9649,6 +10175,34 @@
           ]
         },
         {
+          "id": "ACC-045",
+          "rule": "The privacy page says what search, the Helper and the AI features send to Google, what is saved of a Helper question or recording, that searches and views on an agency's public pages are saved and shown to it, that ai_call_log keeps up to 500 characters of each AI request and reply with no workspace or user on it, that a daily job deletes those entries after 30 days, that Helper use is recorded with the user ID, which customer details an invoice stores, and which of these records outlive a deleted workspace. A change to any of them, including a new erasure period, updates the page in the same pull request.",
+          "tests": [
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[ACC-045]"
+            },
+            {
+              "file": "src/lib/ai/call-log-retention.test.ts",
+              "case": "[ACC-045]"
+            },
+            {
+              "file": "src/app/api/cron/ai-call-log-cleanup/route.test.ts",
+              "case": "[ACC-045]"
+            }
+          ],
+          "guards": [
+            "src/app/privacy/page.tsx",
+            "src/lib/ai/call-log.ts",
+            "src/lib/ai/call-log-retention.ts",
+            "src/lib/copilot/events.ts",
+            "src/lib/copilot/voice-log.ts",
+            "src/lib/copilot/unmet.ts",
+            "src/lib/copilot/qa-cache.ts",
+            "src/app/api/public/showcase-events/route.ts"
+          ]
+        },
+        {
           "id": "ACC-021",
           "rule": "A signed-up person whose own workspace holds only rows the system put there can accept a team invitation, whether or not they signed up with its token. redeem_invitation decides this through account_holds_user_data, which ignores the reminder templates created with the account, marketplace flow drafts, the default pipeline and its journey stages, a Starter subscription, a wallet without purchased credits, and the logs, notifications and device registrations the system writes; each of the seeded rows counts as the person's own once it is edited. A row in any other table whose rows are deleted with the account counts as user data, including a table added later, because the tables are read from the foreign keys to accounts and not from a list. Accepting deletes the old workspace, so one with user data, a paid plan, purchased credits or another member is refused with SQLSTATE 23505 (409 on the join page), and nothing changes: the workspace stays, and the invitation stays unspent. The old account is locked from before the check until the delete, so nothing can be added to it in between. The person's registered phones move to the new team before the delete, so push notifications keep reaching them without an app restart. Before this, the seeded templates made every email sign-up count as a workspace with data, and no invitation could be accepted. Invitation acceptance is a browser-bound surface: no mobile counterpart.",
           "tests": [
@@ -9661,6 +10215,96 @@
             "supabase/migrations/20261227061616_redeem_invitation_ignores_seeded_rows.sql",
             "src/app/api/invitations/[token]/redeem/route.ts",
             "src/lib/pipelines/default-stages.ts"
+          ]
+        },
+        {
+          "id": "ACC-024",
+          "rule": "Deleting a workspace deletes its stored files too, and deleting a login deletes its profile photos. The deletion's own transaction queues the job (AFTER DELETE triggers on accounts and profiles into storage_deletion_jobs), so every way of deleting is covered (self-service, platform admin, joining another workspace by invitation) and a deletion that rolls back queues nothing. /api/cron/storage-deletions works through the queue every 15 minutes and keeps a job open, with its attempts and last error, until the workspace's folder is empty in every bucket, nested folders included, except for that flow media; it deletes nothing while the workspace, or a profile for that login, still exists. A photo or video that another workspace still shows is found by its path in every workspace, never by source_property_id, which the deletion itself nulls: in a listing, or in a chat, broadcast, template, advert, article, greeting or brand card made from one, even after that workspace has deleted its imported listing. It is copied into that workspace's own folder, those records are pointed at the copy, and only a second look that finds nobody showing the original lets it be deleted: a failed copy, repoint or lookup leaves the original for the next run. Only the public property-images and property-videos are ever copied. A flow photo, video or document that a marketplace item, any flow or a chat still uses is neither copied nor deleted: publishing a flow puts the author's file address into every workspace's copy, so the one file stays where it is, for existing and new buyers alike, the job completes without it and files_kept counts it. A private photo is deleted with its owner's record and never handed to a workspace that names its path, because sharing a listing never shares its private photos; documents, deal files, chats, recordings, invoices, signatures and contact photos are always deleted. Contact photos are also removed at once by the two deletion routes (CTM-027); the job is their retry. A new storage bucket must be added to ACCOUNT_BUCKETS or USER_BUCKETS, or the coverage test fails. storage_deletion_jobs is open to the service role only and keeps counts, not file names, once a job is done. Server-side only: web and mobile call the same deletion routes.",
+          "tests": [
+            {
+              "file": "src/lib/storage/stored-file-deletion.test.ts",
+              "case": "[ACC-024]"
+            },
+            {
+              "file": "src/lib/migrations/storage-deletion-jobs.test.ts",
+              "case": "[ACC-024]"
+            },
+            {
+              "file": "src/app/api/cron/storage-deletions/route.test.ts",
+              "case": "[ACC-024]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/stored-file-deletion.ts",
+            "supabase/migrations/20261227064500_storage_deletion_jobs.sql",
+            "src/app/api/cron/storage-deletions/route.ts",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/admin/organizations/[id]/route.ts"
+          ]
+        },
+        {
+          "id": "ACC-044",
+          "rule": "A stored file path is not proof of whose file it names. Where the server reads, links to or removes a file with the service role by a path that a member can write, on a row or in a request, it first resolves the path through ownObjectKey and touches only an object in the workspace's own folder of the expected bucket, as it would be once the path is part of a storage address. A deal document must also be in its own deal's folder, for the agent, for a stakeholder's share link, for the AI read and when the document, the deal or its pipeline is deleted. Any other path is answered as not found, or as an upload that must be made first, before storage is touched and before a credit is spent. A signature image outside the workspace's folder leaves the invoice unsigned. Deleting a row whose path is not the workspace's own deletes the row and leaves the file.",
+          "tests": [
+            {
+              "file": "src/lib/storage/url.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/deals/[id]/documents/[docId]/extract/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/public/deal-share/[token]/documents/[docId]/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/deals/delete-deal.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/pipelines/delete-pipeline.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/invoice-settings/signature/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/lib/invoices/signature-image.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/contacts/[id]/calls/[callId]/recording/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/images/route.test.ts",
+              "case": "[ACC-044]"
+            },
+            {
+              "file": "src/app/api/properties/e-khata/route.test.ts",
+              "case": "[ACC-044]"
+            }
+          ],
+          "guards": [
+            "src/lib/storage/url.ts",
+            "src/lib/storage/deal-documents.ts",
+            "src/lib/inventory/gated-photos.ts",
+            "src/lib/invoices/server.ts",
+            "src/lib/deals/delete-deal.ts",
+            "src/lib/pipelines/delete-pipeline.ts",
+            "src/app/api/deals/[id]/documents/[docId]/route.ts",
+            "src/app/api/deals/[id]/documents/[docId]/extract/route.ts",
+            "src/app/api/public/deal-share/[token]/documents/[docId]/route.ts",
+            "src/app/api/invoice-settings/signature/route.ts",
+            "src/app/api/contacts/[id]/calls/[callId]/recording/route.ts",
+            "src/app/api/properties/images/route.ts",
+            "src/app/api/properties/e-khata/route.ts"
           ]
         },
         {
@@ -9690,7 +10334,7 @@
         },
         {
           "id": "ACC-031",
-          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. In the two self-service routes the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is the agency's own record and is not changed. The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The web has no delete button for either.",
+          "rule": "One login can be a workspace member's or owner's and also an owner or buyer portal user's: phone sign-in resolves to whichever auth user already holds the verified number, and nothing requires a portal user to have no profile. DELETE /api/den/account therefore removes only what it names. It first checks for a profile, an owned workspace and a buyer portal identity on the login; with any of them it deletes the den_users row alone and the login, the workspace and the buyer portal stay, and with none it deletes the auth user and lets den_users cascade, so a refused delete leaves the owner able to sign in and try again instead of losing the portal and keeping the login. A check that cannot be read answers 500 and deletes nothing. The response says which happened (loginDeleted). DELETE /api/account/delete is the other way round: it deletes the login, so an owner or buyer portal identity on it goes too (ACC-027). A platform admin deleting a workspace is not the person's own choice, so DELETE /api/admin/organizations/[id] deletes a member's login only when nothing else uses it: once the workspace is gone it checks each member for a profile, an owned workspace and an owner or buyer portal identity, and with any of them, or when a check cannot be read, the login and everything on it stays. One member's outcome never stops the next, the response counts the logins deleted (loginsDeleted), and the admin screen says before the deletion that such logins stay and afterwards how many did. When a person deletes their owner portal or their own staff login, the owner digest consent on the contacts the portal was actively linked to becomes declined once the delete has succeeded, never before, and the contacts themselves stay; buyer alert consent is not changed by either; only a buyer deleting the buyer portal changes it (ACC-041). The mobile prompts say this before anything is deleted: every staff prompt that a Portfolio on the same login is deleted too, and the Portfolio prompt that the login stays when it is also used for a workspace or as a buyer. After a Portfolio delete the app signs out, unless the login was kept and has a workspace profile: then it stays signed in, opens the workspace, drops the cached Portfolio data and says why. A login kept only for the buyer portal is signed out, because the app has no buyer side. The website offers both deletes too, and always signs out afterwards (ACC-043).",
           "tests": [
             {
               "file": "src/app/api/den/account/route.test.ts",
@@ -9705,7 +10349,7 @@
               "case": "[ACC-031]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
+              "file": "src/lib/auth/account-deletion-text.test.ts",
               "case": "[ACC-031]"
             },
             {
@@ -9719,9 +10363,67 @@
             "src/app/api/admin/organizations/[id]/route.ts",
             "src/lib/auth/login-uses.ts",
             "src/lib/den/account-deletion.ts",
-            "mobile/lib/account-deletion.ts",
+            "src/lib/auth/account-deletion-text.ts",
             "mobile/components/delete-account-row.tsx",
             "mobile/app/(den)/den/settings.tsx"
+          ]
+        },
+        {
+          "id": "ACC-041",
+          "rule": "A buyer can delete their own account from Settings in the buyer portal (DELETE /api/buyer/account), after typing DELETE. As with the owner portal (ACC-031), the login goes only when nothing else uses it: with a workspace profile, an owned workspace or an owner portal identity on it, only the buyer_users row is deleted, with its agency links and shortlist, and the login and everything else on it stays; with none, the auth user is deleted and the buyer identity cascades, so a refused delete leaves the buyer able to sign in and try again. When one of those checks, or the buyer's agency links, cannot be read, it answers 500 and deletes nothing. Once the delete has succeeded, never before, WhatsApp alert consent becomes declined on the contacts the buyer was actively linked to, the same as turning alerts off in the portal, because that switch is gone; the contacts themselves are the agencies' records and stay. The screen says all of this before the delete, and afterwards always signs the buyer out, even when the login stays, because opening the portal with a live session creates the buyer identity again. A failed delete leaves them signed in and says so. The buyer portal is web only, so the app has no counterpart.",
+          "tests": [
+            {
+              "file": "src/app/api/buyer/account/route.test.ts",
+              "case": "[ACC-041]"
+            },
+            {
+              "file": "src/components/buyer/delete-account-card.test.tsx",
+              "case": "[ACC-041]"
+            }
+          ],
+          "guards": [
+            "src/app/api/buyer/account/route.ts",
+            "src/lib/auth/login-uses.ts",
+            "src/lib/buyer/account-deletion.ts",
+            "src/components/auth/delete-account-button.tsx",
+            "src/components/buyer/delete-account-card.tsx",
+            "src/components/buyer/settings-content.tsx"
+          ]
+        },
+        {
+          "id": "ACC-043",
+          "rule": "Staff and property owners can delete their own account on the website as well as in the app, through the same routes: DELETE /api/account/delete for staff and DELETE /api/den/account for the owner portal. Staff find Delete my account at the end of Settings, Profile, whatever their role, and on each screen that can hold a signed-in staff user before they reach Settings: phone verification, profile setup and the archived workspace notice. The AI Assistant button is hidden on that notice, where it would cover the delete on a phone and could not answer. Property owners find it in Settings in the owner portal. Every one of them, and the buyer portal (ACC-041), opens the same dialog: it says what goes and what stays, and nothing is sent until DELETE is typed. What a staff member or a property owner loses is worded once, in src/lib/auth/account-deletion-text.ts, for the website and the app, so an owner is told the workspace goes, a member that it stays, and both outcomes are stated while the role is not known. Anyone who may own the workspace is also told that its subscription is cancelled at once (BIL-006). The website always signs out once the delete has succeeded, also when the login stays: opening the owner portal with a live session creates the portal identity again, and a browser can go back to it, which the app cannot. A delete that is refused or never reaches the server shows the server's reason and leaves the person signed in and able to try again.",
+          "tests": [
+            {
+              "file": "src/components/auth/delete-account-button.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/components/auth/delete-staff-account-button.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/components/den/delete-account-card.test.tsx",
+              "case": "[ACC-043]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[ACC-043]"
+            }
+          ],
+          "guards": [
+            "src/components/auth/delete-account-button.tsx",
+            "src/components/auth/delete-staff-account-button.tsx",
+            "src/components/settings/delete-account-card.tsx",
+            "src/components/den/delete-account-card.tsx",
+            "src/lib/auth/account-deletion-text.ts",
+            "src/app/(dashboard)/settings/page.tsx",
+            "src/app/(dashboard)/dashboard-shell.tsx",
+            "src/app/verify-phone/page.tsx",
+            "src/app/profile-setup/page.tsx",
+            "src/components/den/settings-content.tsx",
+            "src/app/api/account/delete/route.ts",
+            "src/app/api/den/account/route.ts"
           ]
         }
       ]
@@ -9821,28 +10523,29 @@
           ]
         },
         {
-          "id": "BIL-010",
-          "rule": "Deleting a workspace keeps what it paid ConvoReal and nothing else about it. A BEFORE DELETE trigger on accounts copies one row per successful payment (subscription charge, credit pack, marketplace item) into deleted_workspace_payments in the same transaction, so the owner's own deletion and the platform admin's both keep it and a delete that fails keeps nothing. A row holds the workspace id, what was bought, amount and currency where the app stored them, the gateway with its payment and order or subscription references, and the payment, deletion and erase-after dates: never a name, email, phone, business name or anything the brokerage recorded. A workspace that never paid leaves no row, and one subscription payment announced as both activated and charged leaves one. Only the service role can read or erase the table. Each row is erased by the daily cleanup-images cron once 31 March eight years after the financial year of the payment has passed in India. That period is provisional until an accountant or lawyer confirms it, and the privacy page presents it as a plan that may change, never as a legal requirement. The record is not anonymous: its references match the provider's records and its workspace id matches account_lifecycle_log, the separate admin log that has an entry for every deletion by an owner or a platform admin, keeps the workspace's name and, for a platform admin's, the members' emails, and has no erasure date. The privacy page lists the same fields and period, says both things and describes that log on its own; the mobile owner delete prompt says a payment record is kept, can still be matched, and is separate from that log, and that deleting adds an entry to the log (ACC-040).",
+          "id": "BIL-011",
+          "rule": "Deleting a workspace keeps what it paid ConvoReal and nothing else about it. A BEFORE DELETE trigger on accounts copies one row per successful payment (subscription charge, credit pack, marketplace item) and per processed Razorpay refund into deleted_workspace_payments in the same transaction, so the owner's own deletion and the platform admin's both keep it and a delete that fails keeps nothing. A row holds the workspace id, what was bought, amount and currency where the app stored them, the gateway with its payment, refund and order or subscription references, and the payment, deletion and erase-after dates: never a name, email, phone, business name or anything the brokerage recorded. A workspace that never paid leaves no row, and one subscription payment announced as both activated and charged leaves one. An amount the app never stored stays empty and is never filled from a price list. Only the service role can read the table, and nothing but erase_expired_deleted_workspace_payments(), called by the daily cleanup-images cron, can erase from it: a row goes once 31 March eight years after the financial year of the payment or refund has passed in India, whenever the workspace was deleted, and never while a row in deleted_workspace_payment_holds covers it. A hold left blank covers everything, also covers rows copied later, and is ended by a date, never deleted. The record is a cross-reference and does not replace invoices or books. That period is provisional until an accountant or lawyer confirms it, and the privacy page presents it as a plan that may change, never as a legal requirement. The record is not anonymous: its references match the provider's records and its workspace id matches account_lifecycle_log, the separate admin log that has an entry for every deletion by an owner or a platform admin, keeps the workspace's name and, for a platform admin's, the members' emails, and has no erasure date. The privacy page lists the same fields and period, says both things and describes that log on its own; the owner delete prompt on web and mobile says a payment record is kept, can still be matched, and is separate from that log, and that deleting adds an entry to the log (ACC-040).",
           "tests": [
             {
               "file": "src/lib/billing/deleted-workspace-payments.test.tsx",
-              "case": "[BIL-010]"
+              "case": "[BIL-011]"
             },
             {
               "file": "src/app/api/cron/cleanup-images/route.test.ts",
-              "case": "[BIL-010]"
+              "case": "[BIL-011]"
             },
             {
-              "file": "mobile/lib/account-deletion.test.ts",
-              "case": "[BIL-010]"
+              "file": "src/lib/auth/account-deletion-text.test.ts",
+              "case": "[BIL-011]"
             }
           ],
           "guards": [
-            "supabase/migrations/20261227080000_deleted_workspace_payments.sql",
+            "supabase/migrations/20261230093000_deleted_workspace_payments.sql",
             "src/lib/billing/deleted-workspace-payments.ts",
             "src/app/api/cron/cleanup-images/route.ts",
             "src/app/privacy/page.tsx",
-            "mobile/lib/account-deletion.ts"
+            "src/lib/auth/account-deletion-text.ts",
+            "docs/deleted-workspace-payment-retention.md"
           ]
         },
         {
@@ -9973,6 +10676,79 @@
             "supabase/migrations/20261228110600_team_insert_requires_plan.sql",
             "src/app/api/account/teams/route.ts"
           ]
+        },
+        {
+          "id": "BIL-009",
+          "rule": "Every Razorpay refund event is recorded once per refund in payment_refunds, against the workspace whose plan charge, credit top-up or add-on it pays back, or as unmatched when no workspace here is known for the payment. A refund still in progress never replaces a result, and of two results the one Razorpay reported last stands, so repeated or late events change nothing. A database failure answers 500 so Razorpay sends the event again. The platform admins are told once of each result, on WhatsApp too when a refund failed. A refund never changes the plan, the subscription or the credits by itself: it may be for a payment made twice. Admin → Billing lists the refunds, takes processed ones off the month's revenue when the payment was counted in it, and lets a platform admin take back the credits that payment bought and the workspace has not used. The database works out that number when asked, counting the oldest credits as used first, so credits from a later payment, an upgrade or an admin grant, a duplicate payment, or Starter's free monthly refill are never taken, however the workspace came to be on Starter, and nothing is taken twice. A workspace's refunds are deleted with it, once the processed ones are copied to its payment records (BIL-011); one Razorpay reports later is kept without a workspace, and /privacy says what that record holds.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/lib/migrations/payment-refunds.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/refunds/[id]/remove-credits/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/api/admin/billing-analytics/route.test.ts",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/(dashboard)/admin/billing-tab.test.tsx",
+              "case": "[BIL-009]"
+            },
+            {
+              "file": "src/app/privacy/page.test.tsx",
+              "case": "[BIL-009]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228121500_payment_refunds.sql",
+            "src/lib/billing/payment-refunds.ts",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/admin/refunds/[id]/remove-credits/route.ts",
+            "src/app/api/admin/billing-analytics/route.ts",
+            "src/app/(dashboard)/admin/refunds-card.tsx",
+            "src/app/privacy/page.tsx"
+          ]
+        },
+        {
+          "id": "BIL-010",
+          "rule": "A paid credit top-up is credited once and its order marked paid, whichever of the webhook, Verify Payments or the platform admin's manual grant confirms it, so the payment counts as revenue and leaves the pending list. What was bought, and for which workspace, is read from the order the server saved before the buyer could pay, never from the payment; checkout offers no payment when that order cannot be saved, and only the server writes these orders. A lookup, credit or save that fails answers 500, to Razorpay and to Stripe, so the payment is reported again. A payment for no order here, or for a workspace deleted since, is acknowledged and logged by its id so it can be refunded.",
+          "tests": [
+            {
+              "file": "src/app/api/billing/razorpay-webhook/topup.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/buy/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/verify-razorpay/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/topup-webhook-stripe/route.test.ts",
+              "case": "[BIL-010]"
+            },
+            {
+              "file": "src/lib/migrations/topup-orders-server-writes.test.ts",
+              "case": "[BIL-010]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228132040_topup_orders_server_writes.sql",
+            "src/app/api/billing/razorpay-webhook/route.ts",
+            "src/app/api/billing/credits/buy/route.ts",
+            "src/app/api/billing/credits/verify-razorpay/route.ts",
+            "src/app/api/billing/credits/topup-webhook-stripe/route.ts",
+            "src/app/api/admin/credits/manual-grant/route.ts"
+          ]
         }
       ]
     },
@@ -10050,6 +10826,26 @@
             "src/lib/voice/reminder-audio-worker.ts",
             "src/lib/voice/reminder-call.ts",
             "src/lib/appointments/reminder.ts"
+          ]
+        },
+        {
+          "id": "CRD-010",
+          "rule": "AI credit usage is shown on web (Settings, Credits) and mobile (Billing & AI Credits) from the one summary endpoint: credits used and each feature's share for this month, the last 30 days or the last 3 months, with the same range choices and the same feature names as the history. The endpoint reads every charge in the range in pages, so a busy workspace's total is never cut short at the API's row cap. A failed load says so and offers Retry instead of reading as no usage. On mobile the credits chip on the inbox and the AI credits row in More both open that screen.",
+          "tests": [
+            {
+              "file": "src/lib/format/credit-usage.test.ts",
+              "case": "[CRD-010]"
+            },
+            {
+              "file": "src/app/api/billing/credits/summary/route.test.ts",
+              "case": "[CRD-010]"
+            }
+          ],
+          "guards": [
+            "src/lib/format/credit-usage.ts",
+            "src/app/api/billing/credits/summary/route.ts",
+            "src/components/settings/credit-feature-chart.tsx",
+            "mobile/app/(app)/credits.tsx"
           ]
         },
         {
@@ -10454,7 +11250,7 @@
         },
         {
           "id": "CNV-012",
-          "rule": "A contact who owns a listing and was last sent somebody else's listing as a buyer (a share, photos or enquiry template naming it, within 14 days, and not superseded since by a message naming their own listing, an agent message naming it among others, an owner digest or consent template, or a quote of one) is answered by the buyer Q&A about that listing, never by the owner reply about their own; a thread whose latest listing is their own, or that names none, stays with the owner reply.",
+          "rule": "A contact who owns a listing and was last sent somebody else's listing as a buyer (a share, photos or enquiry template naming it, within 14 days, and not superseded since by a message naming their own listing, an agent message naming it among others, an owner digest or consent template, or a quote of one) is answered by the buyer Q&A about that listing, never by the owner reply about their own; a listing an agent or a broadcast pitched in prose (its project, narrowed by a stated figure when the project holds several) counts as sent at that message, and a quoted message that names somebody else's listing is always answered as a buyer whatever was sent since; a thread whose latest listing is their own, or that names none, stays with the owner reply.",
           "tests": [
             {
               "file": "src/lib/owners/owner-reply.test.ts",
@@ -10676,6 +11472,47 @@
               "file": "src/lib/inventory/document-requests.decide.test.ts",
               "case": "[DOC-003]"
             }
+          ]
+        },
+        {
+          "id": "DOC-004",
+          "rule": "A shared document link opens only a listing of the workspace that issued it. For any other listing the link page and the password check both answer as an invalid link, whatever its status or expiry, name nothing about the listing and record no view. A link with no expiry never opens.",
+          "tests": [
+            {
+              "file": "src/app/docs/[token]/page.test.tsx",
+              "case": "[DOC-004]"
+            },
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
+              "case": "[DOC-004]"
+            }
+          ],
+          "guards": [
+            "src/app/docs/[token]/page.tsx",
+            "src/app/api/public/documents/verify/route.ts"
+          ]
+        },
+        {
+          "id": "DOC-005",
+          "rule": "A document request is created only by the server: the showcase request form and an agent's own document link both go through their API routes, which check the listing and choose the status and the link. A visitor or a signed-in member can never insert one directly in the database.",
+          "tests": [
+            {
+              "file": "src/lib/migrations/document-requests-server-only.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/public/properties/[id]/document-request/route.test.ts",
+              "case": "[DOC-005]"
+            },
+            {
+              "file": "src/app/api/properties/[id]/document-requests/route.test.ts",
+              "case": "[DOC-005]"
+            }
+          ],
+          "guards": [
+            "supabase/migrations/20261228112500_document_requests_server_only.sql",
+            "src/app/api/public/properties/[id]/document-request/route.ts",
+            "src/app/api/properties/[id]/document-requests/route.ts"
           ]
         }
       ],
@@ -10919,6 +11756,106 @@
             "mobile/components/send-list-sheet.tsx",
             "mobile/app/(app)/broadcast-new.tsx"
           ]
+        },
+        {
+          "id": "BRC-005",
+          "rule": "The broadcast composer warns about its audience before sending, on web and mobile, however the broadcast was started, as a Helper Live broadcast does (CPL-047). It counts the people under WhatsApp's marketing limit, the others who missed the last broadcast that included them, and those already sent a broadcast mentioning a project the message names, all read from the account's own records. People under the limit are left out unless the agent unticks that; the recipient count, the confirmation, the send list, where they are marked Under WhatsApp limit, and the send all follow the choice, which the server applies only when the client asks for it, so an older app build sends as before. A send the limit leaves with nobody is refused with that reason. Send waits for the check, but a check that fails says so and never blocks sending.",
+          "tests": [
+            {
+              "file": "src/app/api/broadcasts/route.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/lib/broadcasts/audience-warnings.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/lib/broadcasts/audience-check.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/lib/broadcasts/audience-resolve.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/app/api/broadcasts/audience-warnings/route.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/components/broadcasts/step4-schedule-send.test.tsx",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[BRC-005]"
+            },
+            {
+              "file": "mobile/lib/broadcast-compose.test.ts",
+              "case": "[BRC-005]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcasts/audience-warnings.ts",
+            "src/lib/broadcasts/audience-check.ts",
+            "src/lib/broadcasts/sender.ts",
+            "src/app/api/broadcasts/audience-warnings/route.ts",
+            "src/app/api/broadcasts/route.ts",
+            "src/components/broadcasts/audience-warnings-card.tsx",
+            "mobile/components/audience-warnings-card.tsx",
+            "mobile/app/(app)/broadcast-new.tsx"
+          ]
+        },
+        {
+          "id": "BRC-006",
+          "rule": "A finished broadcast's own screen, on web and mobile, offers Send from personal WhatsApp beside Retry failed while anyone it did not reach has not been messaged that way. It opens the list and the one-chat-at-a-time steps Helper Live uses, under the same rules (CPL-044, CPL-045): someone under WhatsApp's marketing limit starts unticked with a warning, anyone who must not be messaged or whom the business number is still retrying is left out with the reason, and a send is recorded only when the member says it went. Nobody is left out for their role, because the member picked them for the broadcast. When the message clearly names one available listing, each chat carries that person's own tracked link unless the member unticks it; otherwise no link is added and the screen says so. When the broadcast's words differed per person the member writes the message first.",
+          "tests": [
+            {
+              "file": "src/lib/broadcasts/personal-list.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/lib/learning/subject.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/app/api/broadcasts/[id]/personal/route.test.ts",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/components/broadcasts/personal-send-dialog.test.tsx",
+              "case": "[BRC-006]"
+            },
+            {
+              "file": "src/lib/mobile-parity.test.ts",
+              "case": "[BRC-006]"
+            }
+          ],
+          "guards": [
+            "src/lib/broadcasts/personal-list.ts",
+            "src/lib/copilot/live/unreached.ts",
+            "src/app/api/broadcasts/[id]/personal/route.ts",
+            "src/components/broadcasts/personal-send-dialog.tsx",
+            "mobile/components/personal-send-sheet.tsx",
+            "mobile/app/(app)/broadcast/[id].tsx"
+          ]
+        },
+        {
+          "id": "BRC-007",
+          "rule": "Retry failed puts a broadcast's failed and rate-limited recipients back in the queue and sends them through the sender the broadcast first went out with, so a retry carries the same template values, header media and language, leaves out anyone who has since opted out, and cannot run beside another send of the same broadcast. It is held to the same limit on how often a member may start a send. The reply counts what became of the people it retried, and one still waiting is counted as to be tried again. If the broadcast cannot be reopened, everyone goes back as they were and nobody is messaged.",
+          "tests": [
+            {
+              "file": "src/app/api/broadcasts/[id]/retry-failed/route.test.ts",
+              "case": "[BRC-007]"
+            },
+            {
+              "file": "src/lib/broadcasts/retried-recipient.test.ts",
+              "case": "[BRC-007]"
+            }
+          ],
+          "guards": [
+            "src/app/api/broadcasts/[id]/retry-failed/route.ts",
+            "src/lib/broadcasts/sender.ts"
+          ]
         }
       ]
     },
@@ -11019,7 +11956,7 @@
         },
         {
           "id": "UIX-011",
-          "rule": "The mobile property and deal screens never strand an agent or silently drop their work. Property detail and property edit show a loader while the listing loads, Property not found with Back when it no longer exists, and Couldn’t load this property with Retry when the fetch fails, never an endless spinner. The Deals board keeps its skeleton until pipelines, stages and deals have loaded and shows Couldn’t load deals with Retry on a failure instead of No pipeline yet; Journeys, the Properties list (with no rows) and every Deal workspace tab (Money, Timeline, Milestones, Tasks, Invoices, Documents, Stakeholders, Updates) show a retry instead of an empty or endless state when their first load fails, and the Properties list shows a footer spinner while the next page loads. Property edit holds Save, labelled Uploading photos…, while photos upload; the photo editor shows Uploading N of M, retries a photo whose request never reached the server (a dropped connection or a failed DNS lookup) twice, after one and three seconds, before counting it as failed, keeps uploading past a failed photo and offers Retry failed, explains a dropped connection in plain words instead of the raw network exception (the web property form's photo and document uploads retry and explain the same way through withUploadRetry and uploadFailureReason in src/lib/inventory/upload-batch.ts), gives its cover and remove buttons a 44pt touch target and offers Undo after removing a photo. Leaving property edit or the deal form with unsaved changes asks Discard changes? (Keep editing / Discard) on back and swipe, and never after a successful save or delete. A property validation or save error scrolls into view with a warning haptic and clears as soon as any field changes. A deal value typed with commas or a currency symbol (1,50,00,000, ₹45,00,000) is read through parseAmountInput in src/lib/format/currency.ts on the mobile and web deal forms, the mobile hint under it uses the deal's currency, its fields carry labels, and a disabled Create or Save says what is missing. The Money tab keeps an unsaved draft across tab switches and refetches and reads No changes, disabled, when nothing differs. Reopen on a paid deal asks Move back to Brokerage Pending? before moving it. A deal save or delete refreshes property lists and details, and removing a journey branch refreshes the deals board, Focus, records and dashboard. The web deal form reads its value through the same parseAmountInput in a text field, so commas, a currency prefix and exponent notation reach it intact, and a photo removed in the web property editor offers Undo for six seconds.",
+          "rule": "The mobile property and deal screens never strand an agent or silently drop their work. Property detail and property edit show a loader while the listing loads, Property not found with Back when it no longer exists, and Couldn’t load this property with Retry when the fetch fails, never an endless spinner. The Deals board keeps its skeleton until pipelines, stages and deals have loaded and shows Couldn’t load deals with Retry on a failure instead of No pipeline yet; Journeys, the Properties list (with no rows) and every Deal workspace tab (Money, Timeline, Milestones, Tasks, Invoices, Documents, Stakeholders, Updates) show a retry instead of an empty or endless state when their first load fails, and the Properties list shows a footer spinner while the next page loads. Property edit holds Save, labelled Uploading photos…, while photos upload; the photo editor shows Uploading N of M, retries a photo whose request never reached the server (a dropped connection or a failed DNS lookup) twice, after one and three seconds, before counting it as failed, keeps uploading past a failed photo and offers Retry failed, explains a dropped connection in plain words instead of the raw network exception (the web property form's photo and document uploads retry and explain the same way through withUploadRetry and uploadFailureReason in src/lib/inventory/upload-batch.ts), gives its cover and remove buttons a 44pt touch target and offers Undo after removing a photo. Leaving property edit or the deal form with unsaved changes asks Discard changes? (Keep editing / Discard) on back and swipe, and never after a successful save or delete. Every guarded mobile screen leaves by lifting the guard (the repeat callback or the function usePreventRemove returns): sending the blocked navigation again while the guard is up is blocked again until React stops with a maximum update depth error, which froze the app after a save. A property validation or save error scrolls into view with a warning haptic and clears as soon as any field changes. A deal value typed with commas or a currency symbol (1,50,00,000, ₹45,00,000) is read through parseAmountInput in src/lib/format/currency.ts on the mobile and web deal forms, the mobile hint under it uses the deal's currency, its fields carry labels, and a disabled Create or Save says what is missing. The Money tab keeps an unsaved draft across tab switches and refetches and reads No changes, disabled, when nothing differs. Reopen on a paid deal asks Move back to Brokerage Pending? before moving it. A deal save or delete refreshes property lists and details, and removing a journey branch refreshes the deals board, Focus, records and dashboard. The web deal form reads its value through the same parseAmountInput in a text field, so commas, a currency prefix and exponent notation reach it intact, and a photo removed in the web property editor offers Undo for six seconds.",
           "tests": [
             { "file": "src/lib/mobile-parity.test.ts", "case": "[UIX-011]" },
             { "file": "src/lib/format/currency.test.ts", "case": "[UIX-011]" },
@@ -11140,6 +12077,37 @@
             {
               "file": "src/lib/mobile-parity.test.ts",
               "case": "[UIX-057]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-058",
+          "rule": "The mobile app's aurora background covers the whole screen at any width, including an unfolded foldable or a tablet. The bundled image is 720 dp wide and React Native gives a bundled image its own size unless the style names one, so the image names a width and height of 100% rather than relying on absolute edges, which left a plain strip with a visible seam on the right of wider screens.",
+          "tests": [
+            {
+              "file": "mobile/lib/aurora-background.test.ts",
+              "case": "[UIX-058]"
+            }
+          ]
+        },
+        {
+          "id": "UIX-060",
+          "rule": "An avatar's initials are whole letters. firstLetter in src/lib/format/first-letter.ts reads a name by character, not by UTF-16 half, and turns a decorative Unicode letter into the plain one, so a WhatsApp name written in script letters shows SP instead of replacement marks. Mobile avatars and the web inbox, requirements and property matches all use it.",
+          "tests": [
+            {
+              "file": "src/lib/format/first-letter.test.ts",
+              "case": "[UIX-060]"
+            },
+            { "file": "mobile/lib/format.test.ts", "case": "[UIX-060]" }
+          ]
+        },
+        {
+          "id": "UIX-059",
+          "rule": "A mobile API call never waits forever. fetch settles when the reply's headers arrive, so apiFetch limits reading the body as well as waiting for the reply; a body that never finishes ends as a timeout. After an accepted change it asks the agent to check whether the change went through, because the server has already acted; after a read or a refusal it says to try again. Edit property uses nothing from the reply, so its save finishes as soon as the server confirms it.",
+          "tests": [
+            {
+              "file": "mobile/lib/api.test.ts",
+              "case": "[UIX-059]"
             }
           ]
         }

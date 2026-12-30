@@ -39,17 +39,23 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { PersonalSendDialog } from '@/components/broadcasts/personal-send-dialog';
 import { ReengagementOutcome } from '@/components/reengagement/reengagement-outcome';
 import { isReengagementTemplate } from '@/lib/reengagement/funnel';
 import {
   BROADCAST_DELETE_CONFIRM,
+  BROADCAST_FINISHED_TITLE,
+  broadcastFinishedSummary,
   getBroadcastStatus,
   getRecipientStatus,
   hasRetryableRecipients,
   RECIPIENT_STATUS_FILTERS,
   retryFailedSummary,
 } from '@/lib/broadcast-status';
-import { PERSONAL_FOLLOW_UP_LABEL } from '@/lib/broadcasts/personal-follow-up';
+import {
+  PERSONAL_FOLLOW_UP_LABEL,
+  PERSONAL_SEND_LABEL,
+} from '@/lib/broadcasts/personal-follow-up';
 import { cn } from '@/lib/utils';
 
 interface StatCardProps {
@@ -161,6 +167,7 @@ export default function BroadcastDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [personalOpen, setPersonalOpen] = useState(false);
 
   const broadcastQuery = useQuery({
     queryKey: ['broadcast', broadcastId],
@@ -193,12 +200,21 @@ export default function BroadcastDetailPage() {
     refetchInterval: isSending ? RECIPIENTS_POLL_INTERVAL_MS : false,
   });
 
+  const { refetch: refetchBroadcast } = broadcastQuery;
   const { refetch: refetchRecipients } = recipientsQuery;
   const wasSending = useRef(false);
   useEffect(() => {
-    if (wasSending.current && !isSending) void refetchRecipients();
+    if (wasSending.current && !isSending) {
+      void refetchRecipients();
+      void refetchBroadcast().then(({ data }) => {
+        if (!data) return;
+        toast(BROADCAST_FINISHED_TITLE, {
+          description: broadcastFinishedSummary(data),
+        });
+      });
+    }
     wasSending.current = isSending;
-  }, [isSending, refetchRecipients]);
+  }, [isSending, refetchBroadcast, refetchRecipients]);
 
   const broadcast = broadcastQuery.data ?? null;
   const recipients = useMemo(
@@ -382,7 +398,7 @@ export default function BroadcastDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Retry failed — shown when there are failed or rate-limited recipients */}
           {hasRetryableRecipients(recipients) && (
             <Button
@@ -398,6 +414,19 @@ export default function BroadcastDetailPage() {
                 <RotateCcw className="h-3.5 w-3.5" />
               )}
               {retrying ? 'Retrying…' : 'Retry failed'}
+            </Button>
+          )}
+
+          {hasRetryableRecipients(recipients) && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={retrying || broadcast.status === 'sending'}
+              onClick={() => setPersonalOpen(true)}
+              className="border-primary/40 text-primary hover:bg-primary/10"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              {PERSONAL_SEND_LABEL}
             </Button>
           )}
 
@@ -630,7 +659,7 @@ export default function BroadcastDetailPage() {
                       </TableCell>
                       <TableCell
                         className={cn(
-                          'max-w-xs truncate text-xs',
+                          'max-w-xs min-w-48 text-xs break-words whitespace-normal',
                           recipient.personal_sent_at
                             ? 'text-slate-300'
                             : 'text-red-400'
@@ -648,6 +677,13 @@ export default function BroadcastDetailPage() {
           </div>
         )}
       </div>
+      {personalOpen && (
+        <PersonalSendDialog
+          broadcastId={broadcastId}
+          onSent={() => void refetchRecipients()}
+          onClose={() => setPersonalOpen(false)}
+        />
+      )}
     </div>
   );
 }

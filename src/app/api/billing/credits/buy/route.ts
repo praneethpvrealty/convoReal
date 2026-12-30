@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -69,15 +70,25 @@ export async function POST(request: Request) {
         },
       });
 
-      // Track the order in our database for the "Verify Payments" feature
-      await ctx.supabase.from('razorpay_orders').insert({
-        account_id: ctx.accountId,
-        order_id: order.id,
-        amount: order.amount,
-        currency: order.currency,
-        status: 'created',
-        package_key: pkg.key,
-      });
+      // The webhook reads what was bought from this row, so without it the
+      // buyer must not reach the payment.
+      const { error: saveError } = await supabaseAdmin()
+        .from('razorpay_orders')
+        .insert({
+          account_id: ctx.accountId,
+          order_id: order.id,
+          amount: order.amount,
+          currency: order.currency,
+          status: 'created',
+          package_key: pkg.key,
+        });
+      if (saveError) {
+        console.error('[billing/credits/buy] order not saved:', saveError);
+        return NextResponse.json(
+          { error: 'Your payment could not be started. Please try again.' },
+          { status: 500 }
+        );
+      }
 
       return NextResponse.json({
         gateway: 'razorpay',

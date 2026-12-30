@@ -3,6 +3,7 @@ import {
   sanitizeSentryEvent,
   sanitizeSentrySpan,
   sentryDataCollection,
+  sentryTraceHeaderCleaner,
 } from './sanitize';
 
 const { init } = vi.hoisted(() => ({ init: vi.fn() }));
@@ -27,6 +28,7 @@ describe('web Sentry setup', () => {
     expect(init).toHaveBeenCalledTimes(1);
     expect(init.mock.calls[0][0]).toMatchObject({
       dataCollection: sentryDataCollection,
+      integrations: [sentryTraceHeaderCleaner],
       beforeSend: sanitizeSentryEvent,
       beforeSendSpan: sanitizeSentrySpan,
     });

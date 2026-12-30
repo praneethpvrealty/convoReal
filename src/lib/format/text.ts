@@ -1,11 +1,8 @@
+import { firstLetter } from './first-letter';
+
 export function getInitials(name?: string | null): string {
   if (!name) return '?';
-  return name
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2);
+  return name.split(' ').map(firstLetter).filter(Boolean).slice(0, 2).join('');
 }
 
 export function truncate(text: string, max: number): string {

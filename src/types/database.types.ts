@@ -5507,15 +5507,50 @@ export type Database = {
           },
         ];
       };
+      deleted_workspace_payment_holds: {
+        Row: {
+          account_id: string | null;
+          created_at: string;
+          id: string;
+          keep_until: string | null;
+          paid_from: string | null;
+          paid_to: string | null;
+          reason: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id?: string | null;
+          created_at?: string;
+          id?: string;
+          keep_until?: string | null;
+          paid_from?: string | null;
+          paid_to?: string | null;
+          reason: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string | null;
+          created_at?: string;
+          id?: string;
+          keep_until?: string | null;
+          paid_from?: string | null;
+          paid_to?: string | null;
+          reason?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       deleted_workspace_payments: {
         Row: {
           account_id: string;
           amount_minor: number | null;
           currency: string | null;
           deleted_at: string;
+          entry: string;
           gateway: string;
           gateway_order_ref: string | null;
           gateway_payment_ref: string | null;
+          gateway_refund_ref: string | null;
           id: string;
           kind: string;
           paid_at: string;
@@ -5527,9 +5562,11 @@ export type Database = {
           amount_minor?: number | null;
           currency?: string | null;
           deleted_at?: string;
+          entry?: string;
           gateway: string;
           gateway_order_ref?: string | null;
           gateway_payment_ref?: string | null;
+          gateway_refund_ref?: string | null;
           id?: string;
           kind: string;
           paid_at: string;
@@ -5541,9 +5578,11 @@ export type Database = {
           amount_minor?: number | null;
           currency?: string | null;
           deleted_at?: string;
+          entry?: string;
           gateway?: string;
           gateway_order_ref?: string | null;
           gateway_payment_ref?: string | null;
+          gateway_refund_ref?: string | null;
           id?: string;
           kind?: string;
           paid_at?: string;
@@ -8737,6 +8776,81 @@ export type Database = {
           },
           {
             foreignKeyName: 'party_suggestion_dismissals_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'accounts';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      payment_refunds: {
+        Row: {
+          account_id: string | null;
+          amount: number;
+          created_at: string;
+          credits_removed: number;
+          credits_removed_at: string | null;
+          credits_removed_by: string | null;
+          currency: string;
+          id: string;
+          kind: string;
+          payment_amount: number | null;
+          razorpay_order_id: string | null;
+          razorpay_payment_id: string;
+          razorpay_refund_id: string;
+          refunded_at: string;
+          status: string;
+          status_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          account_id?: string | null;
+          amount: number;
+          created_at?: string;
+          credits_removed?: number;
+          credits_removed_at?: string | null;
+          credits_removed_by?: string | null;
+          currency?: string;
+          id?: string;
+          kind: string;
+          payment_amount?: number | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id: string;
+          razorpay_refund_id: string;
+          refunded_at: string;
+          status: string;
+          status_at: string;
+          updated_at?: string;
+        };
+        Update: {
+          account_id?: string | null;
+          amount?: number;
+          created_at?: string;
+          credits_removed?: number;
+          credits_removed_at?: string | null;
+          credits_removed_by?: string | null;
+          currency?: string;
+          id?: string;
+          kind?: string;
+          payment_amount?: number | null;
+          razorpay_order_id?: string | null;
+          razorpay_payment_id?: string;
+          razorpay_refund_id?: string;
+          refunded_at?: string;
+          status?: string;
+          status_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'payment_refunds_account_id_fkey';
+            columns: ['account_id'];
+            isOneToOne: false;
+            referencedRelation: 'account_plan_limits';
+            referencedColumns: ['account_id'];
+          },
+          {
+            foreignKeyName: 'payment_refunds_account_id_fkey';
             columns: ['account_id'];
             isOneToOne: false;
             referencedRelation: 'accounts';
@@ -11988,6 +12102,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      storage_deletion_jobs: {
+        Row: {
+          attempts: number;
+          completed_at: string | null;
+          created_at: string;
+          files_copied: number;
+          files_deleted: number;
+          files_kept: number;
+          id: string;
+          kind: string;
+          last_error: string | null;
+          owner_id: string;
+          paths: string[];
+          updated_at: string;
+        };
+        Insert: {
+          attempts?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          files_copied?: number;
+          files_deleted?: number;
+          files_kept?: number;
+          id?: string;
+          kind: string;
+          last_error?: string | null;
+          owner_id: string;
+          paths?: string[];
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          completed_at?: string | null;
+          created_at?: string;
+          files_copied?: number;
+          files_deleted?: number;
+          files_kept?: number;
+          id?: string;
+          kind?: string;
+          last_error?: string | null;
+          owner_id?: string;
+          paths?: string[];
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       subscription_cancellations: {
         Row: {
           account_id: string;
@@ -13729,6 +13888,7 @@ export type Database = {
           balance_after: number;
         }[];
       };
+      admin_payment_refunds: { Args: { p_months?: number }; Returns: Json };
       ai_key_daily_usage: {
         Args: { p_days?: number };
         Returns: {
@@ -14277,6 +14437,10 @@ export type Database = {
         Args: { p_account_id: string };
         Returns: string;
       };
+      erase_expired_deleted_workspace_payments: {
+        Args: never;
+        Returns: number;
+      };
       find_agent_profile_accounts: {
         Args: { p_phone_last10: string };
         Returns: {
@@ -14347,6 +14511,12 @@ export type Database = {
           runs: number;
           status: string;
           timed_out: number;
+        }[];
+      };
+      flow_media_in_use: {
+        Args: { p_paths: string[] };
+        Returns: {
+          object_path: string;
         }[];
       };
       flow_node_funnel: {
@@ -14642,6 +14812,13 @@ export type Database = {
           deals_won: number;
           source: string;
           won_value: number;
+        }[];
+      };
+      listing_file_accounts: {
+        Args: { p_paths: string[] };
+        Returns: {
+          account_ids: string[];
+          object_path: string;
         }[];
       };
       log_copilot_unmet_request: {
@@ -15082,6 +15259,13 @@ export type Database = {
           balance_after: number;
         }[];
       };
+      refund_unused_credits: {
+        Args: { p_refund_id: string };
+        Returns: {
+          bucket: string;
+          credits: number;
+        }[];
+      };
       release_automation_pending_execution: {
         Args: { p_claim_token: string; p_id: string };
         Returns: boolean;
@@ -15091,6 +15275,10 @@ export type Database = {
         Returns: undefined;
       };
       remove_account_member: { Args: { p_user_id: string }; Returns: string };
+      remove_refunded_credits: {
+        Args: { p_admin_user_id: string; p_refund_id: string };
+        Returns: number;
+      };
       renew_broadcast_dispatch: {
         Args: { p_broadcast_id: string; p_lease_seconds?: number };
         Returns: undefined;
@@ -15106,6 +15294,10 @@ export type Database = {
           p_ttl_seconds: number;
         };
         Returns: boolean;
+      };
+      repoint_listing_file: {
+        Args: { p_account_id: string; p_from: string; p_to: string };
+        Returns: number;
       };
       resolve_showcase_visitor: {
         Args: {
@@ -15227,6 +15419,7 @@ export type Database = {
         };
         Returns: boolean;
       };
+      storage_object_path: { Args: { p_value: string }; Returns: string };
       sync_contact_budget_band: {
         Args: { p_contact_id: string };
         Returns: string;
@@ -15423,6 +15616,12 @@ export type Database = {
           last_message_at: string;
           name: string;
           preferred_language: string;
+        }[];
+      };
+      workspace_files_in_use: {
+        Args: { p_account_id: string; p_paths: string[] };
+        Returns: {
+          object_path: string;
         }[];
       };
       workspace_razorpay_subscriptions: {

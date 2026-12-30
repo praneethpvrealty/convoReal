@@ -202,9 +202,17 @@ const DETAILS_ASK = new RegExp(
 const NOT_A_DETAILS_ASK =
   /\b(?:thanks?|thank (?:you|u)|thx|tnx|ty|got (?:it|the)|received|noted|shared|sent|sending|sharing|here (?:is|are)|attached)\b|\b(?:my|our|his|her|their)\s+(?:\w+\s+)?(?:details?|info|information)\b/i;
 
+// "Send me details" is nothing but the ask. "Send me" states a search
+// only when it goes on to say what for ("send me 2 BHK options").
+const BARE_DETAILS_ASK = new RegExp(
+  `^(?:(?:hi|hello|ok(?:ay)?|yes|sure|sir|madam|pls|please|plz|kindly)[\\s,.!]+)*(?:i\\s+)?(?:send|share|give|need|want)(?:\\s+(?:me|us))?(?:\\s+(?:the|its|some|more))*\\s+${DETAILS_WORD}(?:[\\s,]+(?:pls|please|plz|sir|madam|ji))*[\\s?.!]*$`,
+  'i'
+);
+
 export function asksDetailsOfDescribedListing(text?: string | null): boolean {
   const clean = (text || '').trim();
   if (!clean || clean.split(/\s+/).length > 16) return false;
+  if (BARE_DETAILS_ASK.test(clean)) return true;
   return (
     DETAILS_ASK.test(clean) &&
     !NOT_A_DETAILS_ASK.test(clean) &&

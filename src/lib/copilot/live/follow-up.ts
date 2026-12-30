@@ -1,10 +1,10 @@
 import { greetingName } from '../../contacts/greeting-name';
 import type { LiveFollowUp, LiveResult } from './protocol';
-import { liveTickedPeople } from './ticks';
+import { liveTickedPeople, type LiveTickedPerson } from './ticks';
 
 /** Going through the ticked people one chat at a time. */
 export interface LiveFollowUpRun {
-  people: Array<{ id: string; name: string }>;
+  people: LiveTickedPerson[];
   at: number;
   /** The chat of the person at hand was opened. */
   opened: boolean;
@@ -30,7 +30,7 @@ export function startLiveFollowUp(result: LiveResult): LiveFollowUpRun {
 
 export function liveFollowUpPerson(
   run: LiveFollowUpRun
-): { id: string; name: string } | null {
+): LiveTickedPerson | null {
   return run.people[run.at] ?? null;
 }
 
@@ -82,6 +82,20 @@ export function liveFollowUpDone(run: LiveFollowUpRun): string {
   return `${sent}${skipped}.${track}`;
 }
 
+/** What the member settled on before starting. Null until there are words. */
+export function settledFollowUp(
+  followUp: LiveFollowUp,
+  { written, withLink }: { written: string; withLink: boolean }
+): LiveFollowUp | null {
+  const message = followUp.message || written.trim();
+  if (!message) return null;
+  return {
+    ...followUp,
+    message,
+    listing: withLink ? followUp.listing : undefined,
+  };
+}
+
 export function liveFollowUpPath(followUp: LiveFollowUp): string {
   return `/api/broadcasts/${encodeURIComponent(followUp.broadcastId)}/personal`;
 }
@@ -107,6 +121,7 @@ export function readLiveFollowUpChat(raw: unknown): LiveFollowUpChat | null {
 }
 
 export const LIVE_FOLLOW_UP_START = 'Start in my WhatsApp';
+export const LIVE_FOLLOW_UP_NOBODY = 'Tick who to message';
 export const LIVE_FOLLOW_UP_HINT =
   'Press send in WhatsApp, then come back here for the next person.';
 export const LIVE_FOLLOW_UP_NO_LINK_SENT =

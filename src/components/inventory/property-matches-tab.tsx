@@ -69,6 +69,7 @@ import { useCan } from '@/hooks/useCan';
 import { ContactPhoto } from '@/components/contacts/contact-photo';
 import { NameTagBadge } from '@/components/contacts/name-tag-badge';
 import { formatCurrency } from '@/lib/currency-utils';
+import { firstLetter } from '@/lib/format/first-letter';
 
 interface PropertyMatchesTabProps {
   open: boolean;
@@ -1001,9 +1002,8 @@ export function PropertyMatchesTab({
                         const initials = displayName
                           .split(/\s+/)
                           .slice(0, 2)
-                          .map((part) => part[0])
-                          .join('')
-                          .toLocaleUpperCase();
+                          .map(firstLetter)
+                          .join('');
                         return (
                           <div
                             key={c.id}

@@ -5,7 +5,7 @@ import { burnCredits } from '@/lib/credits/burn';
 import { newBurnKey } from '@/lib/credits/refund-burn';
 import { AI_FEATURE_COSTS } from '@/lib/credits/types';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { storageObjectPath } from '@/lib/storage/url';
+import { queueFileDeletion } from '@/lib/storage/stored-file-deletion';
 import { isNarrationLanguage } from '@/lib/video/listing-video';
 
 /**
@@ -206,16 +206,6 @@ export async function DELETE(
       );
     }
 
-    // Storage deletes need the service role; the path's account prefix
-    // (set by the render worker) must match the caller's tenant.
-    const objectPath = storageObjectPath(property.video_url);
-    const prefix = `property-videos/${ctx.accountId}/`;
-    if (objectPath?.startsWith(prefix)) {
-      await supabaseAdmin()
-        .storage.from('property-videos')
-        .remove([objectPath.slice('property-videos/'.length)]);
-    }
-
     const { data: cleared, error: updateErr } = await ctx.supabase
       .from('properties')
       .update({
@@ -235,6 +225,10 @@ export async function DELETE(
         { status: 404 }
       );
     }
+
+    await queueFileDeletion(supabaseAdmin(), ctx.accountId, [
+      property.video_url,
+    ]);
 
     return NextResponse.json({ success: true });
   } catch (err) {

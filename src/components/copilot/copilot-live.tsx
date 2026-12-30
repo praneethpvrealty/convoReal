@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileText,
   History,
   Keyboard,
   Loader2,
@@ -32,9 +33,21 @@ import { cn } from '@/lib/utils';
 import { microphoneErrorMessage } from '@/components/calendar/mic-error';
 import { useCopilot } from './copilot-context';
 import { liveOpenRecord, streamLiveTurn } from '@/lib/copilot/live/client';
-import { LIVE_FOLLOW_UP_START } from '@/lib/copilot/live/follow-up';
+import {
+  LIVE_FOLLOW_UP_NOBODY,
+  LIVE_FOLLOW_UP_START,
+} from '@/lib/copilot/live/follow-up';
+import {
+  LIVE_INVOICE_CREATE,
+  LIVE_INVOICE_CREATING,
+  LIVE_INVOICE_FAILED,
+  LIVE_INVOICE_PATH,
+  readLiveInvoiceReply,
+} from '@/lib/copilot/live/invoice';
 import { shownLiveOpenRecord } from '@/lib/copilot/live/open-record';
 import {
+  LIVE_SHARE_ANYWAY,
+  LIVE_SHARE_CANCEL,
   LIVE_SHARE_LINKS_FAILED,
   LIVE_SHARE_NOT_RECORDED,
   liveResultToShareText,
@@ -42,6 +55,7 @@ import {
   liveShareFailure,
   liveShareListingIds,
   liveShareNothing,
+  liveSharePeopleWarning,
   liveShareReady,
   liveShareRecordBatches,
   readLiveShareLinks,
@@ -55,8 +69,16 @@ import {
   type LivePicked,
   type LiveResult,
 } from '@/lib/copilot/live/protocol';
+import { formatDateTime } from '@/lib/format/date';
 import { offerBroadcastPrefill } from '@/lib/broadcasts/prefill';
 import {
+  LIVE_HISTORY_CLEAR,
+  LIVE_HISTORY_CLEAR_ASK,
+  LIVE_HISTORY_CLEAR_FAILED,
+  LIVE_HISTORY_EMPTY,
+  LIVE_HISTORY_EMPTY_HINT,
+  LIVE_HISTORY_FAILED,
+  LIVE_HISTORY_LOADING,
   liveResultPosition,
   liveScreenGroups,
   type LiveResultEntry,
@@ -134,6 +156,9 @@ export function CopilotLive() {
     liveResults,
     addLiveResult,
     editLiveResult,
+    clearLiveResults,
+    reloadLiveResults,
+    liveResultsState,
   } = useCopilot();
   const router = useRouter();
   const pathname = usePathname();
@@ -152,8 +177,15 @@ export function CopilotLive() {
   const [micBlocked, setMicBlocked] = useState(false);
   const [copied, setCopied] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [invoicing, setInvoicing] = useState(false);
   const [shareFor, setShareFor] = useState<LiveResultEntry | null>(null);
   const choosing = entry != null && shareFor === entry;
+  const [warnedFor, setWarnedFor] = useState<LiveResultEntry | null>(null);
+  const shareWarning =
+    entry != null && warnedFor === entry
+      ? liveSharePeopleWarning(entry.result)
+      : null;
+  const [tucked, setTucked] = useState(false);
   const [following, setFollowing] = useState(false);
   const stepping = following && !!result?.followUp;
   const [muted, setMuted] = useState(false);
@@ -216,6 +248,7 @@ export function CopilotLive() {
   useEffect(() => {
     if (pathnameRef.current === pathname) return;
     pathnameRef.current = pathname;
+    queueMicrotask(() => setTucked(true));
     if (!turnActiveRef.current) queueMicrotask(stopListening);
   }, [pathname, stopListening]);
 
@@ -260,7 +293,12 @@ export function CopilotLive() {
         await wait(PAGE_SETTLE_MS);
         setPointer(null);
       } else if (event.type === 'result') {
-        addLiveResult({ task: message, result: event.result });
+        addLiveResult({
+          id: event.id,
+          at: event.at,
+          task: message,
+          result: event.result,
+        });
         setCopied(false);
         setFollowing(false);
         if (event.result.share) {
@@ -309,7 +347,10 @@ export function CopilotLive() {
       queueRef.current = Promise.resolve();
       window.speechSynthesis?.cancel();
       stopListening();
-      setShown(null);
+      setShareFor(null);
+      setWarnedFor(null);
+      setFollowing(false);
+      setTucked(false);
       setAside(false);
       setError(null);
       setTask(message);
@@ -440,6 +481,7 @@ export function CopilotLive() {
 
   const startListening = useCallback(async () => {
     if (turnActiveRef.current) return;
+    setTucked(false);
     stopListening();
     window.speechSynthesis?.cancel();
     const capture = captureRef.current;
@@ -576,13 +618,14 @@ export function CopilotLive() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (choosing) setShareFor(null);
+      else if (shareWarning) setWarnedFor(null);
       else if (stepping) setFollowing(false);
-      else if (result) setShown(null);
+      else if (shown != null) setShown(null);
       else stopLive();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [choosing, stepping, result, stopLive]);
+  }, [choosing, shareWarning, stepping, shown, stopLive]);
 
   const toggleMuted = () => {
     const next = !muted;
@@ -595,6 +638,8 @@ export function CopilotLive() {
   };
 
   const working = phase === 'working';
+  const small =
+    tucked && phase === 'idle' && !typing && !result && !error && !caption;
   const micOpen = phase === 'listening' || phase === 'hearing';
   const waving = micOpen || phase === 'understanding';
   const label = working
@@ -674,6 +719,7 @@ export function CopilotLive() {
         if (outcome === 'copied') setCopied(true);
       }
       setShareFor(null);
+      setWarnedFor(null);
       if (links?.recipient) {
         setCaption(liveShareReady(links));
         if (!(await recordShare(links))) setError(LIVE_SHARE_NOT_RECORDED);
@@ -688,6 +734,7 @@ export function CopilotLive() {
   const startShare = () => {
     if (!result) return;
     if (liveShareListingIds(result).length) setShareFor(entry);
+    else if (liveSharePeopleWarning(result)) setWarnedFor(entry);
     else void shareResult();
   };
   const reviewBroadcast = () => {
@@ -698,9 +745,44 @@ export function CopilotLive() {
     setShown(null);
     router.push('/broadcasts/new');
   };
+  const createInvoice = async () => {
+    if (!result?.invoice || invoicing) return;
+    stopListening();
+    setError(null);
+    setInvoicing(true);
+    try {
+      const response = await fetch(LIVE_INVOICE_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoice: result.invoice, source: 'web' }),
+      });
+      const made = readLiveInvoiceReply(
+        response.ok,
+        await response.json().catch(() => null)
+      );
+      if ('error' in made) setError(made.error);
+      else openRecord(made.navigateTo);
+    } catch {
+      setError(LIVE_INVOICE_FAILED);
+    } finally {
+      setInvoicing(false);
+    }
+  };
   const openRecord = (navigateTo: string) => {
     setShown(null);
     router.push(navigateTo);
+  };
+  const clearHistory = async () => {
+    if (!window.confirm(`${LIVE_HISTORY_CLEAR}? ${LIVE_HISTORY_CLEAR_ASK}`)) {
+      return;
+    }
+    setError(null);
+    try {
+      await clearLiveResults();
+      setShown(null);
+    } catch {
+      setError(LIVE_HISTORY_CLEAR_FAILED);
+    }
   };
   const chosen =
     result?.broadcast?.contactIds.length ??
@@ -741,6 +823,49 @@ export function CopilotLive() {
         </div>
       )}
 
+      {shown != null && !result && (
+        <div
+          role="dialog"
+          aria-label="Helper history"
+          className="fixed inset-x-3 top-20 z-[70] mx-auto flex max-w-md items-start gap-3 rounded-2xl border border-slate-700 bg-slate-950/95 px-5 py-4 shadow-2xl shadow-black/60 backdrop-blur-xl"
+        >
+          <div className="min-w-0 flex-1 text-sm text-slate-300">
+            {liveResultsState === 'ready' ? (
+              <>
+                <p className="font-bold text-white">{LIVE_HISTORY_EMPTY}</p>
+                <p className="mt-1 leading-relaxed">
+                  {LIVE_HISTORY_EMPTY_HINT}
+                </p>
+              </>
+            ) : liveResultsState === 'failed' ? (
+              <>
+                <p role="alert">{LIVE_HISTORY_FAILED}</p>
+                <button
+                  type="button"
+                  onClick={reloadLiveResults}
+                  className="text-primary mt-2 font-semibold hover:underline"
+                >
+                  Try again
+                </button>
+              </>
+            ) : (
+              <p className="flex items-center gap-2">
+                <Loader2 className="text-primary h-4 w-4 animate-spin" />
+                {LIVE_HISTORY_LOADING}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShown(null)}
+            aria-label="Close history"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       {result && (
         <div
           role="dialog"
@@ -752,6 +877,11 @@ export function CopilotLive() {
               {entry?.task && (
                 <p className="mb-1 text-xs leading-relaxed text-slate-400">
                   You asked: {entry.task}
+                </p>
+              )}
+              {entry?.at && (
+                <p className="mb-1 text-xs text-slate-500">
+                  {formatDateTime(entry.at)}
                 </p>
               )}
               <p className="text-base font-bold text-white">{result.title}</p>
@@ -899,6 +1029,13 @@ export function CopilotLive() {
                 </div>
               </div>
             )}
+            <button
+              type="button"
+              onClick={() => void clearHistory()}
+              className="mt-4 text-xs text-slate-500 hover:text-slate-200 hover:underline"
+            >
+              {LIVE_HISTORY_CLEAR}
+            </button>
           </div>
           {choosing ? (
             <LiveShareTo
@@ -907,6 +1044,33 @@ export function CopilotLive() {
               onSkip={() => void shareResult()}
               onClose={() => setShareFor(null)}
             />
+          ) : shareWarning ? (
+            <div
+              role="group"
+              aria-label="Before you share"
+              className="border-t border-slate-800/80 bg-slate-950 px-5 py-4"
+            >
+              <p className="text-xs leading-relaxed text-amber-200">
+                {shareWarning}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWarnedFor(null)}
+                  className="bg-primary text-primary-foreground flex h-9 items-center rounded-md px-3 text-xs font-bold hover:opacity-90"
+                >
+                  {LIVE_SHARE_CANCEL}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void shareResult()}
+                  disabled={sharing}
+                  className="flex h-9 items-center rounded-md border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {LIVE_SHARE_ANYWAY}
+                </button>
+              </div>
+            </div>
           ) : stepping && result.followUp ? (
             <LiveFollowUp
               result={result}
@@ -933,6 +1097,17 @@ export function CopilotLive() {
                   Open Share
                 </button>
               )}
+              {result.invoice && (
+                <button
+                  type="button"
+                  onClick={() => void createInvoice()}
+                  disabled={invoicing}
+                  className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-60"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  {invoicing ? LIVE_INVOICE_CREATING : LIVE_INVOICE_CREATE}
+                </button>
+              )}
               {result.broadcast && (
                 <button
                   type="button"
@@ -955,7 +1130,7 @@ export function CopilotLive() {
                   className="bg-primary text-primary-foreground flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-bold hover:opacity-90 disabled:opacity-50"
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
-                  {LIVE_FOLLOW_UP_START}
+                  {chosen ? LIVE_FOLLOW_UP_START : LIVE_FOLLOW_UP_NOBODY}
                 </button>
               )}
               <button
@@ -988,11 +1163,26 @@ export function CopilotLive() {
         </div>
       )}
 
+      {small && (
+        <button
+          type="button"
+          onClick={() => setTucked(false)}
+          aria-label="Show Helper Live"
+          className={cn(
+            'border-primary/40 text-primary fixed right-4 bottom-28 flex h-11 w-11 items-center justify-center rounded-full border bg-slate-950/95 shadow-lg shadow-black/40 backdrop-blur-xl hover:bg-slate-800',
+            aside ? 'z-40' : 'z-[70]'
+          )}
+        >
+          <Mic className="h-5 w-5" />
+        </button>
+      )}
+
       <div
         onPointerDownCapture={() => setAside(false)}
         className={cn(
           'fixed inset-x-3 bottom-5 mx-auto flex max-w-md flex-col items-stretch gap-2',
-          aside ? 'z-40' : 'z-[70]'
+          aside ? 'z-40' : 'z-[70]',
+          small && 'hidden'
         )}
       >
         {error && (
@@ -1168,7 +1358,7 @@ export function CopilotLive() {
               </button>
             ) : (
               <>
-                {liveResults.length > 0 && shown == null && (
+                {shown == null && (
                   <button
                     type="button"
                     onClick={() => openResult(0)}

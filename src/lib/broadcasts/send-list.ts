@@ -1,8 +1,8 @@
 // ============================================================
 // The people behind a broadcast audience, opened by name so the agent
 // can take someone off or add someone before sending. Editing turns
-// the audience into a hand-picked contacts audience; the opt-in switch
-// and the skipped tags stay in force, so anyone they leave out is
+// the audience into a hand-picked contacts audience; the opt-in switch,
+// the WhatsApp limit and the skipped tags stay in force, so anyone they leave out is
 // marked rather than dropped.
 //
 // Dependency-free on purpose: the mobile composer imports it through
@@ -11,11 +11,12 @@
 
 export const MAX_SEND_LIST = 1000;
 
-export type SendListSkip = 'not_opted_in' | 'skipped_tag';
+export type SendListSkip = 'not_opted_in' | 'skipped_tag' | 'marketing_limit';
 
 export const SEND_LIST_SKIP_LABELS: Record<SendListSkip, string> = {
   not_opted_in: 'Not opted in',
   skipped_tag: 'Skipped by tag',
+  marketing_limit: 'Under WhatsApp limit',
 };
 
 export interface SendListPerson {

@@ -7,7 +7,7 @@ import {
   renderInvoice,
   resolveSignatureImage,
 } from '@/lib/invoices/server';
-import type { Invoice } from '@/lib/invoices/types';
+import { INVOICE_LAYOUT, type Invoice } from '@/lib/invoices/types';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -85,6 +85,22 @@ export async function POST(
         },
         { status: 400 }
       );
+    }
+
+    if (invoice.issuer.layout !== INVOICE_LAYOUT) {
+      const { data: stamped, error: layoutError } = await ctx.supabase
+        .from('invoices')
+        .update({ issuer: { ...invoice.issuer, layout: INVOICE_LAYOUT } })
+        .eq('id', id)
+        .eq('account_id', ctx.accountId)
+        .eq('status', 'draft')
+        .select('id');
+      if (layoutError || !stamped?.length) {
+        return NextResponse.json(
+          { error: layoutError?.message ?? 'Could not issue this invoice' },
+          { status: 400 }
+        );
+      }
     }
 
     // Resolve the signature BEFORE issuing. An account can be in image
