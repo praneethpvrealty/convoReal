@@ -30,6 +30,7 @@
 import {
   INTERNAL_VIEW_PARAM,
   INTERNAL_VIEW_STORAGE,
+  MEMBER_VIEW_PARAM,
   isInternalView,
 } from './internal-view';
 import { getShowcaseSessionKey } from './session-key';
@@ -55,6 +56,7 @@ function stripInternalMarker() {
   try {
     const url = new URL(window.location.href);
     url.searchParams.delete(INTERNAL_VIEW_PARAM);
+    url.searchParams.delete(MEMBER_VIEW_PARAM);
     window.history.replaceState(window.history.state, '', url.toString());
   } catch {
     // a marker left in the address bar beats breaking the showcase

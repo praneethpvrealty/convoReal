@@ -37,6 +37,7 @@ import {
   resolveShareGrant,
   trackGrantView,
 } from '@/lib/inventory/share-grants';
+import { isMemberView } from '@/lib/pulse/member-view';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { BRANDING } from '@/config/branding';
 import type { Property } from '@/types';
@@ -48,6 +49,7 @@ interface PageProps {
     mode?: string;
     g?: string;
     internal?: string;
+    member?: string;
   }>;
 }
 
@@ -200,6 +202,7 @@ export default async function PropertyPage({
     if (resolvedParams.g) carried.set('g', resolvedParams.g);
     if (isAgentMode) carried.set('mode', 'view');
     if (resolvedParams.internal === '1') carried.set('internal', '1');
+    if (resolvedParams.member) carried.set('member', resolvedParams.member);
     const suffix = carried.size > 0 ? `?${carried}` : '';
     permanentRedirect(`/property/${canonicalSlug}${suffix}`);
   }
@@ -216,7 +219,7 @@ export default async function PropertyPage({
       (p) => p.id !== property.id
     ),
   ];
-  if (shareGrant && resolvedParams.internal !== '1') {
+  if (shareGrant && !isMemberView(property.account_id, resolvedParams.member)) {
     await trackGrantView(supabaseAdmin(), shareGrant);
   }
 

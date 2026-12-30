@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
+import { mintMemberViewToken } from '@/lib/pulse/member-view';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TOKEN = 'k'.repeat(48);
@@ -27,11 +28,11 @@ vi.mock('@/lib/documents/track-view', () => ({
 
 import DocumentsPage from './page';
 
-const open = async (internal?: string) =>
+const open = async (member?: string) =>
   render(
     await DocumentsPage({
       params: Promise.resolve({ token: TOKEN }),
-      searchParams: Promise.resolve({ internal }),
+      searchParams: Promise.resolve({ member }),
     })
   );
 
@@ -78,8 +79,15 @@ describe('[DOC-004] /docs/[token]', () => {
     expect(state.views).toBe(1);
   });
 
-  it('[INB-074] does not count a member opening it from the chat', async () => {
+  it('[INB-074] still counts an open that only claims to be a member', async () => {
     await open('1');
+    expect(state.views).toBe(1);
+    await open(mintMemberViewToken('account-2'));
+    expect(state.views).toBe(2);
+  });
+
+  it('[INB-074] does not count a member opening it from the chat', async () => {
+    await open(mintMemberViewToken('account-1'));
     expect(screen.getByText('Quiet Villa')).toBeTruthy();
     expect(state.views).toBe(0);
   });

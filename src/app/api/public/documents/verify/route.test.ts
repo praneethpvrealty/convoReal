@@ -22,13 +22,18 @@ vi.mock('@/lib/documents/track-view', () => ({
   },
 }));
 
+import { mintMemberViewToken } from '@/lib/pulse/member-view';
 import { POST } from './route';
 
-const open = () =>
+const open = (member?: string) =>
   POST(
     new Request('http://test/api/public/documents/verify', {
       method: 'POST',
-      body: JSON.stringify({ token: 'k'.repeat(48), password: 'secret' }),
+      body: JSON.stringify({
+        token: 'k'.repeat(48),
+        password: 'secret',
+        member,
+      }),
     })
   );
 
@@ -70,6 +75,13 @@ describe('[DOC-004] POST /api/public/documents/verify', () => {
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Invalid share link' });
     expect(state.views).toBe(0);
+  });
+
+  it('[INB-074] skips the count only for a signed member token', async () => {
+    expect((await open(mintMemberViewToken('account-1'))).status).toBe(200);
+    expect(state.views).toBe(0);
+    await open('1');
+    expect(state.views).toBe(1);
   });
 
   it('does not open a link that has no expiry', async () => {

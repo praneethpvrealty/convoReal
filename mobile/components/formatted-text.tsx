@@ -6,7 +6,8 @@ import {
   type TextStyle,
 } from 'react-native';
 import { parseWhatsAppFormatting } from '@shared/lib/conversations/text-format';
-import { memberLinkHref } from '@shared/lib/pulse/internal-view';
+import { memberLinkPath } from '@shared/lib/pulse/internal-view';
+import { apiFetch } from '@/lib/api';
 import { ENV } from '@/lib/env';
 import { haptic } from '@/lib/haptics';
 import { useTheme } from '@/lib/theme';
@@ -15,7 +16,12 @@ async function openLink(href: string) {
   haptic.tap();
   try {
     const domain = new URL(ENV.apiBaseUrl).hostname.replace(/^www\./, '');
-    await Linking.openURL(memberLinkHref(href, domain));
+    const path = memberLinkPath(href, domain);
+    const url = path
+      ? (await apiFetch<{ data: { url: string } }>(`${path}&format=json`)).data
+          .url
+      : href;
+    await Linking.openURL(url);
   } catch {
     haptic.warn();
   }

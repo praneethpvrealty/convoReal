@@ -1,4 +1,5 @@
 export const INTERNAL_VIEW_PARAM = 'internal';
+export const MEMBER_VIEW_PARAM = 'member';
 export const INTERNAL_VIEW_STORAGE = 'showcase_internal_view';
 
 export function markInternalView(url: string): string {
@@ -10,17 +11,17 @@ export function isInternalView(search: string): boolean {
   return new URLSearchParams(search).get(INTERNAL_VIEW_PARAM) === '1';
 }
 
-export function memberLinkHref(href: string, baseDomain: string): string {
-  let url: URL;
+export function memberLinkPath(
+  href: string,
+  baseDomain: string
+): string | null {
   try {
-    url = new URL(href);
+    const host = new URL(href).hostname.toLowerCase();
+    const domain = baseDomain.toLowerCase();
+    return host === domain || host.endsWith(`.${domain}`)
+      ? `/api/inbox/open-link?url=${encodeURIComponent(href)}`
+      : null;
   } catch {
-    return href;
+    return null;
   }
-  const domain = baseDomain.toLowerCase();
-  const host = url.hostname.toLowerCase();
-  if (host !== domain && !host.endsWith(`.${domain}`)) return href;
-  url.searchParams.delete('v');
-  url.searchParams.set(INTERNAL_VIEW_PARAM, '1');
-  return url.toString();
 }

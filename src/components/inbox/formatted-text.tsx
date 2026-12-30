@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { BRANDING } from '@/config/branding';
-import { memberLinkHref } from '@/lib/pulse/internal-view';
+import { memberLinkPath } from '@/lib/pulse/internal-view';
 import {
   parseWhatsAppFormatting,
   type TextSegment,
@@ -20,7 +20,7 @@ function wrap(segment: TextSegment, links: boolean): ReactNode {
   if (links && segment.href)
     node = (
       <a
-        href={memberLinkHref(segment.href, BRANDING.baseDomain)}
+        href={memberLinkPath(segment.href, BRANDING.baseDomain) ?? segment.href}
         target="_blank"
         rel="noopener noreferrer"
         className="break-all underline underline-offset-2 hover:opacity-80"

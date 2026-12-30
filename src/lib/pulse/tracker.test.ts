@@ -4,7 +4,7 @@ import { createShowcaseTracker } from './tracker';
 import {
   isInternalView,
   markInternalView,
-  memberLinkHref,
+  memberLinkPath,
 } from './internal-view';
 
 const fetchMock = vi.fn(() => Promise.resolve(new Response(null)));
@@ -33,23 +33,18 @@ describe('markInternalView', () => {
   });
 });
 
-describe('memberLinkHref', () => {
-  it('[INB-074] opens a showcase link as the member, never as the contact', () => {
-    expect(
-      memberLinkHref(
-        'https://acme.convoreal.com/?property_id=P1&v=contact-1&g=key',
-        'convoreal.com'
-      )
-    ).toBe('https://acme.convoreal.com/?property_id=P1&g=key&internal=1');
-  });
-
-  it('[INB-074] leaves every other site alone', () => {
+describe('memberLinkPath', () => {
+  it('[INB-074] routes our own links through the member opener only', () => {
+    const own = 'https://acme.convoreal.com/?property_id=P1&v=contact-1';
+    expect(memberLinkPath(own, 'convoreal.com')).toBe(
+      `/api/inbox/open-link?url=${encodeURIComponent(own)}`
+    );
     for (const href of [
       'https://www.youtube.com/watch?v=abc',
       'https://notconvoreal.com/?v=1',
       'https://maps.app.goo.gl/x?g_st=aw',
     ]) {
-      expect(memberLinkHref(href, 'convoreal.com')).toBe(href);
+      expect(memberLinkPath(href, 'convoreal.com')).toBeNull();
     }
   });
 });
@@ -87,6 +82,16 @@ describe('createShowcaseTracker', () => {
 
   it('[PRP-052] removes the marker from the address bar so a copied link tracks the buyer', () => {
     window.history.replaceState(null, '', '/?property_id=P1&internal=1');
+    createShowcaseTracker('acc-1', null);
+    expect(window.location.search).toBe('?property_id=P1');
+  });
+
+  it('[INB-074] removes the member token from the address bar', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/?property_id=P1&internal=1&member=tok'
+    );
     createShowcaseTracker('acc-1', null);
     expect(window.location.search).toBe('?property_id=P1');
   });

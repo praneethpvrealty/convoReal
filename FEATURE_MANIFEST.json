@@ -1362,7 +1362,7 @@
         },
         {
           "id": "INB-074",
-          "rule": "A web link (http, https or www) in an inbox message opens when tapped on web and mobile, with underscores inside it kept and trailing punctuation left out; holding it on mobile still opens the message actions, and a link inside a reply quote stays plain text so the quote keeps its own tap. The message text is unchanged, but a link on the platform's own domain opens without the contact's v= and with internal=1, so an agent's tap is never recorded as the contact's visit: Pulse, share-key, shared-document, location-reveal and requirement-link views all skip it. Links to other sites open exactly as written.",
+          "rule": "A web link (http, https or www) in an inbox message opens when tapped on web and mobile, with underscores inside it kept and trailing punctuation left out; holding it on mobile still opens the message actions, and a link inside a reply quote stays plain text so the quote keeps its own tap. The message text is unchanged, but a link on the platform's own domain opens through /api/inbox/open-link, which needs a signed-in member and forwards only to that domain, without the contact's v=, with internal=1 and with a member= token signed for the workspace and valid for ten minutes, so an agent's tap is never recorded as the contact's visit. Share-key, shared-document (password-protected or not), location-reveal and requirement-link views are skipped only for a valid token of the link's own workspace, so a recipient cannot hide an open by adding a marker. Links to other sites open exactly as written.",
           "tests": [
             {
               "file": "src/lib/conversations/text-format.test.ts",
@@ -1379,6 +1379,18 @@
             },
             {
               "file": "src/app/reveal/[token]/page.test.tsx",
+              "case": "[INB-074]"
+            },
+            {
+              "file": "src/lib/pulse/member-view.test.ts",
+              "case": "[INB-074]"
+            },
+            {
+              "file": "src/app/api/inbox/open-link/route.test.ts",
+              "case": "[INB-074]"
+            },
+            {
+              "file": "src/app/api/public/documents/verify/route.test.ts",
               "case": "[INB-074]"
             }
           ]

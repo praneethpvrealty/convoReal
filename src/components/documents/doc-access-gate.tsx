@@ -19,6 +19,7 @@ interface DocAccessGateProps {
   propertyTitle: string;
   propertyCode?: string;
   formattedExpiry: string | null;
+  member?: string;
 }
 
 interface DocumentItem {
@@ -32,6 +33,7 @@ export function DocAccessGate({
   propertyTitle,
   propertyCode,
   formattedExpiry,
+  member,
 }: DocAccessGateProps) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -51,7 +53,7 @@ export function DocAccessGate({
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ token, password: password.trim() }),
+        body: JSON.stringify({ token, password: password.trim(), member }),
       });
 
       const data = await response.json();

@@ -114,7 +114,7 @@ describe('chat links [INB-074]', () => {
     expect(links).toHaveLength(1);
     expect(links[0].textContent).toBe(text.replace('Photos: ', ''));
     expect(links[0].getAttribute('href')).toBe(
-      'https://acme.convoreal.com/?property_id=P1&internal=1'
+      `/api/inbox/open-link?url=${encodeURIComponent(text.replace('Photos: ', ''))}`
     );
     expect(links[0].getAttribute('target')).toBe('_blank');
     expect(links[0].getAttribute('rel')).toBe('noopener noreferrer');
@@ -122,9 +122,7 @@ describe('chat links [INB-074]', () => {
 
   it('[INB-074] opens links on mobile through the same rule and keeps hold-for-actions', () => {
     const formatted = mobileSource('components/formatted-text.tsx');
-    expect(formatted).toContain(
-      'Linking.openURL(memberLinkHref(href, domain))'
-    );
+    expect(formatted).toContain('memberLinkPath(href, domain)');
     expect(formatted).toContain('onLongPress,');
     expect(mobileSource('components/message-bubble.tsx')).toMatch(
       /<FormattedText\s+text=\{displayText\}\s+links\s+onLongPress=/
