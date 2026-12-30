@@ -236,11 +236,13 @@ export default function PulseScreen() {
       archive: boolean;
     }) => setPulseEnquiryArchived(accountId!, row, archive),
     onSuccess: refreshEnquiries,
-    onError: () =>
+    onError: () => {
+      void refreshEnquiries();
       showAppDialog({
         title: 'Could not update the enquiry',
         message: 'Check your connection and try again.',
-      }),
+      });
+    },
   });
   const archiveOld = useMutation({
     mutationFn: () => archiveOldPulseEnquiries(accountId!, enquiryKind),
@@ -248,11 +250,13 @@ export default function PulseScreen() {
       await refreshEnquiries();
       showAppDialog({ title: pulseEnquiryArchivedText(count) });
     },
-    onError: () =>
+    onError: () => {
+      void refreshEnquiries();
       showAppDialog({
         title: 'Could not archive old enquiries',
         message: 'Check your connection and try again.',
-      }),
+      });
+    },
   });
   const archiving = archiveOne.isPending || archiveOld.isPending;
   const confirmArchiveOld = () =>

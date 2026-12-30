@@ -180,6 +180,27 @@ describe('[PLS-023] the mobile Pulse screen', () => {
     );
   });
 
+  it.each([
+    ['one row', /^Archive enquiry/, state.setPulseEnquiryArchived],
+    ['the bulk step', /Archive older than/, state.archiveOldPulseEnquiries],
+  ])('shows what was saved when the reply to %s is lost', async (...args) => {
+    const [, control, request] = args;
+    request.mockImplementation(async () => {
+      archived = true;
+      throw new Error('timed out');
+    });
+    await openEnquiries();
+    await screen.findByText('Fixture Visitor');
+    fireEvent.click(
+      screen.queryByLabelText(control) ?? screen.getByText(control)
+    );
+    if (request === state.archiveOldPulseEnquiries) choose('Archive');
+    await waitFor(() => expect(lastDialog().title).toMatch(/^Could not/));
+    await waitFor(() =>
+      expect(screen.queryByText('Fixture Visitor')).toBeNull()
+    );
+  });
+
   it('says so when the bulk archive fails', async () => {
     state.archiveOldPulseEnquiries.mockRejectedValue(new Error('offline'));
     await openEnquiries();

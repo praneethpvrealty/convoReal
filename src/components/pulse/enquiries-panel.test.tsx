@@ -191,6 +191,25 @@ describe('[PLS-023] archiving from the web enquiries panel', () => {
     expect(days).toBeCloseTo(30, 3);
   });
 
+  it.each([
+    ['one row', 'set_pulse_enquiry_archived', /^Archive enquiry/],
+    ['the bulk step', 'archive_old_pulse_enquiries', /^Archive older than/],
+  ])('shows what was saved when the reply to %s is lost', async (...args) => {
+    const [, request, name] = args;
+    vi.stubGlobal('confirm', () => true);
+    const answer = state.rpc.getMockImplementation()!;
+    state.rpc.mockImplementation(async (called: string, params) => {
+      if (called !== request) return answer(called, params);
+      archived = true;
+      return { data: null, error: { message: 'connection lost' } };
+    });
+    mount();
+    await screen.findByText('Asha Rao');
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Asha Rao')).toBeNull());
+  });
+
   it('says so and keeps the list when the bulk archive fails', async () => {
     vi.stubGlobal('confirm', () => true);
     failing('archive_old_pulse_enquiries');

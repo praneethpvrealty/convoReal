@@ -135,7 +135,10 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
         });
       else toast.success('Enquiry restored');
     },
-    onError: () => toast.error('Could not update the enquiry. Try again.'),
+    onError: () => {
+      void refreshRows();
+      toast.error('Could not update the enquiry. Try again.');
+    },
   });
   const archiveOld = useMutation({
     mutationFn: () => archiveOldPulseEnquiries(createClient(), accountId, kind),
@@ -143,7 +146,10 @@ export function EnquiriesPanel({ accountId }: EnquiriesPanelProps) {
       await refreshRows();
       toast.success(pulseEnquiryArchivedText(count));
     },
-    onError: () => toast.error('Could not archive old enquiries. Try again.'),
+    onError: () => {
+      void refreshRows();
+      toast.error('Could not archive old enquiries. Try again.');
+    },
   });
   const archiving = archiveOne.isPending || archiveOld.isPending;
 
