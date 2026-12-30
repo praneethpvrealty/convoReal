@@ -105,9 +105,9 @@ describe('[BIL-011] what is kept when a workspace is deleted', () => {
     expect(sql).not.toMatch(/credit_package_prices|\bprice/i);
   });
 
-  it('dates every record for erasure, eight years after its financial year', () => {
+  it('dates every record for erasure, seven years after its financial year', () => {
     expect(sql).toMatch(
-      /retain_until DATE NOT NULL GENERATED ALWAYS AS \(\s+make_date\(\s+EXTRACT\(YEAR FROM \(paid_at AT TIME ZONE 'Asia\/Kolkata'\) - INTERVAL '3 months'\)::INT \+ 9,\s+3,\s+31\s+\)\s+\) STORED/
+      /retain_until DATE NOT NULL GENERATED ALWAYS AS \(\s+make_date\(\s+EXTRACT\(YEAR FROM \(paid_at AT TIME ZONE 'Asia\/Kolkata'\) - INTERVAL '3 months'\)::INT \+ 8,\s+3,\s+31\s+\)\s+\) STORED/
     );
   });
 });
@@ -131,6 +131,19 @@ describe('[BIL-011] erasing records past their date', () => {
       '(h.keep_until IS NULL OR h.keep_until >= v_today)'
     );
     expect(sql.match(/DELETE FROM/g)).toHaveLength(1);
+  });
+
+  it('waits for a hold being saved, then reads the holds afresh', () => {
+    const isolation = erase.indexOf(
+      "IF current_setting('transaction_isolation') <> 'read committed' THEN"
+    );
+    const lock = erase.indexOf(
+      'LOCK TABLE deleted_workspace_payment_holds IN SHARE MODE;'
+    );
+    expect(isolation).toBeGreaterThan(-1);
+    expect(lock).toBeGreaterThan(isolation);
+    expect(erase.indexOf('DELETE FROM')).toBeGreaterThan(lock);
+    expect(erase).toContain("SET lock_timeout = '5s'");
   });
 
   it('lets a hold be ended but not removed or rewritten', () => {
@@ -164,7 +177,7 @@ describe('[BIL-011] what the privacy page says is kept', () => {
     'the plan, credit pack or marketplace item',
     'its payment, refund and order or subscription reference numbers',
     'the workspace&#x27;s internal ID and the date it was deleted',
-    'eight years after the end of the financial year (April to March) in which the payment or refund was made',
+    'seven years after the end of the financial year (April to March) in which the payment or refund was made',
     'The date of the deletion makes no difference',
     'while a tax or legal proceeding, investigation or claim needs it',
   ])('says: %s', (phrase) => {
@@ -181,7 +194,7 @@ describe('[BIL-011] what the privacy page says is kept', () => {
     );
   });
 
-  it('presents the eight-year period as provisional, never as settled law', () => {
+  it('presents the seven-year period as provisional, never as settled law', () => {
     const period = html.slice(
       html.indexOf('id="payment-record-period"'),
       html.indexOf('id="administrator-log"')

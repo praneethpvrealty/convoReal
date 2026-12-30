@@ -11,17 +11,25 @@ with the Indian rules that may apply, and lists what is still undecided.
 
 ## The draft rule
 
-- A row can be erased after 31 March, eight years after the end of the
+- A row can be erased after 31 March, seven years after the end of the
   financial year (April to March, Indian time) of the payment. A payment made
-  on 1 December 2026 is kept through 31 March 2035.
+  on 1 December 2026 is kept through 31 March 2034.
 - A refund counts from the financial year of the refund.
 - The date the workspace was deleted makes no difference.
 - A hold keeps matching rows for longer.
 
-It is not "eight years from deletion", and no single law sets it for every
-business. It is the longest of the ordinary periods below, chosen because the
-legal form of the business that sells ConvoReal is not recorded in this
-repository.
+The owner said on 30 December 2026 that ConvoReal is sold by an **individual or
+proprietor**. An earlier version kept rows for eight years, which came from the
+company and LLP rules. Those do not apply to an individual, so the period is now
+seven years: the longest ordinary period left in the table below.
+
+It is a provisional working choice, not a duty shown to apply. Being a
+proprietor does not by itself bring the seller under rule 46, and the GST rule
+applies only to a registered person. The facts that decide both are
+[not known yet](#facts-not-known).
+
+If a company or LLP takes the business over, the period has to be set again
+before it makes its first sale.
 
 ## Rules compared
 
@@ -29,12 +37,26 @@ How each text was read matters: **read** means the official file was opened;
 **excerpt** means a search engine's extract of the official page, because the
 site refused automated downloads or its certificate could not be verified.
 
-| Rule                                                                                                                                              | What it says                                                                                                                                                                                                                              | Applies to                                                                                                                                                                                                                     | For a payment on 1 Dec 2026                                                                                                                                                                    | Read    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| [Companies Act 2013, s.128(5)](https://www.incometaxindia.gov.in/w/section-128-81)                                                                | Books for not less than eight financial years immediately preceding a financial year, with the relevant vouchers. Under the proviso the Central Government may direct a longer period where an investigation is ordered under Chapter XIV | Companies only                                                                                                                                                                                                                 | Through 31 Mar 2035                                                                                                                                                                            | Excerpt |
-| [CGST Act 2017, s.36](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter8/section36_v1.00.html) | 72 months from the due date of the annual return for the year. For records in an appeal, revision, proceeding or Chapter XIX investigation: one year after final disposal, if that is later                                               | Persons registered under GST                                                                                                                                                                                                   | Through 31 Dec 2033, if the return stays due on 31 Dec 2027 ([rule 80](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule80_v1.00.html)) | Excerpt |
-| [Income-tax Rules 2026, r.46(9)–(10)](https://wm.incometaxindia.gov.in/web/guest/w/rule-46-5), G.S.R. 198(E) of 20 Mar 2026, in force 1 Apr 2026  | Seven tax years from the end of the relevant tax year for the books the rule specifies. If an assessment is reopened, until it is completed                                                                                               | The books in sub-rules (1), (4) and (6). The [department's FAQ](https://www.incometaxindia.gov.in/documents/d/guest/general-faqs) says no specific books are prescribed for a business, so it may not cover ConvoReal directly | Through 31 Mar 2034                                                                                                                                                                            | Excerpt |
-| [LLP Rules 2009, r.24(3)](https://www.mca.gov.in/Ministry/pdf/LLPRulesasnotified.pdf), G.S.R. 229(E) of 1 Apr 2009                                | Eight years from the date the books are made                                                                                                                                                                                              | LLPs only                                                                                                                                                                                                                      | About 1 Dec 2034                                                                                                                                                                               | Excerpt |
+| Rule                                                                                                                                              | What it says                                                                                                                                                                                                                              | Applies to                                                                                                   | For a payment on 1 Dec 2026                                                                                                                                                                    | Read                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [Companies Act 2013, s.128(5)](https://www.incometaxindia.gov.in/w/section-128-81)                                                                | Books for not less than eight financial years immediately preceding a financial year, with the relevant vouchers. Under the proviso the Central Government may direct a longer period where an investigation is ordered under Chapter XIV | Companies only                                                                                               | Through 31 Mar 2035                                                                                                                                                                            | Excerpt                                                                  |
+| [CGST Act 2017, s.36](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter8/section36_v1.00.html) | 72 months from the due date of the annual return for the year. For records in an appeal, revision, proceeding or Chapter XIX investigation: one year after final disposal, if that is later                                               | Persons registered under GST                                                                                 | Through 31 Dec 2033, if the return stays due on 31 Dec 2027 ([rule 80](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule80_v1.00.html)) | Excerpt                                                                  |
+| [Income-tax Rules 2026, r.46(9)–(10)](https://wm.incometaxindia.gov.in/web/guest/w/rule-46-5), G.S.R. 198(E) of 20 Mar 2026, in force 1 Apr 2026  | Seven tax years from the end of the relevant tax year for the books in sub-rules (1), (4) and (6). If an assessment is reopened, until it is completed                                                                                    | For a business, r.46(1), which depends on the conditions in s.62(1)(b) of the Income-tax Act 2025. See below | Through 31 Mar 2034, if it applies                                                                                                                                                             | r.46(9) and its link to s.62(1)(b): read by the owner. The rest: excerpt |
+| [LLP Rules 2009, r.24(3)](https://www.mca.gov.in/Ministry/pdf/LLPRulesasnotified.pdf), G.S.R. 229(E) of 1 Apr 2009                                | Eight years from the date the books are made                                                                                                                                                                                              | LLPs only                                                                                                    | About 1 Dec 2034                                                                                                                                                                               | Excerpt                                                                  |
+
+### When rule 46 applies to a proprietor
+
+The owner checked the department's copy of the notified Rules (pages 37–38) and
+the Act as amended by the Finance Act 2026 (pages 112–113) on 30 December 2026:
+
+- Rule 46(9) covers only the books specified in rule 46(1), (4) and (6).
+- Rule 46(1) depends on the conditions in section 62(1)(b). For an individual,
+  [section 62](https://www.incometaxindia.gov.in/w/section-62-134) (excerpt) puts
+  them at business income above ₹2.5 lakh, or turnover above ₹25 lakh. Which
+  years count, and how a presumptive-tax scheme changes this, were not checked.
+- The kept payment row is not one of those books and cannot stand in for them. If
+  the rule applies, the seller's real books must be kept for the period whatever
+  this table does.
 
 Years before 1 April 2026 fall under the Income-tax Act 1961. Secondary sources
 give six years from the end of the assessment year (old rule 6F), which is
@@ -63,17 +85,20 @@ These were **read** in the official Gazette files.
 
 ## Does the date calculation match?
 
-- **Company.** Yes. In 2034–35 the eight preceding years are 2026–27 to 2033–34,
-  so 2026–27 is needed until 31 March 2035.
-- **GST.** The draft is about 15 months longer in the ordinary case. An
-  extension of the return's due date eats into that margin; beyond it, a hold is
-  needed.
-- **LLP and income tax.** The draft is longer.
-- **First year of a new company.** s.2(41) lets a company incorporated on or
-  after 1 January close its first year on 31 March of the _following_ year. A
-  payment between January and March of that year would be dated one year too
-  early. Only relevant if this applies to the seller.
-- **A different year-end** allowed by the Tribunal is not supported.
+- **Income tax, if rule 46 applies.** It matches seven tax years for payments from 1 April 2026. For
+  2025-26 it ends on 31 March 2033, the same day as six years from the end of the
+  assessment year under the old rule.
+- **Reopened assessments.** A notice can come up to six years and three months
+  after the tax year in the larger cases ([Income-tax Act 2025, s.282](https://wm.incometaxindia.gov.in/web/guest/w/section-282-75),
+  excerpt), which is inside the seven years. The case itself can run past them, so
+  it needs a hold.
+- **GST, if registered.** The draft is three months longer in the ordinary case. If the
+  return's due date is extended by more than that, a hold is needed. Small
+  sellers (turnover up to ₹2 crore) are exempt from filing the return from 2024-25
+  under Notification 15/2025-Central Tax (excerpt). Whether s.36 then still counts
+  from 31 December is not settled by the texts found; the draft assumes it does.
+- **Company or LLP.** The draft would be a year too short for a company, and
+  could be up to a year too short for an LLP.
 
 ## Holds
 
@@ -87,6 +112,28 @@ allow for. It now has `deleted_workspace_payment_holds`:
   final disposal. The normal date still applies if it is later.
 - Only `erase_expired_deleted_workspace_payments()` can erase a payment row. The
   service role cannot, and it cannot delete or reword a hold.
+
+### A hold added while records are being erased
+
+The first version could lose a row. The erase read the holds once, at its start,
+so a hold being saved at that moment was missed: the row was erased and the hold
+then protected nothing. The erase now locks the holds table before reading it.
+Tested on 30 December 2026 with two sessions at once, made-up rows and a
+throwaway Postgres 16:
+
+| What happens together                                       | Before     | Now                                                        |
+| ----------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
+| A hold is being saved when the erase starts                 | Row lost   | Erase waits, row kept                                      |
+| An ended hold is being extended when the erase starts       | Row lost   | Erase waits, row kept                                      |
+| The hold is abandoned instead                               | Row erased | Erase waits, then erases                                   |
+| The erase starts first                                      | Row erased | Hold waits; the row is still erased                        |
+| The hold stays unsaved for over five seconds                | Row lost   | Erase fails, nothing erased, next run is the following day |
+| The erase runs on an old view of the data (repeatable read) | Allowed    | Refused, nothing erased                                    |
+
+So a hold saved, or already being saved, before the erase takes its lock protects
+its rows. One made later cannot bring them back. After adding a hold, check that
+the rows it is meant to cover are still there, and add holds as soon as a notice
+arrives, not near the 31 March date. A failed erase only shows in the cron's log.
 
 Nothing places a hold automatically, and there is no screen for it. Someone has
 to add the row when a notice arrives. A hold covers only this table. It does
@@ -161,19 +208,21 @@ payments, refunds, fees and invoices.
 - **Deleting at once.** From May 2027, rule 8(3)'s one-year minimum may conflict
   with deleting a workspace immediately. Its scope is disputed in commentary.
 
-## Decisions needed
+## Facts not known
 
-1. What sells ConvoReal: a company, an LLP or an individual? If it is not a
-   company or LLP, the eight-year basis falls away and a shorter period may fit.
-2. Is the seller registered for GST, and since when? Is the advertised 18%
-   actually charged and invoiced? Registration generally
-   starts above ₹20 lakh turnover (CGST Act s.22, excerpt).
-3. Where are the sales invoices and books kept, for how long, and do they cover
-   Stripe and marketplace sales?
-4. If a company, when was it incorporated, and is its year-end 31 March?
-5. Is any audit, appeal, notice or claim open now? It needs a hold before the
-   first erasure.
-6. How long should the administrator log be kept, and does it need emails?
+Only the first line has been answered. Nothing in the repository settles the rest.
 
-Until 1 to 3 are answered, the period stays provisional and the privacy page
-says so.
+| Fact                                                                                        | Known?                                                        | What it decides                                                                                                          |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Who sells ConvoReal                                                                         | Individual or proprietor, said by the owner                   | Company and LLP rules do not apply                                                                                       |
+| GST registration: whether, since when, which GSTIN                                          | Unknown. The site says "+ 18% GST" but the code stores no tax | Whether s.36 and the invoice rules apply. Registration generally starts above ₹20 lakh turnover (CGST Act s.22, excerpt) |
+| Whether 18% is really charged and invoiced                                                  | Unknown                                                       | Whether past sales need correcting with an adviser                                                                       |
+| Business income and turnover for each year                                                  | Unknown                                                       | Whether s.62(1)(b), and so rule 46, applies; whether the GST annual return is exempt                                     |
+| Where the sales invoices and books are, and whether they cover Stripe and marketplace sales | Unknown                                                       | Whether anything other than these rows records the sales                                                                 |
+| Any open audit, appeal, reassessment, notice or claim                                       | Unknown                                                       | Whether a hold is needed before the first erasure                                                                        |
+
+One choice is also open: how long to keep the administrator log, and whether it
+needs emails.
+
+The period stays provisional, and the privacy page says so, until these are
+answered and someone qualified has confirmed it.

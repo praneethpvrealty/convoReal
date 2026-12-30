@@ -684,7 +684,7 @@ are written only by the service role.
   trigger on `accounts` writes it. `account_id` is **not a foreign key**, so
   the row outlives the workspace. `amount_minor` is NULL where the app never
   stored the amount (Stripe top-ups, marketplace purchases, some subscription
-  events). `retain_until` is generated: 31 March, eight years after the
+  events). `retain_until` is generated: 31 March, seven years after the
   financial year of `paid_at`. RLS on with no policies; the service role can
   only read. The row holds no name but is not anonymous: its references match
   the gateway's records, and `account_id` matches `account_lifecycle_log`, the

@@ -25,7 +25,7 @@ than a written entry. Newest first.
   the payment provider's reference numbers and the workspace's internal ID. It
   holds no names or contact details, but it can still be matched to the payment
   provider's records and to the separate administrator log. Each record is due to
-  be erased after 31 March, eight years after the financial year of the payment,
+  be erased after 31 March, seven years after the financial year of the payment,
   or later while a tax or legal matter needs it. That period is provisional and
   has not been confirmed by a professional. **Migration required:**
   `20261230093000_deleted_workspace_payments.sql`.

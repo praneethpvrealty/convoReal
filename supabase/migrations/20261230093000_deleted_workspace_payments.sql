@@ -31,7 +31,7 @@
 -- top-ups, marketplace purchases and a few subscription events. It is
 -- never filled from today's price list.
 --
--- retain_until is 31 March, eight years after the end of the financial
+-- retain_until is 31 March, seven years after the end of the financial
 -- year of the payment (or refund), in Indian time. It counts from that
 -- year, never from the deletion. The basis, what it does not cover and
 -- the open questions are in docs/deleted-workspace-payment-retention.md.
@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS deleted_workspace_payments (
   deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   retain_until DATE NOT NULL GENERATED ALWAYS AS (
     make_date(
-      EXTRACT(YEAR FROM (paid_at AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::INT + 9,
+      EXTRACT(YEAR FROM (paid_at AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::INT + 8,
       3,
       31
     )
@@ -109,16 +109,29 @@ CREATE OR REPLACE TRIGGER set_updated_at
   BEFORE UPDATE ON deleted_workspace_payment_holds
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
+-- The lock makes a hold being added or extended at the same moment count:
+-- the erase waits for it to be saved, then reads the holds. That needs a
+-- fresh view of the table after the wait, which only READ COMMITTED
+-- gives. A hold saved after the erase has begun waits for it instead, and
+-- cannot bring back what it erased. If a hold stays unsaved for five
+-- seconds the erase fails, erasing nothing, and runs again the next day.
 CREATE OR REPLACE FUNCTION public.erase_expired_deleted_workspace_payments()
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
+SET lock_timeout = '5s'
 AS $$
 DECLARE
   v_today DATE := (NOW() AT TIME ZONE 'Asia/Kolkata')::DATE;
   v_erased INTEGER;
 BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'erase_expired_deleted_workspace_payments needs READ COMMITTED';
+  END IF;
+
+  LOCK TABLE deleted_workspace_payment_holds IN SHARE MODE;
+
   DELETE FROM deleted_workspace_payments p
   WHERE p.retain_until < v_today
     AND NOT EXISTS (

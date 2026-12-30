@@ -448,7 +448,7 @@ export default function PrivacyPage() {
               </p>
               <p id="payment-record-period" className="text-slate-300">
                 We currently plan to erase each payment record after 31 March,
-                eight years after the end of the financial year (April to March)
+                seven years after the end of the financial year (April to March)
                 in which the payment or refund was made. The date of the
                 deletion makes no difference. We may keep a record longer while
                 a tax or legal proceeding, investigation or claim needs it. This

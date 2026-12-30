@@ -47,7 +47,7 @@ describe('[ACC-020] what the staff delete prompt says is lost', () => {
       expect(text).toContain(
         'An entry in ConvoReal’s administrator log that you deleted the workspace, with its name, your user ID and the number of members, and any earlier entries. That log is separate from the payment records.'
       );
-      expect(text).not.toMatch(/eight|year/);
+      expect(text).not.toMatch(/seven|eight|year/);
     }
   );
 
