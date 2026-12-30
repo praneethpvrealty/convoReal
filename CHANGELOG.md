@@ -19,6 +19,13 @@ than a written entry. Newest first.
 
 #### 29 December 2026
 
+- **Pulse and enquiries now show who passed a listing on.** When someone opens
+  the link you sent them and taps Share on a listing, the new link remembers
+  them. Whoever opens it shows in Pulse as a guest via that person's link, and
+  an enquiry names them as the referrer. If they are an agent, their guest's
+  enquiry waits for their approval, as it already did for a forwarded link. The
+  link never carries their identity or access to a private address.
+
 - **You can now report and block people, and abusive text is refused.** Report a
   listing, a message, an offer or a shared requirement from its own screen.
   Block a contact to stop their WhatsApp messages and forms, or block an agency
@@ -32,12 +39,6 @@ than a written entry. Newest first.
   **Migrations required:** apply `20261229150000_content_safety.sql` before this
   version is deployed, then `20261229150100_content_safety_guards.sql` and
   `20261229150200_archived_workspace_access.sql` after it.
-- **Pulse and enquiries now show who passed a listing on.** When someone opens
-  the link you sent them and taps Share on a listing, the new link remembers
-  them. Whoever opens it shows in Pulse as a guest via that person's link, and
-  an enquiry names them as the referrer. If they are an agent, their guest's
-  enquiry waits for their approval, as it already did for a forwarded link. The
-  link never carries their identity or access to a private address.
 
 - **Your last 5 live Helper results now stay after a restart.** The clock button
   on the live Helper is always there and opens them on your phone and on the web,

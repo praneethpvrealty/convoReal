@@ -73,15 +73,6 @@ Pending team member invitations.
 
 `redeem_invitation(p_token_hash)` moves the caller into the inviting account and deletes their old one. It refuses (SQLSTATE 23505) when `account_holds_user_data(p_account_id)` finds a row of theirs in any table whose foreign key to `accounts` deletes with it. A table that the system fills for every account must be added to the exclusions in that function, or its rows will block invitations (ACC-021). It also sets `profiles.is_read_only` from the invited role, TRUE only for `viewer`, and `remove_account_member(p_user_id)` clears it, so read-only status never follows a person to another account (ACC-023). Both also clear `profiles.team_id`, which names a team of the account being left (ACC-025).
 
-#### 3b. `content_reports` & `account_blocks` (migration 20261229150000)
-
-Service-role only: RLS is on with no policies, and `anon` and `authenticated` have no grants.
-
-- `content_reports`: one report of a listing, message, offer or shared requirement. `account_id` is the workspace whose record was reported, `content_snapshot` keeps the text as it was, `reference` is what the reporter is given, and `status` is `open`, `reviewing`, `actioned` or `dismissed` (SAF-002, SAF-005).
-- `account_blocks`: `account_id` refuses `blocked_account_id`. `owner_contact_id` NULL covers listing and requirement shares; set, it covers offers on that owner's properties (SAF-004).
-
-`properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. `moderation_held_files` lists its files kept in the private `moderation-held` bucket meanwhile. Only the service role can change them (SAF-005).
-
 ---
 
 ### Group B: Contacts Book
@@ -683,6 +674,17 @@ are written only by the service role.
   what was bought from it and sets `status` to `paid`, which is what
   Admin → Billing counts as top-up revenue. Members can read their workspace's
   rows; only the server writes them.
+
+### Group P: Content safety (migration 20261229150000)
+
+#### `content_reports` & `account_blocks`
+
+Service-role only: RLS is on with no policies, and `anon` and `authenticated` have no grants.
+
+- `content_reports`: one report of a listing, message, offer or shared requirement. `account_id` is the workspace whose record was reported, `content_snapshot` keeps the text as it was, `reference` is what the reporter is given, and `status` is `open`, `reviewing`, `actioned` or `dismissed` (SAF-002, SAF-005).
+- `account_blocks`: `account_id` refuses `blocked_account_id`. `owner_contact_id` NULL covers listing and requirement shares; set, it covers offers on that owner's properties (SAF-004).
+
+`properties.moderation_hold_at` / `moderation_hold_reason` hold a listing ConvoReal has hidden. `moderation_held_files` lists its files kept in the private `moderation-held` bucket meanwhile. Only the service role can change them (SAF-005).
 
 ---
 
