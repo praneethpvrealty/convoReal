@@ -63,6 +63,8 @@ describe('SignupForm Meta Pixel [ACC-016]', () => {
     });
     mocks.startMetaPixel.mockReset();
     mocks.trackMetaPixel.mockReset();
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/signup');
   });
   afterEach(cleanup);
 
@@ -119,6 +121,21 @@ describe('SignupForm Meta Pixel [ACC-016]', () => {
       expect(mocks.trackMetaPixel).not.toHaveBeenCalled();
     }
   );
+
+  it('never starts the pixel on a visit from the mobile app, even once the tag is gone', async () => {
+    window.history.replaceState(null, '', '/signup?utm_source=mobile_app');
+    render(<SignupForm inviteRequired={false} metaPixelId={PIXEL} />);
+    cleanup();
+    window.history.replaceState(null, '', '/signup');
+    render(<SignupForm inviteRequired={false} metaPixelId={PIXEL} />);
+
+    submitForm();
+
+    await waitFor(() => screen.getByText('Check your email'));
+    expect(mocks.signUp).toHaveBeenCalledTimes(1);
+    expect(mocks.startMetaPixel).not.toHaveBeenCalled();
+    expect(mocks.trackMetaPixel).not.toHaveBeenCalled();
+  });
 
   it('loads nothing when no pixel id is configured', async () => {
     render(<SignupForm inviteRequired={false} />);
