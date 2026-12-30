@@ -21,6 +21,9 @@ INSERT INTO auth.users (id, email, encrypted_password)
   SELECT md5('user' || n)::uuid, 'user' || n || '@example.com', 'hash' || n
     FROM generate_series(1, 200) n;
 INSERT INTO auth.users VALUES
+  (${key('mark')}, 'mark@example.com', 'x', false, NULL),
+  (${key('mia')}, 'mia@example.com', 'x', false, NULL),
+  (${key('james')}, 'james@example.com', 'x', false, NULL),
   (${key('phone only')}, NULL, NULL, false, NULL),
   (${key('no password')}, 'google@example.com', NULL, false, NULL),
   (${key('sso')}, 'sso@example.com', NULL, true, NULL),
@@ -28,18 +31,25 @@ INSERT INTO auth.users VALUES
 ${readMigration('20261229171000_password_reset_login.sql')}
 `;
 
+// ICU rules fold the Kelvin sign to k; the scratch default does not.
+const DB = 'icu';
+
 describe.skipIf(!canRunPostgres)('[ACC-047] password_reset_login', () => {
   const db = scratchPostgres('password-reset-login');
   const ask = (args: string, role = 'service_role') =>
     db.sql(
-      'postgres',
+      DB,
       `SET ROLE ${role}; SELECT user_id || ' ' || state FROM public.password_reset_login(${args});`
     );
-  const idOf = (name: string) => db.sql('postgres', `SELECT ${key(name)};`);
+  const idOf = (name: string) => db.sql(DB, `SELECT ${key(name)};`);
 
   beforeAll(() => {
     db.start();
-    db.sql('postgres', SCHEMA);
+    db.sql(
+      'postgres',
+      `CREATE DATABASE ${DB} TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LOCALE 'C';`
+    );
+    db.sql(DB, SCHEMA);
   }, 60_000);
   afterAll(() => db.stop());
 
@@ -62,13 +72,32 @@ describe.skipIf(!canRunPostgres)('[ACC-047] password_reset_login', () => {
     expect(ask(args)).toBe('');
   });
 
+  it('runs where the Kelvin sign folds to k', () => {
+    expect(db.sql(DB, "SELECT lower('\u212a') = 'k';")).toBe('t');
+  });
+
+  it.each([
+    ['the Kelvin sign for k', 'mar\u212a@example.com'],
+    ['a dotted capital I for i', 'm\u0130a@example.com'],
+    ['a long s for s', 'jame\u017f@example.com'],
+    ['a Cyrillic a for a', 'm\u0430rk@example.com'],
+  ])('does not take %s', (_, address) => {
+    expect(ask(`p_email => '${address}'`)).toBe('');
+  });
+
+  it('returns the address stored on the login', () => {
+    expect(
+      db.sql(
+        DB,
+        "SELECT email FROM public.password_reset_login(p_email => 'MARK@EXAMPLE.COM');"
+      )
+    ).toBe('mark@example.com');
+  });
+
   it('gives a new state when the password or the email changes, and only then', () => {
     const args = `p_user_id => ${key('user7')}`;
     const change = (set: string) =>
-      db.sql(
-        'postgres',
-        `UPDATE auth.users SET ${set} WHERE id = ${key('user7')};`
-      );
+      db.sql(DB, `UPDATE auth.users SET ${set} WHERE id = ${key('user7')};`);
     const first = ask(args);
     expect(ask("p_email => 'user7@example.com'")).toBe(first);
     expect(first).not.toContain('hash7');

@@ -22,7 +22,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     rpc: async (_name: string, args: { p_email: string }) => ({
       data:
         args.p_email.toLowerCase() === EMAIL
-          ? [{ user_id: 'user-1', state: 'state-1' }]
+          ? [{ user_id: 'user-1', state: 'state-1', email: EMAIL }]
           : [],
       error: lookup.error,
     }),
@@ -238,5 +238,33 @@ describe('[ACC-047] what the answer says about who has a login', () => {
     expect((await request()).status).toBe(200);
     expect(logged).toContain('Reset email was not sent');
     expect(logged).not.toContain(EMAIL);
+  });
+});
+
+describe('[ACC-047] what the typed address decides', () => {
+  it.each([
+    ['nothing', {}],
+    ['null', { email: null }],
+    ['an empty address', { email: '' }],
+    ['only spaces', { email: ' \u00a0 ' }],
+    ['a list', { email: [EMAIL] }],
+    ['an object', { email: { toString: EMAIL } }],
+    ['true', { email: true }],
+  ])('refuses %s without a lookup or an email', async (_, body) => {
+    lookup.error = { message: 'a lookup would answer 500' };
+    const res = await POST(
+      new Request('http://localhost/api/auth/reset-password/request', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+    );
+    expect(res.status).toBe(400);
+    expect(deferred).toEqual([]);
+  });
+
+  it('is never where the link goes: that is the address on the login', async () => {
+    sendTransactionalEmail.mockResolvedValue({ success: true });
+    await request(EMAIL.toUpperCase());
+    expect(sendTransactionalEmail.mock.calls[0][0].to).toBe(EMAIL);
   });
 });

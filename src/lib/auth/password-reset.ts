@@ -17,11 +17,13 @@ function rpcFailure(step: string, error: { code?: string }): Error {
 
 async function findLogin(
   by: { p_email: string } | { p_user_id: string }
-): Promise<ResetLogin | null> {
+): Promise<(ResetLogin & { email: string }) | null> {
   const { data, error } = await supabaseAdmin().rpc('password_reset_login', by);
   if (error) throw rpcFailure('lookup', error);
   const login = data?.[0];
-  return login ? { userId: login.user_id, state: login.state } : null;
+  return login
+    ? { userId: login.user_id, state: login.state, email: login.email }
+    : null;
 }
 
 export const findLoginByEmail = (email: string) =>

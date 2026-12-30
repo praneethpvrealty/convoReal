@@ -75,7 +75,7 @@ Pending team member invitations.
 
 #### `password_reset_login(p_email, p_user_id)` (migration 20261229171000)
 
-- Finds one login by email or id and returns its id and a hash of its password hash and email. A reset link is signed with that hash, so it stops working once either changes (ACC-047). SECURITY DEFINER, execute granted to the service role only.
+- Finds one login by email or id and returns its id, its stored email and a hash of its password hash and email. Only A-Z letters are matched without regard to case. A reset link is signed with that hash, so it stops working once either changes (ACC-047). SECURITY DEFINER, execute granted to the service role only.
 
 #### `password_reset_claims` (migration 20261229171000)
 

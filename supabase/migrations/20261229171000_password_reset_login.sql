@@ -1,10 +1,13 @@
 -- Password reset looks a login up by email or id. `state` changes whenever the
--- password or email does, so a reset link signed with it works only once.
+-- password or email does, so a reset link signed with it works only once. The
+-- link goes to the stored `email`, never to the address that was typed. The C
+-- collation folds A-Z only: other folding turns look-alikes such as the Kelvin
+-- sign into plain letters, which would match someone else's address.
 CREATE OR REPLACE FUNCTION public.password_reset_login(
   p_email TEXT DEFAULT NULL,
   p_user_id UUID DEFAULT NULL
 )
-RETURNS TABLE (user_id UUID, state TEXT)
+RETURNS TABLE (user_id UUID, state TEXT, email TEXT)
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
@@ -19,11 +22,12 @@ AS $$
              )
            ),
            'hex'
-         )
+         ),
+         u.email::TEXT
     FROM auth.users u
    WHERE u.deleted_at IS NULL
      AND NOT u.is_sso_user
-     AND (u.id = p_user_id OR lower(u.email) = lower(btrim(p_email)))
+     AND (u.id = p_user_id OR lower(u.email COLLATE "C") = lower(btrim(p_email) COLLATE "C"))
    LIMIT 1;
 $$;
 

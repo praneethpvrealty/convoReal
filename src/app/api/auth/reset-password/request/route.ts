@@ -107,7 +107,7 @@ export async function POST(request: Request) {
       const { origin } = new URL(request.url);
       after(async () => {
         try {
-          await sendResetEmail(email, login, origin);
+          await sendResetEmail(login.email, login, origin);
         } catch {
           console.error('[reset-password] Reset email was not sent');
         }
