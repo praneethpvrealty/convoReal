@@ -54,6 +54,7 @@ describe('[INB-074] GET /api/inbox/open-link', () => {
   ])('never redirects to %s', async (url) => {
     const res = await open(url);
     expect(res.status).toBe(400);
+    expect((await res.json()).code).toBe('NOT_OWN_LINK');
     expect(res.headers.get('location')).toBeNull();
   });
 

@@ -23,7 +23,10 @@ export async function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const url = ownLink(query.get('url'));
     if (!url) {
-      return NextResponse.json({ error: 'Invalid link' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid link', code: 'NOT_OWN_LINK' },
+        { status: 400 }
+      );
     }
     url.searchParams.delete('v');
     url.searchParams.set(INTERNAL_VIEW_PARAM, '1');

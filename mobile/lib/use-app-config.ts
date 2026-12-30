@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from './api';
 
 export interface AppConfig {
-  branding: { name: string };
+  branding: { name: string; base_domain?: string };
   /** Credit prices per AI feature (AI_FEATURE_COSTS on the web). */
   ai_costs: Record<string, number>;
 }

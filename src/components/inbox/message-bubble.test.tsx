@@ -122,7 +122,8 @@ describe('chat links [INB-074]', () => {
 
   it('[INB-074] opens links on mobile through the same rule and keeps hold-for-actions', () => {
     const formatted = mobileSource('components/formatted-text.tsx');
-    expect(formatted).toContain('memberLinkPath(href, BRANDING.baseDomain)');
+    expect(formatted).toContain('chatLinkDomain(useAppConfig())');
+    expect(formatted).toContain('openChatLink(href, baseDomain)');
     expect(formatted).toContain('onLongPress,');
     expect(mobileSource('components/message-bubble.tsx')).toMatch(
       /<FormattedText\s+text=\{displayText\}\s+links\s+onLongPress=/
