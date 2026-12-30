@@ -229,6 +229,7 @@ jobs:
               - 'src/lib/contacts/interest-selection.ts'
               - 'src/lib/conversations/inbox-filters.ts'
               - 'src/lib/conversations/customer-session.ts'
+              - 'src/lib/conversations/voice-waveform.ts'
               - '.github/workflows/ci.yml'
             go:
               - 'go-ingress/**'

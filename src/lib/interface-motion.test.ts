@@ -50,3 +50,28 @@ describe('[MOT-001] a selection slides to its new place on both surfaces', () =>
     );
   });
 });
+
+describe('[MOT-002] a voice note draws a waveform that fills as it plays', () => {
+  it('draws the bars from one shared rule on both surfaces', () => {
+    const webNote = web('components/inbox/voice-note.tsx');
+    const mobileNote = mobile('components/audio-bubble.tsx');
+    expect(webNote).toContain("from '@/lib/conversations/voice-waveform'");
+    expect(mobileNote).toContain(
+      "from '@shared/lib/conversations/voice-waveform'"
+    );
+    for (const source of [webNote, mobileNote]) {
+      expect(source).toContain('voiceWaveform(');
+      expect(source).toContain('playedBars(');
+      expect(source).toContain('voiceProgress(');
+    }
+  });
+
+  it('plays inbox audio through the voice note on web, not bare browser controls', () => {
+    const bubble = web('components/inbox/message-bubble.tsx');
+    expect(bubble).toContain('<VoiceNote src={message.media_url} />');
+    expect(bubble).not.toContain('<audio');
+    const note = web('components/inbox/voice-note.tsx');
+    expect(note).toContain('role="slider"');
+    expect(note).toContain('motion-reduce:transition-none');
+  });
+});

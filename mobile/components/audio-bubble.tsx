@@ -14,6 +14,11 @@ import { haptic } from '@/lib/haptics';
 import { mediaSource } from '@/lib/media-source';
 import { useTheme } from '@/lib/theme';
 import { mediaFileMissing, useMediaFile } from '@/lib/use-media-file';
+import {
+  playedBars,
+  voiceProgress,
+  voiceWaveform,
+} from '@shared/lib/conversations/voice-waveform';
 
 /**
  * A playable voice note or audio clip.
@@ -78,6 +83,7 @@ export function AudioBubble({
     <AudioPlayerRow
       key={proxied.dataUpdatedAt}
       source={source}
+      seed={mediaUrl}
       accent={accent}
       meta={meta}
       bold={f.semibold}
@@ -90,24 +96,27 @@ export function AudioBubble({
  *  source — expo-audio has no notion of "not yet". */
 function AudioPlayerRow({
   source,
+  seed,
   accent,
   meta,
   bold,
   ensurePlayable,
 }: {
   source: { uri: string };
+  seed: string;
   accent: string;
   meta: string;
   bold: string;
   ensurePlayable: () => boolean;
 }) {
-  const player = useAudioPlayer(source);
+  const player = useAudioPlayer(source, { updateInterval: 150 });
   const status = useAudioPlayerStatus(player);
+  const bars = useMemo(() => voiceWaveform(seed), [seed]);
 
   const playing = status.playing;
   const durationMs = (status.duration ?? 0) * 1000;
   const positionMs = (status.currentTime ?? 0) * 1000;
-  const progress = durationMs > 0 ? Math.min(1, positionMs / durationMs) : 0;
+  const played = playedBars(voiceProgress(positionMs, durationMs), bars.length);
 
   function toggle() {
     haptic.tap();
@@ -140,16 +149,19 @@ function AudioPlayerRow({
         color={accent}
       />
       <View style={{ flex: 1, gap: 5 }}>
-        <View style={[styles.track, { backgroundColor: meta }]}>
-          <View
-            style={[
-              styles.fill,
-              {
-                backgroundColor: accent,
-                width: `${Math.round(progress * 100)}%`,
-              },
-            ]}
-          />
+        <View style={styles.wave}>
+          {bars.map((height, index) => (
+            <View
+              key={index}
+              style={[
+                styles.bar,
+                { height: Math.max(3, Math.round(height * WAVE_HEIGHT)) },
+                index < played
+                  ? { backgroundColor: accent }
+                  : { backgroundColor: meta, opacity: 0.45 },
+              ]}
+            />
+          ))}
         </View>
         <Text style={{ fontSize: 10.5, fontFamily: bold, color: meta }}>
           {formatDuration(positionMs > 0 ? positionMs : durationMs)}
@@ -159,6 +171,8 @@ function AudioPlayerRow({
   );
 }
 
+const WAVE_HEIGHT = 22;
+
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
@@ -167,14 +181,15 @@ const styles = StyleSheet.create({
     minWidth: 190,
     paddingVertical: 2,
   },
-  track: {
-    height: 3,
-    borderRadius: 2,
-    opacity: 0.45,
-    overflow: 'hidden',
+  wave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    height: WAVE_HEIGHT,
   },
-  fill: {
-    height: 3,
-    borderRadius: 2,
+  bar: {
+    flex: 1,
+    maxWidth: 3,
+    borderRadius: 1.5,
   },
 });

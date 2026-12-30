@@ -19,6 +19,11 @@ than a written entry. Newest first.
 
 #### 31 December 2026
 
+- **Voice notes show a waveform.** A voice note in a chat now has a waveform that
+  fills as it plays, on web and mobile. On web you can click anywhere on it to jump,
+  and play it at 1.5× or 2×. The bars mark progress; they are drawn from the clip's
+  address, not from its sound.
+
 - **Switching views slides instead of jumping.** The highlight under a tab, the
   Pipeline / Journeys / Closing records switch on Deals and the selected day in the
   team calendar's week strip now glide to the option you pick and settle with a slight
