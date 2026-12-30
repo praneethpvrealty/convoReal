@@ -150,3 +150,33 @@ describe('[CTM-030] requirements sent from the number of a merged contact', () =
     expect(by('kept').requirements).toBeUndefined();
   });
 });
+
+describe('[CTM-031] the contact type after the requirements form', () => {
+  const KEPT_PHONE = '+919000000010';
+
+  it.each([
+    ['Agent', 'Agent'],
+    ['Developer', 'Developer'],
+    ['Buyer', 'Buyer'],
+    ['Owner & Buyer', 'Owner & Buyer'],
+    ['Owner', 'Owner & Buyer'],
+    ['Seller', 'Owner & Buyer'],
+    ['Others', 'Buyer'],
+    [null, 'Buyer'],
+  ])('%s becomes %s', async (before, after) => {
+    for (const phone of [KEPT_PHONE, DUPLICATE_PHONE]) {
+      by('kept').classification = before;
+      by('kept').requirements = null;
+      expect((await submit({ phone })).status).toBe(200);
+      expect(by('kept')).toMatchObject({
+        classification: after,
+        requirements: 'Corner plot',
+      });
+    }
+  });
+
+  it('is Buyer for a new contact', async () => {
+    await submit({ phone: '+919000000099' });
+    expect(tables.contacts.at(-1)).toMatchObject({ classification: 'Buyer' });
+  });
+});

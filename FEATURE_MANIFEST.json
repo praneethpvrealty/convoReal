@@ -2014,6 +2014,16 @@
               "case": "[CTM-030]"
             }
           ]
+        },
+        {
+          "id": "CTM-031",
+          "rule": "The website requirements form never takes away a contact's stated type: an Agent, Developer, Buyer or Owner & Buyer keeps it, an Owner or Seller becomes Owner & Buyer, and only an unclassified (Others) or new contact becomes a Buyer, the same rule as the alerts sign-up on WhatsApp (classificationAfterSubscribe).",
+          "tests": [
+            {
+              "file": "src/app/api/public/requirements/merged-number.test.ts",
+              "case": "[CTM-031]"
+            }
+          ]
         }
       ]
     },

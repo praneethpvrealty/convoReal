@@ -11,6 +11,7 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { normalizePhoneWithCountryCode } from '@/lib/whatsapp/phone-utils';
 import { assignTagsToContact } from '@/app/api/leads/email-webhook/db-utils';
 import { sanitizeAreaList } from '@/lib/contacts/area-fragments';
+import { classificationAfterSubscribe } from '@/lib/flows/alerts-subscribe';
 import { mergeWinnerId } from '@/lib/contacts/merge-chain';
 import { resolveSellerPage } from '@/lib/showcase/seller-page';
 
@@ -161,7 +162,9 @@ export async function POST(request: Request) {
     // 2. Check if contact exists under this account
     const { data: existingContacts, error: findError } = await admin
       .from('contacts')
-      .select('id, name, email, buyer_alerts_consent, is_merged')
+      .select(
+        'id, name, email, classification, buyer_alerts_consent, is_merged'
+      )
       .eq('account_id', accountId)
       .eq('phone', normalizedPhone);
 
@@ -188,7 +191,9 @@ export async function POST(request: Request) {
       const { data: kept } = keptId
         ? await admin
             .from('contacts')
-            .select('id, name, email, buyer_alerts_consent, is_merged')
+            .select(
+              'id, name, email, classification, buyer_alerts_consent, is_merged'
+            )
             .eq('id', keptId)
             .eq('account_id', accountId)
             .maybeSingle()
@@ -248,6 +253,9 @@ export async function POST(request: Request) {
         ...contactFields,
         name: existingContact.name || contactFields.name,
         email: existingContact.email || contactFields.email,
+        classification:
+          classificationAfterSubscribe(existingContact.classification) ??
+          existingContact.classification,
       };
       if (updates.referrer_contact_id === contactId) {
         delete updates.referrer_contact_id;
