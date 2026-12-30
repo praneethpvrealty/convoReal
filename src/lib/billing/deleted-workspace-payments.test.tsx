@@ -146,6 +146,12 @@ describe('[BIL-011] erasing records past their date', () => {
     expect(erase).toContain("SET lock_timeout = '5s'");
   });
 
+  it('starts with everything on hold, and never puts an ended hold back', () => {
+    expect(sql).toMatch(
+      /INSERT INTO deleted_workspace_payment_holds \(reason\)\s+SELECT 'Retention period not confirmed'\s+WHERE NOT EXISTS \(\s+SELECT 1\s+FROM deleted_workspace_payment_holds\s+WHERE reason = 'Retention period not confirmed'\s+\);/
+    );
+  });
+
   it('lets a hold be ended but not removed or rewritten', () => {
     expect(sql).toContain(
       'GRANT SELECT, INSERT ON deleted_workspace_payment_holds TO service_role;'
@@ -178,6 +184,8 @@ describe('[BIL-011] what the privacy page says is kept', () => {
     'its payment, refund and order or subscription reference numbers',
     'the workspace&#x27;s internal ID and the date it was deleted',
     'seven years after the end of the financial year (April to March) in which the payment or refund was made',
+    'We are not erasing any payment record yet',
+    'or later if the rules that apply to us need longer',
     'The date of the deletion makes no difference',
     'while a tax or legal proceeding, investigation or claim needs it',
   ])('says: %s', (phrase) => {

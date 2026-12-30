@@ -17,6 +17,8 @@ with the Indian rules that may apply, and lists what is still undecided.
 - A refund counts from the financial year of the refund.
 - The date the workspace was deleted makes no difference.
 - A hold keeps matching rows for longer.
+- **Nothing is erased yet.** The migration adds a hold over every row, and it stays
+  until someone ends it. See [ending the first hold](#ending-the-first-hold).
 
 The owner said on 30 December 2026 that ConvoReal is sold by an **individual or
 proprietor**. An earlier version kept rows for eight years, which came from the
@@ -26,7 +28,7 @@ seven years: the longest ordinary period left in the table below.
 It is a provisional working choice, not a duty shown to apply. Being a
 proprietor does not by itself bring the seller under rule 46, and the GST rule
 applies only to a registered person. The facts that decide both are
-[not known yet](#facts-not-known).
+[not all known yet](#facts-not-known).
 
 If a company or LLP takes the business over, the period has to be set again
 before it makes its first sale.
@@ -92,13 +94,40 @@ These were **read** in the official Gazette files.
   after the tax year in the larger cases ([Income-tax Act 2025, s.282](https://wm.incometaxindia.gov.in/web/guest/w/section-282-75),
   excerpt), which is inside the seven years. The case itself can run past them, so
   it needs a hold.
-- **GST, if registered.** The draft is three months longer in the ordinary case. If the
-  return's due date is extended by more than that, a hold is needed. Small
-  sellers (turnover up to ₹2 crore) are exempt from filing the return from 2024-25
-  under Notification 15/2025-Central Tax (excerpt). Whether s.36 then still counts
-  from 31 December is not settled by the texts found; the draft assumes it does.
+- **GST.** Not guaranteed. See the next section.
 - **Company or LLP.** The draft would be a year too short for a company, and
   could be up to a year too short for an LLP.
+
+### GST: when seven years is too short
+
+Section 36 counts 72 months from the **due date of the annual return**, which can
+be extended. Seven years from the year end covers that only while the due date is
+no later than 31 March, one year after the year ends: three months of slack after
+the normal 31 December. Past extensions, from a
+[GST Council flyer](https://www.gstcouncil.gov.in/sites/default/files/e-version-gst-flyers/gst-annual-return.pdf)
+(excerpt), show it can fail:
+
+| Year                          | Return finally due | Section 36 until | Seven years from year end | Enough?                       |
+| ----------------------------- | ------------------ | ---------------- | ------------------------- | ----------------------------- |
+| 2017-18                       | 5 to 7 Feb 2020    | Feb 2026         | 31 Mar 2025               | **No, about 10 months short** |
+| 2018-19                       | 31 Dec 2020        | 31 Dec 2026      | 31 Mar 2026               | **No, 9 months short**        |
+| 2019-20                       | 31 Mar 2021        | 31 Mar 2027      | 31 Mar 2027               | Just                          |
+| 2020-21                       | 28 Feb 2022        | 28 Feb 2028      | 31 Mar 2028               | Yes                           |
+| No extension, such as 2026-27 | 31 Dec 2027        | 31 Dec 2033      | 31 Mar 2034               | Yes                           |
+
+These years are examples; the registration dates from 2023. The due dates for
+2022-23 onwards still have to be checked.
+
+- **Small sellers.** Up to ₹2 crore turnover, Notification 15/2025-Central Tax
+  (excerpt) exempts the annual return from 2024-25, with similar relief earlier.
+  The texts found do not say what date s.36 then counts from. Turnover here means
+  everything under the PAN, not ConvoReal alone.
+- **Proceedings.** For records that are the subject of an appeal, revision, other
+  proceeding or Chapter XIX investigation, one year after final disposal if that
+  is later. Only a hold can cover this.
+- **Refunds.** A refund row counts from the year of the refund, and its payment
+  from the year of the payment, so the payment may go first. Whether a credit note
+  keeps the original sale's records alive for longer was not settled.
 
 ## Holds
 
@@ -112,6 +141,24 @@ allow for. It now has `deleted_workspace_payment_holds`:
   final disposal. The normal date still applies if it is later.
 - Only `erase_expired_deleted_workspace_payments()` can erase a payment row. The
   service role cannot, and it cannot delete or reword a hold.
+
+### Ending the first hold
+
+The migration's own hold covers every row and has no end. Nothing is lost by
+waiting: even a payment made in 2025-26 would not reach its date before 31 March 2033. It is not meant to last for ever, because the privacy rules above will not
+support keeping rows without a reason once they apply. Before ending it:
+
+1. Settle the [facts not known](#facts-not-known), with a qualified adviser.
+2. List the real annual-return due date for every year that has rows. For a year
+   due later than 31 March after its normal date, add a hold with `paid_from` and
+   `paid_to` set to that year, and `keep_until` set to 72 months after the due
+   date.
+3. Add a hold for each open proceeding.
+4. Decide on each kind of record: subscriptions, credit packs, marketplace items
+   and refunds. A hold cannot pick out a kind, so if they need different periods
+   the date rule itself has to change first.
+5. Then set `keep_until` on the first hold to a past date, and change the privacy
+   page. Running the migration again does not bring the hold back.
 
 ### A hold added while records are being erased
 
@@ -135,7 +182,7 @@ its rows. One made later cannot bring them back. After adding a hold, check that
 the rows it is meant to cover are still there, and add holds as soon as a notice
 arrives, not near the 31 March date. A failed erase only shows in the cron's log.
 
-Nothing places a hold automatically, and there is no screen for it. Someone has
+Nothing else places a hold automatically, and there is no screen for it. Someone has
 to add the row when a notice arrives. A hold covers only this table. It does
 not stop a live workspace being deleted or preserve anything else in it.
 
@@ -160,14 +207,48 @@ own accounts, kept outside a customer's workspace. Nothing in the code shows
 that ConvoReal issues its own invoice for a sale: `/api/billing/invoices` only
 lists Razorpay's.
 
-### The site says GST is added
+### Required books that ConvoReal does not hold
 
-The pricing page and billing screen say "+ 18% GST". That suggests a
-GST-registered seller, in which case s.36 and the invoice rules above apply. But
-no tax amount is calculated or stored for any sale: top-ups and marketplace items
-are charged at the listed price, and what a subscription charges is set in
-Razorpay, outside this repository. Whether GST is really charged, on what and
-under which GSTIN has to be answered from Razorpay and the seller's accounts.
+A registered person keeps the accounts in [section 35(1)](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter8/section35_v1.00.html)
+and [rule 56](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter7/rule56_v1.00.html)
+(both excerpts). Compared with what this repository stores about ConvoReal's own
+sales:
+
+| Required                                                                           | In ConvoReal                                                                             | Gap                                                                                 |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Tax invoices, with a register of them                                              | None issued by the app. `/api/billing/invoices` lists Razorpay's, for subscriptions only | Find or issue them outside the app. Whether Razorpay's meet rule 46 was not checked |
+| Outward supplies                                                                   | Payments received, some without an amount                                                | Partial                                                                             |
+| Customer names and addresses                                                       | On the live workspace; gone when it is deleted                                           | See below                                                                           |
+| Customer's GSTIN, for business buyers                                              | Never asked for on a ConvoReal purchase                                                  | Missing                                                                             |
+| Output tax payable and paid                                                        | Nothing stored                                                                           | Missing                                                                             |
+| Credit notes and refund vouchers                                                   | Razorpay refund amounts and references only                                              | Missing; Stripe refunds not recorded at all                                         |
+| Advances received and adjusted (annual plans, credit packs)                        | Not tracked as advances                                                                  | Needs an adviser's view                                                             |
+| Purchases, reverse charge and input tax credit (such as hosting, AI and Meta fees) | Not in the app                                                                           | Must be in the seller's books                                                       |
+
+**Deleting a workspace removes the link to the customer.** The kept row and the
+notes sent to Razorpay with a subscription carry the workspace ID, not the
+customer's name, address or GSTIN. If no proper invoice exists elsewhere, the
+customer behind a sale may be impossible to show afterwards. That is already so
+on the live site, with or without this draft. The remedy is an invoice for every
+sale, kept in the seller's own books, not more personal data here.
+
+### The existing GST registration
+
+The owner said on 30 December 2026 that ConvoReal has the same proprietor, PAN
+and State as an active GST registration dating from 2023. That was not checked
+against the GST portal or a certificate. It matters because
+[section 25](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter6/section25_v1.00.html)
+(excerpt) gives a person one registration per State by default, with separate ones
+for other places of business only if they apply. So:
+
+- Section 36 very probably applies to ConvoReal's sales from the registration
+  date. This draft treats it as if it does.
+- ConvoReal's sales would normally belong in that registration's invoices and
+  returns. Whether they are there is **not known**, and is the first thing to
+  check with an adviser.
+- The site says "+ 18% GST", but no tax is calculated or stored for any sale.
+  Top-ups and marketplace items are charged at the listed price, and what a
+  subscription charges is set in Razorpay, outside this repository.
 
 ### Missing amounts
 
@@ -210,16 +291,19 @@ payments, refunds, fees and invoices.
 
 ## Facts not known
 
-Only the first line has been answered. Nothing in the repository settles the rest.
+The owner has answered the first two lines. Nothing in the repository settles the
+rest.
 
-| Fact                                                                                        | Known?                                                        | What it decides                                                                                                          |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Who sells ConvoReal                                                                         | Individual or proprietor, said by the owner                   | Company and LLP rules do not apply                                                                                       |
-| GST registration: whether, since when, which GSTIN                                          | Unknown. The site says "+ 18% GST" but the code stores no tax | Whether s.36 and the invoice rules apply. Registration generally starts above ₹20 lakh turnover (CGST Act s.22, excerpt) |
-| Whether 18% is really charged and invoiced                                                  | Unknown                                                       | Whether past sales need correcting with an adviser                                                                       |
-| Business income and turnover for each year                                                  | Unknown                                                       | Whether s.62(1)(b), and so rule 46, applies; whether the GST annual return is exempt                                     |
-| Where the sales invoices and books are, and whether they cover Stripe and marketplace sales | Unknown                                                       | Whether anything other than these rows records the sales                                                                 |
-| Any open audit, appeal, reassessment, notice or claim                                       | Unknown                                                       | Whether a hold is needed before the first erasure                                                                        |
+| Fact                                                                                        | Known?                                                                                              | What it decides                                                                      |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Who sells ConvoReal                                                                         | Individual or proprietor, said by the owner                                                         | Company and LLP rules do not apply                                                   |
+| GST registration                                                                            | Said by the owner: same proprietor, PAN and State as an active registration from 2023. Not verified | s.36 is treated as applying                                                          |
+| Whether ConvoReal is covered in that registration's returns, and from when                  | Unknown                                                                                             | Whether past sales were reported                                                     |
+| Whether 18% is really charged, and invoices issued for every sale                           | Unknown                                                                                             | Whether past sales need correcting with an adviser                                   |
+| The annual-return due date for each year, or whether the return is exempt                   | Unknown                                                                                             | When the 72 months end                                                               |
+| Business income and turnover for each year                                                  | Unknown                                                                                             | Whether s.62(1)(b), and so rule 46, applies; whether the GST annual return is exempt |
+| Where the sales invoices and books are, and whether they cover Stripe and marketplace sales | Unknown                                                                                             | Whether anything other than these rows records the sales                             |
+| Any open audit, appeal, reassessment, notice or claim                                       | Unknown                                                                                             | Whether a hold is needed before the first erasure                                    |
 
 One choice is also open: how long to keep the administrator log, and whether it
 needs emails.

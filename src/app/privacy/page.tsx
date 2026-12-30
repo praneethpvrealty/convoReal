@@ -447,14 +447,17 @@ export default function PrivacyPage() {
                 the same workspace in the administrator log below.
               </p>
               <p id="payment-record-period" className="text-slate-300">
-                We currently plan to erase each payment record after 31 March,
-                seven years after the end of the financial year (April to March)
-                in which the payment or refund was made. The date of the
-                deletion makes no difference. We may keep a record longer while
-                a tax or legal proceeding, investigation or claim needs it. This
-                period is provisional. It is our own working figure, not a
-                confirmed legal requirement, and it may change once we have
-                taken professional advice. We will update this page if it does.
+                We are not erasing any payment record yet, because we are still
+                confirming how long tax and accounting rules require us to keep
+                them. We currently plan to erase each one after 31 March, seven
+                years after the end of the financial year (April to March) in
+                which the payment or refund was made, or later if the rules that
+                apply to us need longer. The date of the deletion makes no
+                difference. We may also keep a record longer while a tax or
+                legal proceeding, investigation or claim needs it. This period
+                is provisional. It is our own working figure, not a confirmed
+                legal requirement, and it may change once we have taken
+                professional advice. We will update this page if it does.
               </p>
               <p id="subscriptions-being-cancelled" className="text-slate-300">
                 <strong className="text-slate-200">

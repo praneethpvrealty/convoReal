@@ -35,7 +35,12 @@
 -- year of the payment (or refund), in Indian time. It counts from that
 -- year, never from the deletion. The basis, what it does not cover and
 -- the open questions are in docs/deleted-workspace-payment-retention.md.
--- The period is provisional: nobody qualified has confirmed it.
+-- The period is provisional: nobody qualified has confirmed it, and it
+-- can be too short for GST, whose 72 months run from the due date of the
+-- annual return, when that date is extended.
+--
+-- So nothing is erased to begin with: this migration adds a hold over
+-- every record. End it only as that note describes.
 --
 -- deleted_workspace_payment_holds keeps matching rows past that date, for
 -- an audit, appeal, investigation or claim. The service role cannot
@@ -108,6 +113,14 @@ GRANT UPDATE (keep_until) ON deleted_workspace_payment_holds TO service_role;
 CREATE OR REPLACE TRIGGER set_updated_at
   BEFORE UPDATE ON deleted_workspace_payment_holds
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+INSERT INTO deleted_workspace_payment_holds (reason)
+SELECT 'Retention period not confirmed'
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM deleted_workspace_payment_holds
+  WHERE reason = 'Retention period not confirmed'
+);
 
 -- The lock makes a hold being added or extended at the same moment count:
 -- the erase waits for it to be saved, then reads the holds. That needs a

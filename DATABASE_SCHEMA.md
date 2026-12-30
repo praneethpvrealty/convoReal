@@ -685,7 +685,8 @@ are written only by the service role.
   the row outlives the workspace. `amount_minor` is NULL where the app never
   stored the amount (Stripe top-ups, marketplace purchases, some subscription
   events). `retain_until` is generated: 31 March, seven years after the
-  financial year of `paid_at`. RLS on with no policies; the service role can
+  financial year of `paid_at`; nothing is erased while the
+  migration's own hold over every row stands. RLS on with no policies; the service role can
   only read. The row holds no name but is not anonymous: its references match
   the gateway's records, and `account_id` matches `account_lifecycle_log`, the
   separate admin log that has an entry for every deletion by an owner or a
